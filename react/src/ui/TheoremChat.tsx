@@ -379,49 +379,63 @@ function useChatHandle(chatRef: ChatBodyProps['chatRef'], chat: TheoremChatState
 
 /** The composer, or, with none, the failed turn's error where the composer was. */
 function ChatBodyComposer({
-  hasComposer,
-  ...props
-}: { hasComposer: boolean } & TheoremChatComposerProps) {
-  if (hasComposer) return <TheoremChatComposer {...props} />;
-  const failure = props.chat.failure;
+  body,
+  chat,
+  inputRef,
+}: {
+  body: ChatBodyProps;
+  chat: TheoremChatState;
+  inputRef: Ref<ChatComposerInputHandle>;
+}) {
+  if (body.composer ?? true)
+    return (
+      <TheoremChatComposer
+        chat={chat}
+        iface={body.iface}
+        placeholder={body.placeholder}
+        inputRef={inputRef}
+        layout={body.composerLayout}
+        icons={body.composerIcons}
+        inputComponent={body.composerInput}
+        triggers={body.composerTriggers}
+        refText={body.refText}
+        renderRef={body.renderRef}
+        emptyAction={body.composerEmptyAction}
+      />
+    );
+  const failure = chat.failure;
   return failure ? <Banner status="error" role="alert" title={failure.error} /> : null;
 }
 
-function ChatBody({
-  transport,
-  iface,
-  placeholder,
-  emptyState,
-  density,
-  maxWidth = DEFAULT_CHAT_MAX_WIDTH,
-  scrollRef,
-  trace,
-  usage,
-  className,
-  style,
-  conversation,
-  conversationView,
-  initialText,
-  initialFiles,
-  initialVoice,
-  initialPending,
-  onConversationChange,
-  chatRef,
-  composer: hasComposer = true,
-  composerLayout,
-  composerIcons,
-  composerInput,
-  composerTriggers,
-  refText,
-  renderRef,
-  composerEmptyAction,
-  options,
-  onOptionsChange,
-  stated,
-  context,
-  pageTools,
-  onTurnEvent,
-}: ChatBodyProps) {
+function ChatBody(props: ChatBodyProps) {
+  const {
+    transport,
+    iface,
+    emptyState,
+    density,
+    maxWidth = DEFAULT_CHAT_MAX_WIDTH,
+    scrollRef,
+    trace,
+    usage,
+    className,
+    style,
+    conversation,
+    conversationView,
+    initialText,
+    initialFiles,
+    initialVoice,
+    initialPending,
+    onConversationChange,
+    chatRef,
+    refText,
+    renderRef,
+    options,
+    onOptionsChange,
+    stated,
+    context,
+    pageTools,
+    onTurnEvent,
+  } = props;
   const t = useLabels();
   const chat = useTheoremChat({
     transport,
@@ -448,22 +462,7 @@ function ChatBody({
   const inspector = useTraceInspector(iface, transport.traces, trace);
   const header = <SidePanelHeader floating>{inspector.toggle}</SidePanelHeader>;
 
-  const composer = (
-    <ChatBodyComposer
-      hasComposer={hasComposer}
-      chat={chat}
-      iface={iface}
-      placeholder={placeholder}
-      inputRef={inputRef}
-      layout={composerLayout}
-      icons={composerIcons}
-      inputComponent={composerInput}
-      triggers={composerTriggers}
-      refText={refText}
-      renderRef={renderRef}
-      emptyAction={composerEmptyAction}
-    />
-  );
+  const composer = <ChatBodyComposer body={props} chat={chat} inputRef={inputRef} />;
 
   const docked = { composer, composerRef, maxWidth };
   return (

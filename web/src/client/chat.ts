@@ -432,6 +432,8 @@ class Chat implements ChatController {
   /** The run that ended let the queue send its next message. */
   #drainArmed = false;
   #draining = false;
+  /** The steers whose request is still out. Each is the request's until it answers. */
+  #steering = new Set<string>();
   #conversation: string | undefined;
   // why: One object per posted message, so a run can tell whether it posted one.
   #delivery: { status: MessageDelivery } | null = null;
@@ -842,8 +844,11 @@ class Chat implements ChatController {
     }
     const input = steerInput(message.draft);
     if (Object.keys(input).length === 0) return;
+    // invariant: A steer has one owner. While its request is out, the page neither sends it again nor moves it.
+    this.#steering.add(message.id);
     try {
       const { saved } = await this.#options.transport.steer({ ...target, id: message.id, input });
+      this.#steering.delete(message.id);
       if (!saved) return;
       this.#set({
         pendingMessages: saveComposerPendingMessage(
@@ -856,7 +861,14 @@ class Chat implements ChatController {
       // why: A run in flight reads the conversation once it ends, after this save. With none, the chat reads now, and wakes for the message.
       if (!this.#busy) await this.refresh();
     } catch (err) {
-      this.#set({ failure: clientFailure(err, this.#options.iface?.labels) });
+      this.#steering.delete(message.id);
+      this.#set({
+        failure: clientFailure(err, this.#options.iface?.labels),
+        // why: A steer refused after its run ended waits at the front of the queue, as one the run never took.
+        ...(this.#busy ? {} : { pendingMessages: this.#steersToQueue() }),
+      });
+    } finally {
+      this.#drain();
     }
   };
 
@@ -880,7 +892,7 @@ class Chat implements ChatController {
       // why: A reply that may still run is not sent into; the message stays where it was.
       return;
     }
-    this.#set({ pendingMessages: convertSteersToFrontQueued(this.#state.pendingMessages) });
+    this.#set({ pendingMessages: this.#steersToQueue() });
     this.#drainArmed = false;
     // why: Sent while the reply waits on gates, the message walks away from them in its own request.
     await this.#sendDraft(draft, {
@@ -1208,6 +1220,8 @@ class Chat implements ChatController {
   /** Sends the next queued message once the chat is idle, when the run that ended allowed it. */
   #drain(): void {
     if (this.#state.phase !== 'idle' || !this.#drainArmed) return;
+    // why: A steer whose request is out may be refused, and then it is the next to send.
+    if (this.#steering.size > 0) return;
     this.#drainArmed = false;
     if (this.#draining) return;
     const { message } = consumeNextComposerQueue(this.#state.pendingMessages);
@@ -1284,9 +1298,7 @@ class Chat implements ChatController {
         this.#options.iface?.labels,
       ),
       // why: The composer already gave the message up, so it waits as the next to send, not lost.
-      pendingMessages: orderComposerPendingMessages(
-        convertSteersToFrontQueued(this.#state.pendingMessages),
-      ),
+      pendingMessages: this.#steersToQueue(),
     });
   }
 
@@ -1632,11 +1644,14 @@ class Chat implements ChatController {
   /** Steers the reply never took wait at the front of the queue; the queue sends on when `drain`. */
   #runEnded(drain: boolean): void {
     this.#drainArmed = drain;
-    this.#set({
-      pendingMessages: orderComposerPendingMessages(
-        convertSteersToFrontQueued(this.#state.pendingMessages),
-      ),
-    });
+    this.#set({ pendingMessages: this.#steersToQueue() });
+  }
+
+  /** The pending messages with each steer no reply took at the front of the queue, but for a steer whose request is out. */
+  #steersToQueue(): ComposerPendingMessage[] {
+    const out = this.#state.pendingMessages.filter((m) => this.#steering.has(m.id));
+    const rest = this.#state.pendingMessages.filter((m) => !this.#steering.has(m.id));
+    return orderComposerPendingMessages([...out, ...convertSteersToFrontQueued(rest)]);
   }
 
   /** A message that never reached the conversation leaves the transcript and goes back in the composer. */

@@ -5,19 +5,14 @@ import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { StackItem } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
-import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import type { DefinedTheme } from '@astryxdesign/core/theme';
 import { VStack } from '@astryxdesign/core/VStack';
-import {
-  IconArrowsDiagonal,
-  IconMicrophone,
-  IconMicrophoneOff,
-  IconPhoneOff,
-} from '@tabler/icons-react';
+import { IconArrowsDiagonal, IconPhoneOff } from '@tabler/icons-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { InkWaveform } from '../components/InkWaveform.tsx';
 import type { LiveCall } from '../components/live/use-live-call.ts';
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
+import { LiveMicToggle } from './LiveMicToggle.tsx';
 import { LiveToolGateDialog } from './LiveToolGateDialog.tsx';
 import { LiveVideoPreview } from './LiveVideoPreview.tsx';
 import { liveDuration, liveStateLabel, type TheoremLabels } from './labels.ts';
@@ -170,56 +165,36 @@ function TileControls({
   slot: LiveControlsSlot | undefined;
 }) {
   const t = useLabels();
-  const node = (id: LiveControlId): ReactNode => {
-    switch (id) {
-      case 'mic':
-        return (
-          <ToggleButton
-            key="mic"
-            label={t('@theorem.live.microphone')}
-            tooltip={t(call.isMuted ? '@theorem.live.unmute' : '@theorem.live.mute')}
-            isIconOnly
-            size="sm"
-            isPressed={!call.isMuted}
-            isDisabled={!call.sessionActive}
-            icon={<Icon icon={IconMicrophone} />}
-            pressedIcon={<Icon icon={IconMicrophoneOff} />}
-            onPressedChange={call.handleToggleMic}
-          />
-        );
-      case 'call':
-        return (
-          <IconButton
-            key="call"
-            label={t('@theorem.live.end_call')}
-            tooltip={t('@theorem.live.end_call')}
-            variant="destructive"
-            size="sm"
-            isDisabled={!call.sessionActive}
-            icon={<Icon icon={IconPhoneOff} />}
-            onClick={call.handleEnd}
-          />
-        );
-      case 'expand':
-        return (
-          <IconButton
-            key="expand"
-            label={t('@theorem.live.expand')}
-            tooltip={t('@theorem.live.expand')}
-            variant="ghost"
-            size="sm"
-            icon={<Icon icon={IconArrowsDiagonal} />}
-            onClick={onExpand}
-          />
-        );
-      default:
-        return null;
-    }
+  const parts: Partial<Record<LiveControlId, () => ReactNode>> = {
+    mic: () => <LiveMicToggle key="mic" call={call} size="sm" />,
+    call: () => (
+      <IconButton
+        key="call"
+        label={t('@theorem.live.end_call')}
+        tooltip={t('@theorem.live.end_call')}
+        variant="destructive"
+        size="sm"
+        isDisabled={!call.sessionActive}
+        icon={<Icon icon={IconPhoneOff} />}
+        onClick={call.handleEnd}
+      />
+    ),
+    expand: () => (
+      <IconButton
+        key="expand"
+        label={t('@theorem.live.expand')}
+        tooltip={t('@theorem.live.expand')}
+        variant="ghost"
+        size="sm"
+        icon={<Icon icon={IconArrowsDiagonal} />}
+        onClick={onExpand}
+      />
+    ),
   };
   const ids = liveControlIds(
     { voiceAvailable: call.voiceAvailable, videoAvailable: false },
     { minimize: false, captions: false, expand: true },
   );
-  const controls: LiveControl[] = ids.map((id) => ({ id, node: node(id) }));
+  const controls: LiveControl[] = ids.map((id) => ({ id, node: parts[id]?.() ?? null }));
   return <>{renderLiveControls(slot, call, controls)}</>;
 }

@@ -16,8 +16,6 @@ import {
   IconCamera,
   IconCameraRotate,
   IconMessage,
-  IconMicrophone,
-  IconMicrophoneOff,
   IconPhone,
   IconPhoneOff,
   IconVideo,
@@ -27,6 +25,7 @@ import { Fragment, type ReactNode, useLayoutEffect, useRef } from 'react';
 import { InkWaveform } from '../components/InkWaveform.tsx';
 import type { LiveCall } from '../components/live/use-live-call.ts';
 import { LiveCaptionsPanel } from './LiveCaptionsPanel.tsx';
+import { LiveMicToggle } from './LiveMicToggle.tsx';
 import { LiveToolGateDialog } from './LiveToolGateDialog.tsx';
 import { LiveVideoPreview } from './LiveVideoPreview.tsx';
 import { liveStateLabel, type TheoremLabels } from './labels.ts';
@@ -392,54 +391,32 @@ function LiveControls({
 }) {
   const t = useLabels();
   const inactive = !call.sessionActive;
-  const node = (id: LiveControlId): ReactNode => {
-    switch (id) {
-      case 'mic':
-        return (
-          <ToggleButton
-            key="mic"
-            label={t('@theorem.live.microphone')}
-            tooltip={t(call.isMuted ? '@theorem.live.unmute' : '@theorem.live.mute')}
-            isIconOnly
-            isPressed={!call.isMuted}
-            isDisabled={inactive}
-            icon={<Icon icon={IconMicrophone} />}
-            pressedIcon={<Icon icon={IconMicrophoneOff} />}
-            onPressedChange={call.handleToggleMic}
-          />
-        );
-      case 'video':
-        return <LiveVideoControls key="video" call={call} />;
-      case 'snapshot':
-        return (
-          <IconButton
-            key="snapshot"
-            label={t('@theorem.live.snapshot')}
-            tooltip={t('@theorem.live.snapshot')}
-            variant="ghost"
-            isDisabled={inactive}
-            icon={<Icon icon={IconCamera} />}
-            onClick={call.handleSnapshot}
-          />
-        );
-      case 'minimize':
-        return (
-          <IconButton
-            key="minimize"
-            label={t('@theorem.live.minimize')}
-            tooltip={t('@theorem.live.minimize')}
-            variant="ghost"
-            icon={<Icon icon={IconArrowsDiagonalMinimize2} />}
-            onClick={onMinimize}
-          />
-        );
-      case 'captions':
-        return <Fragment key="captions">{captionsToggle}</Fragment>;
-      case 'call':
-        return <LiveCallButton key="call" call={call} />;
-      case 'expand':
-        return null;
-    }
+  const parts: Partial<Record<LiveControlId, () => ReactNode>> = {
+    mic: () => <LiveMicToggle key="mic" call={call} />,
+    video: () => <LiveVideoControls key="video" call={call} />,
+    snapshot: () => (
+      <IconButton
+        key="snapshot"
+        label={t('@theorem.live.snapshot')}
+        tooltip={t('@theorem.live.snapshot')}
+        variant="ghost"
+        isDisabled={inactive}
+        icon={<Icon icon={IconCamera} />}
+        onClick={call.handleSnapshot}
+      />
+    ),
+    minimize: () => (
+      <IconButton
+        key="minimize"
+        label={t('@theorem.live.minimize')}
+        tooltip={t('@theorem.live.minimize')}
+        variant="ghost"
+        icon={<Icon icon={IconArrowsDiagonalMinimize2} />}
+        onClick={onMinimize}
+      />
+    ),
+    captions: () => <Fragment key="captions">{captionsToggle}</Fragment>,
+    call: () => <LiveCallButton key="call" call={call} />,
   };
   const ids = liveControlIds(call, {
     minimize: onMinimize !== undefined,
@@ -447,7 +424,7 @@ function LiveControls({
     expand: false,
     snapshot: call.snapshotAvailable && call.isVideoOn,
   });
-  const controls: LiveControl[] = ids.map((id) => ({ id, node: node(id) }));
+  const controls: LiveControl[] = ids.map((id) => ({ id, node: parts[id]?.() ?? null }));
 
   return (
     <Toolbar

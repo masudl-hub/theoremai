@@ -660,7 +660,7 @@ async function received(sessionId: string, text: string, ref: string | undefined
 | `released` | The run ended, and no run holds the conversation. |
 | `continue` | Items wait that a reply may be told now. The run's `hold` still has the conversation under `ref`. See [Run the follow-up](#run-the-follow-up). |
 | `held` | Another run holds the conversation until `leasedUntil`. This run ran nothing. |
-| `lost` | Another run took the conversation from this run. |
+| `lost` | Another run took the conversation from this run. A reply to a message then ends with an `error` line, `session.reply_lost`. |
 
 | Method | Use |
 | --- | --- |
@@ -919,6 +919,8 @@ const core = createTheoremConversationCore({
 - `createTheoremHandler` takes the same `prepare`. The page shows the line as the reply.
 
 A reply to a message can lose its hold while it runs: a newer message took the conversation over. The core then calls `beforeSave` with `ended: 'lost'`, and calls `write` with `ended: 'lost'` and an empty `told`. Your store keeps the blocks that the person saw and marks no item as told. `afterSave` does not run. The memory store and the sealed store refuse this write, because they keep no holds. A store that refuses it keeps nothing, and the core reports nothing. With no `beforeSave`, or for a reply to no message, a lost reply writes nothing.
+
+A lost reply to a message always ends with an `error` line, kind `conflict`, copy `session.reply_lost`, after any save. The page shows it as a failure. Theorem does not run the reply again. To keep the reply, save it in `beforeSave` with a store that keeps holds. To run it again, send the person's message again from your app.
 
 Set `compact` when your app compacts the history in its own run. After a reply's save, the core calls `compact(at, { history, tokens })` in place of its own compaction, and writes nothing more. When it throws, the core reports the error to `onError`.
 

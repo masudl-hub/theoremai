@@ -461,6 +461,15 @@ async function saveLost(
   }
 }
 
+/** The failure a reply to a message ends on when its hold lost the conversation before its save. */
+function lostFailure(): ErrorEvent {
+  return toErrorEvent(
+    new TheoremError('conflict', labelText('session.reply_lost'), {
+      copy: { key: 'session.reply_lost' },
+    }),
+  );
+}
+
 /** The runner's hold and steps for the save of the paused reply it walks away from. */
 function walkedAway(
   runner: ReplyRunner,
@@ -789,6 +798,8 @@ async function* runReply(
   const refusal = runner.refused?.();
   if (!(await held())) {
     await lost(settled);
+    // invariant: A reply to a message never ends lost in silence; its page shows the loss.
+    if (answers === 'message') yield host.forReader(lostFailure());
     return;
   }
   if (runner.signal.aborted) {

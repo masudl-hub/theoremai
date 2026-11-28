@@ -370,6 +370,23 @@ Deno.test('a reply to a message whose hold lost the conversation tells nothing, 
   );
 });
 
+Deno.test('a reply to a message whose hold lost the conversation ends on a lost failure, never in silence', async () => {
+  const { store } = recordingStore();
+  const lines = await linesOf(
+    messageReply({
+      host: hostOf(store),
+      opened: NEW(),
+      message: message('hello'),
+      saved: [{ id: 'row-1', kind: 'user-text', text: 'hello' }],
+      runner: runner(ANSWER, { hold: 'hold-1', held: () => Promise.resolve(false) }),
+    }),
+  );
+  const last = lines.at(-1);
+  assert(last?.type === 'error', 'a lost reply ended with no failure');
+  assertEquals(last.errorKind, 'conflict');
+  assertEquals(last.errorCopy, { key: 'session.reply_lost' });
+});
+
 Deno.test('a lost reply with no shaping step, and a lost wake, write nothing', async () => {
   const { store, writes } = recordingStore();
   const lost = { held: () => Promise.resolve(false) };

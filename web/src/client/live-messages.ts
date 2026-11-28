@@ -10,6 +10,8 @@ import { type ProviderCheckpoint, providerCheckpointSchema } from '@theoremjs/ag
 import {
   GATE_DECISIONS,
   type GateDecision,
+  type JsonValue,
+  jsonValueSchema,
   type ToolGate,
   type TraceRecord,
   TURN_EVENT_SCHEMAS,
@@ -117,7 +119,14 @@ export const liveClientMessageSchema: z.ZodType<LiveClientMessage> = liveClientM
 
 /** The envelopes a relay sends the live client. */
 export type LiveServerEnvelope =
-  | { type: 'ready'; profile?: string; sessionId?: string }
+  /**
+   * The call is open. `startsToolCalls: 'relay'` says the relay runs each call the model makes
+   * itself, and sends the page only a step that is the page's: a `dispatched` call to a page
+   * tool, or a `gated` call to answer. Left out, the page starts each call (`executeTool`).
+   */
+  | { type: 'ready'; profile?: string; sessionId?: string; startsToolCalls?: 'page' | 'relay' }
+  /** The host's own message, from its relay to its page (`liveHostEnvelope`); Theorem never reads it. */
+  | { type: 'host'; message: JsonValue }
   /** The session's events; one of a kind this client does not know arrives as `unsupported`, one that fails its check as `malformed`. */
   | { type: 'events'; events: (TurnEvent | UnsupportedEvent | MalformedEvent)[] }
   /** A trace record the session wrote, from a relay that delivers its traces (the studio). */
@@ -163,7 +172,9 @@ const liveServerEnvelopeKinds = {
     type: z.literal('ready'),
     profile: z.string().optional(),
     sessionId: z.string().optional(),
+    startsToolCalls: z.enum(['page', 'relay']).optional(),
   }),
+  host: z.object({ type: z.literal('host'), message: jsonValueSchema }),
   events: z.object({ type: z.literal('events'), events: z.array(z.unknown()) }),
   trace: z.object({ type: z.literal('trace'), record: traceRecordSchema }),
   error: z.object({ type: z.literal('error') }).and(hostErrorBodySchema),
@@ -241,12 +252,14 @@ export type LiveSocket = Pick<
   WebSocket,
   'readyState' | 'binaryType' | 'send' | 'close' | 'onopen' | 'onmessage' | 'onclose' | 'onerror'
 >;
+/** Which open a socket is for: `reconnect` is a try at taking a dropped call up again. */
+export type LiveSocketOpen = { reconnect: boolean };
 /** What a call connects to: a profile the relay knows by id, or the host's own message for its relay. */
 export type LiveConnection = {
   profile?: string;
   openMessage?: Record<string, unknown>;
   /** As `LiveClientOptions.relayUrl`. */
   relayUrl?: string;
-  /** As `LiveClientOptions.createSocket`: makes the socket for each connect, given the URL. */
-  createSocket?: (url: string) => LiveSocket;
+  /** As `LiveClientOptions.createSocket`: makes the socket for each open, first and every retry. */
+  createSocket?: (url: string, open: LiveSocketOpen) => LiveSocket | Promise<LiveSocket>;
 };

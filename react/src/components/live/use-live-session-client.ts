@@ -1,4 +1,4 @@
-import type { SessionEventOf, TurnEvent } from '@theoremjs/agents';
+import type { JsonValue, SessionEventOf, TurnEvent } from '@theoremjs/agents';
 import type {
   LiveCallOptions,
   LiveConnectPhase,
@@ -125,6 +125,13 @@ export function useLiveSessionClient(bindings: LiveClientBindings) {
       onSessionReady: (info) => {
         bindingsRef.current.onSessionReady?.(info);
       },
+      ...(b.onHostMessage
+        ? {
+            onHostMessage: (message: JsonValue) => {
+              bindingsRef.current.onHostMessage?.(message);
+            },
+          }
+        : {}),
       onConnectPhase: (phase) => {
         b.setConnectPhase(phase);
       },

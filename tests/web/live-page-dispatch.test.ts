@@ -1,8 +1,12 @@
 import { assert, assertEquals, assertRejects } from '@std/assert';
 import { createKernelScope, geminiProvider, type TurnEvent, z } from '../../mod.ts';
 import {
+  createMemoryPageToolBroker,
   createMemorySessionStore,
   createTheoremSessionBoundary,
+  sessionPageDispatch,
+  sessionStateStore,
+  sessionToolCoordinator,
 } from '../../web/src/server/mod.ts';
 import { MockLiveWebSocket } from '../fixtures/live-socket.ts';
 import { HOST_BINDINGS } from '../fixtures/models.ts';
@@ -109,4 +113,100 @@ Deno.test('native live approval dispatch uses saved prepared input and settles o
     await drain;
   }
   assert(events.some((event) => event.type === 'tool' && event.tool.phase === 'complete'));
+});
+
+Deno.test('a page tool run by a brain process: the relay hands the page its grant and settles the call', async () => {
+  const scope = createKernelScope();
+  scope.providers.register(geminiProvider);
+  scope.tools.register({
+    type: 'function',
+    name: 'page_mark',
+    description: 'Mark the page',
+    category: 'test',
+    access: 'read-write',
+    paths: ['*'],
+    loadTier: 'T0',
+    permission: 'auto',
+    answeredBy: 'page',
+    input: z.object({ id: z.string() }),
+    output: z.object({ ok: z.boolean() }),
+  });
+  scope.profiles.register({
+    id: 'live_split',
+    type: 'live',
+    identity: { handle: 'Live' },
+    models: { default: { ...HOST_BINDINGS.gemini31FlashLive, keySlot: 'key' } },
+    live: { voice: 'Aoede', ingress: { text: true } },
+    tools: { allow: ['page_mark'] },
+  });
+  // The store and the page broker are what the two processes share.
+  const shared = createMemorySessionStore();
+  const broker = createMemoryPageToolBroker();
+  const state = () => sessionStateStore(shared, 30 * 60_000, TEST_OPERATION_RETENTION_MS);
+  const brain = {
+    execution: sessionToolCoordinator(state(), 'owner'),
+    page: sessionPageDispatch(state(), 'owner', broker),
+  };
+  const relay = { page: sessionPageDispatch(state(), 'owner', broker) };
+
+  const socket = new MockLiveWebSocket();
+  const session = await scope.runSession(
+    { profile: 'live_split' },
+    {
+      vault: { key: 'fixture' },
+      openWebSocket: () => {
+        queueMicrotask(() => socket.open());
+        return Promise.resolve(socket as unknown as WebSocket);
+      },
+    },
+  );
+  const called = Promise.withResolvers<{ callId: string; operationId?: string }>();
+  const drain = (async () => {
+    for await (const event of session.events()) {
+      if (event.type === 'tool' && event.tool.phase === undefined) {
+        called.resolve({ callId: event.tool.callId, operationId: event.tool.operationId });
+      }
+    }
+  })();
+  try {
+    socket.deliver({
+      toolCall: { functionCalls: [{ id: 'call', name: 'page_mark', args: { id: 'x' } }] },
+    });
+    const { callId, operationId } = await called.promise;
+    assert(operationId);
+    const ran: TurnEvent[] = [];
+    for await (const event of scope.invokeTool({
+      profile: 'live_split',
+      name: 'page_mark',
+      callId,
+      operationId,
+      input: { id: 'x' },
+      execution: brain.execution,
+      pageExecution: brain.page.execution,
+    })) {
+      ran.push(event);
+      if (event.type !== 'tool' || event.tool.phase !== 'dispatch') continue;
+      // The relay pushes this grant to the page; the page's answer comes back to the relay.
+      await relay.page.answer({
+        callId,
+        operationId,
+        grantId: event.tool.grantId,
+        page: { output: { ok: true } },
+      });
+    }
+    const settled = await session.answerToolCall({ callId, events: ran });
+    assertEquals(settled.outputRaw, { ok: true });
+    const responses = socket.sent.flatMap(
+      (frame) => JSON.parse(frame).toolResponse?.functionResponses ?? [],
+    );
+    assertEquals(
+      responses.map((response: { id: string }) => response.id),
+      ['call'],
+    );
+    assertEquals((await state().read('owner')).operations[operationId]?.status, 'settled');
+  } finally {
+    socket.close();
+    await session.close();
+    await drain;
+  }
 });

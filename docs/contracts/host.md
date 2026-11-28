@@ -149,6 +149,18 @@ answers its grant on `/page-result` with `page: { output }`, or `page: { unanswe
 has no function for the tool. `withPageToolDispatch` does this from its `pageTools`, and
 `useTheoremChat` applies it, with no prompt.
 
+A relay whose tools run on another server can start each call itself. Its `ready`
+envelope then carries `startsToolCalls: 'relay'`, and the page sends no `executeTool`
+until the relay pushes it an unasked `executeToolResult`: `dispatched` runs the page
+tool and `gated` calls `onGate`. The tool server runs the call with `invokeTool` and the
+same session store, with `sessionPageDispatch` on a page broker the two servers share. The relay
+settles the call with `session.answerToolCall({ callId, events })`. Left out, the page
+starts each call, as above. See the [web README](../../web/README.md#run-calls-on-another-server).
+
+A relay sends the page its own messages with `liveHostEnvelope(message)`: a `host`
+envelope Theorem does not read. `LiveSessionClient` gives each one to `onHostMessage`
+as it arrives. Without that option, it reaches `onTurnEvent` as `unsupported`.
+
 The kernel never times out an ungated held call, so the relay does:
 `attachStudioLiveSession` starts a timer when the model makes a call
 (`clientCallTimeoutMs` in its options, default 20 s) and clears it when the

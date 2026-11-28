@@ -16,6 +16,7 @@
 
 import {
   describeError,
+  type JsonValue,
   labelText,
   type SessionEvent,
   type SessionEventOf,
@@ -75,6 +76,8 @@ type InboundTurnAccum = {
   toolCalls: LiveToolCall[];
   mediaChunks: MediaChunk[];
   cancelledToolIds: Set<string>;
+  /** Calls that ended in this batch, so a relay that starts calls sends them no step. */
+  endedToolIds: Set<string>;
 };
 
 function emptyInboundTurnAccum(): InboundTurnAccum {
@@ -82,12 +85,13 @@ function emptyInboundTurnAccum(): InboundTurnAccum {
     toolCalls: [],
     mediaChunks: [],
     cancelledToolIds: new Set(),
+    endedToolIds: new Set(),
   };
 }
 
-export type { LiveConnection, LiveSocket } from './live-messages.ts';
+export type { LiveConnection, LiveSocket, LiveSocketOpen } from './live-messages.ts';
 
-import type { LiveSocket } from './live-messages.ts';
+import type { LiveSocket, LiveSocketOpen } from './live-messages.ts';
 
 export interface LiveClientOptions extends LiveClientTuning {
   profile?: string;
@@ -106,10 +110,18 @@ export interface LiveClientOptions extends LiveClientTuning {
   /** The relay's WebSocket URL. Default: `/api/live/relay` on the page's host, with `?profile=`. */
   relayUrl?: string;
   /**
-   * Makes the socket for each connect, given the URL the client would open. In-process
+   * Makes the socket for each open, the first connect and every reconnect, given the URL the
+   * client would open. It may wait, such as to fetch a token for this one open; the connect
+   * timeout counts the wait, and a refusal fails this open as a lost socket does. In-process
    * connections reuse the same microphone, playback, and tool client. Default: `new WebSocket(url)`.
    */
-  createSocket?: (url: string) => LiveSocket;
+  createSocket?: (url: string, open: LiveSocketOpen) => LiveSocket | Promise<LiveSocket>;
+  /**
+   * The host's own message from its relay (`liveHostEnvelope`), as it arrives: ahead of what the
+   * client is still reading, so a hang-up it carries lands before a close that follows it. Without
+   * it, a host message reaches `onTurnEvent` as `unsupported`.
+   */
+  onHostMessage?: (message: JsonValue) => void;
   /** When false, skip microphone capture; session still receives model audio. */
   voiceIngress?: boolean;
   onStatusChange?: (status: LiveSessionStatus) => void;
@@ -160,6 +172,18 @@ function safeDisconnect(node?: { disconnect?: () => void } | null): void {
     node.disconnect();
   } catch {
     // why: disconnect() throws for a node that is not connected; it is disconnected either way.
+  }
+}
+
+/** invariant: The tool phases after which the relay sends a call no more steps. */
+const RELAY_CALL_ENDS: ReadonlySet<string> = new Set(['complete', 'error', 'cancel', 'background']);
+
+/** Closes a socket the client will not use. */
+function closeQuietly(socket: LiveSocket): void {
+  try {
+    socket.close();
+  } catch {
+    // why: closing a socket that already closed throws; it is closed either way.
   }
 }
 
@@ -248,6 +272,17 @@ export class LiveSessionClient {
   private lostAt: number | undefined;
   private reconnectTries = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Bumped on each teardown, so a socket that arrives after its open was given up is closed. */
+  private openGeneration = 0;
+  /** Why the last try at opening failed, kept as the cause when the reconnects run out. */
+  private lastOpenError: Error | undefined;
+  /** The relay said it starts each call (`ready.startsToolCalls`); the page answers only its steps. */
+  private relayStartsCalls = false;
+  /** The model's calls the relay may send a step for, by id, until each settles. */
+  private relayCalls = new Map<string, LiveToolCall>();
+  private gateChain: Promise<void> = Promise.resolve();
+  /** Calls whose step the page is answering now. */
+  private relayRunning = new Set<string>();
 
   constructor(options: LiveClientOptions) {
     this.options = options;
@@ -287,6 +322,7 @@ export class LiveSessionClient {
       );
     }
     this.pendingExecuteResults.clear();
+    this.relayCalls.clear();
     if (!this.ws) return;
     this.ws.onopen = null;
     this.ws.onmessage = null;
@@ -305,9 +341,11 @@ export class LiveSessionClient {
     this.reconnectTimer = null;
     this.reconnectTries = 0;
     this.droppedAt = undefined;
+    this.lastOpenError = undefined;
   }
 
   private teardownConnection(): void {
+    this.openGeneration += 1;
     this.clearConnectTimeout();
     this.micActivating = false;
     this.setConnectPhase(null);
@@ -324,8 +362,8 @@ export class LiveSessionClient {
     this.setStatus('error');
   }
 
-  private createSocket(url: string): LiveSocket {
-    return this.options.createSocket?.(url) ?? new WebSocket(url);
+  private createSocket(url: string, open: LiveSocketOpen): LiveSocket | Promise<LiveSocket> {
+    return this.options.createSocket ? this.options.createSocket(url, open) : new WebSocket(url);
   }
 
   /**
@@ -392,8 +430,11 @@ export class LiveSessionClient {
     const delay = this.tuning.reconnectDelaysMs[this.reconnectTries];
     if (delay === undefined) {
       const droppedAt = this.droppedAt;
-      // labels-exempt: internal diagnostic; the user reads error.network
-      this.failSession(new TheoremError('network', 'live call dropped and could not reconnect'));
+      const cause = this.lastOpenError;
+      this.failSession(
+        // labels-exempt: internal diagnostic; the user reads error.network
+        new TheoremError('network', 'live call dropped and could not reconnect', { cause }),
+      );
       this.lostAt = droppedAt;
       return;
     }
@@ -406,6 +447,7 @@ export class LiveSessionClient {
 
   /** A try at opening failed: a reconnect waits and tries again, a first connect fails the call. */
   private failOpen(error: Error): void {
+    this.lastOpenError = error;
     if (this.status !== 'reconnecting') {
       if (!this.startOver()) this.failSession(error);
       return;
@@ -416,9 +458,17 @@ export class LiveSessionClient {
 
   private async open(as: 'connecting' | 'reconnecting'): Promise<void> {
     this.teardownConnection();
+    const generation = this.openGeneration;
     this.sessionOver = false;
     this.setStatus(as);
     if (as === 'connecting') this.setConnectPhase('socket');
+
+    this.connectTimeout = setTimeout(() => {
+      if (this.opening) {
+        // labels-exempt: internal diagnostic; the user reads error.timeout
+        this.failOpen(new TheoremError('timeout', 'live connect timed out'));
+      }
+    }, this.tuning.connectTimeoutMs);
 
     try {
       const AudioContextClass = globalThis.AudioContext;
@@ -434,7 +484,14 @@ export class LiveSessionClient {
       const defaultUrl = `${protocol}//${globalThis.location.host}/api/live/relay${profileParam}`;
       const url = this.options.relayUrl || defaultUrl;
 
-      this.ws = this.createSocket(url);
+      const made = this.createSocket(url, { reconnect: as === 'reconnecting' });
+      // why: a socket made at once is wired at once, as before, so its open event is never missed.
+      const socket = made instanceof Promise ? await made : made;
+      if (generation !== this.openGeneration) {
+        closeQuietly(socket);
+        return;
+      }
+      this.ws = socket;
       this.ws.binaryType = 'arraybuffer';
 
       this.ws.onopen = () => {
@@ -442,13 +499,6 @@ export class LiveSessionClient {
         this.sentContext = JSON.stringify(open.context);
         this.ws?.send(JSON.stringify(open));
       };
-
-      this.connectTimeout = setTimeout(() => {
-        if (this.opening) {
-          // labels-exempt: internal diagnostic; the user reads error.timeout
-          this.failOpen(new TheoremError('timeout', 'live connect timed out'));
-        }
-      }, this.tuning.connectTimeoutMs);
 
       this.ws.onmessage = (event: MessageEvent<string | ArrayBuffer | Blob>) => {
         this.enqueueServerMessage(event.data);
@@ -472,7 +522,12 @@ export class LiveSessionClient {
         this.failOpen(new TheoremError('network', 'live socket error'));
       };
     } catch (err) {
-      this.failOpen(new TheoremError('internal', describeError(err), { cause: err }));
+      if (generation !== this.openGeneration) return;
+      this.failOpen(
+        err instanceof TheoremError
+          ? err
+          : new TheoremError('internal', describeError(err), { cause: err }),
+      );
     }
   }
 
@@ -613,33 +668,97 @@ export class LiveSessionClient {
     const accum = this.collectInboundTurn(payload.events);
     const runnableTools = accum.toolCalls.filter((call) => !accum.cancelledToolIds.has(call.id));
     for (const call of runnableTools) {
-      this.toolChain = this.toolChain
-        .then(() =>
-          runLiveToolCall({
-            executeToolOnRelay: (args) => this.executeToolOnRelay(args),
-            pageTools: this.options.pageTools,
-            onGate: this.options.onGate,
-            name: call.name,
-            toolArgs: call.arguments,
-            callId: call.id,
-            operationId: issuedOperationId(call),
-          }),
-        )
-        .catch((err: unknown) => {
-          this.options.onError?.(asError(err));
-        });
+      if (this.relayStartsCalls) {
+        if (!accum.endedToolIds.has(call.id)) this.relayCalls.set(call.id, call);
+      } else this.runToolCall(call);
     }
     this.scheduleMediaChunks(accum.mediaChunks);
   }
 
+  /** One call, after the calls before it: from its start, or from the step the relay sent. */
+  private runToolCall(call: LiveToolCall, firstStep?: LiveToolStep): void {
+    const onGate = this.options.onGate;
+    const run = () =>
+      runLiveToolCall({
+        executeToolOnRelay: (args) => this.executeToolOnRelay(args),
+        pageTools: this.options.pageTools,
+        ...(onGate ? { onGate: (prompt: LiveToolGatePrompt) => this.askGate(onGate, prompt) } : {}),
+        name: call.name,
+        toolArgs: call.arguments,
+        callId: call.id,
+        operationId: issuedOperationId(call),
+        ...(firstStep ? { firstStep } : {}),
+      });
+    const settle = (ran: Promise<void>) =>
+      ran
+        .catch((err: unknown) => {
+          this.options.onError?.(asError(err));
+        })
+        .finally(() => {
+          this.relayRunning.delete(call.id);
+        });
+    // why: The relay that sends a step may run calls side by side; a page answer never waits behind another call's open gate.
+    if (firstStep) void settle(run());
+    else this.toolChain = settle(this.toolChain.then(run));
+  }
+
+  /** invariant: One gate at a time reaches `onGate`; the call view shows one prompt. */
+  private askGate(
+    onGate: (prompt: LiveToolGatePrompt) => Promise<LiveGateReply>,
+    prompt: LiveToolGatePrompt,
+  ): Promise<LiveGateReply> {
+    const asked = this.gateChain.then(() => onGate(prompt));
+    this.gateChain = asked.then(
+      () => undefined,
+      () => undefined,
+    );
+    return asked;
+  }
+
+  /** A step the relay sent unasked, for a relay that starts each call: the page answers it. */
+  private answerRelayStep(payload: ExecuteToolReply): void {
+    if (!this.relayStartsCalls) return;
+    if (payload.status !== 'dispatched' && payload.status !== 'gated') return;
+    const call = this.relayCalls.get(payload.callId);
+    if (
+      !call ||
+      call.operationId !== payload.operationId ||
+      this.relayRunning.has(payload.callId)
+    ) {
+      this.options.onError?.(
+        new TheoremError(
+          'request',
+          `the relay sent a step for call ${payload.callId}, which the page is not waiting to answer`, // labels-exempt: internal diagnostic
+        ),
+      );
+      return;
+    }
+    this.relayRunning.add(call.id);
+    this.runToolCall(
+      call,
+      payload.status === 'gated'
+        ? { status: 'gated', gate: payload.gate }
+        : { status: 'dispatched', grantId: payload.grantId, arguments: payload.arguments },
+    );
+  }
+
   private enqueueServerMessage(data: string | ArrayBuffer | Blob): void {
+    if (typeof data !== 'string') return;
+    const payload = parseLiveServerEnvelope(data);
+    if (payload.type === 'host' && this.options.onHostMessage) {
+      try {
+        this.options.onHostMessage(payload.message);
+      } catch (err) {
+        this.options.onError?.(asError(err));
+      }
+      return;
+    }
     this.inboundChain = this.inboundChain
       .then(async () => {
-        if (typeof data !== 'string') return;
-
-        const payload = parseLiveServerEnvelope(data);
         // why: An envelope the client can't use reaches onTurnEvent like any event; the call goes on.
-        if (payload.type === 'unsupported' || payload.type === 'malformed') {
+        if (payload.type === 'host') {
+          this.options.onTurnEvent?.({ type: 'unsupported', received: 'host', raw: payload });
+        } else if (payload.type === 'unsupported' || payload.type === 'malformed') {
           this.options.onTurnEvent?.(payload);
         } else await this.processServerEnvelope(payload);
       })
@@ -651,6 +770,7 @@ export class LiveSessionClient {
   private async handleReadyEnvelope(
     payload: Extract<LiveServerEnvelope, { type: 'ready' }>,
   ): Promise<void> {
+    this.relayStartsCalls = payload.startsToolCalls === 'relay';
     this.options.onSessionReady?.({
       sessionId: payload.sessionId,
       profile: payload.profile,
@@ -672,7 +792,11 @@ export class LiveSessionClient {
 
   private handleExecuteToolResultEnvelope(payload: ExecuteToolReply): void {
     const pending = this.pendingExecuteResults.get(payload.operationId);
-    if (!pending || pending.callId !== payload.callId) return;
+    if (!pending) {
+      this.answerRelayStep(payload);
+      return;
+    }
+    if (pending.callId !== payload.callId) return;
     this.pendingExecuteResults.delete(payload.operationId);
     if (payload.status === 'refused') {
       pending.reject(hostError(payload.body, 'request'));
@@ -737,6 +861,10 @@ export class LiveSessionClient {
         break;
       case 'tool':
         applyLiveToolTurnEvent(event.tool, accum);
+        if (event.tool.phase && RELAY_CALL_ENDS.has(event.tool.phase)) {
+          accum.endedToolIds.add(event.tool.callId);
+          this.relayCalls.delete(event.tool.callId);
+        }
         break;
       case 'done':
         this.handleDoneTurnEvent(event);

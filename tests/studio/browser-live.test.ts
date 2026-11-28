@@ -34,7 +34,10 @@ Deno.test('browser live sessions resolve registered providers with the host sock
     },
   );
   assert(connection.createSocket);
-  const socket = connection.createSocket('wss://example.test/api/live/relay');
+  const made = connection.createSocket('wss://example.test/api/live/relay', { reconnect: false });
+  // why: A socket made at once is wired at once, as the client does, so its open event is not missed.
+  assert(!(made instanceof Promise));
+  const socket = made;
   let stopTimer: ReturnType<typeof setTimeout> | undefined;
   let lastType = 'none';
   const ready = new Promise<void>((resolve, reject) => {

@@ -1,3 +1,4 @@
+import type { JsonValue } from '@theoremjs/agents';
 import type { ClientTurnEvent, StatedTurn } from '../transport.ts';
 import type { LiveClientTuning } from './live-options.ts';
 
@@ -38,6 +39,8 @@ export type LiveCallOptions = LiveClientTuning & {
   onSessionClosing?: (timeLeftMs?: number) => void;
   /** The relay opened the call: the id it gave the call, and the profile it runs. */
   onSessionReady?: (info: { sessionId?: string; profile?: string }) => void;
+  /** The host's own message from its relay, as `LiveClientOptions.onHostMessage`. */
+  onHostMessage?: (message: JsonValue) => void;
 };
 
 /**

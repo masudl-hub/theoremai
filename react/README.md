@@ -495,7 +495,9 @@ const call = useLiveCall({ iface, connection: () => ({ profile: 'support.voice' 
 <LiveRunner call={call} />
 ```
 
-This code opens `wss://<your host>/api/live/relay?profile=<id>`. To send your own message to the relay, add `openMessage`. To use your own socket, add `createSocket`.
+This code opens `wss://<your host>/api/live/relay?profile=<id>`. To send your own message to the relay, add `openMessage`. To use your own socket, add `createSocket`. The call asks `createSocket` for each open, the first and each reconnect, and waits when it returns a promise: see [Tune the call](https://github.com/masudl-hub/theoremai/blob/main/web/README.md#tune-the-call).
+
+To get the messages your relay sends with `liveHostEnvelope`, give `useLiveCall` an `onHostMessage`. See [Send the page your own messages](https://github.com/masudl-hub/theoremai/blob/main/web/README.md#send-the-page-your-own-messages).
 
 `LiveRunner` also accepts `theme`, `mode`, `labels`, `media`, `resolveMedia`, `mediaViewer`, and `trace`. Its captions show the media a tool returns as the chat does: see [Tool media](#tool-media). Tool gates in a call appear in a dialog over the call.
 

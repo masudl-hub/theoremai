@@ -193,9 +193,79 @@ Set these options when your app needs a different retry plan, microphone, or rel
 | `audio.inputSampleRate` | The sample rate, in Hz, of the PCM the client sends. | `16000` |
 | `audio.outputSampleRate` | The sample rate, in Hz, of raw PCM audio from the model. | `24000` |
 | `relayUrl` | The relay address. | `wss://<host>/api/live/relay?profile=<id>` |
-| `createSocket` | Makes the socket for a URL, for a socket of your own. | `new WebSocket(url)` |
+| `createSocket` | Makes the socket for each open: the first and each reconnect. It gets the URL and `{ reconnect }`, and can return a promise, for example to get a new token for each connect. The connect timeout includes the wait. If it throws or rejects, the open fails with that error. | `new WebSocket(url)` |
 
 `sendVideo(data, mimeType)` returns `true` when the frame went to the relay, and `false` when no socket is open.
+
+```ts
+const client = new LiveSessionClient({
+  createSocket: async (url) => {
+    const token = await mintCallToken();
+    return new WebSocket(url, [`token.${token}`]);
+  },
+});
+```
+
+If the last reconnect fails, the client sends a `network` error. That error's `cause` is the error from the last open.
+
+#### Send the page your own messages
+
+Your relay can send the page a message that Theorem does not read, such as "the call ended because the minutes ran out". Make it with `liveHostEnvelope` and send it on the socket. The page gets it in `onHostMessage`:
+
+```ts
+// The relay
+import { liveHostEnvelope } from '@theoremjs/web/server';
+socket.send(liveHostEnvelope({ type: 'call.ended', reason: 'minutes_ran_out' }));
+
+// The page
+const client = new LiveSessionClient({
+  onHostMessage: (message) => showCallEnded(message),
+});
+```
+
+- The message is any JSON value.
+- The page gets it when it arrives, before the messages that came earlier finish. A handler that calls `client.disconnect()` therefore stops the call before the socket closes, so the client does not reconnect.
+- It can come before the call is ready.
+- Without `onHostMessage`, the page gets it in `onTurnEvent` as `{ type: 'unsupported', received: 'host' }`.
+- To refuse the call before it opens, send the usual error envelope, as the boundary's errors do. The client fails the connect with that error.
+
+#### Run calls on another server
+
+By default, the page starts each call the model makes: it sends `executeTool`, and the relay runs the tool. If your tools run on another server, the relay can start the calls itself. Send `startsToolCalls: 'relay'` in the `ready` envelope. The page then sends nothing for a call until the relay sends it a step:
+
+- `executeToolResult` with status `dispatched` (with `grantId` and `arguments`) runs the page tool. The page sends its answer as `executeTool` with that `grantId`.
+- `executeToolResult` with status `gated` (with `gate`) calls `onGate`. The page sends the person's decision as `executeTool` with `decision`, and `secret` when they typed one.
+- A step for a call the page does not have, or for a call that ended, goes to `onError` as a `request` error.
+- Answer each `executeTool` the page sends with one `executeToolResult`, as in the default mode. A call waits for that answer.
+- Each call runs as soon as its step comes. A page tool does not wait for another call's open gate. `onGate` gets one gate at a time.
+
+Server calls then run with no page on the socket. On the relay, run each call with `invokeTool` on the server that has the tools, and settle it with `session.answerToolCall({ callId, events })`. For a page tool, both servers use the same session store and a shared page broker:
+
+```ts
+import { invokeTool } from '@theoremjs/agents';
+import { sessionPageDispatch, sessionStateStore, sessionToolCoordinator } from '@theoremjs/web/server';
+
+// The tool server
+const state = sessionStateStore(sharedSessionStore, gateTtlMs, operationRetentionMs);
+const page = sessionPageDispatch(state, conversationId, sharedPageBroker);
+const events = [];
+for await (const event of invokeTool({
+  profile, name, callId, operationId, input,
+  execution: sessionToolCoordinator(state, conversationId),
+  pageExecution: page.execution,
+})) {
+  events.push(event);
+  // A page tool: send the page its grant. The relay gives the page's answer to `page.answer`.
+  if (event.type === 'tool' && event.tool.phase === 'dispatch') sendStepToPage(event.tool);
+}
+
+// The relay
+await session.answerToolCall({ callId, events });
+```
+
+- `createMemoryPageToolBroker` works only in one process. Two servers need a broker of your own that implements `PageToolBroker`.
+- `answerToolCall` returns `gated` when the events end at a gate. Send the page the `gated` step, then run `invokeTool` again with `resume` when its decision comes.
+- With `signInGate: 'answer'`, the session answers the model at a sign-in gate and does not wait. If the person signs in somewhere else, send the page nothing. The page then sees the call only in `onTurnEvent`.
 
 ## A chat with no framework
 

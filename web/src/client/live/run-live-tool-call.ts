@@ -1,4 +1,4 @@
-import type { ExecuteToolOnRelay } from '../live-messages.ts';
+import type { ExecuteToolOnRelay, LiveToolStep } from '../live-messages.ts';
 import type { PageTools } from './live-page-tool.ts';
 import type { LiveGateReply, LiveToolGatePrompt } from './live-tool.ts';
 
@@ -10,6 +10,8 @@ const unhandled = new Set<string>();
  * dispatched to it, and `onGate` answers any other gate. Every step is answered: a page tool
  * with no handler, or one that throws, answers with no answer, and with no `onGate` a gate is
  * refused. A call the model cancels while its gate is open is gone: nothing is sent.
+ * `firstStep` is a step the relay sent unasked, for a relay that starts each call itself:
+ * the page answers from there and does not start the call.
  */
 export async function runLiveToolCall(args: {
   executeToolOnRelay: ExecuteToolOnRelay;
@@ -19,12 +21,13 @@ export async function runLiveToolCall(args: {
   toolArgs: Record<string, unknown>;
   callId: string;
   operationId: string;
+  firstStep?: LiveToolStep;
 }): Promise<void> {
   const { executeToolOnRelay, name, toolArgs, callId, operationId } = args;
   // why: A name from the model is looked up among the host's own keys only.
   const pageTool =
     args.pageTools && Object.hasOwn(args.pageTools, name) ? args.pageTools[name] : undefined;
-  let step = await executeToolOnRelay({ callId, operationId });
+  let step = args.firstStep ?? (await executeToolOnRelay({ callId, operationId }));
   const dispatched = new Set<string>();
   while (step.status !== 'settled') {
     if (step.status === 'dispatched') {

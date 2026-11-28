@@ -147,6 +147,7 @@ export function useLiveCall({ iface, connection, video, ...options }: LiveCallIn
     onTurnEvent: options.onTurnEvent,
     onSessionClosing: options.onSessionClosing,
     onSessionReady: options.onSessionReady,
+    onHostMessage: options.onHostMessage,
     voiceAvailable,
     traces,
     handleLiveTurnEvent: gate.handleLiveTurnEvent,

@@ -27,6 +27,7 @@ import {
   pcm16BytesToFloat32,
 } from '../../web/src/client/pcm-downsample.ts';
 import type { HostErrorBody } from '../../web/src/client/transport.ts';
+import { liveHostEnvelope } from '../../web/src/server/live-envelopes.ts';
 import {
   parseLiveClientMessage,
   parseLiveOpenMessage,
@@ -522,7 +523,11 @@ function liveHarness() {
       return socket;
     },
     /** The socket opens, and the relay says the session is ready. */
-    async ready(socket: LiveSocket & { state: number }, events: unknown[] = []) {
+    async ready(
+      socket: LiveSocket & { state: number },
+      events: unknown[] = [],
+      ready: Record<string, unknown> = {},
+    ) {
       socket.state = WebSocket.OPEN;
       socket.onopen?.call(socket as never, new Event('open'));
       const say = (envelope: unknown) =>
@@ -530,8 +535,16 @@ function liveHarness() {
           socket as never,
           new MessageEvent('message', { data: JSON.stringify(envelope) }),
         );
-      say({ type: 'ready' });
+      say({ type: 'ready', ...ready });
       if (events.length) say({ type: 'events', events });
+      await new Promise<void>((resolve) => real.setTimeout(resolve, 0));
+    },
+    /** The relay sends one envelope, and the client reads what it can. */
+    async say(socket: LiveSocket, envelope: unknown) {
+      socket.onmessage?.call(
+        socket as never,
+        new MessageEvent('message', { data: JSON.stringify(envelope) }),
+      );
       await new Promise<void>((resolve) => real.setTimeout(resolve, 0));
     },
     drop(socket: LiveSocket & { state: number }) {
@@ -548,6 +561,7 @@ function liveHarness() {
       const [timer] = timers.splice(at, 1);
       timer.run();
     },
+    realSetTimeout: real.setTimeout,
     restore() {
       Reflect.set(globalThis, 'AudioContext', real.AudioContext);
       Reflect.set(globalThis, 'location', real.location);
@@ -1264,5 +1278,378 @@ Deno.test('a reconnect wait or connect timeout a timer cannot hold is a config e
       TheoremError,
     );
     assertEquals(err.kind, 'config');
+  }
+});
+
+Deno.test('a host message reaches onHostMessage as it comes; without it, onTurnEvent reads it as unsupported', async () => {
+  const live = liveHarness();
+  const heard: unknown[] = [];
+  const unsupported: unknown[] = [];
+  const statuses: string[] = [];
+  const client: LiveSessionClient = new LiveSessionClient({
+    createSocket: live.createSocket,
+    voiceIngress: false,
+    onHostMessage: (message) => {
+      heard.push(message);
+      if ((message as { kind?: string }).kind === 'hang_up') client.disconnect();
+    },
+    onStatusChange: (status) => void statuses.push(status),
+  });
+  const plain = new LiveSessionClient({
+    createSocket: live.createSocket,
+    voiceIngress: false,
+    onTurnEvent: (event) => void (event.type === 'unsupported' && unsupported.push(event.received)),
+  });
+  try {
+    await client.connect();
+    await live.say(live.sockets[0], { type: 'host', message: { kind: 'before_open' } });
+    await live.ready(live.sockets[0], [handleEvent('handle-1')]);
+    await live.say(live.sockets[0], { type: 'host', message: { kind: 'hang_up', reason: 'r' } });
+    live.drop(live.sockets[0]);
+    assertEquals(heard, [{ kind: 'before_open' }, { kind: 'hang_up', reason: 'r' }]);
+    assertEquals(statuses.at(-1), 'disconnected');
+    assertEquals(statuses.includes('reconnecting'), false);
+    assertEquals(live.sockets.length, 1);
+
+    await plain.connect();
+    await live.ready(live.sockets[1]);
+    await live.say(live.sockets[1], { type: 'host', message: [1, 'two'] });
+    assertEquals(unsupported, ['host']);
+  } finally {
+    client.disconnect();
+    plain.disconnect();
+    live.restore();
+  }
+});
+
+Deno.test('a host message lands while the client still waits on the microphone', async () => {
+  const live = liveHarness();
+  const heard: unknown[] = [];
+  const real = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: { getUserMedia: () => new Promise(() => {}) },
+  });
+  const client = new LiveSessionClient({
+    createSocket: live.createSocket,
+    onHostMessage: (message) => void heard.push(message),
+  });
+  try {
+    await client.connect();
+    await live.ready(live.sockets[0]);
+    await live.say(live.sockets[0], { type: 'host', message: 'ended' });
+    assertEquals(heard, ['ended']);
+  } finally {
+    client.disconnect();
+    if (real) Object.defineProperty(navigator, 'mediaDevices', real);
+    else Reflect.deleteProperty(navigator, 'mediaDevices');
+    live.restore();
+  }
+});
+
+Deno.test('createSocket may wait, and is asked again for each reconnect', async () => {
+  const live = liveHarness();
+  const opens: boolean[] = [];
+  const client = new LiveSessionClient({
+    createSocket: async (_url, open) => {
+      opens.push(open.reconnect);
+      await Promise.resolve();
+      return live.createSocket();
+    },
+    voiceIngress: false,
+    reconnectDelaysMs: [0],
+  });
+  try {
+    await client.connect();
+    await live.ready(live.sockets[0], [handleEvent('handle-1')]);
+    live.drop(live.sockets[0]);
+    live.fire(0);
+    await new Promise<void>((resolve) => queueMicrotask(resolve));
+    await Promise.resolve();
+    assertEquals(opens, [false, true]);
+    assertEquals(live.sockets.length, 2);
+  } finally {
+    client.disconnect();
+    live.restore();
+  }
+});
+
+Deno.test('a socket that arrives after its open was given up is closed, never used', async () => {
+  const live = liveHarness();
+  const late = Promise.withResolvers<LiveSocket>();
+  let closed = 0;
+  const client = new LiveSessionClient({
+    createSocket: () => late.promise,
+    voiceIngress: false,
+  });
+  try {
+    const connecting = client.connect();
+    client.disconnect();
+    const socket = live.createSocket();
+    socket.close = () => void closed++;
+    late.resolve(socket);
+    await connecting;
+    assertEquals(closed, 1);
+    assertEquals(socket.onmessage, null);
+    assertEquals(client.sendVideo('frame'), false);
+  } finally {
+    client.disconnect();
+    live.restore();
+  }
+});
+
+Deno.test('a createSocket that hangs times out; one that refuses keeps its kind, as the cause once the retries run out', async () => {
+  const live = liveHarness();
+  const errors: Error[] = [];
+  const hangs = new LiveSessionClient({
+    createSocket: () => new Promise<LiveSocket>(() => {}),
+    voiceIngress: false,
+    connectTimeoutMs: 1000,
+    onError: (err) => void errors.push(err),
+  });
+  let opens = 0;
+  const refuses = new LiveSessionClient({
+    createSocket: () => {
+      opens++;
+      if (opens === 1) return live.createSocket();
+      return Promise.reject(new TheoremError('auth', 'no token'));
+    },
+    voiceIngress: false,
+    reconnectDelaysMs: [0],
+    onError: (err) => void errors.push(err),
+  });
+  try {
+    void hangs.connect();
+    await Promise.resolve();
+    live.fire(1000);
+    assertEquals((errors[0] as TheoremError).kind, 'timeout');
+
+    await refuses.connect();
+    await live.ready(live.sockets[0], [handleEvent('handle-1')]);
+    live.drop(live.sockets[0]);
+    live.fire(0);
+    await new Promise<void>((resolve) => live.realSetTimeout(resolve, 0));
+    const failed = errors[1] as TheoremError;
+    assertEquals(failed.kind, 'network');
+    assertEquals((failed.cause as TheoremError).kind, 'auth');
+  } finally {
+    hangs.disconnect();
+    refuses.disconnect();
+    live.restore();
+  }
+});
+
+/** The model's call, as the relay sends it in the session's events. */
+function callEvent(callId: string, name: string, operationId = `op-${callId}`): unknown {
+  return { type: 'tool', tool: { callId, name, arguments: { a: 1 }, operationId } };
+}
+
+Deno.test('with a relay that starts each call, the page sends nothing until the relay sends it a step', async () => {
+  const live = liveHarness();
+  const errors: string[] = [];
+  const gates: string[] = [];
+  const client = new LiveSessionClient({
+    createSocket: live.createSocket,
+    voiceIngress: false,
+    pageTools: { highlight: (input) => ({ output: { lit: input.target } }) },
+    onGate: (prompt) => {
+      gates.push(prompt.gate.kind);
+      return Promise.resolve({ decision: 'approve', secret: 'typed' });
+    },
+    onError: (err) => void errors.push(err.message),
+  });
+  try {
+    await client.connect();
+    const socket = live.sockets[0];
+    await live.ready(
+      socket,
+      [callEvent('server', 'search'), callEvent('page', 'highlight'), callEvent('sign', 'mail')],
+      { startsToolCalls: 'relay' },
+    );
+    const sent = () => socket.sent.filter((m) => (m as { type: string }).type === 'executeTool');
+    assertEquals(sent(), []);
+
+    await live.say(socket, {
+      type: 'executeToolResult',
+      callId: 'page',
+      operationId: 'op-page',
+      status: 'dispatched',
+      grantId: 'g1',
+      arguments: { target: 'title' },
+    });
+    assertEquals(sent(), [
+      {
+        type: 'executeTool',
+        callId: 'page',
+        operationId: 'op-page',
+        grantId: 'g1',
+        output: { lit: 'title' },
+      },
+    ]);
+    await live.say(socket, {
+      type: 'executeToolResult',
+      callId: 'page',
+      operationId: 'op-page',
+      status: 'settled',
+    });
+
+    await live.say(socket, {
+      type: 'executeToolResult',
+      callId: 'sign',
+      operationId: 'op-sign',
+      status: 'gated',
+      gate: {
+        kind: 'auth',
+        tool: 'mail',
+        permission: 'auto',
+        authChallenge: {
+          service: 'Mail',
+          slot: 'mail',
+          authType: 'api_key',
+          message: 'Sign in to Mail.',
+        },
+      },
+    });
+    assertEquals(gates, ['auth']);
+    assertEquals(sent().at(-1), {
+      type: 'executeTool',
+      callId: 'sign',
+      operationId: 'op-sign',
+      decision: 'approve',
+      secret: 'typed',
+    });
+
+    await live.say(socket, {
+      type: 'executeToolResult',
+      callId: 'nobody',
+      operationId: 'op-nobody',
+      status: 'gated',
+      gate: { kind: 'permission', tool: 'x', permission: 'always_confirm' },
+    });
+    await live.say(socket, {
+      type: 'events',
+      events: [
+        {
+          type: 'tool',
+          tool: { callId: 'page', name: 'highlight', at: 1, phase: 'complete', output: {} },
+        },
+      ],
+    });
+    await live.say(socket, {
+      type: 'executeToolResult',
+      callId: 'page',
+      operationId: 'op-page',
+      status: 'dispatched',
+      grantId: 'g2',
+      arguments: {},
+    });
+    assertEquals(errors, [
+      'the relay sent a step for call nobody, which the page is not waiting to answer',
+      'the relay sent a step for call page, which the page is not waiting to answer',
+    ]);
+    assertEquals(sent().length, 2);
+  } finally {
+    client.disconnect();
+    live.restore();
+  }
+});
+
+Deno.test('with no startsToolCalls, the page starts each call and an unasked step is left alone', async () => {
+  const live = liveHarness();
+  const errors: string[] = [];
+  const client = new LiveSessionClient({
+    createSocket: live.createSocket,
+    voiceIngress: false,
+    onError: (err) => void errors.push(err.message),
+  });
+  try {
+    await client.connect();
+    const socket = live.sockets[0];
+    await live.ready(socket, [callEvent('server', 'search')]);
+    assertEquals(socket.sent.at(-1), {
+      type: 'executeTool',
+      callId: 'server',
+      operationId: 'op-server',
+    });
+    await live.say(socket, {
+      type: 'executeToolResult',
+      callId: 'other',
+      operationId: 'op-other',
+      status: 'dispatched',
+      grantId: 'g',
+      arguments: {},
+    });
+    assertEquals(errors, []);
+  } finally {
+    client.disconnect();
+    live.restore();
+  }
+});
+
+Deno.test('liveHostEnvelope makes the host envelope the page reads', () => {
+  for (const message of [{ type: 'call.ended', reason: 'minutes_ran_out' }, 'x', 3, null, [true]]) {
+    assertEquals(parseLiveServerEnvelope(liveHostEnvelope(message)), { type: 'host', message });
+  }
+});
+
+Deno.test('a relay-started page step runs at once, while another call waits on its gate', async () => {
+  const live = liveHarness();
+  const gates: string[] = [];
+  const client = new LiveSessionClient({
+    createSocket: live.createSocket,
+    voiceIngress: false,
+    pageTools: { highlight: () => ({ output: { lit: true } }) },
+    onGate: (prompt) => {
+      gates.push(prompt.callId);
+      return new Promise(() => {});
+    },
+  });
+  try {
+    await client.connect();
+    const socket = live.sockets[0];
+    await live.ready(
+      socket,
+      [callEvent('one', 'mail'), callEvent('two', 'mail'), callEvent('page', 'highlight')],
+      { startsToolCalls: 'relay' },
+    );
+    const gate = { kind: 'permission', tool: 'mail', permission: 'always_confirm' };
+    await live.say(socket, {
+      type: 'executeToolResult',
+      callId: 'one',
+      operationId: 'op-one',
+      status: 'gated',
+      gate,
+    });
+    await live.say(socket, {
+      type: 'executeToolResult',
+      callId: 'two',
+      operationId: 'op-two',
+      status: 'gated',
+      gate,
+    });
+    await live.say(socket, {
+      type: 'executeToolResult',
+      callId: 'page',
+      operationId: 'op-page',
+      status: 'dispatched',
+      grantId: 'g',
+      arguments: {},
+    });
+    assertEquals(gates, ['one']);
+    assertEquals(
+      socket.sent.filter((m) => (m as { type: string }).type === 'executeTool'),
+      [
+        {
+          type: 'executeTool',
+          callId: 'page',
+          operationId: 'op-page',
+          grantId: 'g',
+          output: { lit: true },
+        },
+      ],
+    );
+  } finally {
+    client.disconnect();
+    live.restore();
   }
 });

@@ -121,7 +121,7 @@ export {
 export type { LiveGateAnswer, LiveGateReply, LiveToolGatePrompt } from './live/live-tool.ts';
 export type { LiveClientOptions, LiveConnection } from './live-client.ts';
 export { LiveSessionClient } from './live-client.ts';
-export type { ExecuteToolOnRelay, LiveSocket } from './live-messages.ts';
+export type { ExecuteToolOnRelay, LiveSocket, LiveSocketOpen } from './live-messages.ts';
 export { isOAuthComplete, notifyOAuthComplete } from './oauth-popup.ts';
 export { type PageDispatchResult, withPageToolDispatch } from './page-dispatch.ts';
 export { sessionAfter, stampWorked } from './run-commit.ts';

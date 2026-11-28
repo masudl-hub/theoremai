@@ -115,6 +115,7 @@ export {
   theoremSession,
   theoremSessionId,
 } from './handler.ts';
+export { liveHostEnvelope } from './live-envelopes.ts';
 export { createTheoremMcpHandler, type TheoremMcpHandlerOptions } from './mcp-handler.ts';
 export { createMemoryNotifier, type TheoremNotifier } from './notifier.ts';
 export {

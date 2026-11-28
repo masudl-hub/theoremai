@@ -480,7 +480,7 @@ Named exports from the root barrel (same symbols hosts get from `@theoremjs/agen
 | Provider data | `JsonValue`, `JsonObject`, `jsonValueSchema`, `jsonObjectSchema`, `PriceTable`, `ModelPrice`, `Rates` |
 | Provider vault | `ProviderHostOptions`, `KeyVault`, `KeyCredential`, `CredentialContext`, `CredentialResolver`, `OpenWebSocket`, `plainWebSocket`, `checkKey`, `KeyCheck` |
 | Provider output | `ProviderCheckpoint`, `ProviderWarning`, `ProviderStateRebuilt`, `ProviderContinuationPolicy`, `providerCheckpointSchema`, `providerWarningSchema`, `providerContinuationSchema` |
-| Provider limits | `ProviderLimits`, `providerLimitsSchema` |
+| Provider limits | `ProviderLimits`, `providerLimitsSchema`, `TIMER_MAX_MS` |
 | Re-exported whole | Everything that `@theoremjs/agents/providers` exports. Its contract lists each name. |
 | Message parts | `UserPart`, `UserRef`, `RefText`, `refIdText`, `textOfParts`, `messageParts`, `userPartSchema` |
 

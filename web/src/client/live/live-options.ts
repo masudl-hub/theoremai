@@ -1,6 +1,6 @@
 // why: This is browser code; a Deno program that reaches it through `@theoremjs/web/client` checks it with the DOM.
 /// <reference lib="dom" />
-import { TheoremError } from '@theoremjs/agents';
+import { TheoremError, TIMER_MAX_MS } from '@theoremjs/agents';
 
 /**
  * How the live client records the microphone and plays the model's voice. Each field left out
@@ -57,9 +57,6 @@ const DEFAULT_MICROPHONE: MediaTrackConstraints = {
   autoGainControl: true,
 };
 
-/** invariant: The most milliseconds `setTimeout` holds; a larger delay fires at once. */
-const MAX_TIMER_MS = 2_147_483_647;
-
 function refuse(field: string, value: unknown): never {
   throw new TheoremError(
     'config',
@@ -69,7 +66,7 @@ function refuse(field: string, value: unknown): never {
 
 /** A number of milliseconds a timer can hold, or a `config` error that names the field. */
 function checkTimerMs(field: string, value: number, allowZero: boolean): number {
-  if (!Number.isSafeInteger(value) || value < (allowZero ? 0 : 1) || value > MAX_TIMER_MS)
+  if (!Number.isSafeInteger(value) || value < (allowZero ? 0 : 1) || value > TIMER_MAX_MS)
     refuse(field, value);
   return value;
 }

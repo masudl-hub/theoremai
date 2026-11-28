@@ -1,4 +1,4 @@
-import { TheoremError } from '@theoremjs/agents';
+import { TheoremError, TIMER_MAX_MS } from '@theoremjs/agents';
 import { base64ToBytes } from '@theoremjs/agents/kernel';
 
 export type LiveFacingMode = 'user' | 'environment';
@@ -60,12 +60,10 @@ const DEFAULT_CAMERA: Omit<MediaTrackConstraints, 'facingMode'> = {
   width: { ideal: 640 },
   height: { ideal: 480 },
 };
-/** invariant: The most milliseconds `setInterval` holds; a larger interval fires at once. */
-const MAX_TIMER_MS = 2_147_483_647;
 
 /** A frame interval a timer can hold, else a `config` error. */
 function checkFrameIntervalMs(ms: number): number {
-  if (!Number.isSafeInteger(ms) || ms < 1 || ms > MAX_TIMER_MS) {
+  if (!Number.isSafeInteger(ms) || ms < 1 || ms > TIMER_MAX_MS) {
     // labels-exempt: builder config error at setup; no user sees it
     throw new TheoremError('config', `live video frameIntervalMs is not valid: ${ms}`);
   }

@@ -17,6 +17,7 @@ import {
   type SpeechProfileDefinition,
   type TextProfileDefinition,
   TheoremError,
+  TIMER_MAX_MS,
   type TranscriptionProfileDefinition,
 } from '@theoremjs/agents';
 import {
@@ -105,7 +106,6 @@ import {
   draftResendsFailedCalls,
   INLINE_LABELS,
   MODEL_LIMITS,
-  TIMER_MAX_MS,
   takesContinueInstruction,
 } from './draft.ts';
 import type { LentKeys, StudioRunsOn } from './lent-keys.ts';

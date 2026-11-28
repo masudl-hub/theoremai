@@ -156,6 +156,7 @@ export interface LiveClientOptions extends LiveClientTuning {
   onGate?: (prompt: LiveToolGatePrompt) => Promise<LiveGateReply>;
   /** The relay opened the call: the id it gave the call, and the profile it runs. */
   onSessionReady?: (info: { sessionId?: string; profile?: string }) => void;
+  /** A sound level from 0 to 1: the microphone's when `isUser`, else the model's speech. */
   onVolumeLevel?: (level: number, isUser: boolean) => void;
 }
 

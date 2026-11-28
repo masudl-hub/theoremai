@@ -1,3 +1,5 @@
+// why: Studio's UI and its builders read the ceiling here; the kernel owns it.
+export { TIMER_MAX_MS } from '@theoremjs/agents';
 export {
   KNOWN_GEMINI_EMBEDDING_MODELS,
   KNOWN_OPENROUTER_EMBEDDING_MODELS,
@@ -177,7 +179,6 @@ export {
   type StudioProfileType,
   type StudioTurnProfileType,
   setProfileType,
-  TIMER_MAX_MS,
   type ToolSpecDraft,
   type ToolsDraft,
   type TurnBehaviourDraft,

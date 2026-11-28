@@ -186,9 +186,6 @@ export const MODEL_LIMITS = [
   isTimer: boolean;
 }[];
 
-/** The longest a timer runs: the most a JavaScript timer takes, in ms. */
-export const TIMER_MAX_MS = 2_147_483_647;
-
 /** Where compaction starts when a builder turns it on; every number stays theirs to change. */
 export const COMPACTION_DRAFT_DEFAULTS = {
   compactMaxTokens: 32_000,

@@ -5,6 +5,7 @@ import {
   type PageAnswer,
   type PageToolExecution,
   TheoremError,
+  TIMER_MAX_MS,
   type ToolOperationClaim,
   toolInvocationHash,
   z,
@@ -98,7 +99,7 @@ export function createMemoryPageToolBroker(maxPending = 128): PageToolBroker {
 export function checkPageToolTimeout(timeoutMs: number | undefined): void {
   if (
     timeoutMs !== undefined &&
-    (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2147483647)
+    (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > TIMER_MAX_MS)
   )
     throw new TheoremError('config', labelText('error.config'));
 }

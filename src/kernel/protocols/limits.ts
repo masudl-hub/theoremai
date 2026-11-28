@@ -23,7 +23,12 @@ export interface ProviderLimits {
 }
 
 const positiveBudget = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
-const timerBudget = positiveBudget.max(2147483647);
+/**
+ * The longest delay, in milliseconds, that `setTimeout` and `setInterval` hold. They keep the
+ * delay as a signed 32-bit integer, so a longer one fires at once. Theorem refuses a longer timer.
+ */
+export const TIMER_MAX_MS = 2_147_483_647;
+const timerBudget = positiveBudget.max(TIMER_MAX_MS);
 export const providerLimitsSchema: z.ZodType<ProviderLimits> = z.strictObject({
   operationTimeoutMs: timerBudget.optional(),
   connectTimeoutMs: timerBudget.optional(),

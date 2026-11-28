@@ -325,6 +325,14 @@ Deno.test('the camera sends at the set rate, takes a new rate at once, and repor
     assertEquals(sent, ['image/webp:AQID']);
     assertEquals(heard, [{ width: 4, mimeType: 'image/webp' }]);
 
+    const grabbed = capture.grab();
+    assertEquals(
+      grabbed && { data: grabbed.data, mimeType: grabbed.mimeType, width: grabbed.width },
+      { data: 'AQID', mimeType: 'image/webp', width: 4 },
+    );
+    assertEquals(sent, ['image/webp:AQID'], 'a grabbed picture is not sent');
+    assertEquals(heard.length, 1, 'a grabbed picture does not reach onFrame');
+
     capture.setFrameIntervalMs(1000);
     assertEquals(
       camera.intervals.map((timer) => timer.ms),

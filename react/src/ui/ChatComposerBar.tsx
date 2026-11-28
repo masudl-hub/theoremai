@@ -59,6 +59,7 @@ import {
   type ComposerHint as ComposerHintData,
   composerActionState,
   composerDrawerSummary,
+  composerHasPayload,
   composerShortcut,
   composerShowsEmptyAction,
   resolveComposerHint,
@@ -927,7 +928,7 @@ function LiveComposerBarBody(props: LiveComposerBarProps) {
       sendButton={
         props.emptyAction !== undefined &&
         composerShowsEmptyAction({
-          hasPayload: props.draftText.trim() !== '',
+          hasPayload: composerHasPayload(props.draftText, [], []),
           primary: 'send',
           opensMenu: false,
         }) ? (

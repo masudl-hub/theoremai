@@ -13,6 +13,7 @@ import { createHttpTransport, type TheoremTransport } from '../../web/src/client
 import {
   createMemoryConversationStore,
   createMemoryNotifier,
+  createMemoryReplyFeed,
   createMemorySessionStore,
   createTheoremConversationCore,
   createTheoremHandler,
@@ -242,6 +243,34 @@ Deno.test('with no notifier the route is refused and the turn runs as before', a
     await handles[0].done;
   } finally {
     held.free();
+  }
+});
+
+Deno.test('a stateless chat keeps no conversation, so /notify and /follow are refused', async () => {
+  const handler = createTheoremHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
+    profile: { ...PROFILE, providerContinuation: { history: 'stateless' } },
+    provider: () => fixtureHostOptions(caller()),
+    sessionStore: createMemorySessionStore(),
+    session: () => 'one-person',
+    notifier: createMemoryNotifier(),
+    replyFeed: createMemoryReplyFeed(),
+  });
+  const post = (route: string, body: unknown) =>
+    handler(
+      new Request(`http://host.test/api/theorem/${route}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    );
+  for (const [route, body] of [
+    ['notify', {}],
+    ['follow', { conversation: 'some-ref' }],
+  ] as const) {
+    const response = await post(route, body);
+    await response.body?.cancel();
+    assertEquals(response.status, 404, route);
   }
 });
 

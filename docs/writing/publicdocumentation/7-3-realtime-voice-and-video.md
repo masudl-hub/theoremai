@@ -50,7 +50,7 @@ When instantiating [`LiveSessionClient`](file:///Users/masudlewis/Development/th
 3. The worklet converts incoming multi-channel float audio into single-channel 16kHz 16-bit signed integer PCM.
 4. Downsampled frames stream over the WebSocket without blocking UI rendering or main-thread React updates.
 
-Metering callbacks (`onInputLevel` and `onOutputLevel`) report normalized energy levels in the range $[0, 1]$ computed via `float32RmsToLevel`, directly driving visual waveform bars such as [`InkWaveform`](file:///Users/masudlewis/Development/theoremai/react/src/components/InkWaveform.tsx).
+The metering callback `onVolumeLevel(level, isUser)` reports the microphone (`isUser: true`) and the model's speech (`isUser: false`) as a level from 0 to 1 (`float32RmsToLevel` for the microphone, `timeDomainBytesToLevel` for the speech), directly driving visual waveform bars such as [`InkWaveform`](file:///Users/masudlewis/Development/theoremai/react/src/components/InkWaveform.tsx).
 
 ---
 
@@ -62,7 +62,7 @@ Upstream providers return streaming model audio in variable-length 24kHz PCM chu
 
 ```ts
 // Schedule incoming PCM chunks along the Web Audio clock
-let nextPlayTime = audioContext.currentTime;
+let nextPlaybackTime = audioContext.currentTime;
 
 function enqueueAudioChunk(pcmData: Float32Array, sampleRate = 24000) {
   const buffer = audioContext.createBuffer(1, pcmData.length, sampleRate);
@@ -73,9 +73,9 @@ function enqueueAudioChunk(pcmData: Float32Array, sampleRate = 24000) {
   sourceNode.connect(audioContext.destination);
 
   // Guarantee gapless continuity: schedule immediately after prior chunk
-  const startTime = Math.max(audioContext.currentTime, nextPlayTime);
+  const startTime = Math.max(audioContext.currentTime, nextPlaybackTime);
   sourceNode.start(startTime);
-  nextPlayTime = startTime + buffer.duration;
+  nextPlaybackTime = startTime + buffer.duration;
 }
 ```
 
@@ -90,7 +90,7 @@ Conversational realism requires that a user can interrupt the model mid-sentence
 Theorem employs a two-tier acoustic defense:
 
 ### Instant Buffer Flushing (Barge-In)
-When the server emits an interruption signal or the user speaks over the agent, [`LiveSessionClient.cancelPlayback()`](file:///Users/masudlewis/Development/theoremai/web/src/client/live-client.ts) immediately stops and disconnects all scheduled `AudioBufferSourceNode` instances, resetting `nextPlayTime` to `audioContext.currentTime`. The model ceases speaking with zero perceptual latency.
+When the server emits an interruption signal or the user speaks over the agent, [`LiveSessionClient.cancelPlayback()`](file:///Users/masudlewis/Development/theoremai/web/src/client/live-client.ts) immediately stops and disconnects all scheduled `AudioBufferSourceNode` instances, resetting `nextPlaybackTime` to `audioContext.currentTime`. The model ceases speaking with zero perceptual latency.
 
 ### The Quiet-Mic Echo Gate
 While model audio is actively playing through the speaker, Theorem's client-side microphone gate ([`live-mic-forward.ts`](file:///Users/masudlewis/Development/theoremai/web/src/client/live/live-mic-forward.ts)) drops quiet frames. The level is `audio.bargeInRms`, default `0.05`:
@@ -204,11 +204,8 @@ const client = new LiveSessionClient({
   onTranscript: (text: string, isUser: boolean, meta?: { interim?: boolean }) => {
     console.log(`${isUser ? 'User' : 'Agent'}${meta?.interim ? ' (interim)' : ''}: ${text}`);
   },
-  onInputLevel: (level: number) => {
-    // Input mic volume (0.0 to 1.0)
-  },
-  onOutputLevel: (level: number) => {
-    // Model output speaker volume (0.0 to 1.0)
+  onVolumeLevel: (level: number, isUser: boolean) => {
+    // The mic (isUser) or the model's speech, from 0.0 to 1.0
   },
   onError: (error: Error) => {
     console.error('Live call failure:', error);

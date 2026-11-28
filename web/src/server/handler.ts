@@ -1003,6 +1003,7 @@ async function route(ctx: HandlerContext, request: Request, session: Session): P
   if (target === 'turn') return turn(ctx, chat, request, session);
   if (target === 'invoke') return invoke(ctx, request, session);
   if (target === 'conversation') return conversation(ctx, chat, request, session);
+  if ((target === 'notify' || target === 'follow') && !chat.conversations) return refused(ctx);
   if (target === 'notify') return notify(ctx, chat, request, session);
   if (target === 'follow') return follow(ctx, chat, request, session);
   if (target === 'rewind') return rewind(ctx, chat, request, session);

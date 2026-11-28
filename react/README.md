@@ -148,7 +148,7 @@ The profile, the keys, and the system prompt stay on the server. The browser rec
 | --- | --- |
 | `@theoremjs/react` | Hooks, transports, and client logic |
 | `@theoremjs/react/ui` | `TheoremChat`, `TheoremHost`, `TheoremDecision`, `TheoremEmbedding`, and their parts |
-| `@theoremjs/react/live` | `useLiveCall`, `LiveRunner` and `LiveCallTile`, the voice and video call and its UI |
+| `@theoremjs/react/live` | `useLiveCall`, `LiveRunner`, `LiveCallTile` and `LiveVideoPreview`, the voice and video call and its UI |
 | `@theoremjs/react/server` | `@theoremjs/web/server`: the handlers and the stores they use |
 | `@theoremjs/react/ui/theme` | `theoremTheme`, the base for your own Astryx theme |
 | `@theoremjs/react/ui/icons` | The icon set of the theme |
@@ -608,7 +608,7 @@ callRef.current = call;
 
 To have the person approve the tool before it runs, give the tool `permission: 'session_consent'` (ask once) or `'always_confirm'` (ask each time) where you register it. The call view shows the prompt before the page runs the tool.
 
-To show a snapshot control, give `useLiveCall` an `onSnapshot`. Without it, no snapshot control is shown. The control shows while the camera is on. When the person presses it, `onSnapshot` gets the camera's picture, or `null` before the first one. Theorem keeps nothing and sends nothing for it. Your function decides, for example `call.handleSendText('Keep this picture.')`. To hide the control, leave `onSnapshot` out, or drop the `'snapshot'` control in the `controls` slot.
+To show a snapshot control in `LiveRunner`, give `useLiveCall` an `onSnapshot`. Without it, no snapshot control is shown. `LiveCallTile` never shows it. The control shows while the camera is on. When the person presses it, `onSnapshot` gets the camera's picture, or `null` before the first one. Theorem keeps nothing and sends nothing for it. Your function decides, for example `call.handleSendText('Keep this picture.')`. To hide the control, leave `onSnapshot` out, or drop the `'snapshot'` control in the `controls` slot. Your own call view reads `call.snapshotAvailable` (`true` when `onSnapshot` is set) and calls `call.handleSnapshot()` when the person presses its control.
 
 ### Change what the call view draws
 
@@ -643,6 +643,8 @@ Use `slots` when your call view needs other parts than Theorem's. Each slot is a
 - `overlay`: a function that draws over the picture, such as marks the model placed on a frame.
 
 The overlay gets a `LiveVideoView`: the video element, the frame size (`frameWidth`, `frameHeight`), the facing mode, whether the preview is mirrored, the fit, and the aspect ratio. The overlay draws again when the frame size changes. Its box takes no clicks. Give a child `pointer-events: auto` to make it take clicks. To place a point of a sent frame, call `liveFramePointInPreview(point, view)` with the overlay's view. It takes the point as fractions of the frame (0 to 1) and returns fractions of the box. A point that `cover` crops is outside 0 to 1. Sent frames are never mirrored, so a mark made on a frame lands on the same spot in the mirrored preview.
+
+To draw the camera preview in your own call view, give `LiveVideoPreview` the call's `videoPreview` element and `videoFacingMode`, with the same `aspectRatio`, `fit`, `mirrorUserCamera`, and `overlay`. Draw it only while `videoPreview` is not `null`.
 
 `LiveCaptionsPanel` takes `composer` and `empty`. Each one replaces the text composer or the empty state. `null` draws nothing.
 

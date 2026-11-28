@@ -1,3 +1,5 @@
+// why: This is browser code; a Deno program that reaches it through `@theoremjs/web/client` checks it with the DOM.
+/// <reference lib="dom" />
 import { TheoremError } from '@theoremjs/agents';
 
 /**

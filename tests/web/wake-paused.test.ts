@@ -36,7 +36,8 @@ const PROFILE: ProfileDefinition = {
 const KEEPER = 'person-1';
 const LEASE_MS = 60_000;
 const LONG_MS = 60_000;
-const SHORT_MS = 20;
+const SHORT_MS = 1_000;
+let skewMs = 0;
 
 registerFixtureProviders(defaultKernelScope);
 
@@ -163,8 +164,26 @@ async function paused(gateTtlMs: number | undefined, calls = 1) {
   return { core, seen, sessions, saves, ref, gates, before, due, waits, first };
 }
 
-function lapse(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, SHORT_MS * 3));
+/**
+ * why: A gate lapses by `Date.now`. The test moves that clock past `SHORT_MS` instead of waiting,
+ * so a slow machine can never lapse a gate before the test answers it.
+ */
+function lapse(): void {
+  skewMs += SHORT_MS * 3;
+}
+
+/** Runs `body` on a clock that `lapse` moves, and puts the real clock back after. */
+function onMovedClock(body: () => Promise<void>): () => Promise<void> {
+  return async () => {
+    const real = Date.now;
+    skewMs = 0;
+    Date.now = () => real() + skewMs;
+    try {
+      await body();
+    } finally {
+      Date.now = real;
+    }
+  };
 }
 
 Deno.test('a wake on a reply that waits on a live gate runs nothing, and says when the gate lapses', async () => {
@@ -195,42 +214,50 @@ Deno.test('a wake on a reply whose gates have no time limit runs nothing and nam
   assert(await waits());
 });
 
-Deno.test('a wake walks away from a reply whose gates have all lapsed, then runs in the same save', async () => {
-  const { core, seen, saves, ref, first, due, waits } = await paused(SHORT_MS);
-  await lapse();
-  due();
-  assertEquals((await core.read(at(), { ref })).wake, true);
-  const { lines, end } = await drain(await core.wake(at(), { ref }));
-  assertEquals(end, { outcome: 'released' });
-  const events = eventsOf(lines);
-  assertEquals(events[0].type, 'tool', 'the lapsed call did not settle first');
-  assertEquals(
-    failureOf(lastTool([...eventsOf(first.lines), ...events], 'wake_paused_delete'))?.kind,
-    'cancelled',
-  );
-  assertEquals(ran, []);
-  assertEquals(seen.length, 2);
-  const read = seen.at(-1) ?? [];
-  const settled = read.at(-1);
-  assertEquals(
-    settled?.role === 'tool' ? settled.content : undefined,
-    "Tool error (expired): Nobody answered the request to run 'wake_paused_delete' before it stopped waiting.",
-  );
-  assertEquals(saves, [{ ended: 'committed', blocks: ['tool', 'turn-done', 'text', 'turn-done'] }]);
-  assert(!(await waits()), 'the reply still waits');
-});
+Deno.test(
+  'a wake walks away from a reply whose gates have all lapsed, then runs in the same save',
+  onMovedClock(async () => {
+    const { core, seen, saves, ref, first, due, waits } = await paused(SHORT_MS);
+    lapse();
+    due();
+    assertEquals((await core.read(at(), { ref })).wake, true);
+    const { lines, end } = await drain(await core.wake(at(), { ref }));
+    assertEquals(end, { outcome: 'released' });
+    const events = eventsOf(lines);
+    assertEquals(events[0].type, 'tool', 'the lapsed call did not settle first');
+    assertEquals(
+      failureOf(lastTool([...eventsOf(first.lines), ...events], 'wake_paused_delete'))?.kind,
+      'cancelled',
+    );
+    assertEquals(ran, []);
+    assertEquals(seen.length, 2);
+    const read = seen.at(-1) ?? [];
+    const settled = read.at(-1);
+    assertEquals(
+      settled?.role === 'tool' ? settled.content : undefined,
+      "Tool error (expired): Nobody answered the request to run 'wake_paused_delete' before it stopped waiting.",
+    );
+    assertEquals(saves, [
+      { ended: 'committed', blocks: ['tool', 'turn-done', 'text', 'turn-done'] },
+    ]);
+    assert(!(await waits()), 'the reply still waits');
+  }),
+);
 
-Deno.test('a wake with nothing to tell leaves a lapsed reply as it waits', async () => {
-  const { core, seen, saves, ref, waits } = await paused(SHORT_MS);
-  await lapse();
-  assertEquals((await core.read(at(), { ref })).wake, undefined);
-  const { lines, end } = await drain(await core.wake(at(), { ref }));
-  assertEquals(lines, []);
-  assertEquals(end, { outcome: 'released' });
-  assertEquals(seen.length, 1);
-  assertEquals(saves, []);
-  assert(await waits());
-});
+Deno.test(
+  'a wake with nothing to tell leaves a lapsed reply as it waits',
+  onMovedClock(async () => {
+    const { core, seen, saves, ref, waits } = await paused(SHORT_MS);
+    lapse();
+    assertEquals((await core.read(at(), { ref })).wake, undefined);
+    const { lines, end } = await drain(await core.wake(at(), { ref }));
+    assertEquals(lines, []);
+    assertEquals(end, { outcome: 'released' });
+    assertEquals(seen.length, 1);
+    assertEquals(saves, []);
+    assert(await waits());
+  }),
+);
 
 Deno.test('a wake waits while one of two gates is live', async () => {
   const { core, seen, sessions, ref, gates, due, waits } = await paused(LONG_MS, 2);
@@ -246,23 +273,26 @@ Deno.test('a wake waits while one of two gates is live', async () => {
   assert(await waits());
 });
 
-Deno.test('a wake leaves a call alone while its answer runs', async () => {
-  const { core, seen, ref, gates, due, waits } = await paused(SHORT_MS);
-  let finish = () => {};
-  running = new Promise<void>((resolve) => {
-    finish = resolve;
-  });
-  const answer = await core.answer(at(), { ...gates[0], conversation: ref, decision: 'approve' });
-  const answering = drain(answer);
-  while (ran.length === 0) await new Promise((resolve) => setTimeout(resolve, 1));
-  await lapse();
-  due();
-  const woke = await drain(await core.wake(at(), { ref }));
-  assertEquals(woke.lines, []);
-  assertEquals(seen.length, 1, 'the wake ran the model');
-  finish();
-  const answered = await answering;
-  assertEquals(toolPhases(eventsOf(answered.lines), 'wake_paused_delete').at(-1), 'complete');
-  assertEquals(ran, ['record-1']);
-  assert(!(await waits()));
-});
+Deno.test(
+  'a wake leaves a call alone while its answer runs',
+  onMovedClock(async () => {
+    const { core, seen, ref, gates, due, waits } = await paused(SHORT_MS);
+    let finish = () => {};
+    running = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const answer = await core.answer(at(), { ...gates[0], conversation: ref, decision: 'approve' });
+    const answering = drain(answer);
+    while (ran.length === 0) await new Promise((resolve) => setTimeout(resolve, 1));
+    lapse();
+    due();
+    const woke = await drain(await core.wake(at(), { ref }));
+    assertEquals(woke.lines, []);
+    assertEquals(seen.length, 1, 'the wake ran the model');
+    finish();
+    const answered = await answering;
+    assertEquals(toolPhases(eventsOf(answered.lines), 'wake_paused_delete').at(-1), 'complete');
+    assertEquals(ran, ['record-1']);
+    assert(!(await waits()));
+  }),
+);

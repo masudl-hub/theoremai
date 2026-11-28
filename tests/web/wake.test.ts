@@ -357,7 +357,6 @@ Deno.test('a server wake that finds a reply running is told once that reply ends
   let ref = '';
   let woken: Promise<void> | undefined;
   const { transport, handles, seen, script } = harness({
-    conversationLeaseMs: 150,
     lateResultsDecider: {
       ...tellEveryResult,
       ended: (end) => {

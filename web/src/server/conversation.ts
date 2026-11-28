@@ -728,12 +728,14 @@ async function* runReply(
   const { conversation } = opened;
   const worded = runner.saving?.before ? 'app' : 'core';
   /** What the person saw of a reply whose hold lost the conversation, for a reply to a message. */
-  const lost = async (from: Reply) => {
+  const lost = async function* (from: Reply): AsyncGenerator<ReplyLine> {
     if (answers !== 'message') return;
     const next = runner.signal.aborted
       ? stopped(host, conversation, from)
       : committed(host, conversation, from);
     await saveLost(host, opened, runner, { next, events: from.events });
+    // invariant: A reply to a message never ends lost in silence; its page shows the loss.
+    yield host.forReader(lostFailure());
   };
   const startedAt = Date.now();
   const worked = () => ({ ...reply, workedMs: reply.workedMs + (Date.now() - startedAt) });
@@ -787,7 +789,7 @@ async function* runReply(
         ),
       );
     } else {
-      await lost(thrown);
+      yield* lost(thrown);
     }
     // why: A stopped reply is no failure; the browser draws what it left from the ref.
     if (!runner.signal.aborted) throw err;
@@ -797,9 +799,7 @@ async function* runReply(
   const { events } = settled;
   const refusal = runner.refused?.();
   if (!(await held())) {
-    await lost(settled);
-    // invariant: A reply to a message never ends lost in silence; its page shows the loss.
-    if (answers === 'message') yield host.forReader(lostFailure());
+    yield* lost(settled);
     return;
   }
   if (runner.signal.aborted) {

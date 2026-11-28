@@ -387,6 +387,29 @@ Deno.test('a reply to a message whose hold lost the conversation ends on a lost 
   assertEquals(last.errorCopy, { key: 'session.reply_lost' });
 });
 
+Deno.test('a reply to a message that throws after its hold lost the conversation tells the loss, then the throw', async () => {
+  const { store } = recordingStore();
+  const lines: ReplyLine[] = [];
+  await assertRejects(async () => {
+    for await (const line of messageReply({
+      host: hostOf(store),
+      opened: NEW(),
+      message: message('hello'),
+      saved: [{ id: 'row-1', kind: 'user-text', text: 'hello' }],
+      runner: runner(ANSWER, {
+        hold: 'hold-1',
+        held: () => Promise.resolve(false),
+        thrown: new Error('the-model-broke'),
+      }),
+    })) {
+      lines.push(line);
+    }
+  }, 'the-model-broke');
+  const last = lines.at(-1);
+  assert(last?.type === 'error', 'a lost reply that threw told no loss');
+  assertEquals(last.errorCopy, { key: 'session.reply_lost' });
+});
+
 Deno.test('a lost reply with no shaping step, and a lost wake, write nothing', async () => {
   const { store, writes } = recordingStore();
   const lost = { held: () => Promise.resolve(false) };

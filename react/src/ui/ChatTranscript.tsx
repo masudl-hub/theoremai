@@ -448,8 +448,10 @@ function UserBlock({ block, metadata }: { block: TranscriptBlock; metadata?: Rea
   if (block.kind === 'user-text')
     return (
       <ChatMessageBubble metadata={metadata}>
-        {/* why: The bubble stacks its children, so the parts need one element of their own to run on as a line. */}
-        {renderRef && block.parts ? <div>{userParts(block.parts, renderRef)}</div> : block.text}
+        {/* why: The bubble stacks its children, so the words need one element of their own to run on as typed. */}
+        <div style={{ whiteSpace: 'pre-wrap' }}>
+          {renderRef && block.parts ? userParts(block.parts, renderRef) : block.text}
+        </div>
       </ChatMessageBubble>
     );
   if (block.kind !== 'user-attachment' && block.kind !== 'user-voice') return null;

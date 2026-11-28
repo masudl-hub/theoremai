@@ -94,11 +94,11 @@ function completed(events: TurnEvent[]): unknown {
 
 Deno.test("under sse a tool's drafts reach the host before its output", async () => {
   script = [
-    { kind: 'draft', text: 'Soil is ' },
+    { kind: 'draft', text: 'Room is ' },
     { kind: 'draft', text: 'dry.' },
   ];
   const events = await collect(registerReportProfile('tool_output_draft_sse'));
-  assertEquals(draftText(events), 'Soil is dry.');
+  assertEquals(draftText(events), 'Room is dry.');
   const types = events.flatMap((e) =>
     e.type === 'tool' && 'phase' in e.tool ? [e.tool.phase] : [],
   );
@@ -144,7 +144,7 @@ Deno.test('a progress its check stops is not sent, its guardrail event is, and t
 });
 
 Deno.test('buffered sends no drafts: the output is the whole', async () => {
-  script = [{ kind: 'draft', text: 'Soil is dry.' }];
+  script = [{ kind: 'draft', text: 'Room is dry.' }];
   const events = await collect(registerReportProfile('tool_output_draft_buffered', 'buffered'));
   assertEquals(phases(events, 'draft').length, 0);
   assertEquals(completed(events), OUTPUT);

@@ -779,7 +779,7 @@ Deno.test('composeAssistantTurn in place keeps every step and word where it came
     { id: 'blank', kind: 'text', text: '' },
     { id: 'n', kind: 'text', text: 'Let me check.' },
     call('t1'),
-    { id: 'r', kind: 'thought', text: 'Two nudges, one plant.' },
+    { id: 'r', kind: 'thought', text: 'Two hints, one lamp.' },
     { id: 'empty', kind: 'thought', text: '  ' },
     call('t2'),
     call('t3'),
@@ -1154,19 +1154,19 @@ Deno.test('a tool row reads as its filled activity label, else the tool name in 
   assertEquals(toolCallLabel(call), 'Save to collection');
   const running = {
     ...call,
-    activity: 'Saving Monty to your collection',
-    activityPast: 'Saved Monty',
+    activity: 'Saving Max to your collection',
+    activityPast: 'Saved Max',
   };
-  assertEquals(toolCallLabel(running), 'Saving Monty to your collection');
+  assertEquals(toolCallLabel(running), 'Saving Max to your collection');
   const complete = {
     ...running,
     state: { phase: 'complete' as const, name: call.name, callId: 'c1', at: 1, output: {} },
   };
-  assertEquals(toolCallLabel(complete), 'Saved Monty');
+  assertEquals(toolCallLabel(complete), 'Saved Max');
   assertEquals(toolCallLabel({ ...complete, activityPast: undefined }), 'Save to collection');
   const failed = {
     ...running,
-    activityPast: "Couldn't save Monty",
+    activityPast: "Couldn't save Max",
     state: {
       phase: 'error' as const,
       name: call.name,
@@ -1175,7 +1175,7 @@ Deno.test('a tool row reads as its filled activity label, else the tool name in 
       failure: { code: 'upstream', kind: 'failed' as const, message: 'x' },
     },
   };
-  assertEquals(toolCallLabel(failed), "Couldn't save Monty");
+  assertEquals(toolCallLabel(failed), "Couldn't save Max");
   const cancelled = {
     ...running,
     state: { phase: 'cancel' as const, name: call.name, callId: 'c1', at: 1 },

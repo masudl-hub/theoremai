@@ -243,11 +243,11 @@ Deno.test("forClient runs the app's redact last, on the copy Theorem already str
   const event: TurnEvent = {
     type: 'tool',
     tool: {
-      name: 'save_plant',
+      name: 'save_item',
       callId: 'c1',
       phase: 'complete',
       at: 1,
-      output: { cost: 3, name: 'fern' },
+      output: { cost: 3, name: 'lamp' },
     },
     errorInternal: 'raw reason',
   };
@@ -255,12 +255,12 @@ Deno.test("forClient runs the app's redact last, on the copy Theorem already str
     redact: (read) => {
       seen.push(read);
       if (read.type !== 'tool' || read.tool.phase !== 'complete') return read;
-      return { ...read, tool: { ...read.tool, output: { name: 'fern' } } };
+      return { ...read, tool: { ...read.tool, output: { name: 'lamp' } } };
     },
   });
   assertEquals(Object.hasOwn(seen[0] ?? {}, 'errorInternal'), false);
   assertEquals(JSON.stringify(copy).includes('cost'), false);
-  assertEquals(JSON.stringify(copy).includes('fern'), true);
+  assertEquals(JSON.stringify(copy).includes('lamp'), true);
 });
 
 Deno.test("forClient runs the app's redact on a called agent's event too", () => {

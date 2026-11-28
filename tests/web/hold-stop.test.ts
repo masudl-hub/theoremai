@@ -29,7 +29,7 @@ const PROFILE: ProfileDefinition = {
   guardrails: { detect: 'ignore' },
 };
 
-const KEEPER = 'person-1';
+const PERSON = 'person-1';
 const LEASE_MS = 60_000;
 
 registerFixtureProviders(defaultKernelScope);
@@ -110,7 +110,7 @@ function appStop(inbox: ConversationInbox<Note>, hears: Hears) {
 }
 
 function at(): CoreContext {
-  return { sessionId: KEEPER, signal: new AbortController().signal };
+  return { sessionId: PERSON, signal: new AbortController().signal };
 }
 
 async function drain(
@@ -143,7 +143,7 @@ function app(more: { beforePrepare?: () => Promise<void>; hears?: Hears } = {}) 
     write: async (sessionId, where, expected, next, context) => {
       const result = await conversations.write(sessionId, where, expected, next, context);
       if (result.written && context?.hold && context.reply) {
-        memory.settle(KEEPER, context.hold, context.reply, context.told);
+        memory.settle(PERSON, context.hold, context.reply, context.told);
       }
       return result;
     },
@@ -155,7 +155,7 @@ function app(more: { beforePrepare?: () => Promise<void>; hears?: Hears } = {}) 
     conversationStore: store,
     inbox: () => ({
       inbox: tracked,
-      conversation: KEEPER,
+      conversation: PERSON,
       policy: (items) => ({ tell: items.map((item) => item.id) }),
       leaseMs: LEASE_MS,
       stop,
@@ -177,7 +177,7 @@ function app(more: { beforePrepare?: () => Promise<void>; hears?: Hears } = {}) 
     runs,
     saves,
     watched,
-    arrive: (id: string) => memory.arrive(KEEPER, { id, kind: 'note', handovers: [] }),
+    arrive: (id: string) => memory.arrive(PERSON, { id, kind: 'note', handovers: [] }),
     free: () => rest.resolve(),
   };
 }

@@ -222,7 +222,7 @@ test('the editor says what its marks do on hover', async ({ page }) => {
   await values.fill('paid');
   await values.press('Enter');
   const prompt = await promptCode(page);
-  await prompt.fill('{private: Keep this.}\n\nwhen plan is paid: Mention the garden.');
+  await prompt.fill('{private: Keep this.}\n\nwhen plan is paid: Mention the reading list.');
   await button(page, 'Code').click();
   const tip = page.getByRole('tooltip');
   const says = async (hovered: Locator, text: string) => {

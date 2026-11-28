@@ -249,7 +249,7 @@ Deno.test("a steer goes to the running turn by its id, and shows where the turn'
   chat.setDraftText('First');
   const sent = chat.submit();
   await settle();
-  chat.setDraftText('Also the fern');
+  chat.setDraftText('Also the lamp');
   await chat.enqueue('steer');
   const [steer] = chat.getState().pendingMessages;
   assertEquals(steer.kind, 'steer');
@@ -257,12 +257,12 @@ Deno.test("a steer goes to the running turn by its id, and shows where the turn'
   const [steered] = host.steers;
   assertEquals('turnId' in steered ? steered.turnId : undefined, host.turns[0].request.turnId);
   assertEquals(host.steers[0].id, steer.id);
-  assertEquals(host.steers[0].input, { text: 'Also the fern' });
+  assertEquals(host.steers[0].input, { text: 'Also the lamp' });
   host.turns[0].line({ type: 'text', text: 'Looking' });
   host.turns[0].line({
     type: 'stage',
     stage: 'post_tool',
-    injected: [{ id: steer.id, messages: [{ role: 'user', content: 'Also the fern' }] }],
+    injected: [{ id: steer.id, messages: [{ role: 'user', content: 'Also the lamp' }] }],
   });
   assertEquals(chat.getState().pendingMessages, []);
   reply(host.turns[0], 'Noted');
@@ -272,7 +272,7 @@ Deno.test("a steer goes to the running turn by its id, and shows where the turn'
   assertEquals(said(chat.getState().blocks), [
     ['user-text', 'First'],
     ['text', 'Looking'],
-    ['user-text', 'Also the fern'],
+    ['user-text', 'Also the lamp'],
     ['text', 'Noted'],
   ]);
 });

@@ -32,6 +32,6 @@ Deno.test('an issue on the value itself is a form error', () => {
 });
 
 Deno.test('a path reads as dotted text, list places as numbers, the root as empty', () => {
-  assertEquals(issuePath(['plants', 0, 'name']), 'plants.0.name');
+  assertEquals(issuePath(['items', 0, 'name']), 'items.0.name');
   assertEquals(issuePath([]), '');
 });

@@ -36,7 +36,7 @@ const PROFILE: ProfileDefinition = {
   guardrails: { detect: 'ignore' },
 };
 
-const KEEPER = 'person-1';
+const PERSON = 'person-1';
 const LEASE_MS = 60_000;
 
 registerFixtureProviders(defaultKernelScope);
@@ -90,7 +90,7 @@ function harness(options: Partial<TheoremConversationCoreOptions<Note>> = {}) {
   };
 }
 
-function at(sessionId = KEEPER): CoreContext {
+function at(sessionId = PERSON): CoreContext {
   return { sessionId, signal: new AbortController().signal };
 }
 
@@ -132,7 +132,7 @@ Deno.test("a reply holds the conversation in the app's inbox while it runs", asy
   const { core, hold, free } = harness({
     inbox: () => ({
       inbox,
-      conversation: KEEPER,
+      conversation: PERSON,
       policy: () => ({ tell: [] }),
       leaseMs: LEASE_MS,
     }),
@@ -140,10 +140,10 @@ Deno.test("a reply holds the conversation in the app's inbox while it runs", asy
   const running = hold();
   const reply = say(core, 'hello');
   await running;
-  assertEquals((await inbox.open(KEEPER, 'another-hold')).outcome, 'held');
+  assertEquals((await inbox.open(PERSON, 'another-hold')).outcome, 'held');
   free();
   assertEquals((await reply).end, { outcome: 'released' });
-  assertEquals((await inbox.open(KEEPER, 'another-hold')).outcome, 'opened');
+  assertEquals((await inbox.open(PERSON, 'another-hold')).outcome, 'opened');
 });
 
 Deno.test('a wake that finds the conversation held runs nothing and says until when', async () => {
@@ -151,13 +151,13 @@ Deno.test('a wake that finds the conversation held runs nothing and says until w
   const { core, seen } = harness({
     inbox: () => ({
       inbox,
-      conversation: KEEPER,
+      conversation: PERSON,
       policy: (items) => ({ tell: items.map((item) => item.id) }),
       leaseMs: LEASE_MS,
     }),
   });
   const ref = refOf((await say(core, 'hello')).lines);
-  await inbox.open(KEEPER, 'another-hold');
+  await inbox.open(PERSON, 'another-hold');
   const before = Date.now();
   const { lines, end } = await drain(await core.wake(at(), { ref }));
   assertEquals(lines, []);
@@ -170,7 +170,7 @@ Deno.test("a page is told to wake when the app's policy tells a waiting item to 
   const { core } = harness({
     inbox: () => ({
       inbox,
-      conversation: KEEPER,
+      conversation: PERSON,
       policy: (items, moment) => ({
         tell: moment.opening === 'wake' ? items.map((item) => item.id) : [],
       }),
@@ -179,7 +179,7 @@ Deno.test("a page is told to wake when the app's policy tells a waiting item to 
   });
   const ref = refOf((await say(core, 'hello')).lines);
   assertEquals((await core.read(at(), { ref })).wake, undefined);
-  inbox.arrive(KEEPER, { id: 'note-1', kind: 'note', handovers: [] });
+  inbox.arrive(PERSON, { id: 'note-1', kind: 'note', handovers: [] });
   assertEquals((await core.read(at(), { ref })).wake, true);
 });
 
@@ -190,7 +190,7 @@ Deno.test("the app's inbox and a late-results decider are refused together", () 
       harness({
         inbox: () => ({
           inbox,
-          conversation: KEEPER,
+          conversation: PERSON,
           policy: () => ({ tell: [] }),
           leaseMs: LEASE_MS,
         }),
@@ -231,12 +231,12 @@ Deno.test("a message the app saved posts nothing, and its reply runs under the a
     conversationStore: store,
     inbox: () => ({
       inbox,
-      conversation: KEEPER,
+      conversation: PERSON,
       policy: () => ({ tell: [] }),
       leaseMs: LEASE_MS,
     }),
   });
-  assertEquals((await inbox.open(KEEPER, 'app-hold')).outcome, 'opened');
+  assertEquals((await inbox.open(PERSON, 'app-hold')).outcome, 'opened');
   const running = hold();
   const reply = drain(
     await core.message(at(), {
@@ -246,7 +246,7 @@ Deno.test("a message the app saved posts nothing, and its reply runs under the a
   );
   await running;
   assertEquals(writes(), 0);
-  assertEquals((await inbox.open(KEEPER, 'another-hold')).outcome, 'held');
+  assertEquals((await inbox.open(PERSON, 'another-hold')).outcome, 'held');
   free();
   const { lines, end } = await reply;
   assertEquals(end, { outcome: 'released' });
@@ -264,7 +264,7 @@ Deno.test("a message the app saved posts nothing, and its reply runs under the a
       [false, 'turn-done'],
     ],
   );
-  assertEquals((await inbox.open(KEEPER, 'another-hold')).outcome, 'opened');
+  assertEquals((await inbox.open(PERSON, 'another-hold')).outcome, 'opened');
 });
 
 Deno.test('a message the app saved, under a hold that lost the conversation, runs nothing', async () => {
@@ -274,12 +274,12 @@ Deno.test('a message the app saved, under a hold that lost the conversation, run
     conversationStore: store,
     inbox: () => ({
       inbox,
-      conversation: KEEPER,
+      conversation: PERSON,
       policy: () => ({ tell: [] }),
       leaseMs: LEASE_MS,
     }),
   });
-  await inbox.open(KEEPER, 'another-hold');
+  await inbox.open(PERSON, 'another-hold');
   const { lines, end } = await drain(
     await core.message(at(), {
       input: { text: 'hello' },
@@ -315,14 +315,14 @@ Deno.test("the app's prepare is given the reply's hold, with the items the reply
     },
     inbox: () => ({
       inbox,
-      conversation: KEEPER,
+      conversation: PERSON,
       policy: (items, moment) => ({
         tell: moment.opening === 'message' ? items.map((item) => item.id) : [],
       }),
       leaseMs: LEASE_MS,
     }),
   });
-  inbox.arrive(KEEPER, { id: 'note-1', kind: 'note', handovers: [] });
+  inbox.arrive(PERSON, { id: 'note-1', kind: 'note', handovers: [] });
   assertEquals((await say(core, 'hello')).end, { outcome: 'released' });
   assertEquals(
     runs.map((run) => run?.opened.map((item) => item.id)),
@@ -351,7 +351,7 @@ function followUpInbox() {
     asked,
     option: () => ({
       inbox,
-      conversation: KEEPER,
+      conversation: PERSON,
       policy: (items: readonly Note[], moment: { opening: string }) => {
         asked.push(moment.opening);
         const fresh = items.filter((item) => item.handovers.length === 0);
@@ -365,27 +365,27 @@ function followUpInbox() {
 Deno.test('a run that leaves an item waiting ends continue, and still holds the conversation', async () => {
   const { inbox, option } = followUpInbox();
   const { core, seen } = harness({ inbox: option });
-  inbox.arrive(KEEPER, { id: 'note-1', kind: 'note', handovers: [] });
+  inbox.arrive(PERSON, { id: 'note-1', kind: 'note', handovers: [] });
   const { lines, end } = await say(core, 'hello');
   assert(end.outcome === 'continue');
   assertEquals(end.ref, refOf(lines));
-  assertEquals((await inbox.open(KEEPER, 'another-hold')).outcome, 'held');
+  assertEquals((await inbox.open(PERSON, 'another-hold')).outcome, 'held');
 
   const next = await drain(await core.followUp(at(), { ref: end.ref, hold: end.hold }));
   assertEquals(next.end, { outcome: 'released' });
   assertEquals(seen.length, 2);
-  assertEquals((await inbox.open(KEEPER, 'another-hold')).outcome, 'opened');
+  assertEquals((await inbox.open(PERSON, 'another-hold')).outcome, 'opened');
 });
 
 Deno.test('a caller that runs no follow-up lets the conversation go', async () => {
   const { inbox, option } = followUpInbox();
   const { core, seen } = harness({ inbox: option });
-  inbox.arrive(KEEPER, { id: 'note-1', kind: 'note', handovers: [] });
+  inbox.arrive(PERSON, { id: 'note-1', kind: 'note', handovers: [] });
   const { end } = await say(core, 'hello');
   assert(end.outcome === 'continue');
   await core.release(at(), { ref: end.ref, hold: end.hold });
   assertEquals(seen.length, 1);
-  assertEquals((await inbox.open(KEEPER, 'another-hold')).outcome, 'opened');
+  assertEquals((await inbox.open(PERSON, 'another-hold')).outcome, 'opened');
 });
 
 Deno.test('a caller chooses, for each run that ends continue, who runs the next reply', async () => {
@@ -396,22 +396,22 @@ Deno.test('a caller chooses, for each run that ends continue, who runs the next 
   ] as const) {
     const { inbox, option } = followUpInbox();
     const { core, seen } = harness({ inbox: option });
-    inbox.arrive(KEEPER, { id: 'note-1', kind: 'note', handovers: [] });
+    inbox.arrive(PERSON, { id: 'note-1', kind: 'note', handovers: [] });
     const reply = await core.message(at(), { input: { text: 'hello' } });
     const { end } = await drain(followedUp(core, at(), reply, () => choice));
     assertEquals(end.outcome, choice === 'taken' ? 'continue' : 'released');
     assertEquals(seen.length, models);
-    assertEquals((await inbox.open(KEEPER, 'another-hold')).outcome, after);
+    assertEquals((await inbox.open(PERSON, 'another-hold')).outcome, after);
   }
 });
 
 Deno.test('a follow-up under a hold that lost the conversation runs nothing', async () => {
   const { inbox, option } = followUpInbox();
   const { core, seen } = harness({ inbox: option });
-  inbox.arrive(KEEPER, { id: 'note-1', kind: 'note', handovers: [] });
+  inbox.arrive(PERSON, { id: 'note-1', kind: 'note', handovers: [] });
   const { end } = await say(core, 'hello');
   assert(end.outcome === 'continue');
-  await inbox.takeOver(KEEPER, 'another-hold');
+  await inbox.takeOver(PERSON, 'another-hold');
   const next = await drain(await core.followUp(at(), { ref: end.ref, hold: end.hold }));
   assertEquals(next.lines, []);
   assertEquals(next.end, { outcome: 'lost' });
@@ -433,7 +433,7 @@ Deno.test('a follow-up answers in another session of the same conversation', asy
   const phone = at('phone-session');
   const first = await drain(await core.message(phone, { input: { text: 'hello' } }));
   const phoneRef = refOf(first.lines);
-  inbox.arrive(KEEPER, { id: 'note-1', kind: 'note', handovers: [] });
+  inbox.arrive(PERSON, { id: 'note-1', kind: 'note', handovers: [] });
   const { lines, end } = await say(core, 'hello');
   assert(end.outcome === 'continue');
 
@@ -450,28 +450,28 @@ Deno.test('a follow-up answers in another session of the same conversation', asy
     'text',
     'turn-done',
   ]);
-  assertEquals((await inbox.open(KEEPER, 'another-hold')).outcome, 'opened');
+  assertEquals((await inbox.open(PERSON, 'another-hold')).outcome, 'opened');
 });
 
 Deno.test("a release under the app's inbox reads no chat", async () => {
   const { inbox, option } = followUpInbox();
   const { core } = harness({ inbox: option });
-  inbox.arrive(KEEPER, { id: 'note-1', kind: 'note', handovers: [] });
+  inbox.arrive(PERSON, { id: 'note-1', kind: 'note', handovers: [] });
   const { end } = await say(core, 'hello');
   assert(end.outcome === 'continue');
   await core.release(at('phone-session'), { ref: 'no-such-chat', hold: end.hold });
-  assertEquals((await inbox.open(KEEPER, 'another-hold')).outcome, 'opened');
+  assertEquals((await inbox.open(PERSON, 'another-hold')).outcome, 'opened');
 });
 
 Deno.test('a follow-up that cannot open its chat throws, and lets the conversation go', async () => {
   const { inbox, option } = followUpInbox();
   const { core, seen } = harness({ inbox: option });
-  inbox.arrive(KEEPER, { id: 'note-1', kind: 'note', handovers: [] });
+  inbox.arrive(PERSON, { id: 'note-1', kind: 'note', handovers: [] });
   const { end } = await say(core, 'hello');
   assert(end.outcome === 'continue');
   await assertRejects(() => core.followUp(at(), { ref: 'no-such-chat', hold: end.hold }));
   assertEquals(seen.length, 1);
-  assertEquals((await inbox.open(KEEPER, 'another-hold')).outcome, 'opened');
+  assertEquals((await inbox.open(PERSON, 'another-hold')).outcome, 'opened');
 });
 
 /** A memory store that keeps the context of each write, and whether it was written. */
@@ -499,7 +499,7 @@ Deno.test("the app's save steps are given the run's context and the reply's hold
     conversationStore: store,
     inbox: () => ({
       inbox,
-      conversation: KEEPER,
+      conversation: PERSON,
       policy: (items, moment) => ({
         tell: moment.opening === 'message' ? items.map((item) => item.id) : [],
       }),
@@ -522,23 +522,23 @@ Deno.test("the app's save steps are given the run's context and the reply's hold
       after.push({
         session: ctx.sessionId,
         ...saved,
-        held: (await inbox.open(KEEPER, 'another-hold')).outcome,
+        held: (await inbox.open(PERSON, 'another-hold')).outcome,
       });
     },
   });
-  inbox.arrive(KEEPER, { id: 'note-1', kind: 'note', handovers: [] });
+  inbox.arrive(PERSON, { id: 'note-1', kind: 'note', handovers: [] });
   assertEquals((await say(core, 'hello')).end, { outcome: 'released' });
   assertEquals(
     shaped.map((reply) => [reply.session, reply.ended, reply.opened]),
-    [[KEEPER, 'committed', ['note-1']]],
+    [[PERSON, 'committed', ['note-1']]],
   );
   const saves = writes.filter((write) => write.context);
   assertEquals(saves.length, 1, 'the posted message is a write with no context');
   assertEquals(saves[0].context?.hold, shaped[0].hold);
   assertEquals(saves[0].context?.host, { row: 'reply-row' });
   assertEquals(saves[0].context?.told, ['note-1']);
-  assertEquals(after, [{ session: KEEPER, ended: 'committed', told: ['note-1'], held: 'held' }]);
-  assertEquals((await inbox.open(KEEPER, 'another-hold')).outcome, 'opened');
+  assertEquals(after, [{ session: PERSON, ended: 'committed', told: ['note-1'], held: 'held' }]);
+  assertEquals((await inbox.open(PERSON, 'another-hold')).outcome, 'opened');
 });
 
 Deno.test('a reply whose hold another run took over ends lost, and its save tells nothing', async () => {
@@ -550,7 +550,7 @@ Deno.test('a reply whose hold another run took over ends lost, and its save tell
     conversationStore: store,
     inbox: () => ({
       inbox,
-      conversation: KEEPER,
+      conversation: PERSON,
       policy: () => ({ tell: [] }),
       leaseMs: LEASE_MS,
     }),
@@ -566,7 +566,7 @@ Deno.test('a reply whose hold another run took over ends lost, and its save tell
   const running = hold();
   const reply = say(core, 'hello');
   await running;
-  await inbox.takeOver(KEEPER, 'the-newer-message');
+  await inbox.takeOver(PERSON, 'the-newer-message');
   free();
   assertEquals((await reply).end.outcome, 'lost');
   assertEquals(ends, ['lost']);

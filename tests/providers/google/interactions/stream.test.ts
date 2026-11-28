@@ -281,14 +281,14 @@ Deno.test('buffered body emits its function_call steps as tool calls, the though
         {
           type: 'function_call',
           id: 'call_1',
-          name: 'get_soil_moisture',
-          arguments: { plant: 'plant A' },
+          name: 'get_room_humidity',
+          arguments: { room: 'room A' },
         },
         {
           type: 'function_call',
           id: 'call_2',
-          name: 'get_soil_moisture',
-          arguments: { plant: 'plant B' },
+          name: 'get_room_humidity',
+          arguments: { room: 'room B' },
         },
       ],
     },
@@ -303,11 +303,11 @@ Deno.test('buffered body emits its function_call steps as tool calls, the though
     },
     {
       type: 'tool',
-      tool: { callId: 'call_1', name: 'get_soil_moisture', arguments: { plant: 'plant A' } },
+      tool: { callId: 'call_1', name: 'get_room_humidity', arguments: { room: 'room A' } },
     },
     {
       type: 'tool',
-      tool: { callId: 'call_2', name: 'get_soil_moisture', arguments: { plant: 'plant B' } },
+      tool: { callId: 'call_2', name: 'get_room_humidity', arguments: { room: 'room B' } },
     },
     {
       type: 'done',
@@ -691,19 +691,19 @@ Deno.test('streamed function_call waits for step.stop and parses the streamed ar
   const before = [
     row('step.start', {
       index: 1,
-      step: { id: 'call_1', type: 'function_call', name: 'get_soil_moisture', arguments: {} },
+      step: { id: 'call_1', type: 'function_call', name: 'get_room_humidity', arguments: {} },
     }),
-    row('step.delta', { index: 1, delta: { arguments: '{"plant":', type: 'arguments_delta' } }),
-    row('step.delta', { index: 1, delta: { arguments: '"plant A"}', type: 'arguments_delta' } }),
+    row('step.delta', { index: 1, delta: { arguments: '{"room":', type: 'arguments_delta' } }),
+    row('step.delta', { index: 1, delta: { arguments: '"room A"}', type: 'arguments_delta' } }),
   ].flatMap((r) => foldPayload(r, fold));
   assertEquals(before, [
-    { type: 'tool_draft', callId: 'call_1', name: 'get_soil_moisture', text: '{"plant":' },
-    { type: 'tool_draft', callId: 'call_1', name: 'get_soil_moisture', text: '"plant A"}' },
+    { type: 'tool_draft', callId: 'call_1', name: 'get_room_humidity', text: '{"room":' },
+    { type: 'tool_draft', callId: 'call_1', name: 'get_room_humidity', text: '"room A"}' },
   ]);
   assertEquals(foldPayload(row('step.stop', { index: 1 }), fold), [
     {
       type: 'tool',
-      tool: { callId: 'call_1', name: 'get_soil_moisture', arguments: { plant: 'plant A' } },
+      tool: { callId: 'call_1', name: 'get_room_humidity', arguments: { room: 'room A' } },
     },
   ]);
   assertEquals(fold.steps.size, 0);
@@ -778,12 +778,12 @@ Deno.test('streamed function_call with no arguments_delta keeps its start argume
   const events = foldRows([
     row('step.start', {
       index: 0,
-      step: { id: 'call_2', type: 'function_call', name: 'list_plants', arguments: {} },
+      step: { id: 'call_2', type: 'function_call', name: 'list_rooms', arguments: {} },
     }),
     row('step.stop', { index: 0 }),
   ]);
   assertEquals(events, [
-    { type: 'tool', tool: { callId: 'call_2', name: 'list_plants', arguments: {} } },
+    { type: 'tool', tool: { callId: 'call_2', name: 'list_rooms', arguments: {} } },
   ]);
 });
 
@@ -843,12 +843,12 @@ Deno.test('a partial function_call is evidence and never a tool call', () => {
   foldPayload(
     row('step.start', {
       index: 2,
-      step: { id: 'call_7', name: 'get_soil_moisture', arguments: {}, type: 'function_call' },
+      step: { id: 'call_7', name: 'get_room_humidity', arguments: {}, type: 'function_call' },
     }),
     fold,
   );
   foldPayload(
-    row('step.delta', { index: 2, delta: { type: 'arguments_delta', arguments: '{"plant":"pla' } }),
+    row('step.delta', { index: 2, delta: { type: 'arguments_delta', arguments: '{"room":"roo' } }),
     fold,
   );
   assertEquals(openStepEvents(fold), [
@@ -858,8 +858,8 @@ Deno.test('a partial function_call is evidence and never a tool call', () => {
         provider: 'google',
         raw: {
           id: 'call_7',
-          name: 'get_soil_moisture',
-          arguments: '{"plant":"pla',
+          name: 'get_room_humidity',
+          arguments: '{"room":"roo',
           type: 'function_call',
         },
         kind: 'provider_step',

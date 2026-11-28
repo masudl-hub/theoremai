@@ -22,7 +22,7 @@ import { fixtureHostOptions } from '../fixtures/registered-runner.ts';
 import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
 
 const TOOL = 'refuse_delete';
-const KEEPER = 'person-1';
+const PERSON = 'person-1';
 const LEASE_MS = 60_000;
 const SHORT_MS = 20;
 const LINE = 'You reached the limit for today.';
@@ -83,7 +83,7 @@ function model(seen: (TurnHistoryMessage[] | undefined)[], gated: boolean): Turn
 }
 
 function at(): CoreContext {
-  return { sessionId: KEEPER, signal: new AbortController().signal };
+  return { sessionId: PERSON, signal: new AbortController().signal };
 }
 
 async function drain(reply: Reply): Promise<{ lines: ReplyLine[]; end: RunEnd }> {
@@ -121,7 +121,7 @@ function app(
     write: async (sessionId, ref, expected, next, context) => {
       const result = await memory.write(sessionId, ref, expected, next, context);
       if (result.written && context?.hold && context.reply) {
-        await inbox.settle(KEEPER, context.hold, context.reply, context.told);
+        await inbox.settle(PERSON, context.hold, context.reply, context.told);
       }
       return result;
     },
@@ -136,7 +136,7 @@ function app(
     ...(options.gateTtlMs === undefined ? {} : { gateTtlMs: options.gateTtlMs }),
     inbox: () => ({
       inbox,
-      conversation: KEEPER,
+      conversation: PERSON,
       policy: (items, moment) => ({
         tell:
           refusing.quiet || moment.opening === options.quietAt ? [] : items.map((item) => item.id),
@@ -168,7 +168,7 @@ function app(
     },
   });
   const transcript = async (ref: string) =>
-    (await conversations.read(KEEPER, ref))?.conversation.transcript ?? [];
+    (await conversations.read(PERSON, ref))?.conversation.transcript ?? [];
   return { core, seen, refusing, inbox, saves, after, transcript };
 }
 
@@ -204,11 +204,11 @@ Deno.test('a refused reply is the app’s line: no model runs, and it saves as r
 Deno.test('a refused reply tells the items it opened with, and the run lets the conversation go', async () => {
   const { core, refusing, inbox, after } = app();
   refusing.reply = true;
-  inbox.arrive(KEEPER, { id: 'note-1', kind: 'note', handovers: [] });
+  inbox.arrive(PERSON, { id: 'note-1', kind: 'note', handovers: [] });
   const { end } = await drain(await core.message(at(), { input: { text: 'hello' } }));
   assertEquals(end, { outcome: 'released' });
   assertEquals(after, ['refused:note-1']);
-  assertEquals((await inbox.read(KEEPER)).items, []);
+  assertEquals((await inbox.read(PERSON)).items, []);
 });
 
 Deno.test('a reply that goes on after an answered call can be refused', async () => {
@@ -262,7 +262,7 @@ Deno.test('a wake that walks away from lapsed gates can be refused, in one save'
   const { core, seen, refusing, inbox, saves } = app({ gated: true, gateTtlMs: SHORT_MS });
   const paused = await drain(await core.message(at(), { input: { text: 'delete it' } }));
   await new Promise((resolve) => setTimeout(resolve, SHORT_MS * 3));
-  inbox.arrive(KEEPER, { id: 'note-1', kind: 'note', handovers: [] });
+  inbox.arrive(PERSON, { id: 'note-1', kind: 'note', handovers: [] });
   saves.length = 0;
   refusing.reply = true;
   const { lines, end } = await drain(await core.wake(at(), { ref: refOf(paused.lines) }));
@@ -282,7 +282,7 @@ Deno.test('an app that would refuse tells no item: a wake says nothing, and a re
   saves.length = 0;
   refusing.reply = true;
   refusing.quiet = true;
-  inbox.arrive(KEEPER, { id: 'note-1', kind: 'note', handovers: [] });
+  inbox.arrive(PERSON, { id: 'note-1', kind: 'note', handovers: [] });
 
   assertEquals((await core.read(at(), { ref })).wake, undefined);
   const woke = await drain(await core.wake(at(), { ref }));
@@ -298,7 +298,7 @@ Deno.test('an app that would refuse tells no item: a wake says nothing, and a re
   );
   assertEquals(seen.length, 1, 'the model ran for a refused reply');
   assertEquals(
-    (await inbox.read(KEEPER)).items.map((item) => item.id),
+    (await inbox.read(PERSON)).items.map((item) => item.id),
     ['note-1'],
   );
 
@@ -310,7 +310,7 @@ Deno.test('an app that would refuse tells no item: a wake says nothing, and a re
 Deno.test('a refused reply that leaves a told item unmarked ends continue, and the follow-up saves the line again', async () => {
   const { core, refusing, inbox, saves } = app({ marks: false });
   refusing.reply = true;
-  inbox.arrive(KEEPER, { id: 'note-1', kind: 'note', handovers: [] });
+  inbox.arrive(PERSON, { id: 'note-1', kind: 'note', handovers: [] });
   const first = await drain(await core.message(at(), { input: { text: 'hello' } }));
   assert(first.end.outcome === 'continue', 'the run let the conversation go');
   const next = await drain(
@@ -355,7 +355,7 @@ Deno.test('a policy that is quiet at a wake only still ends continue: the follow
   const ref = refOf(first.lines);
   saves.length = 0;
   refusing.reply = true;
-  inbox.arrive(KEEPER, { id: 'note-1', kind: 'note', handovers: [] });
+  inbox.arrive(PERSON, { id: 'note-1', kind: 'note', handovers: [] });
   const woke = await drain(await core.wake(at(), { ref }));
   assertEquals(woke.lines, []);
   assert(woke.end.outcome === 'continue', 'the wake let the conversation go');

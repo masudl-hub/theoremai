@@ -12,17 +12,17 @@ registerExample();
 const opened: StudioDescription = await (
   await createStudioHandler({
     conversationKey: newConversationKey(),
-    project: 'garden',
+    project: 'reading',
     pageOrigins: ['http://localhost:5174'],
     listenHost: '127.0.0.1:4983',
   })(new Request('http://127.0.0.1:4983/api/studio', { headers: { host: '127.0.0.1:4983' } }))
 ).json();
 
-/** The example with `remove_plant` allowed, or not: the edit every test here runs. */
+/** The example with `remove_book` allowed, or not: the edit every test here runs. */
 function edited(allowed = true): StudioWorkspace {
   const { workspace } = opened;
   const agent = workspace.agents[0];
-  const removal = workspace.toolSpecs.find((tool) => tool.toolName === 'remove_plant');
+  const removal = workspace.toolSpecs.find((tool) => tool.toolName === 'remove_book');
   if (!agent || !removal) throw new Error('The example changed.');
   return setToolAllowed(workspace, agent.key, removal.key, allowed);
 }
@@ -47,10 +47,10 @@ function project(over: Partial<EditedHost<StudioWorkspace>> = {}) {
 Deno.test('the edited load starts with what the builder changed, and is started once for the same edits', async () => {
   const { session, asked, stopped } = project();
   const first = await session.open(edited(), opened.workspace);
-  assertEquals([first.ok, first.saved], [true, ['garden-desk']]);
+  assertEquals([first.ok, first.saved], [true, ['reading-desk']]);
   assertEquals(session.running(), edited());
   assertEquals(asked.length, 1);
-  assertEquals(asked[0]?.subjects[0]?.of, 'garden-desk');
+  assertEquals(asked[0]?.subjects[0]?.of, 'reading-desk');
   assertEquals(await session.open(edited(), opened.workspace), first);
   assertEquals(asked.length, 1);
   assertEquals(stopped, []);
@@ -74,7 +74,7 @@ Deno.test('a load that is not what the builder is testing is ended and refused',
   const answer = (await session.open(edited(), opened.workspace)) as SaveRefusal;
   assertEquals(
     [answer.ok, answer.reason, answer.detail],
-    [false, 'differs', ['garden-desk', 'remove_plant']],
+    [false, 'differs', ['reading-desk', 'remove_book']],
   );
   assertEquals(stopped, [opened.workspace]);
   assertEquals(session.running(), undefined);
@@ -82,10 +82,10 @@ Deno.test('a load that is not what the builder is testing is ended and refused',
 
 Deno.test('a project that does not start with the edits is refused with what it printed', async () => {
   const { session } = project({
-    load: () => Promise.reject(new Error('count_plants: bad schema')),
+    load: () => Promise.reject(new Error('count_books: bad schema')),
   });
   const answer = (await session.open(edited(), opened.workspace)) as SaveRefusal;
-  assertEquals([answer.reason, answer.detail], ['load', ['count_plants: bad schema']]);
+  assertEquals([answer.reason, answer.detail], ['load', ['count_books: bad schema']]);
   assertEquals(session.running(), undefined);
 });
 
@@ -106,8 +106,8 @@ Deno.test('a tool added with a sample reply runs: the load has no file to read t
   const agent = opened.workspace.agents[0];
   if (!agent) throw new Error('The example changed.');
   const count = defaultToolSpec({
-    toolName: 'count_plants',
-    description: 'Counts the plants in a bed.',
+    toolName: 'count_books',
+    description: 'Counts the books on a shelf.',
   });
   const withTool = (stubOutputJson?: string) =>
     setToolAllowed(

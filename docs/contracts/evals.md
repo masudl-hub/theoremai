@@ -169,8 +169,8 @@ first.
 `answer` grades a dataset question by code alone: no judge, since the case's
 list settles it, and a miss is for a person to read. It labels each trial
 `accepted` (passes, score 1), `partial` or `wrong` (fail, score 0). Names are
-compared ignoring case, accents, punctuation, and spacing, so `DEVIL’S IVY`
-is `devil's ivy`, but `devils ivy` is not. `from` says where the answer is:
+compared ignoring case, accents, punctuation, and spacing, so `STELLER’S JAY`
+is `Steller's jay`, but `Stellers jay` is not. `from` says where the answer is:
 
 | `from` | Reads | Matches when |
 | --- | --- | --- |

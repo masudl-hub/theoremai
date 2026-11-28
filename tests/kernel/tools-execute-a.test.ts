@@ -562,12 +562,12 @@ Deno.test('a pre_tool deny settles as denied, a post_tool stage that keeps the r
 });
 
 Deno.test('a post_tool abort and inject are carried on the settlement', async () => {
-  const unit = { messages: [{ role: 'user', content: 'also check the soil' }] };
+  const unit = { messages: [{ role: 'user', content: 'also check the room' }] };
   const { settlement } = await run(makeTool(), {
     stages: stagesOf([
       afterTool(() => ({
         abort: { reason: 'enough' },
-        inject: [{ role: 'user', content: 'also check the soil' }],
+        inject: [{ role: 'user', content: 'also check the room' }],
       })),
     ]),
   });
@@ -631,8 +631,8 @@ Deno.test('a handler that throws ToolFailed settles under its own code, kind, an
       throw new ToolFailed({
         code: 'name_taken',
         kind: 'conflict',
-        message: 'Another plant is already called Ivy.',
-        details: { name: 'Ivy' },
+        message: 'Another item is already called Ada.',
+        details: { name: 'Ada' },
       });
     },
   });
@@ -642,8 +642,8 @@ Deno.test('a handler that throws ToolFailed settles under its own code, kind, an
     {
       code: 'name_taken',
       kind: 'conflict',
-      message: 'Another plant is already called Ivy.',
-      details: { name: 'Ivy' },
+      message: 'Another item is already called Ada.',
+      details: { name: 'Ada' },
     },
     'the stated failure',
   );
@@ -654,8 +654,8 @@ Deno.test('a handler that throws ToolFailed settles under its own code, kind, an
 const NAME_TAKEN = {
   code: 'name_taken',
   kind: 'conflict',
-  message: 'Another plant is already called Ivy.',
-  details: { name: 'Ivy' },
+  message: 'Another item is already called Ada.',
+  details: { name: 'Ada' },
 } as const;
 
 function takenTool(): FunctionToolDef {
@@ -677,7 +677,7 @@ Deno.test('a post_tool mutate { details } on a failed call reaches the model and
     }),
   ]);
   const { events, settlement } = await run(takenTool(), { stages });
-  const detailed = { ...NAME_TAKEN, details: { name: 'Ivy', recordId: 'rec-1' } };
+  const detailed = { ...NAME_TAKEN, details: { name: 'Ada', recordId: 'rec-1' } };
   check(seen, [NAME_TAKEN], 'post_tool saw the stated failure');
   check(settlement.failure, detailed, 'settled failure keeps code, kind, and message');
   check(settlement.modelResult?.data, { details: detailed.details }, 'model read-back data');
@@ -786,7 +786,7 @@ Deno.test('a post_tool mutate takes { output } on a completed call and { details
 });
 
 Deno.test('the guard reads a failure a post_tool stage detailed as it reads one the handler stated', async () => {
-  const details = { name: 'Ivy', recordId: 'rec-1' };
+  const details = { name: 'Ada', recordId: 'rec-1' };
   const stated = await run(
     makeTool({
       handler: () => {

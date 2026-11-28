@@ -779,7 +779,7 @@ Deno.test('a steer lands in history and the transcript after what the reply said
     {
       type: 'stage',
       stage: 'post_tool',
-      injected: [{ id: 's1', messages: [{ role: 'user', content: 'Also the fern' }] }],
+      injected: [{ id: 's1', messages: [{ role: 'user', content: 'Also the lamp' }] }],
     },
     { type: 'text', text: 'Noted' },
   ];
@@ -788,7 +788,7 @@ Deno.test('a steer lands in history and the transcript after what the reply said
     [
       ['assistant', 'Looking'],
       ['tool', '{"finding":"ok"}'],
-      ['user', 'Also the fern'],
+      ['user', 'Also the lamp'],
       ['assistant', 'Noted'],
     ],
   );
@@ -798,7 +798,7 @@ Deno.test('a steer lands in history and the transcript after what the reply said
     ),
     [
       ['text', 'Looking'],
-      ['user-text', 'Also the fern'],
+      ['user-text', 'Also the lamp'],
       ['text', 'Noted'],
     ],
   );
@@ -809,7 +809,7 @@ Deno.test("an inject's blocks carry the host values the app gave the inject", ()
       type: 'stage',
       stage: 'post_tool',
       injected: [
-        { id: 's1', messages: [{ role: 'user', content: 'Also the fern' }], host: { row: 'r1' } },
+        { id: 's1', messages: [{ role: 'user', content: 'Also the lamp' }], host: { row: 'r1' } },
         { id: 's2', messages: [{ role: 'user', content: 'And the moss' }] },
       ],
     },
@@ -817,7 +817,7 @@ Deno.test("an inject's blocks carry the host values the app gave the inject", ()
   assertEquals(
     blocks.map((b) => [b.kind, 'text' in b ? b.text : null, b.host]),
     [
-      ['user-text', 'Also the fern', { row: 'r1' }],
+      ['user-text', 'Also the lamp', { row: 'r1' }],
       ['user-text', 'And the moss', undefined],
     ],
   );

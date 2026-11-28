@@ -25,7 +25,7 @@ const pickPaid = (page: Page) =>
 
 const addPaidLine = async (page: Page) => {
   const prompt = await promptCode(page);
-  await prompt.fill(`${await prompt.inputValue()}\n\nwhen plan is paid: Mention the garden.`);
+  await prompt.fill(`${await prompt.inputValue()}\n\nwhen plan is paid: Mention the reading list.`);
 };
 
 const withLines = async (page: Page) => {
@@ -77,7 +77,7 @@ test('an option the code states stays unset until the builder picks a value', as
   const values = page.getByRole('group', { name: 'Option 1 values' });
   await expect(values.locator('[data-color="blue"]')).toHaveCount(0);
   await expect(page.getByText('Fake reply on full to "first"')).toBeVisible();
-  expect(await systemOf(page)).not.toContain('Mention the garden.');
+  expect(await systemOf(page)).not.toContain('Mention the reading list.');
 });
 
 test('a picked option sends the line it chooses', async ({ page }) => {
@@ -88,7 +88,7 @@ test('a picked option sends the line it chooses', async ({ page }) => {
   ).toHaveText('paid');
   await send(page, 'second');
   await expect(page.getByText('Fake reply on full to "second"')).toBeVisible();
-  expect(await systemOf(page)).toContain('Mention the garden.');
+  expect(await systemOf(page)).toContain('Mention the reading list.');
 });
 
 test('an option shown in the interface is picked in the composer, and that pick sends its line', async ({
@@ -108,7 +108,7 @@ test('an option shown in the interface is picked in the composer, and that pick 
   ).toHaveText('paid');
   await send(page, 'second');
   await expect(page.getByText('Fake reply on full to "second"')).toBeVisible();
-  expect(await systemOf(page)).toContain('Mention the garden.');
+  expect(await systemOf(page)).toContain('Mention the reading list.');
 });
 
 test('an option the code states keeps the label and descriptions typed for it', async ({

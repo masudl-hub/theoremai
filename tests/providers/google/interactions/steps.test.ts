@@ -79,9 +79,9 @@ Deno.test('interactions steps: eventsFromThoughtStep reads a buffered thought su
     eventsFromThoughtStep({
       type: 'thought',
       signature: 'sig',
-      summary: [{ type: 'text', text: 'Checking the soil first.' }],
+      summary: [{ type: 'text', text: 'Checking the room first.' }],
     }),
-    [{ type: 'thought', text: 'Checking the soil first.' }],
+    [{ type: 'thought', text: 'Checking the room first.' }],
   );
   assertEquals(eventsFromThoughtStep({ type: 'thought', signature: 'sig' }), []);
 });

@@ -196,7 +196,7 @@ Deno.test('the app shapes a reply before its save, and the store is told what it
             injected: [
               {
                 id: 'steer-1',
-                messages: [{ role: 'user', content: 'Also the fern' }],
+                messages: [{ role: 'user', content: 'Also the lamp' }],
                 host: { rowId: 'row-9' },
               },
             ],

@@ -265,7 +265,7 @@ Deno.test("a built decision shows the page its builder's input, and asks what it
   assertEquals([iface.questions, iface.build.input.required], [[], ['topic']]);
   asked.length = 0;
   const response = await callBuilt('/profiles/reader-desk/decide', {
-    state: { passages: { next: 'Ferns like shade.' } },
+    state: { passages: { next: 'Lamps need bulbs.' } },
     input: { topic: 'light' },
   });
   const { result } = await response.json();

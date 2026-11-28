@@ -642,7 +642,7 @@ Deno.test('foldGeminiLiveServerMessage folds goAway, tool cancel, waitingForInpu
     {
       toolCall: {
         functionCalls: [
-          { id: 'call_1', name: 'get_soil_moisture', args: {} },
+          { id: 'call_1', name: 'get_room_humidity', args: {} },
           { id: 'call_2', name: 'get_light_level', args: {} },
         ],
       },
@@ -654,7 +654,7 @@ Deno.test('foldGeminiLiveServerMessage folds goAway, tool cancel, waitingForInpu
   assertEquals(
     toolEventsOf(cancel, 'cancel').map(({ at: _at, ...cancelled }) => cancelled),
     [
-      { phase: 'cancel', name: 'get_soil_moisture', callId: 'call_1' },
+      { phase: 'cancel', name: 'get_room_humidity', callId: 'call_1' },
       { phase: 'cancel', name: 'get_light_level', callId: 'call_2' },
     ],
   );

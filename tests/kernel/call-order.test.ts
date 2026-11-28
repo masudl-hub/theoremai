@@ -218,7 +218,7 @@ Deno.test('a union tool read back from its schema takes after again, as a union'
   assertEquals(declared.type, undefined);
   const read = z.fromJSONSchema(declared as Parameters<typeof z.fromJSONSchema>[0]);
   const again = withCallOrder('union_read', read);
-  assertEquals(again.safeParse({ action: 'find', q: 'fern', after: ['x'] }).success, true);
+  assertEquals(again.safeParse({ action: 'find', q: 'lamp', after: ['x'] }).success, true);
 });
 
 Deno.test('a call outside a step has nothing to wait on', () => {

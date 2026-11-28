@@ -39,7 +39,7 @@ function host(id: string, allow: string[], customTools: ToolRegistration[] = [])
 }
 
 const COMMON = {
-  category: 'plants',
+  category: 'books',
   access: 'read-only',
   permission: 'auto',
   loadTier: 'T0',
@@ -109,44 +109,44 @@ export function registerList() {
 };
 
 Deno.test('a new tool and a new agent are each a file, registered where the order holds', () => {
-  const count = counts('count_plants');
-  const second = host('second-desk', ['list', 'count_plants'], [count]);
+  const count = counts('count_books');
+  const second = host('second-desk', ['list', 'count_books'], [count]);
   const { written, statuses } = planned(
     { 'setup.ts': INLINE },
     { agents: [host('desk', ['list']), second], profiles: ['second-desk'], tools: [count] },
   );
   assertEquals(statuses, [
-    ['count_plants', 'written', 'count_plants.ts'],
+    ['count_books', 'written', 'count_books.ts'],
     ['second-desk', 'written', 'second-desk.ts'],
   ]);
   assertEquals(
     written['setup.ts'],
     `import { defineProfile, registerProfile, registerTool, z } from '@theoremjs/agents';
-import { registerCountPlants } from './count_plants';
+import { registerCountBooks } from './count_books';
 import * as secondDesk from './second-desk';
 
 export default function register() {
   ${LIST}
-  registerCountPlants();
+  registerCountBooks();
   registerProfile(${DESK});
   registerProfile(secondDesk.profile);
 }
 `,
   );
   assertEquals(
-    written['count_plants.ts'],
+    written['count_books.ts'],
     `import { registerTool, z } from '@theoremjs/agents';
 
 /**
- * Registers \`count_plants\`. Call it before any agent that allows it is registered.
+ * Registers \`count_books\`. Call it before any agent that allows it is registered.
  * Its handler returns the studio's sample answer: write the real one here.
  */
-export function registerCountPlants(): void {
+export function registerCountBooks(): void {
   registerTool({
     type: 'function',
-    name: 'count_plants',
+    name: 'count_books',
     description: 'Counts.',
-    category: 'plants',
+    category: 'books',
     access: 'read-only',
     permission: 'auto',
     loadTier: 'T0',
@@ -178,7 +178,7 @@ export const profile = defineProfile({
   type: 'host',
   id: 'second-desk',
   tools: {
-    allow: ['list', 'count_plants'],
+    allow: ['list', 'count_books'],
   },
 });
 `,
@@ -186,10 +186,10 @@ export const profile = defineProfile({
 });
 
 Deno.test("new files go in the project's own folders and import as its files do", () => {
-  const count = counts('count_plants');
+  const count = counts('count_books');
   const ask = asks('ask_desk', 'desk');
   const second: CompiledStudio = {
-    ...host('second-desk', ['count_plants', 'ask_desk'], [count, ask]),
+    ...host('second-desk', ['count_books', 'ask_desk'], [count, ask]),
     structured: { id: 'second-reply', spec: { jsonSchema: OBJECT } },
   };
   const { written, statuses } = planned(SPLIT, {
@@ -198,7 +198,7 @@ Deno.test("new files go in the project's own folders and import as its files do"
     tools: [count, ask],
   });
   assertEquals(statuses, [
-    ['count_plants', 'written', 'tools/count_plants.ts'],
+    ['count_books', 'written', 'tools/count_books.ts'],
     ['second-desk', 'written', 'agents/second-desk.ts'],
     ['ask_desk', 'written', 'tools/ask_desk.ts'],
   ]);
@@ -209,12 +209,12 @@ Deno.test("new files go in the project's own folders and import as its files do"
 import { desk } from './agents/desk';
 import { front } from './agents/front';
 import { registerList } from './tools/list';
-import { registerCountPlants } from './tools/count_plants';
+import { registerCountBooks } from './tools/count_books';
 import * as secondDesk from './agents/second-desk';
 import { registerAskDesk } from './tools/ask_desk';
 
 registerList();
-registerCountPlants();
+registerCountBooks();
 registerProfile(desk);
 registerProfile(front);
 registerAskDesk();
@@ -222,7 +222,7 @@ registerStructured(secondDesk.structured.id, secondDesk.structured.spec);
 registerProfile(secondDesk.profile);
 `,
   );
-  assertEquals(written['tools/count_plants.ts']?.split('\n').slice(0, 2), [
+  assertEquals(written['tools/count_books.ts']?.split('\n').slice(0, 2), [
     "import { z } from 'zod';",
     "import { registerTool } from '../../kernel/mod';",
   ]);
@@ -236,7 +236,7 @@ export function registerAskDesk(): void {
     type: 'agent',
     name: 'ask_desk',
     description: 'Asks.',
-    category: 'plants',
+    category: 'books',
     access: 'read-only',
     permission: 'auto',
     loadTier: 'T0',

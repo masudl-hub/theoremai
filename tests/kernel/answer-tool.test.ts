@@ -82,7 +82,7 @@ const of = <K extends TurnEvent['type']>(events: readonly TurnEvent[], type: K) 
   events.filter((e): e is TurnEventOf<K> => e.type === type);
 
 async function collect(profile: string, model: TurnModel): Promise<TurnEvent[]> {
-  return await Array.fromAsync(runTurn({ profile, input: { text: 'Check soil' } }, model));
+  return await Array.fromAsync(runTurn({ profile, input: { text: 'Check room' } }, model));
 }
 
 Deno.test('a structured turn with tools offers the answer tool in place of a response format', async () => {
@@ -102,7 +102,7 @@ Deno.test('text streams as progress, and the answer tool drafts and gives the st
   const { model } = scripted([
     [
       { type: 'text', text: 'Reading the sensor.' },
-      call('fetch_sensor', { sensor: 'soil' }),
+      call('fetch_sensor', { sensor: 'room' }),
       { type: 'done', stop: { kind: 'tool' } },
     ],
     [{ type: 'text', text: 'It is dry.' }, ...answered({ message: 'Dry' })],
@@ -135,7 +135,7 @@ Deno.test('text streams as progress, and the answer tool drafts and gives the st
 Deno.test('an answer ends the turn: the calls beside it do not run', async () => {
   const { model, requests } = scripted([
     [
-      call('fetch_sensor', { sensor: 'soil' }),
+      call('fetch_sensor', { sensor: 'room' }),
       call(ANSWER_TOOL, { message: 'Wet' }, 'answer_1'),
       { type: 'done', stop: { kind: 'tool' } },
     ],
@@ -165,7 +165,7 @@ Deno.test('the step that must answer keeps the answer tool when its own tools ar
     }),
   );
   const { model, requests } = scripted([
-    [call('fetch_sensor', { sensor: 'soil' }), { type: 'done', stop: { kind: 'tool' } }],
+    [call('fetch_sensor', { sensor: 'room' }), { type: 'done', stop: { kind: 'tool' } }],
     answered({ message: 'Dry' }),
   ]);
   const events = await collect('answer_last_step', model);
@@ -190,7 +190,7 @@ Deno.test('a reply that never calls the answer tool fails as a bad response, sto
   const records: TraceRecord[] = [];
   const events = await Array.fromAsync(
     runTurn(
-      { profile: registerAnswerProfile('answer_missing'), input: { text: 'Check soil' } },
+      { profile: registerAnswerProfile('answer_missing'), input: { text: 'Check room' } },
       model,
       memorySink(records),
     ),
@@ -263,7 +263,7 @@ Deno.test('a rewrite that never calls the answer tool removes the refused items 
   const { model } = scripted([
     answered({ message: 'Dry', claims: [{ claim: 'bare' }, { claim: 'cited', source: 'a' }] }),
     [
-      { type: 'text', text: 'The claim stands because of the soil.' },
+      { type: 'text', text: 'The claim stands because of the room.' },
       { type: 'done', stop: { kind: 'completed' } },
     ],
   ]);
@@ -367,13 +367,13 @@ Deno.test('a structured profile cannot offer a tool of its own named as the answ
 });
 
 const EARLIER = [
-  { role: 'user' as const, content: 'Check the fern' },
-  { role: 'assistant' as const, content: 'The fern is wet.' },
+  { role: 'user' as const, content: 'Check the lamp' },
+  { role: 'assistant' as const, content: 'The lamp is on.' },
 ];
 
 Deno.test('a repair reads this turn alone: the conversation before it is left out', async () => {
   const { model, requests } = scripted([
-    [call('fetch_sensor', { sensor: 'soil' }), { type: 'done', stop: { kind: 'tool' } }],
+    [call('fetch_sensor', { sensor: 'room' }), { type: 'done', stop: { kind: 'tool' } }],
     [
       { type: 'text', text: 'It is dry.' },
       { type: 'done', stop: { kind: 'completed' } },
@@ -382,12 +382,12 @@ Deno.test('a repair reads this turn alone: the conversation before it is left ou
   ]);
   const profile = registerAnswerProfile('answer_repair_turn', { validation: { maxRetries: 1 } });
   const events = await Array.fromAsync(
-    runTurn({ profile, input: { text: 'Check soil', history: EARLIER } }, model),
+    runTurn({ profile, input: { text: 'Check room', history: EARLIER } }, model),
   );
   const said = (index: number) => JSON.stringify(requests[index]?.history);
-  assertEquals(said(1).includes('The fern is wet.'), true);
-  assertEquals(said(2).includes('The fern is wet.'), false);
-  assertEquals(JSON.stringify(requests[2]?.history?.[0]).includes('Check soil'), true);
+  assertEquals(said(1).includes('The lamp is on.'), true);
+  assertEquals(said(2).includes('The lamp is on.'), false);
+  assertEquals(JSON.stringify(requests[2]?.history?.[0]).includes('Check room'), true);
   assertEquals(
     requests[2]?.history?.map((message) => message.role),
     ['user', 'assistant', 'tool', 'user'],

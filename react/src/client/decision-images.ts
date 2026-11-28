@@ -57,7 +57,7 @@ export function namedImages(images: DecisionImages, state: DecisionJson): Decisi
 
 /**
  * The field a dropped file becomes: its reference, unused by any image or field, and the field
- * named after it, such as `plant` holding `<plant>`.
+ * named after it, such as `photo` holding `<photo>`.
  */
 export function imageField(
   file: string,

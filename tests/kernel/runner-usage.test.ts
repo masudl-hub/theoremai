@@ -36,7 +36,7 @@ function scriptedProvider(calls: TurnEvent[][]): TurnModel {
 
 async function collect(profile: string, provider: TurnModel): Promise<TurnEvent[]> {
   const events: TurnEvent[] = [];
-  for await (const event of runTurn({ profile, input: { text: 'Check soil' } }, provider)) {
+  for await (const event of runTurn({ profile, input: { text: 'Check room' } }, provider)) {
     events.push(event);
   }
   return events;
@@ -48,7 +48,7 @@ function tokensOf(events: TurnEvent[]): TurnTokens[] {
 
 const SENSOR_CALL: TurnEvent = {
   type: 'tool',
-  tool: { name: 'fetch_sensor', arguments: { sensor: 'soil' }, callId: 'call_1' },
+  tool: { name: 'fetch_sensor', arguments: { sensor: 'room' }, callId: 'call_1' },
 };
 
 Deno.test('runTurn emits one tokens event per model call, after that call', async () => {
@@ -64,7 +64,7 @@ Deno.test('runTurn emits one tokens event per model call, after that call', asyn
         SENSOR_CALL,
       ],
       [
-        { type: 'text', text: 'Soil reads 22%.' },
+        { type: 'text', text: 'Room reads 22%.' },
         { type: 'tokens', tokens: second },
       ],
     ]),
@@ -162,7 +162,7 @@ Deno.test('runTurn estimates the portable tool-loop history', async () => {
   let requests = 0;
   const calls: ModelEvent[][] = [
     [SENSOR_CALL, { type: 'done', stop: { kind: 'tool' }, interactionId: 'v1_sensor' }],
-    [{ type: 'text', text: 'Soil reads 22%.' }],
+    [{ type: 'text', text: 'Room reads 22%.' }],
   ];
   const provider: TurnModel = {
     async *complete(req) {

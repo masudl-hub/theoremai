@@ -34,7 +34,7 @@ import { registerFixtureProviders } from '../fixtures/provider-scope.ts';
 import { fixtureHostOptions } from '../fixtures/registered-runner.ts';
 import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
 
-const KEEPER = 'person-1';
+const PERSON = 'person-1';
 const LEASE_MS = 60_000;
 const NOTE_TOOL = 'web_follow_note';
 
@@ -60,7 +60,7 @@ registerTool({
   permission: 'auto',
   input: z.strictObject({ name: z.string() }),
   output: z.object({ body: z.string() }),
-  handler: () => Promise.resolve({ body: 'secret-fern' }),
+  handler: () => Promise.resolve({ body: 'secret-lamp' }),
 });
 
 /** What the next reply's model waits on: it says a first part, waits for `free`, then the rest. */
@@ -89,7 +89,7 @@ function scripted(script: { held?: Held; tool?: boolean }): TurnModel {
         if (script.tool && calls % 2 === 1) {
           yield {
             type: 'tool' as const,
-            tool: { name: NOTE_TOOL, callId: `call_${calls}`, arguments: { name: 'secret-fern' } },
+            tool: { name: NOTE_TOOL, callId: `call_${calls}`, arguments: { name: 'secret-lamp' } },
           };
           return;
         }
@@ -116,7 +116,7 @@ function waitFor(check: () => boolean): Promise<void> {
   });
 }
 
-function at(sessionId = KEEPER): CoreContext {
+function at(sessionId = PERSON): CoreContext {
   return { sessionId, signal: new AbortController().signal };
 }
 
@@ -262,7 +262,7 @@ Deno.test("a follower does not read another session's conversation, and the foll
   const own = drainReply(await second.core.message(at(), { ref: secondRef, input: { text: 'x' } }));
   await script.held?.reached;
   const follower = await second.core.follow(
-    { sessionId: KEEPER, signal: abort.signal },
+    { sessionId: PERSON, signal: abort.signal },
     { ref: secondRef },
   );
   const read = drain(follower);
@@ -340,13 +340,13 @@ Deno.test('a wake the app runs through the core, with no page request, reaches a
   const { core, notifier } = coreFor(script, {
     inbox: () => ({
       inbox,
-      conversation: KEEPER,
+      conversation: PERSON,
       policy: (items: readonly { id: string }[]) => ({ tell: items.map((item) => item.id) }),
       leaseMs: LEASE_MS,
     }),
   } as CoreOptions);
   const ref = await started(core);
-  inbox.arrive(KEEPER, { id: 'note-1', kind: 'note', handovers: [] });
+  inbox.arrive(PERSON, { id: 'note-1', kind: 'note', handovers: [] });
   const before = notifier.published.length;
   script.held = held();
   const wait = script.held;
@@ -402,7 +402,7 @@ function shared(script: { held?: Held; tool?: boolean }, profile: ProfileDefinit
     provider: () => fixtureHostOptions(scripted(script)),
     conversationStore: store,
     sessionStore,
-    session: () => KEEPER,
+    session: () => PERSON,
     notifier,
     replyFeed: feed,
   });
@@ -555,7 +555,7 @@ Deno.test('the follow stream is the reply stream line for line, and under showDa
   await turnA;
   await follow;
   assertEquals(followed, own);
-  assertEquals(JSON.stringify(followed).includes('secret-fern'), false);
+  assertEquals(JSON.stringify(followed).includes('secret-lamp'), false);
 });
 
 Deno.test('a handler with no feed refuses /follow', async () => {
@@ -564,7 +564,7 @@ Deno.test('a handler with no feed refuses /follow', async () => {
     profile: PROFILE,
     provider: () => fixtureHostOptions(scripted({})),
     conversationStore: createMemoryConversationStore(),
-    session: () => KEEPER,
+    session: () => PERSON,
   });
   const b = pageOn(handler);
   await assertRejects(() => b.follow?.({ conversation: 'x' }, () => {}) ?? Promise.reject());

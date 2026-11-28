@@ -26,14 +26,14 @@ const BLOCKS = 'context_test_blocks';
 const PROVIDER_HELD = 'context_test_provider_held';
 const PICTURES = 'context_test_pictures';
 
-const OPENING = '<turn_context from="server">\nplants: 24\n</turn_context>';
-const REPLACED = '<turn_context from="server">\nplants: 25\n</turn_context>';
+const OPENING = '<turn_context from="server">\nitems: 24\n</turn_context>';
+const REPLACED = '<turn_context from="server">\nitems: 25\n</turn_context>';
 
 for (const name of [SAVE, NOTE]) {
   registerTool({
     type: 'function',
     name,
-    description: 'Saves a plant.',
+    description: 'Saves an item.',
     category: 'test',
     access: 'read-write',
     paths: ['*'],
@@ -47,7 +47,7 @@ for (const name of [SAVE, NOTE]) {
 registerTool({
   type: 'function',
   name: BREAK,
-  description: 'Fails to save a plant.',
+  description: 'Fails to save an item.',
   category: 'test',
   access: 'read-write',
   paths: ['*'],
@@ -56,7 +56,7 @@ registerTool({
   input: z.object({ val: z.number() }),
   output: z.object({ finding: z.string() }),
   handler: () => {
-    throw new Error('the plant list is locked');
+    throw new Error('the item list is locked');
   },
 });
 
@@ -143,7 +143,7 @@ async function contextTurn(
   profile: string,
   calls: readonly string[],
   answer: (ctx: StageContext) => StageResult | undefined,
-  input: TurnInput = { text: 'Add Monty', context: { server: 'plants: 24' } },
+  input: TurnInput = { text: 'Add Max', context: { server: 'items: 24' } },
   afterTool: (ctx: StageContext) => StageResult | undefined = () => undefined,
   beforeTool: (ctx: StageContext) => StageResult | undefined = () => undefined,
   { model, sent } = saver(calls),
@@ -211,11 +211,11 @@ function warningCodes(events: readonly TurnEvent[]): string[] {
 
 Deno.test('context: the next model step reads the new host context in place of the old', async () => {
   const { events, sent } = await contextTurn(ONE_AT_A_TIME, [SAVE], () => ({
-    context: { server: 'plants: 25' },
+    context: { server: 'items: 25' },
   }));
   assertEquals(sent.length, 2);
-  assertEquals(openingText(sent, 0), `${OPENING}\n\n<user_data>\nAdd Monty\n</user_data>`);
-  assertEquals(openingText(sent, 1), `${REPLACED}\n\n<user_data>\nAdd Monty\n</user_data>`);
+  assertEquals(openingText(sent, 0), `${OPENING}\n\n<user_data>\nAdd Max\n</user_data>`);
+  assertEquals(openingText(sent, 1), `${REPLACED}\n\n<user_data>\nAdd Max\n</user_data>`);
   const replaced = replacedEvents(events);
   assertEquals(replaced.length, 1);
   assert(replaced[0]?.type === 'stage');
@@ -230,15 +230,15 @@ Deno.test("context: the page's context stays where it stands", async () => {
   const { sent } = await contextTurn(
     ONE_AT_A_TIME,
     [SAVE],
-    () => ({ context: { server: 'plants: 25' } }),
-    { text: 'Add Monty', context: { server: 'plants: 24', client: 'page: home' } },
+    () => ({ context: { server: 'items: 25' } }),
+    { text: 'Add Max', context: { server: 'items: 24', client: 'page: home' } },
   );
   assertEquals(
     openingText(sent, 1),
     [
       REPLACED,
       '<turn_context from="client">\npage: home\n</turn_context>',
-      '<user_data>\nAdd Monty\n</user_data>',
+      '<user_data>\nAdd Max\n</user_data>',
     ].join('\n\n'),
   );
 });
@@ -247,10 +247,10 @@ Deno.test('context: with no host context at the start, the new one goes first', 
   const { sent } = await contextTurn(
     ONE_AT_A_TIME,
     [SAVE],
-    () => ({ context: { server: 'plants: 25' } }),
-    { text: 'Add Monty' },
+    () => ({ context: { server: 'items: 25' } }),
+    { text: 'Add Max' },
   );
-  assertEquals(openingText(sent, 1), `${REPLACED}\n\n<user_data>\nAdd Monty\n</user_data>`);
+  assertEquals(openingText(sent, 1), `${REPLACED}\n\n<user_data>\nAdd Max\n</user_data>`);
 });
 
 for (const [label, profile] of [
@@ -265,7 +265,7 @@ for (const [label, profile] of [
       [SAVE, NOTE],
       (ctx) => {
         seen.push(ctx);
-        return { context: { server: `plants: ${24 + saved}` } };
+        return { context: { server: `items: ${24 + saved}` } };
       },
       undefined,
       () => {
@@ -315,10 +315,10 @@ Deno.test('context: text with $ patterns is kept as written', async () => {
 
 Deno.test('context: a package as JSON reads as the request reads it', async () => {
   const { sent } = await contextTurn(ONE_AT_A_TIME, [SAVE], () => ({
-    context: { server: { plants: 25 } },
+    context: { server: { items: 25 } },
   }));
   assertEquals(
-    openingText(sent, 1).startsWith('<turn_context from="server">\n{"plants":25}\n'),
+    openingText(sent, 1).startsWith('<turn_context from="server">\n{"items":25}\n'),
     true,
   );
 });
@@ -327,10 +327,10 @@ Deno.test('context: an opening message with a picture keeps it', async () => {
   const { sent } = await contextTurn(
     PICTURES,
     [SAVE],
-    () => ({ context: { server: 'plants: 25' } }),
+    () => ({ context: { server: 'items: 25' } }),
     {
-      text: 'Add Monty',
-      context: { server: 'plants: 24' },
+      text: 'Add Max',
+      context: { server: 'items: 24' },
       attachments: [{ mimeType: 'image/png', data: 'aGk=' }],
     },
   );
@@ -353,8 +353,8 @@ Deno.test('context: a profile that takes none from the host warns', async () => 
   const { events } = await contextTurn(
     NO_SERVER,
     [SAVE],
-    () => ({ context: { server: 'plants: 25' } }),
-    { text: 'Add Monty' },
+    () => ({ context: { server: 'items: 25' } }),
+    { text: 'Add Max' },
   );
   assertEquals(replacedEvents(events).length, 0);
   assertEquals(warningCodes(events), ['context_invalid']);
@@ -363,9 +363,9 @@ Deno.test('context: a profile that takes none from the host warns', async () => 
 Deno.test('context: a guardrail block at the context boundary refuses the turn', async () => {
   await assertRejects(
     () =>
-      contextTurn(BLOCKS, [SAVE], () => ({ context: { server: 'forbidden plants' } }), {
-        text: 'Add Monty',
-        context: { server: 'plants: 24' },
+      contextTurn(BLOCKS, [SAVE], () => ({ context: { server: 'forbidden items' } }), {
+        text: 'Add Max',
+        context: { server: 'items: 24' },
       }),
     Error,
   );
@@ -374,7 +374,7 @@ Deno.test('context: a guardrail block at the context boundary refuses the turn',
 for (const [label, afterTool, beforeTool] of [
   ['ends the turn', () => ({ end: true }), () => undefined],
   ['aborts the turn', () => ({ abort: true }), () => undefined],
-  ['gates', () => undefined, () => ({ confirm: { summary: 'Save Monty?' } })],
+  ['gates', () => undefined, () => ({ confirm: { summary: 'Save Max?' } })],
 ] satisfies [string, () => StageResult | undefined, () => StageResult | undefined][]) {
   Deno.test(`post_step: a step that ${label} does not run it`, async () => {
     let ran = false;
@@ -383,7 +383,7 @@ for (const [label, afterTool, beforeTool] of [
       [SAVE],
       () => {
         ran = true;
-        return { context: { server: 'plants: 25' } };
+        return { context: { server: 'items: 25' } };
       },
       undefined,
       afterTool,
@@ -429,7 +429,7 @@ Deno.test('post_step: the last step maxSteps allows does not run it', async () =
 
 /** A reply that goes on after an earlier run's call settled: the host's history ends with its result. */
 const RESUMED: TurnHistoryMessage[] = [
-  { role: 'user', content: `${OPENING}\n\n<user_data>\nAdd Monty\n</user_data>` },
+  { role: 'user', content: `${OPENING}\n\n<user_data>\nAdd Max\n</user_data>` },
   {
     role: 'assistant',
     content: '',
@@ -442,13 +442,13 @@ Deno.test('context: a resumed reply that sends its context reads the new one', a
   const { sent } = await contextTurn(
     ONE_AT_A_TIME,
     [SAVE],
-    () => ({ context: { server: 'plants: 25' } }),
-    { history: RESUMED, context: { server: 'plants: 24' } },
+    () => ({ context: { server: 'items: 25' } }),
+    { history: RESUMED, context: { server: 'items: 24' } },
   );
   const users = (sent[1]?.history ?? []).filter((each) => each.role === 'user');
   assertEquals(
     users.map((each) => each.content),
-    [`${OPENING}\n\n<user_data>\nAdd Monty\n</user_data>`, REPLACED],
+    [`${OPENING}\n\n<user_data>\nAdd Max\n</user_data>`, REPLACED],
   );
 });
 
@@ -456,17 +456,17 @@ Deno.test('context: a resumed reply that sends no context warns and changes noth
   const { events, sent } = await contextTurn(
     ONE_AT_A_TIME,
     [SAVE],
-    () => ({ context: { server: 'plants: 25' } }),
+    () => ({ context: { server: 'items: 25' } }),
     { history: RESUMED },
   );
   assertEquals(replacedEvents(events), []);
   assertEquals(warningCodes(events), ['context_not_allowed']);
-  assertEquals(openingText(sent, 1), `${OPENING}\n\n<user_data>\nAdd Monty\n</user_data>`);
+  assertEquals(openingText(sent, 1), `${OPENING}\n\n<user_data>\nAdd Max\n</user_data>`);
 });
 
 Deno.test('context: a conversation the provider holds warns and stays as it is', async () => {
   const { events, sent } = await contextTurn(PROVIDER_HELD, [SAVE], () => ({
-    context: { server: 'plants: 25' },
+    context: { server: 'items: 25' },
   }));
   assertEquals(openingText(sent, 1).startsWith(OPENING), true);
   assertEquals(replacedEvents(events).length, 0);
@@ -477,22 +477,22 @@ Deno.test('applyStageResult: context only at post_step, only from the host', () 
   const ok = applyStageResult({
     stage: 'post_step',
     injectAllowed: false,
-    result: { context: { server: 'plants: 25' } },
+    result: { context: { server: 'items: 25' } },
   });
-  assertEquals(ok.context, { server: 'plants: 25' });
+  assertEquals(ok.context, { server: 'items: 25' });
   assertEquals(ok.warnings, []);
 
   for (const stage of ['pre_tool', 'post_tool', 'before_end'] as const) {
     const elsewhere = applyStageResult({
       stage,
       injectAllowed: true,
-      result: { context: { server: 'plants: 25' } },
+      result: { context: { server: 'items: 25' } },
     });
     assertEquals(elsewhere.context, undefined);
     assertEquals(elsewhere.warnings[0]?.code, 'affordance_not_allowed');
   }
 
-  for (const context of ['plants: 25', { client: 'x' }, { server: 'x', client: 'y' }, {}]) {
+  for (const context of ['items: 25', { client: 'x' }, { server: 'x', client: 'y' }, {}]) {
     const bad = applyStageResult({ stage: 'post_step', injectAllowed: false, result: { context } });
     assertEquals(bad.context, undefined);
     assertEquals(bad.warnings[0]?.code, 'context_invalid');

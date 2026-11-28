@@ -111,7 +111,7 @@ function isOpen(node: MapNode, selected: string): boolean {
 
 /** How far the pointer goes before a press is a drag, and how far an arrow key moves a node. */
 const DRAG_FROM = 4;
-const NUDGE = 24;
+const KEY_STEP = 24;
 
 const ARROWS: Record<string, MapPlace> = {
   ArrowLeft: { x: -1, y: 0 },
@@ -207,8 +207,8 @@ function useDrag(layout: MapLayout, moved: MapPlaces, put: Put) {
       const place = layout.nodes[id];
       if (!step || !place) return;
       event.preventDefault();
-      const x = Math.max(place.x + step.x * NUDGE, 0);
-      const y = Math.max(place.y + step.y * NUDGE, 0);
+      const x = Math.max(place.x + step.x * KEY_STEP, 0);
+      const y = Math.max(place.y + step.y * KEY_STEP, 0);
       put({ ...moved, [id]: { x, y } }, true);
     },
   });

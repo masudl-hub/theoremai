@@ -82,7 +82,7 @@ const of = <K extends TurnEvent['type']>(events: readonly TurnEvent[], type: K) 
   events.filter((e): e is TurnEventOf<K> => e.type === type);
 
 async function collect(profile: string, model: TurnModel): Promise<TurnEvent[]> {
-  return await Array.fromAsync(runTurn({ profile, input: { text: 'Check soil' } }, model));
+  return await Array.fromAsync(runTurn({ profile, input: { text: 'Check room' } }, model));
 }
 
 /** The repair the call read: the last message of its history. */

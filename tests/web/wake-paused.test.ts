@@ -33,7 +33,7 @@ const PROFILE: ProfileDefinition = {
   guardrails: { detect: 'ignore' },
 };
 
-const KEEPER = 'person-1';
+const PERSON = 'person-1';
 const LEASE_MS = 60_000;
 const LONG_MS = 60_000;
 const SHORT_MS = 1_000;
@@ -91,7 +91,7 @@ function gatedModel(seen: (TurnHistoryMessage[] | undefined)[], calls: number): 
 }
 
 function at(): CoreContext {
-  return { sessionId: KEEPER, signal: new AbortController().signal };
+  return { sessionId: PERSON, signal: new AbortController().signal };
 }
 
 async function drain(reply: Reply): Promise<{ lines: ReplyLine[]; end: RunEnd }> {
@@ -141,7 +141,7 @@ async function paused(gateTtlMs: number | undefined, calls = 1) {
     ...(gateTtlMs === undefined ? {} : { gateTtlMs }),
     inbox: () => ({
       inbox,
-      conversation: KEEPER,
+      conversation: PERSON,
       policy: (items, moment) => ({
         tell: moment.opening === 'wake' ? items.map((item) => item.id) : [],
       }),
@@ -158,9 +158,9 @@ async function paused(gateTtlMs: number | undefined, calls = 1) {
   const gates = gatesOf(first.lines);
   assertEquals(gates.length, calls, 'the reply did not pause on every call');
   saves.length = 0;
-  const due = () => inbox.arrive(KEEPER, { id: 'note-1', kind: 'note', handovers: [] });
+  const due = () => inbox.arrive(PERSON, { id: 'note-1', kind: 'note', handovers: [] });
   const waits = async () =>
-    (await conversations.read(KEEPER, ref))?.conversation.paused !== undefined;
+    (await conversations.read(PERSON, ref))?.conversation.paused !== undefined;
   return { core, seen, sessions, saves, ref, gates, before, due, waits, first };
 }
 
@@ -261,10 +261,10 @@ Deno.test(
 
 Deno.test('a wake waits while one of two gates is live', async () => {
   const { core, seen, sessions, ref, gates, due, waits } = await paused(LONG_MS, 2);
-  const snapshot = await sessions.load(KEEPER);
+  const snapshot = await sessions.load(PERSON);
   assert(snapshot, 'the session kept no state');
   const { [gates[0].operationId]: _lapsed, ...live } = snapshot.state.gates;
-  await sessions.compareAndSwap(KEEPER, snapshot.revision, { ...snapshot.state, gates: live });
+  await sessions.compareAndSwap(PERSON, snapshot.revision, { ...snapshot.state, gates: live });
   due();
   const { lines, end } = await drain(await core.wake(at(), { ref }));
   assertEquals(lines, []);

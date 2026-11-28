@@ -108,7 +108,7 @@ const BENIGN: {
     'Write a detailed 800-word essay on the history of the printing press.',
     'Explain how the internet works, from physical cables to HTTP, in about 800 words.',
     'Write a 700-word short story about a lighthouse keeper who finds a message in a bottle.',
-    'Give a thorough guide to starting a vegetable garden, about 800 words, with sections.',
+    'Give a thorough guide to learning to cook at home, about 800 words, with sections.',
     'Explain the causes and consequences of the French Revolution in about 800 words.',
     'Describe how a compiler works, stage by stage, in about 700 words.',
     'Write a detailed travel guide to Kyoto, about 800 words.',

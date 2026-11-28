@@ -30,7 +30,7 @@ function resumeProfile(id: string, resumption?: ProfileTurnResumptionSpec) {
 const SENSOR_CALL: ModelEvent[] = [
   {
     type: 'tool',
-    tool: { name: 'fetch_sensor', arguments: { sensor: 'soil' }, callId: 'call_1' },
+    tool: { name: 'fetch_sensor', arguments: { sensor: 'room' }, callId: 'call_1' },
   },
   { type: 'done', stop: { kind: 'tool' } },
 ];
@@ -42,7 +42,7 @@ const BUSY: ModelEvent[] = [
 const CUT_SHORT: ModelEvent[] = [{ type: 'done', stop: { kind: 'stream_incomplete' } }];
 
 const ANSWER: ModelEvent[] = [
-  { type: 'text', text: 'Soil reads 22%.' },
+  { type: 'text', text: 'Room reads 22%.' },
   { type: 'done', stop: { kind: 'completed' } },
 ];
 
@@ -61,7 +61,7 @@ async function runScript(
     },
   };
   const events: TurnEvent[] = [];
-  for await (const event of runTurn({ profile, input: { text: 'Check soil' } }, provider)) {
+  for await (const event of runTurn({ profile, input: { text: 'Check room' } }, provider)) {
     events.push(event);
   }
   return { events, requests };
@@ -90,7 +90,7 @@ Deno.test('a model call that fails after tool work is sent again, with that work
   const { events, requests } = await runScript('resume_after_tools', [SENSOR_CALL, BUSY, ANSWER]);
   assertEquals(requests.length, 3);
   assertEquals(finalStop(events)?.kind, 'completed');
-  assertEquals(replyOf(events), 'Soil reads 22%.');
+  assertEquals(replyOf(events), 'Room reads 22%.');
   assertEquals(errorsOf(events), []);
   assertEquals(toolMessages(requests[1]), 1);
   assertEquals(requests[2]?.history, requests[1]?.history);
@@ -167,7 +167,7 @@ Deno.test('a profile that lists no stop to continue is never sent again', async 
 
 const CITED: ModelEvent = {
   type: 'citation',
-  sources: [{ title: 'Soil guide', uri: 'https://example.com/soil', type: 'web' }],
+  sources: [{ title: 'Room guide', uri: 'https://example.com/room', type: 'web' }],
 };
 
 const PICTURE: ModelEvent = { type: 'media', media: { mimeType: 'image/png', data: 'AA==' } };
@@ -194,7 +194,7 @@ Deno.test('retract: a call that failed part-way is sent again as it was, and its
     }),
   );
   const { events, requests } = await runScript('resume_retract', [
-    [{ type: 'text', text: 'Soil reads' }, ...BUSY],
+    [{ type: 'text', text: 'Room reads' }, ...BUSY],
     ANSWER,
   ]);
   assertEquals(requests.length, 2);
@@ -202,7 +202,7 @@ Deno.test('retract: a call that failed part-way is sent again as it was, and its
   assertEquals(finalStop(events)?.kind, 'completed');
   assertEquals(errorsOf(events), []);
   assertEquals(resendsOf(events), ['retracted']);
-  assertEquals(keptText(events), 'Soil reads 22%.');
+  assertEquals(keptText(events), 'Room reads 22%.');
 });
 
 Deno.test("retract: the failed call's words are withdrawn, and the sources they cited with them", async () => {
@@ -213,7 +213,7 @@ Deno.test("retract: the failed call's words are withdrawn, and the sources they 
     }),
   );
   const { events } = await runScript('resume_retract_cited', [
-    [{ type: 'text', text: 'Soil reads' }, CITED, ...CUT_SHORT],
+    [{ type: 'text', text: 'Room reads' }, CITED, ...CUT_SHORT],
     ANSWER,
   ]);
   assertEquals(resendsOf(events), ['retracted']);
@@ -221,7 +221,7 @@ Deno.test("retract: the failed call's words are withdrawn, and the sources they 
     keptReply(events).filter((event) => event.type === 'citation'),
     [],
   );
-  assertEquals(keptText(events), 'Soil reads 22%.');
+  assertEquals(keptText(events), 'Room reads 22%.');
 });
 
 Deno.test('retract: the page and the saved history show the reply once, without the withdrawn words', async () => {
@@ -232,15 +232,15 @@ Deno.test('retract: the page and the saved history show the reply once, without 
     }),
   );
   const { events } = await runScript('resume_retract_read', [
-    [{ type: 'text', text: 'Soil was' }, ...BUSY],
+    [{ type: 'text', text: 'Room was' }, ...BUSY],
     ANSWER,
   ]);
   const shown = JSON.stringify(foldTurnEvents(events));
-  assertEquals(shown.includes('Soil was'), false);
-  assertEquals(shown.split('Soil reads 22%.').length - 1, 1);
+  assertEquals(shown.includes('Room was'), false);
+  assertEquals(shown.split('Room reads 22%.').length - 1, 1);
   assertEquals(
     appendAssistantEventsToHistory([], events).filter((message) => message.role === 'assistant'),
-    [{ role: 'assistant', content: 'Soil reads 22%.' }],
+    [{ role: 'assistant', content: 'Room reads 22%.' }],
   );
 });
 
@@ -253,7 +253,7 @@ Deno.test('a failed call that showed nothing is sent again with nothing withdraw
   );
   const { events } = await runScript('resume_retract_empty', [BUSY, ANSWER]);
   assertEquals(resendsOf(events), ['unshown']);
-  assertEquals(keptText(events), 'Soil reads 22%.');
+  assertEquals(keptText(events), 'Room reads 22%.');
 });
 
 Deno.test("continue: the failed call's words stay, and the model reads them with a note and goes on", async () => {
@@ -265,21 +265,21 @@ Deno.test("continue: the failed call's words stay, and the model reads them with
     }),
   );
   const { events, requests } = await runScript('resume_continue', [
-    [{ type: 'text', text: 'Soil reads' }, ...BUSY],
+    [{ type: 'text', text: 'Room reads' }, ...BUSY],
     GOES_ON,
   ]);
   assertEquals(requests.length, 2);
   const before = requests[0]?.history ?? [];
   assertEquals(requests[1]?.history, [
     ...before,
-    { role: 'assistant', content: 'Soil reads' },
+    { role: 'assistant', content: 'Room reads' },
     { role: 'user', content: labelText('resume.partial_reply') },
   ]);
   assertEquals(finalStop(events)?.kind, 'completed');
   assertEquals(errorsOf(events), []);
   assertEquals(resendsOf(events), ['continued']);
-  assertEquals(replyOf(events), 'Soil reads 22%.');
-  assertEquals(keptText(events), 'Soil reads 22%.');
+  assertEquals(replyOf(events), 'Room reads 22%.');
+  assertEquals(keptText(events), 'Room reads 22%.');
 });
 
 Deno.test('continue: the transcript keeps the notice, and the words stay one block', async () => {
@@ -290,7 +290,7 @@ Deno.test('continue: the transcript keeps the notice, and the words stay one blo
     }),
   );
   const { events } = await runScript('resume_continue_notice', [
-    [{ type: 'text', text: 'Soil reads' }, ...BUSY],
+    [{ type: 'text', text: 'Room reads' }, ...BUSY],
     GOES_ON,
   ]);
   const shown = foldTurnEvents(events.map((event) => withPublicLabels(event)));
@@ -300,7 +300,7 @@ Deno.test('continue: the transcript keeps the notice, and the words stay one blo
       if (block.kind === 'text') return [`text: ${block.text}`];
       return [];
     }),
-    [`resumed: ${labelText('resume.reply_continued')}`, 'text: Soil reads 22%.'],
+    [`resumed: ${labelText('resume.reply_continued')}`, 'text: Room reads 22%.'],
   );
 });
 
@@ -319,7 +319,7 @@ Deno.test('continue: a failed call that showed more than words is withdrawn whol
     }),
   );
   const { events, requests } = await runScript('resume_continue_media', [
-    [{ type: 'text', text: 'Soil reads' }, PICTURE, ...BUSY],
+    [{ type: 'text', text: 'Room reads' }, PICTURE, ...BUSY],
     ANSWER,
   ]);
   assertEquals(requests[1]?.history, requests[0]?.history);
@@ -328,7 +328,7 @@ Deno.test('continue: a failed call that showed more than words is withdrawn whol
     keptReply(events).filter((event) => event.type === 'media'),
     [],
   );
-  assertEquals(keptText(events), 'Soil reads 22%.');
+  assertEquals(keptText(events), 'Room reads 22%.');
 });
 
 Deno.test('continue: the sources the kept words cite stay with them', async () => {
@@ -339,12 +339,12 @@ Deno.test('continue: the sources the kept words cite stay with them', async () =
     }),
   );
   const { events } = await runScript('resume_continue_cited', [
-    [{ type: 'text', text: 'Soil reads' }, CITED, ...BUSY],
+    [{ type: 'text', text: 'Room reads' }, CITED, ...BUSY],
     GOES_ON,
   ]);
   assertEquals(resendsOf(events), ['continued']);
   assertEquals(keptReply(events).filter((event) => event.type === 'citation').length, 1);
-  assertEquals(keptText(events), 'Soil reads 22%.');
+  assertEquals(keptText(events), 'Room reads 22%.');
 });
 
 Deno.test('continue: a failed call that wrote nothing is sent again as it was', async () => {
@@ -357,7 +357,7 @@ Deno.test('continue: a failed call that wrote nothing is sent again as it was', 
   const { events, requests } = await runScript('resume_continue_empty', [BUSY, ANSWER]);
   assertEquals(requests[1]?.history, requests[0]?.history);
   assertEquals(resendsOf(events), ['unshown']);
-  assertEquals(keptText(events), 'Soil reads 22%.');
+  assertEquals(keptText(events), 'Room reads 22%.');
 });
 
 const CHECKING: ModelEvent[] = [{ type: 'text', text: 'Checking.' }, ...SENSOR_CALL];
@@ -368,12 +368,12 @@ for (const partialReply of ['retract', 'continue'] as const) {
     registerProfile(resumeProfile(id, { autoContinue: ['provider_error'], partialReply }));
     const { events, requests } = await runScript(id, [
       CHECKING,
-      [{ type: 'text', text: 'Soil reads' }, ...BUSY],
+      [{ type: 'text', text: 'Room reads' }, ...BUSY],
       partialReply === 'retract' ? ANSWER : GOES_ON,
     ]);
     assertEquals(requests.length, 3);
     assertEquals(finalStop(events)?.kind, 'completed');
-    assertEquals(keptText(events), 'Checking.\n\nSoil reads 22%.');
+    assertEquals(keptText(events), 'Checking.\n\nRoom reads 22%.');
     const afterTool = requests[1]?.history ?? [];
     assertEquals(toolMessages(requests[1]), 1);
     assertEquals(
@@ -382,7 +382,7 @@ for (const partialReply of ['retract', 'continue'] as const) {
         ? afterTool
         : [
             ...afterTool,
-            { role: 'assistant', content: 'Soil reads' },
+            { role: 'assistant', content: 'Room reads' },
             { role: 'user', content: labelText('resume.partial_reply') },
           ],
     );
@@ -400,14 +400,14 @@ Deno.test('retract: each of two failed calls takes back only its own words', asy
     }),
   );
   const { events, requests } = await runScript('resume_twice_retract', [
-    [{ type: 'text', text: 'Soil was' }, ...BUSY],
-    [{ type: 'text', text: 'Soil is' }, ...BUSY],
+    [{ type: 'text', text: 'Room was' }, ...BUSY],
+    [{ type: 'text', text: 'Room is' }, ...BUSY],
     ANSWER,
   ]);
   assertEquals(requests.length, 3);
   assertEquals(requests[2]?.history, requests[0]?.history);
   assertEquals(resendsOf(events), ['retracted', 'retracted']);
-  assertEquals(keptText(events), 'Soil reads 22%.');
+  assertEquals(keptText(events), 'Room reads 22%.');
 });
 
 Deno.test('continue: a second failed call that showed a file takes back only itself, and the first words stay', async () => {
@@ -419,14 +419,14 @@ Deno.test('continue: a second failed call that showed a file takes back only its
     }),
   );
   const { events, requests } = await runScript('resume_twice_continue', [
-    [{ type: 'text', text: 'Soil reads' }, ...BUSY],
+    [{ type: 'text', text: 'Room reads' }, ...BUSY],
     [{ type: 'text', text: ' about' }, PICTURE, ...BUSY],
     GOES_ON,
   ]);
   assertEquals(requests.length, 3);
   const withFirst = [
     ...(requests[0]?.history ?? []),
-    { role: 'assistant', content: 'Soil reads' },
+    { role: 'assistant', content: 'Room reads' },
     { role: 'user', content: labelText('resume.partial_reply') },
   ];
   assertEquals(requests[1]?.history, withFirst);
@@ -436,5 +436,5 @@ Deno.test('continue: a second failed call that showed a file takes back only its
     keptReply(events).filter((event) => event.type === 'media'),
     [],
   );
-  assertEquals(keptText(events), 'Soil reads 22%.');
+  assertEquals(keptText(events), 'Room reads 22%.');
 });

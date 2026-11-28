@@ -56,7 +56,7 @@ Deno.test('a transcription turn sends one clip and gives back its text', async (
     scope.runTurn(
       { profile: 'transcriber', input: { voice: [CLIP] } },
       answering(
-        { text: 'Water the fern.', usage: { seconds: 2, input_tokens: 4, cost: 0.0001 } },
+        { text: 'Switch on the lamp.', usage: { seconds: 2, input_tokens: 4, cost: 0.0001 } },
         sent,
       ),
       memorySink(into),
@@ -68,7 +68,7 @@ Deno.test('a transcription turn sends one clip and gives back its text', async (
     input_audio: { data: CLIP.data, format: 'm4a' },
     provider: { zdr: true },
   });
-  assertEquals(texts(events), 'Water the fern.');
+  assertEquals(texts(events), 'Switch on the lamp.');
   const call = into[0]?.spans.find(
     (span) => span.attributes['gen_ai.operation.name'] === 'transcribe',
   );

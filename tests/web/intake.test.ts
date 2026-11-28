@@ -31,7 +31,7 @@ import { registerFixtureProviders } from '../fixtures/provider-scope.ts';
 import { fixtureHostOptions } from '../fixtures/registered-runner.ts';
 import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
 
-const KEEPER = 'person-1';
+const PERSON = 'person-1';
 const LEASE_MS = 60_000;
 
 const PROFILE: ProfileDefinition = {
@@ -122,7 +122,7 @@ function app(
     write: async (sessionId, at, expected, next, context) => {
       const result = await memory.write(sessionId, at, expected, next, context);
       if (marks === 'marks told' && result.written && context?.hold && context.reply) {
-        inbox.settle(KEEPER, context.hold, context.reply, context.told);
+        inbox.settle(PERSON, context.hold, context.reply, context.told);
       }
       return result;
     },
@@ -134,7 +134,7 @@ function app(
     conversationStore: store,
     inbox: () => ({
       inbox,
-      conversation: KEEPER,
+      conversation: PERSON,
       policy: (items) => ({ tell: items.map((item) => item.id) }),
       leaseMs: LEASE_MS,
       ...(stop ? { stop } : {}),
@@ -151,9 +151,9 @@ function app(
       const names = { ref, landsAs: landsAs(sent.id) };
       if (texts.has(sent.id)) return { outcome: 'saved', ...names };
       texts.set(sent.id, sent.message.text ?? '');
-      inbox.arrive(KEEPER, { id: itemId(sent.id), kind: 'message', handovers: [] });
+      inbox.arrive(PERSON, { id: itemId(sent.id), kind: 'message', handovers: [] });
       const hold = `hold:${sent.id}`;
-      if ((await inbox.open(KEEPER, hold)).outcome === 'held')
+      if ((await inbox.open(PERSON, hold)).outcome === 'held')
         return { outcome: 'saved', ...names };
       const text = sent.message.text ?? '';
       return {
@@ -212,7 +212,7 @@ async function runningElsewhere(
   elsewhere: { running?: RunningReply },
 ) {
   await made.run((onLine) => made.transport.turn({ id: 'm1', input: { text: 'first' } }, onLine));
-  await made.inbox.open(KEEPER, 'elsewhere');
+  await made.inbox.open(PERSON, 'elsewhere');
   elsewhere.running = {
     since: 1_000,
     prompt: [{ id: rowId('m2'), kind: 'user-text', text: 'second' }],
@@ -234,7 +234,7 @@ async function endElsewhere(made: ReturnType<typeof app>, elsewhere: { running?:
   const written = await made.memory.write(sessionId, made.refOf(), snapshot.revision, next);
   assert(written.written, 'the reply elsewhere was not saved');
   elsewhere.running = undefined;
-  await made.inbox.release(KEEPER, 'elsewhere', (await made.inbox.read(KEEPER)).version);
+  await made.inbox.release(PERSON, 'elsewhere', (await made.inbox.read(PERSON)).version);
 }
 
 const said = (blocks: readonly { kind: string; text?: string }[]) =>
@@ -298,12 +298,12 @@ Deno.test("a message the app's save opened says how replies name it, then its re
     ],
   );
   assertEquals(view.wake, undefined);
-  assertEquals((await inbox.open(KEEPER, 'next')).outcome, 'opened', 'the reply kept the hold');
+  assertEquals((await inbox.open(PERSON, 'next')).outcome, 'opened', 'the reply kept the hold');
 });
 
 Deno.test('a message saved while another reply holds the conversation streams one line and runs nothing', async () => {
   const { transport, run, runs, inbox, refOf } = app();
-  await inbox.open(KEEPER, 'elsewhere');
+  await inbox.open(PERSON, 'elsewhere');
   const lines = await run((onLine) =>
     transport.turn({ id: 'm1', input: { text: 'hello' } }, onLine),
   );
@@ -372,7 +372,7 @@ Deno.test("a steer whose save opened the conversation lets it go, and the page's
   const woke = await run((onLine) => transport.wake?.({ conversation: ref }, onLine));
   assertEquals(runs.count, 2);
   assertEquals(conversationLines(woke)[0], { type: 'conversation', ref, opened: [itemId('m2')] });
-  assertEquals((await inbox.open(KEEPER, 'next')).outcome, 'opened');
+  assertEquals((await inbox.open(PERSON, 'next')).outcome, 'opened');
 });
 
 Deno.test('a steer whose save opened the conversation keeps the hold when the app takes the reply', async () => {
@@ -392,7 +392,7 @@ Deno.test('a steer whose save opened the conversation keeps the hold when the ap
   await transport.steer({ turnId: 'gone', id: 'm2', conversation: ref, input: { text: 'second' } });
   assertEquals(taken, [{ ref, hold: 'hold:m2' }]);
   assertEquals(runs.count, 1);
-  assertEquals((await inbox.open(KEEPER, 'next')).outcome, 'held');
+  assertEquals((await inbox.open(PERSON, 'next')).outcome, 'held');
 });
 
 Deno.test('a page keeps a message the host saved in its pending list until a reply reads it', async () => {
@@ -401,7 +401,7 @@ Deno.test('a page keeps a message the host saved in its pending list until a rep
   assert(iface.type === 'text');
   const chat = createChatController({ iface, transport });
   const leave = chat.subscribe(() => {});
-  await inbox.open(KEEPER, 'elsewhere');
+  await inbox.open(PERSON, 'elsewhere');
   chat.setDraftText('hello');
   await chat.submit();
   await waitFor(() => chat.getState().phase === 'idle' && !chat.getState().streaming);
@@ -423,7 +423,7 @@ Deno.test('a page keeps a message the host saved in its pending list until a rep
   assertEquals(runs.count, 0, 'the page sent a saved message again');
 
   // The other reply ends, and the page reads the conversation: it wakes, and the reply reads the message.
-  await inbox.release(KEEPER, 'elsewhere', (await inbox.read(KEEPER)).version);
+  await inbox.release(PERSON, 'elsewhere', (await inbox.read(PERSON)).version);
   await chat.refresh();
   await waitFor(() => runs.count === 1 && chat.getState().phase === 'idle');
   await waitFor(() => chat.getState().blocks.some((block) => block.kind === 'text'));
@@ -482,8 +482,8 @@ Deno.test('a saved message whose reply cannot start lets the conversation go', a
     {},
     {
       intake: async () => {
-        fixture.inbox.arrive(KEEPER, { id: itemId('m1'), kind: 'message', handovers: [] });
-        await fixture.inbox.open(KEEPER, 'hold:m1');
+        fixture.inbox.arrive(PERSON, { id: itemId('m1'), kind: 'message', handovers: [] });
+        await fixture.inbox.open(PERSON, 'hold:m1');
         return {
           outcome: 'opened',
           ref: 'no-such-conversation',
@@ -506,7 +506,7 @@ Deno.test('a saved message whose reply cannot start lets the conversation go', a
   );
   assertEquals(conversationLines(lines).length, 1, 'the page did not learn the message was saved');
   assertEquals(runs.count, 0);
-  assertEquals((await inbox.open(KEEPER, 'next')).outcome, 'opened', 'the hold was kept');
+  assertEquals((await inbox.open(PERSON, 'next')).outcome, 'opened', 'the hold was kept');
 });
 
 Deno.test('a steer the app saves lands in the running reply when the app takes it from its inbox', async () => {
@@ -548,7 +548,7 @@ Deno.test('a steer the app saves lands in the running reply when the app takes i
     conversationLines(lines).flatMap((line) => line.opened ?? []),
     [itemId('m1')],
   );
-  assertEquals(inbox.states(KEEPER).get(itemId('m2')), 'told');
+  assertEquals(inbox.states(PERSON).get(itemId('m2')), 'told');
 });
 
 Deno.test("a store that never marks a reply's told items fails the follow-up, and lets the conversation go", async () => {
@@ -575,7 +575,7 @@ Deno.test("a store that never marks a reply's told items fails the follow-up, an
       ],
     ],
   );
-  assertEquals((await inbox.open(KEEPER, 'next')).outcome, 'opened', 'the conversation is held');
+  assertEquals((await inbox.open(PERSON, 'next')).outcome, 'opened', 'the conversation is held');
 });
 
 Deno.test('an item that arrives again under an id a reply told is new: the follow-up tells it', async () => {
@@ -587,7 +587,7 @@ Deno.test('an item that arrives again under an id a reply told is new: the follo
       onContinue: () => 'here',
       onError: (err) => errors.push(err),
       afterSave: () => {
-        if (again) made.inbox.arrive(KEEPER, { id: itemId('m1'), kind: 'message', handovers: [] });
+        if (again) made.inbox.arrive(PERSON, { id: itemId('m1'), kind: 'message', handovers: [] });
         again = false;
         return Promise.resolve();
       },
@@ -714,7 +714,7 @@ Deno.test("a page stops a reply that runs elsewhere through the app's stop, and 
   await chat.submit();
   chat.stop();
   await waitFor(() => asked.length === 1);
-  assertEquals(asked, [KEEPER]);
+  assertEquals(asked, [PERSON]);
 
   await endElsewhere(made, elsewhere);
   await chat.refresh();
@@ -886,7 +886,7 @@ Deno.test("a page's send now stops the reply that runs elsewhere, then sends the
   await waitFor(() => chat.getState().phase === 'streaming');
   chat.setDraftText('instead');
   await chat.sendNow();
-  assertEquals(asked, [KEEPER]);
+  assertEquals(asked, [PERSON]);
   const intake = made.intakes.at(-1);
   assert(intake !== undefined && intake !== 'm1', 'the app never saved the message');
   assertEquals(

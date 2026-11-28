@@ -20,22 +20,22 @@ import { createTheoremHostHandler, createTheoremMcpHandler } from '../../web/src
 import { toolEventsOf } from '../fixtures/events.ts';
 import { geminiModels } from '../fixtures/models.ts';
 
-const PHOTO = 'https://img.example/fern.png';
+const PHOTO = 'https://img.example/lamp.png';
 const TAG = 'shelf-7-internal';
 const OUTPUT = {
-  name: 'fern',
+  name: 'lamp',
   photoUrl: PHOTO,
-  pots: [
+  shades: [
     { size: 'small', tag: TAG },
     { size: 'large', tag: TAG },
   ],
 };
-const MODEL_VIEW = { name: 'fern', pots: [{ size: 'small' }, { size: 'large' }] };
+const MODEL_VIEW = { name: 'lamp', shades: [{ size: 'small' }, { size: 'large' }] };
 
 registerTool({
   type: 'function',
-  name: 'model_view_plant',
-  description: 'Look a plant up',
+  name: 'model_view_item',
+  description: 'Look an item up',
   category: 'test',
   access: 'read-only',
   paths: ['*'],
@@ -45,7 +45,7 @@ registerTool({
   output: z.object({
     name: z.string(),
     photoUrl: z.string().meta({ exposeToModel: false }),
-    pots: z.array(z.object({ size: z.string(), tag: z.string().meta({ exposeToModel: false }) })),
+    shades: z.array(z.object({ size: z.string(), tag: z.string().meta({ exposeToModel: false }) })),
   }),
   handler: () => OUTPUT,
 });
@@ -55,14 +55,14 @@ registerProfile({
   identity: { handle: 'model_view_agent', system: 'You help.' },
   ...geminiModels('gemini35FlashLite'),
   maxSteps: 3,
-  tools: { allow: ['model_view_plant'] },
+  tools: { allow: ['model_view_item'] },
   inputs: { text: true },
 });
 type HostDefinition = Extract<ProfileDefinition, { type: 'host' }>;
 const HOST: HostDefinition = {
   type: 'host',
   id: 'model_view_host',
-  tools: { allow: ['model_view_plant'] },
+  tools: { allow: ['model_view_item'] },
   guardrails: { detect: { injection: 'ignore' } },
 };
 
@@ -77,15 +77,15 @@ Deno.test('one tool, two readers: the host gets every field, each model view lea
       await Promise.resolve();
       requests.push(req);
       if (requests.length === 1) {
-        yield { type: 'tool', tool: { name: 'model_view_plant', arguments: {}, callId: 'c1' } };
+        yield { type: 'tool', tool: { name: 'model_view_item', arguments: {}, callId: 'c1' } };
         return;
       }
-      yield { type: 'text', text: 'A fern.' };
+      yield { type: 'text', text: 'A lamp.' };
     },
   };
   const events: TurnEvent[] = [];
   for await (const event of runTurn(
-    { profile: 'model_view_agent', input: { text: 'Which plant?' } },
+    { profile: 'model_view_agent', input: { text: 'Which item?' } },
     model,
   ))
     events.push(event);
@@ -93,7 +93,7 @@ Deno.test('one tool, two readers: the host gets every field, each model view lea
   assertEquals(complete?.output, OUTPUT);
   assert(complete?.readBack);
   assertEquals(leaks(complete.readBack), false);
-  assertEquals(complete.readBack.includes('"pots":[{"size":"small"},{"size":"large"}]'), true);
+  assertEquals(complete.readBack.includes('"shades":[{"size":"small"},{"size":"large"}]'), true);
 
   const sent = requests[1]?.history?.find((message) => message.role === 'tool')?.content;
   assertEquals(sent, complete.readBack);
@@ -110,14 +110,14 @@ Deno.test('one tool, two readers: the host gets every field, each model view lea
         accept: 'application/json, text/event-stream',
         'mcp-protocol-version': '2026-07-28',
         'mcp-method': 'tools/call',
-        'mcp-name': 'model_view_plant',
+        'mcp-name': 'model_view_item',
       },
       body: JSON.stringify({
         jsonrpc: '2.0',
         id: 1,
         method: 'tools/call',
         params: {
-          name: 'model_view_plant',
+          name: 'model_view_item',
           arguments: {},
           _meta: {
             'io.modelcontextprotocol/protocolVersion': '2026-07-28',
@@ -155,7 +155,7 @@ Deno.test('the host door hands the page the whole output and publishes the mark 
   };
   assertEquals(schema.properties.photoUrl.exposeToModel, false);
   const events: TurnEvent[] = [];
-  await transport.call({ name: 'model_view_plant', input: {} }, (event) => {
+  await transport.call({ name: 'model_view_item', input: {} }, (event) => {
     events.push(event as TurnEvent);
   });
   assertEquals(toolEventsOf(events, 'complete')[0]?.output, OUTPUT);
@@ -165,7 +165,7 @@ Deno.test('invokeTool keeps the output whole and gives the model view as its rea
   const events: TurnEvent[] = [];
   for await (const event of invokeTool({
     profile: 'model_view_agent',
-    name: 'model_view_plant',
+    name: 'model_view_item',
     input: {},
   }))
     events.push(event);
@@ -178,7 +178,7 @@ Deno.test('the post_tool stage hands the host the output as the model reads it',
   const seen: { raw: unknown; forModel: unknown }[] = [];
   for await (const _ of invokeTool({
     profile: 'model_view_agent',
-    name: 'model_view_plant',
+    name: 'model_view_item',
     input: {},
     onStage: (ctx) => {
       if (ctx.stage === 'post_tool')

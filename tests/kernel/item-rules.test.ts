@@ -60,7 +60,7 @@ function scopeWith(
 }
 
 const FIRST = {
-  summary: 'water less',
+  summary: 'dim it',
   claims: [{ claim: 'kept', source: 'a' }, { claim: 'bare' }, { claim: 'last', source: 'c' }],
 };
 
@@ -96,7 +96,7 @@ Deno.test('drop removes a refused item, keeps the rest and makes no second call'
   const event = await reply(scopeWith('drop'), provider([], seen));
   assertEquals(seen.length, 1);
   assertEquals(event.structured, {
-    summary: 'water less',
+    summary: 'dim it',
     claims: [
       { claim: 'kept', source: 'a' },
       { claim: 'last', source: 'c' },
@@ -125,7 +125,7 @@ Deno.test('fix asks for the refused item alone and puts its rewrite back in plac
   assertEquals(asked.includes('"claim":"kept"'), false);
   assertEquals(asked.includes('claims[0]: a claim needs a source'), true);
   assertEquals(event.structured, {
-    summary: 'water less',
+    summary: 'dim it',
     claims: [
       { claim: 'kept', source: 'a' },
       { claim: 'bare', source: 'b' },
@@ -154,7 +154,7 @@ Deno.test('an item refused again after its one rewrite is removed', async () => 
   );
   assertEquals(seen.length, 2);
   assertEquals(event.structured, {
-    summary: 'water less',
+    summary: 'dim it',
     claims: [
       { claim: 'kept', source: 'a' },
       { claim: 'last', source: 'c' },
@@ -251,7 +251,7 @@ Deno.test('an agent tool returns what the called agent removed', async () => {
   assertEquals(complete, [
     {
       structured: {
-        summary: 'water less',
+        summary: 'dim it',
         claims: [
           { claim: 'kept', source: 'a' },
           { claim: 'last', source: 'c' },
@@ -325,7 +325,7 @@ Deno.test('a check reads what the tools of the turn returned', async () => {
   const event = await reply(scope, model);
   assertEquals(turns[0], [{ tool: 'read', output: { page: 'a' } }]);
   assertEquals(event.structured, {
-    summary: 'water less',
+    summary: 'dim it',
     claims: [{ claim: 'kept', source: 'a' }],
   });
   assertEquals(

@@ -314,7 +314,7 @@ host that sent it knows to send it again. Unnamed injects land unreported.
 ### `context`
 
 Use `context` when a tool call changes what the host's context says, for
-example a call that saves a new plant while the context counts the plants. The
+example a call that saves a new item while the context counts the items. The
 model's next step then reads the new count, not the count from the start of
 the turn.
 

@@ -504,7 +504,7 @@ Deno.test('post_tool runs at the real end and its inject and abort are gone', as
 
 Deno.test('a detached call keeps the details post_tool put on its failure, on its event and its trace', async () => {
   const release = deferred<void>();
-  const failure = { code: 'name_taken', kind: 'conflict', message: 'Ivy is taken.' } as const;
+  const failure = { code: 'name_taken', kind: 'conflict', message: 'Ada is taken.' } as const;
   const scope = scopeWith({
     background: 'always',
     handler: async () => {

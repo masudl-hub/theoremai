@@ -58,11 +58,11 @@ Deno.test('the settings that differ are named by path, and a list is one setting
 Deno.test("edits laid over the project load as what the builder tested, on the project's own handlers", async () => {
   const { workspace } = await described();
   const [agent] = workspace.agents;
-  const removal = workspace.toolSpecs.find((tool) => tool.toolName === 'remove_plant');
+  const removal = workspace.toolSpecs.find((tool) => tool.toolName === 'remove_book');
   if (!agent || !removal) throw new Error('The example changed.');
   const count = defaultToolSpec({
-    toolName: 'count_plants',
-    description: 'Counts the plants in a bed.',
+    toolName: 'count_books',
+    description: 'Counts the books on a shelf.',
     inputJson: JSON.stringify({
       type: 'object',
       properties: {
@@ -79,8 +79,8 @@ Deno.test("edits laid over the project load as what the builder tested, on the p
       ...workspace,
       toolSpecs: [
         ...workspace.toolSpecs.map((tool) =>
-          tool.toolName === 'log_watering'
-            ? { ...tool, description: 'Notes a watering.', access: 'destructive' as const }
+          tool.toolName === 'log_loan'
+            ? { ...tool, description: 'Notes a loan.', access: 'destructive' as const }
             : tool,
         ),
         count,
@@ -93,21 +93,21 @@ Deno.test("edits laid over the project load as what the builder tested, on the p
     const tool = defaultKernelScope.tools.get(name);
     return tool?.type === 'function' ? tool.handler : undefined;
   };
-  const own = handlerOf('log_watering');
+  const own = handlerOf('log_loan');
 
   await registerEdits(defaultKernelScope, subjects);
 
   assertEquals(projectDiffers((await described()).workspace, edited), []);
-  assertEquals(handlerOf('log_watering'), own);
-  const allowed = defaultKernelScope.profiles.get('garden-desk');
+  assertEquals(handlerOf('log_loan'), own);
+  const allowed = defaultKernelScope.profiles.get('reading-desk');
   assertEquals('tools' in allowed && allowed.tools.allow, [
-    'list_plants',
-    'log_watering',
-    'remove_plant',
-    'count_plants',
+    'list_books',
+    'log_loan',
+    'remove_book',
+    'count_books',
   ]);
   // The new tool reads its request as the file Save writes would: a bed it does not know is refused.
-  const added = defaultKernelScope.tools.get('count_plants');
+  const added = defaultKernelScope.tools.get('count_books');
   if (added?.type !== 'function') throw new Error('The new tool was not registered.');
   assertEquals(added.input.safeParse({ bed: 'north' }).success, true);
   assertEquals(added.input.safeParse({ bed: 'west' }).success, false);
@@ -120,22 +120,22 @@ Deno.test("a decision the setup does not name is asked the page's questions; the
     subjects: [],
     added: {
       agents: [
-        { agentId: 'new-check', questions: { soil: page } },
-        { agentId: 'watering-check', questions: { soil: page } },
+        { agentId: 'new-check', questions: { shelf: page } },
+        { agentId: 'loan-check', questions: { shelf: page } },
         { agentId: 'desk' },
       ],
       profiles: [],
       tools: [],
     },
   } as unknown as ProjectEdits;
-  const named = { 'watering-check': { mood } } as unknown as Parameters<typeof editedQuestions>[1];
+  const named = { 'loan-check': { mood } } as unknown as Parameters<typeof editedQuestions>[1];
   assertEquals(editedQuestions(edits, named) as unknown, {
-    'watering-check': { mood },
-    'new-check': { soil: page },
+    'loan-check': { mood },
+    'new-check': { shelf: page },
   });
   assertEquals(editedQuestions(edits) as unknown, {
-    'new-check': { soil: page },
-    'watering-check': { soil: page },
+    'new-check': { shelf: page },
+    'loan-check': { shelf: page },
   });
 });
 
@@ -224,24 +224,22 @@ const providerOf = (workspace: StudioWorkspace) => {
 };
 
 Deno.test('a tool that sets after registers again when the builder edits it', async () => {
-  const project = defaultKernelScope.tools.get('log_watering');
+  const project = defaultKernelScope.tools.get('log_loan');
   if (project?.type !== 'function') throw new Error('The example changed.');
   defaultKernelScope.tools.register({ ...project, after: true });
   const { workspace } = await described();
   const edited: StudioWorkspace = {
     ...workspace,
     toolSpecs: workspace.toolSpecs.map((tool) =>
-      tool.toolName === 'log_watering'
-        ? { ...tool, description: 'Notes a watering, in order.' }
-        : tool,
+      tool.toolName === 'log_loan' ? { ...tool, description: 'Notes a loan, in order.' } : tool,
     ),
   };
   const subjects = saveSubjects(edited, projectNames(workspace));
   if (!subjects.ok) throw new Error(subjects.issues.join(' '));
   await registerEdits(defaultKernelScope, subjects);
-  const tool = defaultKernelScope.tools.get('log_watering');
+  const tool = defaultKernelScope.tools.get('log_loan');
   if (tool?.type !== 'function') throw new Error('The edit was not registered.');
-  assertEquals(tool.description, 'Notes a watering, in order.');
+  assertEquals(tool.description, 'Notes a loan, in order.');
   const properties = (tool.inputSchema as { properties?: Record<string, unknown> }).properties;
   assertEquals(
     Object.keys(properties ?? {}).filter((key) => key === 'after'),

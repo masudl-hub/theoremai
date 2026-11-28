@@ -36,8 +36,8 @@ function registerEveryProvider() {
     connection: {
       decisionUrl: 'https://decide.example/v1',
       baseUrl: 'https://router.example/v1',
-      siteUrl: 'https://garden.example',
-      siteName: 'Garden',
+      siteUrl: 'https://reading.example',
+      siteName: 'Reading',
     },
     keySlot: 'slot_a',
     fallbackKeySlot: 'slot_b',

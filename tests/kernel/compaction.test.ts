@@ -169,7 +169,7 @@ Deno.test('splitForCompaction handles empty history', async () => {
 });
 Deno.test('splitForCompaction groups tool messages with their exchange', async () => {
   const history: TurnHistoryMessage[] = [
-    msg('user', 'search for plants'),
+    msg('user', 'search for books'),
     msg('assistant', ''),
     { role: 'tool', tool_call_id: 'call_1', name: 'search', content: 'results...' },
     msg('assistant', 'Here are the results'),
@@ -649,21 +649,21 @@ Deno.test('a compaction with no count to meter records the count as absent', asy
     needed: false,
   });
 });
-const ORCHID_SPEC = {
+const STRICT_SPEC = {
   maxTokens: 2000,
-  compactAt: 0.75,
-  previousExchanges: 8,
+  compactAt: 0.6,
+  previousExchanges: 6,
   timing: 'after' as const,
 };
-const ORCHID_THRESHOLD = 0.75 * 2000; // 1500
-Deno.test('orchid 2000@0.75 threshold is strict greater-than 1500', () => {
-  const spec: CompactionSpec = { ...ORCHID_SPEC, profile: 'x', timing: 'after' };
+const STRICT_THRESHOLD = 0.6 * 2000; // 1200
+Deno.test('2000@0.6 threshold is strict greater-than 1200', () => {
+  const spec: CompactionSpec = { ...STRICT_SPEC, profile: 'x', timing: 'after' };
   for (let t = 0; t <= 3000; t++) {
-    assertEquals(compactionNeeded(t, spec), t > ORCHID_THRESHOLD);
+    assertEquals(compactionNeeded(t, spec), t > STRICT_THRESHOLD);
   }
-  assertEquals(ORCHID_THRESHOLD, 1500);
-  assertEquals(compactionNeeded(1500, spec), false);
-  assertEquals(compactionNeeded(1501, spec), true);
+  assertEquals(STRICT_THRESHOLD, 1200);
+  assertEquals(compactionNeeded(1200, spec), false);
+  assertEquals(compactionNeeded(1201, spec), true);
 });
 Deno.test('resolveHistoryTokens counts text parts and tool_call arguments, and reports media as unknown', async () => {
   const count = (history: TurnHistoryMessage[]) => resolveHistoryTokens({ history });
@@ -729,24 +729,24 @@ Deno.test('public barrel re-exports compaction helpers', () => {
   assertEquals(compactionMeter(DEFAULT_SPEC), 'history');
 });
 Deno.test('sanitizeTurnRequest preserves historyTokens and inputTokens', () => {
-  const speaker = registerCompactionPair('compaction.sanitize.tokens', ORCHID_SPEC);
+  const speaker = registerCompactionPair('compaction.sanitize.tokens', STRICT_SPEC);
   const safe = sanitizeTurnRequest(
     {
       profile: speaker,
       input: {
         text: 'hi',
-        historyTokens: 1501,
+        historyTokens: 1201,
         inputTokens: 99999,
         history: SMALL_HISTORY,
       },
     },
     getProfile(speaker),
   );
-  assertEquals(safe.input.historyTokens, 1501);
+  assertEquals(safe.input.historyTokens, 1201);
   assertEquals(safe.input.inputTokens, 99999);
 });
-Deno.test('orchid after: API prompt tokens over 1500 with short history do not fire', async () => {
-  const speaker = registerCompactionPair('compaction.orchid.api', ORCHID_SPEC);
+Deno.test('after, strict: API prompt tokens over 1200 with short history do not fire', async () => {
+  const speaker = registerCompactionPair('compaction.strict.api', STRICT_SPEC);
   const events = await collectEvents(
     speaker,
     { text: 'question', inputTokens: 50000, history: SMALL_HISTORY },
@@ -755,39 +755,39 @@ Deno.test('orchid after: API prompt tokens over 1500 with short history do not f
   assertEquals(firstOf(events, 'done')?.compaction, undefined);
   assertEquals(firstOf(events, 'tokens')?.tokens?.input, 50000);
 });
-Deno.test('orchid after: historyTokens 1501 fires; 1500 does not', async () => {
-  const over = registerCompactionPair('compaction.orchid.over', ORCHID_SPEC);
-  const under = registerCompactionPair('compaction.orchid.exact', ORCHID_SPEC);
+Deno.test('after, strict: historyTokens 1201 fires; 1200 does not', async () => {
+  const over = registerCompactionPair('compaction.strict.over', STRICT_SPEC);
+  const under = registerCompactionPair('compaction.strict.exact', STRICT_SPEC);
   const overEvents = await collectEvents(
     over,
-    { text: 'q', historyTokens: 1501, history: SMALL_HISTORY },
+    { text: 'q', historyTokens: 1201, history: SMALL_HISTORY },
     tokenProvider(12),
   );
   const exactEvents = await collectEvents(
     under,
-    { text: 'q', historyTokens: 1500, history: SMALL_HISTORY },
+    { text: 'q', historyTokens: 1200, history: SMALL_HISTORY },
     tokenProvider(12),
   );
   assertEquals(firstOf(overEvents, 'done')?.compaction?.needed, true);
-  assertEquals(firstOf(overEvents, 'done')?.compaction?.tokens, 1501);
+  assertEquals(firstOf(overEvents, 'done')?.compaction?.tokens, 1201);
   assertEquals(firstOf(overEvents, 'done')?.compaction?.promptTokens, 12);
   assertEquals(firstOf(exactEvents, 'done')?.compaction, undefined);
 });
-Deno.test('orchid after: huge current-turn text is not in the history meter', async () => {
-  const speaker = registerCompactionPair('compaction.orchid.turn_text', ORCHID_SPEC);
+Deno.test('after, strict: huge current-turn text is not in the history meter', async () => {
+  const speaker = registerCompactionPair('compaction.strict.turn_text', STRICT_SPEC);
   const events = await collectEvents(
     speaker,
     {
       text: 'z'.repeat(20000),
-      historyTokens: 1499,
+      historyTokens: 1199,
       history: SMALL_HISTORY,
     },
     tokenProvider(20000),
   );
   assertEquals(firstOf(events, 'done')?.compaction, undefined);
 });
-Deno.test('orchid after: historyTokens 0 blocks fire despite huge history', async () => {
-  const speaker = registerCompactionPair('compaction.orchid.zero', ORCHID_SPEC);
+Deno.test('after, strict: historyTokens 0 blocks fire despite huge history', async () => {
+  const speaker = registerCompactionPair('compaction.strict.zero', STRICT_SPEC);
   const events = await collectEvents(
     speaker,
     {
@@ -799,8 +799,8 @@ Deno.test('orchid after: historyTokens 0 blocks fire despite huge history', asyn
   );
   assertEquals(firstOf(events, 'done')?.compaction, undefined);
 });
-Deno.test('orchid after: inputTokens under threshold does not hide a large history estimate', async () => {
-  const speaker = registerCompactionPair('compaction.orchid.estimate_vs_last', ORCHID_SPEC);
+Deno.test('after, strict: inputTokens under threshold does not hide a large history estimate', async () => {
+  const speaker = registerCompactionPair('compaction.strict.estimate_vs_last', STRICT_SPEC);
   const longHistory = [...exchange(bulky(), bulky())];
   const events = await collectEvents(
     speaker,
@@ -815,9 +815,9 @@ Deno.test('orchid after: inputTokens under threshold does not hide a large histo
   );
   assertEquals(done?.compaction?.promptTokens, 1);
 });
-Deno.test('orchid after: fallback prompt tokens from a long system prompt do not gate', async () => {
-  const compactorId = 'compaction.orchid.fallback.compactor';
-  const speakerId = 'compaction.orchid.fallback.speaker';
+Deno.test('after, strict: fallback prompt tokens from a long system prompt do not gate', async () => {
+  const compactorId = 'compaction.strict.fallback.compactor';
+  const speakerId = 'compaction.strict.fallback.speaker';
   registerProfile(
     defineProfile({
       type: 'text',
@@ -839,7 +839,7 @@ Deno.test('orchid after: fallback prompt tokens from a long system prompt do not
       models: {
         fallbackModel: {
           ...HOST_BINDINGS.gemini35FlashLite,
-          compaction: { ...ORCHID_SPEC, profile: compactorId },
+          compaction: { ...STRICT_SPEC, profile: compactorId },
         },
       },
       inputs: { text: true },
@@ -862,16 +862,16 @@ Deno.test('orchid after: fallback prompt tokens from a long system prompt do not
   const tokensEvent = firstOf(events, 'tokens');
   const doneEvent = firstOf(events, 'done');
   const fallbackInput = tokensEvent?.tokens?.input ?? 0;
-  assertEquals(fallbackInput > ORCHID_THRESHOLD, true);
+  assertEquals(fallbackInput > STRICT_THRESHOLD, true);
   assertEquals(doneEvent?.compaction, undefined);
   assertEquals(doneEvent?.compaction?.promptTokens, undefined);
 });
-Deno.test('orchid after: signal history is request history, not this turn output', async () => {
-  const speaker = registerCompactionPair('compaction.orchid.signal_hist', ORCHID_SPEC);
+Deno.test('after, strict: signal history is request history, not this turn output', async () => {
+  const speaker = registerCompactionPair('compaction.strict.signal_hist', STRICT_SPEC);
   const history = [...exchange('old 1', 'a1'), ...exchange('old 2', 'a2')];
   const events = await collectEvents(
     speaker,
-    { text: 'new question', historyTokens: 1501, history },
+    { text: 'new question', historyTokens: 1201, history },
     tokenProvider(9),
   );
   const signal = firstOf(events, 'done')?.compaction;
@@ -882,13 +882,13 @@ Deno.test('orchid after: signal history is request history, not this turn output
     true,
   );
 });
-Deno.test('orchid previousExchanges 8 keeps last 8 of 10 exchanges', async () => {
-  const spec: CompactionSpec = { ...ORCHID_SPEC, profile: 'x' };
+Deno.test('previousExchanges 6 keeps last 6 of 10 exchanges', async () => {
+  const spec: CompactionSpec = { ...STRICT_SPEC, profile: 'x' };
   const history = Array.from({ length: 10 }, (_, i) => exchange(`u${i}`, `a${i}`)).flat();
   const { toCompact, toRetain } = await splitForCompaction(history, spec);
-  assertEquals(toCompact.length, 4);
-  assertEquals(toRetain.length, 16);
-  assertEquals(toRetain[0].content, 'u2');
+  assertEquals(toCompact.length, 8);
+  assertEquals(toRetain.length, 12);
+  assertEquals(toRetain[0].content, 'u4');
 });
 Deno.test('timing after omits promptTokens when provider reports input 0', async () => {
   const speaker = registerCompactionPair('compaction.after.prompt0', AFTER_SPEC);

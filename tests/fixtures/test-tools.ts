@@ -104,7 +104,7 @@ function registerTestTools(): void {
     input: GetRecordInput,
     output: FindingOutput,
     handler: () => ({
-      finding: 'Moisture is 45%, last watered 4 days ago.',
+      finding: 'Humidity is 45%, last aired 4 days ago.',
     }),
   });
 

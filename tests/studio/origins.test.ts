@@ -65,7 +65,7 @@ export const desk = defineProfile({
 
 registerTool({
   name: 'list',
-  description: 'Lists the plants.',
+  description: 'Lists the books.',
   access: READ,
   input: z.object({}),
   handler: () => [],

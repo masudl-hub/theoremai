@@ -77,7 +77,7 @@ function writer(calls: readonly string[]): { model: TurnModel; steps: () => numb
         await Promise.resolve();
         step += 1;
         if (step === 1) {
-          yield { type: 'text', text: 'Your fern needs water.' };
+          yield { type: 'text', text: 'Your lamp needs a bulb.' };
           for (const [index, name] of calls.entries()) {
             yield { type: 'tool', tool: { name, arguments: { val: 1 }, callId: `c${index}` } };
           }
@@ -144,7 +144,7 @@ Deno.test('end: post_tool ends the turn with the reply written before the call',
   const { events, seen, steps } = await endAt(ONE_AT_A_TIME, [PICK], PICK);
   assertEquals(steps, 1);
   assertEquals(doneOf(events).stop.kind, 'completed');
-  assertEquals(replyText(keptReply(events)), 'Your fern needs water.');
+  assertEquals(replyText(keptReply(events)), 'Your lamp needs a bulb.');
   assertEquals(completedTools(events), [PICK]);
   assertEquals(seen.includes('before_end'), false);
   assertEquals(seen.at(-1), 'post_turn');
@@ -169,7 +169,7 @@ for (const [label, profile] of [
 Deno.test('end: a turn no handler ends goes on as before', async () => {
   const { events, seen, steps } = await endAt(ONE_AT_A_TIME, [PICK], 'no_such_tool');
   assertEquals(steps, 2);
-  assertEquals(replyText(keptReply(events)), 'Your fern needs water. Anything else?');
+  assertEquals(replyText(keptReply(events)), 'Your lamp needs a bulb. Anything else?');
   assertEquals(seen.includes('before_end'), true);
 });
 

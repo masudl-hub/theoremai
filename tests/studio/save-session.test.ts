@@ -22,7 +22,7 @@ import {
 registerExample();
 const opened: StudioDescription = await (
   await createStudioHandler({
-    project: 'garden',
+    project: 'reading',
     pageOrigins: ['http://localhost:5174'],
     listenHost: '127.0.0.1:4983',
     conversationKey: newConversationKey(),
@@ -32,13 +32,13 @@ const opened: StudioDescription = await (
 const SETUP = new URL('../../studio/server/example.ts', import.meta.url).pathname;
 const ROOT = new URL('../../studio/server', import.meta.url).pathname;
 const TEXT = Deno.readTextFileSync(SETUP);
-const ALLOWED = "tools: { allow: ['list_plants', 'log_watering', 'remove_plant'] },";
+const ALLOWED = "tools: { allow: ['list_books', 'log_loan', 'remove_book'] },";
 
-/** The example with `remove_plant` allowed: the edit every test here saves. */
+/** The example with `remove_book` allowed: the edit every test here saves. */
 function edited(): StudioWorkspace {
   const { workspace } = opened;
   const agent = workspace.agents[0];
-  const removal = workspace.toolSpecs.find((tool) => tool.toolName === 'remove_plant');
+  const removal = workspace.toolSpecs.find((tool) => tool.toolName === 'remove_book');
   if (!agent || !removal) throw new Error('The example changed.');
   return setToolAllowed(workspace, agent.key, removal.key, true);
 }
@@ -145,7 +145,7 @@ Deno.test('a save that fails a proof puts the files back and keeps the old load'
     ['check', ['TS2322'], { typeChecks: () => Promise.resolve({ ok: false, output: 'TS2322' }) }],
     ['load', ['It threw.'], { load: () => Promise.reject(new Error('It threw.')) }],
     // The load is the project as it opened, not what was tested.
-    ['differs', ['garden-desk', 'remove_plant'], {}],
+    ['differs', ['reading-desk', 'remove_book'], {}],
   ];
   for (const [reason, detail, over] of cases) {
     const { session, text, stopped } = project(over);
@@ -300,10 +300,10 @@ Deno.test('a read that says its steps names each file from the project, then ans
     true,
   );
   // Each is said with the type its file writes.
-  const removing = found.find((step) => 'found' in step && step.name === 'remove_plant');
+  const removing = found.find((step) => 'found' in step && step.name === 'remove_book');
   assertEquals(removing, {
     found: 'tool',
-    name: 'remove_plant',
+    name: 'remove_book',
     file: relative(ROOT, SETUP),
     type: 'function',
   });
@@ -370,7 +370,7 @@ Deno.test('an agent added in the studio is a new file beside the others, registe
           "  type: 'host',",
           "  id: 'second-desk',",
           '  tools: {',
-          "    allow: ['list_plants', 'log_watering'],",
+          "    allow: ['list_books', 'log_loan'],",
           '  },',
           '});',
         ],
@@ -465,20 +465,20 @@ Deno.test('a change Save cannot write turns Save off, and a workspace it cannot 
   if (!agent) throw new Error('The example changed.');
   // The file holds on to what registering the tool returns, so the studio cannot take the line out.
   const HELD = TEXT.replace(
-    "registerTool({\n    type: 'function',\n    name: 'list_plants'",
-    "void registerTool({\n    type: 'function',\n    name: 'list_plants'",
+    "registerTool({\n    type: 'function',\n    name: 'list_books'",
+    "void registerTool({\n    type: 'function',\n    name: 'list_books'",
   );
   files.set(SETUP, HELD);
   const removed = {
     ...workspace,
-    toolSpecs: workspace.toolSpecs.filter((tool) => tool.toolName !== 'list_plants'),
+    toolSpecs: workspace.toolSpecs.filter((tool) => tool.toolName !== 'list_books'),
   };
   const review = await reviewed(session, removed);
   assertEquals(
     review.changes
       .filter(({ status }) => status !== 'written')
       .map(({ of, status, file }) => [of, status, file]),
-    [['list_plants', 'removed', 'example.ts']],
+    [['list_books', 'removed', 'example.ts']],
   );
   assertEquals(review.writable, false);
   assertEquals(
@@ -501,7 +501,7 @@ Deno.test('the page reads what the files set in code, with each file from the pr
   const { tools, profiles } = (await session.read()).origins;
   assertEquals(profiles, {});
   assertEquals(
-    tools.remove_plant?.map(({ path, kind, file }) => [path.join('.'), kind, file]),
+    tools.remove_book?.map(({ path, kind, file }) => [path.join('.'), kind, file]),
     [
       ['handler', 'code', 'example.ts'],
       ['outputSchema', 'code', 'example.ts'],
@@ -514,18 +514,18 @@ Deno.test('the page reads what the files set in code, with each file from the pr
   );
 
   const names = {
-    profiles: ['garden-desk', 'made-in-a-loop'],
-    tools: ['remove_plant'],
+    profiles: ['reading-desk', 'made-in-a-loop'],
+    tools: ['remove_book'],
     providers: ['house'],
   };
   const defined = {
-    profiles: new Map([['garden-desk', []]]),
+    profiles: new Map([['reading-desk', []]]),
     tools: new Map(),
     providers: new Map(),
   };
   const found = {
     profiles: {
-      'garden-desk': [{ path: ['inputs'], kind: 'code' as const, file: `${ROOT}/a.ts`, line: 2 }],
+      'reading-desk': [{ path: ['inputs'], kind: 'code' as const, file: `${ROOT}/a.ts`, line: 2 }],
     },
     tools: {},
     providers: {},
@@ -534,10 +534,10 @@ Deno.test('the page reads what the files set in code, with each file from the pr
     pageOrigins(found, names, defined, (file) => file.replace(`${ROOT}/`, '')),
     {
       profiles: {
-        'garden-desk': [{ path: ['inputs'], kind: 'code', file: 'a.ts', line: 2 }],
+        'reading-desk': [{ path: ['inputs'], kind: 'code', file: 'a.ts', line: 2 }],
         'made-in-a-loop': [{ path: [], kind: 'unfound' }],
       },
-      tools: { remove_plant: [{ path: [], kind: 'unfound' }] },
+      tools: { remove_book: [{ path: [], kind: 'unfound' }] },
       providers: { house: [{ path: [], kind: 'unfound' }] },
     },
   );
@@ -574,10 +574,10 @@ Deno.test('Save answers its own two addresses, and leaves every other request al
   });
 });
 
-/** The example with `remove_plant`, which no agent allows, taken away. */
+/** The example with `remove_book`, which no agent allows, taken away. */
 function withoutRemoval(): StudioWorkspace {
   const { workspace } = opened;
-  const removal = workspace.toolSpecs.find((tool) => tool.toolName === 'remove_plant');
+  const removal = workspace.toolSpecs.find((tool) => tool.toolName === 'remove_book');
   if (!removal) throw new Error('The example changed.');
   return removeLibraryTool(workspace, removal.key);
 }
@@ -588,7 +588,7 @@ Deno.test('a tool the studio removed is taken out of the file, and undo puts it 
   const review = await reviewed(session, workspace);
   assertEquals(
     [review.writable, review.changes.map(({ of, status }) => [of, status])],
-    [true, [['remove_plant', 'written']]],
+    [true, [['remove_book', 'written']]],
   );
   const [hunk] = review.files[0]?.hunks ?? [];
   assertEquals([hunk?.added, hunk?.removed.at(0)], [[], '  registerTool({']);
@@ -599,7 +599,7 @@ Deno.test('a tool the studio removed is taken out of the file, and undo puts it 
     ok: true,
     written: ['example.ts'],
   });
-  assertEquals([text().includes('remove_plant'), text().includes('log_watering')], [false, true]);
+  assertEquals([text().includes('remove_book'), text().includes('log_loan')], [false, true]);
   state.loads = opened.workspace;
   assertEquals(await session.undo(), { ok: true, written: ['example.ts'] });
   assertEquals(text(), TEXT);
@@ -607,7 +607,7 @@ Deno.test('a tool the studio removed is taken out of the file, and undo puts it 
 
 Deno.test('a file left with nothing of its own is taken away, and comes back on undo or a failed proof', async () => {
   const OWN = `${ROOT}/removal.ts`;
-  const start = TEXT.indexOf("  registerTool({\n    type: 'function',\n    name: 'remove_plant'");
+  const start = TEXT.indexOf("  registerTool({\n    type: 'function',\n    name: 'remove_book'");
   const end = TEXT.indexOf('  registerProfile(');
   const MOVED = `import { registerTool, z } from '@theoremjs/agents';\n\n${TEXT.slice(start, end).trim()}\n`;
   const SPLIT = `import './removal.ts';\n${TEXT.slice(0, start)}${TEXT.slice(end)}`;
@@ -657,13 +657,13 @@ Deno.test('a profile the project registered and the studio could not open is not
 
 Deno.test('a tool the files define and the project did not register is named, with where it is defined', async () => {
   assertEquals((await project().session.read()).unregistered, []);
-  const removal = opened.workspace.toolSpecs.find((tool) => tool.toolName === 'remove_plant');
+  const removal = opened.workspace.toolSpecs.find((tool) => tool.toolName === 'remove_book');
   if (!removal) throw new Error('The example changed.');
   // The project loaded without the tool, as one that registers it only on a condition does.
   const loaded = removeLibraryTool(opened.workspace, removal.key);
   const { session } = project({ opened: () => loaded });
   const [idle, ...rest] = (await session.read()).unregistered;
   assertEquals(rest, []);
-  assertEquals([idle?.kind, idle?.name, idle?.file], ['tool', 'remove_plant', 'example.ts']);
+  assertEquals([idle?.kind, idle?.name, idle?.file], ['tool', 'remove_book', 'example.ts']);
   assertEquals(TEXT.split('\n')[(idle?.line ?? 0) - 1]?.includes('registerTool('), true);
 });

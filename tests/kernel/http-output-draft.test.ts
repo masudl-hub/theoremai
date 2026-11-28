@@ -104,12 +104,12 @@ function draftText(events: TurnEvent[]): string {
     .join('');
 }
 
-const BODY = ['{"finding":', '"Soil is ', 'dry."}'];
+const BODY = ['{"finding":', '"Room is ', 'dry."}'];
 
 Deno.test("under sse an http tool's body reaches the host as drafts, and its output arrives", async () => {
   const { events, settlement } = await run(() => streamed(BODY), true);
   assertEquals(draftText(events), BODY.join(''));
-  assertEquals(settlement.outputRaw, { finding: 'Soil is dry.' });
+  assertEquals(settlement.outputRaw, { finding: 'Room is dry.' });
 });
 
 Deno.test('a credential split across pieces of the body never shows in its drafts', async () => {
@@ -125,7 +125,7 @@ Deno.test('a credential split across pieces of the body never shows in its draft
 Deno.test('buffered sends no drafts: the output is the whole', async () => {
   const { events, settlement } = await run(() => streamed(BODY), false);
   assertEquals(draftText(events), '');
-  assertEquals(settlement.outputRaw, { finding: 'Soil is dry.' });
+  assertEquals(settlement.outputRaw, { finding: 'Room is dry.' });
 });
 
 Deno.test('a failed response reads whole, with no drafts', async () => {
@@ -160,7 +160,7 @@ Deno.test('a field the output schema marks exposeToModel: false is in the output
       photoUrl: z.string().meta({ exposeToModel: false }),
     }),
   } as ToolDefinitionInput;
-  const body = '{"finding":"Soil is dry.","photoUrl":"https://img.example/soil.png"}';
+  const body = '{"finding":"Room is dry.","photoUrl":"https://img.example/room.png"}';
   const forModel: unknown[] = [];
   const { settlement } = await run(() => streamed([body]), false, marked, [
     (ctx) => {
@@ -168,6 +168,6 @@ Deno.test('a field the output schema marks exposeToModel: false is in the output
     },
   ]);
   assertEquals(settlement.outputRaw, JSON.parse(body));
-  assertEquals(settlement.modelResult?.finding, '{"finding":"Soil is dry."}');
-  assertEquals(forModel, [{ finding: 'Soil is dry.' }]);
+  assertEquals(settlement.modelResult?.finding, '{"finding":"Room is dry."}');
+  assertEquals(forModel, [{ finding: 'Room is dry.' }]);
 });

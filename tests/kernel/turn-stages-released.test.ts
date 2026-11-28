@@ -69,7 +69,7 @@ async function answerTwice(id: string, inject: StageResult) {
   return { events, read, call };
 }
 
-const steer = { role: 'user', content: 'and the fern?' } as const;
+const steer = { role: 'user', content: 'and the lamp?' } as const;
 
 Deno.test('released: a before_end inject drops the draft the user does not have', async () => {
   const { events, read } = await answerTwice('released.before_end.drop', {
@@ -78,7 +78,7 @@ Deno.test('released: a before_end inject drops the draft the user does not have'
     released: 0,
   });
   // The model reads the inject without the draft, and answers both from there.
-  assertEquals(said(read), [['user', 'and the fern?']]);
+  assertEquals(said(read), [['user', 'and the lamp?']]);
   assertEquals(
     eventsOf(events, 'stage').filter((e) => e.released !== undefined),
     [
@@ -102,7 +102,7 @@ Deno.test('released: the part the user has stays, and the rest drops', async () 
   });
   assertEquals(said(read), [
     ['assistant', 'first'],
-    ['user', 'and the fern?'],
+    ['user', 'and the lamp?'],
   ]);
   assertEquals(keptText(events), 'first\n\nsecond reply');
 });
@@ -115,7 +115,7 @@ Deno.test('released: a draft the user has in full stays', async () => {
   });
   assertEquals(said(read), [
     ['assistant', 'first reply'],
-    ['user', 'and the fern?'],
+    ['user', 'and the lamp?'],
   ]);
   assertEquals(
     eventsOf(events, 'stage').some((e) => e.released !== undefined),
@@ -132,7 +132,7 @@ Deno.test('released: a count that is not a whole number warns, and the inject la
   });
   assertEquals(said(read), [
     ['assistant', 'first reply'],
-    ['user', 'and the fern?'],
+    ['user', 'and the lamp?'],
   ]);
   assertEquals(
     eventsOf(events, 'stage').some((e) =>
@@ -188,7 +188,7 @@ Deno.test('released: a post_tool inject drops the text a step wrote before its c
     [
       ['assistant', null, 1],
       ['tool', read?.[2]?.content ?? null, 0],
-      ['user', 'and the fern?', 0],
+      ['user', 'and the lamp?', 0],
     ],
   );
   assertEquals(keptText(events), 'Done.');

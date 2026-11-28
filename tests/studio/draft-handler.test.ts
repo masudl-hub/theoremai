@@ -596,7 +596,7 @@ Deno.test('a battery text is answered and not kept', async () => {
   assertEquals(kept.length, 0);
 });
 
-Deno.test('a keeper that fails does not fail the probe', async () => {
+Deno.test('an onProbePassed that fails does not fail the probe', async () => {
   const error = console.error;
   const said: unknown[] = [];
   console.error = (...args: unknown[]) => said.push(args);

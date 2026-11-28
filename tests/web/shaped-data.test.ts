@@ -166,7 +166,7 @@ Deno.test('fields split into the plain list and named sections through wrappers'
 
 Deno.test('a list of parts the kernel declares is drawn as parts, and anything else is not', () => {
   const parts: InteractionPart[] = [
-    { type: 'text', text: '1. A monstera by a window.' },
+    { type: 'text', text: '1. A sofa by a window.' },
     { type: 'image', mimeType: 'image/jpeg', data: '/9j/AAAA' },
     { type: 'audio', mimeType: 'audio/mpeg', uri: 'https://example.com/a.mp3' },
   ];

@@ -943,7 +943,7 @@ make it optional:
 
 ```ts
 input: z.object({
-  plant: z.string(),
+  item: z.string(),
   storeId: z.string().meta({ exposeToModel: false }).optional(),
 }),
 ```

@@ -36,7 +36,7 @@ import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
 
 const HOST = '127.0.0.1:4983';
 const BASE = `http://${HOST}/api/studio`;
-const KEEPER = 'keeper-1';
+const PERSON = 'person-1';
 const LEASE_MS = 60_000;
 const LINE = 'Your plan has no replies left today.';
 
@@ -195,7 +195,7 @@ function appSide(until?: Promise<void>, refuse = false) {
     write: async (sessionId, at, expected, next, context) => {
       const result = await memory.write(sessionId, at, expected, next, context);
       if (result.written && context?.hold && context.reply) {
-        inbox.settle(KEEPER, context.hold, context.reply, context.told);
+        inbox.settle(PERSON, context.hold, context.reply, context.told);
       }
       return result;
     },
@@ -209,7 +209,7 @@ function appSide(until?: Promise<void>, refuse = false) {
     conversationStore: store,
     inbox: () => ({
       inbox,
-      conversation: KEEPER,
+      conversation: PERSON,
       policy: (items) => ({ tell: items.map((item) => item.id) }),
       leaseMs: LEASE_MS,
     }),
@@ -254,9 +254,9 @@ function appSide(until?: Promise<void>, refuse = false) {
     const names = { ref, landsAs: [itemId(sent.id), rowId(sent.id)] };
     if (texts.has(sent.id)) return { outcome: 'saved', ...names };
     texts.set(sent.id, sent.message.text ?? '');
-    inbox.arrive(KEEPER, { id: itemId(sent.id), kind: 'message', handovers: [] });
+    inbox.arrive(PERSON, { id: itemId(sent.id), kind: 'message', handovers: [] });
     const hold = `hold:${sent.id}`;
-    if ((await inbox.open(KEEPER, hold)).outcome === 'held') return { outcome: 'saved', ...names };
+    if ((await inbox.open(PERSON, hold)).outcome === 'held') return { outcome: 'saved', ...names };
     return {
       outcome: 'opened',
       ...names,
@@ -423,7 +423,7 @@ Deno.test("with the field, the page hears a reply the app's core saved under its
     notifier,
   });
   const transport = page(
-    studio({ count: 0 }, { conversation: () => ({ core: underSession(core, KEEPER) }) }),
+    studio({ count: 0 }, { conversation: () => ({ core: underSession(core, PERSON) }) }),
   );
   const lines = await turn(transport, { input: { text: 'hello' } });
   const ref = lines.flatMap((line) => (line.type === 'conversation' ? [line.ref] : [])).at(-1);
@@ -432,7 +432,7 @@ Deno.test("with the field, the page hears a reply the app's core saved under its
   try {
     await waitFor(() => listening.heard.count === 1);
     // The app saves a reply away from the page, as a job that ends after its turn does.
-    await notifier.publish(KEEPER);
+    await notifier.publish(PERSON);
     await waitFor(() => listening.heard.count === 2);
   } finally {
     await listening.close();

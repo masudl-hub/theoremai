@@ -10,7 +10,7 @@ import type { ToolExecutionCoordinator } from '../../src/kernel/tools/operation.
 import type { TurnModel } from '../../src/kernel/types.ts';
 import { geminiModels } from '../fixtures/models.ts';
 
-const steer = { role: 'user', content: 'and the fern?' } as const;
+const steer = { role: 'user', content: 'and the lamp?' } as const;
 
 function tool(name: string, loadTier: 'T0' | 'T2') {
   registerTool({

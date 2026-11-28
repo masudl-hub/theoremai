@@ -14,18 +14,19 @@ import { projectNames, providerSettings, saveSubjects } from '../../studio/serve
 import { applyEdits, planSave } from '../../studio/server/save-plan.ts';
 import { type StudioWorkspace, setToolAllowed, withProvider } from '../../studio/workspace.ts';
 
-const ENDPOINT = 'https://gardener:trowel@soil.example/v1/{bed}/read?api_key=soil-key-1&unit=ph';
-const HEADERS = { Authorization: 'Bearer soil-token-1', 'X-Tenant': 'garden' };
-const SHOWN = 'https://••••:••••@soil.example/v1/{bed}/read?api_key=••••&unit=ph';
+const ENDPOINT =
+  'https://librarian:bookmark@catalog.example/v1/{shelf}/read?api_key=catalog-key-1&sort=title';
+const HEADERS = { Authorization: 'Bearer catalog-token-1', 'X-Tenant': 'reading' };
+const SHOWN = 'https://••••:••••@catalog.example/v1/{shelf}/read?api_key=••••&sort=title';
 
 /** The example with one tool that carries credentials in its URL and its headers. */
 function register(): void {
   registerExample();
   registerTool({
     type: 'http',
-    name: 'read_soil',
-    description: 'Reads the soil of a bed.',
-    category: 'plants',
+    name: 'read_shelf',
+    description: 'Reads the books on a shelf.',
+    category: 'books',
     access: 'read-only',
     paths: ['*'],
     loadTier: 'T0',
@@ -33,16 +34,16 @@ function register(): void {
     endpoint: ENDPOINT,
     method: 'GET',
     headers: HEADERS,
-    mapping: { pathParams: ['bed'] },
-    input: z.object({ bed: z.string() }),
-    output: z.object({ ph: z.number() }),
+    mapping: { pathParams: ['shelf'] },
+    input: z.object({ shelf: z.string() }),
+    output: z.object({ count: z.number() }),
   });
 }
 
 async function described(): Promise<StudioDescription> {
   const handler = createStudioHandler({
     conversationKey: newConversationKey(),
-    project: 'garden',
+    project: 'reading',
     pageOrigins: ['http://localhost:5174'],
     listenHost: '127.0.0.1:4983',
   });
@@ -55,16 +56,16 @@ async function described(): Promise<StudioDescription> {
 register();
 const opened = await described();
 
-/** The opened workspace with `read_soil` allowed and changed by `change`. */
+/** The opened workspace with `read_shelf` allowed and changed by `change`. */
 function edited(change: (tool: ToolSpecDraft) => ToolSpecDraft = (tool) => tool): StudioWorkspace {
   const { workspace } = opened;
   const [agent] = workspace.agents;
-  const soil = workspace.toolSpecs.find((tool) => tool.toolName === 'read_soil');
-  if (!agent || !soil) throw new Error('The example changed.');
-  const allowed = setToolAllowed(workspace, agent.key, soil.key, true);
+  const shelf = workspace.toolSpecs.find((tool) => tool.toolName === 'read_shelf');
+  if (!agent || !shelf) throw new Error('The example changed.');
+  const allowed = setToolAllowed(workspace, agent.key, shelf.key, true);
   return {
     ...allowed,
-    toolSpecs: allowed.toolSpecs.map((tool) => (tool.key === soil.key ? change(tool) : tool)),
+    toolSpecs: allowed.toolSpecs.map((tool) => (tool.key === shelf.key ? change(tool) : tool)),
   };
 }
 
@@ -84,27 +85,27 @@ function edits(workspace: StudioWorkspace): ProjectEdits {
   return { subjects: subjects.subjects, added: subjects.added };
 }
 
-/** `read_soil` as the kernel holds it after the edits are laid over a fresh load. */
+/** `read_shelf` as the kernel holds it after the edits are laid over a fresh load. */
 async function ran(
   workspace: StudioWorkspace,
 ): Promise<{ endpoint?: string; headers?: Record<string, string> }> {
   register();
   await registerEdits(defaultKernelScope, edits(workspace));
-  return defaultKernelScope.tools.get('read_soil') as {
+  return defaultKernelScope.tools.get('read_shelf') as {
     endpoint?: string;
     headers?: Record<string, string>;
   };
 }
 
 Deno.test('the page gets a tool with the credentials in its URL and headers masked', () => {
-  const soil = opened.workspace.toolSpecs.find((tool) => tool.toolName === 'read_soil');
-  assertEquals(soil?.endpoint, SHOWN);
-  assertEquals(JSON.parse(soil?.headersJson ?? ''), {
+  const shelf = opened.workspace.toolSpecs.find((tool) => tool.toolName === 'read_shelf');
+  assertEquals(shelf?.endpoint, SHOWN);
+  assertEquals(JSON.parse(shelf?.headersJson ?? ''), {
     Authorization: '••••',
-    'X-Tenant': 'garden',
+    'X-Tenant': 'reading',
   });
   const sent = JSON.stringify(opened);
-  for (const secret of ['trowel', 'gardener', 'soil-key-1', 'soil-token-1']) {
+  for (const secret of ['bookmark', 'reader', 'catalog-key-1', 'catalog-token-1']) {
     assertEquals(sent.includes(secret), false);
   }
 });
@@ -120,18 +121,18 @@ Deno.test("a tool whose credential header is the project's own compiles, masked 
 });
 
 Deno.test("an edit beside a masked credential runs with the project's own value", async () => {
-  const described = await ran(edited((tool) => ({ ...tool, description: 'Reads one bed.' })));
+  const described = await ran(edited((tool) => ({ ...tool, description: 'Reads one shelf.' })));
   assertEquals([described.endpoint, described.headers], [ENDPOINT, HEADERS]);
 
   const header = await ran(
     edited((tool) => ({
       ...tool,
-      headersJson: '{"Authorization":"••••","X-Tenant":"orchard","X-Row":"3"}',
+      headersJson: '{"Authorization":"••••","X-Tenant":"archive","X-Row":"3"}',
     })),
   );
   assertEquals(header.headers, {
-    Authorization: 'Bearer soil-token-1',
-    'X-Tenant': 'orchard',
+    Authorization: 'Bearer catalog-token-1',
+    'X-Tenant': 'archive',
     'X-Row': '3',
   });
   assertEquals(header.endpoint, ENDPOINT);
@@ -139,21 +140,24 @@ Deno.test("an edit beside a masked credential runs with the project's own value"
   const url = await ran(
     edited((tool) => ({
       ...tool,
-      endpoint: SHOWN.replace('/read', '/probe').replace('unit=ph', 'unit=ec'),
+      endpoint: SHOWN.replace('/read', '/probe').replace('sort=title', 'sort=year'),
     })),
   );
-  assertEquals(url.endpoint, ENDPOINT.replace('/read', '/probe').replace('unit=ph', 'unit=ec'));
+  assertEquals(
+    url.endpoint,
+    ENDPOINT.replace('/read', '/probe').replace('sort=title', 'sort=year'),
+  );
   assertEquals(url.headers, HEADERS);
 });
 
 Deno.test('a mask the project gave no value for is refused, by name', () => {
   const renamed = subjectsOf(
-    edited((tool) => ({ ...tool, headersJson: '{"X-Api-Key":"••••","X-Tenant":"garden"}' })),
+    edited((tool) => ({ ...tool, headersJson: '{"X-Api-Key":"••••","X-Tenant":"reading"}' })),
   );
   assertEquals(renamed.ok, false);
   assertStringIncludes(
     renamed.ok ? '' : (renamed.issues[0] ?? ''),
-    'read_soil: the studio has no value for X-Api-Key.',
+    'read_shelf: the studio has no value for X-Api-Key.',
   );
 
   const url = subjectsOf(edited((tool) => ({ ...tool, endpoint: `${SHOWN}&token=••••` })));
@@ -177,13 +181,13 @@ const FILE = `import { registerTool, z } from '@theoremjs/agents';
 
 registerTool({
   type: 'http',
-  name: 'read_soil',
-  description: 'Reads the soil of a bed.',
+  name: 'read_shelf',
+  description: 'Reads the books on a shelf.',
   endpoint: '${ENDPOINT}',
   method: 'GET',
-  headers: { Authorization: 'Bearer soil-token-1', 'X-Tenant': 'garden' },
-  input: z.object({ bed: z.string() }),
-  output: z.object({ ph: z.number() }),
+  headers: { Authorization: 'Bearer catalog-token-1', 'X-Tenant': 'reading' },
+  input: z.object({ shelf: z.string() }),
+  output: z.object({ count: z.number() }),
 });
 `;
 
@@ -193,22 +197,22 @@ Deno.test("Save writes an edit beside a masked credential with the file's own va
   );
   const before = {
     type: 'http',
-    name: 'read_soil',
+    name: 'read_shelf',
     endpoint: SHOWN,
-    headers: { Authorization: '••••', 'X-Tenant': 'garden' },
+    headers: { Authorization: '••••', 'X-Tenant': 'reading' },
   };
   const after = {
     ...before,
     endpoint: SHOWN.replace('/read', '/probe'),
-    headers: { Authorization: '••••', 'X-Tenant': 'orchard' },
+    headers: { Authorization: '••••', 'X-Tenant': 'archive' },
   };
-  const plan = planSave(source, [{ kind: 'tool', of: 'read_soil', before, after }]);
+  const plan = planSave(source, [{ kind: 'tool', of: 'read_shelf', before, after }]);
   assertEquals(plan.changes.map((change) => `${change.setting}: ${change.status}`).sort(), [
     'endpoint: written',
     'headers.X-Tenant: written',
   ]);
   const text = applyEdits(FILE, plan.edits);
-  assertEquals(text, FILE.replace('/read', '/probe').replace("'garden'", "'orchard'"));
+  assertEquals(text, FILE.replace('/read', '/probe').replace("'reading'", "'archive'"));
   assertEquals(text.includes('••••'), false);
 });
 

@@ -22,7 +22,7 @@ import { geminiModels } from '../fixtures/models.ts';
 const CALLER_SYSTEM = 'You help.';
 const RESEARCHER_SYSTEM = 'You research.';
 const HELPER_SYSTEM = 'You help the researcher.';
-const STEER = 'It is on the monstera, not the fern.';
+const STEER = 'It is on the sofa, not the lamp.';
 
 interface JobSetup {
   /** The researcher's step limit. */

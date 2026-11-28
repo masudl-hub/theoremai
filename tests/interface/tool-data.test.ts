@@ -13,7 +13,7 @@ function tool(phase: Extract<TurnEvent, { type: 'tool' }>['tool']): TurnEvent {
 }
 
 Deno.test('a call the model makes reaches the person with no arguments', () => {
-  const made = tool({ name: 'delete_photo', callId: 'c1', arguments: { photo: 'fern.jpg' } });
+  const made = tool({ name: 'delete_photo', callId: 'c1', arguments: { photo: 'lamp.jpg' } });
   assertEquals(
     eventWithoutToolData(made),
     tool({ name: 'delete_photo', callId: 'c1', arguments: {} }),
@@ -23,16 +23,16 @@ Deno.test('a call the model makes reaches the person with no arguments', () => {
 Deno.test("a call's data phases, its draft, and late results reach the person as nothing", () => {
   const dataOnly: TurnEvent[] = [
     tool({ ...CALL, phase: 'progress', data: { rows: 3 } }),
-    tool({ ...CALL, phase: 'draft', text: 'Deleting fern' }),
+    tool({ ...CALL, phase: 'draft', text: 'Deleting lamp' }),
     tool({
       ...CALL,
       phase: 'trace',
-      step: { kind: 'http', name: 'storage', status: 'ok', inputs: { photo: 'fern.jpg' } },
+      step: { kind: 'http', name: 'storage', status: 'ok', inputs: { photo: 'lamp.jpg' } },
     }),
     { type: 'tool_draft', callId: 'c1', name: 'delete_photo', text: '{"photo":' },
     {
       type: 'late_results',
-      text: 'fern.jpg deleted',
+      text: 'lamp.jpg deleted',
       operationIds: ['o1'],
       stage: 'post_tool',
       step: 1,
@@ -46,14 +46,14 @@ Deno.test('a completed call keeps its label and the media it sent, not its outpu
   const done = tool({
     ...CALL,
     phase: 'complete',
-    output: { deleted: 'fern.jpg' },
-    readBack: 'deleted fern.jpg',
+    output: { deleted: 'lamp.jpg' },
+    readBack: 'deleted lamp.jpg',
     activityPast: 'Deleted the photo',
     parts: [
       { type: 'text', text: 'deleted' },
       { type: 'image', mimeType: 'image/jpeg', data: 'AAAA' },
       { type: 'image', mimeType: 'image/jpeg', data: 'BBBB', sent: true },
-      { type: 'image', mimeType: 'image/jpeg', uri: 'media/fern.jpg' },
+      { type: 'image', mimeType: 'image/jpeg', uri: 'media/lamp.jpg' },
     ],
   });
   assertEquals(
@@ -65,7 +65,7 @@ Deno.test('a completed call keeps its label and the media it sent, not its outpu
       activityPast: 'Deleted the photo',
       parts: [
         { type: 'image', mimeType: 'image/jpeg', data: 'BBBB', sent: true },
-        { type: 'image', mimeType: 'image/jpeg', uri: 'media/fern.jpg' },
+        { type: 'image', mimeType: 'image/jpeg', uri: 'media/lamp.jpg' },
       ],
     }),
   );
@@ -79,8 +79,8 @@ Deno.test('an approval keeps its wording and loses the arguments it was prepared
     gate: {
       kind: 'confirmation',
       tool: 'delete_photo',
-      request: 'delete the photo of Fern',
-      preparedArguments: { photo: 'fern.jpg' },
+      request: 'delete the photo of Lamp',
+      preparedArguments: { photo: 'lamp.jpg' },
     },
   });
   assertEquals(
@@ -88,7 +88,7 @@ Deno.test('an approval keeps its wording and loses the arguments it was prepared
     tool({
       ...CALL,
       phase: 'gate',
-      gate: { kind: 'confirmation', tool: 'delete_photo', request: 'delete the photo of Fern' },
+      gate: { kind: 'confirmation', tool: 'delete_photo', request: 'delete the photo of Lamp' },
     }),
   );
 });
@@ -98,7 +98,7 @@ Deno.test('a call the page runs keeps its arguments, which the page needs to run
     ...CALL,
     phase: 'dispatch',
     grantId: 'g1',
-    arguments: { photo: 'fern.jpg' },
+    arguments: { photo: 'lamp.jpg' },
   });
   assertEquals(eventWithoutToolData(dispatch), dispatch);
 });
@@ -110,11 +110,11 @@ Deno.test('a saved tool call loses its arguments, edits, steps and output', () =
     tool: {
       name: 'delete_photo',
       callId: 'c1',
-      arguments: { photo: 'fern.jpg' },
-      edited: { from: { photo: 'fern.jpg' }, to: { photo: 'fern-2.jpg' } },
+      arguments: { photo: 'lamp.jpg' },
+      edited: { from: { photo: 'lamp.jpg' }, to: { photo: 'lamp-2.jpg' } },
       activityPast: 'Deleted the photo',
-      steps: [{ name: 'find_photo', callId: 'c0', arguments: { plant: 'Fern' } }],
-      state: { ...CALL, phase: 'complete', output: { deleted: 'fern-2.jpg' } },
+      steps: [{ name: 'find_photo', callId: 'c0', arguments: { subject: 'Lamp' } }],
+      state: { ...CALL, phase: 'complete', output: { deleted: 'lamp-2.jpg' } },
     },
   };
   assertEquals(blockWithoutToolData(block), {
@@ -134,7 +134,7 @@ Deno.test('late results leave the saved transcript; every other block stays as i
   const late: TranscriptBlock = {
     id: 'l1',
     kind: 'late-results',
-    text: 'fern.jpg deleted',
+    text: 'lamp.jpg deleted',
     operationIds: ['o1'],
     inReply: false,
   };

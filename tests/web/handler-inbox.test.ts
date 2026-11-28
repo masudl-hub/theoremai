@@ -25,7 +25,7 @@ import { fixtureHostOptions } from '../fixtures/registered-runner.ts';
 import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
 
 const TOOL = 'handler_inbox_delete';
-const KEEPER = 'person-1';
+const PERSON = 'person-1';
 const LEASE_MS = 60_000;
 
 const PROFILE: ProfileDefinition = {
@@ -118,11 +118,11 @@ function app(script: Script = {}, more: Partial<TheoremHandlerOptions<Note>> = {
     conversationStore: createMemoryConversationStore(),
     host: () => {
       asked.host += 1;
-      return Promise.resolve({ keeper: KEEPER });
+      return Promise.resolve({ person: PERSON });
     },
     inbox: () => ({
       inbox,
-      conversation: KEEPER,
+      conversation: PERSON,
       policy: (items, moment) => ({
         tell: moment.opening === 'wake' ? items.map((item) => item.id) : [],
       }),
@@ -152,7 +152,7 @@ Deno.test("a page's reply runs under the app's inbox, and the app's steps run ar
   const { transport, run, steps, hosts, asked } = app();
   await run((onLine) => transport.turn({ input: { text: 'hello' } }, onLine));
   assertEquals(steps, ['before:committed', 'after:committed:']);
-  assertEquals(hosts, [{ keeper: KEEPER }, { keeper: KEEPER }]);
+  assertEquals(hosts, [{ person: PERSON }, { person: PERSON }]);
   assertEquals(asked.host, 1, "the request's `host` was asked more than once");
 });
 
@@ -246,9 +246,9 @@ async function twoPages(script: Script = {}) {
 Deno.test('an open page redraws with a reply the app saved for another page, and stops reading', async () => {
   const { first, second, reads } = await twoPages();
   const leave = first.subscribe(() => {});
-  await second.sendText('and the fern?');
-  await waitFor(() => said(first).includes('and the fern?'));
-  assertEquals(said(first), ['hello', 'Sure.', 'and the fern?', 'Sure.']);
+  await second.sendText('and the lamp?');
+  await waitFor(() => said(first).includes('and the lamp?'));
+  assertEquals(said(first), ['hello', 'Sure.', 'and the lamp?', 'Sure.']);
   const settled = reads.count;
   await new Promise((resolve) => setTimeout(resolve, 50));
   assertEquals(reads.count, settled, 'the page kept reading with nothing new');
@@ -263,13 +263,13 @@ Deno.test("a save the app tells while a page's own reply runs leaves that reply 
   script.until = new Promise<void>((resolve) => {
     free = resolve;
   });
-  const running = first.sendText('and the fern?');
+  const running = first.sendText('and the lamp?');
   await waitFor(() => read.length === 2);
   await notifier.publish(session.id);
   free();
   await running;
   assertEquals(first.getState().failure, null);
-  assertEquals(said(first), ['hello', 'Sure.', 'and the fern?', 'Sure.']);
+  assertEquals(said(first), ['hello', 'Sure.', 'and the lamp?', 'Sure.']);
   leave();
 });
 
@@ -277,7 +277,7 @@ Deno.test("a page's wake tells an item that waits in the app's inbox", async () 
   const { transport, run, read, steps, inbox } = app();
   const first = await run((onLine) => transport.turn({ input: { text: 'hello' } }, onLine));
   const ref = refOf(first);
-  inbox.arrive(KEEPER, { id: 'note-1', kind: 'note', handovers: [] });
+  inbox.arrive(PERSON, { id: 'note-1', kind: 'note', handovers: [] });
   assertEquals((await transport.conversation({ conversation: ref })).wake, true);
   steps.length = 0;
   await run((onLine) => transport.wake?.({ conversation: ref }, onLine));
@@ -310,7 +310,7 @@ Deno.test('a steer under an app inbox with no intake is refused, and the reply g
     lines.flatMap((line) => (line.type === 'stage' ? (line.injected ?? []) : [])),
     [],
   );
-  assertEquals((await inbox.read(KEEPER)).items, []);
+  assertEquals((await inbox.read(PERSON)).items, []);
 });
 
 Deno.test("a page reads the app's refusal as the reply, with no failure", async () => {

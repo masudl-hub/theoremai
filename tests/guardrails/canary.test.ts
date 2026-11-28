@@ -800,7 +800,7 @@ Deno.test('runTurn catches a canary split across a tool step', async () => {
         yield { type: 'text', text: `One: ${canary.slice(0, half)}` };
         yield {
           type: 'tool',
-          tool: { name: 'fetch_sensor', arguments: { sensor: 'soil' }, callId: 'call_1' },
+          tool: { name: 'fetch_sensor', arguments: { sensor: 'room' }, callId: 'call_1' },
         };
         return;
       }

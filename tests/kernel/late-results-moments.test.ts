@@ -158,7 +158,7 @@ async function run(
   const events: TurnEvent[] = [];
   const request: TurnRequest = {
     profile: id,
-    input: { text: 'Any plant shops near me?' },
+    input: { text: 'Any book shops near me?' },
     lateResults: source,
     ...(onStage ? { onStage } : {}),
   };
@@ -169,7 +169,7 @@ async function run(
 /** The history a host builds from the turn's events. */
 function builtFrom(events: readonly TurnEvent[]): TurnHistoryMessage[] {
   return appendAssistantEventsToHistory(
-    [{ role: 'user', content: 'Any plant shops near me?' }],
+    [{ role: 'user', content: 'Any book shops near me?' }],
     events,
   );
 }
@@ -455,7 +455,7 @@ Deno.test('a transcript keeps a result that landed mid-turn where the turn read 
   const events = await run(scope, id, source, scripted([[lookup('a')]], requests));
   const read = requests[1]?.history ?? [];
   const rebuilt = historyFromTranscriptBlocks(
-    foldConversationTurn({ text: 'Any plant shops near me?' }, events),
+    foldConversationTurn({ text: 'Any book shops near me?' }, events),
   );
   assertEquals(rebuilt.slice(1, read.length), read.slice(1));
   assertEquals(read.at(-1)?.metadata?.lateResultsInReply, true);
@@ -484,7 +484,7 @@ Deno.test('a steer before a retry reads as a result does: the retry reads the dr
     ({ stage }) => {
       if (stage !== 'before_end' || steered) return;
       steered = true;
-      return { inject: [{ role: 'user', content: 'and the fern?' }] };
+      return { inject: [{ role: 'user', content: 'and the lamp?' }] };
     },
   );
   const retry = requests.at(-1)?.history ?? [];

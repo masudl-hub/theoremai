@@ -2586,7 +2586,7 @@ Deno.test("a profile that hides tool data sends the page none of a call's input 
       ...profile('hides-tool-data'),
       tools: { allow: ['handler_delete'], showData: false },
     },
-    provider: () => fixtureHostOptions(toolCallingProvider('handler_delete', 'fern-photo')),
+    provider: () => fixtureHostOptions(toolCallingProvider('handler_delete', 'lamp-photo')),
   });
   const transport = transportFor(handler);
   const turn = await collect((onEvent) => transport.turn({ input: { text: 'delete' } }, onEvent));
@@ -2597,8 +2597,8 @@ Deno.test("a profile that hides tool data sends the page none of a call's input 
       onEvent,
     ),
   );
-  assertEquals(ran, ['fern-photo']);
+  assertEquals(ran, ['lamp-photo']);
   assertEquals(toolPhases(approved, 'handler_delete').at(-1), 'complete');
   const sent = JSON.stringify([turn, approved, await transcriptOf(transport)]);
-  assertEquals(sent.includes('fern-photo'), false);
+  assertEquals(sent.includes('lamp-photo'), false);
 });

@@ -1838,12 +1838,12 @@ Deno.test('Declarative HTTP Tool asks a busy service again for a read, never for
     );
   }) as typeof fetch;
   try {
-    const read = await collectToolRun('fetch_everything', { q: 'fern' }, 'call_busy_read');
+    const read = await collectToolRun('fetch_everything', { q: 'lamp' }, 'call_busy_read');
     assertEquals(sent, 2);
     assertEquals(toolEventsOf(read.events, 'complete')[0]?.output, { hits: 3 });
 
     sent = 0;
-    const write = await collectToolRun('http_post_mutate_probe', { q: 'fern' }, 'call_busy_write');
+    const write = await collectToolRun('http_post_mutate_probe', { q: 'lamp' }, 'call_busy_write');
     assertEquals(sent, 1);
     assertEquals(toolEventsOf(write.events, 'error')[0]?.failure?.code, 'http_429');
     assertEquals(toolEventsOf(write.events, 'error')[0]?.failure?.kind, 'rate_limit');

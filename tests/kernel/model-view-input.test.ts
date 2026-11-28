@@ -23,14 +23,14 @@ const received: unknown[] = [];
 registerTool({
   type: 'function',
   name: 'model_view_stock',
-  description: 'Look up stock for a plant',
+  description: 'Look up stock for an item',
   category: 'test',
   access: 'read-only',
   paths: ['*'],
   loadTier: 'T0',
   permission: 'auto',
   input: z.object({
-    plant: z.string(),
+    item: z.string(),
     storeId: z.string().meta({ exposeToModel: false }).optional(),
     filter: z
       .object({ size: z.string(), shelf: z.string().optional().meta({ exposeToModel: false }) })
@@ -86,17 +86,17 @@ Deno.test('the model never sees a marked input field; the host fills it and the 
   const requests: ModelRequest[] = [];
   const events: TurnEvent[] = [];
   for await (const event of runTurn(
-    { profile: 'model_view_input_agent', input: { text: 'Any ferns?' }, onStage: fillStore },
-    modelCalling({ plant: 'fern', filter: { size: 'small' } }, requests),
+    { profile: 'model_view_input_agent', input: { text: 'Any lamps?' }, onStage: fillStore },
+    modelCalling({ item: 'lamp', filter: { size: 'small' } }, requests),
   ))
     events.push(event);
   const sent = JSON.stringify(requests[0]?.wireTools);
-  assert(sent.includes('plant'));
+  assert(sent.includes('item'));
   assertEquals(sent.includes('storeId'), false);
   assertEquals(sent.includes('shelf'), false);
   assertEquals(sent.includes('exposeToModel'), false);
   assertEquals(received, [
-    { plant: 'fern', storeId: STORE, filter: { size: 'small', shelf: 'b2' } },
+    { item: 'lamp', storeId: STORE, filter: { size: 'small', shelf: 'b2' } },
   ]);
   const leaks = (text: string) => text.includes(STORE) || text.includes('b2');
   assertEquals(leaks(JSON.stringify(requests[1]?.history)), false);
@@ -108,8 +108,8 @@ Deno.test('a model that sends a marked input field is refused and the tool does 
   received.length = 0;
   const events: TurnEvent[] = [];
   for await (const event of runTurn(
-    { profile: 'model_view_input_agent', input: { text: 'Any ferns?' } },
-    modelCalling({ plant: 'fern', storeId: 'guess', filter: { size: 'small', shelf: 'x' } }, []),
+    { profile: 'model_view_input_agent', input: { text: 'Any lamps?' } },
+    modelCalling({ item: 'lamp', storeId: 'guess', filter: { size: 'small', shelf: 'x' } }, []),
   ))
     events.push(event);
   const [error] = toolEventsOf(events, 'error');
@@ -131,10 +131,10 @@ Deno.test('the host sends a marked input field itself', async () => {
     invokeTool({
       profile: 'model_view_input_agent',
       name: 'model_view_stock',
-      input: { plant: 'fern', storeId: STORE },
+      input: { item: 'lamp', storeId: STORE },
     }),
   );
-  assertEquals(received, [{ plant: 'fern', storeId: STORE }]);
+  assertEquals(received, [{ item: 'lamp', storeId: STORE }]);
 });
 
 Deno.test('a confirmed call holds the model view, and the host fills the field again when it resumes', async () => {
@@ -149,9 +149,9 @@ Deno.test('a confirmed call holds the model view, and the host fills the field a
     name: 'model_view_stock',
     onStage: confirmThenFill,
   };
-  const held = await Array.fromAsync(invokeTool({ ...call, input: { plant: 'fern' } }));
+  const held = await Array.fromAsync(invokeTool({ ...call, input: { item: 'lamp' } }));
   const [gate] = toolEventsOf(held, 'gate');
-  assertEquals(gate?.gate.preparedArguments, { plant: 'fern', filter: { size: 'small' } });
+  assertEquals(gate?.gate.preparedArguments, { item: 'lamp', filter: { size: 'small' } });
   assertEquals(received, []);
   await Array.fromAsync(
     invokeTool({
@@ -161,7 +161,7 @@ Deno.test('a confirmed call holds the model view, and the host fills the field a
     }),
   );
   assertEquals(received, [
-    { plant: 'fern', storeId: STORE, filter: { size: 'small', shelf: 'b2' } },
+    { item: 'lamp', storeId: STORE, filter: { size: 'small', shelf: 'b2' } },
   ]);
 });
 
@@ -171,8 +171,8 @@ Deno.test("a user's edit reads back as the model's view of the call", async () =
     invokeTool({
       profile: 'model_view_input_agent',
       name: 'model_view_stock',
-      input: { plant: 'rose', storeId: STORE },
-      resume: { granted: true, gateKind: 'confirmation', edited: { from: { plant: 'fern' } } },
+      input: { item: 'desk', storeId: STORE },
+      resume: { granted: true, gateKind: 'confirmation', edited: { from: { item: 'lamp' } } },
     }),
   );
   const running = events.flatMap((event) =>
@@ -180,8 +180,8 @@ Deno.test("a user's edit reads back as the model's view of the call", async () =
       ? [event.tool.edited]
       : [],
   );
-  assertEquals(running, [{ from: { plant: 'fern' }, to: { plant: 'rose' } }]);
-  assertEquals(received, [{ plant: 'rose', storeId: STORE }]);
+  assertEquals(running, [{ from: { item: 'lamp' }, to: { item: 'desk' } }]);
+  assertEquals(received, [{ item: 'desk', storeId: STORE }]);
 });
 
 async function mcpCall(method: string, params: Record<string, unknown>) {
@@ -274,7 +274,7 @@ async function askResearcher(args: Record<string, unknown>, onStage?: StageHandl
   for await (const event of runTurn(
     {
       profile: 'model_view_input_caller',
-      input: { text: 'Any ferns?' },
+      input: { text: 'Any lamps?' },
       ...(onStage ? { onStage } : {}),
       onAgentCall: (call) => {
         hostInputs.push(call.hostInput);
@@ -288,7 +288,7 @@ async function askResearcher(args: Record<string, unknown>, onStage?: StageHandl
 }
 
 Deno.test("an agent tool's marked host field is the host's to fill, and reaches onAgentCall", async () => {
-  const filled = await askResearcher({ text: 'Any ferns?' }, (ctx) =>
+  const filled = await askResearcher({ text: 'Any lamps?' }, (ctx) =>
     ctx.stage === 'pre_tool'
       ? { mutate: { input: { ...(ctx.input as object), storeId: STORE } } }
       : undefined,
@@ -299,10 +299,10 @@ Deno.test("an agent tool's marked host field is the host's to fill, and reaches 
   assertEquals(filled.hostInputs, [{ storeId: STORE }]);
   assertEquals(JSON.stringify(filled.requests.slice(1)).includes(STORE), false);
 
-  const empty = await askResearcher({ text: 'Any ferns?' });
+  const empty = await askResearcher({ text: 'Any lamps?' });
   assertEquals(empty.hostInputs, [{}]);
 
-  const sentByModel = await askResearcher({ text: 'Any ferns?', storeId: 'guess' });
+  const sentByModel = await askResearcher({ text: 'Any lamps?', storeId: 'guess' });
   const [error] = toolEventsOf(sentByModel.events, 'error');
   assertEquals(error?.failure.code, 'invalid_input');
   assertEquals((error?.failure.details as { notInputs?: string[] } | undefined)?.notInputs, [
@@ -319,11 +319,11 @@ Deno.test('the MCP door lists the model view and refuses a marked field', async 
   received.length = 0;
   const listed = await mcpCall('tools/list', {});
   const schema = JSON.stringify(listed.result.tools[0].inputSchema);
-  assert(schema.includes('plant'));
+  assert(schema.includes('item'));
   assertEquals(schema.includes('storeId'), false);
   const refused = await mcpCall('tools/call', {
     name: 'model_view_stock',
-    arguments: { plant: 'fern', storeId: 'guess' },
+    arguments: { item: 'lamp', storeId: 'guess' },
   });
   assertEquals(
     refused.error?.message,

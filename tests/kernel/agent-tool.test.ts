@@ -203,8 +203,8 @@ Deno.test('a structured reply comes back once, as the object and not also as its
     async *complete(req) {
       await Promise.resolve();
       if (isResearcher(req)) {
-        yield { type: 'text', text: '{"summary":"water less"}' };
-        yield { type: 'structured', structured: { summary: 'water less' } };
+        yield { type: 'text', text: '{"summary":"dim it"}' };
+        yield { type: 'structured', structured: { summary: 'dim it' } };
         return;
       }
       const last = req.history?.at(-1);
@@ -215,9 +215,9 @@ Deno.test('a structured reply comes back once, as the object and not also as its
   const events = await collect(scope, provider);
   const [complete] = toolPhases(events, 'complete');
   assertEquals((complete as { output: unknown }).output, {
-    structured: { summary: 'water less' },
+    structured: { summary: 'dim it' },
   });
-  assertEquals(read, ['{"structured":{"summary":"water less"}}']);
+  assertEquals(read, ['{"structured":{"summary":"dim it"}}']);
 });
 
 Deno.test('a reply field marked exposeToModel: false reaches the host, never the calling model or the provider', async () => {
@@ -242,7 +242,7 @@ Deno.test('a reply field marked exposeToModel: false reaches the host, never the
   const read: string[] = [];
   const sentToResearcher: string[] = [];
   const caller = routedProvider();
-  const reply = { summary: 'water less', photoUrl: 'https://img.example/fern.png' };
+  const reply = { summary: 'dim it', photoUrl: 'https://img.example/lamp.png' };
   const provider: TurnModel = {
     async *complete(req) {
       await Promise.resolve();
@@ -273,8 +273,8 @@ Deno.test('a reply field marked exposeToModel: false reaches the host, never the
     events.push(event);
   const [complete] = toolPhases(events, 'complete');
   assertEquals((complete as { output: unknown }).output, { structured: reply });
-  assertEquals(read, ['{"structured":{"summary":"water less"}}']);
-  assertEquals(forModel, [{ structured: { summary: 'water less' } }]);
+  assertEquals(read, ['{"structured":{"summary":"dim it"}}']);
+  assertEquals(forModel, [{ structured: { summary: 'dim it' } }]);
   assert(sentToResearcher.length > 0);
   assertEquals(
     sentToResearcher.some((req) => req.includes('exposeToModel')),
@@ -731,7 +731,7 @@ Deno.test("a stage after the call can replace the agent's reply before the calle
 });
 
 Deno.test("what the called agent cited comes back, and the caller's turn cites it", async () => {
-  const source = { title: 'Kew', uri: 'https://kew.org/monstera', type: 'web' as const };
+  const source = { title: 'Guide', uri: 'https://guide.example/sofa', type: 'web' as const };
   const caller = routedProvider();
   const provider: TurnModel = {
     async *complete(req) {
@@ -873,21 +873,21 @@ function draftText(events: TurnEvent[]): string {
 Deno.test("a called agent's words withdrawn by a re-send end its drafts, and its answer is the re-sent call's", async () => {
   const events = await collect(
     scopeWith({}, [], KEEPS_GOING),
-    halfThenBusy('Soil', 'Soil reads 22%.'),
+    halfThenBusy('Room', 'Room reads 22%.'),
   );
-  assertEquals(draftText(events), 'Soil');
+  assertEquals(draftText(events), 'Room');
   const [done] = toolPhases(events, 'complete');
-  assertEquals((done as { output?: unknown }).output, { text: 'Soil reads 22%.' });
+  assertEquals((done as { output?: unknown }).output, { text: 'Room reads 22%.' });
 });
 
 Deno.test("a called agent that goes on from its failed call's words keeps drafting them as one reply", async () => {
   const events = await collect(
     scopeWith({}, [], { ...KEEPS_GOING, partialReply: 'continue' }),
-    halfThenBusy('Soil reads', ' 22%.'),
+    halfThenBusy('Room reads', ' 22%.'),
   );
-  assertEquals(draftText(events), 'Soil reads 22%.');
+  assertEquals(draftText(events), 'Room reads 22%.');
   const [done] = toolPhases(events, 'complete');
-  assertEquals((done as { output?: unknown }).output, { text: 'Soil reads 22%.' });
+  assertEquals((done as { output?: unknown }).output, { text: 'Room reads 22%.' });
 });
 
 Deno.test('a called agent still failing after its re-sends fails the call with the reason', async () => {
@@ -1190,10 +1190,10 @@ async function researcherLines(onAgentCall?: AgentCallHook): Promise<string> {
       ...textProfile(RESEARCHER, RESEARCHER_SYSTEM, []),
       identity: {
         handle: RESEARCHER,
-        options: { topic: { choices: [{ value: 'soil' }, { value: 'light' }] } },
+        options: { topic: { choices: [{ value: 'room' }, { value: 'light' }] } },
         system: [
           RESEARCHER_SYSTEM,
-          'when topic is soil: Read soil.',
+          'when topic is room: Read room.',
           'when topic is light: Read light.',
         ],
       },
@@ -1217,14 +1217,14 @@ async function researcherLines(onAgentCall?: AgentCallHook): Promise<string> {
 }
 
 Deno.test("a called agent's when lines read the options the hook gives", async () => {
-  const system = await researcherLines(() => ({ options: { topic: 'soil' } }));
-  assertEquals(system.includes('Read soil.'), true);
+  const system = await researcherLines(() => ({ options: { topic: 'room' } }));
+  assertEquals(system.includes('Read room.'), true);
   assertEquals(system.includes('Read light.'), false);
 });
 
 Deno.test("a called agent's when lines fit none when the hook gives no options", async () => {
   const system = await researcherLines();
-  assertEquals(system.includes('Read soil.') || system.includes('Read light.'), false);
+  assertEquals(system.includes('Read room.') || system.includes('Read light.'), false);
 });
 
 Deno.test("a stop on the caller stops its called agent, and the caller's turn ends after the agent's", async () => {

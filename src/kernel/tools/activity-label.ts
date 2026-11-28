@@ -33,7 +33,8 @@ type Placeholder = { path: string; fallback?: string; forms?: Forms | 'unreadabl
 type Route = { side: Side; keys: string[]; prefixed: boolean };
 /**
  * `when status is archived`, or `when action has erase`: whether the group at `path` holds the
- * field `has`. `expected: null` is the check "is null".
+ * field `has`; `when input has location` asks the whole input. `expected: null` is the check
+ * "is null".
  */
 export type Check =
   | { path: string; negated: boolean; expected: string | null }
@@ -141,15 +142,19 @@ function entriesOf(template: LabelTemplate): Entry[] {
   return entries;
 }
 
-/** The input keys a check reads, or `undefined` when it names the output. */
-function checkKeys(path: string): string[] | undefined {
-  const [route] = routes(path, ['input']);
+/**
+ * The input keys a check reads, or `undefined` when it names the output. `input has <field>`
+ * asks the whole input, so a flat tool's label can say whether a top-level field was sent.
+ */
+function checkKeys(check: Check): string[] | undefined {
+  if ('has' in check && check.path === 'input') return [];
+  const [route] = routes(check.path, ['input']);
   return route?.side === 'input' ? route.keys : undefined;
 }
 
 // why: "is not" is the plain opposite of "is", so a field the model left out is not any value.
 export function checkHolds(check: Check, input: unknown): boolean {
-  const keys = checkKeys(check.path);
+  const keys = checkKeys(check);
   if (!keys) return false;
   const value = valueAt(input, keys);
   if ('has' in check) return isRecord(value) && Object.hasOwn(value, check.has);
@@ -474,7 +479,7 @@ export function checkProblem(
   input: unknown,
   reads = "this tool's input", // labels-exempt: builder diagnostic
 ): string | undefined {
-  const keys = checkKeys(check.path);
+  const keys = checkKeys(check);
   if (!keys) {
     return `A "when" reads what the model sent; "${check.path}" is only there once the call is done.`; // labels-exempt: builder diagnostic
   }

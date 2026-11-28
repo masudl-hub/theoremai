@@ -718,6 +718,29 @@ Deno.test('a when asks which field a group has: `has`', () => {
   );
 });
 
+const FLAT_INPUT = {
+  type: 'object',
+  properties: { location: { type: ['string', 'null'] }, name: { type: 'string' } },
+};
+
+Deno.test('`input has` asks whether a flat call sent a top-level field', () => {
+  const label = [
+    '+ when location is null: clearing your location',
+    '+ when input has location and location is not null: setting your location',
+    '+ changing your name to {name}',
+    'updating your settings',
+  ];
+  assertEquals(activityLabelProblem(label, { input: FLAT_INPUT }), undefined);
+  const fill = (input: unknown) => fillActivityLabel(label, { input });
+  assertEquals(fill({ location: 'place.1' }), 'setting your location');
+  assertEquals(fill({ location: null }), 'clearing your location');
+  assertEquals(fill({ name: 'Ana' }), 'changing your name to Ana');
+  assertEquals(
+    activityLabelProblem(['when input has place: placing', 'saving'], { input: FLAT_INPUT }),
+    'Line 1: "input" never has "place". It has "location" or "name".',
+  );
+});
+
 Deno.test('a `has` that cannot work is refused, with its line', () => {
   const problem = (lines: string[]) => activityLabelProblem(lines, { input: KEYED_INPUT });
   assertEquals(

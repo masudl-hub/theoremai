@@ -1431,6 +1431,8 @@ labels: {
 - `when <path> has <field>:` holds when the group at the path holds that field.
   It tells apart shapes that differ by their leading field, such as
   `{ save: … }` and `{ erase: … }`: `when action has erase: erasing an item`.
+  `when input has <field>:` asks the whole input, so a flat tool can say whether
+  a top-level field was sent: `when input has location and location is not null`.
 - Neighbouring lines that open with `+ ` show together. The kernel joins each
   line that fits: "renaming A to B and moving A to C".
 - The last line must always fit: no condition, and a fallback on each `{path}`.

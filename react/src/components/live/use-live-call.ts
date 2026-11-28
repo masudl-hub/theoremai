@@ -8,7 +8,11 @@ import {
   type LiveCaptionTurn,
   stashLiveCaptionCall,
 } from '../../client/live/live-captions.ts';
-import { type LiveVideoOptions, resolveVideoOptions } from '../../client/live/live-video.ts';
+import {
+  type LiveVideoFrame,
+  type LiveVideoOptions,
+  resolveVideoOptions,
+} from '../../client/live/live-video.ts';
 import { usePageToolWarnings } from '../../hooks/use-page-tool-warnings.ts';
 import { useLiveRunnerControls } from './use-live-runner-controls.ts';
 import { useLiveRunnerGate, useLiveRunnerUiState } from './use-live-runner-ui.ts';
@@ -93,6 +97,12 @@ export type LiveCallInput = {
   connection: () => LiveConnection | Promise<LiveConnection>;
   /** How the call captures the camera; see {@link LiveVideoOptions}. */
   video?: LiveVideoOptions;
+  /**
+   * What the snapshot control does. Left out, the call shows no snapshot control. Pressed while
+   * the camera is on, it gets the camera's picture, or `null` before the first one. Theorem keeps
+   * and sends nothing for it: the host sends the session what it chooses.
+   */
+  onSnapshot?: (frame: LiveVideoFrame | null) => void;
 } & LiveCallOptions;
 
 /** One live call: its state, captions, and controls. `LiveRunner` draws it. */
@@ -238,6 +248,17 @@ export function useLiveCall({ iface, connection, video, ...options }: LiveCallIn
 
   usePageToolWarnings(iface.tools.page, options.pageTools);
 
+  const videoCaptureRef = ui.videoCaptureRef;
+  const grabFrame = useCallback(
+    (): LiveVideoFrame | null => videoCaptureRef.current?.grab() ?? null,
+    [videoCaptureRef],
+  );
+  const onSnapshotRef = useRef(options.onSnapshot);
+  onSnapshotRef.current = options.onSnapshot;
+  const handleSnapshot = useCallback(() => {
+    onSnapshotRef.current?.(grabFrame());
+  }, [grabFrame]);
+
   return {
     iface,
     handle: iface.identity.handle,
@@ -262,6 +283,9 @@ export function useLiveCall({ iface, connection, video, ...options }: LiveCallIn
     videoFacingMode: ui.videoFacingMode,
     videoPreview: ui.videoPreview,
     voiceAvailable,
+    snapshotAvailable: options.onSnapshot !== undefined,
+    grabFrame,
+    handleSnapshot,
     // why: Also after ending (or failing) before the first connect, so the call can't get stuck.
     canRestart:
       !ui.sessionActive &&

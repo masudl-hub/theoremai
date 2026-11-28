@@ -494,11 +494,12 @@ export class LiveSessionClient {
       this.ws = socket;
       this.ws.binaryType = 'arraybuffer';
 
-      this.ws.onopen = () => {
+      const sendOpen = () => {
         const open = this.openMessage();
         this.sentContext = JSON.stringify(open.context);
         this.ws?.send(JSON.stringify(open));
       };
+      this.ws.onopen = sendOpen;
 
       this.ws.onmessage = (event: MessageEvent<string | ArrayBuffer | Blob>) => {
         this.enqueueServerMessage(event.data);
@@ -521,6 +522,8 @@ export class LiveSessionClient {
         // labels-exempt: internal diagnostic; the user reads error.network
         this.failOpen(new TheoremError('network', 'live socket error'));
       };
+      // why: a socket that came by promise may have opened while it was awaited; its open event is gone.
+      if (made instanceof Promise && socket.readyState === WebSocket.OPEN) sendOpen();
     } catch (err) {
       if (generation !== this.openGeneration) return;
       this.failOpen(

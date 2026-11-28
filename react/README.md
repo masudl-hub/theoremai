@@ -586,6 +586,30 @@ Use the `video` option of `useLiveCall` when the model needs frames at another r
 
 A value that a timer or the encoder cannot use throws a `config` error.
 
+#### Take the camera's picture
+
+`call.grabFrame()` returns the camera's picture now, encoded as a sent frame is. It returns `null` while the camera is off or before its first picture. The frame is not sent. A page tool can call it, for example a tool that keeps the picture and answers with its id:
+
+```tsx
+const callRef = useRef<LiveCall | null>(null);
+const call = useLiveCall({
+  iface,
+  connection,
+  pageTools: {
+    capture_frame: async () => {
+      const frame = callRef.current?.grabFrame() ?? null;
+      if (!frame) return { output: { error: 'camera is off' } };
+      return { output: { photoId: await savePhoto(frame.bytes, frame.mimeType) } };
+    },
+  },
+});
+callRef.current = call;
+```
+
+To have the person approve the tool before it runs, give the tool `permission: 'session_consent'` (ask once) or `'always_confirm'` (ask each time) where you register it. The call view shows the prompt before the page runs the tool.
+
+To show a snapshot control, give `useLiveCall` an `onSnapshot`. Without it, no snapshot control is shown. The control shows while the camera is on. When the person presses it, `onSnapshot` gets the camera's picture, or `null` before the first one. Theorem keeps nothing and sends nothing for it. Your function decides, for example `call.handleSendText('Keep this picture.')`. To hide the control, leave `onSnapshot` out, or drop the `'snapshot'` control in the `controls` slot.
+
 ### Change what the call view draws
 
 Use `slots` when your call view needs other parts than Theorem's. Each slot is a `LiveSlot`:

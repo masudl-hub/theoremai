@@ -49,6 +49,8 @@ export type LiveVideoCapture = {
   flip: () => Promise<LiveFacingMode>;
   /** Sends frames this often from now on; `undefined` goes back to Theorem's interval. */
   setFrameIntervalMs: (ms: number | undefined) => void;
+  /** The camera's picture now, encoded as sent frames are, but not sent; `null` before the first picture. */
+  grab: () => LiveVideoFrame | null;
 };
 
 const DEFAULT_FRAME_INTERVAL_MS = 400;
@@ -151,12 +153,12 @@ export function startLiveVideoCapture(
     let stopped = false;
     let state = { stream, facing: resolved.initialFacingMode };
 
-    const capture = () => {
-      if (stopped || video.videoWidth === 0) return;
+    const grab = (): LiveVideoFrame | null => {
+      if (stopped || video.videoWidth === 0) return null;
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
       context.drawImage(video, 0, 0);
-      const frame = liveVideoFrame({
+      return liveVideoFrame({
         dataUrl: canvas.toDataURL(resolved.mimeType, resolved.quality),
         width: canvas.width,
         height: canvas.height,
@@ -164,6 +166,10 @@ export function startLiveVideoCapture(
         capturedAt: Date.now(),
         id: crypto.randomUUID(),
       });
+    };
+
+    const capture = () => {
+      const frame = grab();
       if (frame && send(frame.data, frame.mimeType)) options?.onFrame?.(frame);
     };
 
@@ -179,6 +185,7 @@ export function startLiveVideoCapture(
 
     return {
       video,
+      grab,
       facingMode: () => state.facing,
       flip: async () => {
         if (stopped) return state.facing;

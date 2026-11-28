@@ -10,7 +10,14 @@ import type { LiveCall } from '../components/live/use-live-call.ts';
 export type LiveSlot = null | ((call: LiveCall, standard: ReactNode) => ReactNode);
 
 /** The controls a live view draws, by name. */
-export type LiveControlId = 'mic' | 'video' | 'minimize' | 'captions' | 'call' | 'expand';
+export type LiveControlId =
+  | 'mic'
+  | 'video'
+  | 'snapshot'
+  | 'minimize'
+  | 'captions'
+  | 'call'
+  | 'expand';
 
 /** One of Theorem's call controls, for a host that reorders, drops, or adds to them. */
 export type LiveControl = { id: LiveControlId; node: ReactNode };
@@ -60,11 +67,12 @@ export function renderLiveControls(
 /** The controls a call shows, in Theorem's order. */
 export function liveControlIds(
   call: Pick<LiveCall, 'voiceAvailable' | 'videoAvailable'>,
-  has: { minimize: boolean; captions: boolean; expand: boolean },
+  has: { minimize: boolean; captions: boolean; expand: boolean; snapshot?: boolean },
 ): LiveControlId[] {
   const ids: LiveControlId[] = [];
   if (call.voiceAvailable) ids.push('mic');
   if (call.videoAvailable) ids.push('video');
+  if (call.videoAvailable && has.snapshot) ids.push('snapshot');
   if (has.minimize) ids.push('minimize');
   if (has.captions) ids.push('captions');
   ids.push('call');

@@ -1653,3 +1653,84 @@ Deno.test('a relay-started page step runs at once, while another call waits on i
     live.restore();
   }
 });
+
+Deno.test('a relay-started page tool asks the person first, then runs once approved', async () => {
+  const live = liveHarness();
+  const errors: string[] = [];
+  const prompts: { kind: string; toolName: string }[] = [];
+  const client = new LiveSessionClient({
+    createSocket: live.createSocket,
+    voiceIngress: false,
+    pageTools: { capture_frame: () => ({ output: { photoId: 'p1' } }) },
+    onGate: (prompt) => {
+      prompts.push({ kind: prompt.gate.kind, toolName: prompt.toolName });
+      return Promise.resolve({ decision: 'approve' });
+    },
+    onError: (err) => void errors.push(err.message),
+  });
+  try {
+    await client.connect();
+    const socket = live.sockets[0];
+    await live.ready(socket, [callEvent('cap', 'capture_frame', 'op-cap')], {
+      startsToolCalls: 'relay',
+    });
+    const sent = () => socket.sent.filter((m) => (m as { type: string }).type === 'executeTool');
+
+    await live.say(socket, {
+      type: 'executeToolResult',
+      callId: 'cap',
+      operationId: 'op-cap',
+      status: 'gated',
+      gate: { kind: 'permission', tool: 'capture_frame', permission: 'always_confirm' },
+    });
+    assertEquals(prompts, [{ kind: 'permission', toolName: 'capture_frame' }]);
+    assertEquals(sent(), [
+      { type: 'executeTool', callId: 'cap', operationId: 'op-cap', decision: 'approve' },
+    ]);
+
+    await live.say(socket, {
+      type: 'executeToolResult',
+      callId: 'cap',
+      operationId: 'op-cap',
+      status: 'dispatched',
+      grantId: 'g1',
+      arguments: {},
+    });
+    assertEquals(sent().at(-1), {
+      type: 'executeTool',
+      callId: 'cap',
+      operationId: 'op-cap',
+      grantId: 'g1',
+      output: { photoId: 'p1' },
+    });
+    assertEquals(errors, []);
+  } finally {
+    client.disconnect();
+    live.restore();
+  }
+});
+
+Deno.test('a socket that opened while createSocket was awaited still gets the open message, once', async () => {
+  const live = liveHarness();
+  const client = new LiveSessionClient({
+    createSocket: () => {
+      const socket = live.createSocket() as LiveSocket & { state: number };
+      socket.state = WebSocket.OPEN;
+      return Promise.resolve(socket);
+    },
+    openMessage: { type: 'draft' },
+    voiceIngress: false,
+  });
+  try {
+    await client.connect();
+    await new Promise<void>((resolve) => live.realSetTimeout(resolve, 0));
+    const [socket] = live.sockets;
+    assertEquals(
+      (socket.sent as { type: string }[]).map((message) => message.type),
+      ['open'],
+    );
+  } finally {
+    client.disconnect();
+    live.restore();
+  }
+});

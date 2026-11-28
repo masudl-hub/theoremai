@@ -1423,6 +1423,10 @@ export const THEOREM_UI_CATALOG = {
     defaultMessage: 'Flip camera',
     description: 'Switches front and back camera.',
   },
+  '@theorem.live.snapshot': {
+    defaultMessage: 'Snapshot',
+    description: 'Hands the camera picture to the host, which decides what happens with it.',
+  },
   '@theorem.live.end_call': { defaultMessage: 'End call', description: 'Hangs up.' },
   '@theorem.live.expand': {
     defaultMessage: 'Open call',

@@ -196,6 +196,21 @@ Deno.test('a live view shows the controls the call has, in Theorem order', () =>
   );
 });
 
+Deno.test('the snapshot control shows only when the host asks for it and the call has video', () => {
+  const has = { minimize: false, captions: false, expand: false };
+  assertEquals(liveControlIds(call, has), ['mic', 'video', 'call']);
+  assertEquals(liveControlIds(call, { ...has, snapshot: true }), [
+    'mic',
+    'video',
+    'snapshot',
+    'call',
+  ]);
+  assertEquals(
+    liveControlIds({ voiceAvailable: true, videoAvailable: false }, { ...has, snapshot: true }),
+    ['mic', 'call'],
+  );
+});
+
 Deno.test('the empty-state action stands in for send only while there is nothing to send', () => {
   assertEquals(
     composerShowsEmptyAction({ hasPayload: false, primary: 'send', opensMenu: false }),

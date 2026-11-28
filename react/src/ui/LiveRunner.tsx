@@ -13,6 +13,7 @@ import type { DefinedTheme } from '@astryxdesign/core/theme';
 import { VStack } from '@astryxdesign/core/VStack';
 import {
   IconArrowsDiagonalMinimize2,
+  IconCamera,
   IconCameraRotate,
   IconMessage,
   IconMicrophone,
@@ -409,6 +410,18 @@ function LiveControls({
         );
       case 'video':
         return <LiveVideoControls key="video" call={call} />;
+      case 'snapshot':
+        return (
+          <IconButton
+            key="snapshot"
+            label={t('@theorem.live.snapshot')}
+            tooltip={t('@theorem.live.snapshot')}
+            variant="ghost"
+            isDisabled={inactive}
+            icon={<Icon icon={IconCamera} />}
+            onClick={call.handleSnapshot}
+          />
+        );
       case 'minimize':
         return (
           <IconButton
@@ -432,6 +445,7 @@ function LiveControls({
     minimize: onMinimize !== undefined,
     captions: captionsToggle !== null,
     expand: false,
+    snapshot: call.snapshotAvailable && call.isVideoOn,
   });
   const controls: LiveControl[] = ids.map((id) => ({ id, node: node(id) }));
 

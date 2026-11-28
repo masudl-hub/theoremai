@@ -65,7 +65,7 @@ export function demoHttpSampleInput(toolName: string): Record<string, unknown> |
 
 /** Comma-separated hosts for guardrails.network.allowedHosts across the cookbook graphs. */
 export const DEMO_ALLOWED_HOSTS =
-  'nominatim.openstreetmap.org, geocoding-api.open-meteo.com, api.open-meteo.com, api.frankfurter.dev, api.sunrise-sunset.org, api.zippopotam.us, en.wikipedia.org, archive.org, pokeapi.co, dog.ceo, api.adviceslip.com, catfact.ninja, official-joke-api.appspot.com, mcp.deepwiki.com, mcp.context7.com, learn.microsoft.com, docs.mcp.cloudflare.com, knowledge-mcp.global.api.aws, huggingface.co, mcp.docs.astro.build, mcp.exa.ai, raw.githubusercontent.com, registry.npmjs.org, export.arxiv.org, api.github.com';
+  'nominatim.openstreetmap.org, geocoding-api.open-meteo.com, api.open-meteo.com, api.frankfurter.dev, api.sunrise-sunset.org, api.zippopotam.us, en.wikipedia.org, archive.org, pokeapi.co, dog.ceo, api.adviceslip.com, catfact.ninja, v2.jokeapi.dev, mcp.deepwiki.com, mcp.context7.com, learn.microsoft.com, docs.mcp.cloudflare.com, knowledge-mcp.global.api.aws, huggingface.co, mcp.docs.astro.build, mcp.exa.ai, raw.githubusercontent.com, registry.npmjs.org, export.arxiv.org, api.github.com';
 
 export const RESEARCH_ALLOWED_HOSTS =
   'mcp.exa.ai, export.arxiv.org, huggingface.co, api.github.com, raw.githubusercontent.com, mcp.context7.com, mcp.deepwiki.com';
@@ -1374,16 +1374,16 @@ Found hits for {q|that query}`,
       permission: 'auto',
       loadTier: 'T2',
       paths: ['*'],
-      endpoint: 'https://official-joke-api.appspot.com/random_joke',
+      endpoint: 'https://v2.jokeapi.dev/joke/Any?safe-mode&type=twopart',
       method: 'GET',
       inputJson: `{ "type": "object", "properties": {} }`,
       outputJson: `{
   "type": "object",
   "properties": {
     "setup": { "type": "string" },
-    "punchline": { "type": "string" }
+    "delivery": { "type": "string" }
   },
-  "required": ["setup", "punchline"]
+  "required": ["setup", "delivery"]
 }`,
     },
   },

@@ -107,7 +107,7 @@ The reply is what the model wrote before its calls, and it is empty when the mod
 
 ### Giving the Next Step New Context (`context`)
 
-On a text turn, a `post_step` handler can replace the context your server sent with the turn. Use it when the step's calls change what that context says, for example a call that saves a plant while the context counts the plants:
+On a text turn, a `post_step` handler can replace the context your server sent with the turn. Use it when the step's calls change what that context says, for example a call that saves a new item while the context counts the items:
 
 ```ts
 // ... inside onStage

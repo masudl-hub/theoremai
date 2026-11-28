@@ -71,7 +71,7 @@ if (ctx.stage === 'pre_tool' && ctx.tool === 'generate_report') {
 }
 ```
 
-The kernel holds `generate_report` until all identified query calls complete.
+The kernel holds the report call until every query call it names has settled.
 
 ### Telling the Model About a Failed Call (`mutate`)
 

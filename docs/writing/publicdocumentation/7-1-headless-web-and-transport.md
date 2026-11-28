@@ -2,13 +2,13 @@
 
 Deploying an agent to web browsers requires streaming incremental tokens over HTTP, handling user approvals for gated tools, sanitizing client inputs, and managing conversation persistence without leaking model credentials or internal prompt instructions.
 
-Theorem provides [`@theoremjs/web`](file:///Users/masudlewis/Development/theoremai/web/README.md), a headless web platform designed around Web-standard primitives (`Request` and `Response`). It contains zero UI framework dependencies, allowing server routes to mount directly on any modern runtime (Next.js route handlers, Hono, Cloudflare Workers, SvelteKit, or Deno).
+Theorem provides [`@theoremjs/web`](../../../web/README.md), a headless web platform designed around Web-standard primitives (`Request` and `Response`). It contains zero UI framework dependencies, allowing server routes to mount directly on any modern runtime (Next.js route handlers, Hono, Cloudflare Workers, SvelteKit, or Deno).
 
 ---
 
 ## Web Handler Architecture (`createTheoremHandler`)
 
-The server endpoint is instantiated via [`createTheoremHandler`](file:///Users/masudlewis/Development/theoremai/web/src/server/handler.ts#L71), wrapping an agent profile into a standard HTTP handler:
+The server endpoint is instantiated via [`createTheoremHandler`](../../../web/src/server/handler.ts), wrapping an agent profile into a standard HTTP handler:
 
 ```mermaid
 flowchart TD
@@ -43,7 +43,7 @@ A single mounted endpoint handles six sub-routes:
 
 | Method & Route | Payload / Response | Purpose |
 | :--- | :--- | :--- |
-| **`GET <base>`** | Returns `{ interface }` | Serves client-safe profile metadata ([`clientProfileInterface`](file:///Users/masudlewis/Development/theoremai/src/interface/from-profile.ts#L29)). System instructions, canaries, and private credentials are automatically stripped. |
+| **`GET <base>`** | Returns `{ interface }` | Serves client-safe profile metadata ([`clientProfileInterface`](../../../src/interface/from-profile.ts)). System instructions, canaries, and private credentials are automatically stripped. |
 | **`POST <base>/turn`** | NDJSON Stream | Streams turn execution events (`text_delta`, `tool`, `gate`, `done`). If a new turn arrives while an earlier reply is awaiting a gate, the handler cleanly walks away from the pending call first. |
 | **`POST <base>/invoke`** | NDJSON Stream | Processes the user's decision or credentials for a paused tool gate (`approve`, `deny`, or `modify`). |
 | **`POST <base>/steer`** | JSON Status | Injects mid-turn instructions into an active running tool loop without terminating execution. |
@@ -56,7 +56,7 @@ A single mounted endpoint handles six sub-routes:
 
 ## Mounting on Web Frameworks
 
-Mounting [`createTheoremHandler`](file:///Users/masudlewis/Development/theoremai/web/src/server/handler.ts#L71) requires passing the profile, provider credential mappings, a conversation store, and how long a finished tool result is kept (`operationRetentionMs`).
+Mounting [`createTheoremHandler`](../../../web/src/server/handler.ts) requires passing the profile, provider credential mappings, a conversation store, and how long a finished tool result is kept (`operationRetentionMs`).
 
 ### Next.js App Router (`app/api/agent/[...path]/route.ts`)
 
@@ -109,15 +109,15 @@ export default app;
 Theorem enforces strict trust boundaries between browser clients and server state:
 
 1. **The Browser Never Sends History**: The browser transmits only the immediate user action alongside an opaque conversation reference (`ref`). History replay attacks are structurally prevented.
-2. **Server-Owned Gate Authority**: The browser cannot approve or deny tool permissions through synthetic request flags. Pending tool gates are tracked server-side in a [`sessionStore`](file:///Users/masudlewis/Development/theoremai/web/src/server/session-store.ts#L107), verifying that gate answers correspond to valid active suspensions.
-3. **Credential Isolation**: Secrets entered by users (such as OAuth tokens or third-party passwords) are captured server-side by the handler and written directly to a [`credentialStore`](file:///Users/masudlewis/Development/theoremai/web/src/server/credential-store.ts#L121). They are never reflected back to the browser or echoed in transcripts.
+2. **Server-Owned Gate Authority**: The browser cannot approve or deny tool permissions through synthetic request flags. Pending tool gates are tracked server-side in a [`sessionStore`](../../../web/src/server/session-store.ts), verifying that gate answers correspond to valid active suspensions.
+3. **Credential Isolation**: Secrets entered by users (such as OAuth tokens or third-party passwords) are captured server-side by the handler and written directly to a [`credentialStore`](../../../web/src/server/credential-store.ts). They are never reflected back to the browser or echoed in transcripts.
 
 ### Conversation Store Implementations
 
 | Store | Function | Storage Mechanism | Best Fit |
 | :--- | :--- | :--- | :--- |
-| **Memory Store** | [`createMemoryConversationStore()`](file:///Users/masudlewis/Development/theoremai/web/src/server/conversation-store.ts#L45) | Local memory with LRU eviction. | Local development and integration tests. |
-| **Sealed Store** | [`createSealedConversationStore({ secret })`](file:///Users/masudlewis/Development/theoremai/web/src/server/conversation-store.ts#L46) | **Zero-Database**: Transcript and state are encrypted and signed with AES-GCM into the opaque `ref` itself. | Serverless workers, edge deployments, and ephemeral sessions. |
+| **Memory Store** | [`createMemoryConversationStore()`](../../../web/src/server/conversation-store.ts) | Local memory with LRU eviction. | Local development and integration tests. |
+| **Sealed Store** | [`createSealedConversationStore({ secret })`](../../../web/src/server/conversation-store.ts) | **Zero-Database**: Transcript and state are encrypted and signed with AES-GCM into the opaque `ref` itself. | Serverless workers, edge deployments, and ephemeral sessions. |
 | **Database Store** | Custom `TheoremConversationStore` | Keyed records stored in PostgreSQL, DynamoDB, or Redis. | Enterprise persistence with long-term retention. |
 
 For profiles configured with `providerContinuation: { history: 'stateless' }`, no conversation is retained and `conversationStore` is omitted.
@@ -129,7 +129,7 @@ For profiles configured with `providerContinuation: { history: 'stateless' }`, n
 Beyond conversational agents, `@theoremjs/web/server` provides specialized handlers for other modalities:
 
 ### 1. Decision Handlers (`createTheoremDecisionHandler`)
-Exposes single-pass deterministic evaluations over JSON state ([`decision-handler.ts`](file:///Users/masudlewis/Development/theoremai/web/src/server/decision-handler.ts#L61)):
+Exposes single-pass deterministic evaluations over JSON state ([`decision-handler.ts`](../../../web/src/server/decision-handler.ts)):
 
 ```ts
 import { createTheoremDecisionHandler } from '@theoremjs/web/server';
@@ -142,10 +142,10 @@ export const POST = createTheoremDecisionHandler({
 ```
 
 ### 2. Host Execution Handlers (`createTheoremHostHandler`)
-Exposes synthetic host tools directly to client browsers or MCP clients without an LLM loop ([`handler.ts`](file:///Users/masudlewis/Development/theoremai/web/src/server/handler.ts#L72)).
+Exposes synthetic host tools directly to client browsers or MCP clients without an LLM loop ([`handler.ts`](../../../web/src/server/handler.ts)).
 
 ### 3. Embedding Handlers (`createTheoremEmbeddingHandler`)
-Exposes batch vector embedding pipelines over HTTP ([`embedding-handler.ts`](file:///Users/masudlewis/Development/theoremai/web/src/server/embedding-handler.ts#L65)).
+Exposes batch vector embedding pipelines over HTTP ([`embedding-handler.ts`](../../../web/src/server/embedding-handler.ts)).
 
 ---
 

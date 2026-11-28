@@ -2,7 +2,7 @@
 
 While headless hooks provide complete DOM flexibility, building production conversational interfaces from scratch requires implementing virtualized transcripts, streaming token smoothers, multi-file composers, audio waveforms, mid-stream modal gates, and accessibility patterns.
 
-Theorem provides a ready-made UI layer built on [Astryx](https://www.npmjs.com/package/@astryxdesign/core) in [`@theoremjs/react/ui`](file:///Users/masudlewis/Development/theoremai/react/README.md) and [`@theoremjs/react/live`](file:///Users/masudlewis/Development/theoremai/react/README.md). These components provide production-grade user experiences with built-in screen reader announcements, keyboard navigation, focus management, reduced-motion adaptations, and internationalization.
+Theorem provides a ready-made UI layer built on [Astryx](https://www.npmjs.com/package/@astryxdesign/core) in [`@theoremjs/react/ui`](../../../react/README.md) and [`@theoremjs/react/live`](../../../react/README.md). These components provide production-grade user experiences with built-in screen reader announcements, keyboard navigation, focus management, reduced-motion adaptations, and internationalization.
 
 ---
 
@@ -20,7 +20,7 @@ Theorem provides a ready-made UI layer built on [Astryx](https://www.npmjs.com/p
 
 ## 1. Conversational Chat (`<TheoremChat />`)
 
-[`<TheoremChat />`](file:///Users/masudlewis/Development/theoremai/react/src/ui/TheoremChat.tsx) connects to a server-hosted `text` profile over HTTP. It queries the handler for allowed models, file inputs, and tool gates, automatically rendering only the controls permitted by the profile.
+[`<TheoremChat />`](../../../react/src/ui/TheoremChat.tsx) connects to a server-hosted `text` profile over HTTP. It queries the handler for allowed models, file inputs, and tool gates, automatically rendering only the controls permitted by the profile.
 
 ### Lean Consumption
 
@@ -67,7 +67,7 @@ export function VesselDispatchChat() {
 
 ## 2. Realtime Voice & Video (`<LiveRunner />`)
 
-[`<LiveRunner />`](file:///Users/masudlewis/Development/theoremai/react/src/ui/LiveRunner.tsx) provides a turnkey interface for `live` profiles, managing microphone streams, gapless 24kHz audio synthesis, real-time audio waveforms, and device camera streaming over a WebSocket relay.
+[`<LiveRunner />`](../../../react/src/ui/LiveRunner.tsx) provides a turnkey interface for `live` profiles, managing microphone streams, gapless 24kHz audio synthesis, real-time audio waveforms, and device camera streaming over a WebSocket relay.
 
 ```tsx
 import { LiveRunner } from '@theoremjs/react/live';
@@ -95,9 +95,9 @@ export function HarborCallView() {
 ```
 
 `<LiveRunner />` includes:
-- **Waveform Animation**: Built-in [`InkWaveform`](file:///Users/masudlewis/Development/theoremai/react/src/components/InkWaveform.tsx) driven by real-time normalized microphone and model audio levels.
+- **Waveform Animation**: Built-in [`InkWaveform`](../../../react/src/components/InkWaveform.tsx) driven by real-time normalized microphone and model audio levels.
 - **Camera Flip & Preview**: Manages front and rear camera selection (`facingMode: 'user' | 'environment'`) and downsamples frames to 640x480 at 400ms intervals.
-- **Approval Dialogs**: Renders [`ApprovalCard`](file:///Users/masudlewis/Development/theoremai/react/src/ui/ToolGateCard.tsx) modals over the active call when sensitive tools trigger human confirmation gates.
+- **Approval Dialogs**: Renders [`ApprovalCard`](../../../react/src/ui/ToolGateCard.tsx) modals over the active call when sensitive tools trigger human confirmation gates.
 - **Captions Drawer**: Provides real-time transcription history with user and agent distinction.
 - **Tool Media**: Captions show the media a tool sent, and a reference through `resolveMedia`, as `TheoremChat` does. Pass `media="all"` to show every piece.
 
@@ -105,7 +105,7 @@ export function HarborCallView() {
 
 ## 3. Decision Evaluations (`<TheoremDecision />`)
 
-[`<TheoremDecision />`](file:///Users/masudlewis/Development/theoremai/react/src/ui/TheoremDecision.tsx) renders a workbench for `decision` profiles. It accepts structured JSON state, manages optional image attachments, and visualizes answers, confidences, scores, and bounding boxes.
+[`<TheoremDecision />`](../../../react/src/ui/TheoremDecision.tsx) renders a workbench for `decision` profiles. It accepts structured JSON state, manages optional image attachments, and visualizes answers, confidences, scores, and bounding boxes.
 
 ```tsx
 import { TheoremDecision } from '@theoremjs/react/ui';
@@ -128,7 +128,7 @@ export function CargoSafetyConsole() {
 
 ## 4. Vector Search & Embeddings (`<TheoremEmbedding />`)
 
-[`<TheoremEmbedding />`](file:///Users/masudlewis/Development/theoremai/react/src/ui/TheoremEmbedding.tsx) provides an interactive search workbench for `embedding` profiles. It chunks text, ingests uploaded files, batches requests to match model limits, and ranks similarity matches against queries.
+[`<TheoremEmbedding />`](../../../react/src/ui/TheoremEmbedding.tsx) provides an interactive search workbench for `embedding` profiles. It chunks text, ingests uploaded files, batches requests to match model limits, and ranks similarity matches against queries.
 
 ```tsx
 import { TheoremEmbedding } from '@theoremjs/react/ui';
@@ -144,13 +144,13 @@ export function HarborSearchBench() {
 }
 ```
 
-When indexing documents, [`<TheoremEmbedding />`](file:///Users/masudlewis/Development/theoremai/react/src/ui/TheoremEmbedding.tsx) projects vector clusters into an interactive 3D geometric visualization ([`EmbeddingSpaceView`](file:///Users/masudlewis/Development/theoremai/react/src/ui/EmbeddingSpace.tsx)), linking nearest neighbors and placing active queries in relation to document vectors.
+When indexing documents, [`<TheoremEmbedding />`](../../../react/src/ui/TheoremEmbedding.tsx) projects vector clusters into an interactive 3D geometric visualization ([`EmbeddingSpaceView`](../../../react/src/ui/EmbeddingSpace.tsx)), linking nearest neighbors and placing active queries in relation to document vectors.
 
 ---
 
 ## 5. Host & MCP Tools (`<TheoremHost />`)
 
-[`<TheoremHost />`](file:///Users/masudlewis/Development/theoremai/react/src/ui/TheoremHost.tsx) serves as an interactive testing console for `host` profiles and MCP servers. It dynamically discovers registered tools, generates input forms from JSON schemas, executes calls with streaming progress updates, and resolves approval gates.
+[`<TheoremHost />`](../../../react/src/ui/TheoremHost.tsx) serves as an interactive testing console for `host` profiles and MCP servers. It dynamically discovers registered tools, generates input forms from JSON schemas, executes calls with streaming progress updates, and resolves approval gates.
 
 ```tsx
 import { TheoremHost } from '@theoremjs/react/ui';
@@ -176,11 +176,11 @@ import {
 } from '@theoremjs/react/ui';
 ```
 
-- **[`<ChatTranscript />`](file:///Users/masudlewis/Development/theoremai/react/src/ui/ChatTranscript.tsx)**: Renders turn blocks, streaming markdown, citations, thoughts, tool activities, and error notices.
-- **[`<ChatComposerBar />`](file:///Users/masudlewis/Development/theoremai/react/src/ui/ChatComposerBar.tsx)**: Composer input handling text input, multi-file drops, audio recording, and queue/steer actions.
-- **[`<ApprovalCard />`](file:///Users/masudlewis/Development/theoremai/react/src/ui/ToolGateCard.tsx)**: Dialog card for reviewing tool parameters, editing arguments, and resolving gates with `'allow'` or `'deny'`.
-- **[`<InkWaveform />`](file:///Users/masudlewis/Development/theoremai/react/src/components/InkWaveform.tsx)**: Canvas-based fluid waveform visualizer responding to mic and speaker audio levels.
-- **[`<LiveCaptionsPanel />`](file:///Users/masudlewis/Development/theoremai/react/src/ui/LiveCaptionsPanel.tsx)**: Transcription panel for live calls.
+- **[`<ChatTranscript />`](../../../react/src/ui/ChatTranscript.tsx)**: Renders turn blocks, streaming markdown, citations, thoughts, tool activities, and error notices.
+- **[`<ChatComposerBar />`](../../../react/src/ui/ChatComposerBar.tsx)**: Composer input handling text input, multi-file drops, audio recording, and queue/steer actions.
+- **[`<ApprovalCard />`](../../../react/src/ui/ToolGateCard.tsx)**: Dialog card for reviewing tool parameters, editing arguments, and resolving gates with `'allow'` or `'deny'`.
+- **[`<InkWaveform />`](../../../react/src/components/InkWaveform.tsx)**: Canvas-based fluid waveform visualizer responding to mic and speaker audio levels.
+- **[`<LiveCaptionsPanel />`](../../../react/src/ui/LiveCaptionsPanel.tsx)**: Transcription panel for live calls.
 
 ---
 
@@ -192,7 +192,7 @@ The reset lives inside `@layer reset`, ensuring that any unlayered host CSS take
 
 ### Theme Extensions
 
-Extend [`theoremTheme`](file:///Users/masudlewis/Development/theoremai/react/src/ui/theorem-theme.ts) using Astryx’s `defineTheme`:
+Extend [`theoremTheme`](../../../react/src/ui/theorem-theme.ts) using Astryx’s `defineTheme`:
 
 ```ts
 import { defineTheme } from '@astryxdesign/core/theme';
@@ -247,7 +247,7 @@ Override messages per locale using the `labels` prop:
 ```
 
 Components validate labels on mount. An error is thrown if:
-1. A `@theorem.*` key is not present in [`THEOREM_UI_CATALOG`](file:///Users/masudlewis/Development/theoremai/react/src/ui/labels.ts).
+1. A `@theorem.*` key is not present in [`THEOREM_UI_CATALOG`](../../../react/src/ui/labels.ts).
 2. A message contains invalid ICU syntax.
 3. A message fails to supply a required placeholder parameter (such as `{handle}`).
 

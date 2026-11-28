@@ -8,7 +8,7 @@ Hosts configure telemetry declaratively on agent profiles (`observability`), reg
 
 ## Observability Policy (`ProfileObservabilitySpec`)
 
-Agents declare their tracing behavior under the profile's [`observability`](file:///Users/masudlewis/Development/theoremai/src/observability/types.ts#L48-L70) block:
+Agents declare their tracing behavior under the profile's [`observability`](../../../src/observability/types.ts) block:
 
 ```ts
 import { registerProfile } from '@theoremjs/agents';
@@ -41,8 +41,8 @@ registerProfile({
 ```
 
 ### Destination Resolution (`writeTo`)
-* `false` *(Default when omitted)*: Telemetry disabled. Internal spans execute with zero export overhead ([`noopSink`](file:///Users/masudlewis/Development/theoremai/src/observability/trace.ts#L22)).
-* `string`: Resolves a globally registered destination ID via [`registerTraceDestination`](file:///Users/masudlewis/Development/theoremai/src/observability/destinations.ts#L18-L29).
+* `false` *(Default when omitted)*: Telemetry disabled. Internal spans execute with zero export overhead ([`noopSink`](../../../src/observability/trace.ts)).
+* `string`: Resolves a globally registered destination ID via [`registerTraceDestination`](../../../src/observability/destinations.ts).
 * `TraceSink`: Directly supplies an inline writer object implementing the `write(record, context)` interface.
 
 ### Deterministic Sampling (`sampleRate`)
@@ -88,7 +88,7 @@ Profiles across the application reference registered destinations by ID (`writeT
 Theorem provides three primary sink patterns:
 
 ### 1. OTLP HTTP / JSON Collector (`toOtlpJson`)
-For export to OpenTelemetry collectors, Datadog, Honeycomb, or Grafana Tempo, [`toOtlpJson`](file:///Users/masudlewis/Development/theoremai/src/observability/otlp.ts#L17) serializes a [`TraceRecord`](file:///Users/masudlewis/Development/theoremai/src/observability/trace-schema.ts#L106-L117) into a valid OpenTelemetry `ExportTraceServiceRequest` JSON payload (`POST /v1/traces`).
+For export to OpenTelemetry collectors, Datadog, Honeycomb, or Grafana Tempo, [`toOtlpJson`](../../../src/observability/otlp.ts) serializes a [`TraceRecord`](../../../src/observability/trace-schema.ts) into a valid OpenTelemetry `ExportTraceServiceRequest` JSON payload (`POST /v1/traces`).
 
 ```ts
 import { toOtlpJson, type TraceSink } from '@theoremjs/agents';
@@ -109,7 +109,7 @@ export function otlpHttpSink(endpoint: string): TraceSink {
 ```
 
 ### 2. Local File Logging (`jsonlSink`)
-For on-disk auditing or headless worker logging without network dependencies, [`jsonlSink`](file:///Users/masudlewis/Development/theoremai/src/observability/jsonl.ts#L72) streams NDJSON trace records directly to local disk:
+For on-disk auditing or headless worker logging without network dependencies, [`jsonlSink`](../../../src/observability/jsonl.ts) streams NDJSON trace records directly to local disk:
 
 ```ts
 import { jsonlSink } from '@theoremjs/agents';
@@ -121,7 +121,7 @@ const diskSink = jsonlSink('/var/log/theorem', {
 ```
 
 ### 3. In-Memory Sinks for Testing (`memorySink`)
-For integration tests and CI assertion pipelines, [`memorySink`](file:///Users/masudlewis/Development/theoremai/src/observability/trace.ts#L21) buffers records in memory without file or network I/O:
+For integration tests and CI assertion pipelines, [`memorySink`](../../../src/observability/trace.ts) buffers records in memory without file or network I/O:
 
 ```ts
 import { memorySink, runTurn } from '@theoremjs/agents';

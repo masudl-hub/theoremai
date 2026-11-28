@@ -30,7 +30,7 @@ flowchart TD
 
 ### Span Types (`TraceSpanType`)
 
-Theorem defines ten distinct span categories ([`trace-catalog.ts`](file:///Users/masudlewis/Development/theoremai/src/observability/trace-catalog.ts#L94-L105)):
+Theorem defines ten distinct span categories ([`trace-catalog.ts`](../../../src/observability/trace-catalog.ts)):
 
 | Span Type | Span Name Pattern | Span Kind | Role |
 | :--- | :--- | :--- | :--- |
@@ -90,7 +90,7 @@ Spans record structured key-value attributes conforming to OpenTelemetry GenAI s
 
 Traditional trace exporters dump complete prompt strings and JSON arguments into every span, causing trace payloads to balloon into tens of megabytes. 
 
-Theorem structures each trace as a [`TraceRecord`](file:///Users/masudlewis/Development/theoremai/src/observability/trace-schema.ts#L106-L117):
+Theorem structures each trace as a [`TraceRecord`](../../../src/observability/trace-schema.ts):
 
 ```ts
 export interface TraceRecord {
@@ -126,7 +126,7 @@ When sending traces to third-party collectors (such as Arize Phoenix or OpenTele
 ## Distributed Context & Span Links
 
 ### W3C Context Propagation
-Host applications connect Theorem turns into distributed traces by supplying W3C `traceparent` headers on requests ([`types.ts`](file:///Users/masudlewis/Development/theoremai/src/kernel/types.ts#L990-L995)):
+Host applications connect Theorem turns into distributed traces by supplying W3C `traceparent` headers on requests ([`types.ts`](../../../src/kernel/types.ts)):
 
 ```ts
 import { runTurn } from '@theoremjs/agents';

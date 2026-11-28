@@ -2,7 +2,7 @@
 
 Modern web applications require custom design systems, bespoke micro-interactions, and granular control over the DOM. Rigid, pre-styled AI components break design fidelity and complicate integration into production component libraries.
 
-Theorem provides a suite of headless React hooks in [`@theoremjs/react`](file:///Users/masudlewis/Development/theoremai/react/README.md). These hooks manage asynchronous streaming, event compaction, gate approvals, pending message queues, and transport lifecycles without emitting any markup, styling, or CSS dependencies. Developers pair them with any UI library—such as Tailwind, Radix, or custom corporate design systems.
+Theorem provides a suite of headless React hooks in [`@theoremjs/react`](../../../react/README.md). These hooks manage asynchronous streaming, event compaction, gate approvals, pending message queues, and transport lifecycles without emitting any markup, styling, or CSS dependencies. Developers pair them with any UI library—such as Tailwind, Radix, or custom corporate design systems.
 
 ---
 
@@ -21,7 +21,7 @@ Theorem provides a suite of headless React hooks in [`@theoremjs/react`](file://
 
 ## 1. Interface Discovery (`useTheoremInterface`)
 
-Before rendering a chat composer or dispatch form, client applications must inspect what the server profile permits. The [`useTheoremInterface`](file:///Users/masudlewis/Development/theoremai/react/src/hooks/use-theorem-interface.ts) hook issues a discovery request against the server endpoint.
+Before rendering a chat composer or dispatch form, client applications must inspect what the server profile permits. The [`useTheoremInterface`](../../../react/src/hooks/use-theorem-interface.ts) hook issues a discovery request against the server endpoint.
 
 ```tsx
 import { createHttpTransport, useTheoremInterface } from '@theoremjs/react';
@@ -50,7 +50,7 @@ System instructions, private keys, and provider configurations remain on the ser
 
 ## 2. Conversational Streaming (`useTheoremChat`)
 
-The [`useTheoremChat`](file:///Users/masudlewis/Development/theoremai/react/src/hooks/use-theorem-chat.ts) hook wraps Theorem's headless `ChatController` via `useSyncExternalStore`, synchronizing turn streams, client queues, and tool gates into React state.
+The [`useTheoremChat`](../../../react/src/hooks/use-theorem-chat.ts) hook wraps Theorem's headless `ChatController` via `useSyncExternalStore`, synchronizing turn streams, client queues, and tool gates into React state.
 
 ### Lean Consumption
 
@@ -135,7 +135,7 @@ const chat = useTheoremChat({
 
 ## 3. Structured Decisions (`useTheoremDecision`)
 
-Decision profiles perform single-turn structured extraction or classification against defined output questions. The [`useTheoremDecision`](file:///Users/masudlewis/Development/theoremai/react/src/hooks/use-theorem-decision.ts) hook manages invocation, schema validation, and abort signals.
+Decision profiles perform single-turn structured extraction or classification against defined output questions. The [`useTheoremDecision`](../../../react/src/hooks/use-theorem-decision.ts) hook manages invocation, schema validation, and abort signals.
 
 ```tsx
 import { createDecisionTransport, useTheoremDecision } from '@theoremjs/react';
@@ -171,8 +171,8 @@ export function CargoSafetyEvaluator() {
 ## 4. Vector Search & Embeddings (`useTheoremEmbedding`)
 
 Theorem provides two complementary hooks for working with embedding profiles:
-1. [`useTheoremEmbedding`](file:///Users/masudlewis/Development/theoremai/react/src/hooks/use-theorem-embedding.ts): For ad-hoc vector generation (e.g. embedding an individual search query).
-2. [`useEmbeddingIndex`](file:///Users/masudlewis/Development/theoremai/react/src/hooks/use-embedding-index.ts): For batch-indexing collections of documents with chunking and progress reporting.
+1. [`useTheoremEmbedding`](../../../react/src/hooks/use-theorem-embedding.ts): For ad-hoc vector generation (e.g. embedding an individual search query).
+2. [`useEmbeddingIndex`](../../../react/src/hooks/use-embedding-index.ts): For batch-indexing collections of documents with chunking and progress reporting.
 
 ```tsx
 import {
@@ -214,7 +214,7 @@ export function HarborSearchIndex() {
 
 ## 5. Host Tools & MCP Consoles (`useTheoremHost`)
 
-Host profiles expose registered tools over Model Context Protocol (MCP) or direct web execution. The [`useTheoremHost`](file:///Users/masudlewis/Development/theoremai/react/src/hooks/use-theorem-host.ts) hook renders interactive consoles for testing tool dispatch, inspecting progress events, and resolving approval gates.
+Host profiles expose registered tools over Model Context Protocol (MCP) or direct web execution. The [`useTheoremHost`](../../../react/src/hooks/use-theorem-host.ts) hook renders interactive consoles for testing tool dispatch, inspecting progress events, and resolving approval gates.
 
 ```tsx
 import { createHostTransport, useTheoremHost } from '@theoremjs/react';

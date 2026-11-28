@@ -21,7 +21,7 @@ Because evaluations grade the trace rather than custom runner hooks:
 
 ## Suite Architecture (`EvalSuite` & `EvalCase`)
 
-An evaluation suite pairs a target agent profile with test cases, repetition policies, and graders ([`types.ts`](file:///Users/masudlewis/Development/theoremai/src/evals/types.ts#L125-L145)):
+An evaluation suite pairs a target agent profile with test cases, repetition policies, and graders ([`types.ts`](../../../src/evals/types.ts)):
 
 ```ts
 import type { EvalSuite } from '@theoremjs/agents';
@@ -63,7 +63,7 @@ Single-trial evaluations (`repeat: 1`) cannot distinguish non-deterministic mode
 
 ## Grader Taxonomy
 
-Graders evaluate a completed [`Trial`](file:///Users/masudlewis/Development/theoremai/src/evals/types.ts#L159-L173), returning structured verdicts (`EvalResult`) with numeric scores, categorical labels, and failure reasons.
+Graders evaluate a completed [`Trial`](../../../src/evals/types.ts), returning structured verdicts (`EvalResult`) with numeric scores, categorical labels, and failure reasons.
 
 ### 1. Code Graders (Deterministic)
 
@@ -107,7 +107,7 @@ const costGrader = budget({
 
 ### 2. Model Judges (LLM-as-a-Judge)
 
-For nuanced qualities like helpfulness, professional tone, or complex criteria compliance, [`judge`](file:///Users/masudlewis/Development/theoremai/src/evals/graders/judge.ts#L15) invokes a designated judge model against defined rubrics:
+For nuanced qualities like helpfulness, professional tone, or complex criteria compliance, [`judge`](../../../src/evals/graders/judge.ts) invokes a designated judge model against defined rubrics:
 
 ```ts
 import { judge, rubric } from '@theoremjs/agents';
@@ -124,7 +124,7 @@ Judge calls automatically link their execution to the parent trial trace via W3C
 
 ## Running Benchmark Suites
 
-Execute suites programmatically using [`runSuite`](file:///Users/masudlewis/Development/theoremai/src/evals/run.ts#L30):
+Execute suites programmatically using [`runSuite`](../../../src/evals/run.ts):
 
 ```ts
 import { runSuite, summarizeRun } from '@theoremjs/agents';

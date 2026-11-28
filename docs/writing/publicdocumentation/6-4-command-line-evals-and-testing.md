@@ -2,7 +2,7 @@
 
 Automated evaluation and regression testing must integrate into continuous integration (CI) workflows, pre-push git hooks, and headless test runners. Spinning up web browsers or HTTP servers to verify model behavior introduces flakiness, latency, and unnecessary architectural complexity.
 
-Theorem includes a dedicated command-line interface in [`@theoremjs/agents/cli`](file:///Users/masudlewis/Development/theoremai/docs/contracts/cli.md). The `agents` binary runs eval suites against real or recorded traces, executes multimodal stress matrices, introspects registered profile blueprints, and runs adversarial guardrail fuzzers.
+Theorem includes a dedicated command-line interface in [`@theoremjs/agents/cli`](../../../docs/contracts/cli.md). The `agents` binary runs eval suites against real or recorded traces, executes multimodal stress matrices, introspects registered profile blueprints, and runs adversarial guardrail fuzzers.
 
 ---
 

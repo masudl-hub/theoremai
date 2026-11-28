@@ -31,6 +31,11 @@ import {
   liveTranscriptFromEvidence,
   shouldForwardMicFrame,
 } from './live/live-mic-forward.ts';
+import {
+  type LiveClientTuning,
+  type ResolvedLiveTuning,
+  resolveLiveTuning,
+} from './live/live-options.ts';
 import type { PageTools } from './live/live-page-tool.ts';
 import type { LiveConnectPhase, LiveSessionStatus } from './live/live-state.ts';
 import type { LiveGateReply, LiveToolGatePrompt } from './live/live-tool.ts';
@@ -80,22 +85,11 @@ function emptyInboundTurnAccum(): InboundTurnAccum {
   };
 }
 
-/**
- * While the model is playing audio, mic frames below this RMS are not forwarded.
- * Speaker bleed / keyboard / room noise sit under this; intentional barge-in speech
- * sits above it. Gemini VAD only offers LOW|HIGH start sensitivity — this is the
- * fine-grained "less choppy barge-in" knob.
- */
-const BARGE_IN_RMS_WHILE_SPEAKING = 0.05;
-
-/** How long the client waits before each try at taking a dropped call up again. After the last, the call fails. */
-const LIVE_RECONNECT_DELAYS_MS: readonly number[] = [500, 1000, 2000, 4000, 8000];
-
 export type { LiveConnection, LiveSocket } from './live-messages.ts';
 
 import type { LiveSocket } from './live-messages.ts';
 
-export interface LiveClientOptions {
+export interface LiveClientOptions extends LiveClientTuning {
   profile?: string;
   /** The host's own JSON for its relay, sent as the open message's `host`. */
   openMessage?: Record<string, unknown>;
@@ -109,9 +103,13 @@ export interface LiveClientOptions {
   effort?: string;
   /** What the page tells the agent as the call opens; `setContext` replaces it during the call. */
   context?: unknown;
+  /** The relay's WebSocket URL. Default: `/api/live/relay` on the page's host, with `?profile=`. */
   relayUrl?: string;
-  /** In-process connections reuse the same microphone, playback, and tool client. */
-  createSocket?: () => LiveSocket;
+  /**
+   * Makes the socket for each connect, given the URL the client would open. In-process
+   * connections reuse the same microphone, playback, and tool client. Default: `new WebSocket(url)`.
+   */
+  createSocket?: (url: string) => LiveSocket;
   /** When false, skip microphone capture; session still receives model audio. */
   voiceIngress?: boolean;
   onStatusChange?: (status: LiveSessionStatus) => void;
@@ -173,6 +171,7 @@ function stopMediaTracks(stream?: { getTracks?: () => Array<{ stop: () => void }
 }
 
 function checkMicFrameForward(args: {
+  bargeInRms: number;
   isMuted: boolean;
   wsOpen: boolean;
   hasPlaybackNodes: boolean;
@@ -186,7 +185,7 @@ function checkMicFrameForward(args: {
     socketOpen: args.wsOpen,
     modelPlaying,
     rms,
-    bargeInRmsWhileSpeaking: BARGE_IN_RMS_WHILE_SPEAKING,
+    bargeInRmsWhileSpeaking: args.bargeInRms,
   });
 }
 
@@ -219,6 +218,7 @@ export class LiveSessionClient {
   private connectTimeout: ReturnType<typeof setTimeout> | null = null;
   private isMuted = false;
   private options: LiveClientOptions;
+  private readonly tuning: ResolvedLiveTuning;
   /** Serialize control-plane handling (tools / status) without waiting on audio decode. */
   private inboundChain: Promise<void> = Promise.resolve();
   /** Ordered model-audio playback queue (separate so tools are not stuck behind decode). */
@@ -251,6 +251,7 @@ export class LiveSessionClient {
 
   constructor(options: LiveClientOptions) {
     this.options = options;
+    this.tuning = resolveLiveTuning(options);
     this.context = options.context;
   }
 
@@ -324,7 +325,7 @@ export class LiveSessionClient {
   }
 
   private createSocket(url: string): LiveSocket {
-    return this.options.createSocket?.() ?? new WebSocket(url);
+    return this.options.createSocket?.(url) ?? new WebSocket(url);
   }
 
   /**
@@ -388,7 +389,7 @@ export class LiveSessionClient {
   }
 
   private scheduleReconnect(): void {
-    const delay = LIVE_RECONNECT_DELAYS_MS[this.reconnectTries];
+    const delay = this.tuning.reconnectDelaysMs[this.reconnectTries];
     if (delay === undefined) {
       const droppedAt = this.droppedAt;
       // labels-exempt: internal diagnostic; the user reads error.network
@@ -447,7 +448,7 @@ export class LiveSessionClient {
           // labels-exempt: internal diagnostic; the user reads error.timeout
           this.failOpen(new TheoremError('timeout', 'live connect timed out'));
         }
-      }, 20_000);
+      }, this.tuning.connectTimeoutMs);
 
       this.ws.onmessage = (event: MessageEvent<string | ArrayBuffer | Blob>) => {
         this.enqueueServerMessage(event.data);
@@ -493,12 +494,7 @@ export class LiveSessionClient {
     try {
       await this.ensureAudioContext();
       this.micStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
+        audio: this.tuning.microphone,
       });
 
       await this.setupMicrophonePipeline();
@@ -517,7 +513,11 @@ export class LiveSessionClient {
   }
 
   private sendMicFrame(inputFloat32: Float32Array, sampleRate: number): void {
-    const pcm16 = downsampleAndConvertToInt16(inputFloat32, sampleRate, 16000);
+    const pcm16 = downsampleAndConvertToInt16(
+      inputFloat32,
+      sampleRate,
+      this.tuning.inputSampleRate,
+    );
     const base64 = bytesToBase64(new Uint8Array(pcm16.buffer));
     const socket = this.ws;
     if (socket?.readyState === WebSocket.OPEN) {
@@ -533,6 +533,7 @@ export class LiveSessionClient {
   private forwardMicBuffer(inputFloat32: Float32Array): void {
     this.reportMicVolume(inputFloat32);
     const forward = checkMicFrameForward({
+      bargeInRms: this.tuning.bargeInRms,
       isMuted: this.isMuted,
       wsOpen: this.ws?.readyState === WebSocket.OPEN,
       hasPlaybackNodes: this.playbackNodes.length > 0,
@@ -767,8 +768,8 @@ export class LiveSessionClient {
     }
     if (session.kind !== 'ended') return false;
     // why: The provider ends a call at its time limit. With a handle the call is taken up
-    // again, so the person is not told it ended.
-    if (this.providerState) {
+    // again unless the host said not to, so the person is not told it ended.
+    if (this.providerState && this.tuning.resumeOnEnded) {
       this.handleDrop();
       return true;
     }
@@ -859,9 +860,13 @@ export class LiveSessionClient {
         const wavBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
         audioBuffer = await this.audioContext.decodeAudioData(wavBuffer as ArrayBuffer);
       } else {
-        // why: Raw PCM 24kHz 1-channel 16-bit LE
+        // why: Raw PCM is one channel of 16-bit little-endian samples.
         const float32 = pcm16BytesToFloat32(bytes);
-        audioBuffer = this.audioContext.createBuffer(1, float32.length, 24000);
+        audioBuffer = this.audioContext.createBuffer(
+          1,
+          float32.length,
+          this.tuning.outputSampleRate,
+        );
         audioBuffer.getChannelData(0).set(float32);
       }
 
@@ -961,10 +966,11 @@ export class LiveSessionClient {
     this.ws.send(clientMessage({ type: 'context', context: this.context }));
   }
 
-  public sendVideo(data: string, mimeType = 'image/jpeg'): void {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(clientMessage({ type: 'video', data, mimeType }));
-    }
+  /** Sends one camera frame (base64). `true` when it went to the open call, `false` when none is open. */
+  public sendVideo(data: string, mimeType = 'image/jpeg'): boolean {
+    if (this.ws?.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(clientMessage({ type: 'video', data, mimeType }));
+    return true;
   }
 
   public disconnect(): void {

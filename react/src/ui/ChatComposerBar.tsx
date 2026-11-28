@@ -60,6 +60,7 @@ import {
   composerActionState,
   composerDrawerSummary,
   composerShortcut,
+  composerShowsEmptyAction,
   resolveComposerHint,
 } from '@theoremjs/web/client';
 import {
@@ -178,6 +179,11 @@ export type ChatComposerBarProps = {
   onPendingQueue: (id: string) => void;
   onPendingRestore: (id: string) => void;
   onPendingSendNow: (id: string) => void;
+  /**
+   * Stands in for the send button while the composer holds nothing to send, such as a button that
+   * starts a call. Never replaces stop or the send menu. Omit to keep the send button.
+   */
+  emptyAction?: ReactNode;
 };
 
 /** A Live call's text line: it is sent as typed, so there is nothing to attach, queue, or stop. */
@@ -195,6 +201,7 @@ export type LiveComposerBarProps = Omit<
     | 'renderRef'
     | 'onDraftTextChange'
     | 'onSubmit'
+    | 'emptyAction'
   >,
   'onSubmit'
 > & {
@@ -917,7 +924,18 @@ function LiveComposerBarBody(props: LiveComposerBarProps) {
           {...(props.triggers ? { triggers: props.triggers } : {})}
         />,
       )}
-      sendButton={<ChatSendButton isDisabled={props.isDisabled} onSend={submitTyped} />}
+      sendButton={
+        props.emptyAction !== undefined &&
+        composerShowsEmptyAction({
+          hasPayload: props.draftText.trim() !== '',
+          primary: 'send',
+          opensMenu: false,
+        }) ? (
+          props.emptyAction
+        ) : (
+          <ChatSendButton isDisabled={props.isDisabled} onSend={submitTyped} />
+        )
+      }
     />
   );
 }
@@ -1085,7 +1103,14 @@ function RowComposerBar({
       controls={parts.controls}
       record={parts.record}
       action={
-        opensMenu ? (
+        props.emptyAction !== undefined &&
+        composerShowsEmptyAction({
+          hasPayload: parts.hasPayload,
+          primary: parts.primary,
+          opensMenu,
+        }) ? (
+          props.emptyAction
+        ) : opensMenu ? (
           <SendMenu
             actions={parts.menuActions}
             phase={props.phase}
@@ -1143,12 +1168,21 @@ function StackedComposerBar({
         </>
       }
       sendButton={
-        <ChatSendButton
-          isStopShown={isStopShown}
-          isDisabled={parts.primaryDisabled}
-          onSend={parts.runPrimary}
-          onStop={props.onStop}
-        />
+        props.emptyAction !== undefined &&
+        composerShowsEmptyAction({
+          hasPayload: parts.hasPayload,
+          primary: parts.primary,
+          opensMenu: false,
+        }) ? (
+          props.emptyAction
+        ) : (
+          <ChatSendButton
+            isStopShown={isStopShown}
+            isDisabled={parts.primaryDisabled}
+            onSend={parts.runPrimary}
+            onStop={props.onStop}
+          />
+        )
       }
       status={parts.status}
     />

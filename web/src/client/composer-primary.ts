@@ -34,6 +34,8 @@ export type ComposerActionState = {
   menuActions: ComposerMenuAction[];
   /** Send is off while recording, with nothing to act on, or with an empty draft to send or queue. */
   primaryDisabled: boolean;
+  /** Whether the composer holds something to send; see {@link composerHasPayload}. */
+  hasPayload: boolean;
 };
 
 /** The composer's primary button and send menu for the current draft and run phase. */
@@ -54,5 +56,18 @@ export function composerActionState(args: {
     primary,
     menuActions: resolveComposerMenuActions(context),
     primaryDisabled: args.recording || primary === 'none' || (needsPayload && !hasPayload),
+    hasPayload,
   };
+}
+
+/**
+ * Whether the host's empty-state action stands in for the send button: only while the composer
+ * holds nothing to send, and never in place of stop or the send menu.
+ */
+export function composerShowsEmptyAction(args: {
+  hasPayload: boolean;
+  primary: ComposerPrimaryAction;
+  opensMenu: boolean;
+}): boolean {
+  return !args.hasPayload && args.primary !== 'stop' && !args.opensMenu;
 }

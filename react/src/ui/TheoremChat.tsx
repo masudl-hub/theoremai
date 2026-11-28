@@ -198,6 +198,8 @@ export type TheoremChatProps = {
   refText?: RefText;
   /** Draws a ref, as a chip in the composer and in the person's message. */
   renderRef?: (ref: UserRef) => ReactNode;
+  /** Stands in for the send button while the composer is empty; see `ChatComposerBarProps.emptyAction`. */
+  composerEmptyAction?: ReactNode;
 };
 
 /** What a host can do to a mounted {@link TheoremChat}. */
@@ -271,6 +273,8 @@ export type TheoremChatComposerProps = {
   renderRef?: (ref: UserRef) => ReactNode;
   /** The app's own pills, in the `row` layout's pill row after the background jobs. */
   pills?: readonly ComposerPill[];
+  /** Stands in for the send button while the composer is empty; see `ChatComposerBarProps.emptyAction`. */
+  emptyAction?: ReactNode;
 };
 
 /**
@@ -290,9 +294,11 @@ export function TheoremChatComposer({
   triggers,
   refText,
   renderRef,
+  emptyAction,
 }: TheoremChatComposerProps) {
   return (
     <ChatComposerBar
+      emptyAction={emptyAction}
       iface={iface}
       layout={layout}
       icons={icons}
@@ -408,6 +414,7 @@ function ChatBody({
   composerTriggers,
   refText,
   renderRef,
+  composerEmptyAction,
   options,
   onOptionsChange,
   stated,
@@ -454,6 +461,7 @@ function ChatBody({
       triggers={composerTriggers}
       refText={refText}
       renderRef={renderRef}
+      emptyAction={composerEmptyAction}
     />
   );
 

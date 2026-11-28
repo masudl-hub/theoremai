@@ -8,6 +8,7 @@ import {
   type LiveCaptionTurn,
   stashLiveCaptionCall,
 } from '../../client/live/live-captions.ts';
+import { type LiveVideoOptions, resolveVideoOptions } from '../../client/live/live-video.ts';
 import { usePageToolWarnings } from '../../hooks/use-page-tool-warnings.ts';
 import { useLiveRunnerControls } from './use-live-runner-controls.ts';
 import { useLiveRunnerGate, useLiveRunnerUiState } from './use-live-runner-ui.ts';
@@ -90,6 +91,8 @@ export type LiveCallInput = {
    * returns its draft as the relay's open message.
    */
   connection: () => LiveConnection | Promise<LiveConnection>;
+  /** How the call captures the camera; see {@link LiveVideoOptions}. */
+  video?: LiveVideoOptions;
 } & LiveCallOptions;
 
 /** One live call: its state, captions, and controls. `LiveRunner` draws it. */
@@ -100,7 +103,7 @@ export type LiveCall = ReturnType<typeof useLiveCall>;
  * long as the component that calls this hook, so a host that calls it above its
  * routes keeps the call while the person moves between pages.
  */
-export function useLiveCall({ iface, connection, ...options }: LiveCallInput) {
+export function useLiveCall({ iface, connection, video, ...options }: LiveCallInput) {
   const ui = useLiveRunnerUiState(iface.labels);
   const gate = useLiveRunnerGate({
     setCaptions: ui.setCaptions,
@@ -109,6 +112,8 @@ export function useLiveCall({ iface, connection, ...options }: LiveCallInput) {
   });
   const connectionRef = useRef(connection);
   connectionRef.current = connection;
+  const videoOptionsRef = useRef(video);
+  videoOptionsRef.current = video;
 
   const voiceAvailable = liveIngressEnabledFromSpec(iface.live.ingress, 'audio');
   const videoAvailable = liveIngressEnabledFromSpec(iface.live.ingress, 'video');
@@ -135,6 +140,13 @@ export function useLiveCall({ iface, connection, ...options }: LiveCallInput) {
     effort: options.effort,
     context: options.context,
     pageTools: options.pageTools,
+    reconnectDelaysMs: options.reconnectDelaysMs,
+    connectTimeoutMs: options.connectTimeoutMs,
+    resumeOnEnded: options.resumeOnEnded,
+    audio: options.audio,
+    onTurnEvent: options.onTurnEvent,
+    onSessionClosing: options.onSessionClosing,
+    onSessionReady: options.onSessionReady,
     voiceAvailable,
     traces,
     handleLiveTurnEvent: gate.handleLiveTurnEvent,
@@ -163,6 +175,7 @@ export function useLiveCall({ iface, connection, ...options }: LiveCallInput) {
     clientRef,
     videoCaptureRef: ui.videoCaptureRef,
     connectionRef,
+    videoOptionsRef,
     statusRef: ui.statusRef,
     isMutedRef: ui.isMutedRef,
     sessionPermissionsRef: ui.sessionPermissionsRef,
@@ -213,6 +226,14 @@ export function useLiveCall({ iface, connection, ...options }: LiveCallInput) {
   useEffect(() => {
     clientRef.current?.setStated(statedJson === undefined ? undefined : JSON.parse(statedJson));
   }, [clientRef, statedJson]);
+
+  // why: A video option that cannot work throws here, at setup, not later as a camera failure.
+  if (video) resolveVideoOptions(video);
+  // why: A new rate reaches the running camera at once, as the host's own tool may set it mid-call.
+  const frameIntervalMs = video?.frameIntervalMs;
+  useEffect(() => {
+    if (ui.isVideoOn) ui.videoCaptureRef.current?.setFrameIntervalMs(frameIntervalMs);
+  }, [frameIntervalMs, ui.isVideoOn, ui.videoCaptureRef]);
 
   usePageToolWarnings(iface.tools.page, options.pageTools);
 

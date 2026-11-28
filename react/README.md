@@ -178,6 +178,7 @@ To draw your own figures like the trace panel does, `@theoremjs/react/ui` also e
 | `chatRef` | Sends a message, stops a reply, or focuses the composer from your code. See below. |
 | `composer` | `false` leaves the composer out. The chat is the transcript alone, and your own control sends through `chatRef`. Default: `true`. |
 | `composerLayout` | `'stacked'` or `'row'`. In `'row'`, the field, the mic and send share one line, and text that wraps moves the field onto its own line. Above them, a pill shows the reply in progress, with its stop button, and a pill shows each background call. While a reply runs or a step waits, Enter queues a draft and send opens the send menu. Default: `'stacked'`. |
+| `composerEmptyAction` | Shows in place of the send button while the composer has nothing to send, for example a button that starts a call. It never replaces stop or the send menu. `TheoremChatComposer` and `ChatComposerBar` take it as `emptyAction`. Default: the send button. |
 | `composerIcons` | The glyphs the `'row'` composer draws: `working`, before the working pill's text; `backgroundJob`, before each background call's name; `stop`, in the working pill's stop button. Each one you leave out keeps Theorem's. See [The row composer's look](#the-row-composers-look). |
 | `media` | Which media from tools the chat shows. `'sent'` shows only what a tool sent to the person. `'all'` also shows what only the model read, for an evaluation view. Default: `'sent'`. See [Tool media](#tool-media). |
 | `resolveMedia` | Turns a tool's reference into an address the page can load. See [Tool media](#tool-media). |
@@ -558,8 +559,9 @@ To make the agent speak first, set `live.greeting` on the profile. The page send
 Use `live.sessionResumption` to reconnect after a dropped connection or a provider time limit.
 The client stores the native checkpoint beside portable history. It sends both when it opens the next session.
 
-The runner shows `reconnecting`. It tries five times, after 0.5, 1, 2, 4, and 8 seconds.
+The runner shows `reconnecting`. By default it tries five times, after 0.5, 1, 2, 4, and 8 seconds.
 If all attempts fail, it reports a `network` error.
+To change the waits, give `useLiveCall` a `reconnectDelaysMs`. To end the call at the provider's time limit, set `resumeOnEnded: false`. `useLiveCall` takes every option in [Tune the call](https://github.com/masudl-hub/theoremai/blob/main/web/README.md#tune-the-call).
 The relay receives the absence duration. If the profile sets `live.resumed`, the agent announces its return after the configured `afterMs`.
 
 The kernel validates native state before resumption. A protocol, provider, model, connection, key slot, or history mismatch rebuilds from portable history.
@@ -567,6 +569,56 @@ It emits `provider_warning`. The client then discards the incompatible checkpoin
 A rebuilt session with history does not repeat the initial greeting.
 
 A failed call does not reconnect. Without `live.sessionResumption`, a provider-ended call is complete.
+
+### The camera
+
+Use the `video` option of `useLiveCall` when the model needs frames at another rate or size, or when your code needs each frame the model saw. Each field you leave out keeps Theorem's value.
+
+| Field | What it sets | Default |
+| --- | --- | --- |
+| `frameIntervalMs` | How often a frame goes to the model, in milliseconds. A new value during a call takes effect at once. | `400` |
+| `mimeType`, `quality` | The image type and the encoder quality (0 to 1). | `image/jpeg`, `0.62` |
+| `camera` | The camera track constraints, except `facingMode`. | Ideal 640 by 480 |
+| `initialFacingMode` | `'user'` or `'environment'`. | `'user'` |
+| `onFrame` | Called with each frame after it was sent: `id`, `bytes`, `data`, `mimeType`, `width`, `height`, `capturedAt`, `facingMode`. A frame that could not be sent is not reported. | None |
+
+A value that a timer or the encoder cannot use throws a `config` error.
+
+### Change what the call view draws
+
+Use `slots` when your call view needs other parts than Theorem's. Each slot is a `LiveSlot`:
+
+- Leave a slot out to keep Theorem's part.
+- Set it to `null` to draw nothing there.
+- Set it to a function `(call, standard) => ReactNode`. It gets the call and Theorem's part, so it can keep it, wrap it, or replace it.
+
+| Component | Slots |
+| --- | --- |
+| `LiveRunner` | `landing`, `header`, `notices`, `waveform`, `controls`, `captions`, `gate` |
+| `LiveCallTile` | `media`, `time`, `controls`, `gate` |
+
+`controls` is a `LiveControlsSlot`. Its function gets the call and Theorem's controls as `{ id, node }`, in order, so you can reorder, remove, or add one. `captions: null` also removes the captions panel and its toggle. `LiveRunner` also takes `captionsDefaultOpen`. Default: `true`.
+
+```tsx
+<LiveRunner
+  call={call}
+  slots={{
+    notices: null,
+    controls: (_call, controls) => controls.filter((c) => c.id !== 'video').map((c) => c.node),
+  }}
+/>
+```
+
+`LiveRunner` and `LiveCallTile` take `video` for the camera preview:
+
+- `aspectRatio`: the box's width over its height. Default: `4 / 3`.
+- `fit`: `'cover'` or `'contain'`. Default: `'cover'`.
+- `mirrorUserCamera`: `false` never mirrors the user-facing camera. Default: `true`.
+- `overlay`: a function that draws over the picture, such as marks the model placed on a frame.
+
+The overlay gets a `LiveVideoView`: the video element, the frame size (`frameWidth`, `frameHeight`), the facing mode, whether the preview is mirrored, the fit, and the aspect ratio. The overlay draws again when the frame size changes. Its box takes no clicks. Give a child `pointer-events: auto` to make it take clicks. To place a point of a sent frame, call `liveFramePointInPreview(point, view)` with the overlay's view. It takes the point as fractions of the frame (0 to 1) and returns fractions of the box. A point that `cover` crops is outside 0 to 1. Sent frames are never mirrored, so a mark made on a frame lands on the same spot in the mirrored preview.
+
+`LiveCaptionsPanel` takes `composer` and `empty`. Each one replaces the text composer or the empty state. `null` draws nothing.
 
 ### Your relay
 

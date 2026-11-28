@@ -114,7 +114,17 @@ export function useLiveSessionClient(bindings: LiveClientBindings) {
       model: b.model,
       effort: b.effort,
       context: b.context,
+      reconnectDelaysMs: b.reconnectDelaysMs,
+      connectTimeoutMs: b.connectTimeoutMs,
+      resumeOnEnded: b.resumeOnEnded,
+      audio: b.audio,
       voiceIngress: b.voiceAvailable,
+      onSessionClosing: (timeLeftMs) => {
+        bindingsRef.current.onSessionClosing?.(timeLeftMs);
+      },
+      onSessionReady: (info) => {
+        bindingsRef.current.onSessionReady?.(info);
+      },
       onConnectPhase: (phase) => {
         b.setConnectPhase(phase);
       },
@@ -125,6 +135,7 @@ export function useLiveSessionClient(bindings: LiveClientBindings) {
         onLiveTranscript(text, isUser, meta, bindingsRef.current);
       },
       onTurnEvent: (event) => {
+        bindingsRef.current.onTurnEvent?.(event);
         // why: An `unsupported` event is the host's to read; Theorem's UI shows nothing for it.
         if (event.type === 'unsupported') return;
         // why: A `malformed` one was left out and the call goes on; the user reads that part was skipped.

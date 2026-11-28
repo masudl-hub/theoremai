@@ -14,7 +14,7 @@ import {
   IconMicrophoneOff,
   IconPhoneOff,
 } from '@tabler/icons-react';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { InkWaveform } from '../components/InkWaveform.tsx';
 import type { LiveCall } from '../components/live/use-live-call.ts';
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
@@ -22,7 +22,28 @@ import { LiveToolGateDialog } from './LiveToolGateDialog.tsx';
 import { LiveVideoPreview } from './LiveVideoPreview.tsx';
 import { liveDuration, liveStateLabel, type TheoremLabels } from './labels.ts';
 import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
+import {
+  type LiveControl,
+  type LiveControlId,
+  type LiveControlsSlot,
+  type LiveSlot,
+  type LiveVideoPreviewOptions,
+  liveControlIds,
+  renderLiveControls,
+  renderLiveSlot,
+} from './live-slots.ts';
 import { TheoremThemeProvider } from './theme.tsx';
+
+/** The parts of `LiveCallTile` a host can change; see {@link LiveSlot}. */
+export type LiveCallTileSlots = {
+  /** The camera preview, or the waveform while the camera is off. */
+  media?: LiveSlot;
+  /** The call time, or its state. */
+  time?: LiveSlot;
+  controls?: LiveControlsSlot;
+  /** The tool gate dialog. */
+  gate?: LiveSlot;
+};
 
 export type LiveCallTileProps = {
   /** The call to draw, from `useLiveCall`: the same call `LiveRunner` draws. */
@@ -38,6 +59,9 @@ export type LiveCallTileProps = {
   mode?: 'system' | 'light' | 'dark';
   /** Replacement lines by locale, as on `LiveRunner`. */
   labels?: TheoremLabels;
+  slots?: LiveCallTileSlots;
+  /** How the camera preview is drawn, and what is drawn over it. */
+  video?: LiveVideoPreviewOptions;
 };
 
 /**
@@ -65,6 +89,8 @@ const WAVE_COLOR: CSSProperties = { color: 'var(--color-icon-primary)' };
 function LiveCallTileBody({
   call,
   onExpand,
+  slots = {},
+  video,
 }: Omit<LiveCallTileProps, 'theme' | 'mode' | 'labels'>) {
   const t = useLabels();
   return (
@@ -78,27 +104,35 @@ function LiveCallTileBody({
         style={TILE_BORDERLESS}
       >
         <VStack>
-          <TileMedia call={call} />
+          {renderLiveSlot(slots.media, call, <TileMedia call={call} video={video} />)}
           <HStack gap={1} vAlign="center" padding={2}>
             <StackItem size="fill">
-              <TileTime call={call} />
+              {renderLiveSlot(slots.time, call, <TileTime call={call} />)}
             </StackItem>
-            <TileControls call={call} onExpand={onExpand} />
+            <TileControls call={call} onExpand={onExpand} slot={slots.controls} />
           </HStack>
         </VStack>
       </ClickableCard>
-      <LiveToolGateDialog call={call} />
+      {renderLiveSlot(slots.gate, call, <LiveToolGateDialog call={call} />)}
     </>
   );
 }
 
 /** The camera preview while the camera is on; otherwise the ink waveform. */
-function TileMedia({ call }: { call: LiveCall }) {
+function TileMedia({
+  call,
+  video,
+}: {
+  call: LiveCall;
+  video: LiveVideoPreviewOptions | undefined;
+}) {
   if (call.isVideoOn && call.videoPreview) {
-    return <LiveVideoPreview video={call.videoPreview} facingMode={call.videoFacingMode} />;
+    return (
+      <LiveVideoPreview {...video} video={call.videoPreview} facingMode={call.videoFacingMode} />
+    );
   }
   return (
-    <AspectRatio ratio={4 / 3}>
+    <AspectRatio ratio={video?.aspectRatio ?? 4 / 3}>
       {/* why: No side padding: the wave's own end gaps line it up with the row below. */}
       <VStack height="100%" vAlign="center" paddingBlock={4} style={WAVE_COLOR} aria-hidden="true">
         <InkWaveform
@@ -126,40 +160,66 @@ function TileTime({ call }: { call: LiveCall }) {
   );
 }
 
-function TileControls({ call, onExpand }: { call: LiveCall; onExpand: () => void }) {
+function TileControls({
+  call,
+  onExpand,
+  slot,
+}: {
+  call: LiveCall;
+  onExpand: () => void;
+  slot: LiveControlsSlot | undefined;
+}) {
   const t = useLabels();
-  return (
-    <>
-      {call.voiceAvailable ? (
-        <ToggleButton
-          label={t('@theorem.live.microphone')}
-          tooltip={t(call.isMuted ? '@theorem.live.unmute' : '@theorem.live.mute')}
-          isIconOnly
-          size="sm"
-          isPressed={!call.isMuted}
-          isDisabled={!call.sessionActive}
-          icon={<Icon icon={IconMicrophone} />}
-          pressedIcon={<Icon icon={IconMicrophoneOff} />}
-          onPressedChange={call.handleToggleMic}
-        />
-      ) : null}
-      <IconButton
-        label={t('@theorem.live.end_call')}
-        tooltip={t('@theorem.live.end_call')}
-        variant="destructive"
-        size="sm"
-        isDisabled={!call.sessionActive}
-        icon={<Icon icon={IconPhoneOff} />}
-        onClick={call.handleEnd}
-      />
-      <IconButton
-        label={t('@theorem.live.expand')}
-        tooltip={t('@theorem.live.expand')}
-        variant="ghost"
-        size="sm"
-        icon={<Icon icon={IconArrowsDiagonal} />}
-        onClick={onExpand}
-      />
-    </>
+  const node = (id: LiveControlId): ReactNode => {
+    switch (id) {
+      case 'mic':
+        return (
+          <ToggleButton
+            key="mic"
+            label={t('@theorem.live.microphone')}
+            tooltip={t(call.isMuted ? '@theorem.live.unmute' : '@theorem.live.mute')}
+            isIconOnly
+            size="sm"
+            isPressed={!call.isMuted}
+            isDisabled={!call.sessionActive}
+            icon={<Icon icon={IconMicrophone} />}
+            pressedIcon={<Icon icon={IconMicrophoneOff} />}
+            onPressedChange={call.handleToggleMic}
+          />
+        );
+      case 'call':
+        return (
+          <IconButton
+            key="call"
+            label={t('@theorem.live.end_call')}
+            tooltip={t('@theorem.live.end_call')}
+            variant="destructive"
+            size="sm"
+            isDisabled={!call.sessionActive}
+            icon={<Icon icon={IconPhoneOff} />}
+            onClick={call.handleEnd}
+          />
+        );
+      case 'expand':
+        return (
+          <IconButton
+            key="expand"
+            label={t('@theorem.live.expand')}
+            tooltip={t('@theorem.live.expand')}
+            variant="ghost"
+            size="sm"
+            icon={<Icon icon={IconArrowsDiagonal} />}
+            onClick={onExpand}
+          />
+        );
+      default:
+        return null;
+    }
+  };
+  const ids = liveControlIds(
+    { voiceAvailable: call.voiceAvailable, videoAvailable: false },
+    { minimize: false, captions: false, expand: true },
   );
+  const controls: LiveControl[] = ids.map((id) => ({ id, node: node(id) }));
+  return <>{renderLiveControls(slot, call, controls)}</>;
 }

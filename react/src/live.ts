@@ -10,17 +10,42 @@ import '@astryxdesign/core/astryx.css';
 import './ui/built/theme.css';
 
 export type {
+  LiveAudioOptions,
   LiveCallOptions,
+  LiveClientTuning,
   LiveConnection,
   PageTool,
   PageToolAnswer,
   PageTools,
 } from '@theoremjs/web/client';
+export type {
+  LiveFacingMode,
+  LiveVideoFrame,
+  LiveVideoOptions,
+} from './client/live/live-video.ts';
+export {
+  type LiveVideoFit,
+  type LiveVideoOverlay,
+  type LiveVideoView,
+  liveFramePointInPreview,
+} from './client/live/live-video-view.ts';
 export {
   type LiveCall,
   type LiveCallInput,
   useLiveCall,
 } from './components/live/use-live-call.ts';
-export { LiveCallTile, type LiveCallTileProps } from './ui/LiveCallTile.tsx';
-export type { LiveRunnerProps } from './ui/LiveRunner.tsx';
+export {
+  LiveCallTile,
+  type LiveCallTileProps,
+  type LiveCallTileSlots,
+} from './ui/LiveCallTile.tsx';
+export type { LiveRunnerProps, LiveRunnerSlots } from './ui/LiveRunner.tsx';
 export { LiveRunner } from './ui/LiveRunner.tsx';
+export { LiveVideoPreview, type LiveVideoPreviewProps } from './ui/LiveVideoPreview.tsx';
+export type {
+  LiveControl,
+  LiveControlId,
+  LiveControlsSlot,
+  LiveSlot,
+  LiveVideoPreviewOptions,
+} from './ui/live-slots.ts';

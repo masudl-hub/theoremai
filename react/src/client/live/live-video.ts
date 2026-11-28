@@ -1,36 +1,138 @@
 import { TheoremError } from '@theoremjs/agents';
-
-const JPEG_QUALITY = 0.62;
-const FRAME_INTERVAL_MS = 400;
+import { base64ToBytes } from '@theoremjs/agents/kernel';
 
 export type LiveFacingMode = 'user' | 'environment';
+
+/** One camera frame the call sent to the model, for a host that pins marks to the frame the model saw. */
+export type LiveVideoFrame = {
+  /** Unique to this frame. */
+  id: string;
+  /** The encoded image, as sent. */
+  bytes: Uint8Array;
+  /** The same image, base64, as it went on the wire. */
+  data: string;
+  mimeType: string;
+  /** The frame's size in pixels: the camera's whole picture, not the cropped preview. */
+  width: number;
+  height: number;
+  /** When it was captured, in epoch milliseconds. */
+  capturedAt: number;
+  facingMode: LiveFacingMode;
+};
+
+/**
+ * How a live call captures the camera. Each field left out keeps Theorem's value. A change to
+ * `frameIntervalMs` during a call takes effect at once; the rest are read when the camera starts.
+ */
+export type LiveVideoOptions = {
+  /** How often a frame is sent, in milliseconds. Default `400`. */
+  frameIntervalMs?: number;
+  /** The image type frames are encoded as, for `canvas.toDataURL`. Default `image/jpeg`. */
+  mimeType?: string;
+  /** The encoder quality, 0 to 1, for a lossy `mimeType`. Default `0.62`. */
+  quality?: number;
+  /**
+   * The camera track the call asks the browser for. `facingMode` is the call's own (see
+   * `initialFacingMode`). Default: ideal `640` by `480`.
+   */
+  camera?: Omit<MediaTrackConstraints, 'facingMode'>;
+  /** The camera the call starts on. Default `user`. */
+  initialFacingMode?: LiveFacingMode;
+  /** Called with each frame after it was sent; a frame the call could not send is not reported. */
+  onFrame?: (frame: LiveVideoFrame) => void;
+};
 
 export type LiveVideoCapture = {
   stop: () => void;
   readonly video: HTMLVideoElement;
   facingMode: () => LiveFacingMode;
   flip: () => Promise<LiveFacingMode>;
+  /** Sends frames this often from now on; `undefined` goes back to Theorem's interval. */
+  setFrameIntervalMs: (ms: number | undefined) => void;
 };
 
-type CaptureState = {
-  stream: MediaStream;
-  facing: LiveFacingMode;
+const DEFAULT_FRAME_INTERVAL_MS = 400;
+const DEFAULT_QUALITY = 0.62;
+const DEFAULT_MIME_TYPE = 'image/jpeg';
+const DEFAULT_CAMERA: Omit<MediaTrackConstraints, 'facingMode'> = {
+  width: { ideal: 640 },
+  height: { ideal: 480 },
 };
+/** invariant: The most milliseconds `setInterval` holds; a larger interval fires at once. */
+const MAX_TIMER_MS = 2_147_483_647;
 
-function openCamera(facing: LiveFacingMode): Promise<MediaStream> {
+/** A frame interval a timer can hold, else a `config` error. */
+function checkFrameIntervalMs(ms: number): number {
+  if (!Number.isSafeInteger(ms) || ms < 1 || ms > MAX_TIMER_MS) {
+    // labels-exempt: builder config error at setup; no user sees it
+    throw new TheoremError('config', `live video frameIntervalMs is not valid: ${ms}`);
+  }
+  return ms;
+}
+
+/** `options` with Theorem's value for each field left out; a value that cannot work is a `config` error. */
+export function resolveVideoOptions(options: LiveVideoOptions = {}) {
+  const quality = options.quality ?? DEFAULT_QUALITY;
+  if (!Number.isFinite(quality) || quality < 0 || quality > 1) {
+    // labels-exempt: builder config error at setup; no user sees it
+    throw new TheoremError('config', `live video quality is not valid: ${quality}`);
+  }
+  return {
+    frameIntervalMs: checkFrameIntervalMs(options.frameIntervalMs ?? DEFAULT_FRAME_INTERVAL_MS),
+    mimeType: options.mimeType ?? DEFAULT_MIME_TYPE,
+    quality,
+    camera: options.camera ?? DEFAULT_CAMERA,
+    initialFacingMode: options.initialFacingMode ?? 'user',
+  };
+}
+
+function openCamera(
+  facing: LiveFacingMode,
+  camera: Omit<MediaTrackConstraints, 'facingMode'>,
+): Promise<MediaStream> {
   return navigator.mediaDevices.getUserMedia({
-    video: { facingMode: { ideal: facing }, width: { ideal: 640 }, height: { ideal: 480 } },
+    video: { ...camera, facingMode: { ideal: facing } },
     audio: false,
   });
 }
 
-export function startLiveVideoCapture(
-  onFrame: (base64: string) => void,
-  options?: { facingMode?: LiveFacingMode },
-): Promise<LiveVideoCapture> {
-  const initialFacing: LiveFacingMode = options?.facingMode ?? 'user';
+/** The frame a data URL holds, or null when it has no image (a canvas with no size). */
+export function liveVideoFrame(args: {
+  dataUrl: string;
+  width: number;
+  height: number;
+  facingMode: LiveFacingMode;
+  capturedAt: number;
+  id: string;
+}): LiveVideoFrame | null {
+  const comma = args.dataUrl.indexOf(',');
+  const data = comma === -1 ? '' : args.dataUrl.slice(comma + 1);
+  if (!data) return null;
+  const mimeType = args.dataUrl.slice('data:'.length, args.dataUrl.indexOf(';'));
+  return {
+    id: args.id,
+    bytes: base64ToBytes(data),
+    data,
+    mimeType,
+    width: args.width,
+    height: args.height,
+    capturedAt: args.capturedAt,
+    facingMode: args.facingMode,
+  };
+}
 
-  return openCamera(initialFacing).then((stream) => {
+/**
+ * Starts the camera, and calls `send` with each frame. `send` says whether the frame went;
+ * `options.onFrame` hears each one that did.
+ */
+export function startLiveVideoCapture(
+  send: (data: string, mimeType: string) => boolean,
+  options?: LiveVideoOptions,
+): Promise<LiveVideoCapture> {
+  const resolved = resolveVideoOptions(options);
+  let frameIntervalMs = resolved.frameIntervalMs;
+
+  return openCamera(resolved.initialFacingMode, resolved.camera).then((stream) => {
     const video = document.createElement('video');
     video.srcObject = stream;
     video.muted = true;
@@ -45,25 +147,35 @@ export function startLiveVideoCapture(
     }
 
     let timer: ReturnType<typeof setInterval> | null = null;
+    let playing = false;
     let stopped = false;
-    let state: CaptureState = { stream, facing: initialFacing };
+    let state = { stream, facing: resolved.initialFacingMode };
 
     const capture = () => {
       if (stopped || video.videoWidth === 0) return;
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
       context.drawImage(video, 0, 0);
-      const dataUrl = canvas.toDataURL('image/jpeg', JPEG_QUALITY);
-      const base64 = dataUrl.split(',')[1];
-      if (base64) onFrame(base64);
+      const frame = liveVideoFrame({
+        dataUrl: canvas.toDataURL(resolved.mimeType, resolved.quality),
+        width: canvas.width,
+        height: canvas.height,
+        facingMode: state.facing,
+        capturedAt: Date.now(),
+        id: crypto.randomUUID(),
+      });
+      if (frame && send(frame.data, frame.mimeType)) options?.onFrame?.(frame);
     };
 
     const startTimer = () => {
       if (timer || stopped) return;
-      timer = setInterval(capture, FRAME_INTERVAL_MS);
+      timer = setInterval(capture, frameIntervalMs);
     };
 
-    void video.play().then(startTimer);
+    void video.play().then(() => {
+      playing = true;
+      startTimer();
+    });
 
     return {
       video,
@@ -71,12 +183,20 @@ export function startLiveVideoCapture(
       flip: async () => {
         if (stopped) return state.facing;
         const nextFacing: LiveFacingMode = state.facing === 'user' ? 'environment' : 'user';
-        const nextStream = await openCamera(nextFacing);
+        const nextStream = await openCamera(nextFacing, resolved.camera);
         for (const track of state.stream.getTracks()) track.stop();
         state = { stream: nextStream, facing: nextFacing };
         video.srcObject = nextStream;
         await video.play();
         return nextFacing;
+      },
+      setFrameIntervalMs: (ms) => {
+        const next = checkFrameIntervalMs(ms ?? DEFAULT_FRAME_INTERVAL_MS);
+        if (next === frameIntervalMs) return;
+        frameIntervalMs = next;
+        if (timer) clearInterval(timer);
+        timer = null;
+        if (playing) startTimer();
       },
       stop: () => {
         stopped = true;

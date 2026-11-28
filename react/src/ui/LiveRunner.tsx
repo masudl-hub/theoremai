@@ -31,6 +31,16 @@ import { LiveVideoPreview } from './LiveVideoPreview.tsx';
 import { liveStateLabel, type TheoremLabels } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
 import {
+  type LiveControl,
+  type LiveControlId,
+  type LiveControlsSlot,
+  type LiveSlot,
+  type LiveVideoPreviewOptions,
+  liveControlIds,
+  renderLiveControls,
+  renderLiveSlot,
+} from './live-slots.ts';
+import {
   PANEL_EDGE,
   SidePanel,
   SidePanelHeader,
@@ -40,6 +50,22 @@ import {
 import { DEFAULT_CHAT_MAX_WIDTH, type TheoremChatProps } from './TheoremChat.tsx';
 import { TheoremSurface } from './TheoremSurface.tsx';
 import { useTraceInspector, WithTrace } from './TraceInspectorPanel.tsx';
+
+/** The parts of `LiveRunner` a host can change; see {@link LiveSlot}. */
+export type LiveRunnerSlots = {
+  /** Before a call: the greeting and the call buttons. */
+  landing?: LiveSlot;
+  /** The agent's name and the call's state, over the waveform. */
+  header?: LiveSlot;
+  /** The failure and session-ended banners. */
+  notices?: LiveSlot;
+  waveform?: LiveSlot;
+  controls?: LiveControlsSlot;
+  /** The captions panel's content. `null` also removes the panel and its toggle. */
+  captions?: LiveSlot;
+  /** The tool gate dialog. */
+  gate?: LiveSlot;
+};
 
 /** `media`, `resolveMedia` and `mediaViewer` are the chat's: the captions show a tool's media as the chat does. */
 export type LiveRunnerProps = Pick<TheoremChatProps, 'media' | 'resolveMedia' | 'mediaViewer'> & {
@@ -63,6 +89,11 @@ export type LiveRunnerProps = Pick<TheoremChatProps, 'media' | 'resolveMedia' | 
    * the control.
    */
   onMinimize?: () => void;
+  slots?: LiveRunnerSlots;
+  /** How the camera preview is drawn, and what is drawn over it. */
+  video?: LiveVideoPreviewOptions;
+  /** Whether the captions panel starts open. Default `true`. */
+  captionsDefaultOpen?: boolean;
 };
 
 /** The waveform's box: it rests on the stage floor rather than filling the stage. */
@@ -100,23 +131,32 @@ export function LiveRunner({
   );
 }
 
+type LiveRunnerBodyProps = Omit<
+  LiveRunnerProps,
+  'theme' | 'mode' | 'labels' | 'media' | 'resolveMedia' | 'mediaViewer'
+>;
+
 function LiveRunnerBody({
   call,
   trace,
   onMinimize,
-}: Omit<LiveRunnerProps, 'theme' | 'mode' | 'labels' | 'media' | 'resolveMedia' | 'mediaViewer'>) {
+  slots = {},
+  video,
+  captionsDefaultOpen = true,
+}: LiveRunnerBodyProps) {
   const t = useLabels();
   // why: Both panels size against the whole live layout, so a third means the same for each.
   const layoutRef = useRef<HTMLDivElement | null>(null);
   const inspector = useTraceInspector(call.iface, call.traces, trace);
-  const captions = useSidePanel(layoutRef, true);
+  const captions = useSidePanel(layoutRef, captionsDefaultOpen);
+  const hasCaptions = slots.captions !== null;
   const captionLabels = {
     name: t('@theorem.panel.captions.name'),
     show: t('@theorem.panel.captions.show'),
     hide: t('@theorem.panel.captions.hide'),
     resize: t('@theorem.panel.captions.resize'),
   };
-  const captionsToggle = (
+  const captionsToggle = hasCaptions ? (
     <SidePanelToggle
       labels={captionLabels}
       icon={<Icon icon={IconMessage} />}
@@ -124,7 +164,7 @@ function LiveRunnerBody({
       open={captions.open}
       onToggle={captions.toggle}
     />
-  );
+  ) : null;
 
   if (!call.callStarted) {
     return (
@@ -135,7 +175,7 @@ function LiveRunnerBody({
           header={<SidePanelHeader>{inspector.toggle}</SidePanelHeader>}
           content={
             <LayoutContent padding={0}>
-              <LiveLanding call={call} />
+              {renderLiveSlot(slots.landing, call, <LiveLanding call={call} />)}
             </LayoutContent>
           }
         />
@@ -155,14 +195,20 @@ function LiveRunnerBody({
               <Layout
                 height="fill"
                 end={
-                  <SidePanel
-                    id={captions.id}
-                    labels={captionLabels}
-                    resizable={captions.resizable}
-                    open={captions.open}
-                  >
-                    <LiveCaptions call={call} />
-                  </SidePanel>
+                  hasCaptions ? (
+                    <SidePanel
+                      id={captions.id}
+                      labels={captionLabels}
+                      resizable={captions.resizable}
+                      open={captions.open}
+                    >
+                      {renderLiveSlot(
+                        slots.captions,
+                        call,
+                        <LiveCaptions call={call} video={video} />,
+                      )}
+                    </SidePanel>
+                  ) : undefined
                 }
                 content={
                   <LayoutContent padding={0}>
@@ -171,6 +217,7 @@ function LiveRunnerBody({
                         call={call}
                         captionsToggle={captionsToggle}
                         onMinimize={onMinimize}
+                        slots={slots}
                       />
                     </VStack>
                   </LayoutContent>
@@ -180,7 +227,7 @@ function LiveRunnerBody({
           }
         />
       </WithTrace>
-      <LiveToolGateDialog call={call} />
+      {renderLiveSlot(slots.gate, call, <LiveToolGateDialog call={call} />)}
     </>
   );
 }
@@ -235,49 +282,73 @@ function LiveStage({
   call,
   captionsToggle,
   onMinimize,
+  slots,
 }: {
   call: LiveCall;
   captionsToggle: ReactNode;
   onMinimize: (() => void) | undefined;
+  slots: LiveRunnerSlots;
 }) {
   const t = useLabels();
   const ref = useEnterMotion<HTMLElement>();
   return (
     <VStack ref={ref} height="100%" hAlign="center">
       <VStack width="100%" maxWidth={WAVE_MAX_WIDTH} height="100%" gap={3}>
-        <VStack gap={0.5}>
-          <Text type="label" color="secondary">
-            {t('@theorem.agent.handle', { handle: call.handle })}
-          </Text>
-          <Text size="sm" color="secondary">
-            {liveStateLabel(t, call.liveState, call.activeTool)}
-          </Text>
-        </VStack>
-        {call.failure ? <Banner status="error" role="alert" title={call.failure.error} /> : null}
-        {call.sessionEnded ? (
-          <Banner status="info" role="status" title={call.sessionEnded} />
-        ) : null}
+        {renderLiveSlot(
+          slots.header,
+          call,
+          <VStack gap={0.5}>
+            <Text type="label" color="secondary">
+              {t('@theorem.agent.handle', { handle: call.handle })}
+            </Text>
+            <Text size="sm" color="secondary">
+              {liveStateLabel(t, call.liveState, call.activeTool)}
+            </Text>
+          </VStack>,
+        )}
+        {renderLiveSlot(slots.notices, call, <LiveNotices call={call} />)}
         <StackItem size="fill">
           <VStack height="100%" vAlign="end">
-            {/* why: Bars stand on the stage floor, in the icon colour (no Stack colour prop). */}
-            <VStack
-              width="100%"
-              height={WAVE_HEIGHT}
-              style={{ color: 'var(--color-icon-primary)' }}
-              aria-hidden="true"
-            >
-              <InkWaveform
-                status={call.status}
-                levelsRef={call.levelsRef}
-                toolActive={call.toolActive}
-                variant="hero"
-              />
-            </VStack>
+            {renderLiveSlot(
+              slots.waveform,
+              call,
+              // why: Bars stand on the stage floor, in the icon colour (no Stack colour prop).
+              <VStack
+                width="100%"
+                height={WAVE_HEIGHT}
+                style={{ color: 'var(--color-icon-primary)' }}
+                aria-hidden="true"
+              >
+                <InkWaveform
+                  status={call.status}
+                  levelsRef={call.levelsRef}
+                  toolActive={call.toolActive}
+                  variant="hero"
+                />
+              </VStack>,
+            )}
           </VStack>
         </StackItem>
-        <LiveControls call={call} captionsToggle={captionsToggle} onMinimize={onMinimize} />
+        {slots.controls === null ? null : (
+          <LiveControls
+            call={call}
+            captionsToggle={captionsToggle}
+            onMinimize={onMinimize}
+            slot={slots.controls}
+          />
+        )}
       </VStack>
     </VStack>
+  );
+}
+
+/** The failure and session-ended banners. */
+function LiveNotices({ call }: { call: LiveCall }) {
+  return (
+    <>
+      {call.failure ? <Banner status="error" role="alert" title={call.failure.error} /> : null}
+      {call.sessionEnded ? <Banner status="info" role="status" title={call.sessionEnded} /> : null}
+    </>
   );
 }
 
@@ -311,47 +382,58 @@ function LiveControls({
   call,
   captionsToggle,
   onMinimize,
+  slot,
 }: {
   call: LiveCall;
   captionsToggle: ReactNode;
   onMinimize: (() => void) | undefined;
+  slot: LiveControlsSlot | undefined;
 }) {
   const t = useLabels();
   const inactive = !call.sessionActive;
-  const controls: ReactNode[] = [];
-
-  if (call.voiceAvailable) {
-    controls.push(
-      <ToggleButton
-        key="mic"
-        label={t('@theorem.live.microphone')}
-        tooltip={t(call.isMuted ? '@theorem.live.unmute' : '@theorem.live.mute')}
-        isIconOnly
-        isPressed={!call.isMuted}
-        isDisabled={inactive}
-        icon={<Icon icon={IconMicrophone} />}
-        pressedIcon={<Icon icon={IconMicrophoneOff} />}
-        onPressedChange={call.handleToggleMic}
-      />,
-    );
-  }
-  if (call.videoAvailable) controls.push(<LiveVideoControls key="video" call={call} />);
-  if (onMinimize) {
-    controls.push(
-      <IconButton
-        key="minimize"
-        label={t('@theorem.live.minimize')}
-        tooltip={t('@theorem.live.minimize')}
-        variant="ghost"
-        icon={<Icon icon={IconArrowsDiagonalMinimize2} />}
-        onClick={onMinimize}
-      />,
-    );
-  }
-  controls.push(
-    <Fragment key="captions">{captionsToggle}</Fragment>,
-    <LiveCallButton key="call" call={call} />,
-  );
+  const node = (id: LiveControlId): ReactNode => {
+    switch (id) {
+      case 'mic':
+        return (
+          <ToggleButton
+            key="mic"
+            label={t('@theorem.live.microphone')}
+            tooltip={t(call.isMuted ? '@theorem.live.unmute' : '@theorem.live.mute')}
+            isIconOnly
+            isPressed={!call.isMuted}
+            isDisabled={inactive}
+            icon={<Icon icon={IconMicrophone} />}
+            pressedIcon={<Icon icon={IconMicrophoneOff} />}
+            onPressedChange={call.handleToggleMic}
+          />
+        );
+      case 'video':
+        return <LiveVideoControls key="video" call={call} />;
+      case 'minimize':
+        return (
+          <IconButton
+            key="minimize"
+            label={t('@theorem.live.minimize')}
+            tooltip={t('@theorem.live.minimize')}
+            variant="ghost"
+            icon={<Icon icon={IconArrowsDiagonalMinimize2} />}
+            onClick={onMinimize}
+          />
+        );
+      case 'captions':
+        return <Fragment key="captions">{captionsToggle}</Fragment>;
+      case 'call':
+        return <LiveCallButton key="call" call={call} />;
+      case 'expand':
+        return null;
+    }
+  };
+  const ids = liveControlIds(call, {
+    minimize: onMinimize !== undefined,
+    captions: captionsToggle !== null,
+    expand: false,
+  });
+  const controls: LiveControl[] = ids.map((id) => ({ id, node: node(id) }));
 
   return (
     <Toolbar
@@ -359,7 +441,7 @@ function LiveControls({
       dividers={['top']}
       centerContent={
         <HStack gap={2} vAlign="center">
-          {controls}
+          {renderLiveControls(slot, call, controls)}
         </HStack>
       }
     />
@@ -429,7 +511,13 @@ function LiveCallButton({ call }: { call: LiveCall }) {
  * Captions drawn by the chat's own transcript, with the text composer in its
  * dock when the profile takes text.
  */
-function LiveCaptions({ call }: { call: LiveCall }) {
+function LiveCaptions({
+  call,
+  video,
+}: {
+  call: LiveCall;
+  video: LiveVideoPreviewOptions | undefined;
+}) {
   return (
     <LiveCaptionsPanel
       handle={call.handle}
@@ -442,7 +530,11 @@ function LiveCaptions({ call }: { call: LiveCall }) {
       showComposer={call.textAvailable}
       leading={
         call.videoPreview ? (
-          <LiveVideoPreview video={call.videoPreview} facingMode={call.videoFacingMode} />
+          <LiveVideoPreview
+            {...video}
+            video={call.videoPreview}
+            facingMode={call.videoFacingMode}
+          />
         ) : null
       }
     />

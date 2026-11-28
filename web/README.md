@@ -179,6 +179,24 @@ await client.connect();
 - `onGate` answers every other gate: ask the user, then return what `continueGatedToolInvocation` makes of the answer. Without `onGate`, the client refuses every gate.
 - When the connection closes, the calls still open fail, and the relay closes the session.
 
+#### Tune the call
+
+Set these options when your app needs a different retry plan, microphone, or relay address. Each one you leave out keeps Theorem's value. The client reads them when you make it. A value that a timer or the audio cannot use throws a `config` error.
+
+| Option | What it sets | Default |
+| --- | --- | --- |
+| `reconnectDelaysMs` | The wait before each try to take a dropped call up again, in milliseconds. After the last try, the call fails with `network`. `[]` never tries again. | `[500, 1000, 2000, 4000, 8000]` |
+| `connectTimeoutMs` | How long a connect may take before it fails with `timeout`. | `20000` |
+| `resumeOnEnded` | `false` ends the call when the provider ends the session at its time limit, even with a resumption handle. The client then calls `onSessionEnded`. | `true` |
+| `audio.microphone` | The `MediaTrackConstraints` the client asks the browser for. | One channel, with echo cancellation, noise suppression, and auto gain on |
+| `audio.bargeInRms` | While the model speaks, the client does not send a microphone frame quieter than this level (0 to 1). Speaker sound then does not interrupt the model. `0` sends every frame. | `0.05` |
+| `audio.inputSampleRate` | The sample rate, in Hz, of the PCM the client sends. | `16000` |
+| `audio.outputSampleRate` | The sample rate, in Hz, of raw PCM audio from the model. | `24000` |
+| `relayUrl` | The relay address. | `wss://<host>/api/live/relay?profile=<id>` |
+| `createSocket` | Makes the socket for a URL, for a socket of your own. | `new WebSocket(url)` |
+
+`sendVideo(data, mimeType)` returns `true` when the frame went to the relay, and `false` when no socket is open.
+
 ## A chat with no framework
 
 Use `createChatController` when you draw the chat yourself, in any framework or none. It holds all of the chat's logic, and it draws nothing:

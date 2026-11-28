@@ -9,6 +9,7 @@ import { applyLiveTranscript, type LiveCaptionState } from '../../client/live/li
 import {
   type LiveFacingMode,
   type LiveVideoCapture,
+  type LiveVideoOptions,
   startLiveVideoCapture,
 } from '../../client/live/live-video.ts';
 
@@ -17,6 +18,8 @@ export function useLiveRunnerControls(args: {
   clientRef: MutableRefObject<LiveSessionClient | null>;
   videoCaptureRef: MutableRefObject<LiveVideoCapture | null>;
   connectionRef: MutableRefObject<() => LiveConnection | Promise<LiveConnection>>;
+  /** The host's camera options, read when the camera starts; `onFrame` is read at each frame. */
+  videoOptionsRef: MutableRefObject<LiveVideoOptions | undefined>;
   statusRef: MutableRefObject<LiveSessionStatus>;
   isMutedRef: MutableRefObject<boolean>;
   sessionPermissionsRef: MutableRefObject<string[]>;
@@ -95,9 +98,13 @@ export function useLiveRunnerControls(args: {
       return;
     }
     try {
-      const capture = await startLiveVideoCapture((base64) => {
-        args.clientRef.current?.sendVideo(base64);
-      });
+      const capture = await startLiveVideoCapture(
+        (data, mimeType) => args.clientRef.current?.sendVideo(data, mimeType) ?? false,
+        {
+          ...args.videoOptionsRef.current,
+          onFrame: (frame) => args.videoOptionsRef.current?.onFrame?.(frame),
+        },
+      );
       args.videoCaptureRef.current = capture;
       args.setVideoPreview(capture.video);
       args.setVideoFacingMode(capture.facingMode());

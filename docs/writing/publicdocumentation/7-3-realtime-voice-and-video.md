@@ -93,7 +93,7 @@ Theorem employs a two-tier acoustic defense:
 When the server emits an interruption signal or the user speaks over the agent, [`LiveSessionClient.cancelPlayback()`](file:///Users/masudlewis/Development/theoremai/web/src/client/live-client.ts) immediately stops and disconnects all scheduled `AudioBufferSourceNode` instances, resetting `nextPlayTime` to `audioContext.currentTime`. The model ceases speaking with zero perceptual latency.
 
 ### The Quiet-Mic Echo Gate
-While model audio is actively playing through the speaker, Theorem's client-side microphone gate ([`live-mic-forward.ts`](file:///Users/masudlewis/Development/theoremai/web/src/client/live/live-mic-forward.ts)) enforces `BARGE_IN_RMS_WHILE_SPEAKING = 0.05`:
+While model audio is actively playing through the speaker, Theorem's client-side microphone gate ([`live-mic-forward.ts`](file:///Users/masudlewis/Development/theoremai/web/src/client/live/live-mic-forward.ts)) drops quiet frames. The level is `audio.bargeInRms`, default `0.05`:
 1. Low-amplitude acoustic bleed from the speakers (alongside keyboard clicks and ambient room noise) sits below 0.05 RMS and is dropped locally before transmission.
 2. High-amplitude intentional user speech immediately crosses 0.05 RMS, streaming to the relay and triggering server-side interruption.
 
@@ -136,7 +136,7 @@ function captureAndSendFrame(videoElement: HTMLVideoElement, canvas: HTMLCanvasE
 
 ### Turnkey React Video
 
-For turnkey applications, [`LiveRunner`](file:///Users/masudlewis/Development/theoremai/react/README.md) from `@theoremjs/react/live` automates camera acquisition, device toggling (`facingMode: 'user' | 'environment'`), canvas downsampling (640x480 at 400ms intervals), and video preview rendering:
+For turnkey applications, [`LiveRunner`](file:///Users/masudlewis/Development/theoremai/react/README.md) from `@theoremjs/react/live` automates camera acquisition, device toggling (`facingMode: 'user' | 'environment'`), canvas downsampling (ideal 640x480, a frame every 400 ms by default; set `video.frameIntervalMs` on `useLiveCall` to change it), and video preview rendering:
 
 ```tsx
 import { LiveRunner } from '@theoremjs/react/live';
@@ -227,7 +227,7 @@ client.sendText('Vessel VSL-409 has reported clearance.');
 client.disconnect();
 ```
 
-If a network interruption drops the WebSocket, [`LiveSessionClient`](file:///Users/masudlewis/Development/theoremai/web/src/client/live-client.ts) automatically attempts reconnection with exponential backoff (`[500, 1000, 2000, 4000, 8000]` ms) and resumes the session state using the provider's active continuation checkpoint.
+If a network interruption drops the WebSocket, [`LiveSessionClient`](file:///Users/masudlewis/Development/theoremai/web/src/client/live-client.ts) tries to reconnect after each wait in `reconnectDelaysMs` (default `[500, 1000, 2000, 4000, 8000]` ms) and resumes the session state using the provider's active continuation checkpoint.
 
 ---
 

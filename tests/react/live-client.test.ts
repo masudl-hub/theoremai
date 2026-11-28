@@ -1133,3 +1133,136 @@ Deno.test('with no onGate, a gate is refused rather than left open', async () =>
     { callId: 'call-gated', operationId: 'call-gated', decision: 'deny' },
   ]);
 });
+
+Deno.test('the host sets the reconnect waits; [] never tries again', async () => {
+  const live = liveHarness();
+  const statuses: string[] = [];
+  const errors: string[] = [];
+  const client = new LiveSessionClient({
+    createSocket: live.createSocket,
+    voiceIngress: false,
+    reconnectDelaysMs: [0, 250],
+    onStatusChange: (status) => void statuses.push(status),
+    onError: (err) => void errors.push(err instanceof TheoremError ? err.kind : 'other'),
+  });
+  const never = new LiveSessionClient({
+    createSocket: live.createSocket,
+    voiceIngress: false,
+    reconnectDelaysMs: [],
+    onError: (err) => void errors.push(err instanceof TheoremError ? err.kind : 'other'),
+  });
+  try {
+    await client.connect();
+    await live.ready(live.sockets[0], [handleEvent('handle-1')]);
+    live.drop(live.sockets[0]);
+    for (const [index, ms] of [0, 250].entries()) {
+      assertEquals(live.waits(), [ms]);
+      live.fire(ms);
+      await Promise.resolve();
+      live.drop(live.sockets[1 + index]);
+    }
+    assertEquals(live.waits(), []);
+    assertEquals(statuses.at(-1), 'error');
+    assertEquals(errors, ['network']);
+
+    await never.connect();
+    await live.ready(live.sockets[3], [handleEvent('handle-2')]);
+    live.drop(live.sockets[3]);
+    assertEquals(live.waits(), []);
+    assertEquals(live.sockets.length, 4);
+    assertEquals(errors, ['network', 'network']);
+  } finally {
+    client.disconnect();
+    never.disconnect();
+    live.restore();
+  }
+});
+
+Deno.test('the host sets the connect timeout', async () => {
+  const live = liveHarness();
+  const errors: string[] = [];
+  const client = new LiveSessionClient({
+    createSocket: live.createSocket,
+    voiceIngress: false,
+    connectTimeoutMs: 3000,
+    onError: (err) => void errors.push(err instanceof TheoremError ? err.kind : 'other'),
+  });
+  try {
+    await client.connect();
+    assertEquals(live.waits(), [3000]);
+    live.fire(3000);
+    assertEquals(errors, ['timeout']);
+  } finally {
+    client.disconnect();
+    live.restore();
+  }
+});
+
+Deno.test('with resumeOnEnded false, a call the provider ends is over even with a handle', async () => {
+  const live = liveHarness();
+  const statuses: string[] = [];
+  let ended = 0;
+  const client = new LiveSessionClient({
+    createSocket: live.createSocket,
+    voiceIngress: false,
+    resumeOnEnded: false,
+    onStatusChange: (status) => void statuses.push(status),
+    onSessionEnded: () => void ended++,
+  });
+  try {
+    await client.connect();
+    await live.ready(live.sockets[0], [handleEvent('handle-1'), ENDED_EVENT]);
+    assertEquals(ended, 1);
+    assertEquals(statuses.includes('reconnecting'), false);
+    assertEquals(live.waits(), []);
+  } finally {
+    client.disconnect();
+    live.restore();
+  }
+});
+
+Deno.test('createSocket gets the relay URL; sendVideo says whether the frame went', async () => {
+  const live = liveHarness();
+  const urls: string[] = [];
+  const client = new LiveSessionClient({
+    createSocket: (url) => {
+      urls.push(url);
+      return live.createSocket();
+    },
+    relayUrl: 'wss://relay.example.test/live',
+    voiceIngress: false,
+  });
+  try {
+    assertEquals(client.sendVideo('frame'), false);
+    await client.connect();
+    assertEquals(urls, ['wss://relay.example.test/live']);
+    assertEquals(client.sendVideo('frame'), false);
+    await live.ready(live.sockets[0]);
+    assertEquals(client.sendVideo('frame', 'image/webp'), true);
+    assertEquals(live.sockets[0].sent.at(-1), {
+      type: 'video',
+      data: 'frame',
+      mimeType: 'image/webp',
+    });
+  } finally {
+    client.disconnect();
+    live.restore();
+  }
+});
+
+Deno.test('a reconnect wait or connect timeout a timer cannot hold is a config error', () => {
+  for (const options of [
+    { reconnectDelaysMs: [500, -1] },
+    { reconnectDelaysMs: [1.5] },
+    { reconnectDelaysMs: [2_147_483_648] },
+    { connectTimeoutMs: 0 },
+    { audio: { bargeInRms: 2 } },
+    { audio: { inputSampleRate: 0 } },
+  ]) {
+    const err = assertThrows(
+      () => new LiveSessionClient({ voiceIngress: false, ...options }),
+      TheoremError,
+    );
+    assertEquals(err.kind, 'config');
+  }
+});

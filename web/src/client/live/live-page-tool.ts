@@ -1,4 +1,5 @@
-import type { StatedTurn } from '../transport.ts';
+import type { ClientTurnEvent, StatedTurn } from '../transport.ts';
+import type { LiveClientTuning } from './live-options.ts';
 
 /** The page's result for a call: the tool's output schema checks it, then the model reads it. */
 export type PageToolAnswer = { output: unknown };
@@ -15,8 +16,8 @@ export type PageTool = (
  */
 export type PageTools = Record<string, PageTool>;
 
-/** What a host gives a live call. */
-export type LiveCallOptions = {
+/** What a host gives a live call. The tuning fields keep Theorem's behaviour when left out. */
+export type LiveCallOptions = LiveClientTuning & {
   /** The value chosen for each of the profile's `inputs.options`, read as the call starts. */
   options?: Record<string, string>;
   /** Which prompt lines the call gets, for a host that lets its page choose (`pageStatesTurn`). */
@@ -31,6 +32,12 @@ export type LiveCallOptions = {
    */
   context?: unknown;
   pageTools?: PageTools;
+  /** Every event the session sends, as `LiveClientOptions.onTurnEvent`; Theorem's UI still draws its own. */
+  onTurnEvent?: (event: ClientTurnEvent) => void;
+  /** The provider said the session will close soon, with the time left when it said. */
+  onSessionClosing?: (timeLeftMs?: number) => void;
+  /** The relay opened the call: the id it gave the call, and the profile it runs. */
+  onSessionReady?: (info: { sessionId?: string; profile?: string }) => void;
 };
 
 /**

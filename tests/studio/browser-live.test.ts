@@ -34,7 +34,7 @@ Deno.test('browser live sessions resolve registered providers with the host sock
     },
   );
   assert(connection.createSocket);
-  const socket = connection.createSocket();
+  const socket = connection.createSocket('wss://example.test/api/live/relay');
   let stopTimer: ReturnType<typeof setTimeout> | undefined;
   let lastType = 'none';
   const ready = new Promise<void>((resolve, reject) => {

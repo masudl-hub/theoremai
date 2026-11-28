@@ -245,5 +245,8 @@ export type LiveSocket = Pick<
 export type LiveConnection = {
   profile?: string;
   openMessage?: Record<string, unknown>;
-  createSocket?: () => LiveSocket;
+  /** As `LiveClientOptions.relayUrl`. */
+  relayUrl?: string;
+  /** As `LiveClientOptions.createSocket`: makes the socket for each connect, given the URL. */
+  createSocket?: (url: string) => LiveSocket;
 };

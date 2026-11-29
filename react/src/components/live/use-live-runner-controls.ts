@@ -102,50 +102,56 @@ export function useLiveRunnerControls(args: {
     args.setOutputLevel(0);
   }, [args]);
 
-  const startSession = useCallback(async () => {
-    // invariant: The audio opens before the first await, inside the press that started the call.
-    const held = preparedAudioRef.current;
-    preparedAudioRef.current = null;
-    args.clearFailure();
-    args.resetCaptions();
-    const failStart = (err: unknown) => {
-      args.reportFailure(err);
-      args.callEnded({
-        cause: 'failed',
-        error: err instanceof Error ? err : new Error(String(err)),
-      });
-    };
-    let audio: AudioContext;
-    try {
-      audio = held && held.state !== 'closed' ? held : prepareLiveAudio();
-    } catch (err) {
-      failStart(err);
-      return;
-    }
-    const starting = { ended: false, audio };
-    startingRef.current = starting;
-    let connection: LiveConnection;
-    try {
-      connection = await args.connectionRef.current();
-    } catch (err) {
+  /** `given` is an audio output the host opened in the press, before the call existed. */
+  const startSession = useCallback(
+    async (given?: AudioContext) => {
+      // invariant: The audio opens before the first await, inside the press that started the call.
+      const prepared = preparedAudioRef.current;
+      preparedAudioRef.current = null;
+      if (given && prepared !== given) releaseAudio(prepared);
+      const held = given ?? prepared;
+      args.clearFailure();
+      args.resetCaptions();
+      const failStart = (err: unknown) => {
+        args.reportFailure(err);
+        args.callEnded({
+          cause: 'failed',
+          error: err instanceof Error ? err : new Error(String(err)),
+        });
+      };
+      let audio: AudioContext;
+      try {
+        audio = held && held.state !== 'closed' ? held : prepareLiveAudio();
+      } catch (err) {
+        failStart(err);
+        return;
+      }
+      const starting = { ended: false, audio };
+      startingRef.current = starting;
+      let connection: LiveConnection;
+      try {
+        connection = await args.connectionRef.current();
+      } catch (err) {
+        if (starting.ended) return;
+        startingRef.current = null;
+        releaseAudio(audio);
+        failStart(err);
+        return;
+      }
       if (starting.ended) return;
       startingRef.current = null;
-      releaseAudio(audio);
-      failStart(err);
-      return;
-    }
-    if (starting.ended) return;
-    startingRef.current = null;
-    try {
-      const liveClient = args.ensureClient(connection);
-      if (args.statusRef.current === 'disconnected' || args.statusRef.current === 'error') {
-        await liveClient.connect({ audio });
-      } else releaseAudio(audio);
-    } catch (err) {
-      releaseAudio(audio);
-      args.reportFailure(err);
-    }
-  }, [args]);
+      try {
+        const liveClient = args.ensureClient(connection);
+        if (args.statusRef.current === 'disconnected' || args.statusRef.current === 'error') {
+          await liveClient.connect({ audio });
+        } else releaseAudio(audio);
+      } catch (err) {
+        releaseAudio(audio);
+        args.reportFailure(err);
+      }
+    },
+    [args],
+  );
 
   const handleSendText = useCallback(
     (text?: string) => {

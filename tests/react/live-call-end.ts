@@ -21,7 +21,7 @@ const iface = clientProfileInterface(PROFILE, defaultKernelScope.tools);
 
 installDom();
 /** Each audio output the page opened, and how often it was asked to play. */
-const opened: Array<{ state: string; resumes: number }> = [];
+const opened: Array<{ state: string; resumes: number; closes: number }> = [];
 /** When set, the browser refuses to open audio, as one with no audio output does. */
 let refuseAudio = false;
 Object.assign(globalThis, {
@@ -37,7 +37,9 @@ Object.assign(globalThis, {
       this.state = 'running';
       return Promise.resolve();
     }
+    closes = 0;
     close() {
+      this.closes += 1;
       this.state = 'closed';
       return Promise.resolve();
     }
@@ -46,11 +48,12 @@ Object.assign(globalThis, {
 });
 const { React, createRoot } = await loadReact();
 const { useLiveCall } = await import('../../react/src/components/live/use-live-call.ts');
+const { prepareLiveAudio } = await import('../../web/src/client/live-client.ts');
 const { act, createElement } = React;
 
 type End = { cause: string };
 type Call = {
-  startCall: (options: { video: boolean }) => void;
+  startCall: (options: { video: boolean; audio?: AudioContext }) => void;
   handleEnd: () => void;
   handleRestart: () => Promise<void>;
   prepareAudio: () => void;
@@ -92,6 +95,11 @@ function page(connection: () => unknown) {
       return inPress;
     },
     prepare: () => call?.prepareAudio(),
+    /** Starts the call with an audio output the host opened before the call existed. */
+    startWith: async (audio: AudioContext) => {
+      await act(() => call?.startCall({ video: false, audio }));
+      await settle();
+    },
     /** Presses start again on an ended call, and what audio was open as the press returned. */
     restart: () => {
       let inPress: string[] = [];
@@ -239,8 +247,24 @@ async function restartInPress() {
   return { inPress, connected, sockets: live.sockets.length };
 }
 
+/** The host opens the audio in a press before any call exists, and the call starts later. */
+async function hostPrepared(connects: boolean) {
+  opened.length = 0;
+  const audio = prepareLiveAudio();
+  const live = relay();
+  const p = page(connects ? live.connection : () => new Promise(() => {}));
+  await p.draw(() => {});
+  await p.startWith(audio);
+  const started = opened.map((a) => [a === (audio as unknown), a.state]);
+  await p.end();
+  await p.unmount();
+  return { started, ended: opened.map((a) => [a.state, a.closes]), sockets: live.sockets.length };
+}
+
 console.log(
   JSON.stringify({
+    hostPrepared: await hostPrepared(true),
+    hostPreparedNeverConnects: await hostPrepared(false),
     refused: await audioRefused(),
     restarted: await restartInPress(),
     pressed: await audioInPress(false),

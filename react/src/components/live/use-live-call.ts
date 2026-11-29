@@ -20,6 +20,18 @@ import { useLiveSessionClient } from './use-live-session-client.ts';
 
 type LiveControls = ReturnType<typeof useLiveRunnerControls>;
 
+/** How `startCall` starts a call. */
+export interface LiveStartOptions {
+  /** Turn the camera on once the call connects, when the profile takes video. */
+  video: boolean;
+  /**
+   * The audio output the host opened with `prepareLiveAudio` in the person's press, such as one
+   * made before this call existed. The call plays through it, opens no other, keeps it across
+   * reconnects, and closes it once when the call ends. Default: the call opens its own.
+   */
+  audio?: AudioContext;
+}
+
 /**
  * Calls start from the landing (voice, or video + voice), not on mount. Once
  * started, the call view stays until a reload; ending leaves Start call. Each
@@ -38,11 +50,11 @@ function useLiveCallLifecycle(
   const videoOnConnectRef = useRef(false);
 
   const startCall = useCallback(
-    (options: { video: boolean }) => {
+    (options: LiveStartOptions) => {
       videoOnConnectRef.current = options.video && videoAvailable;
       setCallStarted(true);
       setEnded(false);
-      void controls.startSession();
+      void controls.startSession(options.audio);
     },
     [controls, videoAvailable],
   );

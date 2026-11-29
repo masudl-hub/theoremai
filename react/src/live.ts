@@ -19,6 +19,7 @@ export type {
   PageToolAnswer,
   PageTools,
 } from '@theoremjs/web/client';
+export { prepareLiveAudio } from '@theoremjs/web/client';
 export type {
   LiveFacingMode,
   LiveVideoFrame,
@@ -33,6 +34,7 @@ export {
 export {
   type LiveCall,
   type LiveCallInput,
+  type LiveStartOptions,
   useLiveCall,
 } from './components/live/use-live-call.ts';
 export {

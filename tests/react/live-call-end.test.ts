@@ -11,6 +11,8 @@ Deno.test("useLiveCall opens the call's audio inside the press and reuses it, an
     sockets: 1,
   };
   assertEquals(page.printed, {
+    hostPrepared: { started: [[true, 'running']], ended: [['closed', 1]], sockets: 1 },
+    hostPreparedNeverConnects: { started: [[true, 'running']], ended: [['closed', 1]], sockets: 0 },
     refused: { ends: ['failed'], sockets: 0 },
     restarted: { inPress: ['closed', 'running'], connected: ['closed', 'running'], sockets: 2 },
     pressed: audio,

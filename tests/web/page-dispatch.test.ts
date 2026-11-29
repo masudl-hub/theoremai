@@ -159,3 +159,51 @@ Deno.test('host transport dispatches prepared page input and settled replay cann
   );
   assertEquals(effects, 1);
 });
+
+Deno.test('a page tool that fails with its own code settles the call as failed', async () => {
+  const name = 'host_transport_failing_page';
+  registerTool({
+    type: 'function',
+    name,
+    description: 'Act on the page',
+    category: 'test',
+    access: 'read-write',
+    paths: ['*'],
+    loadTier: 'T0',
+    permission: 'auto',
+    answeredBy: 'page',
+    input: z.object({ id: z.string() }),
+    output: z.object({ ok: z.boolean() }),
+  });
+  const handler = createTheoremHostHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
+    profile: { type: 'host', id: name, tools: { allow: [name] } },
+    session: () => 'host-transport-failing',
+    sessionStore: createMemorySessionStore(),
+  });
+  const transport = withPageToolDispatch(
+    createHostTransport({
+      endpoint: 'https://page.test/host',
+      fetch: (url, init) => handler(new Request(url, init)),
+    }),
+    {
+      [name]: () => ({
+        failed: { code: 'camera_off', message: 'The camera is off.', details: { tries: 1 } },
+      }),
+    },
+  );
+  const events: TurnEvent[] = [];
+  await transport.call({ name, input: { id: 'x' } }, (event) => {
+    assert(event.type !== 'unsupported' && event.type !== 'malformed');
+    events.push(event);
+  });
+  const failed = events.find((event) => event.type === 'tool' && event.tool.phase === 'error');
+  assert(failed?.type === 'tool' && failed.tool.phase === 'error');
+  const { error: _error, ...failure } = failed.tool.failure ?? {};
+  assertEquals(failure, {
+    code: 'camera_off',
+    kind: 'failed',
+    message: 'The camera is off.',
+    details: { tries: 1 },
+  });
+});

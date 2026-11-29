@@ -4,6 +4,7 @@ import {
   labelText,
   type PageAnswer,
   type PageToolExecution,
+  pageFailureSchema,
   TheoremError,
   TIMER_MAX_MS,
   type ToolOperationClaim,
@@ -25,6 +26,7 @@ export const pageToolResultSchema: z.ZodType<PageToolResult> = z.strictObject({
   grantId: z.string().min(1),
   page: z.union([
     z.strictObject({ output: jsonValueSchema }),
+    z.strictObject({ failed: pageFailureSchema }),
     z.strictObject({ unanswered: z.literal(true) }),
     z.strictObject({ timedOut: z.literal(true) }),
   ]),

@@ -1,9 +1,13 @@
-import type { JsonValue } from '@theoremjs/agents';
+import type { JsonValue, PageFailure } from '@theoremjs/agents';
 import type { ClientTurnEvent, StatedTurn } from '../transport.ts';
 import type { LiveClientTuning } from './live-options.ts';
 
-/** The page's result for a call: the tool's output schema checks it, then the model reads it. */
-export type PageToolAnswer = { output: unknown };
+/**
+ * The page's result for a call: its `output`, which the tool's output schema checks before the
+ * model reads it, or `failed` when the page could not do the call. The host picks the failure's
+ * `code`; the call fails as a handler's `ToolFailed` does, with kind `failed`.
+ */
+export type PageToolAnswer = { output: unknown } | { failed: PageFailure };
 
 /** One page tool: what the page does for a call the model made, and what it tells the model. */
 export type PageTool = (

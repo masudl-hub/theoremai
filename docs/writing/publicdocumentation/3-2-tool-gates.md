@@ -160,9 +160,10 @@ const resumeEvents = invokeTool({
 });
 ```
 
-The `PageAnswer` payload supports three outcome variants:
+The `PageAnswer` payload supports four outcome variants:
 
 * **`{ output: unknown }`**: Successful execution. The kernel validates the returned data against the tool's Zod `output` schema before serializing it for the model.
+* **`{ failed: { code, message?, details? } }`**: The page could not do the call. The kernel settles it as a handler that throws `ToolFailed` does, with kind `failed` and the page's `code`. The model reads `message`, or `code` when there is no message.
 * **`{ timedOut: true }`**: The client stopped waiting for the browser operation. The kernel settles the call with a `tool.page_timed_out` failure for the model.
 * **`{ unanswered: true }`**: The client web page does not implement a handler for the tool. The kernel settles the call with a `tool.page_no_answer` failure for the model.
 

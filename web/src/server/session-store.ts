@@ -13,6 +13,7 @@ import {
   jsonObjectSchema,
   jsonValueSchema,
   labelText,
+  pageFailureSchema,
   savedToolInvocationSchema,
   TheoremError,
   TOOL_AUTH_TYPES,
@@ -227,6 +228,7 @@ const acceptedAnswerSchema: z.ZodType<Omit<AnsweredGate, 'typed'>> = z.strictObj
   page: z
     .union([
       z.strictObject({ output: jsonValueSchema }),
+      z.strictObject({ failed: pageFailureSchema }),
       z.strictObject({ timedOut: z.literal(true) }),
       z.strictObject({ unanswered: z.literal(true) }),
     ])

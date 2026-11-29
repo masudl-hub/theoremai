@@ -1,13 +1,14 @@
 import { errorKind, publicError } from '@theoremjs/agents';
 import type { HostTransport } from './host-transport.ts';
 import type { PageTools } from './live/live-page-tool.ts';
+import type { PagePart } from './tool-resume.ts';
 import type { ChatLineSink, TheoremTransport, TurnEventSink } from './transport.ts';
 
 export type PageDispatchResult = {
   callId: string;
   operationId: string;
   grantId: string;
-  page: { output: unknown } | { unanswered: true };
+  page: PagePart;
 };
 
 export function withPageToolDispatch(

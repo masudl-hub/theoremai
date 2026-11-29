@@ -504,6 +504,7 @@ export {
   toolOperationOutcomeSchema,
   toolOperationReplySchema,
 } from './src/kernel/tools/operation.ts';
+export { pageFailureSchema } from './src/kernel/tools/page-answer.ts';
 export type {
   RunToolStepRequest,
   SettledToolCall,
@@ -513,6 +514,7 @@ export type {
 export type {
   ModelToolResult,
   PageAnswer,
+  PageFailure,
   ToolContext,
   ToolMediaEntry,
   ToolStreamEvent,

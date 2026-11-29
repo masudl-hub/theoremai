@@ -51,7 +51,11 @@ export async function runLiveToolCall(args: {
         callId,
         operationId,
         grantId,
-        ...(answer ? { output: answer.output } : { unanswered: true as const }),
+        ...(!answer
+          ? { unanswered: true as const }
+          : 'failed' in answer
+            ? { failed: answer.failed }
+            : { output: answer.output }),
       });
       continue;
     }

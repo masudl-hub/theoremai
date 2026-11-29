@@ -1,6 +1,11 @@
 import { assert, assertEquals, assertRejects, assertThrows } from '@std/assert';
 import { describeError, z } from '../../mod.ts';
-import { parseLiveClientMessage, readBody } from '../../web/src/server/mod.ts';
+import { theoremInvokeRequestSchema } from '../../web/src/client/transport.ts';
+import {
+  pageToolResultSchema,
+  parseLiveClientMessage,
+  readBody,
+} from '../../web/src/server/mod.ts';
 import { boundedRequestJson, requestByteLimit } from '../../web/src/server/request-body.ts';
 
 Deno.test('request budget rejects dishonest content length before parsing and cancels the reader', async () => {
@@ -71,5 +76,38 @@ Deno.test('malformed browser JSON never enters host diagnostics', async () => {
   for (const error of [http, live]) {
     assert(!JSON.stringify(describeError(error)).includes(secret));
     assert(!String(error).includes(secret));
+  }
+});
+
+Deno.test('a page answer that fails the call parses on the live and the chat wire', () => {
+  const failed = { code: 'camera_off', message: 'The camera is off.', details: { tries: 1 } };
+  assertEquals(
+    parseLiveClientMessage(
+      JSON.stringify({ type: 'executeTool', callId: 'c', operationId: 'o', grantId: 'g', failed }),
+    ),
+    { type: 'executeTool', callId: 'c', operationId: 'o', grantId: 'g', failed },
+  );
+  assertEquals(
+    pageToolResultSchema.parse({ callId: 'c', operationId: 'o', grantId: 'g', page: { failed } }),
+    { callId: 'c', operationId: 'o', grantId: 'g', page: { failed } },
+  );
+  assertEquals(
+    theoremInvokeRequestSchema.parse({
+      gateId: 'c',
+      operationId: 'o',
+      decision: 'approve',
+      page: { failed },
+    }).page,
+    { failed },
+  );
+  for (const bad of [{}, { code: '' }, { code: 'x', extra: 1 }]) {
+    assertThrows(() =>
+      pageToolResultSchema.parse({
+        callId: 'c',
+        operationId: 'o',
+        grantId: 'g',
+        page: { failed: bad },
+      }),
+    );
   }
 });

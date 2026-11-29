@@ -1,5 +1,6 @@
 import type { ToolGate } from '@theoremjs/agents/kernel';
 import { sessionPermissionsAfterApproval } from '@theoremjs/agents/kernel';
+import type { PageToolAnswer } from './live/live-page-tool.ts';
 
 export type ToolDecisionAction = 'allow' | 'deny';
 
@@ -10,8 +11,8 @@ export type ToolGateResolution =
   /** The page answered a `page` gate: no person decides it. */
   | { action: 'page'; page: PagePart };
 
-/** What the page sends for a call it was asked to answer: its output, or that nothing here answers the tool. */
-export type PagePart = { output: unknown } | { unanswered: true };
+/** What the page sends for a call it was asked to answer: its output, its failure, or that nothing here answers the tool. */
+export type PagePart = PageToolAnswer | { unanswered: true };
 
 /** An answer on its way to the gate on `callId`; the gate shows it until the answer settles or fails. */
 export type AnsweringGate = {

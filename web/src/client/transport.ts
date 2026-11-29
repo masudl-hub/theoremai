@@ -22,6 +22,7 @@ import {
   errorKindSchema,
   type GateDecision,
   isAbortError,
+  pageFailureSchema,
   TheoremError,
   TURN_EVENT_SCHEMAS,
   type TurnEvent,
@@ -216,6 +217,7 @@ export type TheoremInvokeRequest = {
 };
 const pagePart = z.union([
   z.strictObject({ unanswered: z.literal(true) }),
+  z.strictObject({ failed: pageFailureSchema }),
   z
     .strictObject({ output: z.unknown() })
     .refine((part) => 'output' in part)

@@ -12,6 +12,8 @@ import {
   type GateDecision,
   type JsonValue,
   jsonValueSchema,
+  type PageFailure,
+  pageFailureSchema,
   type ToolGate,
   type TraceRecord,
   TURN_EVENT_SCHEMAS,
@@ -94,6 +96,8 @@ export type LiveClientMessage =
       /** What the browser did for a tool that runs there; a relay hands it to the session as `page.output`. */
       output?: unknown;
       grantId?: string;
+      /** The browser could not do the call; a relay hands it to the session as `page.failed`. */
+      failed?: PageFailure;
       unanswered?: true;
     };
 const liveClientMessage = z.discriminatedUnion('type', [
@@ -110,6 +114,7 @@ const liveClientMessage = z.discriminatedUnion('type', [
     secret: z.string().optional(),
     output: z.unknown().optional(),
     grantId: z.string().min(1).optional(),
+    failed: pageFailureSchema.optional(),
     unanswered: z.literal(true).optional(),
   }),
 ]);

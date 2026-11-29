@@ -1734,3 +1734,27 @@ Deno.test('a socket that opened while createSocket was awaited still gets the op
     live.restore();
   }
 });
+
+Deno.test('a live page tool that fails the call sends its failure, with no output', async () => {
+  const sent: unknown[] = [];
+  const failed = { code: 'camera_off', message: 'The camera is off.' };
+  await runLiveToolCall({
+    executeToolOnRelay: (args) => {
+      sent.push(args);
+      return Promise.resolve(
+        sent.length === 1
+          ? { status: 'dispatched', grantId: 'grant', arguments: {} }
+          : { status: 'settled' },
+      );
+    },
+    pageTools: { capture: () => ({ failed }) },
+    name: 'capture',
+    toolArgs: {},
+    callId: 'c',
+    operationId: 'o',
+  });
+  assertEquals(sent, [
+    { callId: 'c', operationId: 'o' },
+    { callId: 'c', operationId: 'o', grantId: 'grant', failed },
+  ]);
+});

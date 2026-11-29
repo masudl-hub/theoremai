@@ -175,6 +175,7 @@ await client.connect();
 ```
 
 - A call dispatched to the page runs the `pageTools` function of the same name. Its `output` goes to the model.
+- A function that cannot do the call returns `{ failed: { code, message?, details? } }`. The call fails as a handler that throws `ToolFailed` does, with kind `failed` and your `code`. The model reads `message`, or `code` when there is no message. The same answer works through `withPageToolDispatch` in a chat.
 - A page tool with no function, or a function that throws, answers with no answer. The console names a page tool that has no function. The call does not wait.
 - `onGate` answers every other gate: ask the user, then return what `continueGatedToolInvocation` makes of the answer. Without `onGate`, the client refuses every gate.
 - When the connection closes, the calls still open fail, and the relay closes the session.

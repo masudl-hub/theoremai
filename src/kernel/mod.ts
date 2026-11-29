@@ -387,6 +387,7 @@ export {
   toolOperationOutcomeSchema,
   toolOperationReplySchema,
 } from './tools/operation.ts';
+export { pageFailureSchema } from './tools/page-answer.ts';
 export { toolAuthForCall } from './tools/registry.ts';
 export type {
   RunToolStepRequest,
@@ -399,6 +400,7 @@ export { CredentialRefusedError } from './tools/signed-in-fetch.ts';
 export type {
   ModelToolResult,
   PageAnswer,
+  PageFailure,
   ToolAuthConfig,
   ToolAuthFor,
   ToolContext,

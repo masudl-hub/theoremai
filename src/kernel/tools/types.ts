@@ -161,13 +161,22 @@ export interface InvokeToolResume {
 }
 
 /**
- * What the page did for a call to a tool it answers: its `output`, `timedOut` when the relay
- * stopped waiting for it, or `unanswered` when the page has nothing that answers the tool.
+ * The page's own reason a call to a tool it answers failed. The host picks `code`; the call
+ * settles as a handler's `ToolFailed` with kind `failed`, and `message` (or `code` when left
+ * out) is what the model reads.
+ */
+export type PageFailure = { code: string; message?: string; details?: Record<string, unknown> };
+
+/**
+ * What the page did for a call to a tool it answers: its `output`, `failed` when it could not
+ * do the call, `timedOut` when the relay stopped waiting for it, or `unanswered` when the page
+ * has nothing that answers the tool.
  */
 export type PageAnswer =
-  | { output: unknown; timedOut?: undefined; unanswered?: undefined }
-  | { timedOut: true; unanswered?: undefined }
-  | { unanswered: true; timedOut?: undefined };
+  | { output: unknown; failed?: undefined; timedOut?: undefined; unanswered?: undefined }
+  | { failed: PageFailure; output?: undefined; timedOut?: undefined; unanswered?: undefined }
+  | { timedOut: true; failed?: undefined; unanswered?: undefined }
+  | { unanswered: true; failed?: undefined; timedOut?: undefined };
 
 export interface ToolContext {
   profile: Profile;

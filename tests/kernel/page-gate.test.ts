@@ -1,9 +1,11 @@
 import { createTestKernelScope as createKernelScope } from '../fixtures/provider-scope.ts';
 import '../fixtures/test-host.ts';
+import { assert } from '@std/assert';
 import { z } from 'zod';
 import { assertEquals } from '../../src/kernel/engine/assert.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import type { KernelScope } from '../../src/kernel/scope.ts';
+import { ToolFailed } from '../../src/kernel/tools/failed.ts';
 import { answerGatedCall } from '../../src/kernel/tools/gate-answer.ts';
 import type { PageAnswer } from '../../src/kernel/tools/types.ts';
 import type { TurnEvent } from '../../src/kernel/types.ts';
@@ -11,7 +13,10 @@ import { geminiModels } from '../fixtures/models.ts';
 
 const PROFILE = 'page_gate_agent';
 
-function scopeWithPageTool(permission: 'auto' | 'always_confirm' = 'auto'): KernelScope {
+function scopeWithPageTool(
+  permission: 'auto' | 'always_confirm' = 'auto',
+  handler?: () => never,
+): KernelScope {
   const scope = createKernelScope();
   scope.tools.register({
     type: 'function',
@@ -24,7 +29,7 @@ function scopeWithPageTool(permission: 'auto' | 'always_confirm' = 'auto'): Kern
     permission,
     input: z.object({ id: z.string() }),
     output: z.object({ shown: z.boolean() }),
-    answeredBy: 'page',
+    ...(handler ? { handler } : { answeredBy: 'page' as const }),
   });
   scope.profiles.register(
     defineProfile({
@@ -103,4 +108,50 @@ Deno.test('a gate answer carries the page answer only with an approval', () => {
     refused = true;
   }
   assertEquals(refused, true);
+});
+
+Deno.test('a page that fails the call settles it as a handler that throws ToolFailed does', async () => {
+  const failure = {
+    code: 'camera_off',
+    message: 'The camera is off.',
+    details: { facing: 'user' },
+  };
+  const pageScope = scopeWithPageTool();
+  const handlerScope = scopeWithPageTool('auto', () => {
+    throw new ToolFailed({
+      code: failure.code,
+      kind: 'failed',
+      message: failure.message,
+      details: failure.details,
+    });
+  });
+  const settledEvent = async (scope: KernelScope, page?: PageAnswer) => {
+    const events: TurnEvent[] = [];
+    for await (const event of scope.invokeTool({
+      profile: PROFILE,
+      name: 'highlight',
+      input: { id: 'pricing' },
+      ...(page ? { page, resume: { granted: true } } : {}),
+    })) {
+      events.push(event);
+    }
+    const last = events.findLast((e) => e.type === 'tool');
+    assert(last?.type === 'tool' && 'phase' in last.tool && last.tool.phase === 'error');
+    const {
+      name: _name,
+      callId: _callId,
+      at: _at,
+      operationId: _op,
+      ...rest
+    } = last.tool as unknown as Record<string, unknown>;
+    return rest;
+  };
+  const fromPage = await settledEvent(pageScope, { failed: failure });
+  const fromHandler = await settledEvent(handlerScope);
+  assertEquals(fromPage, fromHandler);
+  assertEquals((fromPage.failure as { kind: string }).kind, 'failed');
+  assertEquals((fromPage.failure as { code: string }).code, 'camera_off');
+
+  const bare = await settledEvent(pageScope, { failed: { code: 'camera_off' } });
+  assertEquals((bare.failure as { message: string }).message, 'camera_off');
 });

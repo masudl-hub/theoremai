@@ -1,5 +1,4 @@
 /// <reference lib="dom" />
-import { Window } from 'happy-dom';
 import { z } from 'zod';
 import {
   defaultKernelScope,
@@ -12,6 +11,7 @@ import { createChatController } from '../../web/src/client/chat.ts';
 import { createHttpTransport } from '../../web/src/client/transport.ts';
 import { createMemoryConversationStore, createTheoremHandler } from '../../web/src/server/mod.ts';
 import { registerFixtureProviders } from '../fixtures/provider-scope.ts';
+import { installDom, loadReact } from '../fixtures/react-page.ts';
 import { fixtureHostOptions } from '../fixtures/registered-runner.ts';
 import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
 
@@ -111,43 +111,10 @@ const page = createChatController({
 await page.sendText('Book a room');
 if (page.getState().failure || !ref) throw new Error('the turn did not save');
 
-/** The page the reload mounts the chat in. */
-function installDom() {
-  const win = new Window({ url: 'https://app.test/' });
-  for (const key of [
-    'window',
-    'document',
-    'navigator',
-    'Node',
-    'Element',
-    'HTMLElement',
-    'getComputedStyle',
-    'matchMedia',
-    'requestAnimationFrame',
-    'cancelAnimationFrame',
-    'ResizeObserver',
-    'IntersectionObserver',
-    'MutationObserver',
-  ]) {
-    const value = key === 'window' ? win : (win as unknown as Record<string, unknown>)[key];
-    const bound = /^(get|request|cancel|match)/.test(key)
-      ? (value as (...args: unknown[]) => unknown).bind(win)
-      : value;
-    Object.defineProperty(globalThis, key, { value: bound, configurable: true, writable: true });
-  }
-  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-}
-
 installDom();
-// why: Specifiers held in values keep the type check off the React tree, which has its own.
-const load = (path: string) => import(path);
-const react = '../../react/node_modules';
-const React = await load(`${react}/react/index.js`);
-const { createRoot } = await load(`${react}/react-dom/client.js`);
-const { TheoremChat } = await load('../../react/src/ui/TheoremChat.tsx');
-const { act, createElement } = React.default ?? React;
-// why: The .tsx under test transpiles to the classic JSX runtime, which reads this global.
-Object.assign(globalThis, { React: React.default ?? React });
+const { React, createRoot, source } = await loadReact();
+const { TheoremChat } = await source('ui/TheoremChat.tsx');
+const { act, createElement } = React;
 
 const given: unknown[] = [];
 const host = document.body.appendChild(document.createElement('div'));

@@ -613,7 +613,7 @@ To show a snapshot control in `LiveRunner`, give `useLiveCall` an `onSnapshot`. 
 
 ### Change what the call view draws
 
-Use `slots` when your call view needs other parts than Theorem's. Each slot is a `LiveSlot`:
+Use `slots` when your call view needs other parts than Theorem's. Each slot except `pin` is a `LiveSlot`:
 
 - Leave a slot out to keep Theorem's part.
 - Set it to `null` to draw nothing there.
@@ -621,7 +621,7 @@ Use `slots` when your call view needs other parts than Theorem's. Each slot is a
 
 | Component | Slots |
 | --- | --- |
-| `LiveRunner` | `landing`, `header`, `notices`, `waveform`, `controls`, `captions`, `gate` |
+| `LiveRunner` | `landing`, `header`, `notices`, `waveform`, `pin`, `controls`, `captions`, `gate` |
 | `LiveCallTile` | `media`, `time`, `controls`, `gate` |
 
 `controls` is a `LiveControlsSlot`. Its function gets the call and Theorem's controls as `{ id, node }`, in order, so you can reorder, remove, or add one. `captions: null` also removes the captions panel and its toggle. `LiveRunner` also takes `captionsDefaultOpen`. Default: `true`.
@@ -632,6 +632,21 @@ Use `slots` when your call view needs other parts than Theorem's. Each slot is a
   slots={{
     notices: null,
     controls: (_call, controls) => controls.filter((c) => c.id !== 'video').map((c) => c.node),
+  }}
+/>
+```
+
+`pin` is your own part on the call screen, between the waveform and the controls. It shows whether the captions panel is open or closed. It is a `LivePin`: any `ReactNode`, or a function that gets the call and returns one. Theorem draws nothing there by default. Your code decides what shows, what replaces it, and when it goes: to remove it, pass `null` or leave it out.
+
+```tsx
+const [pinned, setPinned] = useState<string | null>(null);
+
+<LiveRunner
+  call={call}
+  slots={{
+    pin: pinned ? (
+      <ActionCard title={pinned} actions={<Button label="Close" onClick={() => setPinned(null)} />} />
+    ) : null,
   }}
 />
 ```

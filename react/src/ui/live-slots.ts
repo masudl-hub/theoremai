@@ -9,6 +9,13 @@ import type { LiveCall } from '../components/live/use-live-call.ts';
  */
 export type LiveSlot = null | ((call: LiveCall, standard: ReactNode) => ReactNode);
 
+/**
+ * What a host pins on the call screen, above the controls: a node, or a function of the call that
+ * returns one. Theorem draws nothing there by default. The host decides what shows, what replaces
+ * it, and when it goes.
+ */
+export type LivePin = ReactNode | ((call: LiveCall) => ReactNode);
+
 /** The controls a live view draws, by name. */
 export type LiveControlId =
   | 'mic'
@@ -51,6 +58,11 @@ export function renderLiveSlot(
   if (slot === undefined) return standard;
   if (slot === null) return null;
   return slot(call, standard);
+}
+
+/** What a pin draws: the host's node, or what its function returns for the call. */
+export function renderLivePin(pin: LivePin, call: LiveCall): ReactNode {
+  return typeof pin === 'function' ? pin(call) : pin;
 }
 
 /** What the controls slot draws, as `renderLiveSlot` does for one part. */

@@ -46,6 +46,7 @@ export type {
   LiveControl,
   LiveControlId,
   LiveControlsSlot,
+  LivePin,
   LiveSlot,
   LiveVideoPreviewOptions,
 } from './ui/live-slots.ts';

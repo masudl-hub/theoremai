@@ -73,27 +73,18 @@ export function VesselDispatchChat() {
 [`<LiveRunner />`](../../../react/src/ui/LiveRunner.tsx) provides a turnkey interface for `live` profiles, managing microphone streams, gapless 24kHz audio synthesis, real-time audio waveforms, and device camera streaming over a WebSocket relay.
 
 ```tsx
-import { LiveRunner } from '@theoremjs/react/live';
-import { useTheoremInterface, createHttpTransport } from '@theoremjs/react';
+import { LiveRunner, useLiveCall } from '@theoremjs/react/live';
+import type { LiveProfileInterface } from '@theoremjs/agents/interface';
 
-const transport = createHttpTransport({ endpoint: '/api/theorem' });
-
-export function HarborCallView() {
-  const described = useTheoremInterface(transport);
-
-  if (described.status !== 'ready' || described.iface.type !== 'live') {
-    return <div>Connecting to dispatch relay...</div>;
-  }
-
-  return (
-    <LiveRunner
-      iface={described.iface}
-      connection={() => ({
-        relayUrl: 'wss://api.example.com/api/live/relay',
-        profile: 'harbor.live_dispatch',
-      })}
-    />
-  );
+export function HarborCallView({ iface }: { iface: LiveProfileInterface }) {
+  const call = useLiveCall({
+    iface,
+    connection: () => ({
+      relayUrl: 'wss://api.example.com/api/live/relay',
+      profile: 'harbor.live_dispatch',
+    }),
+  });
+  return <LiveRunner call={call} />;
 }
 ```
 
@@ -102,6 +93,7 @@ export function HarborCallView() {
 - **Camera Flip & Preview**: Manages front and rear camera selection (`facingMode: 'user' | 'environment'`) and downsamples frames to 640x480 at 400ms intervals.
 - **Approval Dialogs**: Renders [`ApprovalCard`](../../../react/src/ui/ToolGateCard.tsx) modals over the active call when sensitive tools trigger human confirmation gates.
 - **Captions Drawer**: Provides real-time transcription history with user and agent distinction.
+- **Your Pinned Part**: `slots.pin` draws your own `ReactNode`, or what a function of the call returns, between the waveform and the controls, whether the captions are open or closed. Theorem draws nothing there by default; your code decides what shows and when it goes.
 - **Tool Media**: Captions show the media a tool sent, and a reference through `resolveMedia`, as `TheoremChat` does. Pass `media="all"` to show every piece.
 
 ---

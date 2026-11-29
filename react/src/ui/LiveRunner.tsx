@@ -34,10 +34,12 @@ import {
   type LiveControl,
   type LiveControlId,
   type LiveControlsSlot,
+  type LivePin,
   type LiveSlot,
   type LiveVideoPreviewOptions,
   liveControlIds,
   renderLiveControls,
+  renderLivePin,
   renderLiveSlot,
 } from './live-slots.ts';
 import {
@@ -60,6 +62,8 @@ export type LiveRunnerSlots = {
   /** The failure and session-ended banners. */
   notices?: LiveSlot;
   waveform?: LiveSlot;
+  /** The host's own part, between the waveform and the controls, whether the captions are open or closed; see {@link LivePin}. */
+  pin?: LivePin;
   controls?: LiveControlsSlot;
   /** The captions panel's content. `null` also removes the panel and its toggle. */
   captions?: LiveSlot;
@@ -329,6 +333,7 @@ function LiveStage({
             )}
           </VStack>
         </StackItem>
+        {renderLivePin(slots.pin, call)}
         {slots.controls === null ? null : (
           <LiveControls
             call={call}

@@ -139,7 +139,7 @@ function captureAndSendFrame(videoElement: HTMLVideoElement, canvas: HTMLCanvasE
 For turnkey applications, [`LiveRunner`](../../../react/README.md) from `@theoremjs/react/live` automates camera acquisition, device toggling (`facingMode: 'user' | 'environment'`), canvas downsampling (ideal 640x480, a frame every 400 ms by default; set `video.frameIntervalMs` on `useLiveCall` to change it), and video preview rendering:
 
 ```tsx
-import { LiveRunner } from '@theoremjs/react/live';
+import { LiveRunner, useLiveCall } from '@theoremjs/react/live';
 import type { LiveProfileInterface } from '@theoremjs/agents/interface';
 
 interface CallProps {
@@ -147,17 +147,18 @@ interface CallProps {
 }
 
 export function VesselDispatchCall({ iface }: CallProps) {
-  return (
-    <LiveRunner
-      iface={iface}
-      connection={() => ({
-        relayUrl: 'wss://api.example.com/api/live/relay',
-        profile: 'harbor.live_dispatch',
-      })}
-    />
-  );
+  const call = useLiveCall({
+    iface,
+    connection: () => ({
+      relayUrl: 'wss://api.example.com/api/live/relay',
+      profile: 'harbor.live_dispatch',
+    }),
+  });
+  return <LiveRunner call={call} />;
 }
 ```
+
+To show your own part on the call screen, such as a link or a file the call sent, pass it as `slots.pin` to `LiveRunner`: a `ReactNode`, or a function that gets the call and returns one. It is drawn between the waveform and the controls, whether the captions are open or closed. Theorem draws nothing there by default, and your code decides what shows, what replaces it, and when it goes. See [Change what the call view draws](../../../react/README.md#change-what-the-call-view-draws).
 
 ---
 

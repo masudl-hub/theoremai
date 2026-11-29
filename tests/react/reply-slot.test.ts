@@ -219,3 +219,21 @@ Deno.test('a message split off by its key keeps the time the turn clock gave its
   });
   assert(!html.includes('1970'), 'a split message found no time');
 });
+
+Deno.test("words from another key draw after an earlier reply's slot, not above it", () => {
+  const html = draw({
+    blocks: [
+      { id: 'q', kind: 'user-text', text: 'Call me', host: { place: 'page' } },
+      { id: 'w', kind: 'text', text: 'Here is your link.', host: { place: 'page' } },
+      { id: 's', kind: 'text', text: 'Hello on the call.', host: { place: 'phone' } },
+    ],
+    turnKeyOf,
+    slots: {
+      reply: ({ host }: { host: { place: string }[] }) =>
+        host[0]?.place === 'page' ? createElement('mark', null, 'join card') : null,
+    },
+  });
+  const card = html.indexOf('join card');
+  assert(html.indexOf('Here is your link.') < card);
+  assert(card < html.indexOf('Hello on the call.'));
+});

@@ -32,6 +32,9 @@ import {
   type Icon as TablerIcon,
 } from '@tabler/icons-react';
 import { createElement, type ReactNode } from 'react';
+import { toolStatusIcon } from './tool-status-icons.ts';
+
+export { type ToolStatusIcons, toolStatusIcon } from './tool-status-icons.ts';
 
 const TABLER_BY_NAME: Record<IconName, TablerIcon> = {
   close: IconX,
@@ -65,10 +68,16 @@ const TABLER_BY_NAME: Record<IconName, TablerIcon> = {
   upload: IconUpload,
 };
 
-/** Astryx semantic icon registry drawn from Tabler (replaces neutral's lucide set). */
-export const tablerIcons = Object.fromEntries(
+const drawn = Object.fromEntries(
   Object.entries(TABLER_BY_NAME).map(([name, Glyph]) => [
     name,
     createElement(Glyph, { size: '1em', stroke: 1.75, 'aria-hidden': true }),
   ]),
 ) as Record<IconName, ReactNode>;
+
+/** Astryx semantic icon registry drawn from Tabler (replaces neutral's lucide set). */
+export const tablerIcons: Record<IconName, ReactNode> = {
+  ...drawn,
+  success: toolStatusIcon('finished', drawn.success),
+  error: toolStatusIcon('failed', drawn.error),
+};

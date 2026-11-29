@@ -59,7 +59,7 @@ export { type RefTokenOptions, refToken } from './composer-refs.tsx';
 export { TheoremDecisionAnswers, type TheoremDecisionAnswersProps } from './DecisionAnswers.tsx';
 export { useDisclosureMotion } from './disclosure-motion.ts';
 export { EmbeddingSpaceView, type EmbeddingSpaceViewProps } from './EmbeddingSpace.tsx';
-export { tablerIcons } from './icons.ts';
+export { type ToolStatusIcons, tablerIcons, toolStatusIcon } from './icons.ts';
 export { LiveCaptionsPanel, type LiveCaptionsPanelProps } from './LiveCaptionsPanel.tsx';
 export {
   composerDrawerLabel,

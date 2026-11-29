@@ -386,3 +386,26 @@ for (const [starts, ref] of [
     await drawn.close();
   });
 }
+
+for (const layout of ['row', 'stacked']) {
+  Deno.test(`the ${layout} composer draws its problem with the host's status, not Astryx's`, async () => {
+    const seen: unknown[] = [];
+    const renderStatus = (status: unknown) => {
+      seen.push(status);
+      return h('p', { 'data-host-status': '' }, 'Host status');
+    };
+    const failure = { error: 'Could not send', kind: 'network' };
+    const drawn = await bar({ layout, failure, renderStatus });
+    assertEquals(seen.at(-1), { type: 'error', message: 'Could not send' });
+    assert(document.querySelector('[data-host-status]'));
+    assertEquals(document.body.textContent?.split('Could not send').length, 1);
+    await drawn.close();
+  });
+
+  Deno.test(`the ${layout} composer with no problem draws no host status`, async () => {
+    let calls = 0;
+    const drawn = await bar({ layout, failure: null, renderStatus: () => calls++ });
+    assertEquals(calls, 0);
+    await drawn.close();
+  });
+}

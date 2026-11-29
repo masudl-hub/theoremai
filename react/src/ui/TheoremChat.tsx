@@ -2,6 +2,7 @@ import { Banner } from '@astryxdesign/core/Banner';
 import { Center } from '@astryxdesign/core/Center';
 import {
   type ChatComposerInputHandle,
+  type ChatComposerStatus,
   type ChatComposerTrigger,
   ChatLayout,
 } from '@astryxdesign/core/Chat';
@@ -201,6 +202,8 @@ export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
   renderRef?: (ref: UserRef) => ReactNode;
   /** Stands in for the send button while the composer is empty; see `ChatComposerBarProps.emptyAction`. */
   composerEmptyAction?: ReactNode;
+  /** Draws the composer's problem in place of Astryx's; see `ChatComposerBarProps.renderStatus`. */
+  renderComposerStatus?: (status: ChatComposerStatus) => ReactNode;
   /**
    * The transcript's own options, given to {@link TheoremChatTranscript} as they are: its `slots`,
    * such as the `reply` slot, and how it lays out a reply. `Host` is the type of the values your
@@ -291,6 +294,8 @@ export type TheoremChatComposerProps = {
   pills?: readonly ComposerPill[];
   /** Stands in for the send button while the composer is empty; see `ChatComposerBarProps.emptyAction`. */
   emptyAction?: ReactNode;
+  /** Draws the composer's problem in place of Astryx's; see `ChatComposerBarProps.renderStatus`. */
+  renderStatus?: (status: ChatComposerStatus) => ReactNode;
 };
 
 /**
@@ -311,10 +316,12 @@ export function TheoremChatComposer({
   refText,
   renderRef,
   emptyAction,
+  renderStatus,
 }: TheoremChatComposerProps) {
   return (
     <ChatComposerBar
       emptyAction={emptyAction}
+      renderStatus={renderStatus}
       iface={iface}
       layout={layout}
       icons={icons}
@@ -417,6 +424,7 @@ function ChatBodyComposer({
         refText={body.refText}
         renderRef={body.renderRef}
         emptyAction={body.composerEmptyAction}
+        renderStatus={body.renderComposerStatus}
       />
     );
   const failure = chat.failure;

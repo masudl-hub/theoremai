@@ -185,6 +185,12 @@ export type ChatComposerBarProps = {
    * starts a call. Never replaces stop or the send menu. Omit to keep the send button.
    */
   emptyAction?: ReactNode;
+  /**
+   * Draws the composer's problem: a send that failed (`error`), or files and a voice note it
+   * could not take (`warning`). Give the node its own `role`: `alert` for an error, `status` for
+   * a warning. Omit to keep Astryx's.
+   */
+  renderStatus?: (status: ChatComposerStatus) => ReactNode;
 };
 
 /** A Live call's text line: it is sent as typed, so there is nothing to attach, queue, or stop. */
@@ -1126,6 +1132,7 @@ function RowComposerBar({
         )
       }
       status={parts.status}
+      renderStatus={props.renderStatus}
     />
   );
 }
@@ -1139,7 +1146,8 @@ function StackedComposerBar({
   parts: ComposerBarParts;
 }) {
   const isStopShown = parts.primary === 'stop';
-  return (
+  const hostStatus = parts.status && props.renderStatus?.(parts.status);
+  const composer = (
     <ChatComposer
       // why: No keyboard focus ring on the composer (product choice): zero Astryx's
       // focus-outline token for this subtree. The editor still shows its caret.
@@ -1185,7 +1193,15 @@ function StackedComposerBar({
           />
         )
       }
-      status={parts.status}
+      status={props.renderStatus ? undefined : parts.status}
     />
+  );
+  // why: Astryx's composer draws only its own status, so the host's goes under it, where Astryx's sits.
+  if (!hostStatus) return composer;
+  return (
+    <VStack gap={2} width="100%">
+      {composer}
+      {hostStatus}
+    </VStack>
   );
 }

@@ -79,6 +79,8 @@ export type ComposerRowParts = {
   /** The send button, or the send menu while a reply runs. */
   action: ReactNode;
   status?: ChatComposerStatus;
+  /** Draws the status in place of Astryx's Banner. */
+  renderStatus?: (status: ChatComposerStatus) => ReactNode;
 };
 
 /**
@@ -399,8 +401,9 @@ function RowSurface(
   );
 }
 
-function RowStatus({ status }: { status?: ChatComposerStatus }) {
+function RowStatus({ status, renderStatus }: Pick<ComposerRowParts, 'status' | 'renderStatus'>) {
   if (!status) return null;
+  if (renderStatus) return renderStatus(status);
   return (
     <Banner
       status={status.type}
@@ -438,7 +441,7 @@ export function ChatComposerRow(props: ComposerRowParts) {
         record={props.record}
         action={props.action}
       />
-      <RowStatus status={props.status} />
+      <RowStatus status={props.status} renderStatus={props.renderStatus} />
     </VStack>
   );
 }

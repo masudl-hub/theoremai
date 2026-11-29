@@ -183,6 +183,7 @@ To draw your own figures like the trace panel does, `@theoremjs/react/ui` also e
 | `media` | Which media from tools the chat shows. `'sent'` shows only what a tool sent to the person. `'all'` also shows what only the model read, for an evaluation view. Default: `'sent'`. See [Tool media](#tool-media). |
 | `resolveMedia` | Turns a tool's reference into an address the page can load. See [Tool media](#tool-media). |
 | `mediaViewer` | The viewer every picture and video opens in. Default: Astryx's Lightbox, with zoom. See [Your own media viewer](#your-own-media-viewer). |
+| `transcript` | The options of `TheoremChatTranscript` that the chat does not set itself, given to its transcript as they are: `slots`, `dividers`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `showWorkStatus`, and `showResumedNotice`. Its type is `TheoremChatTranscriptOptions`. See [Draw under a reply](#draw-under-a-reply). |
 
 ### The row composer's look
 
@@ -718,7 +719,7 @@ function Dock({ chat, iface }) {
 }
 ```
 
-`TheoremChatComposer` takes `layout`, `icons`, `pills`, `placeholder`, `inputRef`, `inputComponent`, `triggers`, `refText`, and `renderRef`. Pass it the `refText` you gave `useTheoremChat`. `TheoremChatTranscript` takes the props of `ChatTranscript` that the chat does not give: `handle`, `emptyState`, `dividers`, `usage`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `showWorkStatus`, `renderRef`, and `slots`. Its `handle` is the handle of the profile when you leave it out. Put both pieces inside one `TheoremSurface`. It takes what `TheoremChat` takes for the look and the media: `theme`, `mode`, `labels`, `detectCodeLanguage`, `media`, `resolveMedia`, and `mediaViewer`.
+`TheoremChatComposer` takes `layout`, `icons`, `pills`, `placeholder`, `inputRef`, `inputComponent`, `triggers`, `refText`, and `renderRef`. Pass it the `refText` you gave `useTheoremChat`. `TheoremChatTranscript` takes the props of `ChatTranscript` that the chat does not give: `handle`, `emptyState`, `dividers`, `usage`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `showWorkStatus`, `showResumedNotice`, `renderRef`, and `slots`. Its `handle` is the handle of the profile when you leave it out. Put both pieces inside one `TheoremSurface`. It takes what `TheoremChat` takes for the look and the media: `theme`, `mode`, `labels`, `detectCodeLanguage`, `media`, `resolveMedia`, and `mediaViewer`.
 
 Use `pills` to show your own notice in the pill row of the `row` layout, for example "New from your agent" while the chat is closed. Each pill is `{ id, label, icon?, onSelect? }`. It comes after the working pill and the background calls, and looks like them. The icon goes before the words. A click calls `onSelect`. A pill without `onSelect` only shows.
 
@@ -754,7 +755,7 @@ The hooks and the client write no English text. They return kinds, codes, and st
 
 ### Draw under a reply
 
-To draw your own part under a reply, such as a card that a tool's result asks for, pass `slots={{ reply }}` to `ChatTranscript` or `TheoremChatTranscript`. `reply` is called for each reply and draws inside its message, under what the reply wrote. Without it, or with `reply: null`, nothing is drawn.
+To draw your own part under a reply, such as a card that a tool's result asks for, pass `slots={{ reply }}` to `ChatTranscript` or `TheoremChatTranscript`, or `transcript={{ slots: { reply } }}` to `TheoremChat`. `reply` is called for each reply and draws inside its message, under what the reply wrote. Without it, or with `reply: null`, nothing is drawn.
 
 `reply` receives a `ChatReply`:
 
@@ -780,19 +781,17 @@ beforeSave: async (at, reply) => ({
 // page
 type JoinCard = { card: 'join'; room: string };
 
-<TheoremChatTranscript<JoinCard>
-  chat={chat}
-  iface={iface}
-  slots={{
-    reply: ({ host }) => {
-      const join = host.find((value) => value.card === 'join');
-      return join ? (
-        <ActionCard title={`Join ${join.room}`} actions={<Button label="Join" onClick={() => open(join.room)} />} />
-      ) : null;
-    },
-  }}
-/>
+const drawJoinCard = ({ host }: ChatReply<JoinCard>) => {
+  const join = host.find((value) => value.card === 'join');
+  return join ? (
+    <ActionCard title={`Join ${join.room}`} actions={<Button label="Join" onClick={() => open(join.room)} />} />
+  ) : null;
+};
+
+<TheoremChat<JoinCard> endpoint="/api/theorem" transcript={{ slots: { reply: drawJoinCard } }} />
 ```
+
+`TheoremChatTranscript` takes the slot as `slots={{ reply: drawJoinCard }}`, with the same type argument.
 
 The type argument is the type of your values, a JSON object type. Theorem does not check their shape against it.
 

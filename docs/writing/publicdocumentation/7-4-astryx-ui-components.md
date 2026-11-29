@@ -64,6 +64,7 @@ export function VesselDispatchChat() {
 - **`pageTools`**: Handles tools declared with `answeredBy: 'page'`. The client executes the function and returns output over HTTP without displaying prompt dialogs to the user. A function returns `{ output }`, or `{ failed: { code, message?, details? } }` when the page cannot do the call. A failed answer fails the call as a server tool that throws `ToolFailed` does: you choose the `code`, and the model reads the `message`, or the `code` when there is no message.
 - **`trace`**: Renders an interactive trace inspector panel when the profile has observability enabled.
 - **`usage`**: Displays token counts and estimated costs under completed assistant turns.
+- **`transcript`**: Gives the transcript the options of `TheoremChatTranscript` that the chat does not set itself: `slots`, `dividers`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `showWorkStatus`, and `showResumedNotice`. See [Draw Under a Reply](#draw-under-a-reply).
 
 ---
 
@@ -188,7 +189,7 @@ import {
 
 ### Draw Under a Reply
 
-Use the `reply` slot when a reply needs your own part under it, such as a card a tool's result asks for. Pass `slots={{ reply }}` to `ChatTranscript` or `TheoremChatTranscript`. The slot draws inside each reply's message, under what the reply wrote. Without it, nothing is drawn.
+Use the `reply` slot when a reply needs your own part under it, such as a card a tool's result asks for. Pass `transcript={{ slots: { reply } }}` to `TheoremChat`, or `slots={{ reply }}` to `ChatTranscript` or `TheoremChatTranscript`. The slot draws inside each reply's message, under what the reply wrote. Without it, nothing is drawn.
 
 Your server decides what the slot gets. In `beforeSave`, set `host`, a JSON object, on a block of the reply. Read the reply's tool outputs there when the value comes from a tool. Theorem saves the value with the block and never reads it. The page cannot set it.
 
@@ -207,21 +208,17 @@ The slot receives a `ChatReply`: the reply's `blocks`, its `host` values in orde
 ```tsx
 type BerthCard = { card: 'berth'; berth: string };
 
-<TheoremChatTranscript<BerthCard>
-  chat={chat}
-  iface={iface}
-  slots={{
-    reply: ({ host }) => {
-      const assigned = host.find((value) => value.card === 'berth');
-      return assigned ? (
-        <ActionCard
-          title={`Berth ${assigned.berth} assigned`}
-          actions={<Button label="Show on map" onClick={() => showBerth(assigned.berth)} />}
-        />
-      ) : null;
-    },
-  }}
-/>
+const drawBerthCard = ({ host }: ChatReply<BerthCard>) => {
+  const assigned = host.find((value) => value.card === 'berth');
+  return assigned ? (
+    <ActionCard
+      title={`Berth ${assigned.berth} assigned`}
+      actions={<Button label="Show on map" onClick={() => showBerth(assigned.berth)} />}
+    />
+  ) : null;
+};
+
+<TheoremChat<BerthCard> endpoint="/api/theorem" transcript={{ slots: { reply: drawBerthCard } }} />
 ```
 
 - A reply has its values once it is saved. The chat reads the conversation again when each reply ends, so the slot gets the values then, and the same values after a reload. While the reply streams, `host` is empty.

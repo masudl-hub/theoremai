@@ -55,7 +55,7 @@ import { TheoremSurface } from './TheoremSurface.tsx';
 import { useTraceInspector, WithTrace } from './TraceInspectorPanel.tsx';
 import type { ResolveMedia, ToolMediaShown } from './tool-media.tsx';
 
-export type TheoremChatProps = {
+export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
   /** Where `createTheoremHandler` is mounted. Default `/api/theorem`. Ignored when `transport` is set. */
   endpoint?: string;
   /** Extra fetch options for the default HTTP transport (auth headers, custom fetch). */
@@ -201,7 +201,22 @@ export type TheoremChatProps = {
   renderRef?: (ref: UserRef) => ReactNode;
   /** Stands in for the send button while the composer is empty; see `ChatComposerBarProps.emptyAction`. */
   composerEmptyAction?: ReactNode;
+  /**
+   * The transcript's own options, given to {@link TheoremChatTranscript} as they are: its `slots`,
+   * such as the `reply` slot, and how it lays out a reply. `Host` is the type of the values your
+   * server sets on a reply's blocks in `beforeSave`.
+   */
+  transcript?: TheoremChatTranscriptOptions<Host>;
 };
+
+/**
+ * What {@link TheoremChat} gives its transcript from the `transcript` prop: every option of
+ * {@link TheoremChatTranscript} that the chat does not set itself.
+ */
+export type TheoremChatTranscriptOptions<Host extends JsonObject = JsonObject> = Omit<
+  TheoremChatTranscriptProps<Host>,
+  'chat' | 'iface' | 'handle' | 'usage' | 'renderRef' | 'emptyState'
+>;
 
 /** What a host can do to a mounted {@link TheoremChat}. */
 export type TheoremChatHandle = {
@@ -246,8 +261,8 @@ function ChatColumn({
   );
 }
 
-type ChatBodyProps = Omit<
-  TheoremChatProps,
+type ChatBodyProps<Host extends JsonObject = JsonObject> = Omit<
+  TheoremChatProps<Host>,
   'endpoint' | 'http' | 'transport' | 'theme' | 'mode' | 'labels' | 'detectCodeLanguage'
 > & {
   transport: TheoremTransport;
@@ -384,7 +399,7 @@ function ChatBodyComposer({
   chat,
   inputRef,
 }: {
-  body: ChatBodyProps;
+  body: Omit<ChatBodyProps, 'transcript'>;
   chat: TheoremChatState;
   inputRef: Ref<ChatComposerInputHandle>;
 }) {
@@ -408,7 +423,7 @@ function ChatBodyComposer({
   return failure ? <Banner status="error" role="alert" title={failure.error} /> : null;
 }
 
-function ChatBody(props: ChatBodyProps) {
+function ChatBody<Host extends JsonObject>(props: ChatBodyProps<Host>) {
   const {
     transport,
     iface,
@@ -436,6 +451,7 @@ function ChatBody(props: ChatBodyProps) {
     context,
     pageTools,
     onTurnEvent,
+    transcript,
   } = props;
   const t = useLabels();
   const chat = useTheoremChat({
@@ -488,6 +504,7 @@ function ChatBody(props: ChatBodyProps) {
                 scrollRef={scrollRef}
                 usage={usage}
                 renderRef={renderRef}
+                transcript={transcript}
               />
             )}
           </LayoutContent>
@@ -548,7 +565,7 @@ function ChatLanding({
  * why: the dock leaves 12px under the composer; paddingBlockEnd={3} adds 12px more for a 24px
  * bottom margin.
  */
-function ChatThread({
+function ChatThread<Host extends JsonObject>({
   composer,
   composerRef,
   maxWidth,
@@ -559,8 +576,9 @@ function ChatThread({
   scrollRef,
   usage,
   renderRef,
+  transcript,
 }: DockedComposer &
-  Pick<ChatBodyProps, 'density' | 'scrollRef' | 'usage' | 'renderRef'> & {
+  Pick<ChatBodyProps<Host>, 'density' | 'scrollRef' | 'usage' | 'renderRef' | 'transcript'> & {
     chat: TheoremChatState;
     iface: ComposerProfileInterface;
     handle: string;
@@ -588,7 +606,8 @@ function ChatThread({
         }
       >
         <ChatColumn maxWidth={maxWidth}>
-          <TheoremChatTranscript
+          <TheoremChatTranscript<Host>
+            {...transcript}
             chat={chat}
             iface={iface}
             handle={handle}
@@ -659,9 +678,9 @@ export function TheoremChatTranscript<Host extends JsonObject = JsonObject>({
   );
 }
 
-function ChatForTransport(
+function ChatForTransport<Host extends JsonObject>(
   props: Omit<
-    TheoremChatProps,
+    TheoremChatProps<Host>,
     'endpoint' | 'http' | 'theme' | 'mode' | 'labels' | 'detectCodeLanguage'
   > & {
     transport: TheoremTransport;
@@ -689,7 +708,7 @@ function ChatForTransport(
  * <TheoremChat endpoint="/api/theorem" />
  * ```
  */
-export function TheoremChat({
+export function TheoremChat<Host extends JsonObject = JsonObject>({
   endpoint,
   http,
   transport,
@@ -701,7 +720,7 @@ export function TheoremChat({
   resolveMedia,
   mediaViewer,
   ...rest
-}: TheoremChatProps) {
+}: TheoremChatProps<Host>) {
   const httpRef = useRef(http);
   httpRef.current = http;
   const resolved = useMemo(
@@ -718,7 +737,7 @@ export function TheoremChat({
       resolveMedia={resolveMedia}
       mediaViewer={mediaViewer}
     >
-      <ChatForTransport {...rest} transport={resolved} />
+      <ChatForTransport<Host> {...rest} transport={resolved} />
     </TheoremSurface>
   );
 }

@@ -99,6 +99,7 @@ export {
   type TheoremChatHandle,
   type TheoremChatProps,
   TheoremChatTranscript,
+  type TheoremChatTranscriptOptions,
   type TheoremChatTranscriptProps,
 } from './TheoremChat.tsx';
 export { TheoremDecision, type TheoremDecisionProps } from './TheoremDecision.tsx';

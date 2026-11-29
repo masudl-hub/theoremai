@@ -87,7 +87,6 @@ import {
   useResolvedMedia,
   useToolMedia,
 } from './tool-media.tsx';
-import { type ToolStatusIcons, ToolStatusIconsContext } from './tool-status-icons.ts';
 import { transcriptBlockCopyText } from './transcript-copy-text.ts';
 import { VoiceNote } from './VoiceNote.tsx';
 
@@ -96,12 +95,6 @@ type ToolBlock = Extract<TranscriptBlock, { kind: 'tool' }>;
 export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
   /** What the app draws in the transcript; see {@link ChatTranscriptSlots}. Default: nothing. */
   slots?: ChatTranscriptSlots<Host>;
-  /**
-   * Icons for a tool call's finished and failed status, apart from the theme's `success` and
-   * `error` icons. Applies when the theme draws those two through {@link toolStatusIcon}, as
-   * `theoremTheme` does. Default: the theme's icons.
-   */
-  toolStatusIcons?: ToolStatusIcons;
   /** Draws a ref in the person's message; without it the message shows as its plain text. */
   renderRef?: (ref: UserRef) => ReactNode;
   blocks: readonly TranscriptBlock[];
@@ -201,9 +194,6 @@ const ReplySlot = createContext<((reply: ChatReply) => ReactNode) | undefined>(u
 const DetailsSlot = createContext<((message: ChatMessageDetails) => ReactNode) | undefined>(
   undefined,
 );
-
-/** The app's own tool call status icons (`ChatTranscriptProps.toolStatusIcons`). */
-const HostToolStatusIcons = createContext<ToolStatusIcons | undefined>(undefined);
 
 /** What a tool call's row shows beside its label. */
 type ToolRowShows = { usage: boolean; detail: boolean; duration: boolean };
@@ -902,11 +892,7 @@ function ResultBlock({ block }: { block: TranscriptBlock }) {
 const CODE_FONT_AS_BODY = { '--font-family-code': 'var(--font-family-body)' } as CSSProperties;
 
 function ToolCalls({ calls }: { calls: ChatToolCallItem[] }) {
-  return (
-    <ToolStatusIconsContext.Provider value={useContext(HostToolStatusIcons)}>
-      <ChatToolCalls calls={calls} style={CODE_FONT_AS_BODY} />
-    </ToolStatusIconsContext.Provider>
-  );
+  return <ChatToolCalls calls={calls} style={CODE_FONT_AS_BODY} />;
 }
 
 /** A call's detail: what it ran with, then what came back. */
@@ -982,16 +968,7 @@ function rowDetail(
   shows: ToolRowShows,
   result?: ReactNode,
 ): { resultDetail?: ReactNode } {
-  // why: A result's own icons are not the call's status.
-  return shows.detail
-    ? {
-        resultDetail: (
-          <ToolStatusIconsContext.Provider value={undefined}>
-            {toolDetail(t, tool, result)}
-          </ToolStatusIconsContext.Provider>
-        ),
-      }
-    : {};
+  return shows.detail ? { resultDetail: toolDetail(t, tool, result) } : {};
 }
 
 /** A failed call's row: the person's wording of its failure, and the rest in its detail. */
@@ -1457,21 +1434,19 @@ export function ChatTranscript<Host extends JsonObject = JsonObject>(
     <TheoremLabelsProvider>
       <ReplySlot.Provider value={replySlot}>
         <DetailsSlot.Provider value={detailsSlot}>
-          <HostToolStatusIcons.Provider value={props.toolStatusIcons}>
-            <ShowUsage.Provider value={props.usage === true}>
-              <RenderRef.Provider value={props.renderRef}>
-                <ShowToolData.Provider value={props.showToolData !== false}>
-                  <ShowToolDurations.Provider value={props.showToolDurations !== false}>
-                    <ShowWorkStatus.Provider value={props.showWorkStatus !== false}>
-                      <ShowResumedNotice.Provider value={props.showResumedNotice !== false}>
-                        <ChatTranscriptBody {...props} turnKeyOf={turnKeyOf} />
-                      </ShowResumedNotice.Provider>
-                    </ShowWorkStatus.Provider>
-                  </ShowToolDurations.Provider>
-                </ShowToolData.Provider>
-              </RenderRef.Provider>
-            </ShowUsage.Provider>
-          </HostToolStatusIcons.Provider>
+          <ShowUsage.Provider value={props.usage === true}>
+            <RenderRef.Provider value={props.renderRef}>
+              <ShowToolData.Provider value={props.showToolData !== false}>
+                <ShowToolDurations.Provider value={props.showToolDurations !== false}>
+                  <ShowWorkStatus.Provider value={props.showWorkStatus !== false}>
+                    <ShowResumedNotice.Provider value={props.showResumedNotice !== false}>
+                      <ChatTranscriptBody {...props} turnKeyOf={turnKeyOf} />
+                    </ShowResumedNotice.Provider>
+                  </ShowWorkStatus.Provider>
+                </ShowToolDurations.Provider>
+              </ShowToolData.Provider>
+            </RenderRef.Provider>
+          </ShowUsage.Provider>
         </DetailsSlot.Provider>
       </ReplySlot.Provider>
     </TheoremLabelsProvider>

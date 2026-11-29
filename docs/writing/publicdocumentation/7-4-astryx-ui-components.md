@@ -239,29 +239,6 @@ type Berth = { desk: string };
 - A message gets its `host` values once it is saved. Until then, its `host` is empty.
 - A reply on its way shows no details, so the slot draws when the reply ends.
 
-### Give Tool Calls Their Own Status Icons
-
-A tool call's finished and failed status draws as your theme's `success` and `error` icons. Use `toolStatusIcons` to change them on tool calls only. Your theme must draw those two icons through `toolStatusIcon`, from `@theoremjs/react/ui/icons`. `theoremTheme` already does.
-
-```tsx
-const theme = defineTheme({
-  name: 'harbor',
-  icons: {
-    success: toolStatusIcon('finished', <Anchor />),
-    error: toolStatusIcon('failed', <Buoy />),
-  },
-});
-
-<ChatTranscript
-  blocks={blocks}
-  handle="Harbor"
-  toolStatusIcons={{ finished: <Tick />, failed: <Cross /> }}
-/>
-```
-
-- A status you leave out keeps the theme's icon.
-- Without `toolStatusIcons`, tool calls look as before.
-
 ---
 
 ## 7. Theming & Styling

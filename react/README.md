@@ -754,22 +754,6 @@ A tool call that runs on in the background after its reply ends shows as running
 
 A failed tool call in `ChatTranscript` shows its failure in the person's wording: the row shows the failure's `error`, which the server words in the profile's labels. The message the model read shows only in the call's details, with its `code`, `kind`, and `details`.
 
-A tool call's finished and failed status draws as your theme's `success` and `error` icons. To give tool calls their own icons, and leave those two alone elsewhere, pass `toolStatusIcons={{ finished, failed }}`. Your theme must draw `success` and `error` through `toolStatusIcon` from `@theoremjs/react/ui/icons`, as `theoremTheme` does:
-
-```tsx
-defineTheme({
-  name: 'harbor',
-  icons: {
-    success: toolStatusIcon('finished', <Anchor />),
-    error: toolStatusIcon('failed', <Buoy />),
-  },
-});
-
-<ChatTranscript blocks={blocks} handle="Harbor" toolStatusIcons={{ finished: <Tick />, failed: <Cross /> }} />
-```
-
-A status you leave out keeps the theme's icon.
-
 `ChatTranscript` places `citation` blocks after the answer text by default (the Sources strip under the prose). Pass `bodyKindPlacement={{}}` when citations must stay in stream order between text segments (inline citations).
 
 `ChatTranscript` folds a reply's thoughts and tool calls, with the words the reply wrote between them, under its work status ("Worked for 22s"). Pass `stepLayout="inline"` to keep each where it came. A channel that sends each piece of words as its own message, as a text message does, then reads the same as the page:

@@ -186,8 +186,8 @@ export type TheoremChatProps = {
    */
   composerLayout?: ComposerLayout;
   /**
-   * Glyphs the `row` composer draws: the working pill's, each background job's, and stop's. Each
-   * one left out keeps Theorem's. Its text is in `labels`; its look is the
+   * Glyphs the `row` composer draws: the working pill's, each background job's, stop's, and a
+   * warning's and an error's. Each one left out keeps Theorem's. Its text is in `labels`; its look is the
    * `--theorem-composer-*` CSS properties.
    */
   composerIcons?: ComposerRowIcons;

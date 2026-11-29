@@ -1,0 +1,145 @@
+/// <reference lib="dom" />
+/// <reference lib="deno.ns" />
+import { assert, assertEquals } from '@std/assert';
+import { Window } from 'happy-dom';
+
+const win = new Window({ url: 'http://localhost/' });
+for (const key of [
+  'window',
+  'document',
+  'navigator',
+  'Node',
+  'Element',
+  'HTMLElement',
+  'HTMLDivElement',
+  'Text',
+  'Range',
+  'Selection',
+  'MutationObserver',
+  'getComputedStyle',
+  'requestAnimationFrame',
+  'cancelAnimationFrame',
+  'ResizeObserver',
+  'NodeFilter',
+  'DocumentFragment',
+  'Event',
+  'KeyboardEvent',
+  'InputEvent',
+]) {
+  const value = key === 'window' ? win : (win as unknown as Record<string, unknown>)[key];
+  const bound = /^(get|request|cancel)/.test(key)
+    ? (value as (...args: unknown[]) => unknown).bind(win)
+    : value;
+  Object.defineProperty(globalThis, key, { value: bound, configurable: true, writable: true });
+}
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+// why: Specifiers held in values keep the type check off the React tree, which has its own.
+const load = (path: string) => import(path);
+const react = '../../react/node_modules';
+const React = await load(`${react}/react/index.js`);
+const { createRoot } = await load(`${react}/react-dom/client.js`);
+const { ChatComposerBar } = await load('../../react/src/ui/ChatComposerBar.tsx');
+const { act, createElement: h } = React.default ?? React;
+// why: `deno coverage` loses files when deno.json sets a JSX runtime, so the .tsx under test
+// transpiles to the classic one, which reads this global.
+Object.assign(globalThis, { React: React.default ?? React });
+
+const iface = {
+  identity: { handle: 'helper' },
+  inputs: { text: true, files: { accept: ['image/*'] } },
+};
+
+/** The row composer with a problem, and the parts of it the test reads. */
+async function row(extra: Record<string, unknown>) {
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  await act(() =>
+    root.render(
+      h(ChatComposerBar, {
+        iface,
+        layout: 'row',
+        pendingFiles: [],
+        pendingVoice: [],
+        pendingMessages: [],
+        issues: [],
+        failure: null,
+        isStreaming: false,
+        draftText: '',
+        onDraftTextChange: () => {},
+        onPendingFilesChange: () => {},
+        onPendingVoiceChange: () => {},
+        onSubmit: () => {},
+        ...extra,
+      }),
+    ),
+  );
+  const status = () => host.querySelector<HTMLElement>('.theorem-composer-status');
+  return {
+    host,
+    status,
+    /** The class of each part of the row, top to bottom. */
+    order: () =>
+      [...(host.querySelector('.theorem-composer-row')?.children ?? [])].map((part) =>
+        ['tray', 'status', 'surface'].find((name) =>
+          part.classList.contains(`theorem-composer-${name}`),
+        ),
+      ),
+    close: async () => {
+      await act(() => root.unmount());
+      host.remove();
+    },
+  };
+}
+
+const ISSUE = { code: 'too_many_files', params: { maxFiles: 1 } };
+
+Deno.test('a warning sits on a card above the surface, in the surface fill, with no warning colour', async () => {
+  const drawn = await row({ issues: [ISSUE] });
+  const card = drawn.status();
+  assert(card);
+  assertEquals(card.dataset.status, 'warning');
+  assertEquals(card.getAttribute('role'), 'status');
+  assert(
+    card.style.background.startsWith(
+      'var(--theorem-composer-status-fill, var(--theorem-composer-fill,',
+    ),
+  );
+  assertEquals(drawn.order().filter(Boolean), ['status', 'surface']);
+  await drawn.close();
+});
+
+Deno.test('the problem sits under the tray, so the tray and the field stay where they are', async () => {
+  const file = new File(['x'], 'leaf.png', { type: 'image/png' });
+  const drawn = await row({ issues: [ISSUE], pendingFiles: [file] });
+  assertEquals(drawn.order().filter(Boolean), ['tray', 'status', 'surface']);
+  await drawn.close();
+});
+
+Deno.test('a failure is an error the page is alerted to, and the warnings wait behind it', async () => {
+  const drawn = await row({ issues: [ISSUE], failure: { error: 'The reply could not start.' } });
+  const card = drawn.status();
+  assertEquals(card?.dataset.status, 'error');
+  assertEquals(card?.getAttribute('role'), 'alert');
+  assertEquals(card?.textContent, 'The reply could not start.');
+  await drawn.close();
+});
+
+Deno.test("the host's glyphs replace Theorem's for a warning and an error", async () => {
+  const icons = {
+    warning: h('i', { 'data-glyph': 'warning' }),
+    error: h('i', { 'data-glyph': 'error' }),
+  };
+  const warned = await row({ issues: [ISSUE], icons });
+  assert(warned.status()?.querySelector('[data-glyph="warning"]'));
+  await warned.close();
+  const failed = await row({ failure: { error: 'No.' }, icons });
+  assert(failed.status()?.querySelector('[data-glyph="error"]'));
+  await failed.close();
+});
+
+Deno.test('no problem draws no card', async () => {
+  const drawn = await row({});
+  assertEquals(drawn.status(), null);
+  await drawn.close();
+});

@@ -179,14 +179,14 @@ To draw your own figures like the trace panel does, `@theoremjs/react/ui` also e
 | `composer` | `false` leaves the composer out. The chat is the transcript alone, and your own control sends through `chatRef`. Default: `true`. |
 | `composerLayout` | `'stacked'` or `'row'`. In `'row'`, the field, the mic and send share one line, and text that wraps moves the field onto its own line. Above them, a pill shows the reply in progress, with its stop button, and a pill shows each background call. While a reply runs or a step waits, Enter queues a draft and send opens the send menu. Default: `'stacked'`. |
 | `composerEmptyAction` | Shows in place of the send button while the composer has nothing to send, for example a button that starts a call. It never replaces stop or the send menu. `TheoremChatComposer` and `ChatComposerBar` take it as `emptyAction`. Default: the send button. |
-| `composerIcons` | The glyphs the `'row'` composer draws: `working`, before the working pill's text; `backgroundJob`, before each background call's name; `stop`, in the working pill's stop button. Each one you leave out keeps Theorem's. See [The row composer's look](#the-row-composers-look). |
+| `composerIcons` | The glyphs the `'row'` composer draws: `working`, before the working pill's text; `backgroundJob`, before each background call's name; `stop`, in the working pill's stop button; `warning` and `error`, before a problem over the surface. Each one you leave out keeps Theorem's. See [The row composer's look](#the-row-composers-look). |
 | `media` | Which media from tools the chat shows. `'sent'` shows only what a tool sent to the person. `'all'` also shows what only the model read, for an evaluation view. Default: `'sent'`. See [Tool media](#tool-media). |
 | `resolveMedia` | Turns a tool's reference into an address the page can load. See [Tool media](#tool-media). |
 | `mediaViewer` | The viewer every picture and video opens in. Default: Astryx's Lightbox, with zoom. See [Your own media viewer](#your-own-media-viewer). |
 
 ### The row composer's look
 
-The `'row'` composer has three parts: the pill row, the tray of what waits to send, and the surface with the field. The working pill reads "Working for 12s". It counts from the time the reply started and leaves out the time a step waited for approval, the same as the transcript's status line.
+The `'row'` composer has four parts: the pill row, the tray of what waits to send, the composer's problem, and the surface with the field. A problem, such as a refused microphone or a file that cannot be sent, sits on a card above the surface, the same as the tray. The field does not move. The glyph and the words tell a warning from an error; the card has no warning or error colour. The working pill reads "Working for 12s". It counts from the time the reply started and leaves out the time a step waited for approval, the same as the transcript's status line.
 
 Each part of the look is a CSS custom property. Set it on any element above the composer, in your stylesheet or in `style`, or in your Astryx theme's `localTokens`. A property you do not set keeps Theorem's value.
 
@@ -196,11 +196,14 @@ Each part of the look is a CSS custom property. Set it on any element above the 
 | `--theorem-composer-fill` | The fill of the surface and the tray. | `var(--color-background-popover)` |
 | `--theorem-composer-shadow` | The shadow of the surface and the tray. | `var(--shadow-low)` |
 | `--theorem-composer-padding` | The space inside the surface. | `var(--spacing-3)` |
-| `--theorem-composer-gap` | The space between the pill row, the tray and the surface. | `var(--spacing-2)` |
-| `--theorem-composer-inset` | How far the pill row and the tray sit in from the surface's sides. | `0px` |
+| `--theorem-composer-gap` | The space between the pill row, the tray, the problem and the surface. | `var(--spacing-2)` |
+| `--theorem-composer-inset` | How far the pill row, the tray and the problem sit in from the surface's sides. | `0px` |
 | `--theorem-composer-tray-radius` | The open tray's corner radius. | the surface's radius |
 | `--theorem-composer-tray-folded-radius` | The folded tray's corner radius. | half the folded tray's height, so its ends are round |
 | `--theorem-composer-tray-padding` | The space inside the tray. | `var(--spacing-3)` |
+| `--theorem-composer-status-fill` | The fill of the problem's card. Set it to give problems a colour of their own. | the surface's fill |
+| `--theorem-composer-status-radius` | The problem card's corner radius. | the open tray's radius |
+| `--theorem-composer-status-padding` | The space inside the problem's card. | the tray's padding |
 | `--theorem-composer-pill-height` | The height of each pill. | `var(--size-element-lg)` |
 | `--theorem-composer-pill-radius` | The corner radius of each pill and of the stop button. | `var(--radius-full)` |
 | `--theorem-composer-pill-fill` | The fill of each pill. | the surface's fill |

@@ -188,7 +188,7 @@ export type ChatComposerBarProps = {
   /**
    * Draws the composer's problem: a send that failed (`error`), or files and a voice note it
    * could not take (`warning`). Give the node its own `role`: `alert` for an error, `status` for
-   * a warning. Omit to keep Astryx's.
+   * a warning. Omit to keep Theorem's: in `row`, a card over the surface; in `stacked`, Astryx's.
    */
   renderStatus?: (status: ChatComposerStatus) => ReactNode;
 };

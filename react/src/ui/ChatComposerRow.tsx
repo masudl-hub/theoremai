@@ -1,9 +1,9 @@
 import { Badge } from '@astryxdesign/core/Badge';
-import { Banner } from '@astryxdesign/core/Banner';
 import { Card } from '@astryxdesign/core/Card';
 import type { ChatComposerStatus } from '@astryxdesign/core/Chat';
 import { useCollapsible } from '@astryxdesign/core/Collapsible';
 import { HStack } from '@astryxdesign/core/HStack';
+import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { StackItem } from '@astryxdesign/core/Stack';
@@ -79,7 +79,7 @@ export type ComposerRowParts = {
   /** The send button, or the send menu while a reply runs. */
   action: ReactNode;
   status?: ChatComposerStatus;
-  /** Draws the status in place of Astryx's Banner. */
+  /** Draws the status in place of Theorem's card. */
   renderStatus?: (status: ChatComposerStatus) => ReactNode;
 };
 
@@ -99,6 +99,9 @@ const GAP = knob('gap', 'var(--spacing-2)');
 const INSET = knob('inset', '0px');
 const TRAY_RADIUS = knob('tray-radius', RADIUS);
 const TRAY_PADDING = knob('tray-padding', 'var(--spacing-3)');
+const STATUS_FILL = knob('status-fill', FILL);
+const STATUS_RADIUS = knob('status-radius', TRAY_RADIUS);
+const STATUS_PADDING = knob('status-padding', TRAY_PADDING);
 const TRAY_HEADER_HEIGHT = 'var(--size-element-sm)';
 /** why: Half the folded height, so the folded tray is round at both ends. */
 const TRAY_FOLDED_RADIUS = knob(
@@ -403,15 +406,44 @@ function RowSurface(
   );
 }
 
+/** A problem: a card over the surface, as the tray is, its glyph and words saying what kind. */
+const STATUS: CSSProperties = {
+  marginInline: INSET,
+  border: 'none',
+  borderRadius: STATUS_RADIUS,
+  background: STATUS_FILL,
+  boxShadow: SHADOW,
+  padding: STATUS_PADDING,
+};
+
+/**
+ * The composer's problem, over the surface so the field stays where it is.
+ * why: It sits in the stack above the surface as the tray does, and grows upward.
+ */
 function RowStatus({ status, renderStatus }: Pick<ComposerRowParts, 'status' | 'renderStatus'>) {
   if (!status) return null;
   if (renderStatus) return renderStatus(status);
+  const glyph =
+    status.type === 'error' ? (
+      <Icon icon="error" size="sm" color="inherit" />
+    ) : (
+      <Icon icon="warning" size="sm" color="inherit" />
+    );
   return (
-    <Banner
-      status={status.type}
+    <Card
+      elevation="none"
+      className="theorem-composer-status"
+      data-status={status.type}
       role={status.type === 'error' ? 'alert' : 'status'}
-      title={status.message}
-    />
+      style={STATUS}
+    >
+      <HStack gap={2} vAlign="start">
+        {glyph}
+        <StackItem size="fill">
+          <Text size="sm">{status.message}</Text>
+        </StackItem>
+      </HStack>
+    </Card>
   );
 }
 
@@ -419,7 +451,7 @@ function RowStatus({ status, renderStatus }: Pick<ComposerRowParts, 'status' | '
  * Theorem's one-row composer: the field, then the controls, the mic, and send, on one line.
  * Text that wraps moves the field onto its own line above them, the stacked layout. Above
  * it, the pill row: the reply in progress (stop is on its pill), the background jobs, and the
- * app's own pills.
+ * app's own pills; then the tray, then the composer's problem.
  */
 export function ChatComposerRow(props: ComposerRowParts) {
   const stacked = useWrapped(props.editorRef, props.draftText);
@@ -435,6 +467,7 @@ export function ChatComposerRow(props: ComposerRowParts) {
         hint={props.hint}
       />
       {props.tray ? <RowTray tray={props.tray} /> : null}
+      <RowStatus status={props.status} renderStatus={props.renderStatus} />
       <RowSurface
         stacked={stacked}
         attach={props.attach}
@@ -443,7 +476,6 @@ export function ChatComposerRow(props: ComposerRowParts) {
         record={props.record}
         action={props.action}
       />
-      <RowStatus status={props.status} renderStatus={props.renderStatus} />
     </VStack>
   );
 }

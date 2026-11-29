@@ -857,6 +857,40 @@ These rules apply:
 
 `ActionCard` is the frame of the gate cards: their width, a title with an `icon` before it and a `tag` at its end, the body (`children`), and a row of buttons (`actions`) at the end. `ApprovalCard` and `AuthChallengeCard` are built on it. Build your own cards on it so that they look like the gate cards.
 
+## Panes, motion and trace charts
+
+Set `--theorem-pane-background` on a containing element to change the fill of raised panes within it. The default is `--color-background-card`.
+
+Set `--theorem-pane-edge` on a containing element to change the gap its raised panes keep from the page's end and bottom edges, for example `0px` where the page around them is already inset. The default is 12px at the end and 12px or 16px at the bottom.
+
+Set `--theorem-pane-divider` to change the line between a wide pane's overview and its detail. The default is `1px solid var(--color-border)`. Set `none` to draw no line.
+
+### The transcript's motion
+
+| Property | What it sets | Default |
+| --- | --- | --- |
+| `--theorem-chrome-transition` | How a message's time and copy button fade in. | `opacity 160ms ease` |
+| `--theorem-generating-easing` | The easing of the pulse while an image is made. | `ease-in-out` |
+
+### The trace charts' look
+
+Set a property on any element above the trace. A property you do not set keeps Theorem's value.
+
+| Property | What it sets | Default |
+| --- | --- | --- |
+| `--theorem-trace-clear` | The first series, and the figure beside a chart's headline. | `light-dark(#0d1e37, #b4c6e2)` |
+| `--theorem-trace-shade-1` | A later series. | `light-dark(#3b5580, #6582ad)` |
+| `--theorem-trace-shade-2` | A later series. | `light-dark(#7f95b7, #3b5078)` |
+| `--theorem-trace-shade-3` | A later series. | `light-dark(#bcc8da, #22345a)` |
+| `--theorem-trace-failed` | Whatever failed. | `light-dark(#8e2a28, #cd5f55)` |
+| `--theorem-trace-hatch-base` | The ground of the hatched series. | `light-dark(#e4e7ec, #2b2f36)` |
+| `--theorem-trace-hatch-stripe` | The stripes of the hatched series. | `light-dark(#9aa3b1, #6b727d)` |
+| `--theorem-trace-tick-size` | The size of axis and row labels. A long row name in the timeline is cut to fit 11px text. | `11px` |
+| `--theorem-trace-tip-padding` | The space inside a chart's hover card. | `6px 8px` |
+| `--theorem-trace-tip-border` | The line around a chart's hover card. | `1px solid var(--color-border)` |
+| `--theorem-trace-nest-indent` | How far a nested step sits in. | `20px` |
+| `--theorem-trace-step-transition` | How a step in the story fades. | `opacity 120ms ease` |
+
 ## Wording
 
 Each line of text in the ready-made UI is an Astryx i18n message. Theorem messages use `@theorem.*` keys. `THEOREM_UI_CATALOG` lists them, with a description and the values that each one takes. Astryx messages use `@astryx.*` keys.
@@ -911,35 +945,3 @@ labels={{
 - [`@theoremjs/agents`](https://www.npmjs.com/package/@theoremjs/agents): profiles, tools, guardrails, and providers.
 
 License: MIT.
-
-Set `--theorem-pane-background` on a containing element to change the fill of raised panes within it. The default is `--color-background-card`.
-
-Set `--theorem-pane-edge` on a containing element to change the gap its raised panes keep from the page's end and bottom edges, for example `0px` where the page around them is already inset. The default is 12px at the end and 12px or 16px at the bottom.
-
-Set `--theorem-pane-divider` to change the line between a wide pane's overview and its detail. The default is `1px solid var(--color-border)`. Set `none` to draw no line.
-
-### The transcript's motion
-
-| Property | What it sets | Default |
-| --- | --- | --- |
-| `--theorem-chrome-transition` | How a message's time and copy button fade in. | `opacity 160ms ease` |
-| `--theorem-generating-easing` | The easing of the pulse while an image is made. | `ease-in-out` |
-
-### The trace charts' look
-
-Set a property on any element above the trace. A property you do not set keeps Theorem's value.
-
-| Property | What it sets | Default |
-| --- | --- | --- |
-| `--theorem-trace-clear` | The first series, and the figure beside a chart's headline. | `light-dark(#0d1e37, #b4c6e2)` |
-| `--theorem-trace-shade-1` | A later series. | `light-dark(#3b5580, #6582ad)` |
-| `--theorem-trace-shade-2` | A later series. | `light-dark(#7f95b7, #3b5078)` |
-| `--theorem-trace-shade-3` | A later series. | `light-dark(#bcc8da, #22345a)` |
-| `--theorem-trace-failed` | Whatever failed. | `light-dark(#8e2a28, #cd5f55)` |
-| `--theorem-trace-hatch-base` | The ground of the hatched series. | `light-dark(#e4e7ec, #2b2f36)` |
-| `--theorem-trace-hatch-stripe` | The stripes of the hatched series. | `light-dark(#9aa3b1, #6b727d)` |
-| `--theorem-trace-tick-size` | The size of axis and row labels. A long row name in the timeline is cut to fit 11px text. | `11px` |
-| `--theorem-trace-tip-padding` | The space inside a chart's hover card. | `6px 8px` |
-| `--theorem-trace-tip-border` | The line around a chart's hover card. | `1px solid var(--color-border)` |
-| `--theorem-trace-nest-indent` | How far a nested step sits in. | `20px` |
-| `--theorem-trace-step-transition` | How a step in the story fades. | `opacity 120ms ease` |

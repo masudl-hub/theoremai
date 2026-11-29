@@ -45,7 +45,9 @@ export function VesselDispatchChat() {
       context={{ activeVessel: 'VSL-409', quayPosition: 12 }}
       pageTools={{
         highlightQuay: async (args) => {
-          document.getElementById(`quay-${args.quayId}`)?.scrollIntoView();
+          const quay = document.getElementById(`quay-${args.quayId}`);
+          if (!quay) return { failed: { code: 'quay_not_shown', message: 'This page does not show that quay.' } };
+          quay.scrollIntoView();
           return { output: { success: true } };
         },
       }}
@@ -59,7 +61,7 @@ export function VesselDispatchChat() {
 - **`options`**: Sets the first value of each option on `inputs.options`. The composer shows a picker for each one.
 - **`stated`**: Says the path and the options on `identity.options` that choose the turn's prompt lines. The server reads it only with `pageStatesTurn` set, so use it on a page you trust as yourself.
 - **`context`**: Transmits background client state with every turn. The agent reads this context without generating conversational replies to it.
-- **`pageTools`**: Handles tools declared with `answeredBy: 'page'`. The client executes the function and returns output over HTTP without displaying prompt dialogs to the user.
+- **`pageTools`**: Handles tools declared with `answeredBy: 'page'`. The client executes the function and returns output over HTTP without displaying prompt dialogs to the user. A function returns `{ output }`, or `{ failed: { code, message?, details? } }` when the page cannot do the call. A failed answer fails the call as a server tool that throws `ToolFailed` does: you choose the `code`, and the model reads the `message`, or the `code` when there is no message.
 - **`trace`**: Renders an interactive trace inspector panel when the profile has observability enabled.
 - **`usage`**: Displays token counts and estimated costs under completed assistant turns.
 
@@ -171,6 +173,7 @@ import {
   ChatTranscript,
   ChatComposerBar,
   ApprovalCard,
+  ActionCard,
   InkWaveform,
   LiveCaptionsPanel,
 } from '@theoremjs/react/ui';
@@ -179,8 +182,52 @@ import {
 - **[`<ChatTranscript />`](../../../react/src/ui/ChatTranscript.tsx)**: Renders turn blocks, streaming markdown, citations, thoughts, tool activities, and error notices.
 - **[`<ChatComposerBar />`](../../../react/src/ui/ChatComposerBar.tsx)**: Composer input handling text input, multi-file drops, audio recording, and queue/steer actions.
 - **[`<ApprovalCard />`](../../../react/src/ui/ToolGateCard.tsx)**: Dialog card for reviewing tool parameters, editing arguments, and resolving gates with `'allow'` or `'deny'`.
+- **[`<ActionCard />`](../../../react/src/ui/ToolGateCard.tsx)**: The frame of the gate cards: their width, a `title` with an `icon` before it and a `tag` at its end, the body (`children`), and a row of buttons (`actions`). `ApprovalCard` and `AuthChallengeCard` are built on it. Build your own cards on it so that they look like the gate cards.
 - **[`<InkWaveform />`](../../../react/src/components/InkWaveform.tsx)**: Canvas-based fluid waveform visualizer responding to mic and speaker audio levels.
 - **[`<LiveCaptionsPanel />`](../../../react/src/ui/LiveCaptionsPanel.tsx)**: Transcription panel for live calls.
+
+### Draw Under a Reply
+
+Use the `reply` slot when a reply needs your own part under it, such as a card a tool's result asks for. Pass `slots={{ reply }}` to `ChatTranscript` or `TheoremChatTranscript`. The slot draws inside each reply's message, under what the reply wrote. Without it, nothing is drawn.
+
+Your server decides what the slot gets. In `beforeSave`, set `host`, a JSON object, on a block of the reply. Read the reply's tool outputs there when the value comes from a tool. Theorem saves the value with the block and never reads it. The page cannot set it.
+
+```ts
+// server: Harbor's assign_berth tool returned { berth }
+beforeSave: async (at, reply) => ({
+  told: [],
+  blocks: reply.blocks.map((block) =>
+    block.kind === 'turn-done' ? { ...block, host: { card: 'berth', berth: berthOf(reply.blocks) } } : block,
+  ),
+}),
+```
+
+The slot receives a `ChatReply`: the reply's `blocks`, its `host` values in order, and `streaming`. The type argument is the type of your values. Theorem does not check their shape against it.
+
+```tsx
+type BerthCard = { card: 'berth'; berth: string };
+
+<TheoremChatTranscript<BerthCard>
+  chat={chat}
+  iface={iface}
+  slots={{
+    reply: ({ host }) => {
+      const assigned = host.find((value) => value.card === 'berth');
+      return assigned ? (
+        <ActionCard
+          title={`Berth ${assigned.berth} assigned`}
+          actions={<Button label="Show on map" onClick={() => showBerth(assigned.berth)} />}
+        />
+      ) : null;
+    },
+  }}
+/>
+```
+
+- A reply has its values once it is saved. The chat reads the conversation again when each reply ends, so the slot gets the values then, and the same values after a reload. While the reply streams, `host` is empty.
+- A reply that waits on a gate gets its values in the save after the person answers.
+- A `'stateless'` profile saves no reply, so `host` is always empty. Draw from `blocks` there.
+- With `tools.showData: false`, each tool call in `blocks` has `null` output and `{}` arguments. The `host` values are unchanged.
 
 ---
 

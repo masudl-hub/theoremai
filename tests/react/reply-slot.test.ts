@@ -142,3 +142,80 @@ Deno.test("a host's card in the slot is built on ActionCard, the frame the gate 
   }
   assertEquals(html.split('astryx-card ').length - 1, 1);
 });
+
+type Message = { sender: string; blocks: { id: string }[]; host: unknown[] };
+
+const drawnDetails = (props: Record<string, unknown>) => {
+  const messages: Message[] = [];
+  const html = draw({
+    ...props,
+    slots: {
+      details: (message: Message) => {
+        messages.push(message);
+        return createElement('mark', null, `detail ${messages.length}`);
+      },
+    },
+  });
+  return { html, messages };
+};
+
+const ids = (messages: Message[]) =>
+  messages.map((message) => [message.sender, ...message.blocks.map((block) => block.id)]);
+
+Deno.test("the details slot draws once in every message's details, the person's and replies", () => {
+  const { html, messages } = drawnDetails({});
+  assertEquals(ids(messages), [
+    ['user', 'u1'],
+    ['assistant', 'a1', 'a2', 'a3'],
+    ['user', 'u2'],
+    ['assistant', 'a4'],
+  ]);
+  assertEquals(messages[1].host, [{ card: 'join', room: 'r-1' }, { saved: 'row-9' }]);
+  assertEquals(messages[0].host, []);
+  assertEquals(html.split('<mark>').length - 1, 4);
+});
+
+Deno.test('the details slot sits right after the time', () => {
+  const { html } = drawnDetails({});
+  const first = html.indexOf('<mark>detail 2</mark>');
+  assert(html.lastIndexOf('now', first) > html.indexOf('Room r-1 is free.'), 'no time before it');
+});
+
+const said = (place: string) => ({ host: { place } });
+const MIXED = [
+  { id: 'u1', kind: 'user-text', text: 'One', ...said('a') },
+  { id: 'u2', kind: 'user-text', text: 'Two', ...said('b') },
+  { id: 'a1', kind: 'text', text: 'Three', ...said('a') },
+  { id: 'a2', kind: 'text', text: 'Four', ...said('a') },
+  { id: 'a3', kind: 'text', text: 'Five', ...said('b') },
+  { id: 'a4', kind: 'text', text: 'Six' },
+  { id: 'a5', kind: 'text', text: 'Seven' },
+];
+const turnKeyOf = (host: { place: string }) => host.place;
+
+Deno.test('turnKeyOf keeps neighbours with different keys apart, on both sides', () => {
+  assertEquals(ids(drawnDetails({ blocks: MIXED, turnKeyOf }).messages), [
+    ['user', 'u1'],
+    ['user', 'u2'],
+    ['assistant', 'a1', 'a2'],
+    ['assistant', 'a3'],
+    // why: Blocks with no `host` have no key: they join each other, and no keyed block.
+    ['assistant', 'a4', 'a5'],
+  ]);
+});
+
+Deno.test('without turnKeyOf, neighbours from one side share a message', () => {
+  assertEquals(ids(drawnDetails({ blocks: MIXED }).messages), [
+    ['user', 'u1', 'u2'],
+    ['assistant', 'a1', 'a2', 'a3', 'a4', 'a5'],
+  ]);
+});
+
+Deno.test('a message split off by its key keeps the time the turn clock gave its block', () => {
+  const html = draw({
+    blocks: MIXED,
+    turnKeyOf,
+    clock: { timeOf: (key: string) => (key ? Date.now() : 0), replyStart: () => undefined },
+  });
+  assert(!html.includes('1970'), 'a split message found no time');
+});

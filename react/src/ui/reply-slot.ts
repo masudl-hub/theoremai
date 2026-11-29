@@ -21,8 +21,31 @@ export type ChatReplySlot<Host extends JsonObject = JsonObject> =
   | null
   | ((reply: ChatReply<Host>) => ReactNode);
 
+/** A message as the transcript's `details` slot is given it. `Host` is the type of the app's own values. */
+export type ChatMessageDetails<Host extends JsonObject = JsonObject> = {
+  /** Whose message it is: the person's, or a reply. */
+  sender: 'user' | 'assistant';
+  /** The message's blocks as the transcript draws them. */
+  blocks: readonly TranscriptBlock[];
+  /**
+   * The `host` value of each of the message's blocks that has one, in order, its `turn-done` blocks
+   * too. Empty when none has one. Theorem never reads them and does not check their shape.
+   */
+  host: readonly Host[];
+};
+
+/** Drawn in each message's details, right after its time. Unset or `null` draws nothing. */
+export type ChatDetailsSlot<Host extends JsonObject = JsonObject> =
+  | null
+  | ((message: ChatMessageDetails<Host>) => ReactNode);
+
 /** What the app draws in the transcript's slots. */
 export type ChatTranscriptSlots<Host extends JsonObject = JsonObject> = {
   /** Under each reply, inside its message. */
   reply?: ChatReplySlot<Host>;
+  /**
+   * In each message's details, right after its time, on the person's messages and on replies. The
+   * details show with the message's time and copy button; a reply on its way has none yet.
+   */
+  details?: ChatDetailsSlot<Host>;
 };

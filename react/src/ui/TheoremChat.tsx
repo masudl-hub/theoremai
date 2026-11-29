@@ -206,8 +206,8 @@ export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
   renderComposerStatus?: (status: ChatComposerStatus) => ReactNode;
   /**
    * The transcript's own options, given to {@link TheoremChatTranscript} as they are: its `slots`,
-   * such as the `reply` slot, and how it lays out a reply. `Host` is the type of the values your
-   * server sets on a reply's blocks in `beforeSave`.
+   * such as the `reply` slot, its `turnKeyOf`, and how it lays out a reply. `Host` is the type of
+   * the values your server sets on blocks in `beforeSave`.
    */
   transcript?: TheoremChatTranscriptOptions<Host>;
 };

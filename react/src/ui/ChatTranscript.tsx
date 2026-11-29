@@ -75,7 +75,7 @@ import {
 import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
 import { useMarkdownPlugins } from './markdown-plugins.tsx';
 import { type MediaViewerItem, useMediaViewer } from './media-viewer.tsx';
-import type { ChatReply, ChatTranscriptSlots } from './reply-slot.ts';
+import type { ChatMessageDetails, ChatReply, ChatTranscriptSlots } from './reply-slot.ts';
 import { keyedByContent } from './row-keys.ts';
 import { ShapedData } from './ShapedData.tsx';
 import { ApprovalCard, AuthChallengeCard, type ToolDecision } from './ToolGateCard.tsx';
@@ -163,6 +163,13 @@ export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
   showResumedNotice?: boolean;
   /** The profile's labels (`iface.labels`): a stopped turn says why in its words. */
   labels?: LabelOverrides;
+  /**
+   * Keeps neighbouring messages apart by the app's own values: given a block's `host`, return a key.
+   * Neighbouring blocks from one side share a message only when their keys are equal, and a block
+   * with no `host` has no key, so it shares a message only with another that has none. Theorem
+   * never reads what a key means. Without it, neighbours from one side share a message.
+   */
+  turnKeyOf?: (host: Host) => string;
 };
 
 /** Whether the transcript shows usage (`ChatTranscriptProps.usage`). */
@@ -182,6 +189,11 @@ const ShowResumedNotice = createContext(true);
 
 /** What the app draws under each reply (`ChatTranscriptProps.slots.reply`). */
 const ReplySlot = createContext<((reply: ChatReply) => ReactNode) | undefined>(undefined);
+
+/** What the app draws in each message's details (`ChatTranscriptProps.slots.details`). */
+const DetailsSlot = createContext<((message: ChatMessageDetails) => ReactNode) | undefined>(
+  undefined,
+);
 
 /** What a tool call's row shows beside its label. */
 type ToolRowShows = { usage: boolean; detail: boolean; duration: boolean };
@@ -295,14 +307,24 @@ function Failed({ reason }: { reason: string }) {
   );
 }
 
-/** A message's copy button and time, the button on the outside: right for the person, left for the agent. */
-function CopyAndTime(props: { sender: 'user' | 'assistant'; at: number; copyText: string }) {
+/**
+ * A message's copy button and time, the button on the outside: right for the person, left for the
+ * agent. The app's `details` slot sits right after the time.
+ */
+function CopyAndTime(props: ChatMessageDetails & { at: number; copyText: string }) {
   const copy = <CopyButton text={props.copyText} />;
   const time = <MessageTime at={props.at} />;
+  const details = useContext(DetailsSlot)?.({
+    sender: props.sender,
+    blocks: props.blocks,
+    host: props.host,
+  });
   return (
     <HStack gap={1} vAlign="center">
-      {props.sender === 'user' ? time : copy}
-      {props.sender === 'user' ? copy : time}
+      {props.sender === 'user' ? null : copy}
+      {time}
+      {details}
+      {props.sender === 'user' ? copy : null}
     </HStack>
   );
 }
@@ -377,6 +399,9 @@ function useFresh(isNewest: boolean, status?: ChatMessageStatus): boolean {
 /** A message's copy button (outermost), time and status; a failure says why on hovering its status. */
 function MessageChrome(props: {
   sender: 'user' | 'assistant';
+  /** The message's blocks and their `host` values, for the details slot. */
+  blocks: readonly TranscriptBlock[];
+  host: readonly JsonObject[];
   at: number;
   copyText: string;
   status?: ChatMessageStatus;
@@ -395,7 +420,15 @@ function MessageChrome(props: {
     <ChatMessageMetadata
       style={{ opacity: props.revealed ? 1 : 0, transition: CHROME_FADE }}
       // why: The row's first slot is the one nearest the margin.
-      timestamp={<CopyAndTime sender={props.sender} at={props.at} copyText={props.copyText} />}
+      timestamp={
+        <CopyAndTime
+          sender={props.sender}
+          blocks={props.blocks}
+          host={props.host}
+          at={props.at}
+          copyText={props.copyText}
+        />
+      }
       // why: Astryx's statuses are a closed set, so these ride the footer.
       footer={notice ?? (props.usage ? <Usage tokens={props.usage} /> : undefined)}
       status={notice === undefined ? props.status : undefined}
@@ -1240,7 +1273,7 @@ function AssistantTurn(props: {
   isNewest?: boolean;
   bodyKindPlacement?: ComposeAssistantTurnOptions['bodyKindPlacement'];
   stepLayout?: StepLayout;
-  /** The `host` values of the reply's blocks, for the reply slot. */
+  /** The `host` values of the reply's blocks, for the slots. */
   host?: readonly JsonObject[];
 }) {
   const t = useLabels();
@@ -1280,6 +1313,8 @@ function AssistantTurn(props: {
         props.streaming ? undefined : (
           <MessageChrome
             sender="assistant"
+            blocks={props.blocks}
+            host={props.host ?? []}
             at={props.at}
             copyText={copyText}
             error={props.error}
@@ -1325,6 +1360,8 @@ function resumedNotice(blocks: readonly TranscriptBlock[]): string | undefined {
 
 function UserTurn(props: {
   blocks: TranscriptBlock[];
+  /** The `host` values of the message's blocks, for the details slot. */
+  host?: readonly JsonObject[];
   at: number;
   status?: ChatMessageStatus;
   /** Why its turn stopped short before any reply, worded. */
@@ -1343,6 +1380,8 @@ function UserTurn(props: {
   const chrome = (
     <MessageChrome
       sender="user"
+      blocks={props.blocks}
+      host={props.host ?? []}
       at={props.at}
       copyText={copyText}
       status={props.status}
@@ -1385,22 +1424,30 @@ export function ChatTranscript<Host extends JsonObject = JsonObject>(
   const reply = props.slots?.reply;
   // why: The values are the app's, as its beforeSave wrote them; Theorem never reads them, so their type is the app's to name.
   const replySlot = reply ? (shown: ChatReply) => reply(shown as ChatReply<Host>) : undefined;
+  const details = props.slots?.details;
+  const detailsSlot = details
+    ? (shown: ChatMessageDetails) => details(shown as ChatMessageDetails<Host>)
+    : undefined;
+  const keyOf = props.turnKeyOf;
+  const turnKeyOf = keyOf ? (host: JsonObject) => keyOf(host as Host) : undefined;
   return (
     <TheoremLabelsProvider>
       <ReplySlot.Provider value={replySlot}>
-        <ShowUsage.Provider value={props.usage === true}>
-          <RenderRef.Provider value={props.renderRef}>
-            <ShowToolData.Provider value={props.showToolData !== false}>
-              <ShowToolDurations.Provider value={props.showToolDurations !== false}>
-                <ShowWorkStatus.Provider value={props.showWorkStatus !== false}>
-                  <ShowResumedNotice.Provider value={props.showResumedNotice !== false}>
-                    <ChatTranscriptBody {...props} />
-                  </ShowResumedNotice.Provider>
-                </ShowWorkStatus.Provider>
-              </ShowToolDurations.Provider>
-            </ShowToolData.Provider>
-          </RenderRef.Provider>
-        </ShowUsage.Provider>
+        <DetailsSlot.Provider value={detailsSlot}>
+          <ShowUsage.Provider value={props.usage === true}>
+            <RenderRef.Provider value={props.renderRef}>
+              <ShowToolData.Provider value={props.showToolData !== false}>
+                <ShowToolDurations.Provider value={props.showToolDurations !== false}>
+                  <ShowWorkStatus.Provider value={props.showWorkStatus !== false}>
+                    <ShowResumedNotice.Provider value={props.showResumedNotice !== false}>
+                      <ChatTranscriptBody {...props} turnKeyOf={turnKeyOf} />
+                    </ShowResumedNotice.Provider>
+                  </ShowWorkStatus.Provider>
+                </ShowToolDurations.Provider>
+              </ShowToolData.Provider>
+            </RenderRef.Provider>
+          </ShowUsage.Provider>
+        </DetailsSlot.Provider>
       </ReplySlot.Provider>
     </TheoremLabelsProvider>
   );
@@ -1421,10 +1468,11 @@ function ChatTranscriptBody({
   stepLayout,
   labels,
   clock,
+  turnKeyOf,
 }: Omit<ChatTranscriptProps, 'slots'>) {
   const groups = useMemo(
-    () => groupTranscriptBlocks(blocks, dividers && new Set(Object.keys(dividers))),
-    [blocks, dividers],
+    () => groupTranscriptBlocks(blocks, dividers && new Set(Object.keys(dividers)), turnKeyOf),
+    [blocks, dividers, turnKeyOf],
   );
   const own = useTurnClock(groups, streaming);
   const { timeOf, replyStart } = clock ?? own;
@@ -1449,6 +1497,7 @@ function ChatTranscriptBody({
       <UserTurn
         key={group.key}
         blocks={group.blocks}
+        host={group.host}
         at={promptTime(groups, index, timeOf)}
         status={status}
         stopped={stopText(group.stop, group.blocks, labels)}

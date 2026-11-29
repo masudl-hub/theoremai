@@ -64,7 +64,7 @@ export function VesselDispatchChat() {
 - **`pageTools`**: Handles tools declared with `answeredBy: 'page'`. The client executes the function and returns output over HTTP without displaying prompt dialogs to the user. A function returns `{ output }`, or `{ failed: { code, message?, details? } }` when the page cannot do the call. A failed answer fails the call as a server tool that throws `ToolFailed` does: you choose the `code`, and the model reads the `message`, or the `code` when there is no message.
 - **`trace`**: Renders an interactive trace inspector panel when the profile has observability enabled.
 - **`usage`**: Displays token counts and estimated costs under completed assistant turns.
-- **`transcript`**: Gives the transcript the options of `TheoremChatTranscript` that the chat does not set itself: `slots`, `dividers`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `showWorkStatus`, and `showResumedNotice`. See [Draw Under a Reply](#draw-under-a-reply).
+- **`transcript`**: Gives the transcript the options of `TheoremChatTranscript` that the chat does not set itself: `slots`, `turnKeyOf`, `dividers`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `showWorkStatus`, and `showResumedNotice`. See [Draw Under a Reply](#draw-under-a-reply) and [Draw Beside a Message's Time](#draw-beside-a-messages-time).
 
 ---
 
@@ -217,6 +217,27 @@ const drawBerthCard = ({ host }: ChatReply<BerthCard>) => {
 - A reply that waits on a gate gets its values in the save after the person answers.
 - A `'stateless'` profile saves no reply, so `host` is always empty. Draw from `blocks` there.
 - With `tools.showData: false`, each tool call in `blocks` has `null` output and `{}` arguments. The `host` values are unchanged.
+
+### Draw Beside a Message's Time
+
+Use the `details` slot to add your own part to each message's details: the row with its time and copy button. It draws right after the time, on the user's messages and on replies. It receives a `ChatMessageDetails`: the `sender`, the message's `blocks`, and its `host` values.
+
+Neighbouring messages from one side join into one message. Use `turnKeyOf` to keep them apart: it takes a block's `host` value and returns a key. Neighbouring blocks join only when their keys are equal.
+
+```tsx
+type Berth = { desk: string };
+
+<ChatTranscript<Berth>
+  blocks={blocks}
+  handle="Harbor"
+  turnKeyOf={(host) => host.desk}
+  slots={{ details: ({ host }) => (host[0] ? <Token label={host[0].desk} /> : null) }}
+/>
+```
+
+- A block with no `host` has no key. It joins only a block that also has none.
+- A message gets its `host` values once it is saved. Until then, its `host` is empty.
+- A reply on its way shows no details, so the slot draws when the reply ends.
 
 ---
 

@@ -6,6 +6,7 @@
 
 import type { TurnStop } from '@theoremjs/agents';
 import { type TranscriptBlock, WORDED_STOP_KINDS } from '@theoremjs/agents/interface';
+import type { JsonObject } from '@theoremjs/agents/kernel';
 import { humanize } from '@theoremjs/web/client';
 
 /** What a reply or a called agent used: its tokens, and its cost when the provider gave one. */
@@ -28,6 +29,8 @@ export type TranscriptTurnGroup =
       blocks: TranscriptBlock[];
       /** How its turn stopped short before any reply. A message with a stop is closed. */
       stop?: TurnStop;
+      /** The `host` values of the message's blocks that have one, in order. */
+      host?: NonNullable<TranscriptBlock['host']>[];
     }
   | {
       kind: 'assistant';
@@ -149,15 +152,29 @@ function joinsTurn(last: TranscriptTurnGroup | undefined, isUser: boolean): bool
   return !(last.kind === 'user' && last.stop);
 }
 
+/** The app's key for the turn a block's `host` value belongs to. */
+export type TurnKeyOf = (host: JsonObject) => string;
+
+/**
+ * Whether the app lets two neighbouring blocks share a turn: their keys are equal. A block with no
+ * `host` value has no key, and shares a turn only with another that has none.
+ */
+function sameTurnKey(a: TranscriptBlock, b: TranscriptBlock, keyOf: TurnKeyOf): boolean {
+  return (a.host ? keyOf(a.host) : undefined) === (b.host ? keyOf(b.host) : undefined);
+}
+
 /** `block` on the turn before it when it joins that turn, else as a turn of its own. */
 function placeBlock(
   groups: TranscriptTurnGroup[],
   block: TranscriptBlock,
   breaks: ReadonlySet<string> | undefined,
+  keyOf: TurnKeyOf | undefined,
 ): void {
   const isUser = isUserTranscriptBlock(block);
   const last = groups.at(-1);
-  if (last && joinsTurn(last, isUser) && !breaks?.has(block.id)) {
+  const before = last?.blocks.at(-1);
+  const apart = keyOf && before && !sameTurnKey(before, block, keyOf);
+  if (last && joinsTurn(last, isUser) && !breaks?.has(block.id) && !apart) {
     last.blocks.push(block);
     return;
   }
@@ -166,20 +183,22 @@ function placeBlock(
 
 /**
  * Blocks as turns: neighbours from the same side share one, unless a block is
- * in `breaks`, which always starts its own. A message whose turn stopped short
- * is closed: the next message starts its own turn.
+ * in `breaks`, which always starts its own, or `keyOf` gives them different
+ * keys. A message whose turn stopped short is closed: the next message starts
+ * its own turn.
  */
 export function groupTranscriptBlocks(
   blocks: readonly TranscriptBlock[],
   breaks?: ReadonlySet<string>,
+  keyOf?: TurnKeyOf,
 ): TranscriptTurnGroup[] {
   const groups: TranscriptTurnGroup[] = [];
 
   for (const block of blocks) {
     if (block.kind === 'turn-done') closeTurn(groups.at(-1), block);
-    if (!isHiddenTranscriptBlock(block)) placeBlock(groups, block, breaks);
+    if (!isHiddenTranscriptBlock(block)) placeBlock(groups, block, breaks, keyOf);
     const group = groups.at(-1);
-    if (block.host && group?.kind === 'assistant') group.host = [...(group.host ?? []), block.host];
+    if (block.host && group) group.host = [...(group.host ?? []), block.host];
   }
 
   return groups;

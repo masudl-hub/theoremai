@@ -121,6 +121,8 @@ export type SidePanelProps = {
    * into the collapsing width.
    */
   open?: boolean;
+  /** Card padding; 0 for content that brings its own (e.g. ChatLayout). */
+  padding?: 0;
   /**
    * `end` docks on the trailing edge: the handle, then the panel. `start`
    * docks on the leading edge: the panel, then the handle.
@@ -142,20 +144,21 @@ export const PANEL_EDGE = 3;
 
 /**
  * A raised pane's gap from the page's end or bottom edge: `--theorem-pane-edge` where a host
- * sets it (0 where the host already insets its page), else the same step as `PANEL_EDGE`.
+ * sets it (0 where the host already insets its page), else `spacing`.
  */
-export const PANE_EDGE = 'var(--theorem-pane-edge, var(--spacing-3))';
+export function paneEdge(spacing: typeof PANEL_EDGE): string {
+  return `var(--theorem-pane-edge, var(--spacing-${String(spacing)}))`;
+}
 
 /** The raised card every pane, docked panel and console shares, inset the same from top and bottom. */
 export function PanelBody({
-  isFlush = false,
+  padding,
   inset = 'end',
   isScrollable = false,
   className,
   children,
 }: {
-  /** No card padding, for content that brings its own (e.g. ChatLayout). */
-  isFlush?: boolean;
+  padding?: 0;
   /**
    * `end` insets the trailing edge (a panel docked there, or the content
    * filling beside a start panel). `start` insets the leading edge. `beside`
@@ -173,14 +176,14 @@ export function PanelBody({
       paddingInlineStart={inset === 'end' ? undefined : PANEL_EDGE}
       paddingBlockStart={PANEL_EDGE}
       style={{
-        paddingInlineEnd: inset === 'start' ? undefined : PANE_EDGE,
-        paddingBlockEnd: PANE_EDGE,
+        paddingInlineEnd: inset === 'start' ? undefined : paneEdge(PANEL_EDGE),
+        paddingBlockEnd: paneEdge(PANEL_EDGE),
       }}
     >
       <Card
         variant="transparent"
         height="100%"
-        padding={isFlush ? 0 : undefined}
+        padding={padding}
         style={isScrollable ? { ...RAISED, overflowY: 'auto' } : RAISED}
       >
         {children}
@@ -192,20 +195,15 @@ export function PanelBody({
 /** The scroll inside a panel card. The same area the trace uses, so a short body sizes to its rows. */
 export function PanelScroll({
   label,
-  isPadded = false,
+  padding,
   children,
 }: {
   label: string;
-  isPadded?: boolean;
+  padding?: 4;
   children?: ReactNode;
 }) {
   return (
-    <ScrollableArea
-      className="theorem-panel-scroll"
-      label={label}
-      height="100%"
-      padding={isPadded ? 4 : undefined}
-    >
+    <ScrollableArea className="theorem-panel-scroll" label={label} height="100%" padding={padding}>
       {children}
     </ScrollableArea>
   );
@@ -223,6 +221,7 @@ export function SidePanel({
   labels,
   resizable,
   open = true,
+  padding,
   side = 'end',
   className,
   children,
@@ -249,7 +248,9 @@ export function SidePanel({
       isScrollable={false}
       inert={!open}
     >
-      <PanelBody inset={side}>{open ? children : null}</PanelBody>
+      <PanelBody padding={padding} inset={side}>
+        {open ? children : null}
+      </PanelBody>
     </LayoutPanel>
   );
   return side === 'start' ? (
@@ -298,7 +299,7 @@ export function RaisedPane({
       header={header}
       content={
         <LayoutContent padding={0} isScrollable={false}>
-          <PanelBody inset="all" isFlush>
+          <PanelBody inset="all" padding={0}>
             <div id={id} ref={ref} style={{ height: '100%' }}>
               {children(isSidePanelWide(width))}
             </div>

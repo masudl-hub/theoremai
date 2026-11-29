@@ -198,8 +198,7 @@ Each part of the look is a CSS custom property. Set it on any element above the 
 | `--theorem-composer-fill` | The fill of the surface and the tray. | `var(--color-background-popover)` |
 | `--theorem-composer-shadow` | The shadow of the surface and the tray. | `var(--shadow-low)` |
 | `--theorem-composer-padding` | The space inside the surface. | `var(--spacing-3)` |
-| `--theorem-composer-pill-end-padding` | The space after the working pill's stop button. | Half of the pill height less the button |
-| `--theorem-composer-tray-content-padding` | The space between the open tray's header and its content. | `var(--spacing-3)` |
+| `--theorem-composer-tray-content-gap` | The space between the open tray's header and its content. | `var(--spacing-3)` |
 | `--theorem-composer-gap` | The space between the pill row, the tray and the surface. | `var(--spacing-2)` |
 | `--theorem-composer-inset` | How far the pill row and the tray sit in from the surface's sides. | `0px` |
 | `--theorem-composer-tray-radius` | The open tray's corner radius. | the surface's radius |

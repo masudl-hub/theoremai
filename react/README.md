@@ -718,7 +718,7 @@ function Dock({ chat, iface }) {
 }
 ```
 
-`TheoremChatComposer` takes `layout`, `icons`, `pills`, `placeholder`, `inputRef`, `inputComponent`, `triggers`, `refText`, and `renderRef`. Pass it the `refText` you gave `useTheoremChat`. `TheoremChatTranscript` takes the props of `ChatTranscript` that the chat does not give: `handle`, `emptyState`, `dividers`, `usage`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `showWorkStatus`, and `renderRef`. Its `handle` is the handle of the profile when you leave it out. Put both pieces inside one `TheoremSurface`. It takes what `TheoremChat` takes for the look and the media: `theme`, `mode`, `labels`, `detectCodeLanguage`, `media`, `resolveMedia`, and `mediaViewer`.
+`TheoremChatComposer` takes `layout`, `icons`, `pills`, `placeholder`, `inputRef`, `inputComponent`, `triggers`, `refText`, and `renderRef`. Pass it the `refText` you gave `useTheoremChat`. `TheoremChatTranscript` takes the props of `ChatTranscript` that the chat does not give: `handle`, `emptyState`, `dividers`, `usage`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `showWorkStatus`, `renderRef`, and `slots`. Its `handle` is the handle of the profile when you leave it out. Put both pieces inside one `TheoremSurface`. It takes what `TheoremChat` takes for the look and the media: `theme`, `mode`, `labels`, `detectCodeLanguage`, `media`, `resolveMedia`, and `mediaViewer`.
 
 Use `pills` to show your own notice in the pill row of the `row` layout, for example "New from your agent" while the chat is closed. Each pill is `{ id, label, icon?, onSelect? }`. It comes after the working pill and the background calls, and looks like them. The icon goes before the words. A click calls `onSelect`. A pill without `onSelect` only shows.
 
@@ -751,6 +751,59 @@ The hooks and the client write no English text. They return kinds, codes, and st
 - An attachment problem is an `AttachmentValidationIssue`. Use `attachmentIssueText(issue, iface.labels)` from `@theoremjs/agents` to get its text.
 - A provider can end a live call after it gives a warning. This is not a failure. `LiveSessionClient` calls `onSessionEnded(session)`. `session.message` is the wording of the profile (`live.session_ended`). `session.ended` has the close code and the timing.
 - The state of the UI is given as values, such as `liveState`, the work status, the drawer parts, and the hint ids. You choose the words for them.
+
+### Draw under a reply
+
+To draw your own part under a reply, such as a card that a tool's result asks for, pass `slots={{ reply }}` to `ChatTranscript` or `TheoremChatTranscript`. `reply` is called for each reply and draws inside its message, under what the reply wrote. Without it, or with `reply: null`, nothing is drawn.
+
+`reply` receives a `ChatReply`:
+
+| Field | Meaning |
+| --- | --- |
+| `blocks` | The reply's blocks, as the transcript draws them. Its tool calls are among them, each with its output when it settled. |
+| `host` | The `host` value of each of the reply's blocks that has one, in order, its `turn-done` blocks too. Empty when there is none. |
+| `streaming` | `true` while the reply is on its way. |
+
+Your server sets the values. In `beforeSave`, set `host`, a JSON object, on a block of the reply (see [Shape the save that ends a reply](../web/README.md#shape-the-save-that-ends-a-reply)). Read the reply's tool outputs there when the value comes from a tool. Theorem saves the value with the block and never reads it. The page cannot set it.
+
+```ts
+// server
+beforeSave: async (at, reply) => ({
+  told: [],
+  blocks: reply.blocks.map((block) =>
+    block.kind === 'turn-done' ? { ...block, host: { card: 'join', room: roomOf(reply.blocks) } } : block,
+  ),
+}),
+```
+
+```tsx
+// page
+type JoinCard = { card: 'join'; room: string };
+
+<TheoremChatTranscript<JoinCard>
+  chat={chat}
+  iface={iface}
+  slots={{
+    reply: ({ host }) => {
+      const join = host.find((value) => value.card === 'join');
+      return join ? (
+        <ActionCard title={`Join ${join.room}`} actions={<Button label="Join" onClick={() => open(join.room)} />} />
+      ) : null;
+    },
+  }}
+/>
+```
+
+The type argument is the type of your values, a JSON object type. Theorem does not check their shape against it.
+
+These rules apply:
+
+- A reply has its values once it is saved. The chat reads the conversation again when each reply ends, so the slot gets the values then, and gets the same values after a reload. While the reply streams, `host` is empty.
+- A reply that waits on a gate has no values until it ends: its blocks reach `beforeSave` in the save after the person answers.
+- A profile that keeps no conversation (`'stateless'`) saves no reply, so `host` is always empty. Draw from `blocks` there.
+- With `tools.showData: false`, each tool call in `blocks` has `null` output and `{}` arguments, as the transcript shows it. The `host` values are unchanged.
+
+`ActionCard` is the frame of the gate cards: their width, a title with an `icon` before it and a `tag` at its end, the body (`children`), and a row of buttons (`actions`) at the end. `ApprovalCard` and `AuthChallengeCard` are built on it. Build your own cards on it so that they look like the gate cards.
 
 ## Wording
 

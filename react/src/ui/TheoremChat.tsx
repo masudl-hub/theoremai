@@ -16,6 +16,7 @@ import {
   interfaceShowsToolData,
   removeComposerPendingMessage,
 } from '@theoremjs/agents/interface';
+import type { JsonObject } from '@theoremjs/agents/kernel';
 import type { ChatController, PageTools, StatedTurn } from '@theoremjs/web/client';
 import {
   type ConversationView,
@@ -600,8 +601,8 @@ function ChatThread({
   );
 }
 
-export type TheoremChatTranscriptProps = Omit<
-  ChatTranscriptProps,
+export type TheoremChatTranscriptProps<Host extends JsonObject = JsonObject> = Omit<
+  ChatTranscriptProps<Host>,
   | 'blocks'
   | 'handle'
   | 'streaming'
@@ -627,15 +628,15 @@ export type TheoremChatTranscriptProps = Omit<
  * and its times on the chat's turn clock, so they agree with `TheoremChatComposer` wherever each
  * is placed.
  */
-export function TheoremChatTranscript({
+export function TheoremChatTranscript<Host extends JsonObject = JsonObject>({
   chat,
   iface,
   handle,
   ...props
-}: TheoremChatTranscriptProps) {
+}: TheoremChatTranscriptProps<Host>) {
   const t = useLabels();
   return (
-    <ChatTranscript
+    <ChatTranscript<Host>
       {...props}
       handle={handle ?? t('@theorem.agent.handle', { handle: iface.identity.handle })}
       blocks={chat.shownBlocks}

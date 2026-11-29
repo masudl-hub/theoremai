@@ -31,19 +31,51 @@ function formatInput(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
-/** The one frame of every gate card: what is asked, a tag beside it, and what answers it. */
-function GateCard(props: { heading: string; tag?: ReactNode; children: ReactNode }) {
+export type ActionCardProps = {
+  /** What the card asks or tells, as its title. */
+  title: string;
+  /** Drawn before the title, such as an `Icon`. */
+  icon?: ReactNode;
+  /** Drawn at the title's far end, such as a tag. */
+  tag?: ReactNode;
+  /** What the card says, under its title. */
+  children?: ReactNode;
+  /** The card's buttons, in a row at its end, aligned to the right. */
+  actions?: ReactNode;
+};
+
+/**
+ * The frame of a card that asks the person for something: its width, its title with an icon and a
+ * tag, its body, and its row of buttons. `ApprovalCard` and `AuthChallengeCard` are built on it; a
+ * host builds its own cards on it, as in a reply's slot.
+ */
+export function ActionCard(props: ActionCardProps) {
+  const title = (
+    // why: A dialog opens on its title (data-autofocus), not on Details or Approve.
+    <Text type="large" weight="semibold" tabIndex={-1} data-autofocus style={TITLE_FOCUS}>
+      {props.title}
+    </Text>
+  );
   return (
     <Card variant="bubble" elevation="med" maxWidth={GATE_CARD_WIDTH}>
       <VStack gap={3}>
         <HStack justify="between" align="start" gap={3}>
-          {/* why: A dialog opens on its title (data-autofocus), not on Details or Approve. */}
-          <Text type="large" weight="semibold" tabIndex={-1} data-autofocus style={TITLE_FOCUS}>
-            {props.heading}
-          </Text>
+          {props.icon ? (
+            <HStack gap={2} align="center">
+              {props.icon}
+              {title}
+            </HStack>
+          ) : (
+            title
+          )}
           {props.tag}
         </HStack>
         {props.children}
+        {props.actions ? (
+          <HStack gap={2} justify="end">
+            {props.actions}
+          </HStack>
+        ) : null}
       </VStack>
     </Card>
   );
@@ -102,9 +134,27 @@ function ApprovalBody({
   const args = formatInput(gate.preparedArguments ?? input);
 
   return (
-    <GateCard
-      heading={approvalHeading(t, gate, toolName, agent)}
+    <ActionCard
+      title={approvalHeading(t, gate, toolName, agent)}
       tag={gate.access ? <ToolAccessTag access={gate.access} /> : null}
+      actions={
+        <>
+          <Button
+            label={t('@theorem.gate.approval.deny')}
+            variant="ghost"
+            isLoading={decided === 'deny'}
+            isDisabled={decided === 'allow'}
+            onClick={() => onDecision?.('deny')}
+          />
+          <Button
+            label={t('@theorem.gate.approval.approve')}
+            variant="primary"
+            isLoading={decided === 'allow'}
+            isDisabled={decided === 'deny'}
+            onClick={() => onDecision?.('allow')}
+          />
+        </>
+      }
     >
       {gate.summary ? <Text color="secondary">{gate.summary}</Text> : null}
       {args ? (
@@ -115,23 +165,7 @@ function ApprovalBody({
           <CodeBlock code={args} language="json" size="sm" />
         </Collapsible>
       ) : null}
-      <HStack gap={2} justify="end">
-        <Button
-          label={t('@theorem.gate.approval.deny')}
-          variant="ghost"
-          isLoading={decided === 'deny'}
-          isDisabled={decided === 'allow'}
-          onClick={() => onDecision?.('deny')}
-        />
-        <Button
-          label={t('@theorem.gate.approval.approve')}
-          variant="primary"
-          isLoading={decided === 'allow'}
-          isDisabled={decided === 'deny'}
-          onClick={() => onDecision?.('allow')}
-        />
-      </HStack>
-    </GateCard>
+    </ActionCard>
   );
 }
 
@@ -222,8 +256,8 @@ function AuthChallengeBody({
   }
 
   return (
-    <GateCard
-      heading={t('@theorem.gate.auth.title', {
+    <ActionCard
+      title={t('@theorem.gate.auth.title', {
         tool: toolNameLabel(t, toolName, humanize(toolName).toLowerCase()),
       })}
       tag={
@@ -243,7 +277,7 @@ function AuthChallengeBody({
         onSubmit={submit}
         onOpenSignIn={openSignIn}
       />
-    </GateCard>
+    </ActionCard>
   );
 }
 

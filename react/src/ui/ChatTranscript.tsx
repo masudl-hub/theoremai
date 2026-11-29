@@ -30,6 +30,7 @@ import { IconCheck, IconCopy } from '@tabler/icons-react';
 import type { LabelOverrides, ToolFailure } from '@theoremjs/agents';
 import type { UserPart, UserRef } from '@theoremjs/agents/interface';
 import { stopText, type TranscriptBlock } from '@theoremjs/agents/interface';
+import type { JsonObject } from '@theoremjs/agents/kernel';
 import type { AnsweringGate } from '@theoremjs/web/client';
 import { citationsFromBlock, type SourceCitation } from '@theoremjs/web/client';
 import {
@@ -74,6 +75,7 @@ import {
 import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
 import { useMarkdownPlugins } from './markdown-plugins.tsx';
 import { type MediaViewerItem, useMediaViewer } from './media-viewer.tsx';
+import type { ChatReply, ChatTranscriptSlots } from './reply-slot.ts';
 import { keyedByContent } from './row-keys.ts';
 import { ShapedData } from './ShapedData.tsx';
 import { ApprovalCard, AuthChallengeCard, type ToolDecision } from './ToolGateCard.tsx';
@@ -90,7 +92,9 @@ import { VoiceNote } from './VoiceNote.tsx';
 
 type ToolBlock = Extract<TranscriptBlock, { kind: 'tool' }>;
 
-export type ChatTranscriptProps = {
+export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
+  /** What the app draws in the transcript; see {@link ChatTranscriptSlots}. Default: nothing. */
+  slots?: ChatTranscriptSlots<Host>;
   /** Draws a ref in the person's message; without it the message shows as its plain text. */
   renderRef?: (ref: UserRef) => ReactNode;
   blocks: readonly TranscriptBlock[];
@@ -175,6 +179,9 @@ const ShowWorkStatus = createContext(true);
 
 /** Whether a reply that went on after its call failed shows its notice (`ChatTranscriptProps.showResumedNotice`). */
 const ShowResumedNotice = createContext(true);
+
+/** What the app draws under each reply (`ChatTranscriptProps.slots.reply`). */
+const ReplySlot = createContext<((reply: ChatReply) => ReactNode) | undefined>(undefined);
 
 /** What a tool call's row shows beside its label. */
 type ToolRowShows = { usage: boolean; detail: boolean; duration: boolean };
@@ -1233,8 +1240,11 @@ function AssistantTurn(props: {
   isNewest?: boolean;
   bodyKindPlacement?: ComposeAssistantTurnOptions['bodyKindPlacement'];
   stepLayout?: StepLayout;
+  /** The `host` values of the reply's blocks, for the reply slot. */
+  host?: readonly JsonObject[];
 }) {
   const t = useLabels();
+  const replySlot = useContext(ReplySlot);
   const chrome = useChromeReveal(props.isNewest === true);
   const showUsage = useContext(ShowUsage);
   const showResumed = useContext(ShowResumedNotice);
@@ -1301,6 +1311,7 @@ function AssistantTurn(props: {
           />
         ))}
         <PendingImage imageOutput={props.imageOutput} streaming={props.streaming} rows={rows} />
+        {replySlot?.({ blocks: props.blocks, host: props.host ?? [], streaming: props.streaming })}
       </VStack>
     </ChatMessage>
   );
@@ -1368,22 +1379,29 @@ function isBareFailure(group: TranscriptTurnGroup | undefined): boolean {
 }
 
 /** Theorem transcript blocks rendered as Astryx chat messages. */
-export function ChatTranscript(props: ChatTranscriptProps) {
+export function ChatTranscript<Host extends JsonObject = JsonObject>(
+  props: ChatTranscriptProps<Host>,
+) {
+  const reply = props.slots?.reply;
+  // why: The values are the app's, as its beforeSave wrote them; Theorem never reads them, so their type is the app's to name.
+  const replySlot = reply ? (shown: ChatReply) => reply(shown as ChatReply<Host>) : undefined;
   return (
     <TheoremLabelsProvider>
-      <ShowUsage.Provider value={props.usage === true}>
-        <RenderRef.Provider value={props.renderRef}>
-          <ShowToolData.Provider value={props.showToolData !== false}>
-            <ShowToolDurations.Provider value={props.showToolDurations !== false}>
-              <ShowWorkStatus.Provider value={props.showWorkStatus !== false}>
-                <ShowResumedNotice.Provider value={props.showResumedNotice !== false}>
-                  <ChatTranscriptBody {...props} />
-                </ShowResumedNotice.Provider>
-              </ShowWorkStatus.Provider>
-            </ShowToolDurations.Provider>
-          </ShowToolData.Provider>
-        </RenderRef.Provider>
-      </ShowUsage.Provider>
+      <ReplySlot.Provider value={replySlot}>
+        <ShowUsage.Provider value={props.usage === true}>
+          <RenderRef.Provider value={props.renderRef}>
+            <ShowToolData.Provider value={props.showToolData !== false}>
+              <ShowToolDurations.Provider value={props.showToolDurations !== false}>
+                <ShowWorkStatus.Provider value={props.showWorkStatus !== false}>
+                  <ShowResumedNotice.Provider value={props.showResumedNotice !== false}>
+                    <ChatTranscriptBody {...props} />
+                  </ShowResumedNotice.Provider>
+                </ShowWorkStatus.Provider>
+              </ShowToolDurations.Provider>
+            </ShowToolData.Provider>
+          </RenderRef.Provider>
+        </ShowUsage.Provider>
+      </ReplySlot.Provider>
     </TheoremLabelsProvider>
   );
 }
@@ -1403,7 +1421,7 @@ function ChatTranscriptBody({
   stepLayout,
   labels,
   clock,
-}: ChatTranscriptProps) {
+}: Omit<ChatTranscriptProps, 'slots'>) {
   const groups = useMemo(
     () => groupTranscriptBlocks(blocks, dividers && new Set(Object.keys(dividers))),
     [blocks, dividers],
@@ -1462,6 +1480,7 @@ function ChatTranscriptBody({
         error={failureOf(group)}
         stopped={stopText(group.stop, group.blocks, labels)}
         usage={group.usage}
+        host={group.host}
         isNewest={index === groups.length - 1}
       />
     );

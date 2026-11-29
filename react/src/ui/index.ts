@@ -89,6 +89,7 @@ export {
 export { PaneFailure, PaneLoading, PaneState } from './PaneState.tsx';
 export { RadialBars, Sunburst, type SunburstNode } from './RadialCharts.tsx';
 export { type RankedBar, RankedBars } from './RankedBars.tsx';
+export type { ChatReply, ChatReplySlot, ChatTranscriptSlots } from './reply-slot.ts';
 export { InPlace, PaneLayout, PanePanel, Prose, RaisedPane } from './SidePanel.tsx';
 export {
   DEFAULT_CHAT_MAX_WIDTH,
@@ -105,6 +106,8 @@ export { TheoremEmbedding, type TheoremEmbeddingProps } from './TheoremEmbedding
 export { TheoremHost, type TheoremHostProps } from './TheoremHost.tsx';
 export { TheoremSurface, type TheoremSurfaceProps } from './TheoremSurface.tsx';
 export {
+  ActionCard,
+  type ActionCardProps,
   ApprovalCard,
   type ApprovalCardProps,
   AuthChallengeCard,

@@ -1,0 +1,144 @@
+import { assert, assertEquals, assertStringIncludes } from '@std/assert';
+
+// why: Specifiers held in values keep the type check off the React tree, which has its own.
+const load = (path: string) => import(path);
+const react = '../../react/node_modules';
+const React = await load(`${react}/react/index.js`);
+const { renderToStaticMarkup } = await load(`${react}/react-dom/server.node.js`);
+const { ChatTranscript } = await load('../../react/src/ui/ChatTranscript.tsx');
+const { ActionCard } = await load('../../react/src/ui/ToolGateCard.tsx');
+const { createElement } = React.default ?? React;
+// why: The .tsx under test transpiles to the classic JSX runtime, which reads this global.
+Object.assign(globalThis, { React: React.default ?? React });
+
+type Reply = { blocks: { id: string; kind: string }[]; host: unknown[]; streaming: boolean };
+
+const lookup = {
+  id: 'a2',
+  kind: 'tool',
+  tool: {
+    name: 'find_room',
+    callId: 'call-1',
+    arguments: { day: 'mon' },
+    state: {
+      phase: 'complete',
+      callId: 'call-1',
+      name: 'find_room',
+      at: 1,
+      output: { room: 'r-1' },
+    },
+  },
+};
+const BLOCKS = [
+  { id: 'u1', kind: 'user-text', text: 'Book a room' },
+  { id: 'a1', kind: 'text', text: 'Looking.' },
+  lookup,
+  { id: 'a3', kind: 'text', text: 'Room r-1 is free.', host: { card: 'join', room: 'r-1' } },
+  { id: 'd1', kind: 'turn-done', stop: { kind: 'completed' }, host: { saved: 'row-9' } },
+  { id: 'u2', kind: 'user-text', text: 'Thanks' },
+  { id: 'a4', kind: 'text', text: 'You are welcome.' },
+];
+
+const draw = (props: Record<string, unknown>) =>
+  renderToStaticMarkup(createElement(ChatTranscript, { blocks: BLOCKS, ...props }));
+
+function drawn(): { html: string; replies: Reply[] } {
+  const replies: Reply[] = [];
+  const html = draw({
+    slots: {
+      reply: (reply: Reply) => {
+        replies.push(reply);
+        return createElement('mark', null, `slot ${replies.length}`);
+      },
+    },
+  });
+  return { html, replies };
+}
+
+Deno.test('a transcript with no reply slot draws nothing under a reply', () => {
+  const bare = draw({});
+  assertEquals(draw({ slots: {} }), bare);
+  assertEquals(draw({ slots: { reply: null } }), bare);
+  assertEquals(draw({ slots: { reply: () => null } }), bare);
+});
+
+Deno.test("the reply slot is given each reply's blocks and its blocks' host values, in order", () => {
+  const { replies } = drawn();
+  assertEquals(replies.length, 2);
+  const [first, second] = replies;
+  assertEquals(
+    first.blocks.map((block) => block.id),
+    ['a1', 'a2', 'a3'],
+  );
+  assertEquals(first.host, [{ card: 'join', room: 'r-1' }, { saved: 'row-9' }]);
+  assertEquals(first.streaming, false);
+  assertEquals(first.blocks[1], lookup);
+  assertEquals(
+    second.blocks.map((block) => block.id),
+    ['a4'],
+  );
+  assertEquals(second.host, []);
+});
+
+Deno.test('the reply slot draws under its reply, inside its message', () => {
+  const { html } = drawn();
+  const answer = html.indexOf('Room r-1 is free.');
+  const slot = html.indexOf('<mark>slot 1</mark>');
+  const next = html.indexOf('Thanks');
+  assert(answer >= 0 && slot > answer && next > slot, 'the slot is not under its reply');
+  assertStringIncludes(html, '<mark>slot 2</mark>');
+  assertEquals(html.split('<mark>').length - 1, 2);
+});
+
+Deno.test('a reply that is still on its way is given to the slot as streaming', () => {
+  const replies: Reply[] = [];
+  renderToStaticMarkup(
+    createElement(ChatTranscript, {
+      blocks: [
+        { id: 'u1', kind: 'user-text', text: 'Hi' },
+        { id: 'a1', kind: 'text', text: 'Hel' },
+      ],
+      streaming: true,
+      slots: {
+        reply: (reply: Reply) => {
+          replies.push(reply);
+          return null;
+        },
+      },
+    }),
+  );
+  assertEquals(
+    replies.map((reply) => [reply.streaming, reply.host]),
+    [[true, []]],
+  );
+});
+
+Deno.test("a host's card in the slot is built on ActionCard, the frame the gate cards use", () => {
+  const html = draw({
+    slots: {
+      reply: (reply: { host: { card?: string; room?: string }[] }) => {
+        const join = reply.host.find((value) => value.card === 'join');
+        return join
+          ? createElement(ActionCard, {
+              title: `Join ${join.room}`,
+              icon: createElement('i', null, 'icon'),
+              tag: createElement('b', null, 'Now'),
+              actions: createElement('button', null, 'Join'),
+              children: createElement('p', null, 'The call is open.'),
+            })
+          : null;
+      },
+    },
+  });
+  const card = html.slice(html.indexOf('astryx-card'));
+  for (const part of [
+    '<i>icon</i>',
+    'Join r-1',
+    '<b>Now</b>',
+    '<p>The call is open.</p>',
+    '<button>Join</button>',
+  ]) {
+    assertStringIncludes(card, part);
+  }
+  assertEquals(html.split('astryx-card ').length - 1, 1);
+});

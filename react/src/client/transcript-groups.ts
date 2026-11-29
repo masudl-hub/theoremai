@@ -40,6 +40,8 @@ export type TranscriptTurnGroup =
       usage?: TurnUsage;
       /** How its latest run stopped. */
       stop?: TurnStop;
+      /** The `host` value of each of its blocks that has one, its `turn-done` blocks too, in order. */
+      host?: NonNullable<TranscriptBlock['host']>[];
     };
 
 export type TraceItem =
@@ -147,6 +149,21 @@ function joinsTurn(last: TranscriptTurnGroup | undefined, isUser: boolean): bool
   return !(last.kind === 'user' && last.stop);
 }
 
+/** `block` on the turn before it when it joins that turn, else as a turn of its own. */
+function placeBlock(
+  groups: TranscriptTurnGroup[],
+  block: TranscriptBlock,
+  breaks: ReadonlySet<string> | undefined,
+): void {
+  const isUser = isUserTranscriptBlock(block);
+  const last = groups.at(-1);
+  if (last && joinsTurn(last, isUser) && !breaks?.has(block.id)) {
+    last.blocks.push(block);
+    return;
+  }
+  groups.push({ kind: isUser ? 'user' : 'assistant', key: block.id, blocks: [block] });
+}
+
 /**
  * Blocks as turns: neighbours from the same side share one, unless a block is
  * in `breaks`, which always starts its own. A message whose turn stopped short
@@ -160,18 +177,9 @@ export function groupTranscriptBlocks(
 
   for (const block of blocks) {
     if (block.kind === 'turn-done') closeTurn(groups.at(-1), block);
-    if (isHiddenTranscriptBlock(block)) continue;
-    const isUser = isUserTranscriptBlock(block);
-    const last = groups.at(-1);
-    if (last && joinsTurn(last, isUser) && !breaks?.has(block.id)) {
-      last.blocks.push(block);
-      continue;
-    }
-    groups.push({
-      kind: isUser ? 'user' : 'assistant',
-      key: block.id,
-      blocks: [block],
-    });
+    if (!isHiddenTranscriptBlock(block)) placeBlock(groups, block, breaks);
+    const group = groups.at(-1);
+    if (block.host && group?.kind === 'assistant') group.host = [...(group.host ?? []), block.host];
   }
 
   return groups;

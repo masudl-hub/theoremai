@@ -124,7 +124,7 @@ const PILL: CSSProperties = {
 /** why: The stop button sits in the pill's end with the same ring of space all round it. */
 const WORKING_PILL: CSSProperties = {
   ...PILL,
-  paddingInlineEnd: `calc((${PILL_HEIGHT} - var(--size-element-sm)) / 2)`,
+  paddingInlineEnd: knob('pill-end-padding', `calc((${PILL_HEIGHT} - var(--size-element-sm)) / 2)`),
 };
 /** invariant: The pill row keeps one pill's height whatever it holds, so the composer never moves. */
 const PILL_ROW: CSSProperties = { paddingInline: INSET, minHeight: PILL_HEIGHT };
@@ -155,7 +155,9 @@ const trayBody = (open: boolean): CSSProperties => ({
   transition: 'grid-template-rows var(--duration-medium) var(--ease-standard)',
 });
 const TRAY_BODY_INNER: CSSProperties = { overflow: 'hidden', minHeight: 0 };
-const TRAY_CONTENT: CSSProperties = { paddingBlockStart: 'var(--spacing-3)' };
+const TRAY_CONTENT: CSSProperties = {
+  paddingBlockStart: knob('tray-content-padding', 'var(--spacing-3)'),
+};
 
 /**
  * The working pill: what runs and for how long, and its stop button.

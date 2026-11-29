@@ -12,7 +12,7 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import { isCallTrace, type TraceLatency, type TraceTurn } from '../client/trace-story.ts';
 import type { TraceTotals } from '../client/trace-view.ts';
 import { useTraceFormat } from './TraceValues.tsx';
-import { TRACE_HUE } from './trace-palette.ts';
+import { TRACE_FAILED } from './trace-patterns.tsx';
 
 /** Width a chart draws at before it has measured its column: the panel's narrowest. */
 export const FIRST_WIDTH_PX = 280;
@@ -40,9 +40,9 @@ export function ChartTip({ children }: { children: ReactNode }) {
     <div
       style={{
         background: 'var(--color-background-popover)',
-        border: '1px solid var(--color-border)',
+        border: 'var(--theorem-trace-tip-border, 1px solid var(--color-border))',
         borderRadius: 'var(--radius-element)',
-        padding: '6px 8px',
+        padding: 'var(--theorem-trace-tip-padding, 6px 8px)',
         boxShadow: 'var(--shadow-med)',
         pointerEvents: 'none',
       }}
@@ -229,7 +229,7 @@ function StepsStat({
       value={format.number(totals.calls + tools)}
       detail={
         totals.errors > 0 ? (
-          <span style={{ color: TRACE_HUE.oxblood }}>
+          <span style={{ color: TRACE_FAILED }}>
             {t('@theorem.panel.trace.failed', { count: totals.errors })}
           </span>
         ) : (

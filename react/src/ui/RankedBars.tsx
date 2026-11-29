@@ -11,7 +11,14 @@ import {
   YAxis,
 } from 'recharts';
 import { ChartFrame, ChartTip, FIRST_WIDTH_PX } from './TraceOverview.tsx';
-import { TRACE_GAP, TRACE_RADIUS, type TraceFill, traceFill } from './trace-patterns.tsx';
+import {
+  TRACE_GAP,
+  TRACE_RADIUS,
+  TRACE_TICK,
+  TRACE_TICK_SIZE,
+  type TraceFill,
+  traceFill,
+} from './trace-patterns.tsx';
 
 /** One bar of {@link RankedBars}. */
 export interface RankedBar {
@@ -35,7 +42,6 @@ export function paintOf(row: RankedBar, fill: TraceFill = 'clear'): string {
 const ROW_PX = 22;
 /** Longest name the axis shows whole; the hover card shows the rest. */
 const NAME_CHARS = 15;
-const TICK = { fill: 'var(--color-text-secondary)', fontSize: 11 } as const;
 
 /** A bar's hover card: its name, its value, and its detail. */
 export function RankedTip({
@@ -103,7 +109,7 @@ export function RankedBars({
             type="category"
             dataKey="id"
             width={104}
-            tick={TICK}
+            tick={TRACE_TICK}
             tickLine={false}
             axisLine={false}
             interval={0}
@@ -127,7 +133,7 @@ export function RankedBars({
             label={{
               position: 'right',
               fill: 'var(--color-text-secondary)',
-              fontSize: 11,
+              fontSize: TRACE_TICK_SIZE,
               formatter: (value) => format(Number(value)),
             }}
           >

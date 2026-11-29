@@ -240,9 +240,10 @@ function StepItem({
     <Arrive>
       <div
         style={{
-          paddingInlineStart: step.kind === 'span' && step.nested ? 20 : 0,
+          paddingInlineStart:
+            step.kind === 'span' && step.nested ? 'var(--theorem-trace-nest-indent, 20px)' : 0,
           opacity: isDimmed ? 0.35 : 1,
-          transition: 'opacity 120ms ease',
+          transition: 'var(--theorem-trace-step-transition, opacity 120ms ease)',
         }}
       >
         <StepBody step={step} isSelected={isSelected} select={() => onSelect(step.node)} />

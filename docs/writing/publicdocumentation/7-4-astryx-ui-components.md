@@ -276,6 +276,9 @@ Pass the customized theme and mode directly to components:
 Adjust pane geometry using scoped CSS custom properties:
 - `--theorem-pane-background`: Overrides the background color of raised side panes (defaults to `--color-background-card`).
 - `--theorem-pane-edge`: Adjusts the margin kept between raised panels and viewport edges (defaults to `12px` or `16px`).
+- `--theorem-pane-divider`: Sets the line between a wide pane's overview and its detail.
+
+The transcript's motion and the trace charts also read `--theorem-*` properties. The [React package README](../../../react/README.md#the-trace-charts-look) lists them.
 
 ---
 

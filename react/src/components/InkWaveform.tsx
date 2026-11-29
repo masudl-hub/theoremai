@@ -69,8 +69,8 @@ const WAVE_CONFIG = {
 
 function resolveWaveDimensions(variant: NonNullable<InkWaveformProps['variant']>) {
   const cfg = WAVE_CONFIG[variant] ?? WAVE_CONFIG.default;
-  const gap = (cfg.viewWidth - cfg.strokeWidth * cfg.barCount) / (cfg.barCount + 1);
-  return { ...cfg, gap };
+  const barSpacing = (cfg.viewWidth - cfg.strokeWidth * cfg.barCount) / (cfg.barCount + 1);
+  return { ...cfg, barSpacing };
 }
 
 /** One frame's bar targets. The live ref's levels win over the last render's; a frozen wave moves to none. */
@@ -141,16 +141,16 @@ export function InkWaveform({
   frozen = false,
   variant = 'default',
 }: InkWaveformProps) {
-  const { viewWidth, viewHeight, preserveAspect, strokeWidth, barCount, gap } =
+  const { viewWidth, viewHeight, preserveAspect, strokeWidth, barCount, barSpacing } =
     resolveWaveDimensions(variant);
   const phases = useMemo(() => inkWavePhases(barCount), [barCount]);
   const xs = useMemo(() => {
     const next = new Array<number>(barCount);
     for (let index = 0; index < barCount; index++) {
-      next[index] = gap + index * (strokeWidth + gap) + strokeWidth / 2;
+      next[index] = barSpacing + index * (strokeWidth + barSpacing) + strokeWidth / 2;
     }
     return next;
-  }, [barCount, gap, strokeWidth]);
+  }, [barCount, barSpacing, strokeWidth]);
   const svgRef = useRef<SVGSVGElement>(null);
   const snapRef = useRef<Snap>({
     status,

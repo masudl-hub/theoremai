@@ -198,6 +198,8 @@ Each part of the look is a CSS custom property. Set it on any element above the 
 | `--theorem-composer-fill` | The fill of the surface and the tray. | `var(--color-background-popover)` |
 | `--theorem-composer-shadow` | The shadow of the surface and the tray. | `var(--shadow-low)` |
 | `--theorem-composer-padding` | The space inside the surface. | `var(--spacing-3)` |
+| `--theorem-composer-pill-end-padding` | The space after the working pill's stop button. | Half of the pill height less the button |
+| `--theorem-composer-tray-content-padding` | The space between the open tray's header and its content. | `var(--spacing-3)` |
 | `--theorem-composer-gap` | The space between the pill row, the tray and the surface. | `var(--spacing-2)` |
 | `--theorem-composer-inset` | How far the pill row and the tray sit in from the surface's sides. | `0px` |
 | `--theorem-composer-tray-radius` | The open tray's corner radius. | the surface's radius |
@@ -913,3 +915,31 @@ License: MIT.
 Set `--theorem-pane-background` on a containing element to change the fill of raised panes within it. The default is `--color-background-card`.
 
 Set `--theorem-pane-edge` on a containing element to change the gap its raised panes keep from the page's end and bottom edges, for example `0px` where the page around them is already inset. The default is 12px at the end and 12px or 16px at the bottom.
+
+Set `--theorem-pane-divider` to change the line between a wide pane's overview and its detail. The default is `1px solid var(--color-border)`. Set `none` to draw no line.
+
+### The transcript's motion
+
+| Property | What it sets | Default |
+| --- | --- | --- |
+| `--theorem-chrome-transition` | How a message's time and copy button fade in. | `opacity 160ms ease` |
+| `--theorem-generating-easing` | The easing of the pulse while an image is made. | `ease-in-out` |
+
+### The trace charts' look
+
+Set a property on any element above the trace. A property you do not set keeps Theorem's value.
+
+| Property | What it sets | Default |
+| --- | --- | --- |
+| `--theorem-trace-clear` | The first series, and the figure beside a chart's headline. | `light-dark(#0d1e37, #b4c6e2)` |
+| `--theorem-trace-shade-1` | A later series. | `light-dark(#3b5580, #6582ad)` |
+| `--theorem-trace-shade-2` | A later series. | `light-dark(#7f95b7, #3b5078)` |
+| `--theorem-trace-shade-3` | A later series. | `light-dark(#bcc8da, #22345a)` |
+| `--theorem-trace-failed` | Whatever failed. | `light-dark(#8e2a28, #cd5f55)` |
+| `--theorem-trace-hatch-base` | The ground of the hatched series. | `light-dark(#e4e7ec, #2b2f36)` |
+| `--theorem-trace-hatch-stripe` | The stripes of the hatched series. | `light-dark(#9aa3b1, #6b727d)` |
+| `--theorem-trace-tick-size` | The size of axis and row labels. A long row name in the timeline is cut to fit 11px text. | `11px` |
+| `--theorem-trace-tip-padding` | The space inside a chart's hover card. | `6px 8px` |
+| `--theorem-trace-tip-border` | The line around a chart's hover card. | `1px solid var(--color-border)` |
+| `--theorem-trace-nest-indent` | How far a nested step sits in. | `20px` |
+| `--theorem-trace-step-transition` | How a step in the story fades. | `opacity 120ms ease` |

@@ -331,7 +331,7 @@ function CopyAndTime(props: ChatMessageDetails & { at: number; copyText: string 
 
 /** How long the newest message keeps its copy button, time and status in view after it lands or its status changes. */
 const CHROME_FRESH_MS = 4_000;
-const CHROME_FADE = 'opacity 160ms ease';
+const CHROME_FADE = 'var(--theorem-chrome-transition, opacity 160ms ease)';
 
 /** A press on a control inside the message, which does its own thing rather than show the details. */
 function isControl(target: EventTarget): boolean {
@@ -640,7 +640,7 @@ function GeneratedGallery({ items, ratio }: { items: GalleryItem[]; ratio?: numb
 /** An image takes seconds: a slow, smooth breath rather than the Skeleton's quick stepped blink. */
 const GENERATING_PULSE = {
   animationDuration: '1.8s',
-  animationTimingFunction: 'ease-in-out',
+  animationTimingFunction: 'var(--theorem-generating-easing, ease-in-out)',
 } as const;
 
 /** Placeholder shaped like the image being generated. */

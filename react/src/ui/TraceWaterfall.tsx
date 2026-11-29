@@ -29,8 +29,15 @@ import {
 import type { TraceNode } from '../client/trace-view.ts';
 import { ChartFrame, ChartTip, FIRST_WIDTH_PX } from './TraceOverview.tsx';
 import { useTraceFormat } from './TraceValues.tsx';
-import { TRACE_HUE } from './trace-palette.ts';
-import { ACTOR_FILL, TRACE_RADIUS, type TraceFill, traceFill } from './trace-patterns.tsx';
+import {
+  ACTOR_FILL,
+  TRACE_FAILED,
+  TRACE_RADIUS,
+  TRACE_TICK,
+  TRACE_TICK_SIZE,
+  type TraceFill,
+  traceFill,
+} from './trace-patterns.tsx';
 
 /** Slices in the activity strip. */
 const BUCKETS = 120;
@@ -78,7 +85,7 @@ function BarTip({ active, payload }: TooltipContentProps) {
           <Text type="supporting">
             <span
               style={{
-                color: outcome.tone === 'error' ? TRACE_HUE.oxblood : 'var(--color-text-secondary)',
+                color: outcome.tone === 'error' ? TRACE_FAILED : 'var(--color-text-secondary)',
               }}
             >
               {outcome.label}
@@ -111,11 +118,9 @@ function NameTick({
       x={indent}
       y={y}
       dy="0.35em"
-      fontSize={11}
+      fontSize={TRACE_TICK_SIZE}
       fill={
-        row.bar.node.span.status.code === 'ERROR'
-          ? TRACE_HUE.oxblood
-          : 'var(--color-text-secondary)'
+        row.bar.node.span.status.code === 'ERROR' ? TRACE_FAILED : 'var(--color-text-secondary)'
       }
     >
       <title>{row.name}</title>
@@ -290,7 +295,7 @@ function SpanBars({
             domain={domain}
             allowDataOverflow
             tickFormatter={(value: number) => format.duration(value)}
-            tick={{ fill: 'var(--color-text-secondary)', fontSize: 11 }}
+            tick={TRACE_TICK}
             axisLine={{ stroke: 'var(--color-border)' }}
             tickLine={false}
             height={AXIS_PX}

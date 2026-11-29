@@ -27,6 +27,7 @@ import {
   ChartCard,
   TRACE_GAP,
   TRACE_RADIUS,
+  TRACE_TICK,
   type TraceFill,
   TraceSwatch,
   traceFill,
@@ -38,7 +39,6 @@ const CHART_PX = 120;
 const SHARE_PX = 12;
 /** Most steps the slowest-steps chart ranks. */
 const SLOWEST = 5;
-const TICK = { fill: 'var(--color-text-secondary)', fontSize: 11 } as const;
 /** Every bar: rounded, and parted from its neighbours by the card's background. */
 const BAR = {
   radius: TRACE_RADIUS,
@@ -79,14 +79,14 @@ function modelCalls(root: TraceNode): TraceNode[] {
 function Legend({
   items,
 }: {
-  items: readonly { fill: TraceFill; label: string; value: string }[];
+  items: readonly { tone: TraceFill; label: string; value: string }[];
 }) {
   return (
     <VStack gap={1}>
       {items.map((item) => (
         <HStack key={item.label} gap={2} align="center" justify="between">
           <HStack gap={2} align="center">
-            <TraceSwatch fill={item.fill} />
+            <TraceSwatch fill={item.tone} />
             <Text type="supporting" color="secondary">
               {item.label}
             </Text>
@@ -104,7 +104,7 @@ function Legend({
 function ShareBar({
   parts,
 }: {
-  parts: readonly { key: string; fill: TraceFill; value: number }[];
+  parts: readonly { key: string; tone: TraceFill; value: number }[];
 }) {
   const total = parts.reduce((sum, part) => sum + part.value, 0);
   return (
@@ -128,7 +128,7 @@ function ShareBar({
               key={part.key}
               dataKey={part.key}
               stackId="share"
-              fill={traceFill(part.fill)}
+              fill={traceFill(part.tone)}
               {...BAR}
             />
           ))}
@@ -154,7 +154,7 @@ function SplitLegend({ split, total }: { split: TraceTimeSplit; total: number })
   return (
     <Legend
       items={SPLIT_KEYS.filter((key) => split[key] > 0).map((key) => ({
-        fill: SPLIT_FILL[key],
+        tone: SPLIT_FILL[key],
         label: t(`@theorem.panel.trace.time.${key}`),
         value: [format.duration(split[key]), shareText(split[key] / total, format.percent)].join(
           t('@theorem.panel.trace.separator'),
@@ -184,7 +184,7 @@ function TimeCard({ split }: { split: TraceTimeSplit }) {
           : undefined
       }
     >
-      <ShareBar parts={keys.map((key) => ({ key, fill: SPLIT_FILL[key], value: split[key] }))} />
+      <ShareBar parts={keys.map((key) => ({ key, tone: SPLIT_FILL[key], value: split[key] }))} />
       <SplitLegend split={split} total={total} />
     </ChartCard>
   );
@@ -273,7 +273,7 @@ function Columns<Row extends { index: number; open: () => void }>({
           onClick={(state) => rows[Number(state?.activeIndex)]?.open()}
           style={{ cursor: 'pointer' }}
         >
-          <XAxis dataKey="index" tick={TICK} tickLine={false} axisLine={false} height={18} />
+          <XAxis dataKey="index" tick={TRACE_TICK} tickLine={false} axisLine={false} height={18} />
           <YAxis hide />
           <Tooltip
             content={tip}
@@ -323,7 +323,7 @@ function TokensCard({ title, rows }: { title: string; rows: readonly TokenRow[] 
       />
       <Legend
         items={TOKEN_KEYS.filter((key) => sums[key] > 0).map((key) => ({
-          fill: TOKEN_FILL[key],
+          tone: TOKEN_FILL[key],
           label: t(`@theorem.panel.trace.charts.${labels[key]}`),
           value: format.compact(sums[key]),
         }))}

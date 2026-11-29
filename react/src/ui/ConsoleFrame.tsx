@@ -30,10 +30,10 @@ import {
 import type { TheoremLabels } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
 import {
+  PANE_EDGE,
   PANEL_EDGE,
   PanelBody,
   PanelScroll,
-  paneEdge,
   SidePanel,
   SidePanelHeader,
 } from './SidePanel.tsx';
@@ -141,7 +141,7 @@ function ConsoleSingle({
   );
   if (!flush)
     return (
-      <PanelBody inset="all" padding={0} isScrollable>
+      <PanelBody inset="all" isFlush isScrollable>
         {column}
       </PanelBody>
     );
@@ -150,7 +150,7 @@ function ConsoleSingle({
     <VStack
       height="100%"
       paddingInlineStart={PANEL_EDGE}
-      style={{ ...FLUSH_CARD, paddingInlineEnd: paneEdge(PANEL_EDGE) }}
+      style={{ ...FLUSH_CARD, paddingInlineEnd: PANE_EDGE }}
     >
       <Card variant="transparent" height="100%" padding={0} style={{ overflowY: 'auto' }}>
         {column}
@@ -325,7 +325,7 @@ export function ResponseColumn({
     return fill ? (
       children
     ) : (
-      <PanelScroll label={label} padding={4}>
+      <PanelScroll label={label} isPadded>
         {children}
       </PanelScroll>
     );

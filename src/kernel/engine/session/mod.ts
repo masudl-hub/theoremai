@@ -323,9 +323,20 @@ function toTurnRequest(req: SessionRequest): TurnRequest {
   return { ...req, input: { text: '', history: req.history, options: req.inputOptions } };
 }
 
+/** The host's word on how the session opens: `new`, `continuing`, or left out. Anything else is refused. */
+function assertSessionOpens(opens: unknown): void {
+  if (opens !== undefined && opens !== 'new' && opens !== 'continuing') {
+    throw new TheoremError(
+      'request',
+      `opens must be 'new' or 'continuing' (got ${JSON.stringify(opens)})`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    );
+  }
+}
+
 /**
  * The prompt the session opens with: the greeting on a new call, the resume prompt when the
- * caller was away long enough to notice. It is the profile's own copy, so no boundary reads it.
+ * caller was away long enough to notice. The host's `opens` decides which; unset, a session with
+ * no history and no native state is new. It is the profile's own copy, so no boundary reads it.
  */
 function openingPrompt(
   profile: LiveProfile,
@@ -333,7 +344,9 @@ function openingPrompt(
   facts: Readonly<Record<string, string>>,
 ): string | undefined {
   const { greeting, resumed } = profile.live;
-  if (!req.providerState && !req.history?.length) {
+  const opensNew =
+    req.opens === undefined ? !req.providerState && !req.history?.length : req.opens === 'new';
+  if (opensNew) {
     return greeting ? fillOptions(profile, greeting, facts) : undefined;
   }
   if (!resumed || (req.awayMs ?? 0) < (resumed.afterMs ?? DEFAULT_RESUMED_AFTER_MS)) {
@@ -1841,6 +1854,7 @@ async function openTracedSession(
   throwIfAborted(safe.signal);
 
   assertBackgroundCoordinator(req.background, req.execution);
+  assertSessionOpens(req.opens);
   const { profile, generation: gen0 } = resolveTurnInRegistry(registry, safe);
   assertLiveProfile(profile);
   const openingContext = req.context ? readSessionContext(profile, req.context) : undefined;

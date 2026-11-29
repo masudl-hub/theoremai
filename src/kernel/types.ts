@@ -1751,6 +1751,12 @@ export interface TurnModel {
 }
 
 /**
+ * How a live session opens, as the host knows it: `new` starts a call, `continuing` takes one up
+ * again (a reconnect, or a switch in the middle of a conversation).
+ */
+export type SessionOpens = 'new' | 'continuing';
+
+/**
  * Host request to open a long-lived live session (`runSession`).
  * Profile must be `type: 'live'`.
  */
@@ -1764,6 +1770,13 @@ export interface SessionRequest extends AgentRunRequest {
   context?: TurnContext;
   /** How long the caller was away before this resume, in milliseconds. The session keeps no clock across calls. */
   awayMs?: number;
+  /**
+   * Whether this session starts a new call or takes one up again. `new` speaks `live.greeting`,
+   * with or without `history` or `providerState`. `continuing` speaks `live.resumed.prompt` once
+   * `awayMs` reaches its `afterMs`, as a resume does. Unset, the session infers it: no `history`
+   * and no `providerState` is a new call. Any other value is refused.
+   */
+  opens?: SessionOpens;
   /** Optional realtime parts sent immediately after setup. A call that sends them gets no `live.greeting`. */
   input?: InteractionPart[];
   /**

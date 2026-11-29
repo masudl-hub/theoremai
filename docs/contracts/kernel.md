@@ -2053,7 +2053,8 @@ The reasons are `provider_changed`, `model_changed`, `version_changed`, `connect
 Successful completion carries `providerState`. Live `provider_checkpoint` events also carry the covered portable history.
 
 The live kernel preserves text spacing and final transcriptions that pass the outbound gate.
-A rebuilt session with portable history does not repeat the initial greeting.
+`SessionRequest.opens` (`SessionOpens`) says how the session opens. `new` sends `live.greeting`, also with history or a checkpoint. `continuing` sends `live.resumed.prompt` when `awayMs` is at least its `afterMs`, as a resume does. A session with initial `input` sends neither. `runSession` refuses any other value with a `request` error, an empty string too.
+When `opens` is not set, a session with no history and no checkpoint is new. So a rebuilt session with portable history does not repeat the initial greeting.
 Native checkpoints do not authorize tool execution or replace tool outcomes.
 
 ### Lines of a live call

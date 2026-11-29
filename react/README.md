@@ -571,6 +571,7 @@ The relay receives the absence duration. If the profile sets `live.resumed`, the
 The kernel validates native state before resumption. A protocol, provider, model, connection, key slot, or history mismatch rebuilds from portable history.
 It emits `provider_warning`. The client then discards the incompatible checkpoint and retains the history.
 A rebuilt session with history does not repeat the initial greeting.
+When your relay knows that the call is new, for example a new call for a person who has history, set `opens: 'new'` on the `runSession` request, and the agent greets. `opens: 'continuing'` gives the resumed prompt after `afterMs`, as a reconnect does.
 
 A failed call does not reconnect. Without `live.sessionResumption`, a provider-ended call is complete.
 

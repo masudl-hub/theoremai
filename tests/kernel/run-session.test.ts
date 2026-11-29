@@ -374,6 +374,58 @@ Deno.test('a resumed call speaks only after a gap the caller noticed', async () 
   assertEquals(long.spoken(), ['Say you are back, in fr.']);
   await long.done();
 });
+const opensProfile = {
+  sessionResumption: true,
+  greeting: 'Greet the visitor.',
+  resumed: { prompt: 'Say you are back, in {language}.', afterMs: 2000 },
+};
+const priorTurn = [{ role: 'user', content: 'Remember the previous call.' }];
+Deno.test('a host that says the call is new gets the greeting, even with history or native state', async () => {
+  const withHistory = await openLive(opensProfile, { opens: 'new', history: priorTurn });
+  assertEquals(withHistory.spoken(), ['Greet the visitor.']);
+  await withHistory.done();
+  const withState = await openLive(opensProfile, {
+    opens: 'new',
+    providerState: geminiLiveCheckpoint(HOST_BINDINGS.gemini31FlashLive.apiId, 'h'),
+    awayMs: 5000,
+  });
+  assertEquals(withState.spoken(), ['Greet the visitor.']);
+  await withState.done();
+  const withInput = await openLive(opensProfile, {
+    opens: 'new',
+    input: [{ type: 'text', text: 'Hello.' }],
+  });
+  assertEquals(withInput.spoken(), ['Hello.']);
+  await withInput.done();
+});
+Deno.test('a host that says the call continues gets the resumed prompt once the gap reaches afterMs', async () => {
+  const long = await openLive(opensProfile, { opens: 'continuing', awayMs: 2000 });
+  assertEquals(long.spoken(), ['Say you are back, in fr.']);
+  await long.done();
+  const brief = await openLive(opensProfile, { opens: 'continuing', awayMs: 500 });
+  assertEquals(brief.spoken(), []);
+  await brief.done();
+  const unknown = await openLive(opensProfile, { opens: 'continuing', history: priorTurn });
+  assertEquals(unknown.spoken(), []);
+  await unknown.done();
+});
+Deno.test('a session whose host says nothing infers how it opens, as before', async () => {
+  const fresh = await openLive(opensProfile);
+  assertEquals(fresh.spoken(), ['Greet the visitor.']);
+  await fresh.done();
+  const rebuilt = await openLive(opensProfile, { history: priorTurn, awayMs: 2000 });
+  assertEquals(rebuilt.spoken(), ['Say you are back, in fr.']);
+  await rebuilt.done();
+});
+Deno.test('opens other than new or continuing is refused, an empty one too', async () => {
+  for (const opens of ['', 'other', null]) {
+    await assertRejects(
+      () => openLive(opensProfile, { opens }),
+      TheoremError,
+      "opens must be 'new' or 'continuing'",
+    );
+  }
+});
 Deno.test('live.resumed needs session resumption, and its prompt', () => {
   const base = {
     type: 'live' as const,

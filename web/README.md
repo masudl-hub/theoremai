@@ -183,7 +183,7 @@ await client.connect();
 
 #### Open the audio in the press
 
-A browser can refuse to play audio that a page opens after a wait, such as a network request between the person's press and `connect`. Call `prepareLiveAudio()` in the press, before any `await`, and give what it returns to `connect`. The call plays through it, does not open its own, and closes it when the call ends. Without `audio`, `connect` opens its own, as before.
+A browser can refuse to play audio that a page opens after a wait, such as a network request between the person's press and `connect`. Call `prepareLiveAudio()` in the press, before any `await`, and give what it returns to `connect`. The call plays through it and does not open its own. Without `audio`, `connect` opens its own, as before. Either way, the call keeps one audio output for all its reconnects, and closes it only when the call ends, as `onCallEnded` tells.
 
 ```ts
 startButton.onclick = async () => {

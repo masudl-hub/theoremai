@@ -344,6 +344,7 @@ export class LiveSessionClient {
 
   /** Tell the host the call ended, once per call, after everything else the end does. */
   private endCall(end: LiveCallEnd): void {
+    this.releaseAudio();
     if (!this.callOpen) return;
     this.callOpen = false;
     this.sessionEnd = undefined;
@@ -539,7 +540,16 @@ export class LiveSessionClient {
     }, this.tuning.connectTimeoutMs);
 
     try {
-      this.audioContext = this.takePreparedAudio() ?? new globalThis.AudioContext();
+      // invariant: One audio output plays the whole call, across reconnects, until the call ends.
+      const prepared = this.takePreparedAudio();
+      if (prepared && prepared !== this.audioContext) {
+        this.releaseAudio();
+        this.audioContext = prepared;
+      }
+      if (!this.audioContext || this.audioContext.state === 'closed') {
+        this.releaseAudio();
+        this.audioContext = new globalThis.AudioContext();
+      }
       if (this.audioContext.state === 'suspended') {
         await this.audioContext.resume();
       }
@@ -603,8 +613,8 @@ export class LiveSessionClient {
 
   private async ensureAudioContext(): Promise<void> {
     if (!this.audioContext || this.audioContext.state === 'closed') {
-      const AudioContextClass = globalThis.AudioContext;
-      this.audioContext = new AudioContextClass();
+      this.releaseAudio();
+      this.audioContext = new globalThis.AudioContext();
       if (this.audioContext.state === 'suspended') {
         await this.audioContext.resume();
       }
@@ -1218,13 +1228,14 @@ export class LiveSessionClient {
 
     stopMediaTracks(this.micStream);
     this.micStream = null;
+  }
 
-    if (this.audioContext && this.audioContext.state !== 'closed') {
-      closeAudio(this.audioContext);
-      this.audioContext = null;
-      // why: A worklet module belongs to its context; the next context loads it again.
-      this.micWorkletModuleLoaded = false;
-    }
+  /** Closes the call's audio output: only when the call ends, or another output replaces it. */
+  private releaseAudio(): void {
+    closeAudio(this.audioContext);
+    this.audioContext = null;
+    // why: A worklet module belongs to its context; the next context loads it again.
+    this.micWorkletModuleLoaded = false;
   }
 }
 

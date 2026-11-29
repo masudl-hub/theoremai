@@ -16,7 +16,11 @@ import {
 import { clientFailure } from '../../web/src/client/failure.ts';
 import { pageToolMismatch } from '../../web/src/client/live/live-page-tool.ts';
 import { runLiveToolCall } from '../../web/src/client/live/run-live-tool-call.ts';
-import { LiveSessionClient, type LiveSocket } from '../../web/src/client/live-client.ts';
+import {
+  LiveSessionClient,
+  type LiveSocket,
+  prepareLiveAudio,
+} from '../../web/src/client/live-client.ts';
 import { isPermissionDeniedError } from '../../web/src/client/live-errors.ts';
 import {
   type ExecuteToolOnRelay,
@@ -1757,4 +1761,213 @@ Deno.test('a live page tool that fails the call sends its failure, with no outpu
     { callId: 'c', operationId: 'o' },
     { callId: 'c', operationId: 'o', grantId: 'grant', failed },
   ]);
+});
+
+/** A client whose ends the test reads, each as its cause, and a failure's kind. */
+function endingClient(live: ReturnType<typeof liveHarness>, extra: Record<string, unknown> = {}) {
+  const ends: string[] = [];
+  const client = new LiveSessionClient({
+    createSocket: live.createSocket,
+    voiceIngress: false,
+    onCallEnded: (end) => {
+      if (end.cause === 'failed') ends.push(`failed:${(end.error as TheoremError).kind}`);
+      else if (end.cause === 'agent') ends.push(end.session ? 'agent:session' : 'agent');
+      else ends.push(end.cause);
+    },
+    ...extra,
+  });
+  return { client, ends };
+}
+
+/** The relay closes the socket, as a server closes it. */
+function closeCleanly(socket: LiveSocket & { state: number }) {
+  socket.state = WebSocket.CLOSED;
+  socket.onclose?.call(socket as never, new CloseEvent('close', { wasClean: true, code: 1000 }));
+}
+
+Deno.test('a call ended before it connects ends once, as cancelled', async () => {
+  const live = liveHarness();
+  const { client, ends } = endingClient(live);
+  try {
+    await client.connect();
+    client.disconnect();
+    client.disconnect();
+    assertEquals(ends, ['cancelled']);
+  } finally {
+    live.restore();
+  }
+});
+
+Deno.test('a call the person ends after it connects ends once, as the user, also while it reconnects', async () => {
+  const live = liveHarness();
+  const { client, ends } = endingClient(live);
+  try {
+    await client.connect();
+    await live.ready(live.sockets[0]);
+    client.disconnect();
+    client.disconnect();
+    assertEquals(ends, ['user']);
+    await client.connect();
+    await live.ready(live.sockets[1], [handleEvent('handle-1')]);
+    live.drop(live.sockets[1]);
+    client.disconnect();
+    assertEquals(ends, ['user', 'user']);
+  } finally {
+    live.restore();
+  }
+});
+
+Deno.test('a provider failure ends the call once, as failed, with its kind', async () => {
+  const live = liveHarness();
+  const { client, ends } = endingClient(live);
+  try {
+    await client.connect();
+    await live.ready(live.sockets[0], [
+      { type: 'error', errorKind: 'rate_limit', error: 'Too many requests.' },
+    ]);
+    closeCleanly(live.sockets[0]);
+    client.disconnect();
+    assertEquals(ends, ['failed:rate_limit']);
+  } finally {
+    live.restore();
+  }
+});
+
+Deno.test("a relay's error and the close after it end the call once, as failed", async () => {
+  const live = liveHarness();
+  const { client, ends } = endingClient(live);
+  try {
+    await client.connect();
+    await live.ready(live.sockets[0]);
+    await live.say(live.sockets[0], { type: 'error', errorKind: 'unavailable', error: 'Gone.' });
+    closeCleanly(live.sockets[0]);
+    client.disconnect();
+    assertEquals(ends, ['failed:unavailable']);
+  } finally {
+    live.restore();
+  }
+});
+
+Deno.test('a call the other side closes ends as the agent; a broken socket with no handle fails it', async () => {
+  const live = liveHarness();
+  const { client, ends } = endingClient(live, { resumeOnEnded: false });
+  try {
+    await client.connect();
+    await live.ready(live.sockets[0]);
+    closeCleanly(live.sockets[0]);
+    await client.connect();
+    await live.ready(live.sockets[1], [handleEvent('handle-1'), ENDED_EVENT]);
+    closeCleanly(live.sockets[1]);
+    await client.connect();
+    await live.ready(live.sockets[2]);
+    live.drop(live.sockets[2]);
+    client.disconnect();
+    assertEquals(ends, ['agent', 'agent:session', 'failed:network']);
+  } finally {
+    live.restore();
+  }
+});
+
+Deno.test('a call taken up again after a drop or a changed option does not end', async () => {
+  const live = liveHarness();
+  const { client, ends } = endingClient(live, { options: { language: 'en' } });
+  try {
+    await client.connect();
+    await live.ready(live.sockets[0], [handleEvent('handle-1')]);
+    live.drop(live.sockets[0]);
+    live.fire(500);
+    await Promise.resolve();
+    await live.ready(live.sockets[1], [handleEvent('handle-2')]);
+    client.setOptions({ language: 'fr' });
+    live.fire(500);
+    await Promise.resolve();
+    await live.ready(live.sockets[2]);
+    assertEquals(ends, []);
+    client.disconnect();
+    assertEquals(ends, ['user']);
+  } finally {
+    live.restore();
+  }
+});
+
+Deno.test('a call whose reconnects run out ends once, as failed', async () => {
+  const live = liveHarness();
+  const { client, ends } = endingClient(live, { reconnectDelaysMs: [500] });
+  try {
+    await client.connect();
+    await live.ready(live.sockets[0], [handleEvent('handle-1')]);
+    live.drop(live.sockets[0]);
+    live.fire(500);
+    await Promise.resolve();
+    live.drop(live.sockets[1]);
+    client.disconnect();
+    assertEquals(ends, ['failed:network']);
+  } finally {
+    live.restore();
+  }
+});
+
+/** An audio output that counts how often the page opens one, and what each was asked. */
+function countedAudio() {
+  const opened: Array<{ state: string; resumes: number }> = [];
+  Reflect.set(
+    globalThis,
+    'AudioContext',
+    class {
+      state = 'suspended';
+      resumes = 0;
+      constructor() {
+        opened.push(this);
+      }
+      resume() {
+        this.resumes += 1;
+        this.state = 'running';
+        return Promise.resolve();
+      }
+      close() {
+        this.state = 'closed';
+        return Promise.resolve();
+      }
+    },
+  );
+  return opened;
+}
+
+Deno.test('prepareLiveAudio opens and resumes the audio at once, and the call plays through it without opening its own', async () => {
+  const live = liveHarness();
+  const opened = countedAudio();
+  const { client } = endingClient(live);
+  try {
+    const audio = prepareLiveAudio();
+    assertEquals(
+      opened.map((a) => [a.state, a.resumes]),
+      [['running', 1]],
+    );
+    await client.connect({ audio });
+    await live.ready(live.sockets[0]);
+    assertEquals(opened.length, 1);
+    client.disconnect();
+    assertEquals(audio.state, 'closed');
+  } finally {
+    live.restore();
+  }
+});
+
+Deno.test('a call started without prepared audio opens its own at connect, as before', async () => {
+  const live = liveHarness();
+  const opened = countedAudio();
+  const { client } = endingClient(live);
+  try {
+    await client.connect();
+    assertEquals(
+      opened.map((a) => [a.state, a.resumes]),
+      [['running', 1]],
+    );
+    await live.ready(live.sockets[0]);
+    assertEquals(opened.length, 1);
+    client.disconnect();
+    assertEquals(opened[0].state, 'closed');
+  } finally {
+    live.restore();
+  }
 });

@@ -38,7 +38,7 @@ import {
   resolveLiveTuning,
 } from './live/live-options.ts';
 import type { PageTools } from './live/live-page-tool.ts';
-import type { LiveConnectPhase, LiveSessionStatus } from './live/live-state.ts';
+import type { LiveCallEnd, LiveConnectPhase, LiveSessionStatus } from './live/live-state.ts';
 import type { LiveGateReply, LiveToolGatePrompt } from './live/live-tool.ts';
 import { runLiveToolCall } from './live/run-live-tool-call.ts';
 import { isPermissionDeniedError } from './live-errors.ts';
@@ -156,6 +156,11 @@ export interface LiveClientOptions extends LiveClientTuning {
   onGate?: (prompt: LiveToolGatePrompt) => Promise<LiveGateReply>;
   /** The relay opened the call: the id it gave the call, and the profile it runs. */
   onSessionReady?: (info: { sessionId?: string; profile?: string }) => void;
+  /**
+   * The call ended, and why: once for each `connect`, after the client let the call go.
+   * Reconnects inside the call do not end it. `onSessionEnded` is only the provider's close.
+   */
+  onCallEnded?: (end: LiveCallEnd) => void;
   /** A sound level from 0 to 1: the microphone's when `isUser`, else the model's speech. */
   onVolumeLevel?: (level: number, isUser: boolean) => void;
 }
@@ -165,6 +170,16 @@ function asError(err: unknown): Error {
   return err instanceof Error
     ? err
     : new TheoremError('internal', describeError(err), { cause: err });
+}
+
+/** The far side closed an open call with no handle to take it up: a clean close ends it, a broken one fails it. */
+function farSideEnd(close: CloseEvent | undefined): LiveCallEnd {
+  if (close === undefined || close.wasClean) return { cause: 'agent' };
+  return {
+    cause: 'failed',
+    // labels-exempt: internal diagnostic; the user reads error.network
+    error: new TheoremError('network', `live socket closed (${close.code})`),
+  };
 }
 
 function safeDisconnect(node?: { disconnect?: () => void } | null): void {
@@ -223,9 +238,31 @@ function resolveWorkingStatusTransition(
   return null;
 }
 
+/** What one `connect` takes. */
+export interface LiveConnectOptions {
+  /** The call's audio output, from `prepareLiveAudio`. Default: the call opens its own. */
+  audio?: AudioContext;
+}
+
+/**
+ * Opens the call's audio output and asks it to play. Call it inside the person's press, before
+ * any `await`, and give it to `connect({ audio })`.
+ */
+export function prepareLiveAudio(): AudioContext {
+  const audio = new globalThis.AudioContext();
+  if (audio.state === 'suspended') {
+    audio.resume().catch(() => {
+      // why: connect resumes it again, and a refusal there reaches the call as before.
+    });
+  }
+  return audio;
+}
+
 export class LiveSessionClient {
   private ws: LiveSocket | null = null;
   private audioContext: AudioContext | null = null;
+  /** The page's own audio output, until the first open takes it. */
+  private preparedAudio: AudioContext | null = null;
   private micStream: MediaStream | null = null;
   private micSource: MediaStreamAudioSourceNode | null = null;
   private micWorklet: AudioWorkletNode | null = null;
@@ -267,6 +304,12 @@ export class LiveSessionClient {
   private providerState: import('@theoremjs/agents').ProviderCheckpoint | undefined;
   /** The session said it ended, or failed: a close after that is the end, not a drop. */
   private sessionOver = false;
+  /** A call is open from `connect` until its end is told, so each call ends once. */
+  private callOpen = false;
+  /** The open call has connected at least once: a hang-up after that is not a cancel. */
+  private callConnected = false;
+  /** What the session last said of its own end: the provider's close, or a failure. */
+  private sessionEnd: LiveCallEnd | undefined;
   /** When the call dropped, for the time away a resume reports. */
   private droppedAt: number | undefined;
   /** When the call that could not reconnect dropped: the next call takes it up again. */
@@ -297,6 +340,14 @@ export class LiveSessionClient {
       this.clearConnectTimeout();
     }
     this.options.onStatusChange?.(newStatus);
+  }
+
+  /** Tell the host the call ended, once per call, after everything else the end does. */
+  private endCall(end: LiveCallEnd): void {
+    if (!this.callOpen) return;
+    this.callOpen = false;
+    this.sessionEnd = undefined;
+    this.options.onCallEnded?.(end);
   }
 
   /** Still opening: the first connect, or a try at taking a dropped call up again. */
@@ -361,6 +412,7 @@ export class LiveSessionClient {
     this.teardownConnection();
     this.options.onError?.(error);
     this.setStatus('error');
+    this.endCall({ cause: 'failed', error });
   }
 
   private createSocket(url: string, open: LiveSocketOpen): LiveSocket | Promise<LiveSocket> {
@@ -371,7 +423,21 @@ export class LiveSessionClient {
    * Start a call. After one that dropped and could not reconnect, it takes that call up again,
    * so the agent neither greets twice nor forgets; after a hang-up it is a new call.
    */
-  public connect(): Promise<void> {
+  /**
+   * Opens the call. `audio` is the output `prepareLiveAudio` opened inside the person's press:
+   * the call plays through it in place of opening its own, and closes it when the call ends. A
+   * browser can refuse to play audio opened after a wait, such as a network request.
+   */
+  public connect(options: LiveConnectOptions = {}): Promise<void> {
+    if (options.audio) {
+      closeAudio(this.takePreparedAudio());
+      this.preparedAudio = options.audio;
+    }
+    if (!this.callOpen) {
+      this.callOpen = true;
+      this.callConnected = false;
+      this.sessionEnd = undefined;
+    }
     const lostAt = this.lostAt;
     this.clearReconnect();
     this.lostAt = undefined;
@@ -415,10 +481,11 @@ export class LiveSessionClient {
   }
 
   /** The socket closed while the call was open: take it up again if the provider gave a handle, else end. */
-  private handleDrop(): void {
+  private handleDrop(close?: CloseEvent): void {
     if (!this.providerState || this.sessionOver) {
       this.teardownConnection();
       this.setStatus('disconnected');
+      this.endCall(this.sessionEnd ?? farSideEnd(close));
       return;
     }
     this.droppedAt ??= Date.now();
@@ -472,8 +539,7 @@ export class LiveSessionClient {
     }, this.tuning.connectTimeoutMs);
 
     try {
-      const AudioContextClass = globalThis.AudioContext;
-      this.audioContext = new AudioContextClass();
+      this.audioContext = this.takePreparedAudio() ?? new globalThis.AudioContext();
       if (this.audioContext.state === 'suspended') {
         await this.audioContext.resume();
       }
@@ -506,13 +572,13 @@ export class LiveSessionClient {
         this.enqueueServerMessage(event.data);
       };
 
-      this.ws.onclose = () => {
+      this.ws.onclose = (close) => {
         if (this.opening) {
           // labels-exempt: internal diagnostic; the user reads error.network
           this.failOpen(new TheoremError('network', 'live socket closed before ready'));
           return;
         }
-        this.handleDrop();
+        this.handleDrop(close);
       };
 
       this.ws.onerror = () => {
@@ -788,6 +854,8 @@ export class LiveSessionClient {
 
   /** The call is open, first or again: the page's context catches up with what changed meanwhile. */
   private becomeReady(): void {
+    this.callConnected = true;
+    this.sessionEnd = undefined;
     this.clearReconnect();
     this.setConnectPhase(null);
     this.setStatus('listening');
@@ -831,8 +899,10 @@ export class LiveSessionClient {
     if (payload.type === 'error') {
       if (this.startOver()) return true;
       this.sessionOver = true;
-      this.options.onError?.(hostError(payload, 'unavailable'));
+      const error = hostError(payload, 'unavailable');
+      this.options.onError?.(error);
       this.setStatus('error');
+      this.endCall({ cause: 'failed', error });
       return true;
     }
     return false;
@@ -852,6 +922,10 @@ export class LiveSessionClient {
     if ((event.type === 'provider_checkpoint' || event.type === 'done') && event.providerState)
       this.providerState = event.providerState;
     if (event.type === 'provider_warning') this.providerState = undefined;
+    // why: The session's last word before its socket closes says how the call ended.
+    if (event.type === 'error')
+      this.sessionEnd = { cause: 'failed', error: hostError(event, 'unavailable') };
+    else if (event.type === 'done') this.sessionEnd = undefined;
     this.options.onTurnEvent?.(event);
     switch (event.type) {
       case 'evidence':
@@ -906,6 +980,7 @@ export class LiveSessionClient {
       return true;
     }
     this.sessionOver = true;
+    this.sessionEnd = { cause: 'agent', session };
     this.options.onSessionEnded?.(session);
     return true;
   }
@@ -1106,11 +1181,21 @@ export class LiveSessionClient {
   }
 
   public disconnect(): void {
+    const end: LiveCallEnd = this.callConnected ? { cause: 'user' } : { cause: 'cancelled' };
     this.clearReconnect();
     this.lostAt = undefined;
     this.providerState = undefined;
     this.teardownConnection();
+    closeAudio(this.takePreparedAudio());
     this.setStatus('disconnected');
+    this.endCall(end);
+  }
+
+  /** The page's prepared audio output, once, while it is still open. */
+  private takePreparedAudio(): AudioContext | null {
+    const prepared = this.preparedAudio;
+    this.preparedAudio = null;
+    return prepared && prepared.state !== 'closed' ? prepared : null;
   }
 
   private cleanupAudio(): void {
@@ -1135,14 +1220,19 @@ export class LiveSessionClient {
     this.micStream = null;
 
     if (this.audioContext && this.audioContext.state !== 'closed') {
-      try {
-        void this.audioContext.close();
-      } catch {
-        // why: close() throws on a context that already closed.
-      }
+      closeAudio(this.audioContext);
       this.audioContext = null;
       // why: A worklet module belongs to its context; the next context loads it again.
       this.micWorkletModuleLoaded = false;
     }
+  }
+}
+
+function closeAudio(audio: AudioContext | null): void {
+  if (!audio || audio.state === 'closed') return;
+  try {
+    void audio.close();
+  } catch {
+    // why: close() throws on a context that already closed.
   }
 }

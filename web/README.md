@@ -181,6 +181,31 @@ await client.connect();
 - `onGate` answers every other gate: ask the user, then return what `continueGatedToolInvocation` makes of the answer. Without `onGate`, the client refuses every gate.
 - When the connection closes, the calls still open fail, and the relay closes the session.
 
+#### Open the audio in the press
+
+A browser can refuse to play audio that a page opens after a wait, such as a network request between the person's press and `connect`. Call `prepareLiveAudio()` in the press, before any `await`, and give what it returns to `connect`. The call plays through it, does not open its own, and closes it when the call ends. Without `audio`, `connect` opens its own, as before.
+
+```ts
+startButton.onclick = async () => {
+  const audio = prepareLiveAudio();
+  const token = await mintCallToken();
+  await client.connect({ audio });
+};
+```
+
+#### Know when the call ended
+
+Give the client `onCallEnded` to drop what your page keeps for a call, such as the reason it started the call. The client calls it once for each `connect`, after it lets the call go. A reconnect inside the call does not end it. It gets a `LiveCallEnd`:
+
+| `cause` | When |
+| --- | --- |
+| `cancelled` | `disconnect()` before the call first connected. |
+| `user` | `disconnect()` after the call connected. |
+| `agent` | The relay closed the socket cleanly, or the provider ended the session and the client did not take it up again. `session` is then what `onSessionEnded` got. |
+| `failed` | The call failed. `error` is what `onError` got. A socket that closes with an error and cannot be taken up again is `failed` with a `network` error. |
+
+`onSessionEnded` tells only that the provider closed the session. `onCallEnded` tells that the call is over, for every cause.
+
 #### Tune the call
 
 Set these options when your app needs a different retry plan, microphone, or relay address. Each one you leave out keeps Theorem's value. The client reads them when you make it. A value that a timer or the audio cannot use throws a `config` error.

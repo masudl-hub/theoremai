@@ -113,14 +113,15 @@ export type {
 } from './live/live-page-tool.ts';
 export { pageToolMismatch, warnPageToolMismatch } from './live/live-page-tool.ts';
 export {
+  type LiveCallEnd,
   type LiveConnectPhase,
   type LiveSessionStatus,
   type LiveState,
   liveState,
 } from './live/live-state.ts';
 export type { LiveGateAnswer, LiveGateReply, LiveToolGatePrompt } from './live/live-tool.ts';
-export type { LiveClientOptions, LiveConnection } from './live-client.ts';
-export { LiveSessionClient } from './live-client.ts';
+export type { LiveClientOptions, LiveConnection, LiveConnectOptions } from './live-client.ts';
+export { LiveSessionClient, prepareLiveAudio } from './live-client.ts';
 export type { ExecuteToolOnRelay, LiveSocket, LiveSocketOpen } from './live-messages.ts';
 export { isOAuthComplete, notifyOAuthComplete } from './oauth-popup.ts';
 export { type PageDispatchResult, withPageToolDispatch } from './page-dispatch.ts';

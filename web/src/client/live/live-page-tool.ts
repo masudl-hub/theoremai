@@ -1,6 +1,7 @@
 import type { JsonValue, PageFailure } from '@theoremjs/agents';
 import type { ClientTurnEvent, StatedTurn } from '../transport.ts';
 import type { LiveClientTuning } from './live-options.ts';
+import type { LiveCallEnd } from './live-state.ts';
 
 /**
  * The page's result for a call: its `output`, which the tool's output schema checks before the
@@ -45,6 +46,11 @@ export type LiveCallOptions = LiveClientTuning & {
   onSessionReady?: (info: { sessionId?: string; profile?: string }) => void;
   /** The host's own message from its relay, as `LiveClientOptions.onHostMessage`. */
   onHostMessage?: (message: JsonValue) => void;
+  /**
+   * The call ended, and why, as `LiveClientOptions.onCallEnded`: once for each call the person
+   * starts. A call whose component unmounts ends as the person ending it.
+   */
+  onCallEnded?: (end: LiveCallEnd) => void;
 };
 
 /**

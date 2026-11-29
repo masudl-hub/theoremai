@@ -1,6 +1,6 @@
 import { liveIngressEnabledFromSpec } from '@theoremjs/agents';
 import type { LiveProfileInterface } from '@theoremjs/agents/interface';
-import type { LiveCallOptions, LiveConnection } from '@theoremjs/web/client';
+import type { LiveCallEnd, LiveCallOptions, LiveConnection } from '@theoremjs/web/client';
 import { createTraceFeed, liveState } from '@theoremjs/web/client';
 import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -141,6 +141,10 @@ export function useLiveCall({ iface, connection, video, ...options }: LiveCallIn
     [ui.activeTool, ui.connectPhase, ui.isMuted, ui.status, voiceAvailable],
   );
 
+  const onCallEndedRef = useRef(options.onCallEnded);
+  onCallEndedRef.current = options.onCallEnded;
+  const callEnded = useCallback((end: LiveCallEnd) => onCallEndedRef.current?.(end), []);
+
   // why: One feed per call: every session it opens adds its records.
   const traces = useMemo(createTraceFeed, []);
   const { clientRef, ensureClient, clearClient } = useLiveSessionClient({
@@ -157,6 +161,7 @@ export function useLiveCall({ iface, connection, video, ...options }: LiveCallIn
     onTurnEvent: options.onTurnEvent,
     onSessionClosing: options.onSessionClosing,
     onSessionReady: options.onSessionReady,
+    onCallEnded: options.onCallEnded,
     onHostMessage: options.onHostMessage,
     voiceAvailable,
     traces,
@@ -192,6 +197,7 @@ export function useLiveCall({ iface, connection, video, ...options }: LiveCallIn
     sessionPermissionsRef: ui.sessionPermissionsRef,
     ensureClient,
     clearClient,
+    callEnded,
     cancelGateDecision: gate.cancelGateDecision,
     stopVideo: ui.stopVideo,
     resetCaptions: ui.resetCaptions,
@@ -294,6 +300,7 @@ export function useLiveCall({ iface, connection, video, ...options }: LiveCallIn
     gatePrompt: gate.gatePrompt,
     setTextDraft: ui.setTextDraft,
     handleEnd,
+    prepareAudio: controls.prepareAudio,
     startCall,
     handleRestart,
     handleSendText: controls.handleSendText,

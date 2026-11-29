@@ -20,6 +20,15 @@ const PROFILE: LiveProfile = {
 const iface = clientProfileInterface(PROFILE, defaultKernelScope.tools);
 
 installDom();
+// why: A browser has audio output, and a call opens it as it starts.
+Object.assign(globalThis, {
+  AudioContext: class {
+    state = 'running';
+    close() {
+      return Promise.resolve();
+    }
+  },
+});
 const { React, createRoot, source } = await loadReact();
 const { LiveRunner } = await source('ui/LiveRunner.tsx');
 const { useLiveCall } = await source('components/live/use-live-call.ts');

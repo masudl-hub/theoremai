@@ -1,10 +1,19 @@
 import type {
+  LiveCallEnd,
   LiveConnection,
   LiveConnectPhase,
   LiveSessionClient,
   LiveSessionStatus,
 } from '@theoremjs/web/client';
-import { type Dispatch, type MutableRefObject, type SetStateAction, useCallback } from 'react';
+import { prepareLiveAudio } from '@theoremjs/web/client';
+import {
+  type Dispatch,
+  type MutableRefObject,
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useRef,
+} from 'react';
 import { applyLiveTranscript, type LiveCaptionState } from '../../client/live/live-captions.ts';
 import {
   type LiveFacingMode,
@@ -25,6 +34,8 @@ export function useLiveRunnerControls(args: {
   sessionPermissionsRef: MutableRefObject<string[]>;
   ensureClient: (connection: LiveConnection) => LiveSessionClient;
   clearClient: () => void;
+  /** The host's `onCallEnded`, for a call that ends before its client exists. */
+  callEnded: (end: LiveCallEnd) => void;
   cancelGateDecision: (reason?: string) => void;
   stopVideo: () => void;
   resetCaptions: () => void;
@@ -49,7 +60,33 @@ export function useLiveRunnerControls(args: {
   setVideoFacingMode: Dispatch<SetStateAction<LiveFacingMode>>;
   setIsVideoOn: Dispatch<SetStateAction<boolean>>;
 }) {
+  // invariant: A start still waiting on its connection is the open call: ending it ends that call.
+  const startingRef = useRef<{ ended: boolean; audio: AudioContext } | null>(null);
+  /** The audio output `prepareAudio` opened, until a start takes it. */
+  const preparedAudioRef = useRef<AudioContext | null>(null);
+
+  const prepareAudio = useCallback(() => {
+    const held = preparedAudioRef.current;
+    if (held && held.state !== 'closed') return;
+    preparedAudioRef.current = prepareLiveAudio();
+  }, []);
+
+  useEffect(
+    () => () => {
+      releaseAudio(preparedAudioRef.current);
+      preparedAudioRef.current = null;
+    },
+    [],
+  );
+
   const teardownSession = useCallback(() => {
+    const starting = startingRef.current;
+    startingRef.current = null;
+    if (starting) {
+      starting.ended = true;
+      releaseAudio(starting.audio);
+      args.callEnded({ cause: 'cancelled' });
+    }
     args.cancelGateDecision();
     args.clearClient();
     args.stopVideo();
@@ -66,14 +103,46 @@ export function useLiveRunnerControls(args: {
   }, [args]);
 
   const startSession = useCallback(async () => {
+    // invariant: The audio opens before the first await, inside the press that started the call.
+    const held = preparedAudioRef.current;
+    preparedAudioRef.current = null;
     args.clearFailure();
     args.resetCaptions();
+    const failStart = (err: unknown) => {
+      args.reportFailure(err);
+      args.callEnded({
+        cause: 'failed',
+        error: err instanceof Error ? err : new Error(String(err)),
+      });
+    };
+    let audio: AudioContext;
     try {
-      const liveClient = args.ensureClient(await args.connectionRef.current());
-      if (args.statusRef.current === 'disconnected' || args.statusRef.current === 'error') {
-        await liveClient.connect();
-      }
+      audio = held && held.state !== 'closed' ? held : prepareLiveAudio();
     } catch (err) {
+      failStart(err);
+      return;
+    }
+    const starting = { ended: false, audio };
+    startingRef.current = starting;
+    let connection: LiveConnection;
+    try {
+      connection = await args.connectionRef.current();
+    } catch (err) {
+      if (starting.ended) return;
+      startingRef.current = null;
+      releaseAudio(audio);
+      failStart(err);
+      return;
+    }
+    if (starting.ended) return;
+    startingRef.current = null;
+    try {
+      const liveClient = args.ensureClient(connection);
+      if (args.statusRef.current === 'disconnected' || args.statusRef.current === 'error') {
+        await liveClient.connect({ audio });
+      } else releaseAudio(audio);
+    } catch (err) {
+      releaseAudio(audio);
       args.reportFailure(err);
     }
   }, [args]);
@@ -140,6 +209,7 @@ export function useLiveRunnerControls(args: {
   }, [startSession, teardownSession]);
 
   return {
+    prepareAudio,
     teardownSession,
     startSession,
     handleSendText,
@@ -148,4 +218,11 @@ export function useLiveRunnerControls(args: {
     handleToggleMic,
     handleRestart,
   };
+}
+
+function releaseAudio(audio: AudioContext | null): void {
+  if (!audio || audio.state === 'closed') return;
+  audio.close().catch(() => {
+    // why: a context that closed meanwhile has nothing left to release.
+  });
 }

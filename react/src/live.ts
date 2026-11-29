@@ -11,6 +11,7 @@ import './ui/built/theme.css';
 
 export type {
   LiveAudioOptions,
+  LiveCallEnd,
   LiveCallOptions,
   LiveClientTuning,
   LiveConnection,

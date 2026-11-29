@@ -125,6 +125,9 @@ export function useLiveSessionClient(bindings: LiveClientBindings) {
       onSessionReady: (info) => {
         bindingsRef.current.onSessionReady?.(info);
       },
+      onCallEnded: (end) => {
+        bindingsRef.current.onCallEnded?.(end);
+      },
       ...(b.onHostMessage
         ? {
             onHostMessage: (message: JsonValue) => {

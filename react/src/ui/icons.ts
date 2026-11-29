@@ -32,9 +32,9 @@ import {
   type Icon as TablerIcon,
 } from '@tabler/icons-react';
 import { createElement, type ReactNode } from 'react';
-import { toolStatusIcon } from './tool-status-icons.ts';
+import { ToolStatusIcon, type ToolStatusIcons } from './tool-status-icons.ts';
 
-export { type ToolStatusIcons, toolStatusIcon } from './tool-status-icons.ts';
+export type { ToolStatusIcons } from './tool-status-icons.ts';
 
 const TABLER_BY_NAME: Record<IconName, TablerIcon> = {
   close: IconX,
@@ -67,6 +67,22 @@ const TABLER_BY_NAME: Record<IconName, TablerIcon> = {
   microphone: IconMicrophone,
   upload: IconUpload,
 };
+
+/**
+ * An icon registry entry that draws `toolStatusIcons[status]` on a tool call, and `otherwise`
+ * everywhere else. Astryx draws a call's status as its theme's `success` or `error` icon, so a
+ * theme registers this under those names for `toolStatusIcons` to apply:
+ *
+ * ```ts
+ * defineTheme({ name: 'mine', icons: { success: toolStatusIcon('finished', mySuccessIcon) } })
+ * ```
+ *
+ * `tablerIcons`, and so `theoremTheme`, already do. Usable in server code: only the icon it
+ * returns runs in the client.
+ */
+export function toolStatusIcon(status: keyof ToolStatusIcons, otherwise: ReactNode): ReactNode {
+  return createElement(ToolStatusIcon, { status, otherwise });
+}
 
 const drawn = Object.fromEntries(
   Object.entries(TABLER_BY_NAME).map(([name, Glyph]) => [

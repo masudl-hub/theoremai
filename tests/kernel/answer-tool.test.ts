@@ -2,6 +2,7 @@ import { runTurn } from '../fixtures/registered-runner.ts';
 import '../fixtures/test-host.ts';
 import { assertRejects } from '@std/assert';
 import { z } from 'zod';
+import { labelText } from '../../src/guardrails/labels.ts';
 import { ANSWER_TOOL } from '../../src/kernel/answer-tool.ts';
 import {
   registerProfile,
@@ -332,10 +333,14 @@ Deno.test('a rewrite that never calls the answer tool removes the refused items 
     message: 'Dry',
     claims: [{ claim: 'cited', source: 'a' }],
   });
-  assertEquals(
-    structured[0]?.removed?.map(({ reason }) => reason),
-    ['a claim needs a source'],
-  );
+  assertEquals(structured[0]?.removed, [
+    {
+      path: 'claims',
+      reason: labelText('repair.rewrite_unreadable'),
+      item: { claim: 'bare' },
+      cause: 'rewrite_unreadable',
+    },
+  ]);
 });
 
 for (const partialReply of PARTIAL_REPLY_MODES) {

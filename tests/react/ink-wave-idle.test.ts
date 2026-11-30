@@ -63,7 +63,7 @@ Deno.test('a frozen wave stops asking for frames once its bars settle, and a tha
     h(InkWaveform, { status: 'connected', frozen, variant: 'pill' });
 
   // why: The painter reads a line's y2 only inside a frame, and no frame runs until the test steps one.
-  await act(async () => {
+  await act(() => {
     root.render(draw(true));
   });
   const live = paintable(host);
@@ -76,7 +76,7 @@ Deno.test('a frozen wave stops asking for frames once its bars settle, and a tha
   stepFrames(10);
   assertEquals(asked, settled);
 
-  await act(async () => {
+  await act(() => {
     root.render(draw(false));
   });
   assertEquals(queued.size, 1, 'a thaw asks for a frame');
@@ -87,13 +87,13 @@ Deno.test('a frozen wave stops asking for frames once its bars settle, and a tha
     'the thawed bars move',
   );
 
-  await act(async () => {
+  await act(() => {
     root.render(draw(true));
   });
   stepFrames(200);
   assertEquals(queued.size, 0, 'a refrozen wave settles again');
 
-  await act(async () => {
+  await act(() => {
     root.unmount();
   });
 });

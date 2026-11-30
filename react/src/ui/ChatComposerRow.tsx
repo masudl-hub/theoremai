@@ -156,6 +156,7 @@ const PILL: CSSProperties = {
   borderRadius: PILL_RADIUS,
   background: PILL_FILL,
   boxShadow: PILL_SHADOW,
+  pointerEvents: 'auto',
   '--_button-radius': PILL_RADIUS,
 } as CSSProperties;
 /** why: The stop button sits in the pill's end with the same ring of space all round it. */
@@ -171,12 +172,15 @@ const PILL_ROW: CSSProperties = { paddingInline: INSET, minHeight: PILL_HEIGHT }
  * why: A scroller clips what its children paint outside it, so it reaches past the row by the pill
  * shadow's room, above, below and at its start, and pads it back: the pills stay where they were and
  * their shadows round off whole. The end needs none: the mask fades it.
+ * why: That room is not the row's, so it takes no clicks: only the pills do, and a wheel over them
+ * still scrolls it.
  */
 const PILLS: CSSProperties = {
   display: 'flex',
   justifyContent: `safe ${PILL_ALIGN}`,
   overflowX: 'auto',
   scrollbarWidth: 'none',
+  pointerEvents: 'none',
   paddingBlock: PILL_SHADOW_ROOM,
   marginBlock: `calc(-1 * ${PILL_SHADOW_ROOM})`,
   paddingInlineStart: PILL_SHADOW_ROOM,

@@ -44,7 +44,7 @@ export {
   generationOptions,
   type LiveComposerBarProps,
 } from './ChatComposerBar.tsx';
-export type { ComposerPill, ComposerRowIcons } from './ChatComposerRow.tsx';
+export type { ComposerPill, ComposerPillWords, ComposerRowIcons } from './ChatComposerRow.tsx';
 export {
   ChatTranscript,
   type ChatTranscriptProps,
@@ -95,9 +95,14 @@ export { RadialBars, Sunburst, type SunburstNode } from './RadialCharts.tsx';
 export { type RankedBar, RankedBars } from './RankedBars.tsx';
 export type {
   ChatDetailsSlot,
+  ChatMarkdownSlot,
   ChatMessageDetails,
+  ChatNameSlot,
   ChatReply,
+  ChatReplyName,
   ChatReplySlot,
+  ChatToolCallList,
+  ChatToolCallsSlot,
   ChatTranscriptSlots,
 } from './reply-slot.ts';
 export { InPlace, PaneLayout, PanePanel, Prose, RaisedPane } from './SidePanel.tsx';

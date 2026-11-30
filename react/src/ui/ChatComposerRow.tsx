@@ -25,7 +25,7 @@ import { liveDuration, toolNameLabel } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
 
 /**
- * The glyphs the row composer draws. Each one left out keeps Theorem's.
+ * The glyphs the row composer draws. Each one left out keeps Theorem's; `null` draws none.
  * Text is in the labels (`@theorem.composer.pill.*`, `@theorem.composer.tray.*`); sizes, colours,
  * radii and spacing are the `--theorem-composer-*` CSS properties.
  */
@@ -37,6 +37,37 @@ export type ComposerRowIcons = {
   /** In the working pill's stop button. Default: a filled square. */
   stop?: ReactNode;
 };
+
+/** The words of one of Theorem's pills, as `renderPillWords` is given them. */
+export type ComposerPillWords = {
+  /** Whose words: the working pill's, or a background job's. */
+  pill: 'working' | 'background';
+  words: string;
+};
+
+/** The words of a pill the app draws, and the pill's own label for screen readers. */
+function pillWords(
+  said: ComposerPillWords,
+  render: ((said: ComposerPillWords) => ReactNode) | undefined,
+  after?: ReactNode,
+) {
+  if (!render) return { label: said.words, endContent: after };
+  return {
+    label: said.words,
+    isLabelHidden: true,
+    endContent: (
+      <>
+        <span aria-hidden="true">{render(said)}</span>
+        {after}
+      </>
+    ),
+  };
+}
+
+/** An icon the host left out is Theorem's; `null` is none. */
+function pillIcon(icon: ReactNode, fallback: ReactNode): ReactNode {
+  return icon === undefined ? fallback : icon;
+}
 
 /**
  * A pill the app puts in the pill row after Theorem's own, drawn as they are: its icon, its words,
@@ -62,6 +93,8 @@ export type ComposerRowParts = {
   backgroundJobs: readonly BackgroundJob[];
   /** The app's own pills, after the background jobs. */
   pills?: readonly ComposerPill[];
+  /** Draws the words of the working pill and of each background job's. */
+  renderPillWords?: (said: ComposerPillWords) => ReactNode;
   onStop: () => void;
   /** Contextual hint, at the end of the pill row. */
   hint?: ReactNode;
@@ -170,10 +203,12 @@ const TRAY_CONTENT: CSSProperties = {
 function WorkingPill({
   since,
   icons,
+  renderPillWords,
   onStop,
 }: {
   since?: number;
   icons?: ComposerRowIcons;
+  renderPillWords?: ComposerRowParts['renderPillWords'];
   onStop: () => void;
 }) {
   const t = useLabels();
@@ -189,9 +224,9 @@ function WorkingPill({
       className="theorem-composer-pill"
       data-pill="working"
       style={WORKING_PILL}
-      label={label}
-      icon={icons?.working ?? <Spinner size="sm" shade="inherit" aria-label={label} />}
-      endContent={
+      {...pillWords(
+        { pill: 'working', words: label },
+        renderPillWords,
         <IconButton
           label={stop}
           tooltip={stop}
@@ -199,8 +234,9 @@ function WorkingPill({
           variant="secondary"
           icon={icons?.stop ?? <IconPlayerStopFilled size={12} />}
           onClick={onStop}
-        />
-      }
+        />,
+      )}
+      icon={pillIcon(icons?.working, <Spinner size="sm" shade="inherit" aria-label={label} />)}
     />
   );
 }
@@ -212,7 +248,14 @@ function WorkingPill({
 function PillRow(
   props: Pick<
     ComposerRowParts,
-    'isWorking' | 'workingSince' | 'icons' | 'backgroundJobs' | 'pills' | 'onStop' | 'hint'
+    | 'isWorking'
+    | 'workingSince'
+    | 'icons'
+    | 'backgroundJobs'
+    | 'pills'
+    | 'renderPillWords'
+    | 'onStop'
+    | 'hint'
   >,
 ) {
   const t = useLabels();
@@ -222,6 +265,7 @@ function PillRow(
         key="working"
         since={props.workingSince}
         icons={props.icons}
+        renderPillWords={props.renderPillWords}
         onStop={props.onStop}
       />
     ) : null,
@@ -232,21 +276,21 @@ function PillRow(
         className="theorem-composer-pill"
         data-pill="background"
         style={PILL}
-        label={
-          job.unlabelledTool === undefined
-            ? job.label
-            : toolNameLabel(t, job.unlabelledTool, job.label)
-        }
+        {...pillWords(
+          {
+            pill: 'background',
+            words:
+              job.unlabelledTool === undefined
+                ? job.label
+                : toolNameLabel(t, job.unlabelledTool, job.label),
+          },
+          props.renderPillWords,
+        )}
         description={t('@theorem.composer.pill.background')}
-        icon={
-          props.icons?.backgroundJob ?? (
-            <Spinner
-              size="sm"
-              shade="inherit"
-              aria-label={t('@theorem.composer.pill.background')}
-            />
-          )
-        }
+        icon={pillIcon(
+          props.icons?.backgroundJob,
+          <Spinner size="sm" shade="inherit" aria-label={t('@theorem.composer.pill.background')} />,
+        )}
       />
     )),
     ...(props.pills ?? []).map((pill) => (
@@ -459,6 +503,7 @@ export function ChatComposerRow(props: ComposerRowParts) {
         icons={props.icons}
         backgroundJobs={props.backgroundJobs}
         pills={props.pills}
+        renderPillWords={props.renderPillWords}
         onStop={props.onStop}
         hint={props.hint}
       />

@@ -44,7 +44,7 @@ import {
 import { useTheoremInterface } from '../hooks/use-theorem-interface.ts';
 import type { ComposerInputComponent } from './ChatComposerBar.tsx';
 import { ChatComposerBar, type ComposerLayout } from './ChatComposerBar.tsx';
-import type { ComposerPill, ComposerRowIcons } from './ChatComposerRow.tsx';
+import type { ComposerPill, ComposerPillWords, ComposerRowIcons } from './ChatComposerRow.tsx';
 import { ChatTranscript, type ChatTranscriptProps } from './ChatTranscript.tsx';
 import { useGlide } from './glide.ts';
 import type { TheoremLabels } from './labels.ts';
@@ -204,6 +204,8 @@ export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
   composerEmptyAction?: ReactNode;
   /** Draws the composer's problem in place of Theorem's; see `ChatComposerBarProps.renderStatus`. */
   renderComposerStatus?: (status: ChatComposerStatus) => ReactNode;
+  /** Draws the words of the composer's pills; see `ChatComposerBarProps.renderPillWords`. */
+  renderComposerPillWords?: (said: ComposerPillWords) => ReactNode;
   /**
    * The transcript's own options, given to {@link TheoremChatTranscript} as they are: its `slots`,
    * such as the `reply` slot, its `turnKeyOf`, and how it lays out a reply. `Host` is the type of
@@ -296,6 +298,8 @@ export type TheoremChatComposerProps = {
   emptyAction?: ReactNode;
   /** Draws the composer's problem in place of Theorem's; see `ChatComposerBarProps.renderStatus`. */
   renderStatus?: (status: ChatComposerStatus) => ReactNode;
+  /** Draws the words of the composer's pills; see `ChatComposerBarProps.renderPillWords`. */
+  renderPillWords?: (said: ComposerPillWords) => ReactNode;
 };
 
 /**
@@ -317,11 +321,13 @@ export function TheoremChatComposer({
   renderRef,
   emptyAction,
   renderStatus,
+  renderPillWords,
 }: TheoremChatComposerProps) {
   return (
     <ChatComposerBar
       emptyAction={emptyAction}
       renderStatus={renderStatus}
+      renderPillWords={renderPillWords}
       iface={iface}
       layout={layout}
       icons={icons}
@@ -425,6 +431,7 @@ function ChatBodyComposer({
         renderRef={body.renderRef}
         emptyAction={body.composerEmptyAction}
         renderStatus={body.renderComposerStatus}
+        renderPillWords={body.renderComposerPillWords}
       />
     );
   const failure = chat.failure;

@@ -214,6 +214,11 @@ const ShowResumedNotice = createContext(true);
 /** When a reply shows its name (`ChatTranscriptProps.nameAppears`). */
 const NameTiming = createContext<NameAppears>('at-start');
 
+/** The app's stand-ins for what the transcript draws (`ChatTranscriptProps.slots`). */
+const AppSlots = createContext<Pick<ChatTranscriptSlots, 'name' | 'toolCalls' | 'markdown'>>({});
+/** Whether the reply being drawn is on its way. */
+const ReplyStreaming = createContext(false);
+
 /** What the app draws under each reply (`ChatTranscriptProps.slots.reply`). */
 const ReplySlot = createContext<((reply: ChatReply) => ReactNode) | undefined>(undefined);
 
@@ -888,11 +893,9 @@ function StreamedMarkdown({
   components?: Partial<MarkdownComponents>;
 }) {
   const plugins = useMarkdownPlugins();
-  return (
-    <Markdown isStreaming={streaming} density={density} components={components} plugins={plugins}>
-      {text}
-    </Markdown>
-  );
+  const draw = useContext(AppSlots).markdown;
+  const markdown = { isStreaming: streaming, density, components, plugins, children: text };
+  return draw ? draw(markdown) : <Markdown {...markdown} />;
 }
 
 function BodyBlock({ block, streaming }: { block: TranscriptBlock; streaming: boolean }) {
@@ -925,7 +928,10 @@ function ResultBlock({ block }: { block: TranscriptBlock }) {
 const CODE_FONT_AS_BODY = { '--font-family-code': 'var(--font-family-body)' } as CSSProperties;
 
 function ToolCalls({ calls }: { calls: ChatToolCallItem[] }) {
-  return <ChatToolCalls calls={calls} style={CODE_FONT_AS_BODY} />;
+  const draw = useContext(AppSlots).toolCalls;
+  const streaming = useContext(ReplyStreaming);
+  const list = { calls, style: CODE_FONT_AS_BODY };
+  return draw ? draw({ list, streaming }) : <ChatToolCalls {...list} />;
 }
 
 /** A call's detail: what it ran with, then what came back. */
@@ -956,9 +962,7 @@ function ToolSteps({ steps }: { steps: readonly ToolBlock['tool'][] }) {
       <Text type="supporting" color="secondary">
         {t('@theorem.transcript.tool_steps')}
       </Text>
-      <ToolCalls
-        calls={steps.map((step) => toolCallItem(t, step.operationId ?? step.callId, step, shows))}
-      />
+      <ToolCalls calls={steps.map((step) => toolCallItem(t, step, shows))} />
     </VStack>
   );
 }
@@ -1036,11 +1040,14 @@ function failedToolItem(
 
 function toolCallItem(
   t: LabelText,
-  id: string,
   tool: ToolBlock['tool'],
   shows: ToolRowShows,
 ): ChatToolCallItem {
-  const base = { key: id, name: toolCallLabel(tool, (name) => toolNameLabel(t, name)) };
+  // why: Not the block id: the saved reply re-mints those, and a row would be drawn anew.
+  const base = {
+    key: tool.operationId ?? tool.callId,
+    name: toolCallLabel(tool, (name) => toolNameLabel(t, name)),
+  };
   const { state } = tool;
   switch (state?.phase) {
     case 'error':
@@ -1079,7 +1086,7 @@ function toolCallItem(
 function ToolRun({ blocks }: { blocks: readonly ToolBlock[] }) {
   const t = useLabels();
   const shows = useToolRowShows();
-  return <ToolCalls calls={blocks.map((block) => toolCallItem(t, block.id, block.tool, shows))} />;
+  return <ToolCalls calls={blocks.map((block) => toolCallItem(t, block.tool, shows))} />;
 }
 
 /**
@@ -1143,7 +1150,7 @@ function TraceList({ items, streaming }: { items: readonly TraceItem[]; streamin
   };
   for (const [i, item] of items.entries()) {
     if (item.kind === 'tool') {
-      tools.push(toolCallItem(t, item.id, item.block.tool, shows));
+      tools.push(toolCallItem(t, item.block.tool, shows));
       continue;
     }
     flush();
@@ -1340,6 +1347,7 @@ function AssistantTurn(props: {
 }) {
   const t = useLabels();
   const replySlot = useContext(ReplySlot);
+  const drawName = useContext(AppSlots).name;
   const chrome = useChromeReveal(props.isNewest === true);
   const showUsage = useContext(ShowUsage);
   const showResumed = useContext(ShowResumedNotice);
@@ -1376,7 +1384,11 @@ function AssistantTurn(props: {
   return (
     <ChatMessage
       sender="assistant"
-      name={named ? props.handle : undefined}
+      name={
+        named
+          ? (drawName?.({ handle: props.handle, streaming: props.streaming }) ?? props.handle)
+          : undefined
+      }
       {...chrome.handlers}
       metadata={
         props.streaming ? undefined : (
@@ -1395,28 +1407,44 @@ function AssistantTurn(props: {
         )
       }
     >
-      <VStack gap={3} width="100%">
-        <TurnStatus status={status} trace={trace} hasTrace={hasTrace} streaming={props.streaming} />
-        {gatedTools.map((block) => (
-          <GateCard key={block.id} block={block} handle={props.handle} handlers={props.handlers} />
-        ))}
-        {keyedByContent(rows, (row) =>
-          row.kind === 'gallery' || row.kind === 'sources' || row.kind === 'tools'
-            ? row.kind
-            : row.block.kind,
-        ).map(({ item: row, index: i, key }) => (
-          <BodyRowView
-            // why: Not the block id: the committed turn re-mints ids, and a
-            // remount would cut the text reveal short.
-            key={key}
-            row={row}
-            streaming={props.streaming && i === rows.length - 1}
-            imageOutput={props.imageOutput}
+      <ReplyStreaming.Provider value={props.streaming}>
+        <VStack gap={3} width="100%">
+          <TurnStatus
+            status={status}
+            trace={trace}
+            hasTrace={hasTrace}
+            streaming={props.streaming}
           />
-        ))}
-        <PendingImage imageOutput={props.imageOutput} streaming={props.streaming} rows={rows} />
-        {replySlot?.({ blocks: props.blocks, host: props.host ?? [], streaming: props.streaming })}
-      </VStack>
+          {gatedTools.map((block) => (
+            <GateCard
+              key={block.id}
+              block={block}
+              handle={props.handle}
+              handlers={props.handlers}
+            />
+          ))}
+          {keyedByContent(rows, (row) =>
+            row.kind === 'gallery' || row.kind === 'sources' || row.kind === 'tools'
+              ? row.kind
+              : row.block.kind,
+          ).map(({ item: row, index: i, key }) => (
+            <BodyRowView
+              // why: Not the block id: the committed turn re-mints ids, and a
+              // remount would cut the text reveal short.
+              key={key}
+              row={row}
+              streaming={props.streaming && i === rows.length - 1}
+              imageOutput={props.imageOutput}
+            />
+          ))}
+          <PendingImage imageOutput={props.imageOutput} streaming={props.streaming} rows={rows} />
+          {replySlot?.({
+            blocks: props.blocks,
+            host: props.host ?? [],
+            streaming: props.streaming,
+          })}
+        </VStack>
+      </ReplyStreaming.Provider>
     </ChatMessage>
   );
 }
@@ -1503,31 +1531,33 @@ export function ChatTranscript<Host extends JsonObject = JsonObject>(
   const turnTimeOf = dateOf ? (host: JsonObject) => dateOf(host as Host) : undefined;
   return (
     <TheoremLabelsProvider>
-      <ReplySlot.Provider value={replySlot}>
-        <DetailsSlot.Provider value={detailsSlot}>
-          <ShowUsage.Provider value={props.usage === true}>
-            <RenderRef.Provider value={props.renderRef}>
-              <ShowToolData.Provider value={props.showToolData !== false}>
-                <ShowToolDurations.Provider value={props.showToolDurations !== false}>
-                  <ToolFailureReasonKinds.Provider value={props.toolFailureReasonKinds}>
-                    <ShowWorkStatus.Provider value={props.showWorkStatus !== false}>
-                      <ShowResumedNotice.Provider value={props.showResumedNotice !== false}>
-                        <NameTiming.Provider value={props.nameAppears ?? 'at-start'}>
-                          <ChatTranscriptBody
-                            {...props}
-                            turnKeyOf={turnKeyOf}
-                            turnTimeOf={turnTimeOf}
-                          />
-                        </NameTiming.Provider>
-                      </ShowResumedNotice.Provider>
-                    </ShowWorkStatus.Provider>
-                  </ToolFailureReasonKinds.Provider>
-                </ShowToolDurations.Provider>
-              </ShowToolData.Provider>
-            </RenderRef.Provider>
-          </ShowUsage.Provider>
-        </DetailsSlot.Provider>
-      </ReplySlot.Provider>
+      <AppSlots.Provider value={props.slots ?? {}}>
+        <ReplySlot.Provider value={replySlot}>
+          <DetailsSlot.Provider value={detailsSlot}>
+            <ShowUsage.Provider value={props.usage === true}>
+              <RenderRef.Provider value={props.renderRef}>
+                <ShowToolData.Provider value={props.showToolData !== false}>
+                  <ShowToolDurations.Provider value={props.showToolDurations !== false}>
+                    <ToolFailureReasonKinds.Provider value={props.toolFailureReasonKinds}>
+                      <ShowWorkStatus.Provider value={props.showWorkStatus !== false}>
+                        <ShowResumedNotice.Provider value={props.showResumedNotice !== false}>
+                          <NameTiming.Provider value={props.nameAppears ?? 'at-start'}>
+                            <ChatTranscriptBody
+                              {...props}
+                              turnKeyOf={turnKeyOf}
+                              turnTimeOf={turnTimeOf}
+                            />
+                          </NameTiming.Provider>
+                        </ShowResumedNotice.Provider>
+                      </ShowWorkStatus.Provider>
+                    </ToolFailureReasonKinds.Provider>
+                  </ShowToolDurations.Provider>
+                </ShowToolData.Provider>
+              </RenderRef.Provider>
+            </ShowUsage.Provider>
+          </DetailsSlot.Provider>
+        </ReplySlot.Provider>
+      </AppSlots.Provider>
     </TheoremLabelsProvider>
   );
 }

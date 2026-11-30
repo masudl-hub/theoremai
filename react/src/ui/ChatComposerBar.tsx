@@ -81,6 +81,7 @@ import { useEditorSelection } from '../components/use-editor-selection.ts';
 import {
   ChatComposerRow,
   type ComposerPill,
+  type ComposerPillWords,
   type ComposerRowIcons,
   type ComposerTray,
 } from './ChatComposerRow.tsx';
@@ -191,6 +192,11 @@ export type ChatComposerBarProps = {
    * a warning. Omit to keep Theorem's: in `row`, a card over the surface; in `stacked`, Astryx's.
    */
   renderStatus?: (status: ChatComposerStatus) => ReactNode;
+  /**
+   * Draws the words of the working pill and of each background job's, in the `row` layout. The
+   * pill keeps its words for screen readers. Omit to keep Theorem's.
+   */
+  renderPillWords?: (said: ComposerPillWords) => ReactNode;
 };
 
 /** A Live call's text line: it is sent as typed, so there is nothing to attach, queue, or stop. */
@@ -1100,6 +1106,7 @@ function RowComposerBar({
       icons={props.icons}
       backgroundJobs={props.backgroundJobs ?? []}
       pills={props.pills}
+      renderPillWords={props.renderPillWords}
       onStop={props.onStop}
       hint={parts.hintNode}
       tray={parts.tray}

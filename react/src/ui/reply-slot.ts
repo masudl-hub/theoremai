@@ -1,3 +1,6 @@
+import type { ChatToolCallsProps } from '@astryxdesign/core/Chat';
+import type { MarkdownProps } from '@astryxdesign/core/Markdown';
+import type { MarkdownPluginEntry } from '@astryxdesign/core/Markdown/plugins';
 import type { TranscriptBlock } from '@theoremjs/agents/interface';
 import type { JsonObject } from '@theoremjs/agents/kernel';
 import type { ReactNode } from 'react';
@@ -39,6 +42,38 @@ export type ChatDetailsSlot<Host extends JsonObject = JsonObject> =
   | null
   | ((message: ChatMessageDetails<Host>) => ReactNode);
 
+/** A reply's name as the transcript's `name` slot is given it. */
+export type ChatReplyName = {
+  handle: string;
+  /** `true` while the reply is on its way. */
+  streaming: boolean;
+};
+
+/** Draws a reply's name. Unset draws the handle. */
+export type ChatNameSlot = (name: ChatReplyName) => ReactNode;
+
+/** A list of tool calls as the transcript's `toolCalls` slot is given it. */
+export type ChatToolCallList = {
+  /**
+   * What the transcript gives Astryx's `ChatToolCalls`. A call's `key` is its operation id, or its
+   * call id, so it stays the same from the live reply to the saved one.
+   */
+  list: ChatToolCallsProps;
+  /** `true` while the reply the calls belong to is on its way. */
+  streaming: boolean;
+};
+
+/** Draws a list of tool calls. Unset draws Astryx's `ChatToolCalls`. */
+export type ChatToolCallsSlot = (calls: ChatToolCallList) => ReactNode;
+
+/**
+ * Draws the words of a reply and of its thoughts, from what the transcript gives Astryx's
+ * `Markdown`. Unset draws Astryx's `Markdown`.
+ */
+export type ChatMarkdownSlot = (
+  markdown: MarkdownProps<readonly MarkdownPluginEntry[]>,
+) => ReactNode;
+
 /** What the app draws in the transcript's slots. */
 export type ChatTranscriptSlots<Host extends JsonObject = JsonObject> = {
   /** Under each reply, inside its message. */
@@ -48,4 +83,10 @@ export type ChatTranscriptSlots<Host extends JsonObject = JsonObject> = {
    * details show with the message's time and copy button; a reply on its way has none yet.
    */
   details?: ChatDetailsSlot<Host>;
+  /** In place of a reply's name, where the name shows (`nameAppears`). */
+  name?: ChatNameSlot;
+  /** In place of each list of tool calls: in a reply, in its trace, and in an agent call's detail. */
+  toolCalls?: ChatToolCallsSlot;
+  /** In place of the Markdown of a reply's words and thoughts. */
+  markdown?: ChatMarkdownSlot;
 };

@@ -1,0 +1,65 @@
+import { assertEquals } from '@std/assert';
+
+// why: Specifiers held in values keep the type check off the React tree, which has its own.
+const load = (path: string) => import(path);
+const react = '../../react/node_modules';
+const React = await load(`${react}/react/index.js`);
+const { renderToStaticMarkup } = await load(`${react}/react-dom/server.node.js`);
+const { ChatTranscript } = await load('../../react/src/ui/ChatTranscript.tsx');
+const { createElement } = React.default ?? React;
+// why: The .tsx under test transpiles to the classic JSX runtime, which reads this global.
+Object.assign(globalThis, { React: React.default ?? React });
+
+const blocks = [
+  { id: 'u1', kind: 'user-text', text: 'Hi' },
+  {
+    id: 'a1',
+    kind: 'tool',
+    tool: { name: 'book_room', callId: 'call-1', state: { phase: 'running' } },
+  },
+  { id: 'a2', kind: 'text', text: 'On it.' },
+];
+
+function drawn(slots?: Record<string, unknown>, streaming = false): string {
+  return renderToStaticMarkup(
+    createElement(ChatTranscript, {
+      blocks,
+      streaming,
+      handle: 'Concierge',
+      stepLayout: 'inline',
+      ...(slots ? { slots } : {}),
+    }),
+  );
+}
+
+Deno.test('without a stand-in the transcript draws its own', () => {
+  const html = drawn();
+  assertEquals(html.includes('Concierge'), true);
+  assertEquals(/book room/i.test(html), true);
+  assertEquals(html.includes('On it.'), true);
+  assertEquals(drawn({}), html);
+});
+
+Deno.test("a host's stand-ins draw the name, the calls and the words", () => {
+  const seen: unknown[] = [];
+  const html = drawn(
+    {
+      name: (given: { handle: string; streaming: boolean }) => {
+        seen.push(['name', given.handle, given.streaming]);
+        return 'the-name';
+      },
+      toolCalls: (given: { list: { calls: { key: string }[] }; streaming: boolean }) => {
+        seen.push(['calls', given.list.calls.map((call) => call.key), given.streaming]);
+        return createElement('p', null, 'the-calls');
+      },
+      markdown: (given: { children: string }) => createElement('p', null, `md:${given.children}`),
+    },
+    true,
+  );
+  assertEquals(html.includes('the-name'), true);
+  assertEquals(html.includes('the-calls'), true);
+  assertEquals(html.includes('md:On it.'), true);
+  assertEquals(seen.includes(undefined), false);
+  assertEquals(seen[0], ['name', 'Concierge', true]);
+  assertEquals(seen[1], ['calls', ['call-1'], true]);
+});

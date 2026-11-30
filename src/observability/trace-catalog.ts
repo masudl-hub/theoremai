@@ -256,7 +256,10 @@ const COST_KINDS: Readonly<
   Record<'reported' | 'estimated' | 'unknown' | 'undeclared' | 'not_sent', TraceOptionMeta>
 > = {
   reported: { label: 'Reported', doc: "The service's answer stated the price." },
-  estimated: { label: 'Estimated', doc: 'A declared price, not one the service stated.' },
+  estimated: {
+    label: 'Estimated',
+    doc: 'A declared or table price, not one the service stated. On a sum, some part of it is.',
+  },
   unknown: { label: 'Unknown', doc: 'The call may have been billed, and the amount is not known.' },
   undeclared: { label: 'Not declared', doc: 'The tool declares no cost slot.' },
   not_sent: { label: 'Not sent', doc: 'The call never left, so nothing was billed.' },
@@ -1018,7 +1021,7 @@ const SPAN_ATTRIBUTES: Readonly<Record<string, TraceAttributeMeta>> = {
     'usage',
     'Cost kind',
     'text',
-    "Where a tool call's or a decision's cost came from, or why it has none.",
+    'Where a cost came from. A tool call also records why it has none.',
     COST_KINDS,
   ),
   'theorem.usage.upstream_cost_usd': attr(

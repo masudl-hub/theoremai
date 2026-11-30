@@ -65,6 +65,12 @@ Deno.test('sumTokens sums cost and marks it partial when some calls reported non
   ]);
   assertEquals(nested?.cost, { usd: 0.75, partial: true });
 
+  const estimated = sumTokens([
+    { input: 1, output: 1, total: 2, cost: { usd: 0.25, estimated: true } },
+    { input: 1, output: 1, total: 2, cost: { usd: 0.5 } },
+  ]);
+  assertEquals(estimated?.cost, { usd: 0.75, estimated: true });
+
   assertEquals(sumTokens([{ input: 1, output: 1, total: 2 }])?.cost, undefined);
 });
 

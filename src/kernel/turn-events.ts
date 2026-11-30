@@ -226,9 +226,9 @@ const TURN_TOKEN_SIDES = ['input', 'output'] as const;
 /** Which side of a call's tokens, input or output, was estimated rather than reported. */
 export type TurnTokenSide = (typeof TURN_TOKEN_SIDES)[number];
 
-/** What a turn cost, as the provider reports it. */
+/** What a turn cost: as the provider reports it, or priced from the provider's price table. */
 export interface TurnCost {
-  /** What the provider charged, in US dollars. */
+  /** The cost in US dollars. */
   usd: number;
   /** What the upstream model vendor charged the provider, when the provider reports it. */
   upstreamUsd?: number;
@@ -237,11 +237,17 @@ export interface TurnCost {
    * others did not: `usd` covers only the calls that did.
    */
   partial?: true;
+  /**
+   * Set when `usd` was priced from the provider's price table, not reported; on a sum, when any
+   * summed cost was.
+   */
+  estimated?: true;
 }
 const turnCost = z.object({
   usd: z.number(),
   upstreamUsd: z.number().optional(),
   partial: z.literal(true).optional(),
+  estimated: z.literal(true).optional(),
 });
 true satisfies Equals<z.infer<typeof turnCost>, TurnCost>;
 

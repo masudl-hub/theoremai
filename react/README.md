@@ -317,7 +317,7 @@ function MyViewer({ isOpen, onOpenChange, media, index }: MediaViewerProps) {
 
 Declare the viewer once, outside your components, as the example does. A function made again on each render is a new component each time, so the open viewer starts over and loses what it holds.
 
-The viewer is given the items, the one shown, and whether it is open. Call `onOpenChange(false)` to close it and `onIndexChange` to show another. An item's `src` is the address the page loads. When the app saved the file, the item also has `reference`, the `{ type, mimeType, uri }` that `resolveMedia` was given, since `src` can be a link that expires. `TheoremHost`, `LiveRunner`, and `TheoremSurface` take the same `mediaViewer`. Without it, they open Astryx's Lightbox, with zoom, as `AstryxMediaViewer` does. To open the page's viewer from your own component inside the surface, call `useMediaViewer(items)` and render its `element`.
+The viewer is mounted only while it is open. It is given the items, the one shown, and `isOpen`, which is `true`. Call `onOpenChange(false)` to close it and `onIndexChange` to show another. An item's `src` is the address the page loads. When the app saved the file, the item also has `reference`, the `{ type, mimeType, uri }` that `resolveMedia` was given, since `src` can be a link that expires. `TheoremHost`, `LiveRunner`, and `TheoremSurface` take the same `mediaViewer`. Without it, they open Astryx's Lightbox, with zoom, as `AstryxMediaViewer` does. To open the page's viewer from your own component inside the surface, call `useMediaViewer(items)` and render its `element`.
 
 ### Resume a conversation
 
@@ -715,11 +715,13 @@ function MyChat() {
     transport,
     iface: described.status === 'ready' && described.iface.type !== 'live' ? described.iface : null,
   });
-  // chat.blocks, chat.streamBlocks, chat.phase, chat.draftText, chat.handleSubmit
+  // chat.blocks, chat.streamBlocks, chat.phase, chat.handleSubmit
 }
 ```
 
 `chat.phase` is `'idle'`, `'streaming'`, or `'gated'`. `chat.waitingGate` is the gate that waits for the person, and `null` when none waits. A page gate is never one, because the page answers it. The actions are `handleSubmit`, `handleStop`, `handleSendNow`, and `handleToolDecision`.
+
+The composer's draft is not part of `chat`, so typing does not draw your component again. Where you draw the draft, call `useChatDraft(chat.controller)`: it returns `{ draftText, draftParts }`, and draws that component on each change. To read the draft once, use `chat.controller.getState().draftText`. Set it with `chat.setDraftText`.
 
 `chat.backgroundJobs` lists the tool calls that still run in the background, each as `{ callId, label }`. A call leaves the list when its late result lands. `backgroundJobs(blocks)` gives the same list from a transcript. `ChatComposerBar` takes `layout` and `backgroundJobs`, as `TheoremChat` takes `composerLayout`.
 
@@ -784,6 +786,13 @@ The hooks and the client write no English text. They return kinds, codes, and st
 - An attachment problem is an `AttachmentValidationIssue`. Use `attachmentIssueText(issue, iface.labels)` from `@theoremjs/agents` to get its text.
 - A provider can end a live call after it gives a warning. This is not a failure. `LiveSessionClient` calls `onSessionEnded(session)`. `session.message` is the wording of the profile (`live.session_ended`). `session.ended` has the close code and the timing.
 - The state of the UI is given as values, such as `liveState`, the work status, the drawer parts, and the hint ids. You choose the words for them.
+
+### Which messages draw again
+
+The transcript draws a message again only when what the message is given changes. Typing draws no message. A streamed token draws the reply that is streaming.
+
+- Keep the identity of what you pass: each function in `slots`, `renderRef`, `turnKeyOf`, and `turnTimeOf`. Declare them outside your component, or use `useCallback`. A new function draws every message again.
+- A slot that reads a value of your app must change identity when that value changes, for example with `useCallback(draw, [value])`. With the same function, a message keeps what the slot drew before.
 
 ### Draw under a reply
 

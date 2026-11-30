@@ -1,5 +1,6 @@
 import { Lightbox } from '@astryxdesign/core/Lightbox';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
+import { useStable } from './stable.ts';
 import { type MediaReference, useToolMedia } from './tool-media.tsx';
 
 /** One picture or video the viewer shows. */
@@ -13,7 +14,10 @@ export type MediaViewerItem = {
   reference?: MediaReference;
 };
 
-/** What a viewer is given: it is open or closed, and shows `media[index]`. */
+/**
+ * What a viewer is given: it shows `media[index]`. The viewer is mounted only while open, so
+ * `isOpen` is true; closing it unmounts it.
+ */
 export type MediaViewerProps = {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
@@ -33,11 +37,15 @@ export function AstryxMediaViewer({
   index,
   onIndexChange,
 }: MediaViewerProps) {
+  const shown = useMemo(
+    () => media.map(({ src, alt, caption, type }) => ({ src, alt, caption, type })),
+    [media],
+  );
   return (
     <Lightbox
       isOpen={isOpen}
       onOpenChange={onOpenChange}
-      media={media.map(({ src, alt, caption, type }) => ({ src, alt, caption, type }))}
+      media={shown}
       index={index}
       onIndexChange={onIndexChange}
       hasZoom
@@ -53,7 +61,8 @@ export function PageMediaViewer(props: MediaViewerProps) {
 
 /**
  * The page's viewer over `media`, closed until `open`; render `element` where the viewer belongs.
- * A viewer may report the index or open state it already has; that changes nothing.
+ * `element` is `null` while it is closed. The viewer is given the same `media` array for as long
+ * as its entries read the same. A viewer may report the index or open state it already has; that changes nothing.
  */
 export function useMediaViewer(media: readonly MediaViewerItem[]): {
   open: (index?: number) => void;
@@ -63,16 +72,17 @@ export function useMediaViewer(media: readonly MediaViewerItem[]): {
     isOpen: false,
     index: 0,
   });
+  const steady = useStable(media, 3);
   return {
     open: (index = 0) => setShown({ isOpen: true, index }),
     element:
-      media.length > 0 ? (
+      shown.isOpen && steady.length > 0 ? (
         <PageMediaViewer
           isOpen={shown.isOpen}
           onOpenChange={(isOpen) =>
             setShown((current) => (current.isOpen === isOpen ? current : { ...current, isOpen }))
           }
-          media={media}
+          media={steady}
           index={shown.index}
           onIndexChange={(index) =>
             setShown((current) => (current.index === index ? current : { ...current, index }))

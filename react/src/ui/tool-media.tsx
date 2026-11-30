@@ -1,6 +1,6 @@
 import { Token } from '@astryxdesign/core/Token';
 import type { ToolOutputRefPart } from '@theoremjs/agents';
-import { createContext, type ReactNode, use, useEffect, useRef, useState } from 'react';
+import { createContext, type ReactNode, use, useEffect, useMemo, useRef, useState } from 'react';
 import type { MediaViewer } from './media-viewer.tsx';
 import { mediaFileName, type ToolMediaShown } from './tool-media-shown.ts';
 
@@ -31,17 +31,15 @@ export function ToolMediaProvider({
   mediaViewer?: MediaViewer;
   children: ReactNode;
 }) {
-  return (
-    <ToolMediaContext
-      value={{
-        shown: media,
-        ...(resolveMedia ? { resolve: resolveMedia } : {}),
-        ...(mediaViewer ? { viewer: mediaViewer } : {}),
-      }}
-    >
-      {children}
-    </ToolMediaContext>
+  const value = useMemo<ToolMediaView>(
+    () => ({
+      shown: media,
+      ...(resolveMedia ? { resolve: resolveMedia } : {}),
+      ...(mediaViewer ? { viewer: mediaViewer } : {}),
+    }),
+    [media, resolveMedia, mediaViewer],
   );
+  return <ToolMediaContext value={value}>{children}</ToolMediaContext>;
 }
 
 export function useToolMedia(): ToolMediaView {

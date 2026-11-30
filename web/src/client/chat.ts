@@ -329,6 +329,7 @@ function deliveryOf(line: ChatLine): MessageDelivery | undefined {
 /**
  * `next` with the ids `shown` gave the blocks in the same places. The host mints its own ids, so a
  * redraw from it would otherwise remount every message on screen, and cut short what eases there.
+ * A block that reads the same stays the same object, so its message is not drawn again.
  */
 function keepIds(
   shown: readonly TranscriptBlock[],
@@ -336,8 +337,30 @@ function keepIds(
 ): TranscriptBlock[] {
   return next.map((block, index) => {
     const was = shown[index];
-    return was && was.kind === block.kind && was.id !== block.id ? { ...block, id: was.id } : block;
+    if (!was || was.kind !== block.kind) return block;
+    const named = was.id === block.id ? block : { ...block, id: was.id };
+    return sameData(was, named) ? was : named;
   });
+}
+
+/** Whether two values read the same: arrays and plain objects by content, anything else by identity. */
+function sameData(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (Array.isArray(a)) {
+    return Array.isArray(b) && a.length === b.length && a.every((one, i) => sameData(one, b[i]));
+  }
+  if (!isPlain(a) || !isPlain(b)) return false;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => Object.hasOwn(b, key) && sameData(a[key], b[key]))
+  );
+}
+
+function isPlain(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
 }
 
 function withTurnError(blocks: TranscriptBlock[], error: string): TranscriptBlock[] {
@@ -710,7 +733,8 @@ class Chat implements ChatController {
     const next = typeof value === 'function' ? value(this.#state.draftText) : value;
     if (next === this.#state.draftText) return;
     const { failure } = this.#state;
-    const issues = this.#state.issues.filter((issue) => issue.code !== 'text_too_long');
+    const kept = this.#state.issues.filter((issue) => issue.code !== 'text_too_long');
+    const issues = kept.length === this.#state.issues.length ? this.#state.issues : kept;
     // why: Editing the text answers a refusal for its length; a refusal for the files stays until they change.
     this.#set({
       draftText: next,

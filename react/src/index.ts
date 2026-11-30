@@ -16,10 +16,12 @@ export {
   useEmbeddingIndex,
 } from './hooks/use-embedding-index.ts';
 export {
+  type ChatDraft,
   type SendTextOptions,
   type SentTurn,
   type TheoremChatState,
   type UseTheoremChatOptions,
+  useChatDraft,
   useTheoremChat,
 } from './hooks/use-theorem-chat.ts';
 export { type TheoremDecisionState, useTheoremDecision } from './hooks/use-theorem-decision.ts';

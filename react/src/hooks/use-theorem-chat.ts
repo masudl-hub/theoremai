@@ -40,7 +40,8 @@ const useOptionsEffect = typeof window === 'undefined' ? useEffect : useLayoutEf
 export function useTheoremChat(options: UseTheoremChatOptions): TheoremChatState {
   const [chat] = useState(() => createChatController(options));
   useOptionsEffect(() => chat.update(options));
-  const state = useSyncExternalStore(chat.subscribe, chat.getState, chat.getState);
+  const [read] = useState(() => withoutDraft(chat));
+  const state = useSyncExternalStore(chat.subscribe, read, read);
   const optionChoices = useMemo(
     () => (state.options ? { ...state.options, onChange: chat.pickOption } : undefined),
     [chat, state.options],
@@ -91,8 +92,43 @@ export function useTheoremChat(options: UseTheoremChatOptions): TheoremChatState
   };
 }
 
-/** What `useTheoremChat` returns: the chat's state and its actions. */
-export type TheoremChatState = ChatState & {
+/** The composer's draft: its words, and its words and refs while it holds a ref. */
+export type ChatDraft = Pick<ChatState, 'draftText' | 'draftParts'>;
+
+/**
+ * The chat's draft as it is typed. The component that calls this draws again on each keystroke,
+ * so call it where the draft is drawn. To read the draft once, as when something is sent, use
+ * `controller.getState()`.
+ */
+export function useChatDraft(controller: ChatController): ChatDraft {
+  const text = () => controller.getState().draftText;
+  const parts = () => controller.getState().draftParts;
+  const draftText = useSyncExternalStore(controller.subscribe, text, text);
+  const draftParts = useSyncExternalStore(controller.subscribe, parts, parts);
+  return { draftText, draftParts };
+}
+
+// invariant: The same object comes back until something other than the draft changes, so typing draws nothing that reads this.
+function withoutDraft(chat: ChatController): () => Omit<ChatState, keyof ChatDraft> {
+  let seen: ChatState | undefined;
+  let shared: Omit<ChatState, keyof ChatDraft> | undefined;
+  return () => {
+    const state = chat.getState();
+    if (state === seen && shared) return shared;
+    seen = state;
+    const { draftText: _draftText, draftParts: _draftParts, ...rest } = state;
+    if (!shared || !sameFields(shared, rest)) shared = rest;
+    return shared;
+  };
+}
+
+function sameFields<T extends object>(a: T, b: T): boolean {
+  const keys = Object.keys(b) as (keyof T)[];
+  return keys.length === Object.keys(a).length && keys.every((key) => Object.is(a[key], b[key]));
+}
+
+/** What `useTheoremChat` returns: the chat's state, but for its draft, and its actions. */
+export type TheoremChatState = Omit<ChatState, keyof ChatDraft> & {
   /** The profile's options with their values, and the setter; `undefined` when it declares none. */
   optionChoices: (ChatOptionPicks & { onChange: ChatController['pickOption'] }) | undefined;
   /** What the transcript shows: the committed blocks, then the reply streaming in. */

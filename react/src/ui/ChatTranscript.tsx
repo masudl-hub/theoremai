@@ -38,8 +38,10 @@ import {
   createContext,
   type FocusEvent,
   Fragment,
+  memo,
   type PointerEvent,
   type ReactNode,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -79,6 +81,7 @@ import { type MediaViewerItem, useMediaViewer } from './media-viewer.tsx';
 import type { ChatMessageDetails, ChatReply, ChatTranscriptSlots } from './reply-slot.ts';
 import { keyedByContent } from './row-keys.ts';
 import { ShapedData } from './ShapedData.tsx';
+import { sameShape, useStable } from './stable.ts';
 import { ApprovalCard, AuthChallengeCard, type ToolDecision } from './ToolGateCard.tsx';
 import {
   MediaFileToken,
@@ -253,11 +256,10 @@ export type ImageOutput = { ratio?: number };
 /** Largest a generated image renders in the transcript. */
 const GENERATED_IMAGE_MAX_WIDTH = 512;
 
+/** What a gate's card answers with. The object stays the same for the transcript's life. */
 type BlockHandlers = {
-  indexOf: (block: TranscriptBlock) => number;
-  answering: AnsweringGate | null;
-  onToolDecision?: ChatTranscriptProps['onToolDecision'];
-  onAuthenticated?: ChatTranscriptProps['onAuthenticated'];
+  decide: (block: TranscriptBlock, action: ToolDecision) => void;
+  authenticate: (block: TranscriptBlock, secret?: string) => void;
 };
 
 function CopyButton({ text }: { text: string }) {
@@ -1178,7 +1180,7 @@ function personGate(tool: ToolBlock['tool']) {
 }
 
 /** The answer on its way for this tool's gate, if the one being sent is this tool's. */
-function answerSent(answering: BlockHandlers['answering'], tool: ToolBlock['tool']) {
+function answerSent(answering: AnsweringGate | null, tool: ToolBlock['tool']) {
   const ours = answering?.callId === tool.callId && answering?.operationId === tool.operationId;
   return ours ? answering.action : null;
 }
@@ -1187,24 +1189,25 @@ function GateCard({
   block,
   handle,
   handlers,
+  answering,
 }: {
   block: ToolBlock;
   handle: string;
   handlers: BlockHandlers;
+  answering: AnsweringGate | null;
 }) {
   const { tool } = block;
   const shows = useToolRowShows();
   const gate = personGate(tool);
   if (!gate) return null;
-  const index = handlers.indexOf(block);
-  const answer = answerSent(handlers.answering, tool);
+  const answer = answerSent(answering, tool);
   if (gate.kind === 'auth') {
     return (
       <AuthChallengeCard
         gate={gate}
         toolName={tool.name}
         submitted={answer === 'auth'}
-        onAuthenticated={(secret) => handlers.onAuthenticated?.(index, secret)}
+        onAuthenticated={(secret) => handlers.authenticate(block, secret)}
       />
     );
   }
@@ -1216,7 +1219,7 @@ function GateCard({
       // why: Under `showToolData: false` the person approves the call by its request label alone.
       {...(shows.detail ? { input: tool.arguments } : {})}
       decided={answer === 'auth' ? null : answer}
-      onDecision={(action) => handlers.onToolDecision?.(index, action)}
+      onDecision={(action) => handlers.decide(block, action)}
     />
   );
 }
@@ -1326,7 +1329,9 @@ function useNameShown(reply: {
   );
 }
 
-function AssistantTurn(props: {
+type AssistantTurnProps = {
+  /** The answer on its way to one of the reply's gates. */
+  answering?: AnsweringGate | null;
   blocks: TranscriptBlock[];
   handle: string;
   streaming: boolean;
@@ -1349,7 +1354,14 @@ function AssistantTurn(props: {
   stepLayout?: StepLayout;
   /** The `host` values of the reply's blocks, for the slots. */
   host?: readonly JsonObject[];
-}) {
+};
+
+// invariant: A message draws again only when what it is given reads differently, so typing and another message's tokens leave it be.
+function samePropsOfTurn(a: object, b: object): boolean {
+  return sameShape(a, b, 2);
+}
+
+const AssistantTurn = memo(function AssistantTurn(props: AssistantTurnProps) {
   const t = useLabels();
   const replySlot = useContext(ReplySlot);
   const drawName = useContext(AppSlots).name;
@@ -1426,6 +1438,7 @@ function AssistantTurn(props: {
               block={block}
               handle={props.handle}
               handlers={props.handlers}
+              answering={props.answering ?? null}
             />
           ))}
           {keyedByContent(rows, (row) =>
@@ -1452,7 +1465,7 @@ function AssistantTurn(props: {
       </ReplyStreaming.Provider>
     </ChatMessage>
   );
-}
+}, samePropsOfTurn);
 
 /** The notice of a reply that went on after its model call failed part-way, if it did. */
 function resumedNotice(blocks: readonly TranscriptBlock[]): string | undefined {
@@ -1460,7 +1473,7 @@ function resumedNotice(blocks: readonly TranscriptBlock[]): string | undefined {
   return undefined;
 }
 
-function UserTurn(props: {
+const UserTurn = memo(function UserTurn(props: {
   blocks: TranscriptBlock[];
   /** The `host` values of the message's blocks, for the details slot. */
   host?: readonly JsonObject[];
@@ -1507,7 +1520,7 @@ function UserTurn(props: {
       ))}
     </ChatMessage>
   );
-}
+}, samePropsOfTurn);
 
 /** Why a turn failed: its error block's message. */
 function failureOf(group: TranscriptTurnGroup | undefined): string | undefined {
@@ -1519,31 +1532,67 @@ function isBareFailure(group: TranscriptTurnGroup | undefined): boolean {
   return group?.kind === 'assistant' && group.blocks.every((block) => block.kind === 'error');
 }
 
+const NO_BLOCKS: TranscriptBlock[] = [];
+
+// why: A gate is answered by its block's place at the time of the answer; the callbacks are the latest given.
+function useBlockHandlers(
+  blocks: readonly TranscriptBlock[],
+  onToolDecision: ChatTranscriptProps['onToolDecision'],
+  onAuthenticated: ChatTranscriptProps['onAuthenticated'],
+): BlockHandlers {
+  const latest = useRef({ blocks, onToolDecision, onAuthenticated });
+  latest.current = { blocks, onToolDecision, onAuthenticated };
+  const indexOf = useCallback(
+    (block: TranscriptBlock) => latest.current.blocks.findIndex((entry) => entry.id === block.id),
+    [],
+  );
+  return useMemo(
+    () => ({
+      decide: (block, action) => latest.current.onToolDecision?.(indexOf(block), action),
+      authenticate: (block, secret) => latest.current.onAuthenticated?.(indexOf(block), secret),
+    }),
+    [indexOf],
+  );
+}
+
 /** Theorem transcript blocks rendered as Astryx chat messages. */
 export function ChatTranscript<Host extends JsonObject = JsonObject>(
   props: ChatTranscriptProps<Host>,
 ) {
-  const reply = props.slots?.reply;
+  // invariant: What the messages read from context keeps its identity while it says the same, so a draw of the transcript alone draws no message again.
+  const slots = useStable<ChatTranscriptSlots<Host>>(props.slots ?? {}, 1);
+  const failureKinds = useStable(props.toolFailureReasonKinds, 1);
+  const reply = slots.reply;
   // why: The values are the app's, as its beforeSave wrote them; Theorem never reads them, so their type is the app's to name.
-  const replySlot = reply ? (shown: ChatReply) => reply(shown as ChatReply<Host>) : undefined;
-  const details = props.slots?.details;
-  const detailsSlot = details
-    ? (shown: ChatMessageDetails) => details(shown as ChatMessageDetails<Host>)
-    : undefined;
+  const replySlot = useMemo(
+    () => (reply ? (shown: ChatReply) => reply(shown as ChatReply<Host>) : undefined),
+    [reply],
+  );
+  const details = slots.details;
+  const detailsSlot = useMemo(
+    () =>
+      details
+        ? (shown: ChatMessageDetails) => details(shown as ChatMessageDetails<Host>)
+        : undefined,
+    [details],
+  );
   const keyOf = props.turnKeyOf;
-  const turnKeyOf = keyOf ? (host: JsonObject) => keyOf(host as Host) : undefined;
+  const turnKeyOf = useMemo(() => keyOf && ((host: JsonObject) => keyOf(host as Host)), [keyOf]);
   const dateOf = props.turnTimeOf;
-  const turnTimeOf = dateOf ? (host: JsonObject) => dateOf(host as Host) : undefined;
+  const turnTimeOf = useMemo(
+    () => dateOf && ((host: JsonObject) => dateOf(host as Host)),
+    [dateOf],
+  );
   return (
     <TheoremLabelsProvider>
-      <AppSlots.Provider value={props.slots ?? {}}>
+      <AppSlots.Provider value={slots}>
         <ReplySlot.Provider value={replySlot}>
           <DetailsSlot.Provider value={detailsSlot}>
             <ShowUsage.Provider value={props.usage === true}>
               <RenderRef.Provider value={props.renderRef}>
                 <ShowToolData.Provider value={props.showToolData !== false}>
                   <ShowToolDurations.Provider value={props.showToolDurations !== false}>
-                    <ToolFailureReasonKinds.Provider value={props.toolFailureReasonKinds}>
+                    <ToolFailureReasonKinds.Provider value={failureKinds}>
                       <ShowWorkStatus.Provider value={props.showWorkStatus !== false}>
                         <ShowResumedNotice.Provider value={props.showResumedNotice !== false}>
                           <NameTiming.Provider value={props.nameAppears ?? 'at-start'}>
@@ -1594,12 +1643,7 @@ function ChatTranscriptBody({
   const pendingPrompt = streaming ? pendingPromptOf(groups) : undefined;
   const listRef = useRef<HTMLDivElement>(null);
   useDisclosureMotion(listRef);
-  const handlers: BlockHandlers = {
-    indexOf: (block) => blocks.findIndex((entry) => entry.id === block.id),
-    answering,
-    onToolDecision,
-    onAuthenticated,
-  };
+  const handlers = useBlockHandlers(blocks, onToolDecision, onAuthenticated);
   const turn = { handle, handlers, imageOutput, bodyKindPlacement, stepLayout };
 
   const lastUser = groups.findLastIndex((group) => group.kind === 'user');
@@ -1638,6 +1682,7 @@ function ChatTranscriptBody({
         key={key}
         {...turn}
         {...timing}
+        answering={answering}
         blocks={group.blocks}
         streaming={live}
         at={at}
@@ -1667,7 +1712,7 @@ function ChatTranscriptBody({
       <AssistantTurn
         key={promptReplyKey(pendingPrompt)}
         {...turn}
-        blocks={[]}
+        blocks={NO_BLOCKS}
         streaming
         at={timeOf(pendingPrompt.key)}
         startedAt={replyStart(pendingPrompt) ?? timeOf(pendingPrompt.key)}

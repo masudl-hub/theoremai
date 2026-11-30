@@ -39,6 +39,7 @@ import {
   type SentTurn,
   type TheoremChatState,
   type UseTheoremChatOptions,
+  useChatDraft,
   useTheoremChat,
 } from '../hooks/use-theorem-chat.ts';
 import { useTheoremInterface } from '../hooks/use-theorem-interface.ts';
@@ -323,6 +324,7 @@ export function TheoremChatComposer({
   renderStatus,
   renderPillWords,
 }: TheoremChatComposerProps) {
+  const { draftText, draftParts } = useChatDraft(chat.controller);
   return (
     <ChatComposerBar
       emptyAction={emptyAction}
@@ -334,7 +336,7 @@ export function TheoremChatComposer({
       pills={pills}
       workingSince={chat.workingSince}
       backgroundJobs={chat.backgroundJobs}
-      draftText={chat.draftText}
+      draftText={draftText}
       pendingFiles={chat.pendingFiles}
       pendingVoice={chat.pendingVoice}
       pendingMessages={chat.pendingMessages}
@@ -349,7 +351,7 @@ export function TheoremChatComposer({
       triggers={triggers}
       refText={refText}
       renderRef={renderRef}
-      draftParts={chat.draftParts}
+      draftParts={draftParts}
       onDraftPartsChange={chat.setDraftParts}
       onDraftTextChange={chat.setDraftText}
       onFilesSelected={(files) => {

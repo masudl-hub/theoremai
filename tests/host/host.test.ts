@@ -136,11 +136,11 @@ Deno.test('outputForModel leaves out the fields a schema keeps from the model, a
   const output = {
     name: 'Blue Train',
     photoUrl: 'https://covers.example/blue-train.jpg',
-    tracks: [{ title: 'Moment\'s Notice', file: 'a1.flac' }],
+    tracks: [{ title: "Moment's Notice", file: 'a1.flac' }],
   };
   assertEquals(outputForModel(schema, output), {
     name: 'Blue Train',
-    tracks: [{ title: 'Moment\'s Notice' }],
+    tracks: [{ title: "Moment's Notice" }],
   });
   assertEquals(output.photoUrl, 'https://covers.example/blue-train.jpg');
 });

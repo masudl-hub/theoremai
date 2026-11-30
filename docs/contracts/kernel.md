@@ -1456,7 +1456,8 @@ label and the transcript names the tool in words instead.
 **Action kinds.** A tool's `actionKind` says what a call does: `read`, `write`, or
 `delete`. It is one kind, or cases the kernel reads from the top against the call's
 input, then `otherwise`. A case's `when` uses the label grammar, without the word
-`when`. A call that does several things takes the first case that holds, so list the
+`when`. With `in`, the name of a list in the input, `when` reads that list's items,
+and the case holds when any one of them does. A call that does several things takes the first case that holds, so list the
 kind to be seen first.
 
 ```ts

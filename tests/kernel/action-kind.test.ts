@@ -41,7 +41,33 @@ Deno.test('a call takes the first case its input holds, else the other kind', ()
   assertEquals(callActionKind(undefined, {}), undefined);
 });
 
+Deno.test('a case on a list holds when any of its items does', () => {
+  const rule: ToolActionKindRule = {
+    cases: [{ in: 'steps', when: 'action is remove', kind: 'delete' }],
+    otherwise: 'write',
+  };
+  assertEquals(
+    [
+      { steps: [{ action: 'save' }, { action: 'remove' }] },
+      { steps: [{ action: 'save' }] },
+      {},
+    ].map((input) => callActionKind(rule, input)),
+    ['delete', 'write', 'write'],
+  );
+});
+
 Deno.test('a condition the input can never hold is refused at registration', () => {
+  assertThrows(
+    () =>
+      registerTool(
+        tool('kind_list_refused', {
+          cases: [{ in: 'action', when: 'x is y', kind: 'delete' }],
+          otherwise: 'write',
+        }),
+      ),
+    TheoremError,
+    'actionKind',
+  );
   for (const when of ['verb is erase', 'action is drop', 'erase it']) {
     assertThrows(
       () =>

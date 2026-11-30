@@ -93,6 +93,7 @@ const transcriptBlock = z.discriminatedUnion('kind', [
   z.object({ ...blockId, kind: z.literal('thought'), text: z.string() }),
   z.object({ ...blockId, kind: z.literal('text'), text: z.string() }),
   z.object({ ...blockId, kind: z.literal('tool'), tool: toolCall }),
+  z.object({ ...blockId, kind: z.literal('tool-end'), tool: toolCall }),
   z.object({
     ...blockId,
     kind: z.literal('structured'),

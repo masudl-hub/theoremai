@@ -175,18 +175,40 @@ function sameTurnKey(a: TranscriptBlock, b: TranscriptBlock, keyOf: TurnKeyOf): 
   return (a.host ? keyOf(a.host) : undefined) === (b.host ? keyOf(b.host) : undefined);
 }
 
+/**
+ * Whether a call's end block stands on the reply before it, or a block stands on the end block
+ * before it. An end after a closed reply starts a turn, and what comes next on that side joins it,
+ * so a later reply follows the end. Its `host` value keys it only against a reply that has one.
+ */
+function joinsAtEnd(
+  last: TranscriptTurnGroup,
+  before: TranscriptBlock,
+  block: TranscriptBlock,
+  closed: boolean,
+  keyOf: TurnKeyOf | undefined,
+): boolean | undefined {
+  if (last.kind !== 'assistant' || isUserTranscriptBlock(block)) return undefined;
+  if (block.kind === 'tool-end') {
+    const apart = block.host && keyOf && !sameTurnKey(before, block, keyOf);
+    return !closed && !apart;
+  }
+  return before.kind === 'tool-end' ? true : undefined;
+}
+
 /** `block` on the turn before it when it joins that turn, else as a turn of its own. */
 function placeBlock(
   groups: TranscriptTurnGroup[],
   block: TranscriptBlock,
   breaks: ReadonlySet<string> | undefined,
   keyOf: TurnKeyOf | undefined,
+  closed: boolean,
 ): void {
   const isUser = isUserTranscriptBlock(block);
   const last = groups.at(-1);
   const before = last?.blocks.at(-1);
-  const apart = keyOf && before && !sameTurnKey(before, block, keyOf);
-  if (last && joinsTurn(last, isUser) && !breaks?.has(block.id) && !apart) {
+  const atEnd = last && before ? joinsAtEnd(last, before, block, closed, keyOf) : undefined;
+  const together = atEnd ?? !(keyOf && before && !sameTurnKey(before, block, keyOf));
+  if (last && joinsTurn(last, isUser) && !breaks?.has(block.id) && together) {
     last.blocks.push(block);
     return;
   }
@@ -206,9 +228,10 @@ export function groupTranscriptBlocks(
 ): TranscriptTurnGroup[] {
   const groups: TranscriptTurnGroup[] = [];
 
-  for (const block of blocks) {
+  for (const [i, block] of blocks.entries()) {
     if (block.kind === 'turn-done') closeTurn(groups.at(-1), block);
-    if (!isHiddenTranscriptBlock(block)) placeBlock(groups, block, breaks, keyOf);
+    const closed = blocks[i - 1]?.kind === 'turn-done';
+    if (!isHiddenTranscriptBlock(block)) placeBlock(groups, block, breaks, keyOf, closed);
     const group = groups.at(-1);
     if (block.host && group) group.host = [...(group.host ?? []), block.host];
   }
@@ -459,6 +482,15 @@ function activityOf(tool: Extract<TranscriptBlock, { kind: 'tool' }>['tool']): s
   return settled ? tool.activityPast : tool.activity;
 }
 
+/** The operation ids of the calls whose end the transcript has. */
+export function endedOperations(blocks: readonly TranscriptBlock[]): Set<string> {
+  const ended = new Set<string>();
+  for (const block of blocks) {
+    if (block.kind === 'tool-end' && block.tool.operationId) ended.add(block.tool.operationId);
+  }
+  return ended;
+}
+
 /** A tool call still running in the background, as the composer's pill row shows it. */
 export type BackgroundJob = {
   callId: string;
@@ -469,10 +501,10 @@ export type BackgroundJob = {
 
 /**
  * The calls still running in the background, oldest first: each tool call whose last phase is
- * `background`, until a late-results message carries its result.
+ * `background`, until its end block or a late-results message carries its result.
  */
 export function backgroundJobs(blocks: readonly TranscriptBlock[]): BackgroundJob[] {
-  const landed = new Set<string>();
+  const landed = endedOperations(blocks);
   for (const block of blocks) {
     if (block.kind === 'late-results') for (const id of block.operationIds) landed.add(id);
   }

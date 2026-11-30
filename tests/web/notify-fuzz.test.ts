@@ -167,14 +167,28 @@ async function run(seed: number): Promise<void> {
   while (bodies.length) bodies.shift()?.();
   await Promise.all(handles.map((handle) => handle.done));
   await waitFor(() => {
-    const blocks = chat.getState().blocks.filter((block) => block.kind === 'tool');
-    return blocks.every((block) => block.kind === 'tool' && block.tool.state?.phase === 'complete');
+    const { blocks } = chat.getState();
+    const ended = new Set(
+      blocks.flatMap((block) =>
+        block.kind === 'tool-end' && block.tool.state?.phase === 'complete'
+          ? [block.tool.operationId]
+          : [],
+      ),
+    );
+    return blocks.every(
+      (block) =>
+        block.kind !== 'tool' ||
+        block.tool.state?.phase === 'complete' ||
+        ended.has(block.tool.operationId),
+    );
   }, `seed ${seed}: the page never drew an end`);
   await waitFor(() => open.size === 0, `seed ${seed}: the stream stayed open`);
   assert(ref);
   const fresh = await transport.conversation({ conversation: ref });
   const phases = (blocks: typeof fresh.transcript) =>
-    blocks.flatMap((block) => (block.kind === 'tool' ? [block.tool.state?.phase] : []));
+    blocks.flatMap((block) =>
+      block.kind === 'tool' || block.kind === 'tool-end' ? [block.tool.state?.phase] : [],
+    );
   assertEquals(phases(chat.getState().blocks), phases(fresh.transcript), `seed ${seed}`);
   assertEquals(fresh.notify, undefined, `seed ${seed}`);
   assertEquals(fresh.wake, undefined, `seed ${seed}`);

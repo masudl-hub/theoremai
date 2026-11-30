@@ -72,16 +72,17 @@ export {
   createSealedConversationStore,
   type DetachedEnding,
   emptyConversation,
-  endedBlock,
   type PausedReply,
   type ReplyEnd,
   type SealedConversationStoreOptions,
   type StoredConversation,
   storedConversationSchema,
   type TheoremConversationStore,
+  toolEndBlock,
   type UncompactedBase,
   unknownConversation,
   type WriteContext,
+  withToolEnd,
 } from './conversation-store.ts';
 export {
   createTheoremConversationCore,

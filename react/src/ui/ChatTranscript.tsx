@@ -51,6 +51,7 @@ import {
   assistantTurnTiming,
   type ComposeAssistantTurnOptions,
   composeAssistantTurn,
+  endedOperations,
   groupTranscriptBlocks,
   hostTimes,
   pendingPromptOf,
@@ -99,6 +100,8 @@ import { transcriptBlockCopyText } from './transcript-copy-text.ts';
 import { VoiceNote } from './VoiceNote.tsx';
 
 type ToolBlock = Extract<TranscriptBlock, { kind: 'tool' }>;
+/** A block that is a call's row: the call, or the end of one that went on in the background. */
+type ToolRowBlock = Extract<TranscriptBlock, { kind: 'tool' | 'tool-end' }>;
 
 export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
   /** What the app draws in the transcript; see {@link ChatTranscriptSlots}. Default: nothing. */
@@ -236,12 +239,17 @@ const DetailsSlot = createContext<((message: ChatMessageDetails) => ReactNode) |
   undefined,
 );
 
+/** The background calls whose end the transcript has: their first rows say they started. */
+const EndedCalls = createContext<ReadonlySet<string>>(new Set());
+
 /** What a tool call's row shows beside its label. */
 type ToolRowShows = {
   usage: boolean;
   detail: boolean;
   duration: boolean;
   reasonKinds: readonly ErrorKind[] | undefined;
+  /** The operation ids of the background calls whose end the transcript has. */
+  ended: ReadonlySet<string>;
 };
 
 /** What the transcript's props say a tool call's row shows. */
@@ -251,6 +259,7 @@ function useToolRowShows(): ToolRowShows {
     detail: useContext(ShowToolData),
     duration: useContext(ShowToolDurations),
     reasonKinds: useContext(ToolFailureReasonKinds),
+    ended: useContext(EndedCalls),
   };
 }
 
@@ -744,7 +753,7 @@ export function ReferencedMedia({ reference }: { reference: MediaReference }) {
 
 type BodyRow =
   | { kind: 'block'; block: TranscriptBlock }
-  | { kind: 'tools'; blocks: ToolBlock[] }
+  | { kind: 'tools'; blocks: ToolRowBlock[] }
   | { kind: 'gallery'; items: GalleryItem[] }
   | { kind: 'sources'; citations: SourceCitation[] };
 
@@ -764,7 +773,7 @@ function bodyRows(
     const item = galleryItemOf(t, block);
     if (item) addToGallery(rows, item);
     else if (block.kind === 'citation') addToSources(rows, citationsFromBlock(block));
-    else if (block.kind === 'tool') addToTools(rows, block);
+    else if (block.kind === 'tool' || block.kind === 'tool-end') addToTools(rows, block);
     else rows.push({ kind: 'block', block });
   }
   return rows;
@@ -776,9 +785,10 @@ function addToGallery(rows: BodyRow[], item: GalleryItem): void {
   else rows.push({ kind: 'gallery', items: [item] });
 }
 
-function addToTools(rows: BodyRow[], block: ToolBlock): void {
+function addToTools(rows: BodyRow[], block: ToolRowBlock): void {
   const last = rows.at(-1);
-  if (last?.kind === 'tools') last.blocks.push(block);
+  // why: An end keeps its own row: folded under a count of calls, it would not show.
+  if (last?.kind === 'tools' && last.blocks[0]?.kind === block.kind) last.blocks.push(block);
   else rows.push({ kind: 'tools', blocks: [block] });
 }
 
@@ -1074,8 +1084,17 @@ function toolCallItem(t: LabelText, tool: ToolBlock['tool'], shows: ToolRowShows
       };
     case 'running':
       return { ...base, status: 'running', ...rowDetail(t, tool, shows) };
-    // why: The reply ended and the call goes on; the row says so until its end comes back.
+    // why: The reply ended and the call goes on; the row says so until the transcript has its end,
+    // then that it started, since the end has a row where it happened.
     case 'background':
+      if (tool.operationId && shows.ended.has(tool.operationId)) {
+        return {
+          ...base,
+          name: t('@theorem.transcript.tool_started', { name: base.name }),
+          status: 'pending',
+          ...rowDetail(t, tool, shows),
+        };
+      }
       return {
         ...base,
         status: 'running',
@@ -1088,7 +1107,7 @@ function toolCallItem(t: LabelText, tool: ToolBlock['tool'], shows: ToolRowShows
 }
 
 /** Calls side by side in a reply's body: one call's row, or several under their count. */
-function ToolRun({ blocks }: { blocks: readonly ToolBlock[] }) {
+function ToolRun({ blocks }: { blocks: readonly ToolRowBlock[] }) {
   const t = useLabels();
   const shows = useToolRowShows();
   return <ToolCalls calls={blocks.map((block) => toolCallItem(t, block.tool, shows))} />;
@@ -1523,6 +1542,12 @@ const UserTurn = memo(function UserTurn(props: {
   );
 }, samePropsOfTurn);
 
+/** When the latest call's end in a turn that is only such ends happened. */
+function lastCallEnd(blocks: readonly TranscriptBlock[]): number | undefined {
+  const last = blocks.at(-1);
+  return last?.kind === 'tool-end' ? last.tool.endedAt : undefined;
+}
+
 /** Why a turn failed: its error block's message. */
 function failureOf(group: TranscriptTurnGroup | undefined): string | undefined {
   return group?.blocks.findLast((block) => block.kind === 'error')?.message;
@@ -1647,6 +1672,7 @@ function ChatTranscriptBody({
   const handlers = useBlockHandlers(blocks, onToolDecision, onAuthenticated);
   const turn = { handle, handlers, imageOutput, bodyKindPlacement, stepLayout };
 
+  const ended = useMemo(() => endedOperations(blocks), [blocks]);
   const lastUser = groups.findLastIndex((group) => group.kind === 'user');
 
   const userTurn = (group: Extract<TranscriptTurnGroup, { kind: 'user' }>, index: number) => {
@@ -1676,8 +1702,13 @@ function ChatTranscriptBody({
       streaming,
       replyStart,
     });
-    // why: A reply is dated when it last stopped: a reply that just finished reads "now".
-    const at = hostTimes(group.host, turnTimeOf).at(-1) ?? endedAt ?? timeOf(key);
+    // why: A reply is dated when it last stopped: a reply that just finished reads "now". A
+    // call's end with no reply after it is dated when the call ended.
+    const at =
+      hostTimes(group.host, turnTimeOf).at(-1) ??
+      endedAt ??
+      lastCallEnd(group.blocks) ??
+      timeOf(key);
     return (
       <AssistantTurn
         key={key}
@@ -1722,8 +1753,10 @@ function ChatTranscriptBody({
   }
 
   return (
-    <ChatMessageList ref={listRef} isStreaming={streaming} emptyState={emptyState}>
-      {turns}
-    </ChatMessageList>
+    <EndedCalls.Provider value={ended}>
+      <ChatMessageList ref={listRef} isStreaming={streaming} emptyState={emptyState}>
+        {turns}
+      </ChatMessageList>
+    </EndedCalls.Provider>
   );
 }

@@ -773,7 +773,7 @@ To draw one piece in your own way, use `ChatTranscript` and `ChatComposerBar` fr
 
 The composer bar has a selector for the model, its effort, and each option. When their values do not fit the bar, each selector shows only its icon, and a tooltip gives its name and value. When the icons do not fit either, the row scrolls inside the composer. A control you pass as `generationSelect` keeps its own look and scrolls with the row.
 
-A tool call that runs on in the background after its reply ends shows as running, with "⋅ running in the background" after its name (`@theorem.transcript.tool_background`). The words go when the call's end reaches the transcript.
+A tool call that runs on in the background after its reply ends shows as running, with "⋅ running in the background" after its name (`@theorem.transcript.tool_background`). When the call's end reaches the transcript, the row where the call was made reads "started …" with its running words (`@theorem.transcript.tool_started`), and the end is a row of its own where the call ended: its done label, or its failed label. A later reply follows that row; with none, the row stands alone.
 
 A failed tool call in `ChatTranscript` shows its failure in the person's wording: the row shows the failure's `error`, which the server words in the profile's labels. The message the model read shows only in the call's details, with its `code`, `kind`, and `details`.
 

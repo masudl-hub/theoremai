@@ -13,7 +13,8 @@ export function transcriptBlockCopyText(t: LabelText, block: TranscriptBlock): s
       return block.text;
     case 'text':
       return block.text;
-    case 'tool': {
+    case 'tool':
+    case 'tool-end': {
       const lines = [t('@theorem.transcript.copy_text.tool', { name: block.tool.name })];
       const { state } = block.tool;
       if (state?.phase === 'complete' && state.output !== undefined) {

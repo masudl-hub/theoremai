@@ -273,7 +273,7 @@ function foldedFor(host: ConversationHost, events: readonly TurnEvent[]): Transc
  * profile's wording (saved before the chat worded every end it saves) gets that wording here.
  */
 function readerBlock(host: ConversationHost, block: TranscriptBlock): TranscriptBlock {
-  if (block.kind !== 'tool') return block;
+  if (block.kind !== 'tool' && block.kind !== 'tool-end') return block;
   const { state } = block.tool;
   if (state?.phase !== 'error' || state.failure.error !== undefined) return block;
   const event = host.forReader({ type: 'tool', tool: state });

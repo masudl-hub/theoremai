@@ -41,6 +41,7 @@ import {
   type ComposerProfileInterface,
   interfaceFromProfile,
   refuseInterfacePick,
+  type ToolEndBlock,
   type TranscriptBlock,
 } from '@theoremjs/agents/interface';
 import type {
@@ -81,11 +82,13 @@ import {
   sessionConversationInbox,
 } from './conversation-inbox.ts';
 import {
-  endedBlock,
+  awaitsEnd,
   type ReplyEnd,
   type StoredConversation,
   type TheoremConversationStore,
+  toolEndBlock,
   unknownConversation,
+  withToolEnd,
 } from './conversation-store.ts';
 import {
   type OwnInbox,
@@ -1148,7 +1151,10 @@ async function currentView<Item extends InboxItem>(
   const following = replyFeed ? { follow: true as const } : {};
   // why: a person's message can wait in any chat, so every view asks whether the chat wakes
   const wake = (await wakeDue(ctx, at, host, ref, conversation)) ? { wake: true as const } : {};
-  if (!view.transcript.some(isDetachedBlock)) {
+  const awaiting = (transcript: readonly TranscriptBlock[]) =>
+    transcript.filter((block) => awaitsEnd(block, transcript));
+  const awaited = awaiting(view.transcript);
+  if (awaited.length === 0) {
     return {
       ...view,
       ...(inbox || replyFeed ? notifyOffer(ctx) : {}),
@@ -1157,15 +1163,18 @@ async function currentView<Item extends InboxItem>(
     };
   }
   const { operations } = await ctx.sessions.read(at.sessionId);
-  const transcript = await Promise.all(
-    view.transcript.map((block) =>
-      isDetachedBlock(block) ? lateBlock(ctx, at, block, operations, host) : block,
-    ),
-  );
+  const ends = await Promise.all(awaited.map((block) => lateEnd(ctx, at, block, operations, host)));
+  let transcript: readonly TranscriptBlock[] = view.transcript;
+  for (const end of ends) if (end) transcript = withToolEnd(transcript, end);
   // why: an app's inbox saves replies the page did not ask for, so its page always listens
-  const listens =
-    inbox !== undefined || replyFeed !== undefined || transcript.some(isDetachedBlock);
-  return { ...view, transcript, ...(listens ? notifyOffer(ctx) : {}), ...following, ...wake };
+  const listens = inbox !== undefined || replyFeed !== undefined || awaiting(transcript).length > 0;
+  return {
+    ...view,
+    transcript: [...transcript],
+    ...(listens ? notifyOffer(ctx) : {}),
+    ...following,
+    ...wake,
+  };
 }
 
 /** The view's offer to listen on `/notify`: none without a notifier. */
@@ -1194,25 +1203,21 @@ async function wakeDue<Item extends InboxItem>(
 
 type ToolBlock = Extract<TranscriptBlock, { kind: 'tool' }>;
 
-function isDetachedBlock(block: TranscriptBlock): block is ToolBlock {
-  return block.kind === 'tool' && block.tool.state?.phase === 'background';
-}
-
 /**
- * A detached call's block as its operation stands, for a block whose end no save put on it. One
- * the session no longer holds has no known end.
+ * The end of a detached call as its operation stands, for a call whose end no save added;
+ * undefined while it runs. One the session no longer holds has no known end.
  */
-async function lateBlock<Item extends InboxItem>(
+async function lateEnd<Item extends InboxItem>(
   ctx: CoreState<Item>,
   at: CoreContext,
   block: ToolBlock,
   operations: TheoremSessionState['operations'],
   host: ConversationHost,
-): Promise<TranscriptBlock> {
+): Promise<ToolEndBlock | undefined> {
   const { tool } = block;
   const id = tool.operationId;
   const operation = id && Object.hasOwn(operations, id) ? operations[id] : undefined;
-  if (operation?.status === 'running' || operation?.status === 'background') return block;
+  if (operation?.status === 'running' || operation?.status === 'background') return undefined;
   const { labels } = ctx.profile;
   if (
     operation?.status === 'settled' &&
@@ -1224,7 +1229,8 @@ async function lateBlock<Item extends InboxItem>(
     const { name, callId } = tool;
     const at = operation.settledAt;
     return {
-      ...block,
+      id: `end-${id}`,
+      kind: 'tool-end',
       tool: {
         ...tool,
         state: { name, callId, at, phase: 'error', failure, readBack: message },
@@ -1239,7 +1245,7 @@ async function lateBlock<Item extends InboxItem>(
     labels,
   );
   const ending = outcome && readerEnding(outcome, host.forReader);
-  return ending && id ? endedBlock(block, { operationId: id, tool: ending }) : block;
+  return ending && id ? toolEndBlock(block, { operationId: id, tool: ending }) : undefined;
 }
 
 /** The answer's reply, handed first what the paused reply read, so it tells them as it goes on. */

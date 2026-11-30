@@ -232,11 +232,11 @@ async function lateCallChat(conversationStore: TheoremConversationStore) {
     });
     const shown = async () =>
       (await transport.conversation({ conversation: ref })).transcript.flatMap((block) =>
-        block.kind === 'tool' ? [block.tool.state?.phase] : [],
+        block.kind === 'tool' || block.kind === 'tool-end' ? [block.tool.state?.phase] : [],
       );
     const failures = async () =>
       (await transport.conversation({ conversation: ref })).transcript.flatMap((block) =>
-        block.kind === 'tool' && block.tool.state?.phase === 'error'
+        block.kind === 'tool-end' && block.tool.state?.phase === 'error'
           ? [block.tool.state.failure.code]
           : [],
       );
@@ -256,11 +256,11 @@ async function lateCallChat(conversationStore: TheoremConversationStore) {
     assertEquals(operation.outcome.event.tool.phase, 'complete');
     assert(operation.reply);
     assert(late.some((event) => event.type === 'tool' && event.tool.phase === 'complete'));
-    assertEquals(await shown(), ['complete']);
+    assertEquals(await shown(), ['background', 'complete']);
     // why: A call that ended after its turn shows its done label, as one that ended in its turn does.
     assertEquals(
       (await transport.conversation({ conversation: ref })).transcript.flatMap((block) =>
-        block.kind === 'tool' ? [block.tool.activityPast] : [],
+        block.kind === 'tool-end' ? [block.tool.activityPast] : [],
       ),
       ['Did the slow job'],
     );
@@ -291,11 +291,11 @@ async function lateCallChat(conversationStore: TheoremConversationStore) {
 }
 
 Deno.test('a chat turn replies now, and the session keeps the late result', async () => {
-  // why: the call's end is saved on its step, so the session losing its record changes nothing shown
+  // why: the call's end is saved as its own block, so the session losing its record changes nothing shown
   assertEquals(await lateCallChat(createMemoryConversationStore()), {
     uncertain: [],
     dropped: [],
-    shown: ['complete'],
+    shown: ['background', 'complete'],
   });
 });
 
@@ -304,7 +304,7 @@ Deno.test('with a store that keeps no end, a read shows what the session holds o
   assertEquals(await lateCallChat(keepsNoEnd), {
     uncertain: ['worker_lost'],
     dropped: ['outcome_not_retained'],
-    shown: ['error'],
+    shown: ['background', 'error'],
   });
 });
 
@@ -358,9 +358,9 @@ Deno.test('a call that ends before its reply is saved has its end saved with the
   });
   assertEquals(
     (await transport.conversation({ conversation: ref })).transcript.flatMap((block) =>
-      block.kind === 'tool' ? [block.tool.state?.phase] : [],
+      block.kind === 'tool' || block.kind === 'tool-end' ? [block.tool.state?.phase] : [],
     ),
-    ['complete'],
+    ['background', 'complete'],
   );
 });
 
@@ -444,7 +444,7 @@ Deno.test("prepare's own record and service hold a chat's late call, and the ses
     });
     const shown = async () =>
       (await transport.conversation({ conversation: ref })).transcript.flatMap((block) =>
-        block.kind === 'tool' ? [block.tool.state?.phase] : [],
+        block.kind === 'tool' || block.kind === 'tool-end' ? [block.tool.state?.phase] : [],
       );
     assertEquals(steps, ['lookup', 'begin', 'detach']);
     assertEquals(appHandles.length, 1);
@@ -463,7 +463,7 @@ Deno.test("prepare's own record and service hold a chat's late call, and the ses
     await told;
     assertEquals(steps, ['lookup', 'begin', 'detach', 'settle']);
     assertEquals(published, 1);
-    assertEquals(await shown(), ['complete']);
+    assertEquals(await shown(), ['background', 'complete']);
   } finally {
     release();
   }

@@ -49,7 +49,11 @@ import {
   readerEnding,
   type SettledOperation,
 } from './conversation-inbox.ts';
-import type { StoredConversation, TheoremConversationStore } from './conversation-store.ts';
+import {
+  awaitsEnd,
+  type StoredConversation,
+  type TheoremConversationStore,
+} from './conversation-store.ts';
 import {
   createMemoryCredentialStore,
   type TheoremCredentialStore,
@@ -652,7 +656,7 @@ function endedOutcome(
   return detachedEnd(call, operations[operationId], ctx.profile.labels);
 }
 
-/** Saves a detached call's end on its block. What the store throws is reported: the page then reads the end from the session. */
+/** Saves a detached call's end where it ended. What the store throws is reported: the page then reads the end from the session. */
 async function saveEnding(
   ctx: CallsContext,
   at: CoreContext,
@@ -679,9 +683,9 @@ export async function saveEnded(
   blocks: readonly TranscriptBlock[],
 ): Promise<void> {
   const calls = blocks.flatMap((block) => {
-    if (block.kind !== 'tool' || block.tool.state?.phase !== 'background') return [];
+    if (!awaitsEnd(block, blocks)) return [];
     const { operationId, callId, name, state } = block.tool;
-    return operationId ? [{ operationId, callId, name, at: state.at }] : [];
+    return operationId && state ? [{ operationId, callId, name, at: state.at }] : [];
   });
   if (!ctx.endings || calls.length === 0) return;
   const { operations } = await ctx.sessions.read(at.sessionId);
@@ -692,7 +696,7 @@ export async function saveEnded(
 }
 
 /**
- * `service`, saving each of its calls' end on the call's block when it ends, then telling the
+ * `service`, saving each of its calls' end when it ends, then telling the
  * session's open pages, then the decider's `ended`, with the wake and the notify it may use.
  */
 export function announced(

@@ -123,7 +123,9 @@ async function startTurn(transport: TheoremTransport): Promise<string> {
 }
 
 const phases = (view: Awaited<ReturnType<TheoremTransport['conversation']>>) =>
-  view.transcript.flatMap((block) => (block.kind === 'tool' ? [block.tool.state?.phase] : []));
+  view.transcript.flatMap((block) =>
+    block.kind === 'tool' || block.kind === 'tool-end' ? [block.tool.state?.phase] : [],
+  );
 
 function waitFor(check: () => boolean): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -150,7 +152,10 @@ Deno.test('the push says changed at once and again when a background call ends',
     release();
     await handles[0].done;
     await waitFor(() => lines === 2);
-    assertEquals(phases(await transport.conversation({ conversation: ref })), ['complete']);
+    assertEquals(phases(await transport.conversation({ conversation: ref })), [
+      'background',
+      'complete',
+    ]);
     stop.abort();
     await push?.catch(() => {});
   } finally {
@@ -175,8 +180,8 @@ Deno.test('the page learns of the end only after the store holds it', async () =
     }, stop.signal);
     release();
     await handles[0].done;
-    await waitFor(() => read.length === 1);
-    assertEquals(read, ['complete']);
+    await waitFor(() => read.length > 0);
+    assertEquals(read, ['background', 'complete']);
     stop.abort();
     await push?.catch(() => {});
   } finally {
@@ -200,7 +205,7 @@ Deno.test("a view on an app's inbox asks for the push after its call ends too", 
     on.release();
     await on.handles[0].done;
     const view = await on.transport.conversation({ conversation: ref });
-    assertEquals(phases(view), ['complete']);
+    assertEquals(phases(view), ['background', 'complete']);
     assertEquals(view.notify, {});
   } finally {
     held.free();
@@ -309,7 +314,10 @@ Deno.test("a page on an app's core hears the core's session, not its own", async
     await waitFor(() => lines === 2);
     await notifier.publish('the-app');
     await waitFor(() => lines === 3);
-    assertEquals(phases(await transport.conversation({ conversation: ref })), ['complete']);
+    assertEquals(phases(await transport.conversation({ conversation: ref })), [
+      'background',
+      'complete',
+    ]);
     stop.abort();
     await push?.catch(() => {});
   } finally {
@@ -415,7 +423,10 @@ Deno.test('a publish that fails reaches onError and the call still ends', async 
     await handles[0].done;
     await waitFor(() => errors.length === 1);
     assertEquals(errors, [failure]);
-    assertEquals(phases(await transport.conversation({ conversation: ref })), ['complete']);
+    assertEquals(phases(await transport.conversation({ conversation: ref })), [
+      'background',
+      'complete',
+    ]);
   } finally {
     held.free();
   }
@@ -431,11 +442,14 @@ Deno.test('a read does not show a result that authorizeToolReplay refuses', asyn
     release();
     await handles[0].done;
     const refused = await transport.conversation({ conversation: ref });
-    assertEquals(phases(refused), ['error']);
+    assertEquals(phases(refused), ['background', 'error']);
     // why: the result is the string "late"; the running note's "comes later" is not it.
     assert(!JSON.stringify(refused).includes('"late"'));
     allowed = true;
-    assertEquals(phases(await transport.conversation({ conversation: ref })), ['complete']);
+    assertEquals(phases(await transport.conversation({ conversation: ref })), [
+      'background',
+      'complete',
+    ]);
   } finally {
     held.free();
   }
@@ -453,8 +467,10 @@ async function chatOn(h: Harness) {
 }
 
 function toolPhase(chat: ReturnType<typeof createChatController>): string | undefined {
-  const block = chat.getState().blocks.find((one) => one.kind === 'tool');
-  return block?.kind === 'tool' ? block.tool.state?.phase : undefined;
+  const block = chat
+    .getState()
+    .blocks.findLast((one) => one.kind === 'tool' || one.kind === 'tool-end');
+  return block?.kind === 'tool' || block?.kind === 'tool-end' ? block.tool.state?.phase : undefined;
 }
 
 Deno.test('an idle open page redraws when the call ends, with no turn or reload', async () => {

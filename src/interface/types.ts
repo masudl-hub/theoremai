@@ -192,6 +192,7 @@ export type TranscriptBlockKind =
   | 'thought'
   | 'text'
   | 'tool'
+  | 'tool-end'
   | 'structured'
   | 'media'
   | 'grounding'
@@ -310,6 +311,17 @@ export interface ToolBlock extends TranscriptBlockBase {
   tool: ToolCall;
 }
 
+/**
+ * How a call that went on in the background ended, at the place in the transcript where it ended.
+ * The call's own `tool` block stays as it detached; `tool.operationId` joins the two. Its place is
+ * where it stands among the blocks. History skips it: the model reads the end in `late-results`.
+ */
+export interface ToolEndBlock extends TranscriptBlockBase {
+  kind: 'tool-end';
+  /** The call as it ended. */
+  tool: ToolCall;
+}
+
 export interface StructuredBlock extends TranscriptBlockBase {
   kind: 'structured';
   /** The reply; while `draft` is set, what of it the model has written so far (`partialJsonObject`). */
@@ -418,6 +430,7 @@ export type TranscriptBlock =
   | ThoughtBlock
   | TextBlock
   | ToolBlock
+  | ToolEndBlock
   | StructuredBlock
   | MediaBlock
   | GroundingBlock

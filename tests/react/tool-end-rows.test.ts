@@ -1,0 +1,57 @@
+import { assertEquals } from '@std/assert';
+import { backgroundJobs, groupTranscriptBlocks } from '../../react/src/client/transcript-groups.ts';
+import type { TranscriptBlock } from '../../src/interface/mod.ts';
+
+const CALL = { name: 'plan', callId: 'c1', operationId: 'op_1', arguments: {} };
+const user: TranscriptBlock = { id: 'user-1', kind: 'user-text', text: 'make a plan' };
+const start: TranscriptBlock = {
+  id: 'tool-1',
+  kind: 'tool',
+  tool: {
+    ...CALL,
+    state: { name: 'plan', callId: 'c1', phase: 'background', at: 5, readBack: 'running' },
+  },
+};
+const end: TranscriptBlock = { id: 'end-op_1', kind: 'tool-end', tool: CALL };
+const done: TranscriptBlock = { id: 'done-1', kind: 'turn-done', endedAt: 6, workedMs: 2 };
+const words: TranscriptBlock = { id: 'text-1', kind: 'text', text: 'Your plan is ready.' };
+
+const turns = (blocks: TranscriptBlock[]) =>
+  groupTranscriptBlocks(blocks).map((group) => group.blocks.map((block) => block.id));
+
+Deno.test('an end after a closed reply starts a turn, and the later reply follows it', () => {
+  assertEquals(turns([user, start, done, end, words]), [
+    ['user-1'],
+    ['tool-1'],
+    ['end-op_1', 'text-1'],
+  ]);
+  assertEquals(turns([user, start, done, end]), [['user-1'], ['tool-1'], ['end-op_1']]);
+});
+
+Deno.test('an end told inside a reply stays in that reply', () => {
+  assertEquals(turns([user, start, end, words]), [['user-1'], ['tool-1', 'end-op_1', 'text-1']]);
+});
+
+Deno.test('a later reply keyed by the app still follows the end before it', () => {
+  const replyA: TranscriptBlock = { ...start, host: { row: 'a' } };
+  const replyB: TranscriptBlock = { ...words, host: { row: 'b' } };
+  const groups = groupTranscriptBlocks([replyA, end, replyB], undefined, (host) =>
+    String(host.row),
+  );
+  assertEquals(
+    groups.map((group) => group.blocks.map((block) => block.id)),
+    [['tool-1', 'end-op_1', 'text-1']],
+  );
+  const closed = groupTranscriptBlocks([replyA, done, end, replyB], undefined, (host) =>
+    String(host.row),
+  );
+  assertEquals(
+    closed.map((group) => group.blocks.map((block) => block.id)),
+    [['tool-1'], ['end-op_1', 'text-1']],
+  );
+});
+
+Deno.test('a call with its end is no longer a background job', () => {
+  assertEquals(backgroundJobs([user, start]).length, 1);
+  assertEquals(backgroundJobs([user, start, end]), []);
+});

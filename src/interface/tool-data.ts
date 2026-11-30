@@ -109,6 +109,7 @@ function callWithoutData(call: ToolCall): ToolCall {
 export function blockWithoutToolData(block: TranscriptBlock): TranscriptBlock | undefined {
   switch (block.kind) {
     case 'tool':
+    case 'tool-end':
       return { ...block, tool: callWithoutData(block.tool) };
     case 'late-results':
       return undefined;

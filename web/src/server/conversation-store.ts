@@ -21,7 +21,11 @@ import {
   turnHistoryMessageSchema,
   z,
 } from '@theoremjs/agents';
-import { applyToolEvent, type TranscriptBlock } from '@theoremjs/agents/interface';
+import {
+  applyToolEvent,
+  type ToolEndBlock,
+  type TranscriptBlock,
+} from '@theoremjs/agents/interface';
 import { type Equals, openSecret, sealSecret } from '@theoremjs/agents/kernel';
 import { transcriptBlockSchema } from '../client/transcript-schema.ts';
 import { type RunningReply, type StatedTurn, statedTurnSchema } from '../client/transport.ts';
@@ -154,18 +158,80 @@ export type DetachedEnding = {
   tool: Extract<Extract<TurnEvent, { type: 'tool' }>['tool'], { phase: 'complete' | 'error' }>;
 };
 
+type ToolBlock = Extract<TranscriptBlock, { kind: 'tool' }>;
+type ToolCall = ToolBlock['tool'];
+
+/** Whether `block` is a call that detached and has no end in `transcript` yet: it reads as running. */
+export function awaitsEnd(
+  block: TranscriptBlock,
+  transcript: readonly TranscriptBlock[],
+): block is ToolBlock {
+  if (block.kind !== 'tool' || block.tool.state?.phase !== 'background') return false;
+  const { operationId } = block.tool;
+  return !transcript.some((end) => end.kind === 'tool-end' && end.tool.operationId === operationId);
+}
+
 /**
- * `block` with `ending` on it, when it is the block of that call as it detached; any other block
- * as it is. A store's `end` writes each block through it.
+ * The block that ends the call `start` left running, as `ending` ended it. A store's `end` places
+ * it with `withToolEnd`.
  */
-export function endedBlock(block: TranscriptBlock, ending: DetachedEnding): TranscriptBlock {
-  if (block.kind !== 'tool' || block.tool.operationId !== ending.operationId) return block;
-  const { tool } = block;
-  if (tool.state?.phase !== 'background') return block;
-  // why: A block saved before `detached` was kept takes it from its background phase, so the call
-  // stays one that detached once it has ended.
-  const detached = tool.detached ? tool : applyToolEvent(tool, tool.state);
-  return { ...block, tool: applyToolEvent(detached, ending.tool) };
+export function toolEndBlock(start: ToolBlock, ending: DetachedEnding): ToolEndBlock {
+  return {
+    id: `end-${ending.operationId}`,
+    kind: 'tool-end',
+    tool: applyToolEvent(start.tool, ending.tool),
+  };
+}
+
+/** When the reply a `turn-done` closes began (epoch ms), when it is stamped. */
+function beganAt(done: Extract<TranscriptBlock, { kind: 'turn-done' }>): number | undefined {
+  const { endedAt, workedMs } = done;
+  return endedAt === undefined || workedMs === undefined ? undefined : endedAt - workedMs;
+}
+
+/**
+ * The index of the first turn after the one holding `start` that began after `at`; the
+ * transcript's length when none did.
+ */
+function laterTurn(transcript: readonly TranscriptBlock[], start: number, at: number): number {
+  let from: number | undefined;
+  for (const [i, block] of transcript.entries()) {
+    if (i <= start || block.kind !== 'turn-done') continue;
+    const began = beganAt(block);
+    if (from !== undefined && began !== undefined && began > at) return from;
+    from = i + 1;
+  }
+  return transcript.length;
+}
+
+/**
+ * Where an end goes after the call at `start`: before the message that told the model of it, or
+ * before the first turn that began after it ended, whichever comes first; otherwise last.
+ */
+function endIndex(transcript: readonly TranscriptBlock[], start: number, end: ToolCall): number {
+  const { operationId = '', endedAt } = end;
+  const told = transcript.findIndex(
+    (block, i) =>
+      i > start && block.kind === 'late-results' && block.operationIds.includes(operationId),
+  );
+  const later = endedAt === undefined ? transcript.length : laterTurn(transcript, start, endedAt);
+  return told < 0 ? later : Math.min(told, later);
+}
+
+/**
+ * `transcript` with `end` where its call ended. The same array when it holds no call of that
+ * operation as it detached, or already has its end.
+ */
+export function withToolEnd(
+  transcript: readonly TranscriptBlock[],
+  end: ToolEndBlock,
+): readonly TranscriptBlock[] {
+  const start = transcript.findIndex(
+    (block) => block.kind === 'tool' && block.tool.operationId === end.tool.operationId,
+  );
+  const call = transcript[start];
+  if (!call || !awaitsEnd(call, transcript)) return transcript;
+  return transcript.toSpliced(endIndex(transcript, start, end.tool), 0, end);
 }
 
 export type ConversationWriteResult =
@@ -193,9 +259,10 @@ export interface TheoremConversationStore {
     context?: WriteContext,
   ): Promise<ConversationWriteResult>;
   /**
-   * A call a reply left running in the background ended. The store puts the end on the call's
-   * block in whichever of the session's conversations holds it (`endedBlock`), and keeps it there
-   * when a later write still holds the block as it detached. It changes no revision, so a reply
+   * A call a reply left running in the background ended. In whichever of the session's
+   * conversations holds the call's block, the store adds a `tool-end` block (`toolEndBlock`) where
+   * the call ended (`withToolEnd`), leaves the call's block as it detached, and keeps the end when
+   * a later write lacks it. It changes no revision, so a reply
    * that runs meanwhile still saves. With no such block (it was rewound away) it changes nothing.
    * A store that keeps nothing (`createSealedConversationStore`) does nothing: the page reads the
    * end from the session's record while the session keeps it (`operationRetentionMs`).
@@ -265,7 +332,7 @@ export function createMemoryConversationStore(
         for (const entry of conversations.values()) {
           if (entry.sessionId !== sessionId) continue;
           const { conversation } = entry.snapshot;
-          const transcript = conversation.transcript.map((block) => endedBlock(block, ending));
+          const transcript = withEnding(conversation.transcript, ending);
           entry.snapshot = { ...entry.snapshot, conversation: { ...conversation, transcript } };
         }
         resolve();
@@ -273,24 +340,29 @@ export function createMemoryConversationStore(
   };
 }
 
-/** `next`, with each detached call's end that `stored` holds kept on the block `next` still holds as it detached. */
+/** `transcript` with `ending` added for its call, when it holds that call. */
+function withEnding(
+  transcript: readonly TranscriptBlock[],
+  ending: DetachedEnding,
+): TranscriptBlock[] {
+  const start = transcript.find(
+    (block): block is ToolBlock =>
+      block.kind === 'tool' && block.tool.operationId === ending.operationId,
+  );
+  // why: A call rewound away has no block, and takes no end.
+  return [...(start ? withToolEnd(transcript, toolEndBlock(start, ending)) : transcript)];
+}
+
+/** `next`, with each end `stored` holds whose call `next` still holds and has no end for. */
 function keptEnds(
   next: StoredConversation,
   stored: StoredConversation | undefined,
 ): StoredConversation {
-  const ends = new Map<string, TranscriptBlock>();
+  let transcript: readonly TranscriptBlock[] = next.transcript;
   for (const block of stored?.transcript ?? []) {
-    if (block.kind === 'tool' && block.tool.operationId && block.tool.detached) {
-      if (block.tool.state?.phase !== 'background') ends.set(block.tool.operationId, block);
-    }
+    if (block.kind === 'tool-end') transcript = withToolEnd(transcript, block);
   }
-  if (ends.size === 0) return next;
-  const transcript = next.transcript.map((block) => {
-    if (block.kind !== 'tool' || block.tool.state?.phase !== 'background') return block;
-    const ended = block.tool.operationId ? ends.get(block.tool.operationId) : undefined;
-    return ended ?? block;
-  });
-  return { ...next, transcript };
+  return transcript === next.transcript ? next : { ...next, transcript: [...transcript] };
 }
 
 export type SealedConversationStoreOptions = {

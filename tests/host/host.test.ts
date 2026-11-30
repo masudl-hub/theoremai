@@ -8,6 +8,7 @@ import {
   HTTP_NOT_FOUND,
   HTTP_OK,
   json,
+  outputForModel,
 } from '../../src/host/mod.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import { resolveObservabilityPolicy } from '../../src/observability/resolve-policy.ts';
@@ -115,6 +116,33 @@ Deno.test('flushMintTrace writes the held turn, then a cutout span under its roo
     BigInt(CUTOUT_MS) * NANOS_PER_MS,
   );
   assertEquals(second?.metadata, { user: 'u1', app: { route: 'vinylator' } });
+});
+
+Deno.test('outputForModel leaves out the fields a schema keeps from the model, at any depth', () => {
+  const schema = {
+    type: 'object',
+    properties: {
+      name: { type: 'string' },
+      photoUrl: { type: 'string', exposeToModel: false },
+      tracks: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { title: { type: 'string' }, file: { type: 'string', exposeToModel: false } },
+        },
+      },
+    },
+  };
+  const output = {
+    name: 'Blue Train',
+    photoUrl: 'https://covers.example/blue-train.jpg',
+    tracks: [{ title: 'Moment\'s Notice', file: 'a1.flac' }],
+  };
+  assertEquals(outputForModel(schema, output), {
+    name: 'Blue Train',
+    tracks: [{ title: 'Moment\'s Notice' }],
+  });
+  assertEquals(output.photoUrl, 'https://covers.example/blue-train.jpg');
 });
 
 catalogGate();

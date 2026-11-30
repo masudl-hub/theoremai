@@ -244,6 +244,7 @@ Does not validate full JSON documents.
 | `flushMintTrace`, `CutoutTape` | Cutout mint trace |
 | `readStreamingJsonStringField` | Structured JSON preview |
 | `inputSchemaForModel`, `markedFieldsIn` | A tool's input schema as a model reads it, and the fields marked `exposeToModel: false` that an input sets ([kernel](kernel.md#input-fields-the-host-fills)); for a door whose client is a model |
+| `outputForModel` | A value as a model reads it under a schema: every field marked `exposeToModel: false` left out, at any depth ([kernel](kernel.md#output-fields-the-model-does-not-read)); for a host that gives a model a tool's output outside a tool result |
 
 ```theorem-evidence
 {

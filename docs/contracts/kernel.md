@@ -927,6 +927,9 @@ still checked against the whole schema.
   own record of what the model saw stores it, so the host does not apply the marks itself. A
   tool with no marks gives its output unchanged. It is absent when the call failed or the tool
   sets `exposeToModel: false`.
+- **Outside a tool result.** A host that gives a model a tool's output another way, such as
+  words handed to a called agent, cuts it with `outputForModel` from `@theoremjs/agents/host`:
+  the same cut, so the host does not apply the marks itself.
 - **Visible.** The output schema keeps the field and the mark, so the host door's `describe`
   shows both.
 - **Refused at registration.** A mark with any value but `false`, and a mark on the whole output.

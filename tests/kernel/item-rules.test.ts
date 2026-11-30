@@ -4,6 +4,7 @@ import '../fixtures/test-host.ts';
 import { assertThrows } from '@std/assert';
 import { z } from 'zod';
 import { TheoremError } from '../../src/guardrails/error.ts';
+import { labelText } from '../../src/guardrails/labels.ts';
 import { assertEquals } from '../../src/kernel/engine/assert.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import type { KernelScope } from '../../src/kernel/scope.ts';
@@ -114,16 +115,15 @@ Deno.test('fix asks for the refused item alone and puts its rewrite back in plac
     provider([{ claims: [{ claim: 'bare', source: 'b' }] }], seen),
   );
   assertEquals(seen.length, 2);
-  // The rewrite answers under a schema that holds only the list, and reads only the refused item.
-  assertEquals(seen[1]?.structured?.jsonSchema, {
-    type: 'object',
-    properties: { claims: { type: 'array', items: CLAIM } },
-    required: ['claims'],
-  });
+  // The rewrite keeps the reply's schema, and reads only the refused item.
+  assertEquals(seen[0]?.structured?.jsonSchema, REPLY);
+  assertEquals(JSON.stringify(seen[1]?.structured), JSON.stringify(seen[0]?.structured));
   const asked = String(seen[1]?.history?.at(-1)?.content);
   assertEquals(asked.includes('"claim":"bare"'), true);
   assertEquals(asked.includes('"claim":"kept"'), false);
   assertEquals(asked.includes('claims[0]: a claim needs a source'), true);
+  assertEquals(asked.includes(labelText('repair.items_instructions')), true);
+  assertEquals(asked.includes(labelText('repair.prompt_instructions')), false);
   assertEquals(event.structured, {
     summary: 'dim it',
     claims: [
@@ -135,6 +135,85 @@ Deno.test('fix asks for the refused item alone and puts its rewrite back in plac
   assertEquals(event.removed, undefined);
 });
 
+Deno.test('a whole reply as the rewrite gives only its refused items, by index', async () => {
+  const event = await reply(
+    scopeWith('fix'),
+    provider([
+      {
+        summary: 'changed',
+        claims: [
+          { source: 'a', claim: 'kept' },
+          { claim: 'bare', source: 'b' },
+          { claim: 'last', source: 'c' },
+        ],
+      },
+    ]),
+  );
+  assertEquals(event.structured, {
+    summary: 'dim it',
+    claims: [
+      { claim: 'kept', source: 'a' },
+      { claim: 'bare', source: 'b' },
+      { claim: 'last', source: 'c' },
+    ],
+  });
+  assertEquals(event.removed, undefined);
+});
+
+Deno.test('the refused items beside other fields are read by position', async () => {
+  const event = await reply(
+    scopeWith('fix'),
+    provider([{ summary: 'changed', claims: [{ claim: 'bare', source: 'b' }] }]),
+  );
+  assertEquals(event.structured, {
+    summary: 'dim it',
+    claims: [
+      { claim: 'kept', source: 'a' },
+      { claim: 'bare', source: 'b' },
+      { claim: 'last', source: 'c' },
+    ],
+  });
+});
+
+const NEITHER_SHAPE = {
+  'a whole list that changed a kept item': [
+    { claim: 'changed', source: 'z' },
+    { claim: 'bare', source: 'b' },
+    { claim: 'last', source: 'c' },
+  ],
+  'a whole list reordered': [
+    { claim: 'bare', source: 'b' },
+    { claim: 'kept', source: 'a' },
+    { claim: 'last', source: 'c' },
+  ],
+  'a kept item where the refused one was asked for': [{ source: 'a', claim: 'kept' }],
+  'a list of another length': [
+    { claim: 'kept', source: 'a' },
+    { claim: 'last', source: 'c' },
+  ],
+};
+
+for (const [name, claims] of Object.entries(NEITHER_SHAPE)) {
+  Deno.test(`${name} gives no rewrite`, async () => {
+    const event = await reply(scopeWith('fix'), provider([{ summary: 'dim it', claims }]));
+    assertEquals(event.structured, {
+      summary: 'dim it',
+      claims: [
+        { claim: 'kept', source: 'a' },
+        { claim: 'last', source: 'c' },
+      ],
+    });
+    assertEquals(event.removed, [
+      {
+        path: 'claims',
+        reason: labelText('repair.rewrite_unreadable'),
+        item: { claim: 'bare' },
+        cause: 'rewrite_unreadable',
+      },
+    ]);
+  });
+}
+
 Deno.test("the rewrite's guidance is the profile's own line when it sets one", async () => {
   const seen: ModelRequest[] = [];
   await reply(
@@ -143,7 +222,7 @@ Deno.test("the rewrite's guidance is the profile's own line when it sets one", a
   );
   const asked = String(seen[1]?.history?.at(-1)?.content);
   assertEquals(asked.includes('Cite these or leave them out.'), true);
-  assertEquals(asked.includes('the rest of your reply is kept'), false);
+  assertEquals(asked.includes(labelText('repair.items_guidance')), false);
 });
 
 Deno.test('an item refused again after its one rewrite is removed', async () => {

@@ -176,7 +176,14 @@ const agentToolOutput: z.ZodType<AgentToolOutput> = z.object({
   text: z.string().optional(),
   structured: z.unknown().optional(),
   removed: z
-    .array(z.object({ path: z.string(), reason: z.string(), item: z.unknown() }))
+    .array(
+      z.object({
+        path: z.string(),
+        reason: z.string(),
+        item: z.unknown(),
+        cause: z.literal('rewrite_unreadable').optional(),
+      }),
+    )
     .optional(),
   parts: z.array(toolOutputPartSchema).optional(),
   sources: z.array(sourceSchema).optional(),

@@ -1025,8 +1025,11 @@ export type DoneEvent = DoneBase &
 export interface RemovedItem {
   /** The dotted path of the list it sat in. */
   path: string;
+  /** Why: the check's error, or with `cause` the label `repair.rewrite_unreadable`. */
   reason: string;
   item: unknown;
+  /** Set when the item went because the rewrite asked for it could not be read, not because a check refused a rewrite. */
+  cause?: 'rewrite_unreadable';
 }
 
 /** A field of a structured reply that still failed its checks when the turn ran out of retries. */
@@ -1303,7 +1306,14 @@ const TURN_EVENTS = {
     type: z.literal('structured'),
     structured: z.unknown(),
     removed: z
-      .array(z.object({ path: z.string(), reason: z.string(), item: z.unknown() }))
+      .array(
+        z.object({
+          path: z.string(),
+          reason: z.string(),
+          item: z.unknown(),
+          cause: z.literal('rewrite_unreadable').optional(),
+        }),
+      )
       .optional(),
     failed: z.array(z.object({ path: z.string(), error: z.string() })).optional(),
   }),

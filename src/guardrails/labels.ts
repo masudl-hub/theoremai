@@ -113,6 +113,8 @@ export const LABEL_KEYS = [
   'error.internal',
   'repair.default_guidance',
   'repair.items_guidance',
+  'repair.items_instructions',
+  'repair.rewrite_unreadable',
   'repair.cut_off_guidance',
   'repair.reply_cut_off',
   'repair.call_cut_off',
@@ -530,7 +532,10 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'repair.default_guidance':
     'Revise the previous output so it satisfies the validator rejection. Preserve the intended user-facing substance unless the guidance says otherwise.',
   'repair.items_guidance':
-    'The previous output holds only the items that were rejected; the rest of your reply is kept. Return only these items, corrected, in the same order.',
+    'The previous output holds only the items that were rejected; the rest of your reply is kept. Answer the same way as before, through the same tool if you used one. In each list that holds a rejected item, return only these items, corrected, in the same order. Anything else you write is ignored.',
+  'repair.items_instructions':
+    '1. Inspect the rejected items and why each was rejected.\n2. Apply the repair guidance without inventing unsupported facts.\n3. Answer as the repair guidance says.',
+  'repair.rewrite_unreadable': 'The rewrite of this item could not be read.',
   'repair.cut_off_guidance':
     'Your answer was cut off before it ended. Give the whole answer again, written shorter so it fits. Keep what matters most.',
   'repair.reply_cut_off': 'The reply was cut off at the output limit before it ended.',
@@ -836,6 +841,10 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     "Sent to the model when a validator rejects its output and the host gives no guidance of its own; also the Repair guidance setting's default.",
   'repair.items_guidance':
     'Sent to the model when an item rule rejects some items of a list in its structured reply and asks for those items alone to be rewritten.',
+  'repair.items_instructions':
+    'The numbered steps at the end of the repair request that asks for rejected list items alone.',
+  'repair.rewrite_unreadable':
+    'The reason on a removed list item whose rewrite could not be read: the returned list was neither the rejected items alone nor the whole list with every kept item unchanged. The host reads it on the removed item, and a model that called this agent reads it in the tool result.',
   'repair.cut_off_guidance':
     'Sent to the model when its answer was cut off at the output limit and it is asked to give it again, shorter.',
   'repair.reply_cut_off':
@@ -856,7 +865,8 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     'The heading that opens the repair request sent to the model after a validator or the egress check rejects its output.',
   'repair.prompt_intro':
     'The first line of the repair request, saying why the model is asked to revise.',
-  'repair.prompt_instructions': 'The numbered steps at the end of the repair request.',
+  'repair.prompt_instructions':
+    'The numbered steps at the end of the repair request, except one for rejected list items, which ends with repair.items_instructions.',
   'repair.history_heading':
     'The heading over the recent conversation in the repair request. Takes {count}, the number of messages shown.',
   'repair.section_previous_output':

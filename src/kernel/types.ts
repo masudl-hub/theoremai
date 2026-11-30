@@ -497,8 +497,8 @@ export interface ProfileItemRule {
   check: ProfileItemCheck;
   /**
    * drop removes a refused item. fix first asks the model to rewrite the refused items alone, once
-   * and while retries remain, then removes any refused again. Removed items leave on the structured
-   * event as removed.
+   * and while retries remain, then removes any refused again. The rewrite keeps the reply's schema.
+   * Removed items leave on the structured event as removed.
    */
   onFail: 'drop' | 'fix';
 }

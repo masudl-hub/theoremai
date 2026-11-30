@@ -2214,13 +2214,32 @@ what its tools returned, such as a quote to the page that was read.
 | `fix` | The model rewrites the refused items alone, once and while `maxRetries` has an attempt left; an item refused again is removed |
 
 The rewrite is one attempt: it reads only the refused items and each check's
-error (`claims[0]: …`, counted among the refused), under a schema that holds
-only their lists, so the model does not write the kept reply again. It keeps the
-turn's tools and this turn's history. Its guidance is the labels' `repair.items_guidance`.
-Rewrites go back by position. Field validators run first; a reply they send back
-is rewritten whole.
+error (`claims[0]: …`, counted among the refused). It keeps the turn's tools,
+this turn's history, and the reply's schema: the answer tool and the response
+format do not change, so the provider's prompt cache of them still applies. The
+labels' `repair.items_guidance` asks for only the refused items of each list that
+held one, and `repair.items_instructions` ends the request in place of
+`repair.prompt_instructions`.
 
-Removed items leave on the `structured` event as `removed: [{ path, reason, item }]`,
+A model may still write other fields or a whole list, for example when a provider
+enforces the schema. Only the lists that held a refused item are read, and the
+items tell the two shapes apart:
+
+| The returned list | How it is read |
+| --- | --- |
+| As long as the original, with every kept item unchanged where it was | Each rewrite by its original index |
+| As many items as were refused, none of them equal to a kept item | The rewrites by position |
+| Anything else, or no list | No rewrite, so the refused items are removed as unreadable |
+
+Key order does not count when items are compared. Among the refused items the
+model's order is trusted, and each is checked again.
+Field validators run first; a reply they send back is rewritten whole.
+
+An item removed for want of a readable rewrite carries
+`cause: 'rewrite_unreadable'`, and its `reason` is the label
+`repair.rewrite_unreadable`, not the check's first error.
+
+Removed items leave on the `structured` event as `removed: [{ path, reason, item, cause? }]`,
 and an agent tool returns them as `removed` beside `structured`, so the calling
 model reads what was taken out and why. When item rules change a reply, the
 held text of that attempt becomes the kept reply's JSON; text already streamed

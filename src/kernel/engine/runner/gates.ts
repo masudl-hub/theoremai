@@ -41,13 +41,13 @@ import type {
   TurnStop,
 } from '../../types.ts';
 import { findLast } from '../../util/find-last.ts';
+import type { RepairSteps } from '../repair.ts';
 import { guardrailCheckAttributes } from '../turn-trace.ts';
 import {
   collectItemFailures,
   collectValidationFailures,
   formatValidationFailures,
   type ItemFailure,
-  itemSchemaAt,
   type ValidationFailure,
   valueAt,
   withListAt,
@@ -286,6 +286,7 @@ function updateFlowForRetry(
   profile: Profile,
   nextReq: TurnRequest,
   reason: AttemptReason,
+  steps?: RepairSteps,
 ): TurnEventOf<'attempt'> {
   flow.currentAttempt++;
   state.trace.attempt = flow.currentAttempt;
@@ -298,12 +299,12 @@ function updateFlowForRetry(
     const before = state.currentHistory.length;
     appendUserInput(
       state,
-      resolveInputParts(profile, { ...safe, input: { repair: safe.input?.repair } }),
+      resolveInputParts(profile, { ...safe, input: { repair: safe.input?.repair } }, steps),
     );
     for (const message of state.currentHistory.slice(before)) quotesOwnReply(state, message);
   } else {
     // why: An image or speech call reads only its input: the repair replaces the prompt.
-    const input = resolveInputParts(profile, safe);
+    const input = resolveInputParts(profile, safe, steps);
     quotesOwnReply(state, input);
     flow.currentGen = { ...flow.currentGen, input };
   }
@@ -403,60 +404,100 @@ function refusedLists(refused: ItemFailure[]): unknown {
   return lists;
 }
 
-// why: A type alias, where an interface would not be read as the open record a JSON Schema is.
-type FixObjectSchema = {
-  type: 'object';
-  properties: Record<string, FixObjectSchema | { type: 'array'; items: Record<string, unknown> }>;
-  required: string[];
-  $defs?: unknown;
-};
-
-/**
- * The schema a rewrite of refused items answers under: the reply's shape, holding
- * only the lists that had a refused item.
- *
- * why: Under the reply's own schema the model would write the whole reply again to change one item.
- */
-function fixSchemaFor(jsonSchema: Record<string, unknown>, paths: Iterable<string>) {
-  const root: FixObjectSchema = { type: 'object', properties: {}, required: [] };
-  // why: An item schema may point into the reply schema's definitions.
-  if (jsonSchema.$defs !== undefined) root.$defs = jsonSchema.$defs;
-  for (const path of paths) {
-    const items = itemSchemaAt(jsonSchema, path);
-    if (!items) continue;
-    const keys = path.split('.');
-    let node = root;
-    for (const [depth, key] of keys.entries()) {
-      if (!node.required.includes(key)) node.required.push(key);
-      if (depth === keys.length - 1) {
-        node.properties[key] = { type: 'array', items };
-        break;
-      }
-      const next = node.properties[key];
-      const child: FixObjectSchema =
-        next?.type === 'object' ? next : { type: 'object', properties: {}, required: [] };
-      node.properties[key] = child;
-      node = child;
-    }
-  }
-  return root;
+/** Whether two JSON values are equal, whatever order their keys are in. */
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every(
+      (key) =>
+        Object.hasOwn(b, key) &&
+        sameJson((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
+    )
+  );
 }
 
-/** `fix.reply` with each refused item replaced by its rewrite, matched by position; one with no rewrite stays as it was. */
-function withRewrittenItems(fix: PendingItemFix, rewrite: unknown): unknown {
+/**
+ * The rewrite of each refused item of one list, by the item's index; `undefined` when `rewritten`
+ * is neither shape. The whole list is as long as `list` and holds every kept item unchanged where
+ * it was: it is read by index. The refused items alone are as many as were refused and hold no
+ * kept item: they are read by position.
+ */
+function rewritesByIndex(
+  list: unknown[],
+  refused: number[],
+  rewritten: unknown[],
+): Map<number, unknown> | undefined {
+  const kept = [...list.keys()].filter((index) => !refused.includes(index));
+  if (
+    rewritten.length === list.length &&
+    kept.every((index) => sameJson(rewritten[index], list[index]))
+  ) {
+    return new Map(refused.map((index) => [index, rewritten[index]]));
+  }
+  if (
+    rewritten.length === refused.length &&
+    !rewritten.some((item) => kept.some((index) => sameJson(item, list[index])))
+  ) {
+    return new Map(refused.map((index, position) => [index, rewritten[position]]));
+  }
+  return undefined;
+}
+
+/**
+ * `fix.reply` with each refused item replaced by its rewrite. Only the refused lists are read from
+ * `rewrite`; a missing list, or one of neither shape, is unread: its refused items stay as they
+ * were and are returned in `unread`.
+ *
+ * why: The rewrite answers under the reply's whole schema, so a provider that enforces it may have
+ * the model write the other fields, or a whole list, again; only the items tell the shapes apart.
+ */
+function withRewrittenItems(
+  fix: PendingItemFix,
+  rewrite: unknown,
+): { reply: unknown; unread: ItemFailure[] } {
   let reply = fix.reply;
+  const unread: ItemFailure[] = [];
   for (const path of new Set(fix.refused.map((failure) => failure.path))) {
     const list = valueAt(reply, path);
     const rewritten = valueAt(rewrite, path);
-    if (!Array.isArray(list) || !Array.isArray(rewritten)) continue;
-    const next = [...list];
-    const refusedHere = fix.refused.filter((failure) => failure.path === path);
-    for (const [position, failure] of refusedHere.entries()) {
-      if (position < rewritten.length) next[failure.index] = rewritten[position];
+    const here = fix.refused.filter((failure) => failure.path === path);
+    const refused = here.map(({ index }) => index);
+    const rewrites =
+      Array.isArray(list) && Array.isArray(rewritten)
+        ? rewritesByIndex(list, refused, rewritten)
+        : undefined;
+    if (!Array.isArray(list) || !rewrites) {
+      unread.push(...here);
+      continue;
     }
-    reply = withListAt(reply, path, next);
+    reply = withListAt(
+      reply,
+      path,
+      list.map((item, index) => (rewrites.has(index) ? rewrites.get(index) : item)),
+    );
   }
-  return reply;
+  return { reply, unread };
+}
+
+/** `refused` with each item that got no readable rewrite saying so, in place of its first reason. */
+function markUnread(
+  refused: ItemFailure[],
+  unread: ItemFailure[],
+  profile: Profile,
+): ItemFailure[] {
+  return refused.map((failure) =>
+    unread.some(({ path, index }) => path === failure.path && index === failure.index)
+      ? {
+          ...failure,
+          reason: labelText('repair.rewrite_unreadable', {}, profile.labels),
+          cause: 'rewrite_unreadable',
+        }
+      : failure,
+  );
 }
 
 /** `reply` without its refused items. */
@@ -492,7 +533,14 @@ function holdReply(
     type: 'structured',
     structured: reply,
     ...(removed.length
-      ? { removed: removed.map(({ path, reason, item }) => ({ path, reason, item })) }
+      ? {
+          removed: removed.map(({ path, reason, item, cause }) => ({
+            path,
+            reason,
+            item,
+            ...(cause ? { cause } : {}),
+          })),
+        }
       : {}),
     ...(failed ? { failed } : {}),
   };
@@ -503,16 +551,20 @@ function holdReply(
   ];
 }
 
-/** The next attempt rewrites only the refused items, under a schema that holds only their lists. */
+/**
+ * The next attempt rewrites only the refused items.
+ *
+ * why: It keeps the reply's schema, and asks for less in the repair alone: a changed answer tool or
+ * response format would lose the provider's prompt cache.
+ */
 function startItemFix(args: {
   flow: AttemptFlowState;
   state: StepExecutionState;
   profile: Profile;
   reply: unknown;
   refused: ItemFailure[];
-  structured: NonNullable<ResolvedGeneration['structured']>;
 }): TurnEventOf<'attempt'> {
-  const { flow, state, profile, reply, refused, structured } = args;
+  const { flow, state, profile, reply, refused } = args;
   const positions = new Map<string, number>();
   const rejection = refused
     .map(({ path, reason }) => {
@@ -527,19 +579,15 @@ function startItemFix(args: {
     rejection,
     labelText('repair.items_guidance', {}, profile.labels),
   );
-  flow.pendingItemFix = { reply, refused, structured };
-  const attempt = updateFlowForRetry(flow, state, profile, nextRequest, 'validation');
-  flow.currentGen = {
-    ...flow.currentGen,
-    structured: {
-      id: structured.id,
-      jsonSchema: fixSchemaFor(
-        structured.jsonSchema,
-        refused.map(({ path }) => path),
-      ),
-    },
-  };
-  return attempt;
+  flow.pendingItemFix = { reply, refused };
+  return updateFlowForRetry(
+    flow,
+    state,
+    profile,
+    nextRequest,
+    'validation',
+    'repair.items_instructions',
+  );
 }
 
 /** What the repair of an attempt's reply sends back: the reply, why it failed, and how to fix it. */
@@ -633,11 +681,11 @@ async function handleValidationGate(
   const canRetry = flow.currentAttempt < (validation.maxRetries ?? 0);
   const fix = flow.pendingItemFix;
   let reply = latestStructured;
+  let unread: ItemFailure[] = [];
   if (fix) {
-    // why: The attempt that just ended answered under the fix schema; the reply is the one the items were refused in, with the rewrites put back.
+    // why: The attempt that just ended rewrote the refused items; the reply is the one they were refused in, with the rewrites put back.
     flow.pendingItemFix = undefined;
-    flow.currentGen = { ...flow.currentGen, structured: fix.structured };
-    reply = withRewrittenItems(fix, latestStructured);
+    ({ reply, unread } = withRewrittenItems(fix, latestStructured));
     holdReply(state, reply, []);
   }
   const unparsed =
@@ -669,12 +717,16 @@ async function handleValidationGate(
   );
   if (refused.length === 0) return 'pass';
   const fixable = refused.filter((failure) => failure.onFail === 'fix');
-  const structured = flow.currentGen.structured;
   // invariant: Refused items get one rewrite. Refused again, they are removed.
-  if (fixable.length > 0 && canRetry && !fix && structured) {
-    return startItemFix({ flow, state, profile, reply, refused: fixable, structured });
+  if (fixable.length > 0 && canRetry && !fix) {
+    return startItemFix({ flow, state, profile, reply, refused: fixable });
   }
-  holdReply(state, withoutItems(reply, refused), refused, outcome.failed);
+  holdReply(
+    state,
+    withoutItems(reply, refused),
+    markUnread(refused, unread, profile),
+    outcome.failed,
+  );
   return 'pass';
 }
 

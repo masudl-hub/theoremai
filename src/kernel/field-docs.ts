@@ -480,7 +480,7 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'outputs.validation.items.*.check':
     'Your check on one item, given what the tools of the turn returned (turn.toolResults); its error is the reason the model reads on a rewrite and the host reads on the removed item. A throw refuses the item, reported as hook_failed.',
   'outputs.validation.items.*.onFail':
-    'drop removes a refused item. fix first asks the model to rewrite the refused items alone, once and while retries remain, then removes any refused again. Removed items leave on the structured event as removed.',
+    "drop removes a refused item. fix first asks the model to rewrite the refused items alone, once and while retries remain, then removes any refused again. The rewrite keeps the reply's schema. Removed items leave on the structured event as removed.",
   'outputs.validation.maxRetries':
     "How many times the model may rewrite a reply that fails your checks or the schema's required keys before it goes out as it is; under sse, an attempt that gets rewritten has already streamed. A rewrite of a blocked reply (guardrails.blockedReply) counts against this too.",
   'profile.allowModelSelect':

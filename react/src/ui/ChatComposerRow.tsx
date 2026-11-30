@@ -146,6 +146,7 @@ const PILL_RADIUS = knob('pill-radius', 'var(--radius-full)');
 const PILL_FILL = knob('pill-fill', FILL);
 const PILL_SHADOW = knob('pill-shadow', SHADOW);
 const PILL_ALIGN = knob('pill-align', 'center');
+const PILL_SHADOW_ROOM = knob('pill-shadow-room', 'var(--spacing-3)');
 
 /** The pill shape, kept whole when the row scrolls. */
 const PILL: CSSProperties = {
@@ -164,11 +165,22 @@ const WORKING_PILL: CSSProperties = {
 };
 /** invariant: The pill row keeps one pill's height whatever it holds, so the composer never moves. */
 const PILL_ROW: CSSProperties = { paddingInline: INSET, minHeight: PILL_HEIGHT };
-/** why: One pill sits where `pill-align` puts it; more start at the edge and scroll sideways. */
-const PILLS_ONE: CSSProperties = { display: 'flex', justifyContent: PILL_ALIGN };
-const PILLS_MANY: CSSProperties = {
+/**
+ * why: The pills sit where `pill-align` puts them, however many there are; once they outgrow the
+ * row they scroll sideways from its start (`safe`), so none is out of reach.
+ * why: A scroller clips what its children paint outside it, so it reaches past the row by the pill
+ * shadow's room, above, below and at its start, and pads it back: the pills stay where they were and
+ * their shadows round off whole. The end needs none: the mask fades it.
+ */
+const PILLS: CSSProperties = {
+  display: 'flex',
+  justifyContent: `safe ${PILL_ALIGN}`,
   overflowX: 'auto',
   scrollbarWidth: 'none',
+  paddingBlock: PILL_SHADOW_ROOM,
+  marginBlock: `calc(-1 * ${PILL_SHADOW_ROOM})`,
+  paddingInlineStart: PILL_SHADOW_ROOM,
+  marginInlineStart: `calc(-1 * ${PILL_SHADOW_ROOM})`,
   // why: Pills that scroll fade out at the end instead of being cut against the hint.
   maskImage: 'linear-gradient(to right, black calc(100% - var(--spacing-6)), transparent)',
 };
@@ -242,8 +254,8 @@ function WorkingPill({
 }
 
 /**
- * The pill row. One pill sits centred over the composer (see `pill-align`); with more, the working
- * pill leads and the rest follow it, scrolling sideways once they outgrow the row.
+ * The pill row. The pills sit centred over the composer (see `pill-align`): the working pill leads
+ * and the rest follow it, scrolling sideways once they outgrow the row.
  */
 function PillRow(
   props: Pick<
@@ -309,7 +321,7 @@ function PillRow(
   if (pills.length === 0 && !props.hint) return null;
   return (
     <HStack gap={2} vAlign="center" className="theorem-composer-pills" style={PILL_ROW}>
-      <StackItem size="fill" style={pills.length > 1 ? PILLS_MANY : PILLS_ONE}>
+      <StackItem size="fill" style={PILLS}>
         <HStack gap={1} vAlign="center">
           {pills}
         </HStack>

@@ -231,6 +231,21 @@ function endIndex(transcript: readonly TranscriptBlock[], start: number, end: To
   return told < 0 ? later : Math.min(told, later);
 }
 
+/** `from`, moved past the ends already standing there that ended no later than `endedAt`. */
+function pastEarlierEnds(
+  transcript: readonly TranscriptBlock[],
+  from: number,
+  endedAt: number,
+): number {
+  let at = from;
+  for (let block = transcript[at]; block?.kind === 'tool-end'; block = transcript[at]) {
+    const { operationId = '', endedAt: other = 0 } = block.tool;
+    if (other > endedAt) break;
+    at += transcript[at + 1]?.id === citedId(operationId) ? 2 : 1;
+  }
+  return at;
+}
+
 /**
  * `transcript` with `blocks` where their call ended. The same array when it holds no call of that
  * operation as it detached, or already has its end.
@@ -245,7 +260,13 @@ export function withToolEnd(
   );
   const call = transcript[start];
   if (!call || !awaitsEnd(call, transcript)) return transcript;
-  return transcript.toSpliced(endIndex(transcript, start, end.tool), 0, ...blocks);
+  // why: Two calls that ended between the same two turns stand in the order they ended, whatever order they are added in.
+  const at = pastEarlierEnds(
+    transcript,
+    endIndex(transcript, start, end.tool),
+    end.tool.endedAt ?? 0,
+  );
+  return transcript.toSpliced(at, 0, ...blocks);
 }
 
 export type ConversationWriteResult =

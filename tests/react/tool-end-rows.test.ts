@@ -1,6 +1,7 @@
 import { assertEquals } from '@std/assert';
 import { backgroundJobs, groupTranscriptBlocks } from '../../react/src/client/transcript-groups.ts';
 import type { TranscriptBlock } from '../../src/interface/mod.ts';
+import { type ToolEndBlocks, withToolEnd } from '../../web/src/server/conversation-store.ts';
 
 const CALL = { name: 'plan', callId: 'c1', operationId: 'op_1', arguments: {} };
 const user: TranscriptBlock = { id: 'user-1', kind: 'user-text', text: 'make a plan' };
@@ -68,4 +69,33 @@ Deno.test('a later reply keyed by the app still follows the end before it', () =
 Deno.test('a call with its end is no longer a background job', () => {
   assertEquals(backgroundJobs([user, start]).length, 1);
   assertEquals(backgroundJobs([user, start, end]), []);
+});
+
+Deno.test('calls that ended between the same two turns stand in the order they ended', () => {
+  const began = (op: string): TranscriptBlock => ({
+    id: `tool-${op}`,
+    kind: 'tool',
+    tool: {
+      ...CALL,
+      operationId: op,
+      state: { name: 'plan', callId: 'c1', phase: 'background', at: 5, readBack: 'running' },
+    },
+  });
+  const ended = (op: string, endedAt: number): ToolEndBlocks => [
+    { id: `end-${op}`, kind: 'tool-end', tool: { ...CALL, operationId: op, endedAt } },
+  ];
+  const later: TranscriptBlock = { id: 'done-2', kind: 'turn-done', endedAt: 20, workedMs: 2 };
+  const saved = [user, began('a'), began('b'), done, words, later];
+  const first = ended('a', 7);
+  const second = ended('b', 8);
+  for (const order of [
+    [first, second],
+    [second, first],
+  ]) {
+    const transcript = order.reduce(withToolEnd, saved as readonly TranscriptBlock[]);
+    assertEquals(
+      transcript.map((block) => block.id),
+      ['user-1', 'tool-a', 'tool-b', 'done-1', 'end-a', 'end-b', 'text-1', 'done-2'],
+    );
+  }
 });

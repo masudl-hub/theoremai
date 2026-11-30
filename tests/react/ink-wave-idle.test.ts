@@ -1,0 +1,99 @@
+/// <reference lib="dom" />
+/// <reference lib="deno.ns" />
+import { assert, assertEquals } from '@std/assert';
+import { Window } from 'happy-dom';
+
+const win = new Window({ url: 'http://localhost/' });
+for (const key of ['window', 'document', 'navigator', 'Node', 'Element', 'HTMLElement', 'Text']) {
+  const value = key === 'window' ? win : (win as unknown as Record<string, unknown>)[key];
+  Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+}
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+// why: The frame clock is the test's, so a frame runs only when the test steps it.
+let queued = new Map<number, FrameRequestCallback>();
+let nextId = 0;
+let asked = 0;
+Object.assign(globalThis, {
+  requestAnimationFrame: (callback: FrameRequestCallback) => {
+    asked += 1;
+    nextId += 1;
+    queued.set(nextId, callback);
+    return nextId;
+  },
+  cancelAnimationFrame: (id: number) => {
+    queued.delete(id);
+  },
+});
+let clock = 0;
+function stepFrames(count: number): void {
+  for (let index = 0; index < count; index++) {
+    const due = queued;
+    queued = new Map();
+    clock += 16;
+    for (const callback of due.values()) callback(clock);
+  }
+}
+
+// why: Specifiers held in values keep the type check off the React tree, which has its own.
+const load = (path: string) => import(path);
+const react = '../../react/node_modules';
+const React = await load(`${react}/react/index.js`);
+const { createRoot } = await load(`${react}/react-dom/client.js`);
+const { InkWaveform } = await load('../../react/src/components/InkWaveform.tsx');
+const { act, createElement: h } = React.default ?? React;
+// why: `deno coverage` loses files when deno.json sets a JSX runtime, so the .tsx under test
+// transpiles to the classic one, which reads this global.
+Object.assign(globalThis, { React: React.default ?? React });
+
+/** Gives each mounted line the `y2.baseVal` the painter writes, which happy-dom lacks. */
+function paintable(root: HTMLElement): Array<{ value: number }> {
+  return [...root.querySelectorAll('line')].map((line) => {
+    const y2 = { baseVal: { value: 0 } };
+    Object.defineProperty(line, 'y2', { value: y2, configurable: true });
+    return y2.baseVal;
+  });
+}
+
+Deno.test('a frozen wave stops asking for frames once its bars settle, and a thaw starts it again', async () => {
+  const host = document.createElement('div') as unknown as HTMLElement;
+  document.body.appendChild(host as unknown as Node);
+  const root = createRoot(host);
+  const draw = (frozen: boolean) =>
+    h(InkWaveform, { status: 'connected', frozen, variant: 'pill' });
+
+  // why: The painter reads a line's y2 only inside a frame, and no frame runs until the test steps one.
+  await act(async () => {
+    root.render(draw(true));
+  });
+  const live = paintable(host);
+  assert(live.length > 0);
+
+  stepFrames(200);
+  assertEquals(queued.size, 0, 'a settled frozen wave asks for no frame');
+  const settled = asked;
+  const still = live.map((bar) => bar.value);
+  stepFrames(10);
+  assertEquals(asked, settled);
+
+  await act(async () => {
+    root.render(draw(false));
+  });
+  assertEquals(queued.size, 1, 'a thaw asks for a frame');
+  stepFrames(30);
+  assertEquals(queued.size, 1, 'a live wave keeps asking');
+  assert(
+    live.some((bar, index) => bar.value !== still[index]),
+    'the thawed bars move',
+  );
+
+  await act(async () => {
+    root.render(draw(true));
+  });
+  stepFrames(200);
+  assertEquals(queued.size, 0, 'a refrozen wave settles again');
+
+  await act(async () => {
+    root.unmount();
+  });
+});

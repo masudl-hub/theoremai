@@ -35,6 +35,8 @@ type Snap = {
 };
 
 const REST_HEIGHT = 0.06;
+/** A frozen bar this close to its target no longer visibly moves. */
+const SETTLED_HEIGHT = 0.002;
 
 const WAVE_CONFIG = {
   hero: {
@@ -93,7 +95,9 @@ function frameTargets(snap: Snap, phases: readonly number[], timeMs: number) {
 /**
  * Paints bar heights onto the mounted lines. The motion is the same as
  * `computeInkBarTargets` plus the per-frame ease; React never sees a frame,
- * so a strip of bars does not reconcile on the audio clock.
+ * so a strip of bars does not reconcile on the audio clock. A frozen wave stops
+ * asking for frames once its bars are still: every frame re-lays out the page
+ * around the lines, however far off screen they are.
  */
 function usePaintedWave(
   svgRef: RefObject<SVGSVGElement | null>,
@@ -101,35 +105,40 @@ function usePaintedWave(
   phases: readonly number[],
   barCount: number,
   viewHeight: number,
+  frozen: boolean,
 ) {
+  const heightsRef = useRef<Float64Array | null>(null);
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
     const lines = svg.children;
     const count = Math.min(barCount, lines.length);
-    const heights = new Float64Array(count);
-    heights.fill(REST_HEIGHT);
-    const restY = viewHeight - REST_HEIGHT * (viewHeight - 4);
-    for (let index = 0; index < count; index++) {
-      (lines[index] as SVGLineElement).y2.baseVal.value = restY;
+    // why: Heights outlive the effect, so a wave that freezes or thaws moves on from where it stood.
+    let heights = heightsRef.current;
+    if (heights?.length !== count) {
+      heights = new Float64Array(count).fill(REST_HEIGHT);
+      heightsRef.current = heights;
     }
+    const bars = heights;
     let frame = 0;
     const tick = (time: number) => {
       const snap = snapRef.current;
       const targets = frameTargets(snap, phases, time);
       const alpha = snap.frozen ? 0.2 : 0.14;
+      let moved = 0;
       for (let index = 0; index < count; index++) {
-        const height = heights[index] + (targets[index] - heights[index]) * alpha;
-        heights[index] = height;
+        const height = bars[index] + (targets[index] - bars[index]) * alpha;
+        bars[index] = height;
+        moved = Math.max(moved, Math.abs(targets[index] - height));
         (lines[index] as SVGLineElement).y2.baseVal.value = viewHeight - height * (viewHeight - 4);
       }
-      frame = requestAnimationFrame(tick);
+      if (!frozen || moved >= SETTLED_HEIGHT) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(frame);
     };
-  }, [svgRef, snapRef, phases, barCount, viewHeight]);
+  }, [svgRef, snapRef, phases, barCount, viewHeight, frozen]);
 }
 
 export function InkWaveform({
@@ -166,7 +175,7 @@ export function InkWaveform({
   snapRef.current.levelsRef = levelsRef;
   snapRef.current.toolActive = toolActive;
   snapRef.current.frozen = frozen;
-  usePaintedWave(svgRef, snapRef, phases, barCount, viewHeight);
+  usePaintedWave(svgRef, snapRef, phases, barCount, viewHeight, frozen);
 
   const className = [
     'ink-wave',

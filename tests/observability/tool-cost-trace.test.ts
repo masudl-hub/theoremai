@@ -201,10 +201,12 @@ Deno.test('a model call and its turn say whether their cost was reported or esti
       runTurn({ profile: PROFILE, input: { text: 'go' } }, model, catalogedSink(into)),
     );
     const spans = into[0]?.spans ?? [];
-    const chat = spans.find((s) => s.attributes['gen_ai.operation.name'] === 'chat');
-    for (const span of [spans[0], chat]) {
+    const call = spans.find((s) => /^(chat|generate_content) /.test(s.name));
+    const [root] = spans;
+    if (!root || !call) throw new Error('no turn or model call span');
+    for (const span of [root, call]) {
       assertEquals(
-        [span?.attributes['theorem.usage.cost_usd'], span?.attributes['theorem.usage.cost_kind']],
+        [span.attributes['theorem.usage.cost_usd'], span.attributes['theorem.usage.cost_kind']],
         [cost?.usd, kind],
       );
     }

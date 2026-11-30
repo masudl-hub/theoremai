@@ -162,6 +162,8 @@ export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
    * picked up where it left off."). Default: true.
    */
   showResumedNotice?: boolean;
+  /** When a reply shows its name. Default: `'at-start'`. */
+  nameAppears?: NameAppears;
   /** The profile's labels (`iface.labels`): a stopped turn says why in its words. */
   labels?: LabelOverrides;
   /**
@@ -180,6 +182,12 @@ export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
   turnTimeOf?: (host: Host) => number | undefined;
 };
 
+/**
+ * `'at-start'`: as soon as the reply starts. `'with-content'`: once the reply has something to
+ * show: its work status, a call, a gate, words, media, or an image's placeholder.
+ */
+export type NameAppears = 'at-start' | 'with-content';
+
 /** Whether the transcript shows usage (`ChatTranscriptProps.usage`). */
 const ShowUsage = createContext(false);
 
@@ -194,6 +202,9 @@ const ShowWorkStatus = createContext(true);
 
 /** Whether a reply that went on after its call failed shows its notice (`ChatTranscriptProps.showResumedNotice`). */
 const ShowResumedNotice = createContext(true);
+
+/** When a reply shows its name (`ChatTranscriptProps.nameAppears`). */
+const NameTiming = createContext<NameAppears>('at-start');
 
 /** What the app draws under each reply (`ChatTranscriptProps.slots.reply`). */
 const ReplySlot = createContext<((reply: ChatReply) => ReactNode) | undefined>(undefined);
@@ -1260,6 +1271,34 @@ function PendingImage(props: {
   return <GeneratingImage ratio={props.imageOutput.ratio} />;
 }
 
+/** Whether a body row puts anything on screen: words that are still empty do not. */
+function rowDraws(row: BodyRow): boolean {
+  if (row.kind !== 'block') return true;
+  const { block } = row;
+  return !(block.kind === 'text' || block.kind === 'thought') || block.text.trim() !== '';
+}
+
+/**
+ * Whether a reply shows its name yet. A reply that has stopped always does: its notice, time,
+ * or the app's part under it belongs to a named message.
+ */
+function useNameShown(reply: {
+  streaming: boolean;
+  status: string;
+  gated: boolean;
+  rows: readonly BodyRow[];
+  imageOutput?: ImageOutput;
+}): boolean {
+  const appears = useContext(NameTiming);
+  if (appears === 'at-start' || !reply.streaming) return true;
+  return (
+    reply.status !== '' ||
+    reply.gated ||
+    reply.imageOutput !== undefined ||
+    reply.rows.some(rowDraws)
+  );
+}
+
 function AssistantTurn(props: {
   blocks: TranscriptBlock[];
   handle: string;
@@ -1311,11 +1350,18 @@ function AssistantTurn(props: {
     }),
   );
   const copyText = assistantTurnCopyText(body.length > 0 ? body : props.blocks);
+  const named = useNameShown({
+    streaming: props.streaming,
+    status,
+    gated: gatedTools.length > 0,
+    rows,
+    imageOutput: props.imageOutput,
+  });
 
   return (
     <ChatMessage
       sender="assistant"
-      name={props.handle}
+      name={named ? props.handle : undefined}
       {...chrome.handlers}
       metadata={
         props.streaming ? undefined : (
@@ -1450,11 +1496,13 @@ export function ChatTranscript<Host extends JsonObject = JsonObject>(
                 <ShowToolDurations.Provider value={props.showToolDurations !== false}>
                   <ShowWorkStatus.Provider value={props.showWorkStatus !== false}>
                     <ShowResumedNotice.Provider value={props.showResumedNotice !== false}>
-                      <ChatTranscriptBody
-                        {...props}
-                        turnKeyOf={turnKeyOf}
-                        turnTimeOf={turnTimeOf}
-                      />
+                      <NameTiming.Provider value={props.nameAppears ?? 'at-start'}>
+                        <ChatTranscriptBody
+                          {...props}
+                          turnKeyOf={turnKeyOf}
+                          turnTimeOf={turnTimeOf}
+                        />
+                      </NameTiming.Provider>
                     </ShowResumedNotice.Provider>
                   </ShowWorkStatus.Provider>
                 </ShowToolDurations.Provider>

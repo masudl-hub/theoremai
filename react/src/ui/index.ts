@@ -45,7 +45,11 @@ export {
   type LiveComposerBarProps,
 } from './ChatComposerBar.tsx';
 export type { ComposerPill, ComposerRowIcons } from './ChatComposerRow.tsx';
-export { ChatTranscript, type ChatTranscriptProps } from './ChatTranscript.tsx';
+export {
+  ChatTranscript,
+  type ChatTranscriptProps,
+  type NameAppears,
+} from './ChatTranscript.tsx';
 export {
   ConsoleFrame,
   type ConsoleFrameProps,

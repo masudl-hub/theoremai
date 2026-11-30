@@ -436,6 +436,16 @@ function optional(key: string, value: TraceAttributeValue | undefined): TraceAtt
   return value === undefined ? {} : { [key]: value };
 }
 
+function costAttributes(cost: TurnTokens['cost']): TraceAttributes {
+  if (!cost) return {};
+  return {
+    'theorem.usage.cost_usd': cost.usd,
+    'theorem.usage.cost_kind': cost.estimated ? 'estimated' : 'reported',
+    ...optional('theorem.usage.upstream_cost_usd', cost.upstreamUsd),
+    ...(cost.partial ? { 'theorem.usage.cost_partial': true } : {}),
+  };
+}
+
 function usageAttributes(tokens: TurnTokens): TraceAttributes {
   return {
     'gen_ai.usage.input_tokens': tokens.input,
@@ -454,9 +464,7 @@ function usageAttributes(tokens: TurnTokens): TraceAttributes {
           })),
         }
       : {}),
-    ...optional('theorem.usage.cost_usd', tokens.cost?.usd),
-    ...optional('theorem.usage.upstream_cost_usd', tokens.cost?.upstreamUsd),
-    ...(tokens.cost?.partial ? { 'theorem.usage.cost_partial': true } : {}),
+    ...costAttributes(tokens.cost),
     ...(tokens.estimated?.length ? { 'theorem.usage.estimated': [...tokens.estimated] } : {}),
     ...(tokens.unknownMedia ? { 'theorem.usage.unknown_media': { ...tokens.unknownMedia } } : {}),
   };

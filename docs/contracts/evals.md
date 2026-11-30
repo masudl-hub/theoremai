@@ -110,7 +110,8 @@ A `Trial` exposes: `root`, `top`, `spans(operation)` in start order across recor
 `content(value)` / `text(value)` resolving stored content markers against the
 merged content of every record, `delivered()` (root `gen_ai.output.messages`,
 or a Live turn's `theorem.output.delivered` from its response spans, parts left
-as stored markers) and `usage()` (tokens, thinking share, and cost from the root).
+as stored markers) and `usage()` (tokens, thinking share, and cost from the root;
+the cost carries `estimated: true` when the root says it was estimated).
 
 `groupByTrace(records)` keeps records of one trace together, first seen first.
 `hasTurn(records)` says whether they hold a turn at all (an `invoke_agent` span).
@@ -431,7 +432,7 @@ pinned.
 | `recorded` | Recorded mode: the records to grade; a trace with no stamp for this suite is graded caseless (no verdict); judge calls (inside the judged trace, or in traces of their own) and eval run records among them are skipped with a warning, so a whole trace directory can be graded again |
 | `sink` | Where the judged turns' own records (live mode), the judge turns' records, `theorem.eval.trial`, and `theorem.eval.run` go; absent, they are returned only |
 | `repeat` | Overrides `suite.trials.repeat`; `1` adds a warning, since one trial cannot tell noise from change |
-| `maxCostUsd` | Live mode starts no further trial once the summed `theorem.usage.cost_usd` of agent turns and judge calls passes it; the run is `stopped: 'budget'` and never passes. A call whose provider reports no cost (Google) adds nothing, so the run warns when any ran |
+| `maxCostUsd` | Live mode starts no further trial once the summed `theorem.usage.cost_usd` of agent turns and judge calls passes it; the run is `stopped: 'budget'` and never passes. A call with no cost (none reported, and no listed price) adds nothing, so the run warns when any ran |
 | `revision` | `vcs.ref.head.revision` on the run record |
 | `concurrency` | Live mode: trials in flight at once (default 1). Trials still start in suite order and are reported in it; the cost check runs before each start, so a stop lets in-flight trials finish and count |
 | `onTrial` | Called after each live trial, for progress |
@@ -496,13 +497,13 @@ run of provider errors is not read as a run of wrong answers), and the median
 and 90th percentile of turn time, model calls, and tool calls. Percentiles are nearest-rank, so each is a value some trial had.
 Caseless trials belong to no group.
 
-`run.costUsd` sums only the costs providers reported, read from each record's
-`recordRoot`; `run.unpriced` counts
-the agent turns and judge calls whose cost went unreported, in whole or part,
-and `run.priced` those that reported one, `$0` included (the summary carries
+`run.costUsd` sums the costs on the records, reported or estimated, read from
+each record's `recordRoot`; `run.unpriced` counts
+the agent turns and judge calls with no cost, in whole or part,
+and `run.priced` those that have one, `$0` included (the summary carries
 both).
-THEOREM keeps no price table for models whose providers report none, so a
-Gemini run's cost is unknown, not zero: the table output says `cost not
+A provider that reports no cost is priced only where its price table lists the
+model. Any other cost is unknown, not zero: the table output says `cost not
 reported (N calls)` when no call reported a cost, or `cost $X, plus N calls
 whose cost went unreported` when some did (a free model's reported `$0` is
 `$0.0000`), and never prints a zero standing in for them.

@@ -332,6 +332,11 @@ A host hook that threw while the turn went on leaves a `theorem.hook_failed` eve
 `stage` (for `onStage`), `error_kind`, and `reason`, the thrown text. A call that went on
 after its reply has it on its own record. See [kernel.md](./kernel.md#host-hook-crashes).
 
+A model call's span and `invoke_agent` carry `theorem.usage.cost_kind` with
+`theorem.usage.cost_usd`: `reported` when the provider stated the cost,
+`estimated` when it came from the provider's price table. A total is
+`estimated` when any part of it is. With no amount, both are absent.
+
 An `execute_tool` span carries `theorem.usage.cost_kind` and, where there is an
 amount, `theorem.usage.cost_usd` (see [Tool cost](./kernel.md#tool-cost)). An
 agent tool's span carries neither: its cost is on the spans of its own turn. No
@@ -457,7 +462,7 @@ also carry:
 - Only model calls and decisions get OpenInference usage; a tool call's cost
   keeps its `theorem.*` names. A viewer sums usage across a
   trace, and an agent span's usage is already the sum of its calls.
-- A model call with no reported cost (Google reports none) gets no
+- A model call with no cost (none reported, and no listed price) gets no
   `llm.cost.total`; Phoenix then prices it from its own model table, for
   display only.
 - A partial cost keeps only its `theorem.*` name, so it never reads as a total.

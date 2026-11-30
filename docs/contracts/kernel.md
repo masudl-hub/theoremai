@@ -730,7 +730,7 @@ Meanings follow the OpenTelemetry GenAI conventions on every provider:
 | `thinking` | Reasoning share of `output`, counted even when thought text is not streamed |
 | `toolUse` | Provider tool-use share of `input` |
 | `cached` / `cacheWrite` | Cache-read / cache-write shares of `input` |
-| `cost` | Provider-reported charge in US dollars (`usd`; OpenRouter also `upstreamUsd`; `partial` only on a `sumTokens` total) |
+| `cost` | Cost in US dollars (`usd`; OpenRouter also `upstreamUsd`; `partial` only on a `sumTokens` total). `estimated` is set when the provider stated no cost and its price table gave one |
 | `estimated` | Sides (`'input'` / `'output'`) the provider did not report; absent = both reported |
 | `unknownMedia` | Per side, media parts an estimated side leaves out (no verified rule) |
 
@@ -756,8 +756,9 @@ as `tokens` on its `complete` or `error`, and `done.tokens` adds it in
 session, any range. Counts and shares add up; a side is `estimated` when any
 call estimated it (its shares then cover only what providers reported);
 `unknownMedia` adds up per side. `cost.usd` adds up over the calls that
-reported a cost and carries `partial: true` when some did not; no reported cost
-means no `cost`. `upstreamUsd` adds up where reported (OpenRouter sends it only
+have a cost and carries `partial: true` when some do not; no call with a cost
+means no `cost`. The total carries `estimated: true` when any summed cost is
+estimated. `upstreamUsd` adds up where reported (OpenRouter sends it only
 for BYOK). The trace record's `usage` and the CLI `test` total use it.
 
 ### Host client boundary

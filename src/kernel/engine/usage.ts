@@ -65,6 +65,7 @@ function sumCost(calls: TurnTokens[]): TurnCost | undefined {
     usd: costs.reduce((sum, cost) => sum + cost.usd, 0),
     ...(upstream.length > 0 ? { upstreamUsd: upstream.reduce((sum, usd) => sum + usd, 0) } : {}),
     ...(partial ? { partial: true } : {}),
+    ...(costs.some((cost) => cost.estimated) ? { estimated: true } : {}),
   };
 }
 

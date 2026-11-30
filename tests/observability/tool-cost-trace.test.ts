@@ -183,3 +183,30 @@ Deno.test('the chat span records the upstream a provider names, beside the id an
 });
 
 catalogGate();
+
+Deno.test('a model call and its turn say whether their cost was reported or estimated', async () => {
+  for (const [cost, kind] of [
+    [{ usd: 0.002 }, 'reported'],
+    [{ usd: 0.002, estimated: true }, 'estimated'],
+    [undefined, undefined],
+  ] as const) {
+    const model: TurnModel = {
+      async *complete() {
+        yield { type: 'text', text: 'done' };
+        yield { type: 'tokens', tokens: { input: 1, output: 1, total: 2, ...(cost && { cost }) } };
+      },
+    };
+    const into: TraceRecord[] = [];
+    await Array.fromAsync(
+      runTurn({ profile: PROFILE, input: { text: 'go' } }, model, catalogedSink(into)),
+    );
+    const spans = into[0]?.spans ?? [];
+    const chat = spans.find((s) => s.attributes['gen_ai.operation.name'] === 'chat');
+    for (const span of [spans[0], chat]) {
+      assertEquals(
+        [span?.attributes['theorem.usage.cost_usd'], span?.attributes['theorem.usage.cost_kind']],
+        [cost?.usd, kind],
+      );
+    }
+  }
+});

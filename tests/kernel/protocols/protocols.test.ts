@@ -397,7 +397,7 @@ Deno.test('a call is sent where the provider says, signed, with the extension bo
   assertEquals(call.call.wireCallId, 'wire-1');
   assertEquals(/^[A-Za-z0-9]{24}$/.test(call.call.callId), true);
   const tokens = events[4] as Extract<ProtocolEvent, { type: 'tokens' }>;
-  assertEquals(tokens.tokens.cost, { usd: 0.002, estimated: true } as never);
+  assertEquals(tokens.tokens.cost, { usd: 0.002, estimated: true });
 });
 
 Deno.test('a built-in tool the turn asked for and no protocol wrote is refused by name before the call', async () => {

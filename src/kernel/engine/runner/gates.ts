@@ -405,7 +405,8 @@ function refusedLists(refused: ItemFailure[]): unknown {
 /**
  * `fix.reply` with each refused item replaced by its rewrite; one with no rewrite stays as it was.
  * Only the refused lists are read from `rewrite`. A list as long as the reply's own is the whole
- * list, matched by index; any other holds the refused items alone, matched by position.
+ * list, matched by index; one no longer than the refused items holds them alone, matched by position;
+ * any other gives no rewrite, since its positions would hand a kept item to a refused one.
  *
  * why: The rewrite answers under the reply's whole schema, so a provider that enforces it may have
  * the model write the whole reply again.
@@ -419,6 +420,7 @@ function withRewrittenItems(fix: PendingItemFix, rewrite: unknown): unknown {
     const next = [...list];
     const whole = rewritten.length === list.length;
     const refusedHere = fix.refused.filter((failure) => failure.path === path);
+    if (!whole && rewritten.length > refusedHere.length) continue;
     for (const [position, failure] of refusedHere.entries()) {
       const from = whole ? failure.index : position;
       if (from < rewritten.length) next[failure.index] = rewritten[from];

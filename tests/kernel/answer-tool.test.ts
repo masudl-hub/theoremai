@@ -266,6 +266,14 @@ Deno.test('a rewrite keeps the tools byte for byte, and merges a partial answer'
   ]);
   const events = await collect(profile, model);
   assertEquals(requests.length, 2);
+  assertEquals(requests[1]?.wireTools?.find((t) => t.name === ANSWER_TOOL)?.parameters, {
+    type: 'object',
+    properties: {
+      message: { type: 'string' },
+      claims: { type: 'array', items: { type: 'object' } },
+    },
+    required: ['message', 'claims'],
+  });
   assertEquals(JSON.stringify(requests[1]?.wireTools), JSON.stringify(requests[0]?.wireTools));
   assertEquals(requests[1]?.structured, null);
   assertEquals(requests[1]?.system, requests[0]?.system);

@@ -2221,7 +2221,8 @@ labels' `repair.items_guidance` asks for only the lists that held a refused item
 
 A model may still write the whole reply, for example when a provider enforces the
 schema. Only the lists that held a refused item are read. A list as long as the
-original gives each rewrite by its index. Any other list gives them by position.
+original gives each rewrite by its index. A list no longer than the refused items
+gives them by position. Any other list gives none, so those items are removed.
 Field validators run first; a reply they send back is rewritten whole.
 
 Removed items leave on the `structured` event as `removed: [{ path, reason, item }]`,

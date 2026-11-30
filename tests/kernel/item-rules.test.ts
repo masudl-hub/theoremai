@@ -158,6 +158,30 @@ Deno.test('a whole reply as the rewrite gives only its refused items, by index',
   assertEquals(event.removed, undefined);
 });
 
+Deno.test('a rewritten list of neither shape gives no rewrite, so no kept item is doubled', async () => {
+  const event = await reply(
+    scopeWith('fix'),
+    provider([
+      {
+        claims: [
+          { claim: 'kept', source: 'a' },
+          { claim: 'last', source: 'c' },
+        ],
+      },
+    ]),
+  );
+  assertEquals(event.structured, {
+    summary: 'dim it',
+    claims: [
+      { claim: 'kept', source: 'a' },
+      { claim: 'last', source: 'c' },
+    ],
+  });
+  assertEquals(event.removed, [
+    { path: 'claims', reason: 'a claim needs a source', item: { claim: 'bare' } },
+  ]);
+});
+
 Deno.test("the rewrite's guidance is the profile's own line when it sets one", async () => {
   const seen: ModelRequest[] = [];
   await reply(

@@ -6,7 +6,6 @@ import {
   ChatMessageMetadata,
   type ChatMessageStatus,
   ChatSystemMessage,
-  type ChatToolCallItem,
   ChatToolCalls,
 } from '@astryxdesign/core/Chat';
 import { Citation } from '@astryxdesign/core/Citation';
@@ -78,7 +77,12 @@ import {
 import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
 import { useMarkdownPlugins } from './markdown-plugins.tsx';
 import { type MediaViewerItem, useMediaViewer } from './media-viewer.tsx';
-import type { ChatMessageDetails, ChatReply, ChatTranscriptSlots } from './reply-slot.ts';
+import type {
+  ChatMessageDetails,
+  ChatReply,
+  ChatToolCallRow,
+  ChatTranscriptSlots,
+} from './reply-slot.ts';
 import { keyedByContent } from './row-keys.ts';
 import { ShapedData } from './ShapedData.tsx';
 import { sameShape, useStable } from './stable.ts';
@@ -931,7 +935,7 @@ function ResultBlock({ block }: { block: TranscriptBlock }) {
 // whole tool call (row and expanded detail) uses the body font instead.
 const CODE_FONT_AS_BODY = { '--font-family-code': 'var(--font-family-body)' } as CSSProperties;
 
-function ToolCalls({ calls }: { calls: ChatToolCallItem[] }) {
+function ToolCalls({ calls }: { calls: ChatToolCallRow[] }) {
   const draw = useContext(AppSlots).toolCalls;
   const streaming = useContext(ReplyStreaming);
   const list = { calls, style: CODE_FONT_AS_BODY };
@@ -1019,7 +1023,7 @@ function failedToolItem(
   tool: ToolBlock['tool'],
   state: Extract<NonNullable<ToolBlock['tool']['state']>, { phase: 'error' }>,
   shows: ToolRowShows,
-): ChatToolCallItem {
+): ChatToolCallRow {
   // why: The server words every failure it hands the page, in the profile's labels; the row
   // shows that wording, never the model's message.
   const said = state.failure.error;
@@ -1042,15 +1046,12 @@ function failedToolItem(
   };
 }
 
-function toolCallItem(
-  t: LabelText,
-  tool: ToolBlock['tool'],
-  shows: ToolRowShows,
-): ChatToolCallItem {
+function toolCallItem(t: LabelText, tool: ToolBlock['tool'], shows: ToolRowShows): ChatToolCallRow {
   // why: Not the block id: the saved reply re-mints those, and a row would be drawn anew.
   const base = {
     key: tool.operationId ?? tool.callId,
     name: toolCallLabel(tool, (name) => toolNameLabel(t, name)),
+    ...(tool.actionKind ? { actionKind: tool.actionKind } : {}),
   };
   const { state } = tool;
   switch (state?.phase) {
@@ -1146,7 +1147,7 @@ function TraceList({ items, streaming }: { items: readonly TraceItem[]; streamin
   const t = useLabels();
   const shows = useToolRowShows();
   const rows: ReactNode[] = [];
-  let tools: ChatToolCallItem[] = [];
+  let tools: ChatToolCallRow[] = [];
   const flush = () => {
     if (tools.length === 0) return;
     rows.push(<ToolCalls key={tools[0]?.key} calls={tools} />);

@@ -71,6 +71,7 @@ export {
   TheoremIconsProvider,
   type TheoremIconsProviderProps,
   tablerIcons,
+  useTheoremIcons,
 } from './icons.ts';
 export { LiveCaptionsPanel, type LiveCaptionsPanelProps } from './LiveCaptionsPanel.tsx';
 export {
@@ -111,6 +112,7 @@ export type {
   ChatReplySlot,
   ChatStatusSlot,
   ChatToolCallList,
+  ChatToolCallRow,
   ChatToolCallsSlot,
   ChatTranscriptSlots,
   ChatTurnStatus,

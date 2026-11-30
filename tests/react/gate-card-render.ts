@@ -22,4 +22,15 @@ export function drawGateCards(): Record<string, string> {
   );
 }
 
+/** The approval card of one call with this access and, where its tool says, this kind. */
+export function drawGateCard(access: string, actionKind?: string): string {
+  const gate = {
+    tool: 'share_doc',
+    kind: 'permission',
+    access,
+    ...(actionKind ? { actionKind } : {}),
+  };
+  return renderToStaticMarkup(createElement(ApprovalCard, { gate, toolName: 'share_doc' }));
+}
+
 if (import.meta.main) console.log(JSON.stringify(drawGateCards(), null, 2));

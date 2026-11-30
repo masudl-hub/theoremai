@@ -16,6 +16,7 @@ function madeCall(tool: Extract<ToolCallEvent, { phase?: undefined }>): ToolCall
     ...(tool.operationId ? { operationId: tool.operationId } : {}),
     arguments: tool.arguments,
     ...(tool.activity ? { activity: tool.activity } : {}),
+    ...(tool.actionKind ? { actionKind: tool.actionKind } : {}),
     ...(tool.reasoning ? { reasoning: tool.reasoning } : {}),
     ...(tool.stepId ? { stepId: tool.stepId } : {}),
   };
@@ -40,13 +41,20 @@ function applyToolEvent(call: ToolCall | undefined, tool: ToolCallEvent): ToolCa
     case 'running': {
       // why: A resumed call runs again: it is open until its next settle. Its activity is the
       // running phase's own, worded from the input the tool got.
-      const { endedAt: _settled, outputDraft: _drafted, activity: _announced, ...open } = call;
+      const {
+        endedAt: _settled,
+        outputDraft: _drafted,
+        activity: _announced,
+        actionKind: _kind,
+        ...open
+      } = call;
       return {
         ...open,
         state: tool,
         startedAt: tool.at,
         ...(tool.edited ? { edited: tool.edited } : {}),
         ...(tool.activity ? { activity: tool.activity } : {}),
+        ...(tool.actionKind ? { actionKind: tool.actionKind } : {}),
       };
     }
     case 'complete':

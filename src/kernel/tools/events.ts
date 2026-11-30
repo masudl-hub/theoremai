@@ -10,6 +10,7 @@ import { recordToolCheck } from '../engine/tool-trace.ts';
 import { type Source, sourceSchema } from '../turn-events.ts';
 import type { TurnEvent, TurnEventOf } from '../types.ts';
 import { isRecord } from '../util/record.ts';
+import { callActionKind, type ToolActionKindRule } from './action-kind.ts';
 import { fillActivityLabel, toolNameInWords } from './activity-label.ts';
 import { formatToolFailureForModel, formatToolResult } from './model-text.ts';
 import { inputForModel } from './model-view.ts';
@@ -81,9 +82,17 @@ export function failureEvent(
   });
 }
 
-/** What a call is doing, in its tool's words: the tool's `activity` label filled from `input`. */
-export function callActivity(labels: ToolLabels | undefined, input: unknown): string | undefined {
-  return fillActivityLabel(labels?.activity, { input });
+/** What a call's tool says of it, as its events carry it. */
+export type CallWording = Pick<ToolCallRequest, 'activity' | 'actionKind'>;
+
+/** The tool's `activity` label filled from `input`, and what a call with that input does. */
+export function callWording(
+  tool: { labels?: ToolLabels; actionKind?: ToolActionKindRule } | undefined,
+  input: unknown,
+): CallWording {
+  const activity = fillActivityLabel(tool?.labels?.activity, { input });
+  const actionKind = callActionKind(tool?.actionKind, input);
+  return { ...(activity ? { activity } : {}), ...(actionKind ? { actionKind } : {}) };
 }
 
 /** The first event of every call. */
@@ -95,7 +104,8 @@ export function toolCallRequestEvent(
     stepId,
     stepCallCount,
     activity,
-  }: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount' | 'activity'> = {},
+    actionKind,
+  }: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount'> & CallWording = {},
 ): TurnEventOf<'tool'> {
   return {
     type: 'tool',
@@ -105,6 +115,7 @@ export function toolCallRequestEvent(
       ...(base.operationId ? { operationId: base.operationId } : {}),
       arguments: args,
       ...(activity ? { activity } : {}),
+      ...(actionKind ? { actionKind } : {}),
       ...(reasoning?.length ? { reasoning } : {}),
       ...(stepId ? { stepId } : {}),
       ...(stepCallCount ? { stepCallCount } : {}),
@@ -165,14 +176,19 @@ export function* sourceEvents(
   if (cited.length > 0) yield { type: 'citation', sources: cited, callId: base.callId };
 }
 
+type DispatchedTool = {
+  labels?: ToolLabels;
+  actionKind?: ToolActionKindRule;
+  inputSchema?: Record<string, unknown>;
+};
+
 function toolRunningEvent(
-  tool: { labels?: ToolLabels; inputSchema?: Record<string, unknown> },
+  tool: DispatchedTool,
   rawInput: unknown,
   ctx: ToolContext,
   base: ToolCallBase,
 ): TurnEvent {
   const edited = ctx.resume?.edited;
-  const activity = callActivity(tool.labels, rawInput);
   return toolEvent(base, {
     phase: 'running',
     ...(edited
@@ -183,7 +199,7 @@ function toolRunningEvent(
           },
         }
       : {}),
-    ...(activity ? { activity } : {}),
+    ...callWording(tool, rawInput),
   });
 }
 
@@ -209,7 +225,7 @@ export class HandOff {
 }
 
 export async function* dispatchToolBody(
-  tool: { labels?: ToolLabels; inputSchema?: Record<string, unknown> },
+  tool: DispatchedTool,
   input: unknown,
   ctx: ToolContext,
   base: ToolCallBase,

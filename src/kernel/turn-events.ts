@@ -29,9 +29,11 @@ import {
   STAGE_APPLY_WARNING_CODES,
   type StageApplyWarningCode,
   TOOL_ACCESS,
+  TOOL_ACTION_KINDS,
   TOOL_AUTH_TYPES,
   TOOL_PERMISSION,
   type ToolAccess,
+  type ToolActionKind,
   type ToolAuthType,
   type ToolPermission,
   TURN_INJECT_STAGES,
@@ -578,6 +580,8 @@ export interface ToolGateBase {
   summary?: string;
   request?: string;
   access?: ToolAccess;
+  /** What this call does, from the tool's `actionKind` and the input the approval is for. */
+  actionKind?: ToolActionKind;
   preparedArguments?: Record<string, unknown>;
 }
 const toolGateBase = {
@@ -587,6 +591,7 @@ const toolGateBase = {
   summary: nonEmptyText.optional(),
   request: nonEmptyText.optional(),
   access: z.enum(TOOL_ACCESS).optional(),
+  actionKind: z.enum(TOOL_ACTION_KINDS).optional(),
 };
 
 /**
@@ -736,6 +741,11 @@ export interface ToolCallRequest extends ToolEventBase {
    */
   activity?: string;
   /**
+   * What the call does, from the tool's `actionKind` and `arguments`. Absent when the tool declares
+   * none. `running` carries it again.
+   */
+  actionKind?: ToolActionKind;
+  /**
    * On a step's first call: the signed reasoning the model wrote before the step's calls. It goes back on the assistant message
    * holding the step's calls, word for word; a host keeping its own history keeps it there.
    */
@@ -758,6 +768,7 @@ const toolCallRequest = z.object({
   phase: z.undefined().optional(),
   arguments: jsonObject,
   activity: z.string().optional(),
+  actionKind: z.enum(TOOL_ACTION_KINDS).optional(),
   reasoning: z.array(reasoningPartSchema).optional(),
   stepId: z.string().min(1).optional(),
   stepCallCount: z.number().int().min(1).optional(),
@@ -801,7 +812,7 @@ export interface ToolCallEdit {
  */
 export type ToolPhaseEvent = ToolPhaseBase &
   (
-    | { phase: 'running'; edited?: ToolCallEdit; activity?: string }
+    | { phase: 'running'; edited?: ToolCallEdit; activity?: string; actionKind?: ToolActionKind }
     | { phase: 'dispatch'; grantId: string; arguments: Record<string, unknown> }
     | { phase: 'progress'; data: unknown }
     | { phase: 'draft'; text: string }
@@ -839,6 +850,7 @@ const toolPhaseEvent = z.discriminatedUnion('phase', [
     phase: z.literal('running'),
     edited: z.object({ from: jsonObject, to: jsonObject }).optional(),
     activity: z.string().optional(),
+    actionKind: z.enum(TOOL_ACTION_KINDS).optional(),
   }),
   z.object({
     ...toolPhaseBase,

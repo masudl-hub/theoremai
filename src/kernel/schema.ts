@@ -406,6 +406,17 @@ export const TOOL_ACCESS = [
 ] as const;
 /** One of {@linkcode TOOL_ACCESS}. */
 export type ToolAccess = (typeof TOOL_ACCESS)[number];
+/** What one call does, for how it is shown; `access` stays what holds and approvals read. */
+export const TOOL_ACTION_KINDS = [
+  /** Looks something up. */
+  'read',
+  /** Creates or changes something. */
+  'write',
+  /** Removes something. */
+  'delete',
+] as const;
+/** One of {@linkcode TOOL_ACTION_KINDS}. */
+export type ToolActionKind = (typeof TOOL_ACTION_KINDS)[number];
 /** When the user must approve a tool call: never, once per session, or every call. */
 export const TOOL_PERMISSION = [
   /** Runs without asking. */
@@ -1189,6 +1200,14 @@ export const EXTRA_FIELDS: Record<string, FieldMeta> = withFieldDocs({
   'registerTool.outputSchema': field('Record<string, unknown>'),
   'registerStructured.jsonSchema': field('Record<string, unknown>'),
   'registerTool.access': field(unionType(TOOL_ACCESS), TOOL_ACCESS, OPTION_DOCS.TOOL_ACCESS),
+  'registerTool.actionKind': {
+    ...field(
+      `${unionType(TOOL_ACTION_KINDS)} | { cases, otherwise }`,
+      TOOL_ACTION_KINDS,
+      OPTION_DOCS.TOOL_ACTION_KINDS,
+    ),
+    unset: 'No kind: the call shows no action mark',
+  },
   'registerTool.loadTier': field(
     unionType(TOOL_LOAD_TIERS),
     TOOL_LOAD_TIERS,

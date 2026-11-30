@@ -79,7 +79,7 @@ import {
   type ToolBackgroundService,
   type ToolBackgroundSupport,
 } from '../../tools/background.ts';
-import { callActivity, failedActivity, failureEvent } from '../../tools/events.ts';
+import { callWording, failedActivity, failureEvent } from '../../tools/events.ts';
 import {
   executeRegisteredTool,
   lapsedGateFailure,
@@ -1460,10 +1460,9 @@ function buildLiveSession(args: {
       input,
       scope: gate.context,
     });
-    const activity = callActivity(args.tools.get(name)?.labels, shown);
     return {
       ...event,
-      tool: { ...event.tool, arguments: shown, ...(activity ? { activity } : {}) },
+      tool: { ...event.tool, arguments: shown, ...callWording(args.tools.get(name), shown) },
     };
   };
 

@@ -203,6 +203,7 @@ export type {
   HttpMethod,
   StudioAuthType,
   ToolAccess,
+  ToolActionKind,
   ToolAuthType,
   ToolPermission,
   ToolType,
@@ -241,6 +242,7 @@ export {
   SUMMARY_MODES,
   THINKING_LEVELS,
   TOOL_ACCESS,
+  TOOL_ACTION_KINDS,
   TOOL_AUTH_TYPES,
   TOOL_GATE_KINDS,
   TOOL_LOAD_TIERS,
@@ -302,6 +304,7 @@ export {
 export type { SystemReadingLine } from './system-lines.ts';
 export { systemLinesProblem, systemReading } from './system-lines.ts';
 export { systemPromptProblem } from './system-parts.ts';
+export type { ToolActionCase, ToolActionKindRule } from './tools/action-kind.ts';
 export { activityLabelProblem } from './tools/activity-label.ts';
 export { agentToolInputFor, agentToolOutput } from './tools/agent.ts';
 export type {

@@ -27,7 +27,7 @@ import {
 } from '../../stop.ts';
 import type { BoundSystem } from '../../system-parts.ts';
 import {
-  callActivity,
+  callWording,
   failedActivity,
   failureEvent,
   type ToolCallBase,
@@ -832,10 +832,8 @@ function stepCallRequest(
   tools: StepExecutionState['tools'],
   step: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount'>,
 ): TurnEventOf<'tool'> {
-  const activity = call.failure
-    ? undefined
-    : callActivity(tools.get(call.name)?.labels, call.shown);
-  return toolCallRequestEvent(call, call.shown, { ...step, ...(activity ? { activity } : {}) });
+  const wording = call.failure ? {} : callWording(tools.get(call.name), call.shown);
+  return toolCallRequestEvent(call, call.shown, { ...step, ...wording });
 }
 
 /**

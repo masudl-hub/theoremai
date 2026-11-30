@@ -1,8 +1,8 @@
-import type { ChatToolCallsProps } from '@astryxdesign/core/Chat';
+import type { ChatToolCallItem, ChatToolCallsProps } from '@astryxdesign/core/Chat';
 import type { MarkdownProps } from '@astryxdesign/core/Markdown';
 import type { MarkdownPluginEntry } from '@astryxdesign/core/Markdown/plugins';
 import type { TranscriptBlock } from '@theoremjs/agents/interface';
-import type { JsonObject } from '@theoremjs/agents/kernel';
+import type { JsonObject, ToolActionKind } from '@theoremjs/agents/kernel';
 import type { ReactNode } from 'react';
 
 /** A reply as the transcript's `reply` slot is given it. `Host` is the type of the app's own values. */
@@ -52,13 +52,19 @@ export type ChatReplyName = {
 /** Draws a reply's name. Unset draws the handle. */
 export type ChatNameSlot = (name: ChatReplyName) => ReactNode;
 
+/** One call's row as the `toolCalls` slot is given it. */
+export type ChatToolCallRow = ChatToolCallItem & {
+  /** What the call does, as its tool declares it. Absent: the tool declares nothing. */
+  actionKind?: ToolActionKind;
+};
+
 /** A list of tool calls as the transcript's `toolCalls` slot is given it. */
 export type ChatToolCallList = {
   /**
    * What the transcript gives Astryx's `ChatToolCalls`. A call's `key` is its operation id, or its
    * call id, so it stays the same from the live reply to the saved one.
    */
-  list: ChatToolCallsProps;
+  list: Omit<ChatToolCallsProps, 'calls'> & { calls: ChatToolCallRow[] };
   /** `true` while the reply the calls belong to is on its way. */
   streaming: boolean;
 };

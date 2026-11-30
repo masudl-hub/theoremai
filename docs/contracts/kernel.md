@@ -2217,12 +2217,22 @@ The rewrite is one attempt: it reads only the refused items and each check's
 error (`claims[0]: …`, counted among the refused). It keeps the turn's tools,
 this turn's history, and the reply's schema: the answer tool and the response
 format do not change, so the provider's prompt cache of them still applies. The
-labels' `repair.items_guidance` asks for only the lists that held a refused item.
+labels' `repair.items_guidance` asks for only the refused items of each list that
+held one, and `repair.items_instructions` ends the request in place of
+`repair.prompt_instructions`.
 
-A model may still write the whole reply, for example when a provider enforces the
-schema. Only the lists that held a refused item are read. A list as long as the
-original gives each rewrite by its index. A list no longer than the refused items
-gives them by position. Any other list gives none, so those items are removed.
+A model may still write other fields or a whole list, for example when a provider
+enforces the schema. Only the lists that held a refused item are read, and the
+items tell the two shapes apart:
+
+| The returned list | How it is read |
+| --- | --- |
+| As long as the original, with every kept item unchanged where it was | Each rewrite by its original index |
+| As many items as were refused, none of them equal to a kept item | The rewrites by position |
+| Anything else | No rewrite, so the refused items are removed |
+
+Key order does not count when items are compared. Among the refused items the
+model's order is trusted, and each is checked again.
 Field validators run first; a reply they send back is rewritten whole.
 
 Removed items leave on the `structured` event as `removed: [{ path, reason, item }]`,

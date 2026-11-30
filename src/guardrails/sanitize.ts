@@ -100,10 +100,12 @@ function sanitizeRepair(
     return repair;
   }
   const guidance = repair.guidance ? reader.read(repair.guidance) : undefined;
+  const instructions = repair.instructions ? reader.read(repair.instructions) : undefined;
   return {
     previousOutput: reader.read(repair.previousOutput),
     rejection: reader.read(repair.rejection),
     ...(guidance ? { guidance } : {}),
+    ...(instructions ? { instructions } : {}),
   };
 }
 

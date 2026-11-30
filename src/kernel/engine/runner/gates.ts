@@ -93,6 +93,7 @@ function buildRepairRequest(
   previousOutput: unknown,
   rejection: string,
   repairGuidance?: string,
+  instructions?: string,
 ): TurnRequest {
   return {
     ...safe,
@@ -103,6 +104,7 @@ function buildRepairRequest(
           typeof previousOutput === 'string' ? previousOutput : JSON.stringify(previousOutput),
         rejection,
         guidance: repairGuidance,
+        ...(instructions ? { instructions } : {}),
       },
     },
   };
@@ -402,14 +404,55 @@ function refusedLists(refused: ItemFailure[]): unknown {
   return lists;
 }
 
+/** Whether two JSON values are equal, whatever order their keys are in. */
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every(
+      (key) =>
+        Object.hasOwn(b, key) &&
+        sameJson((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
+    )
+  );
+}
+
 /**
- * `fix.reply` with each refused item replaced by its rewrite; one with no rewrite stays as it was.
- * Only the refused lists are read from `rewrite`. A list as long as the reply's own is the whole
- * list, matched by index; one no longer than the refused items holds them alone, matched by position;
- * any other gives no rewrite, since its positions would hand a kept item to a refused one.
+ * The rewrite of each refused item of one list, by the item's index; `undefined` when `rewritten`
+ * is neither shape. The whole list is as long as `list` and holds every kept item unchanged where
+ * it was: it is read by index. The refused items alone are as many as were refused and hold no
+ * kept item: they are read by position.
+ */
+function rewritesByIndex(
+  list: unknown[],
+  refused: number[],
+  rewritten: unknown[],
+): Map<number, unknown> | undefined {
+  const kept = [...list.keys()].filter((index) => !refused.includes(index));
+  if (
+    rewritten.length === list.length &&
+    kept.every((index) => sameJson(rewritten[index], list[index]))
+  ) {
+    return new Map(refused.map((index) => [index, rewritten[index]]));
+  }
+  if (
+    rewritten.length === refused.length &&
+    !rewritten.some((item) => kept.some((index) => sameJson(item, list[index])))
+  ) {
+    return new Map(refused.map((index, position) => [index, rewritten[position]]));
+  }
+  return undefined;
+}
+
+/**
+ * `fix.reply` with each refused item replaced by its rewrite. Only the refused lists are read from
+ * `rewrite`; a list of neither shape gives no rewrite, and its refused items stay as they were.
  *
  * why: The rewrite answers under the reply's whole schema, so a provider that enforces it may have
- * the model write the whole reply again.
+ * the model write the other fields, or a whole list, again; only the items tell the shapes apart.
  */
 function withRewrittenItems(fix: PendingItemFix, rewrite: unknown): unknown {
   let reply = fix.reply;
@@ -417,15 +460,16 @@ function withRewrittenItems(fix: PendingItemFix, rewrite: unknown): unknown {
     const list = valueAt(reply, path);
     const rewritten = valueAt(rewrite, path);
     if (!Array.isArray(list) || !Array.isArray(rewritten)) continue;
-    const next = [...list];
-    const whole = rewritten.length === list.length;
-    const refusedHere = fix.refused.filter((failure) => failure.path === path);
-    if (!whole && rewritten.length > refusedHere.length) continue;
-    for (const [position, failure] of refusedHere.entries()) {
-      const from = whole ? failure.index : position;
-      if (from < rewritten.length) next[failure.index] = rewritten[from];
-    }
-    reply = withListAt(reply, path, next);
+    const refused = fix.refused
+      .filter((failure) => failure.path === path)
+      .map(({ index }) => index);
+    const rewrites = rewritesByIndex(list, refused, rewritten);
+    if (!rewrites) continue;
+    reply = withListAt(
+      reply,
+      path,
+      list.map((item, index) => (rewrites.has(index) ? rewrites.get(index) : item)),
+    );
   }
   return reply;
 }
@@ -501,6 +545,7 @@ function startItemFix(args: {
     refusedLists(refused),
     rejection,
     labelText('repair.items_guidance', {}, profile.labels),
+    labelText('repair.items_instructions', {}, profile.labels),
   );
   flow.pendingItemFix = { reply, refused };
   return updateFlowForRetry(flow, state, profile, nextRequest, 'validation');

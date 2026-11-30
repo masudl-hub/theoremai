@@ -113,6 +113,7 @@ export const LABEL_KEYS = [
   'error.internal',
   'repair.default_guidance',
   'repair.items_guidance',
+  'repair.items_instructions',
   'repair.cut_off_guidance',
   'repair.reply_cut_off',
   'repair.call_cut_off',
@@ -530,7 +531,9 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'repair.default_guidance':
     'Revise the previous output so it satisfies the validator rejection. Preserve the intended user-facing substance unless the guidance says otherwise.',
   'repair.items_guidance':
-    'The previous output holds only the items that were rejected; the rest of your reply is kept. Answer the same way as before, through the same tool if you used one, with only the lists that hold rejected items. In each of those lists, return only these items, corrected, in the same order.',
+    'The previous output holds only the items that were rejected; the rest of your reply is kept. Answer the same way as before, through the same tool if you used one. In each list that holds a rejected item, return only these items, corrected, in the same order. Anything else you write is ignored.',
+  'repair.items_instructions':
+    '1. Inspect the rejected items and why each was rejected.\n2. Apply the repair guidance without inventing unsupported facts.\n3. Answer as the repair guidance says.',
   'repair.cut_off_guidance':
     'Your answer was cut off before it ended. Give the whole answer again, written shorter so it fits. Keep what matters most.',
   'repair.reply_cut_off': 'The reply was cut off at the output limit before it ended.',
@@ -836,6 +839,8 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     "Sent to the model when a validator rejects its output and the host gives no guidance of its own; also the Repair guidance setting's default.",
   'repair.items_guidance':
     'Sent to the model when an item rule rejects some items of a list in its structured reply and asks for those items alone to be rewritten.',
+  'repair.items_instructions':
+    'The numbered steps at the end of the repair request that asks for rejected list items alone.',
   'repair.cut_off_guidance':
     'Sent to the model when its answer was cut off at the output limit and it is asked to give it again, shorter.',
   'repair.reply_cut_off':

@@ -48,7 +48,7 @@ function synthesizeRepairPrompt(args: {
   }
 
   prompt += `${labelText('repair.section_instructions', {}, profile.labels)}\n`;
-  prompt += labelText('repair.prompt_instructions', {}, profile.labels);
+  prompt += repair.instructions || labelText('repair.prompt_instructions', {}, profile.labels);
 
   return prompt;
 }

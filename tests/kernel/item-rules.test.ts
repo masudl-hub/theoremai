@@ -122,6 +122,8 @@ Deno.test('fix asks for the refused item alone and puts its rewrite back in plac
   assertEquals(asked.includes('"claim":"bare"'), true);
   assertEquals(asked.includes('"claim":"kept"'), false);
   assertEquals(asked.includes('claims[0]: a claim needs a source'), true);
+  assertEquals(asked.includes(labelText('repair.items_instructions')), true);
+  assertEquals(asked.includes(labelText('repair.prompt_instructions')), false);
   assertEquals(event.structured, {
     summary: 'dim it',
     claims: [
@@ -140,9 +142,9 @@ Deno.test('a whole reply as the rewrite gives only its refused items, by index',
       {
         summary: 'changed',
         claims: [
-          { claim: 'changed', source: 'z' },
+          { source: 'a', claim: 'kept' },
           { claim: 'bare', source: 'b' },
-          { claim: 'changed', source: 'z' },
+          { claim: 'last', source: 'c' },
         ],
       },
     ]),
@@ -158,29 +160,54 @@ Deno.test('a whole reply as the rewrite gives only its refused items, by index',
   assertEquals(event.removed, undefined);
 });
 
-Deno.test('a rewritten list of neither shape gives no rewrite, so no kept item is doubled', async () => {
+Deno.test('the refused items beside other fields are read by position', async () => {
   const event = await reply(
     scopeWith('fix'),
-    provider([
-      {
-        claims: [
-          { claim: 'kept', source: 'a' },
-          { claim: 'last', source: 'c' },
-        ],
-      },
-    ]),
+    provider([{ summary: 'changed', claims: [{ claim: 'bare', source: 'b' }] }]),
   );
   assertEquals(event.structured, {
     summary: 'dim it',
     claims: [
       { claim: 'kept', source: 'a' },
+      { claim: 'bare', source: 'b' },
       { claim: 'last', source: 'c' },
     ],
   });
-  assertEquals(event.removed, [
-    { path: 'claims', reason: 'a claim needs a source', item: { claim: 'bare' } },
-  ]);
 });
+
+const NEITHER_SHAPE = {
+  'a whole list that changed a kept item': [
+    { claim: 'changed', source: 'z' },
+    { claim: 'bare', source: 'b' },
+    { claim: 'last', source: 'c' },
+  ],
+  'a whole list reordered': [
+    { claim: 'bare', source: 'b' },
+    { claim: 'kept', source: 'a' },
+    { claim: 'last', source: 'c' },
+  ],
+  'a kept item where the refused one was asked for': [{ source: 'a', claim: 'kept' }],
+  'a list of another length': [
+    { claim: 'kept', source: 'a' },
+    { claim: 'last', source: 'c' },
+  ],
+};
+
+for (const [name, claims] of Object.entries(NEITHER_SHAPE)) {
+  Deno.test(`${name} gives no rewrite`, async () => {
+    const event = await reply(scopeWith('fix'), provider([{ summary: 'dim it', claims }]));
+    assertEquals(event.structured, {
+      summary: 'dim it',
+      claims: [
+        { claim: 'kept', source: 'a' },
+        { claim: 'last', source: 'c' },
+      ],
+    });
+    assertEquals(event.removed, [
+      { path: 'claims', reason: 'a claim needs a source', item: { claim: 'bare' } },
+    ]);
+  });
+}
 
 Deno.test("the rewrite's guidance is the profile's own line when it sets one", async () => {
   const seen: ModelRequest[] = [];

@@ -32,6 +32,7 @@ import {
 } from './background.ts';
 import { coordinateTool } from './coordinate.ts';
 import {
+  callActivity,
   failedActivity,
   failureEvent,
   newCallId,
@@ -341,10 +342,15 @@ async function* invokeStepTraced(
   const stepId = crypto.randomUUID();
   for (const { callId, invoke, announce } of calls) {
     if (!announce) continue;
+    const args = toolCallArguments(invoke.input);
     yield toolCallRequestEvent(
       { name: invoke.name, callId, operationId: invoke.operationId },
-      toolCallArguments(invoke.input),
-      { stepId, stepCallCount: calls.length },
+      args,
+      {
+        stepId,
+        stepCallCount: calls.length,
+        activity: callActivity(registry.tools.get(invoke.name)?.labels, args),
+      },
     );
   }
   const order = stepOrder(
@@ -409,9 +415,13 @@ async function* invokeTraced(
 
   // why: A model's call was already announced by its turn.
   if (request.callId === undefined) {
+    const args = toolCallArguments(request.input);
     yield toolCallRequestEvent(
       { name: request.name, callId, operationId: request.operationId },
-      toolCallArguments(request.input),
+      args,
+      {
+        activity: callActivity(registry.tools.get(request.name)?.labels, args),
+      },
     );
   }
 

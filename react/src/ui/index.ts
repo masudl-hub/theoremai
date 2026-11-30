@@ -101,9 +101,11 @@ export type {
   ChatReply,
   ChatReplyName,
   ChatReplySlot,
+  ChatStatusSlot,
   ChatToolCallList,
   ChatToolCallsSlot,
   ChatTranscriptSlots,
+  ChatTurnStatus,
 } from './reply-slot.ts';
 export { InPlace, PaneLayout, PanePanel, Prose, RaisedPane } from './SidePanel.tsx';
 export {

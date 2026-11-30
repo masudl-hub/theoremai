@@ -1404,9 +1404,10 @@ with two words after its path: `{results.length hit|hits}` shows "1 hit" or
 "3 hits". English plural rules pick the word, so 0 takes the second word. A
 count fills only from a number. A third part is its fallback:
 `{results.length hit|hits|some hits}`. The kernel does not shorten a
-label. A host that needs a shorter label shortens it on its own page. The `running` phase carries
-`activity` filled from the input, and `complete` carries `activityPast` filled from
-the input and output. When a placeholder has no such value, the phase carries no
+label. A host that needs a shorter label shortens it on its own page. A call's first event
+carries `activity` filled from the arguments it shows. The `running` phase carries it again, filled
+from the input the tool got, and the transcript keeps the running one. `complete` carries
+`activityPast` filled from the input and output. When a placeholder has no such value, the phase carries no
 label and the transcript names the tool in words instead.
 
 A label is one line, or a **list label**: a list of lines that the kernel reads

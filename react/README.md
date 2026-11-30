@@ -866,15 +866,18 @@ These rules apply:
 
 ### Draw the name, the calls, and the words yourself
 
-Three more `slots` stand in for parts the transcript draws. Use them to change how a part looks or moves. Each one you leave out keeps the transcript's own.
+Four more `slots` stand in for parts the transcript draws. Use them to change how a part looks or moves. Each one you leave out keeps the transcript's own.
 
 | Slot | Stands in for | Receives |
 | --- | --- | --- |
 | `name` | A reply's name, where the name shows (`nameAppears`). | `{ handle, streaming }` |
 | `toolCalls` | Each list of tool calls: in a reply, in its trace, and in an agent call's detail. | `{ list, streaming }`. `list` is what the transcript gives Astryx's `ChatToolCalls`. |
 | `markdown` | The Markdown of a reply's words and thoughts. | What the transcript gives Astryx's `Markdown`, its `children` and `isStreaming` among them. |
+| `status` | The words of a reply's work status ("Working for 12s", then "Worked for 22s"). With a trace, they are the trigger that opens it. | `{ words, streaming }`. Its type is `ChatTurnStatus`. |
 
 `streaming` is `true` while the reply is on its way. A call's `key` is its operation id, or its call id. It stays the same from the live reply to the saved one.
+
+What `status` returns stays mounted from "Working" to "Worked", so you can animate the change. It mounts again in two cases: the reply gets its first thought or call while it runs, so its words move into the trace's trigger; or the reply has no status to show, as when it ends with no time and no trace.
 
 ```tsx
 <ChatTranscript

@@ -2560,3 +2560,37 @@ Deno.test('a live call runs any model the profile declares, and is refused one i
     "Unknown model 'nope'",
   );
 });
+Deno.test("a live call carries its tool's activity from its first event", async () => {
+  clearProfiles();
+  resetTools();
+  registerTool({
+    type: 'function',
+    name: 'live_book_room',
+    description: 'Books a room',
+    category: 'test',
+    access: 'read-only',
+    paths: ['*'],
+    loadTier: 'T0',
+    permission: 'auto',
+    input: z.object({ room: z.string() }),
+    output: z.object({ ok: z.boolean() }),
+    labels: { activity: 'Booking {room}' },
+    handler: () => ({ ok: true }),
+  });
+  registerLookupTool();
+  const h = await openToolSession(['live_book_room', 'live_lookup_ssn']);
+  await h.modelCalls(
+    { id: 'c1', name: 'live_book_room', args: { room: 'Kew' } },
+    { id: 'c2', name: 'live_lookup_ssn' },
+  );
+  const announced = h.events.flatMap((event) =>
+    event.type === 'tool' && event.tool.phase === undefined
+      ? [[event.tool.name, 'activity' in event.tool ? event.tool.activity : 'none']]
+      : [],
+  );
+  assertEquals(announced, [
+    ['live_book_room', 'Booking Kew'],
+    ['live_lookup_ssn', 'none'],
+  ]);
+  await h.close();
+});

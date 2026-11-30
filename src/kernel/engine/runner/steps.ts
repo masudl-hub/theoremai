@@ -27,6 +27,7 @@ import {
 } from '../../stop.ts';
 import type { BoundSystem } from '../../system-parts.ts';
 import {
+  callActivity,
   failedActivity,
   failureEvent,
   type ToolCallBase,
@@ -868,6 +869,9 @@ async function* handleModelCalls(
       ...(index === 0 && reasoning.length ? { reasoning } : {}),
       stepId,
       stepCallCount: calls.length,
+      ...(call.failure
+        ? {}
+        : { activity: callActivity(state.tools.get(call.name)?.labels, call.shown) }),
     });
     state.allEmittedEvents.push(request);
     yield request;

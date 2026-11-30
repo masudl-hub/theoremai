@@ -719,6 +719,11 @@ export interface ToolCallRequest extends ToolEventBase {
    */
   arguments: Record<string, unknown>;
   /**
+   * The tool's activity label filled from `arguments`, so the call is worded from its first event.
+   * Absent when the tool has no such label or a placeholder has no value. `running` carries it again.
+   */
+  activity?: string;
+  /**
    * On a step's first call: the signed reasoning the model wrote before the step's calls. It goes back on the assistant message
    * holding the step's calls, word for word; a host keeping its own history keeps it there.
    */
@@ -740,6 +745,7 @@ const toolCallRequest = z.object({
   ...toolEventBase,
   phase: z.undefined().optional(),
   arguments: jsonObject,
+  activity: z.string().optional(),
   reasoning: z.array(reasoningPartSchema).optional(),
   stepId: z.string().min(1).optional(),
   stepCallCount: z.number().int().min(1).optional(),
@@ -762,7 +768,7 @@ export interface ToolCallEdit {
  * One phase of the kernel's execution of a call:
  *
  * - `running` — the body started; `edited` when the user changed the arguments;
- *   `activity` is the tool's activity label filled from the call's input.
+ *   `activity` is the tool's activity label filled from the input the tool got.
  * - `progress` / `trace` / `warning` — streamed while it ran. A `progress` its
  *   output's check stops is not sent.
  * - `draft` — the next piece of what the tool is writing, for a preview, each piece read at

@@ -215,7 +215,9 @@ const ShowResumedNotice = createContext(true);
 const NameTiming = createContext<NameAppears>('at-start');
 
 /** The app's stand-ins for what the transcript draws (`ChatTranscriptProps.slots`). */
-const AppSlots = createContext<Pick<ChatTranscriptSlots, 'name' | 'toolCalls' | 'markdown'>>({});
+const AppSlots = createContext<
+  Pick<ChatTranscriptSlots, 'name' | 'toolCalls' | 'markdown' | 'status'>
+>({});
 /** Whether the reply being drawn is on its way. */
 const ReplyStreaming = createContext(false);
 
@@ -1244,6 +1246,7 @@ function TurnStatus(props: {
   streaming: boolean;
 }) {
   const { status, streaming } = props;
+  const drawStatus = useContext(AppSlots).status;
   const [traceOpen, setTraceOpen] = useState(streaming);
   const [wasStreaming, setWasStreaming] = useState(streaming);
   const [openBefore, setOpenBefore] = useState(false);
@@ -1253,7 +1256,9 @@ function TurnStatus(props: {
     setTraceOpen(streaming || (traceOpen && openBefore));
   }
   if (!status) return null;
-  const label = (
+  const label = drawStatus ? (
+    drawStatus({ words: status, streaming })
+  ) : (
     <Text size="sm" color="secondary">
       {status}
     </Text>

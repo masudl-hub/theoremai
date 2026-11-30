@@ -19,6 +19,7 @@ function applyToolEvent(call: ToolCall | undefined, tool: ToolCallEvent): ToolCa
       callId: tool.callId,
       ...(tool.operationId ? { operationId: tool.operationId } : {}),
       arguments: tool.arguments,
+      ...(tool.activity ? { activity: tool.activity } : {}),
       ...(tool.reasoning ? { reasoning: tool.reasoning } : {}),
       ...(tool.stepId ? { stepId: tool.stepId } : {}),
     };
@@ -34,8 +35,9 @@ function applyToolEvent(call: ToolCall | undefined, tool: ToolCallEvent): ToolCa
   }
   switch (tool.phase) {
     case 'running': {
-      // why: A resumed call runs again: it is open until its next settle.
-      const { endedAt: _settled, outputDraft: _drafted, ...open } = call;
+      // why: A resumed call runs again: it is open until its next settle. Its activity is the
+      // running phase's own, worded from the input the tool got.
+      const { endedAt: _settled, outputDraft: _drafted, activity: _announced, ...open } = call;
       return {
         ...open,
         state: tool,

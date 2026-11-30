@@ -278,7 +278,7 @@ export interface ToolCall {
   stepId?: string;
   /** The user's edit on approval; `to` is what ran. */
   edited?: ToolCallEdit;
-  /** What the call is doing, in the tool's words, from its last `running` phase. */
+  /** What the call is doing, in the tool's words: from the call's first event, then from its last `running` phase. */
   activity?: string;
   /** What the call did, from its `complete` phase, or that it failed, from its `error` phase. */
   activityPast?: string;

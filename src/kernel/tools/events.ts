@@ -81,6 +81,11 @@ export function failureEvent(
   });
 }
 
+/** What a call is doing, in its tool's words: the tool's `activity` label filled from `input`. */
+export function callActivity(labels: ToolLabels | undefined, input: unknown): string | undefined {
+  return fillActivityLabel(labels?.activity, { input });
+}
+
 /** The first event of every call. */
 export function toolCallRequestEvent(
   base: ToolCallBase,
@@ -89,7 +94,8 @@ export function toolCallRequestEvent(
     reasoning,
     stepId,
     stepCallCount,
-  }: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount'> = {},
+    activity,
+  }: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount' | 'activity'> = {},
 ): TurnEventOf<'tool'> {
   return {
     type: 'tool',
@@ -98,6 +104,7 @@ export function toolCallRequestEvent(
       callId: base.callId,
       ...(base.operationId ? { operationId: base.operationId } : {}),
       arguments: args,
+      ...(activity ? { activity } : {}),
       ...(reasoning?.length ? { reasoning } : {}),
       ...(stepId ? { stepId } : {}),
       ...(stepCallCount ? { stepCallCount } : {}),
@@ -165,7 +172,7 @@ function toolRunningEvent(
   base: ToolCallBase,
 ): TurnEvent {
   const edited = ctx.resume?.edited;
-  const activity = fillActivityLabel(tool.labels?.activity, { input: rawInput });
+  const activity = callActivity(tool.labels, rawInput);
   return toolEvent(base, {
     phase: 'running',
     ...(edited

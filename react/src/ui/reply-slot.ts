@@ -74,6 +74,20 @@ export type ChatMarkdownSlot = (
   markdown: MarkdownProps<readonly MarkdownPluginEntry[]>,
 ) => ReactNode;
 
+/** A reply's work status as the transcript's `status` slot is given it. */
+export type ChatTurnStatus = {
+  /** The status's words: "Working for 12s" while the reply is on its way, then "Worked for 22s" or "Worked". */
+  words: string;
+  /** `true` while the reply is on its way. */
+  streaming: boolean;
+};
+
+/**
+ * Draws the words of a reply's work status. Unset draws them as Astryx's `Text`. What it returns
+ * stays mounted from "Working" to "Worked", so it can animate the change.
+ */
+export type ChatStatusSlot = (status: ChatTurnStatus) => ReactNode;
+
 /** What the app draws in the transcript's slots. */
 export type ChatTranscriptSlots<Host extends JsonObject = JsonObject> = {
   /** Under each reply, inside its message. */
@@ -89,4 +103,8 @@ export type ChatTranscriptSlots<Host extends JsonObject = JsonObject> = {
   toolCalls?: ChatToolCallsSlot;
   /** In place of the Markdown of a reply's words and thoughts. */
   markdown?: ChatMarkdownSlot;
+  /**
+   * In place of the words of a reply's work status. With a trace, they are the trigger that opens it.
+   */
+  status?: ChatStatusSlot;
 };

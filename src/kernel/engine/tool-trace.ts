@@ -8,6 +8,7 @@ import {
 } from '../../observability/trace-span.ts';
 import { authScopeRefusedSchema } from '../auth/scope-refusal.ts';
 import type { ToolPermission } from '../schema.ts';
+import type { ToolSpanCost } from '../tools/cost.ts';
 import type { ToolFailure, ToolGate } from '../tools/types.ts';
 import type { InteractionPart, TurnEvent } from '../types.ts';
 import {
@@ -94,6 +95,8 @@ interface ToolCallEnd {
   failure?: Pick<ToolFailure, 'code' | 'kind'>;
   /** Thrown out of the call (not an abort). */
   thrown?: unknown;
+  /** `nested`: an agent tool, whose cost is on the spans of its own turn. */
+  cost: ToolSpanCost | 'nested';
 }
 
 interface ToolCallTrace {
@@ -117,6 +120,15 @@ function toolSpanAttributes(start: ToolCallStart): TraceAttributes {
     ...optional('theorem.tool.permission', start.permission),
     ...optional('theorem.tool.approved', start.approved),
     ...optional('theorem.step', start.step),
+  };
+}
+
+/** `cost_usd` is written only where there is an amount, so an unknown cost never reads as free. */
+function costAttributes(cost: ToolCallEnd['cost']): TraceAttributes {
+  if (cost === 'nested') return {};
+  return {
+    'theorem.usage.cost_kind': cost.kind,
+    ...('usd' in cost ? { 'theorem.usage.cost_usd': cost.usd } : {}),
   };
 }
 
@@ -202,6 +214,7 @@ function startToolTrace(
           : {}),
         ...(end.data ? { 'theorem.tool.data': traceJson(end.data.value) } : {}),
         'theorem.tool.outcome': end.outcome,
+        ...costAttributes(end.cost),
         ...optional('theorem.tool.failure.code', end.failure?.code),
         ...optional('error.type', errorType),
       });

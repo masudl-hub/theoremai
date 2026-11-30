@@ -328,8 +328,14 @@ export interface TurnResponse {
   /** The provider's id for the response. */
   id?: string;
   model?: string;
+  /** The upstream host a gateway says served the call. Absent when the provider names none. */
+  upstreamProvider?: string;
 }
-const turnResponse = z.object({ id: z.string().optional(), model: z.string().optional() });
+const turnResponse = z.object({
+  id: z.string().optional(),
+  model: z.string().optional(),
+  upstreamProvider: z.string().optional(),
+});
 true satisfies Equals<z.infer<typeof turnResponse>, TurnResponse>;
 
 const SOURCE_TYPES = ['web', 'maps'] as const;

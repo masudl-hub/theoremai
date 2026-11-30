@@ -1205,6 +1205,7 @@ export const EXTRA_FIELDS: Record<string, FieldMeta> = withFieldDocs({
     unset: 'The model can',
   },
   'registerTool.sources': field('(output) => Source[]'),
+  'registerTool.cost': field('(output) => ToolCallCost'),
   'registerTool.media': field('(output) => ToolMediaEntry[]'),
   'registerTool.imageLimits': {
     ...field('ToolImageLimits'),

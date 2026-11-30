@@ -175,13 +175,13 @@ function failCallBeforeTool(
   openSpan: (name: string, attributes: TraceAttributes) => SpanHandle,
   invoke: InvokeToolRequest,
   callId: string,
-): (end: ToolCallEnd) => void {
+): (end: Omit<ToolCallEnd, 'cost'>) => void {
   return (end) =>
     startToolTrace(openSpan, {
       name: invoke.name,
       callId,
       call: { arguments: toolCallArguments(plainToolInput(invoke.input)) },
-    }).end(end);
+    }).end({ ...end, cost: { kind: 'not_sent' } });
 }
 
 /** The profile an invoke runs under, and its own copy of the tool snapshot. */
@@ -405,7 +405,7 @@ async function* invokeTraced(
   request: InvokeToolRequest,
   callId: string,
   openSpan: (name: string, attributes: TraceAttributes) => SpanHandle,
-  failBeforeTool: (end: ToolCallEnd) => void,
+  failBeforeTool: (end: Omit<ToolCallEnd, 'cost'>) => void,
   traceparent: string,
   canaries: string[],
   background: ToolBackgroundSupport | undefined,
@@ -462,7 +462,7 @@ function runCall(
   snapshot: TurnToolSnapshot,
   callId: string,
   openSpan: (name: string, attributes: TraceAttributes) => SpanHandle,
-  failBeforeTool: (end: ToolCallEnd) => void,
+  failBeforeTool: (end: Omit<ToolCallEnd, 'cost'>) => void,
   canaries: string[],
   background: ToolBackgroundSupport | undefined,
   step?: InvokeStep,
@@ -535,7 +535,7 @@ async function* invokePrepared(
   snapshot: TurnToolSnapshot,
   callId: string,
   openSpan: (name: string, attributes: TraceAttributes) => SpanHandle,
-  failBeforeTool: (end: ToolCallEnd) => void,
+  failBeforeTool: (end: Omit<ToolCallEnd, 'cost'>) => void,
   agents: AgentCaller,
   beginBody?: (preparedInput: unknown) => Promise<ToolOperationClaim | undefined>,
   step?: InvokeStep,

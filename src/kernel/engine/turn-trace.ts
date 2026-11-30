@@ -815,6 +815,7 @@ function responseAttributes(
   return {
     ...optional('gen_ai.response.id', response?.id || undefined),
     ...optional('gen_ai.response.model', response?.model || undefined),
+    ...optional('theorem.response.upstream_provider', response?.upstreamProvider),
     ...reported,
   };
 }
@@ -878,7 +879,8 @@ function startCallTrace(
       const grounding = groundingEvent(event);
       if (grounding) span.event('theorem.grounding', grounding);
       if (event.type === 'error') errors.push(event);
-      if (event.type === 'response') response = event.response;
+      // why: A protocol extension names what it reads apart from the id and model, so events add up.
+      if (event.type === 'response') response = { ...response, ...event.response };
       if (event.type === 'done') native = event.stop.native ?? native;
     },
     guardrail: (guardrail) => {

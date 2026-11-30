@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { kindOfHttpStatus, TheoremError } from '../../guardrails/error.ts';
-import { asRecord } from '../../kernel/engine/record.ts';
+import { asRecord, nonEmptyString } from '../../kernel/engine/record.ts';
 import { type JsonObject, jsonObjectSchema } from '../../kernel/json.ts';
 import { extendProtocol, type Protocol, type ProtocolEvent } from '../../kernel/protocols/mod.ts';
 import type { Source, TurnHistoryMessage } from '../../kernel/types.ts';
@@ -277,6 +277,7 @@ export const openRouterOpenAi: Protocol<OpenRouterOptions> = extendProtocol(open
     const cited = new Set<string>();
     const reported = new Set<string>();
     let content = '';
+    let upstream: string | undefined;
     let begun = false;
     return {
       row(row) {
@@ -285,6 +286,12 @@ export const openRouterOpenAi: Protocol<OpenRouterOptions> = extendProtocol(open
         begun = true;
         content += collectReasoning(row, details);
         const events: ProtocolEvent[] = [];
+        // probed 2026-10-01: recorded chat chunks name the upstream host that served it in `provider`, such as "Nvidia".
+        const served = nonEmptyString(row.provider);
+        if (served && served !== upstream) {
+          upstream = served;
+          events.push({ type: 'response', response: { upstreamProvider: served } });
+        }
         const thought = thinking(row);
         if (thought && at.request?.summaries !== 'none')
           events.push({ type: 'thought', text: thought });

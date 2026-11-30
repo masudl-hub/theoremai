@@ -332,6 +332,15 @@ A host hook that threw while the turn went on leaves a `theorem.hook_failed` eve
 `stage` (for `onStage`), `error_kind`, and `reason`, the thrown text. A call that went on
 after its reply has it on its own record. See [kernel.md](./kernel.md#host-hook-crashes).
 
+An `execute_tool` span carries `theorem.usage.cost_kind` and, where there is an
+amount, `theorem.usage.cost_usd` (see [Tool cost](./kernel.md#tool-cost)). An
+agent tool's span carries neither: its cost is on the spans of its own turn. No
+tool cost is added to `invoke_agent`.
+
+A model call whose gateway names the upstream host that served it records
+`theorem.response.upstream_provider`. `gen_ai.provider.name` stays the
+gateway. When no host is named, the attribute is absent.
+
 A failed span's `error.type` is its error kind: a provider too busy for the call
 is `busy`, one that is down is `unavailable`.
 
@@ -445,7 +454,8 @@ also carry:
   are inlined. A text part that is the structured part's JSON as the model
   typed it is shown once, as the JSON. Tool calls and tool results keep their
   ids, names, and arguments.
-- Only model calls and decisions carry usage: a viewer sums them across a
+- Only model calls and decisions get OpenInference usage; a tool call's cost
+  keeps its `theorem.*` names. A viewer sums usage across a
   trace, and an agent span's usage is already the sum of its calls.
 - A model call with no reported cost (Google reports none) gets no
   `llm.cost.total`; Phoenix then prices it from its own model table, for

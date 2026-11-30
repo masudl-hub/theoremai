@@ -43,6 +43,7 @@ import { fillActivityLabel } from './activity-label.ts';
 import { type AgentCaller, agentToolOrigin } from './agent.ts';
 import { planDetach, splitBackground, type ToolBackgroundSupport } from './background.ts';
 import { coordinateTool } from './coordinate.ts';
+import { ToolCostMeter } from './cost.ts';
 import {
   dispatchToolBody,
   failedActivity,
@@ -883,6 +884,7 @@ export async function* executeFunction(
   /** Set when `tool` runs an agent tool: its trust, and its handler's failures and faults. */
   agent?: RegisteredAgentTool,
   beginBody?: (preparedInput: unknown) => Promise<ToolOperationClaim | undefined>,
+  meter?: ToolCostMeter,
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
   const guard = resultGuard(tools, agent ?? tool, ctx, snapshot, stages?.span);
   const callId = base.callId;
@@ -1010,6 +1012,7 @@ export async function* executeFunction(
       details: schemaIssueDetails(checked.error.issues),
     });
   }
+  if (meter) yield* meter.price(base, tool.cost, checked.data);
   const promoted = applyT2LoaderPromotion(tools, tool, checked.data, ctx, snapshot);
   if (!promoted.ok) {
     return yield* fail(promoted.failure);
@@ -1283,6 +1286,8 @@ interface RegisteredToolCall {
   scope?: DetectScope;
   /** The model made the call: a field its input schema keeps from the model is refused. */
   fromModel?: boolean;
+  /** Set for a traced call, whose span records what it cost. */
+  meter?: ToolCostMeter;
 }
 
 function turnReadBack({ modelResult }: ToolExecuteSettlement): ToolCallEnd['result'] {
@@ -1378,6 +1383,7 @@ function resumeApproval(resume: ToolContext['resume']): boolean | undefined {
 function toolCallEnd(
   settlement: ToolExecuteSettlement,
   readBack: NonNullable<RegisteredToolCall['readBack']>,
+  cost: ToolCallEnd['cost'],
 ): ToolCallEnd {
   const { failure } = settlement;
   const result = readBack(settlement);
@@ -1394,6 +1400,7 @@ function toolCallEnd(
             : 'ok';
   return {
     outcome,
+    cost,
     ...(result ? { result } : {}),
     ...(!failure && 'outputRaw' in settlement ? { data: { value: settlement.outputRaw } } : {}),
     ...(failure ? { failure } : {}),
@@ -1496,9 +1503,18 @@ async function* executeTracedTool(
     approved: resumeApproval(args.ctx.resume),
     step: args.ctx.turn?.step,
   });
+  const meter = tool?.type === 'agent' ? undefined : new ToolCostMeter();
+  const cost = (): ToolCallEnd['cost'] => meter?.cost() ?? 'nested';
   const exec = runRegisteredTool(
     {
       ...args,
+      meter,
+      // why: Every transport takes the claim right before it sends, so a taken claim is a sent call.
+      beginBody: async (input) => {
+        const claim = await args.beginBody?.(input);
+        meter?.markSent();
+        return claim;
+      },
       ctx: { ...args.ctx, traceparent: trace.span.traceparent() },
       ...(args.stages ? { stages: { ...args.stages, span: trace.span } } : {}),
     },
@@ -1508,19 +1524,23 @@ async function* executeTracedTool(
     for (;;) {
       const next = await exec.next();
       if (next.done) {
-        trace.end(toolCallEnd(next.value, args.readBack ?? turnReadBack));
+        trace.end(toolCallEnd(next.value, args.readBack ?? turnReadBack, cost()));
         return next.value;
       }
       trace.observe(next.value);
       yield next.value;
     }
   } catch (err) {
-    trace.end(isAbortError(err) ? { outcome: 'cancelled' } : { outcome: 'error', thrown: err });
+    trace.end(
+      isAbortError(err)
+        ? { outcome: 'cancelled', cost: cost() }
+        : { outcome: 'error', thrown: err, cost: cost() },
+    );
     throw err;
   } finally {
     // why: The host stopped reading mid-call.
     if (!trace.span.ended) {
-      trace.end({ outcome: 'cancelled' });
+      trace.end({ outcome: 'cancelled', cost: cost() });
       await exec.return({});
     }
   }
@@ -1648,6 +1668,7 @@ async function* runRegisteredTool(
     stages,
     args.agents,
     args.beginBody,
+    args.meter,
   );
 }
 
@@ -1836,6 +1857,7 @@ async function* settleByType(
   stages: ToolStageSupport | undefined,
   agents: AgentCaller | undefined,
   beginBody?: (preparedInput: unknown) => Promise<ToolOperationClaim | undefined>,
+  meter?: ToolCostMeter,
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
   const { name } = tool;
   if (tool.type === 'function') {
@@ -1849,6 +1871,7 @@ async function* settleByType(
       stages,
       undefined,
       beginBody,
+      meter,
     );
   }
   if (tool.type === 'agent') {
@@ -1885,6 +1908,10 @@ async function* settleByType(
           new HandlerEvents(base, guard.handlerEvents(stages?.drafts === true)),
         )
       : yield* executeMcpTool(tool, safeInput, fullCtx, base, stages, tools.mcpSessions, beginBody);
+  // why: The kernel's own not-signed-in note is not the tool's output, so it has no price.
+  if (meter && body.kind === 'ok' && !body.unauthenticated) {
+    yield* meter.price(base, tool.cost, body.outputRaw);
+  }
   return yield* settleBodyOutcome({
     outcome: body,
     ctx: fullCtx,

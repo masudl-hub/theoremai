@@ -10,14 +10,6 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { Thumbnail } from '@astryxdesign/core/Thumbnail';
 import { Tooltip } from '@astryxdesign/core/Tooltip';
 import { VStack } from '@astryxdesign/core/VStack';
-import {
-  IconBaselineDensityMedium,
-  IconCsv,
-  IconFileText,
-  IconPilcrow,
-  IconScissors,
-  IconX,
-} from '@tabler/icons-react';
 import { attachmentIssueText, base64Bytes, type EmbeddingInput } from '@theoremjs/agents';
 import type { EmbeddingInterface } from '@theoremjs/web/client';
 import {
@@ -33,6 +25,7 @@ import {
 } from '@theoremjs/web/client';
 import { type ReactNode, useMemo, useState } from 'react';
 import { type ConsoleView, JsonRequest, RequestCard, RunBar, useBytes } from './ConsoleFrame.tsx';
+import { Icons } from './icons.ts';
 import type { LabelText } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
 import { textRows } from './StateFields.tsx';
@@ -47,11 +40,11 @@ type SplitChoice = 'whole' | 'lines' | 'paragraphs' | 'commas' | 'custom';
 
 /** The ways to split, coarsest first, each with its icon. */
 const SPLITS: readonly { value: SplitChoice; icon: ReactNode }[] = [
-  { value: 'whole', icon: <IconFileText size={16} /> },
-  { value: 'paragraphs', icon: <IconPilcrow size={16} /> },
-  { value: 'lines', icon: <IconBaselineDensityMedium size={16} /> },
-  { value: 'commas', icon: <IconCsv size={16} /> },
-  { value: 'custom', icon: <IconScissors size={16} /> },
+  { value: 'whole', icon: <Icons.splitWhole size={16} /> },
+  { value: 'paragraphs', icon: <Icons.splitParagraphs size={16} /> },
+  { value: 'lines', icon: <Icons.splitLines size={16} /> },
+  { value: 'commas', icon: <Icons.splitCommas size={16} /> },
+  { value: 'custom', icon: <Icons.splitCustom size={16} /> },
 ];
 
 const REASON_LABELS = {
@@ -316,7 +309,7 @@ function TextGroup({ group, form }: { group: DocumentGroup; form: EmbeddingDocum
           label={t('@theorem.embedding.remove', { name: group.source })}
           size="sm"
           variant="ghost"
-          icon={<IconX size={14} />}
+          icon={<Icons.remove size={14} />}
           onClick={() => {
             form.remove(group.at);
           }}

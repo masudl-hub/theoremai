@@ -2,7 +2,6 @@ import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Icon } from '@astryxdesign/core/Icon';
 import { StackItem } from '@astryxdesign/core/Stack';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconSubtitles } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import {
   type LiveCaptionState,
@@ -12,6 +11,7 @@ import {
 } from '../client/live/live-captions.ts';
 import { ChatComposerBar } from './ChatComposerBar.tsx';
 import { ChatTranscript } from './ChatTranscript.tsx';
+import { Icons } from './icons.ts';
 import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
 import { PanelScroll } from './SidePanel.tsx';
 
@@ -79,7 +79,7 @@ function LiveCaptionsBody({
     hostEmpty === undefined ? (
       <VStack height="100%" vAlign="center" padding={4}>
         <EmptyState
-          icon={<Icon icon={IconSubtitles} size="lg" color="secondary" />}
+          icon={<Icon icon={Icons.captions} size="lg" color="secondary" />}
           title={t('@theorem.panel.captions.empty.title')}
           description={t('@theorem.panel.captions.empty.description')}
           isCompact

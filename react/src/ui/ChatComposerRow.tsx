@@ -5,12 +5,10 @@ import { useCollapsible } from '@astryxdesign/core/Collapsible';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
-import { Spinner } from '@astryxdesign/core/Spinner';
 import { StackItem } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { Token } from '@astryxdesign/core/Token';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconChevronDown, IconChevronUp, IconPlayerStopFilled } from '@tabler/icons-react';
 import {
   type CSSProperties,
   type ReactNode,
@@ -21,22 +19,9 @@ import {
 } from 'react';
 import type { BackgroundJob } from '../client/transcript-groups.ts';
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
+import { Icons, noIcon, useTheoremIcons } from './icons.ts';
 import { liveDuration, toolNameLabel } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
-
-/**
- * The glyphs the row composer draws. Each one left out keeps Theorem's; `null` draws none.
- * Text is in the labels (`@theorem.composer.pill.*`, `@theorem.composer.tray.*`); sizes, colours,
- * radii and spacing are the `--theorem-composer-*` CSS properties.
- */
-export type ComposerRowIcons = {
-  /** Before the working pill's text. Default: Astryx's Spinner. */
-  working?: ReactNode;
-  /** Before each background job's name. Default: Astryx's Spinner. */
-  backgroundJob?: ReactNode;
-  /** In the working pill's stop button. Default: a filled square. */
-  stop?: ReactNode;
-};
 
 /** The words of one of Theorem's pills, as `renderPillWords` is given them. */
 export type ComposerPillWords = {
@@ -64,11 +49,6 @@ function pillWords(
   };
 }
 
-/** An icon the host left out is Theorem's; `null` is none. */
-function pillIcon(icon: ReactNode, fallback: ReactNode): ReactNode {
-  return icon === undefined ? fallback : icon;
-}
-
 /**
  * A pill the app puts in the pill row after Theorem's own, drawn as they are: its icon, its words,
  * and what a click does. One without `icon` has words only; one without `onSelect` only shows.
@@ -89,7 +69,6 @@ export type ComposerRowParts = {
   isWorking: boolean;
   /** When the reply in progress started; the working pill counts from it. */
   workingSince?: number;
-  icons?: ComposerRowIcons;
   backgroundJobs: readonly BackgroundJob[];
   /** The app's own pills, after the background jobs. */
   pills?: readonly ComposerPill[];
@@ -218,16 +197,15 @@ const TRAY_CONTENT: CSSProperties = {
  */
 function WorkingPill({
   since,
-  icons,
   renderPillWords,
   onStop,
 }: {
   since?: number;
-  icons?: ComposerRowIcons;
   renderPillWords?: ComposerRowParts['renderPillWords'];
   onStop: () => void;
 }) {
   const t = useLabels();
+  const Working = useTheoremIcons().composerWorking;
   const now = useSecondTicker(since !== undefined);
   const stop = t('@theorem.composer.pill.stop');
   const label =
@@ -248,11 +226,11 @@ function WorkingPill({
           tooltip={stop}
           size="sm"
           variant="secondary"
-          icon={icons?.stop ?? <IconPlayerStopFilled size={12} />}
+          icon={<Icons.composerStop size={12} />}
           onClick={onStop}
         />,
       )}
-      icon={pillIcon(icons?.working, <Spinner size="sm" shade="inherit" aria-label={label} />)}
+      icon={Working === noIcon ? undefined : <Working aria-label={label} />}
     />
   );
 }
@@ -266,7 +244,6 @@ function PillRow(
     ComposerRowParts,
     | 'isWorking'
     | 'workingSince'
-    | 'icons'
     | 'backgroundJobs'
     | 'pills'
     | 'renderPillWords'
@@ -275,12 +252,12 @@ function PillRow(
   >,
 ) {
   const t = useLabels();
+  const BackgroundJobGlyph = useTheoremIcons().composerBackgroundJob;
   const pills = [
     props.isWorking ? (
       <WorkingPill
         key="working"
         since={props.workingSince}
-        icons={props.icons}
         renderPillWords={props.renderPillWords}
         onStop={props.onStop}
       />
@@ -303,10 +280,11 @@ function PillRow(
           props.renderPillWords,
         )}
         description={t('@theorem.composer.pill.background')}
-        icon={pillIcon(
-          props.icons?.backgroundJob,
-          <Spinner size="sm" shade="inherit" aria-label={t('@theorem.composer.pill.background')} />,
-        )}
+        icon={
+          BackgroundJobGlyph === noIcon ? undefined : (
+            <BackgroundJobGlyph aria-label={t('@theorem.composer.pill.background')} />
+          )
+        }
       />
     )),
     ...(props.pills ?? []).map((pill) => (
@@ -343,7 +321,7 @@ function RowTray({ tray }: { tray: ComposerTray }) {
   const t = useLabels();
   const { isOpen, toggle } = useCollapsible({ isCollapsible: true });
   const contentId = useId();
-  const Chevron = isOpen ? IconChevronDown : IconChevronUp;
+  const Chevron = isOpen ? Icons.trayOpen : Icons.trayClosed;
   return (
     <Card
       elevation="none"
@@ -516,7 +494,6 @@ export function ChatComposerRow(props: ComposerRowParts) {
       <PillRow
         isWorking={props.isWorking}
         workingSince={props.workingSince}
-        icons={props.icons}
         backgroundJobs={props.backgroundJobs}
         pills={props.pills}
         renderPillWords={props.renderPillWords}

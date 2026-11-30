@@ -1,5 +1,4 @@
 import { Icon } from '@astryxdesign/core/Icon';
-import { IconActivity } from '@tabler/icons-react';
 import type { TraceRecord } from '@theoremjs/agents';
 import type { ProfileObservabilityView } from '@theoremjs/agents/interface';
 import type { TraceFeed } from '@theoremjs/web/client';
@@ -18,6 +17,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { Icons } from './icons.ts';
 import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
 import {
   InPlace,
@@ -115,7 +115,7 @@ export function useTraceInspector(
     open === undefined ? (
       <SidePanelToggle
         labels={labels}
-        icon={<Icon icon={IconActivity} />}
+        icon={<Icon icon={Icons.trace} />}
         panelId={id}
         open={isOpen}
         size={size}

@@ -12,7 +12,6 @@ import { TextArea } from '@astryxdesign/core/TextArea';
 import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import type { DefinedTheme } from '@astryxdesign/core/theme';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconCode, IconEye } from '@tabler/icons-react';
 import type { HttpOptions } from '@theoremjs/web/client';
 import {
   Children,
@@ -27,6 +26,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { Icons } from './icons.ts';
 import type { TheoremLabels } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
 import {
@@ -399,8 +399,8 @@ export function RequestCard({ title, onRun, children, ...heading }: RequestCardP
             size="sm"
             isIconOnly
             isDisabled={!heading.hasFields}
-            icon={<Icon icon={IconEye} size="sm" />}
-            pressedIcon={<Icon icon={IconCode} size="sm" />}
+            icon={<Icon icon={Icons.viewRendered} size="sm" />}
+            pressedIcon={<Icon icon={Icons.viewSource} size="sm" />}
             isPressed={heading.view === 'json'}
             onPressedChange={(isJson) => {
               heading.onView(isJson ? 'json' : 'fields');

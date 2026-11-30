@@ -6,11 +6,11 @@ import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconArrowLeft, IconChevronLeft, IconChevronRight } from '@tabler/icons-react';
 import { TRACE_FIELDS, traceAttributeMeta } from '@theoremjs/agents';
 import { type ReactNode, useEffect, useRef } from 'react';
 import { isCallTrace, type TraceLatency, type TraceTurn } from '../client/trace-story.ts';
 import type { TraceTotals } from '../client/trace-view.ts';
+import { Icons } from './icons.ts';
 import { useTraceFormat } from './TraceValues.tsx';
 import { TRACE_FAILED } from './trace-patterns.tsx';
 
@@ -80,7 +80,7 @@ export function TurnPicker({
           )}
           variant="ghost"
           size="sm"
-          icon={<Icon icon={IconArrowLeft} />}
+          icon={<Icon icon={Icons.back} />}
           onClick={onBack}
         />
       ) : null}
@@ -104,7 +104,7 @@ export function TurnPicker({
             label={t(
               isCalls ? '@theorem.panel.trace.calls.previous' : '@theorem.panel.trace.previous',
             )}
-            icon={<Icon icon={IconChevronLeft} />}
+            icon={<Icon icon={Icons.previous} />}
             variant="ghost"
             size="sm"
             isDisabled={index === 0}
@@ -112,7 +112,7 @@ export function TurnPicker({
           />
           <IconButton
             label={t(isCalls ? '@theorem.panel.trace.calls.next' : '@theorem.panel.trace.next')}
-            icon={<Icon icon={IconChevronRight} />}
+            icon={<Icon icon={Icons.next} />}
             variant="ghost"
             size="sm"
             isDisabled={index === turns.length - 1}

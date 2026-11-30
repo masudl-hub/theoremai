@@ -3,7 +3,6 @@ import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconZoomOut } from '@tabler/icons-react';
 import { type PointerEvent, useMemo, useRef, useState } from 'react';
 import {
   Area,
@@ -27,6 +26,7 @@ import {
   traceOutcome,
 } from '../client/trace-story.ts';
 import type { TraceNode } from '../client/trace-view.ts';
+import { Icons } from './icons.ts';
 import { ChartFrame, ChartTip, FIRST_WIDTH_PX } from './TraceOverview.tsx';
 import { useTraceFormat } from './TraceValues.tsx';
 import {
@@ -367,7 +367,7 @@ export function TraceWaterfall({
             label={t('@theorem.panel.trace.timeline.reset')}
             variant="ghost"
             size="sm"
-            icon={<Icon icon={IconZoomOut} />}
+            icon={<Icon icon={Icons.zoomOut} />}
             onClick={() => setPicked(null)}
           />
         ) : null}

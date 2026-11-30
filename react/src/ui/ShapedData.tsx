@@ -13,7 +13,6 @@ import { Thumbnail } from '@astryxdesign/core/Thumbnail';
 import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import { Token } from '@astryxdesign/core/Token';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconCode, IconEye } from '@tabler/icons-react';
 import type { InteractionPart } from '@theoremjs/agents';
 import {
   fieldLabel,
@@ -38,6 +37,7 @@ import {
 } from '@theoremjs/web/client';
 import { Component, type CSSProperties, type ReactNode, useMemo, useState } from 'react';
 import { Arrive, useArrive } from './arrive.tsx';
+import { Icons } from './icons.ts';
 import { keyNamer } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
 import { useMarkdownPlugins } from './markdown-plugins.tsx';
@@ -586,8 +586,8 @@ export function ShapedData({ value: raw, title, lead, ledKeys = [] }: ShapedData
             tooltip={t(view === 'json' ? '@theorem.data.shaped' : '@theorem.data.json')}
             size="sm"
             isIconOnly
-            icon={<Icon icon={IconEye} size="sm" />}
-            pressedIcon={<Icon icon={IconCode} size="sm" />}
+            icon={<Icon icon={Icons.viewRendered} size="sm" />}
+            pressedIcon={<Icon icon={Icons.viewSource} size="sm" />}
             isPressed={view === 'json'}
             onPressedChange={(isJson) => {
               setView(isJson ? 'json' : 'data');

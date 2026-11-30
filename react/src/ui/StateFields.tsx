@@ -12,13 +12,13 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { Thumbnail } from '@astryxdesign/core/Thumbnail';
 import { Tokenizer } from '@astryxdesign/core/Tokenizer';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconPlus, IconX } from '@tabler/icons-react';
 import type { DecisionJson } from '@theoremjs/agents';
 import { isPlain } from '@theoremjs/web/client';
 import { createContext, useContext, useId, useState } from 'react';
 import { type DecisionImages, IMAGE_ACCEPT, imageSrc } from '../client/decision-images.ts';
 import { blankLike, isWordList, tableColumns } from '../client/state-fields.ts';
 import { useImageReader } from './DecisionImages.tsx';
+import { Icons } from './icons.ts';
 import { fieldNameLabel } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
 import { useMediaViewer } from './media-viewer.tsx';
@@ -187,7 +187,7 @@ export function AddRow({ field, onAdd }: { field: string; onAdd: () => void }) {
         label={t('@theorem.decision.add_item', { field })}
         size="sm"
         variant="ghost"
-        icon={<IconPlus size={14} />}
+        icon={<Icons.add size={14} />}
         onClick={onAdd}
       />
     </HStack>
@@ -204,7 +204,7 @@ export function RemoveRow({ index, onRemove }: { index: number; onRemove: () => 
       })}
       size="sm"
       variant="ghost"
-      icon={<IconX size={14} />}
+      icon={<Icons.remove size={14} />}
       onClick={onRemove}
     />
   );

@@ -13,7 +13,6 @@ import {
 } from '@astryxdesign/core/PowerSearch';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconActivity, IconDownload } from '@tabler/icons-react';
 import type { TraceRecord } from '@theoremjs/agents';
 import type { TraceFeed } from '@theoremjs/web/client';
 import { type ReactNode, useMemo, useState } from 'react';
@@ -40,6 +39,7 @@ import {
 } from '../client/trace-view.ts';
 import { useTraceRecords } from '../hooks/use-trace-records.ts';
 import { Stream, useArrive } from './arrive.tsx';
+import { Icons } from './icons.ts';
 import type { LabelText } from './labels.ts';
 import { PaneLayout } from './SidePanel.tsx';
 import { ConversationCharts, TraceCharts } from './TraceCharts.tsx';
@@ -338,7 +338,7 @@ function EmptyTrace({ end }: { end: ReactNode }) {
     <VStack height="100%" vAlign="center" padding={4}>
       {end ? <HStack justify="end">{end}</HStack> : null}
       <EmptyState
-        icon={<Icon icon={IconActivity} size="lg" color="secondary" />}
+        icon={<Icon icon={Icons.trace} size="lg" color="secondary" />}
         title={t('@theorem.panel.trace.empty.title')}
         description={t('@theorem.panel.trace.empty.description')}
         isCompact
@@ -445,7 +445,7 @@ function TraceDownload({ records }: { records: readonly TraceRecord[] }) {
       variant="ghost"
       size="sm"
       tooltip={label}
-      icon={<Icon icon={IconDownload} />}
+      icon={<Icon icon={Icons.download} />}
       onClick={() => {
         const stamp = new Date().toISOString().replaceAll(':', '-').slice(0, 19);
         const file = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' });

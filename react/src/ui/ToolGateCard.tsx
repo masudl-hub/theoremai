@@ -9,12 +9,12 @@ import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Token } from '@astryxdesign/core/Token';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconEye, IconFlame, IconPencil, type Icon as TablerIcon } from '@tabler/icons-react';
 import type { ToolAccess, ToolGate } from '@theoremjs/agents/kernel';
 import type { ToolDecisionAction } from '@theoremjs/web/client';
 import { humanize, isOAuthComplete } from '@theoremjs/web/client';
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { approvalHeading } from './approval-heading.ts';
+import { Icons, type TheoremIconGlyph } from './icons.ts';
 import { toolNameLabel } from './labels.ts';
 import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
 
@@ -81,10 +81,10 @@ export function ActionCard(props: ActionCardProps) {
   );
 }
 
-const ACCESS_ICON: Record<ToolAccess, TablerIcon> = {
-  'read-only': IconEye,
-  'read-write': IconPencil,
-  destructive: IconFlame,
+const ACCESS_ICON: Record<ToolAccess, TheoremIconGlyph> = {
+  'read-only': Icons.accessReadOnly,
+  'read-write': Icons.accessReadWrite,
+  destructive: Icons.accessDestructive,
 };
 
 function ToolAccessTag({ access }: { access: ToolAccess }) {

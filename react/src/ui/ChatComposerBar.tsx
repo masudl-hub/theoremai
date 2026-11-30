@@ -18,25 +18,6 @@ import { Thumbnail } from '@astryxdesign/core/Thumbnail';
 import { Token } from '@astryxdesign/core/Token';
 import { Tooltip as HoverTip } from '@astryxdesign/core/Tooltip';
 import { VStack } from '@astryxdesign/core/VStack';
-import {
-  IconAdjustmentsHorizontal,
-  IconArchive,
-  IconArrowBigRightLines,
-  IconArrowDown,
-  IconArrowUp,
-  IconBrain,
-  IconCornerDownLeft,
-  IconInputAi,
-  IconListNumbers,
-  IconMicrophone,
-  IconPaperclip,
-  IconPencil,
-  IconPlayerRecordFilled,
-  IconSend,
-  IconStack2,
-  IconSteeringWheel,
-  IconX,
-} from '@tabler/icons-react';
 import { attachmentIssueText, type LabelOverrides, labelText } from '@theoremjs/agents';
 import type { RefText, UserPart, UserRef } from '@theoremjs/agents/interface';
 import {
@@ -82,11 +63,11 @@ import {
   ChatComposerRow,
   type ComposerPill,
   type ComposerPillWords,
-  type ComposerRowIcons,
   type ComposerTray,
 } from './ChatComposerRow.tsx';
 import { ComposerControls, ComposerSelector } from './ComposerControls.tsx';
 import { useEditorRefs } from './composer-refs.tsx';
+import { Icons, type TheoremIconGlyph } from './icons.ts';
 import { composerDrawerLabel, type LabelText } from './labels.ts';
 import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
 import { VoiceNote } from './VoiceNote.tsx';
@@ -96,9 +77,6 @@ const NO_FOCUS_RING = { '--focus-outline-width': '0px' } as React.CSSProperties;
 const NO_WRAP: React.CSSProperties = { whiteSpace: 'nowrap', flexShrink: 0 };
 
 /** An option the profile declares: its allowed values, the one chosen, and how to choose another. */
-/** The effort selector's icon. The studio's Agents list shows the same one. */
-export const EFFORT_ICON = IconBrain;
-
 export type OptionChoiceView = {
   value: string;
   description?: string;
@@ -136,8 +114,6 @@ export type ChatComposerBarProps = {
   pills?: readonly ComposerPill[];
   /** When the reply in progress started, its approval waits skipped; the `row` layout's working pill counts from it. */
   workingSince?: number;
-  /** Glyphs the `row` layout draws; each one left out keeps Theorem's. See {@link ComposerRowIcons}. */
-  icons?: ComposerRowIcons;
   draftText: string;
   pendingFiles: readonly File[];
   pendingVoice: readonly File[];
@@ -252,11 +228,11 @@ function useObjectUrls(
 }
 
 /** Each way to send, by the same icon in the send menu and on a waiting message. */
-const SEND_ICON: Record<ComposerMenuAction, typeof IconX> = {
-  queue: IconListNumbers,
-  steer: IconSteeringWheel,
-  send_now: IconArrowBigRightLines,
-  stash: IconArchive,
+const SEND_ICON: Record<ComposerMenuAction, TheoremIconGlyph> = {
+  queue: Icons.queue,
+  steer: Icons.steer,
+  send_now: Icons.sendNow,
+  stash: Icons.stash,
 };
 
 type PendingRowProps = {
@@ -274,7 +250,7 @@ function PendingRow(props: PendingRowProps) {
   const t = useLabels();
   // why: The host saved the message, so the page has no action left on it.
   const state = message.saved ? 'saved' : message.kind;
-  const Kind = message.saved ? IconSend : SEND_ICON[message.kind];
+  const Kind = message.saved ? Icons.send : SEND_ICON[message.kind];
   return (
     <HStack gap={1} align="center" width="100%">
       <HoverTip content={t(`@theorem.composer.pending.${state}.description`)}>
@@ -300,7 +276,7 @@ function PendingRow(props: PendingRowProps) {
 function PendingActions(props: PendingRowProps) {
   const { message } = props;
   const t = useLabels();
-  const icon = (Glyph: typeof IconX) => <Glyph size={14} />;
+  const icon = (Glyph: TheoremIconGlyph) => <Glyph size={14} />;
   const edit = t('@theorem.composer.pending.edit');
   const queue = t('@theorem.composer.pending.queue_action');
   const sendNow = t('@theorem.composer.pending.send_now');
@@ -314,7 +290,7 @@ function PendingActions(props: PendingRowProps) {
         tooltip={edit}
         size="sm"
         variant="ghost"
-        icon={icon(IconPencil)}
+        icon={icon(Icons.edit)}
         onClick={() => props.onRestore(message.id)}
       />
       {message.kind === 'stash' ? (
@@ -323,7 +299,7 @@ function PendingActions(props: PendingRowProps) {
           tooltip={queue}
           size="sm"
           variant="ghost"
-          icon={icon(IconCornerDownLeft)}
+          icon={icon(Icons.queueStashed)}
           onClick={() => props.onQueue(message.id)}
         />
       ) : null}
@@ -332,7 +308,7 @@ function PendingActions(props: PendingRowProps) {
         tooltip={sendNow}
         size="sm"
         variant="ghost"
-        icon={icon(IconSend)}
+        icon={icon(Icons.send)}
         onClick={() => props.onSendNow(message.id)}
       />
       {props.moves.up ? (
@@ -341,7 +317,7 @@ function PendingActions(props: PendingRowProps) {
           tooltip={moveUp}
           size="sm"
           variant="ghost"
-          icon={icon(IconArrowUp)}
+          icon={icon(Icons.moveUp)}
           onClick={() => props.onMove(message.id, 'up')}
         />
       ) : null}
@@ -351,7 +327,7 @@ function PendingActions(props: PendingRowProps) {
           tooltip={moveDown}
           size="sm"
           variant="ghost"
-          icon={icon(IconArrowDown)}
+          icon={icon(Icons.moveDown)}
           onClick={() => props.onMove(message.id, 'down')}
         />
       ) : null}
@@ -360,7 +336,7 @@ function PendingActions(props: PendingRowProps) {
         tooltip={remove}
         size="sm"
         variant="ghost"
-        icon={icon(IconX)}
+        icon={icon(Icons.remove)}
         onClick={() => props.onRemove(message.id)}
       />
     </HStack>
@@ -394,7 +370,7 @@ function ModelSelector(props: {
       isLabelHidden
       size="sm"
       variant="ghost"
-      startIcon={<IconInputAi size={14} />}
+      startIcon={<Icons.model size={14} />}
       placement="above"
       isDisabled={props.isDisabled}
       value={props.value ?? ''}
@@ -422,7 +398,7 @@ function EffortSelector(props: {
       isLabelHidden
       size="sm"
       variant="ghost"
-      startIcon={<EFFORT_ICON size={14} />}
+      startIcon={<Icons.effort size={14} />}
       placement="above"
       isDisabled={props.isDisabled}
       value={props.value ?? ''}
@@ -452,7 +428,7 @@ function OptionSelectors(props: { choices?: OptionChoices; isDisabled: boolean }
         isLabelHidden
         size="sm"
         variant="ghost"
-        startIcon={<IconAdjustmentsHorizontal size={14} />}
+        startIcon={<Icons.options size={14} />}
         placement="above"
         isDisabled={props.isDisabled}
         value={values[name] ?? ''}
@@ -627,7 +603,7 @@ function AttachFilesButton({
         tooltip={label}
         size={size}
         variant="ghost"
-        icon={<IconPaperclip size={16} />}
+        icon={<Icons.attach size={16} />}
         onClick={() => fileInputRef.current?.click()}
       />
     </>
@@ -662,13 +638,13 @@ function SendMenu({
           ? {
               label: t('@theorem.composer.send_menu'),
               isIconOnly: true,
-              icon: <IconListNumbers size={16} />,
+              icon: <Icons.queue size={16} />,
               variant: 'primary',
             }
           : {
               label: t('@theorem.composer.send_options'),
               isIconOnly: true,
-              icon: <IconStack2 size={16} />,
+              icon: <Icons.sendOptions size={16} />,
               variant: 'ghost',
             }
       }
@@ -699,7 +675,7 @@ function RecordButton({ recording, onToggle }: { recording: boolean; onToggle: (
       tooltip={label}
       size="md"
       variant={recording ? 'destructive' : 'ghost'}
-      icon={recording ? <IconPlayerRecordFilled size={16} /> : <IconMicrophone size={16} />}
+      icon={recording ? <Icons.recording size={16} /> : <Icons.record size={16} />}
       onClick={onToggle}
     />
   );
@@ -1103,7 +1079,6 @@ function RowComposerBar({
     <ChatComposerRow
       isWorking={props.phase === 'streaming'}
       workingSince={props.workingSince}
-      icons={props.icons}
       backgroundJobs={props.backgroundJobs ?? []}
       pills={props.pills}
       renderPillWords={props.renderPillWords}

@@ -5,15 +5,6 @@ import { Item } from '@astryxdesign/core/Item';
 import { Text } from '@astryxdesign/core/Text';
 import { Tooltip } from '@astryxdesign/core/Tooltip';
 import { VStack } from '@astryxdesign/core/VStack';
-import {
-  IconAlertTriangle,
-  IconBolt,
-  IconInputAi,
-  IconMessageCircle,
-  IconServer,
-  IconTool,
-  IconUser,
-} from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import {
   type TraceActor,
@@ -24,20 +15,21 @@ import {
 } from '../client/trace-story.ts';
 import type { TraceNode } from '../client/trace-view.ts';
 import { Arrive, Stream } from './arrive.tsx';
+import { Icons, type TheoremIconGlyph } from './icons.ts';
 import { useTraceFormat } from './TraceValues.tsx';
 
 /** Each actor's mark, shared by the story and the turn list. */
-const ACTOR_ICON: Readonly<Record<TraceActor, typeof IconUser>> = {
-  user: IconUser,
-  model: IconInputAi,
-  tool: IconTool,
-  host: IconServer,
-  theorem: IconBolt,
-  error: IconAlertTriangle,
+const ACTOR_ICON: Readonly<Record<TraceActor, TheoremIconGlyph>> = {
+  user: Icons.spanUser,
+  model: Icons.spanModel,
+  tool: Icons.spanTool,
+  host: Icons.spanHost,
+  theorem: Icons.spanTheorem,
+  error: Icons.spanError,
 };
 
 /** An actor's icon, in the text's own colour. */
-export function ActorMark({ actor, icon }: { actor: TraceActor; icon?: typeof IconUser }) {
+export function ActorMark({ actor, icon }: { actor: TraceActor; icon?: TheoremIconGlyph }) {
   return <Icon icon={icon ?? ACTOR_ICON[actor]} size="sm" color="secondary" />;
 }
 
@@ -186,7 +178,7 @@ function AnswerItem({ step, isSelected, select }: StepProps<'answer'>) {
       startContent={
         <ActorMark
           actor={failed ? 'error' : 'model'}
-          icon={failed ? undefined : IconMessageCircle}
+          icon={failed ? undefined : Icons.spanMessage}
         />
       }
       label={

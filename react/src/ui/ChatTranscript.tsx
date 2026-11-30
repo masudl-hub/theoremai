@@ -26,7 +26,6 @@ import { Timestamp } from '@astryxdesign/core/Timestamp';
 import { Token } from '@astryxdesign/core/Token';
 import { Tooltip as HoverTip } from '@astryxdesign/core/Tooltip';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconCheck, IconCopy } from '@tabler/icons-react';
 import type { ErrorKind, LabelOverrides, ToolFailure } from '@theoremjs/agents';
 import type { UserPart, UserRef } from '@theoremjs/agents/interface';
 import { stopText, type TranscriptBlock } from '@theoremjs/agents/interface';
@@ -68,6 +67,7 @@ import {
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
 import { type TurnClock, useTurnClock } from '../hooks/use-turn-clock.ts';
 import { useDisclosureMotion } from './disclosure-motion.ts';
+import { Icons } from './icons.ts';
 import {
   type LabelText,
   toolNameLabel,
@@ -273,7 +273,7 @@ function CopyButton({ text }: { text: string }) {
       tooltip={label}
       size="sm"
       variant="ghost"
-      icon={<Icon icon={copied ? IconCheck : IconCopy} size="xsm" color="secondary" />}
+      icon={<Icon icon={copied ? Icons.copied : Icons.copy} size="xsm" color="secondary" />}
       onClick={() => {
         void navigator.clipboard.writeText(text).then(() => {
           setCopied(true);

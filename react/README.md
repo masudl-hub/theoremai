@@ -151,7 +151,7 @@ The profile, the keys, and the system prompt stay on the server. The browser rec
 | `@theoremjs/react/live` | `useLiveCall`, `LiveRunner`, `LiveCallTile` and `LiveVideoPreview`, the voice and video call and its UI |
 | `@theoremjs/react/server` | `@theoremjs/web/server`: the handlers and the stores they use |
 | `@theoremjs/react/ui/theme` | `theoremTheme`, the base for your own Astryx theme |
-| `@theoremjs/react/ui/icons` | The icon set of the theme |
+| `@theoremjs/react/ui/icons` | `tablerIcons`, the theme's icon set, and the icon map Theorem draws from (see [Icons](#icons)) |
 | `@theoremjs/react/client` | `@theoremjs/web/client`: the client logic, without the hooks |
 
 To draw your own figures like the trace panel does, `@theoremjs/react/ui` also exports its chart parts. `ChartCard` holds a chart under its name and one figure. `ChartStat` is one figure in a card. `RankedBars` draws one bar per `RankedBar`, in the order given, with a `TraceFill` for each. `RadialBars` draws the same rows as rings. `Sunburst` draws `SunburstNode` parts as rings, each child outside its parent.
@@ -181,11 +181,26 @@ To draw your own figures like the trace panel does, `@theoremjs/react/ui` also e
 | `composerEmptyAction` | Shows in place of the send button while the composer has nothing to send, for example a button that starts a call. It never replaces stop or the send menu. `TheoremChatComposer` and `ChatComposerBar` take it as `emptyAction`. Default: the send button. |
 | `renderComposerStatus` | Draws the composer's problem: a send that failed (`type: 'error'`), or files or a voice note it could not take (`type: 'warning'`), with its `message`. Give what you draw its own `role`: `alert` for an error, `status` for a warning. `TheoremChatComposer` and `ChatComposerBar` take it as `renderStatus`. Default: in `'row'`, Theorem's card over the surface (see [The row composer's look](#the-row-composers-look)); in `'stacked'`, Astryx's status, in the status colour. |
 | `renderComposerPillWords` | Draws the words of the working pill and of each background call's pill in the `'row'` composer, from `{ pill, words }`. `pill` is `'working'` or `'background'`. The pill keeps its words for screen readers. `TheoremChatComposer` and `ChatComposerBar` take it as `renderPillWords`. Default: Theorem's words. |
-| `composerIcons` | The glyphs the `'row'` composer draws: `working`, before the working pill's text; `backgroundJob`, before each background call's name; `stop`, in the working pill's stop button. Each one you leave out keeps Theorem's; `null` draws none. See [The row composer's look](#the-row-composers-look). |
 | `media` | Which media from tools the chat shows. `'sent'` shows only what a tool sent to the person. `'all'` also shows what only the model read, for an evaluation view. Default: `'sent'`. See [Tool media](#tool-media). |
 | `resolveMedia` | Turns a tool's reference into an address the page can load. See [Tool media](#tool-media). |
 | `mediaViewer` | The viewer every picture and video opens in. Default: Astryx's Lightbox, with zoom. See [Your own media viewer](#your-own-media-viewer). |
 | `transcript` | The options of `TheoremChatTranscript` that the chat does not set itself, given to its transcript as they are: `slots`, `turnKeyOf`, `turnTimeOf`, `dividers`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `toolFailureReasonKinds`, `showWorkStatus`, `showResumedNotice`, and `nameAppears`. Its type is `TheoremChatTranscriptOptions`. See [Draw under a reply](#draw-under-a-reply) and [Draw beside a message's time](#draw-beside-a-messages-time). |
+
+### Icons
+
+Every glyph Theorem's React draws itself has a name, and each name has a Tabler default. `TheoremIconsProvider` draws any of them differently for what is inside it. The names you leave out keep their defaults, and a nested provider changes only the names it gives.
+
+```tsx
+import { noIcon, TheoremIconsProvider } from '@theoremjs/react/ui';
+
+<TheoremIconsProvider icons={{ copy: MyCopyIcon, composerWorking: noIcon }}>
+  <TheoremChat endpoint="/api/chat" composerLayout="row" />
+</TheoremIconsProvider>;
+```
+
+An icon is a component. It takes the SVG attributes Theorem gives it and a `size`. `noIcon` draws nothing. `TheoremIconName` lists the names; `react/src/ui/icons.ts` gives each default. The tool access and action marks are `accessReadOnly`, `accessReadWrite`, `accessDestructive`, `actionRead`, `actionWrite` and `actionDelete`. The `'row'` composer's are `composerWorking` and `composerBackgroundJob`, before a pill's words (default: Astryx's Spinner), and `composerStop`, in the working pill's stop button.
+
+The glyphs Astryx's own components draw come from the theme, not from this map: `theoremTheme` sets them to `tablerIcons`, and a theme that extends it can change them.
 
 ### The row composer's look
 
@@ -220,7 +235,6 @@ Each part of the look is a CSS custom property. Set it on any element above the 
 <TheoremChat
   endpoint="/api/theorem"
   composerLayout="row"
-  composerIcons={{ working: <LeafSpinner /> }}
   labels={{ en: { '@theorem.composer.pill.working_for': 'Thinking · {duration}' } }}
   className="chat"
 />

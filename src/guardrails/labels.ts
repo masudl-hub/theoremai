@@ -114,6 +114,7 @@ export const LABEL_KEYS = [
   'repair.default_guidance',
   'repair.items_guidance',
   'repair.items_instructions',
+  'repair.rewrite_unreadable',
   'repair.cut_off_guidance',
   'repair.reply_cut_off',
   'repair.call_cut_off',
@@ -534,6 +535,7 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
     'The previous output holds only the items that were rejected; the rest of your reply is kept. Answer the same way as before, through the same tool if you used one. In each list that holds a rejected item, return only these items, corrected, in the same order. Anything else you write is ignored.',
   'repair.items_instructions':
     '1. Inspect the rejected items and why each was rejected.\n2. Apply the repair guidance without inventing unsupported facts.\n3. Answer as the repair guidance says.',
+  'repair.rewrite_unreadable': 'The rewrite of this item could not be read.',
   'repair.cut_off_guidance':
     'Your answer was cut off before it ended. Give the whole answer again, written shorter so it fits. Keep what matters most.',
   'repair.reply_cut_off': 'The reply was cut off at the output limit before it ended.',
@@ -841,6 +843,8 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     'Sent to the model when an item rule rejects some items of a list in its structured reply and asks for those items alone to be rewritten.',
   'repair.items_instructions':
     'The numbered steps at the end of the repair request that asks for rejected list items alone.',
+  'repair.rewrite_unreadable':
+    'The reason on a removed list item whose rewrite could not be read: the returned list was neither the rejected items alone nor the whole list with every kept item unchanged. The host reads it on the removed item, and a model that called this agent reads it in the tool result.',
   'repair.cut_off_guidance':
     'Sent to the model when its answer was cut off at the output limit and it is asked to give it again, shorter.',
   'repair.reply_cut_off':

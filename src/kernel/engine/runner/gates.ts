@@ -41,6 +41,7 @@ import type {
   TurnStop,
 } from '../../types.ts';
 import { findLast } from '../../util/find-last.ts';
+import type { RepairSteps } from '../repair.ts';
 import { guardrailCheckAttributes } from '../turn-trace.ts';
 import {
   collectItemFailures,
@@ -93,7 +94,6 @@ function buildRepairRequest(
   previousOutput: unknown,
   rejection: string,
   repairGuidance?: string,
-  instructions?: string,
 ): TurnRequest {
   return {
     ...safe,
@@ -104,7 +104,6 @@ function buildRepairRequest(
           typeof previousOutput === 'string' ? previousOutput : JSON.stringify(previousOutput),
         rejection,
         guidance: repairGuidance,
-        ...(instructions ? { instructions } : {}),
       },
     },
   };
@@ -287,6 +286,7 @@ function updateFlowForRetry(
   profile: Profile,
   nextReq: TurnRequest,
   reason: AttemptReason,
+  steps?: RepairSteps,
 ): TurnEventOf<'attempt'> {
   flow.currentAttempt++;
   state.trace.attempt = flow.currentAttempt;
@@ -299,12 +299,12 @@ function updateFlowForRetry(
     const before = state.currentHistory.length;
     appendUserInput(
       state,
-      resolveInputParts(profile, { ...safe, input: { repair: safe.input?.repair } }),
+      resolveInputParts(profile, { ...safe, input: { repair: safe.input?.repair } }, steps),
     );
     for (const message of state.currentHistory.slice(before)) quotesOwnReply(state, message);
   } else {
     // why: An image or speech call reads only its input: the repair replaces the prompt.
-    const input = resolveInputParts(profile, safe);
+    const input = resolveInputParts(profile, safe, steps);
     quotesOwnReply(state, input);
     flow.currentGen = { ...flow.currentGen, input };
   }
@@ -449,29 +449,55 @@ function rewritesByIndex(
 
 /**
  * `fix.reply` with each refused item replaced by its rewrite. Only the refused lists are read from
- * `rewrite`; a list of neither shape gives no rewrite, and its refused items stay as they were.
+ * `rewrite`; a missing list, or one of neither shape, is unread: its refused items stay as they
+ * were and are returned in `unread`.
  *
  * why: The rewrite answers under the reply's whole schema, so a provider that enforces it may have
  * the model write the other fields, or a whole list, again; only the items tell the shapes apart.
  */
-function withRewrittenItems(fix: PendingItemFix, rewrite: unknown): unknown {
+function withRewrittenItems(
+  fix: PendingItemFix,
+  rewrite: unknown,
+): { reply: unknown; unread: ItemFailure[] } {
   let reply = fix.reply;
+  const unread: ItemFailure[] = [];
   for (const path of new Set(fix.refused.map((failure) => failure.path))) {
     const list = valueAt(reply, path);
     const rewritten = valueAt(rewrite, path);
-    if (!Array.isArray(list) || !Array.isArray(rewritten)) continue;
-    const refused = fix.refused
-      .filter((failure) => failure.path === path)
-      .map(({ index }) => index);
-    const rewrites = rewritesByIndex(list, refused, rewritten);
-    if (!rewrites) continue;
+    const here = fix.refused.filter((failure) => failure.path === path);
+    const refused = here.map(({ index }) => index);
+    const rewrites =
+      Array.isArray(list) && Array.isArray(rewritten)
+        ? rewritesByIndex(list, refused, rewritten)
+        : undefined;
+    if (!Array.isArray(list) || !rewrites) {
+      unread.push(...here);
+      continue;
+    }
     reply = withListAt(
       reply,
       path,
       list.map((item, index) => (rewrites.has(index) ? rewrites.get(index) : item)),
     );
   }
-  return reply;
+  return { reply, unread };
+}
+
+/** `refused` with each item that got no readable rewrite saying so, in place of its first reason. */
+function markUnread(
+  refused: ItemFailure[],
+  unread: ItemFailure[],
+  profile: Profile,
+): ItemFailure[] {
+  return refused.map((failure) =>
+    unread.some(({ path, index }) => path === failure.path && index === failure.index)
+      ? {
+          ...failure,
+          reason: labelText('repair.rewrite_unreadable', {}, profile.labels),
+          cause: 'rewrite_unreadable',
+        }
+      : failure,
+  );
 }
 
 /** `reply` without its refused items. */
@@ -507,7 +533,14 @@ function holdReply(
     type: 'structured',
     structured: reply,
     ...(removed.length
-      ? { removed: removed.map(({ path, reason, item }) => ({ path, reason, item })) }
+      ? {
+          removed: removed.map(({ path, reason, item, cause }) => ({
+            path,
+            reason,
+            item,
+            ...(cause ? { cause } : {}),
+          })),
+        }
       : {}),
     ...(failed ? { failed } : {}),
   };
@@ -545,10 +578,16 @@ function startItemFix(args: {
     refusedLists(refused),
     rejection,
     labelText('repair.items_guidance', {}, profile.labels),
-    labelText('repair.items_instructions', {}, profile.labels),
   );
   flow.pendingItemFix = { reply, refused };
-  return updateFlowForRetry(flow, state, profile, nextRequest, 'validation');
+  return updateFlowForRetry(
+    flow,
+    state,
+    profile,
+    nextRequest,
+    'validation',
+    'repair.items_instructions',
+  );
 }
 
 /** What the repair of an attempt's reply sends back: the reply, why it failed, and how to fix it. */
@@ -642,10 +681,11 @@ async function handleValidationGate(
   const canRetry = flow.currentAttempt < (validation.maxRetries ?? 0);
   const fix = flow.pendingItemFix;
   let reply = latestStructured;
+  let unread: ItemFailure[] = [];
   if (fix) {
     // why: The attempt that just ended rewrote the refused items; the reply is the one they were refused in, with the rewrites put back.
     flow.pendingItemFix = undefined;
-    reply = withRewrittenItems(fix, latestStructured);
+    ({ reply, unread } = withRewrittenItems(fix, latestStructured));
     holdReply(state, reply, []);
   }
   const unparsed =
@@ -681,7 +721,12 @@ async function handleValidationGate(
   if (fixable.length > 0 && canRetry && !fix) {
     return startItemFix({ flow, state, profile, reply, refused: fixable });
   }
-  holdReply(state, withoutItems(reply, refused), refused, outcome.failed);
+  holdReply(
+    state,
+    withoutItems(reply, refused),
+    markUnread(refused, unread, profile),
+    outcome.failed,
+  );
   return 'pass';
 }
 

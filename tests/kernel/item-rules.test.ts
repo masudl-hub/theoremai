@@ -204,7 +204,12 @@ for (const [name, claims] of Object.entries(NEITHER_SHAPE)) {
       ],
     });
     assertEquals(event.removed, [
-      { path: 'claims', reason: 'a claim needs a source', item: { claim: 'bare' } },
+      {
+        path: 'claims',
+        reason: labelText('repair.rewrite_unreadable'),
+        item: { claim: 'bare' },
+        cause: 'rewrite_unreadable',
+      },
     ]);
   });
 }

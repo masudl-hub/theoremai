@@ -195,6 +195,7 @@ interface ItemFailure {
   item: unknown;
   reason: string;
   onFail: ProfileItemRule['onFail'];
+  cause?: 'rewrite_unreadable';
 }
 
 /** The value at a dotted path, reached through object properties only. */

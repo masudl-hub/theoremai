@@ -1284,8 +1284,6 @@ export interface TurnRepairRequest {
   previousOutput: string;
   rejection: string;
   guidance?: string;
-  /** The numbered steps that end the request; `repair.prompt_instructions` when unset. */
-  instructions?: string;
 }
 
 /** What the user sent for a turn: text, options, attachments, voice, and history. */

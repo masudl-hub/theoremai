@@ -2,7 +2,7 @@ import { wrapContext, wrapUserData } from '../../guardrails/canary.ts';
 import { TheoremError } from '../../guardrails/error.ts';
 import { labelText } from '../../guardrails/labels.ts';
 import { contextText } from '../../guardrails/sanitize.ts';
-import { synthesizeRepairPrompt } from '../engine/repair.ts';
+import { type RepairSteps, synthesizeRepairPrompt } from '../engine/repair.ts';
 import { CONTEXT_SENDERS } from '../schema.ts';
 import { CONTINUE_INSTRUCTION_TYPES } from '../stop.ts';
 import type {
@@ -140,7 +140,11 @@ function mediaParts(blobs: Array<TurnBlob | TurnMediaRef>): InteractionPart[] {
   });
 }
 
-function extractTextPart(profile: Profile, req: TurnRequest): InteractionPart | null {
+function extractTextPart(
+  profile: Profile,
+  req: TurnRequest,
+  steps?: RepairSteps,
+): InteractionPart | null {
   const { text, repair, history } = req.input ?? {};
   if (profile.type === 'speech' && !text?.trim()) {
     throw new TheoremError('request', `Profile ${profile.id} (speech) requires text input`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
@@ -150,7 +154,7 @@ function extractTextPart(profile: Profile, req: TurnRequest): InteractionPart | 
   }
   // why: A repair is the kernel's, not the user's, so it applies even when the profile takes no user text.
   const promptText = repair
-    ? synthesizeRepairPrompt({ profile, repair, history })
+    ? synthesizeRepairPrompt({ profile, repair, history, steps })
     : (continueText(profile, req) ?? text);
   // why: A speech model reads its input aloud, fence and all; it follows no instruction, so none needs fencing.
   if (profile.type === 'speech') {
@@ -199,9 +203,13 @@ function extractMediaParts(profile: Profile, req: TurnRequest): InteractionPart[
   return [...pinnedReferenceParts(profile), ...mediaParts(files), ...mediaParts(clips)];
 }
 
-function resolveInputParts(profile: Profile, req: TurnRequest): InteractionPart[] {
+function resolveInputParts(
+  profile: Profile,
+  req: TurnRequest,
+  steps?: RepairSteps,
+): InteractionPart[] {
   const parts: InteractionPart[] = [];
-  const textPart = extractTextPart(profile, req);
+  const textPart = extractTextPart(profile, req, steps);
   if (textPart) {
     parts.push(textPart);
   }

@@ -2229,13 +2229,17 @@ items tell the two shapes apart:
 | --- | --- |
 | As long as the original, with every kept item unchanged where it was | Each rewrite by its original index |
 | As many items as were refused, none of them equal to a kept item | The rewrites by position |
-| Anything else | No rewrite, so the refused items are removed |
+| Anything else, or no list | No rewrite, so the refused items are removed as unreadable |
 
 Key order does not count when items are compared. Among the refused items the
 model's order is trusted, and each is checked again.
 Field validators run first; a reply they send back is rewritten whole.
 
-Removed items leave on the `structured` event as `removed: [{ path, reason, item }]`,
+An item removed for want of a readable rewrite carries
+`cause: 'rewrite_unreadable'`, and its `reason` is the label
+`repair.rewrite_unreadable`, not the check's first error.
+
+Removed items leave on the `structured` event as `removed: [{ path, reason, item, cause? }]`,
 and an agent tool returns them as `removed` beside `structured`, so the calling
 model reads what was taken out and why. When item rules change a reply, the
 held text of that attempt becomes the kept reply's JSON; text already streamed

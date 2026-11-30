@@ -8,6 +8,7 @@ const printed = page.printed as {
   sent: string;
   restored: { field: string; draft: string };
   viewer: { closed: number; drawn: boolean; lists: number };
+  shown: { before: number; first: string[]; closed: number; second: string[] };
 };
 
 Deno.test('typing draws no message, and not the component that holds the chat', () => {
@@ -31,4 +32,8 @@ Deno.test('the composer still sends what was typed, and takes a stashed message 
 
 Deno.test('a media viewer mounts only while open, over a list that stays the same', () => {
   assertEquals(printed.viewer, { closed: 0, drawn: true, lists: 1 });
+});
+
+Deno.test("Theorem's viewer opens on the picture asked for, closes, and opens again", () => {
+  assertEquals(printed.shown, { before: 0, first: ['a'], closed: 0, second: ['b'] });
 });

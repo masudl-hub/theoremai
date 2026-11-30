@@ -232,4 +232,38 @@ await act(() => open());
 await act(() => again());
 const viewer = { closed, drawn: given.length > 1, lists: new Set(given).size };
 await act(() => gallery.unmount());
-console.log(JSON.stringify({ typing, streaming, sent, restored, viewer }));
+
+// The viewer Theorem gives, which mounts already open.
+let openAt: (index: number) => void = () => undefined;
+const pictures = ['a', 'b'].map((alt) => ({
+  type: 'image' as const,
+  src: `https://app.test/${alt}.png`,
+  alt,
+}));
+function Pictures() {
+  const own = useMediaViewer(pictures);
+  openAt = own.open;
+  return own.element;
+}
+const plain = createRoot(host);
+await act(() => plain.render(h(ToolMediaProvider, {}, h(Pictures))));
+const seen = () =>
+  [...document.querySelectorAll('dialog img')]
+    .map((img) => img.getAttribute('alt'))
+    .filter(Boolean);
+const dialogs = () => document.querySelectorAll('dialog').length;
+const shown = { before: dialogs(), first: [] as unknown[], closed: -1, second: [] as unknown[] };
+await act(() => openAt(0));
+shown.first = seen();
+await act(() => {
+  document.querySelector('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true }));
+  document
+    .querySelector('dialog')
+    ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+});
+await rest();
+shown.closed = dialogs();
+await act(() => openAt(1));
+shown.second = seen();
+await act(() => plain.unmount());
+console.log(JSON.stringify({ typing, streaming, sent, restored, viewer, shown }));

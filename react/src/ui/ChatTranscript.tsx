@@ -27,7 +27,7 @@ import { Token } from '@astryxdesign/core/Token';
 import { Tooltip as HoverTip } from '@astryxdesign/core/Tooltip';
 import { VStack } from '@astryxdesign/core/VStack';
 import { IconCheck, IconCopy } from '@tabler/icons-react';
-import type { LabelOverrides, ToolFailure } from '@theoremjs/agents';
+import type { ErrorKind, LabelOverrides, ToolFailure } from '@theoremjs/agents';
 import type { UserPart, UserRef } from '@theoremjs/agents/interface';
 import { stopText, type TranscriptBlock } from '@theoremjs/agents/interface';
 import type { JsonObject } from '@theoremjs/agents/kernel';
@@ -151,6 +151,11 @@ export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
   /** Whether a finished tool call's row shows how long it ran. Default: true. */
   showToolDurations?: boolean;
   /**
+   * The failure kinds whose failed tool call row says why, after the call's failed label. Default:
+   * every kind. Leave a kind out when the label says enough and the person has nothing to do.
+   */
+  toolFailureReasonKinds?: readonly ErrorKind[];
+  /**
    * Whether a reply shows its work status ("Working for 12s", "Worked for 3.5s"). Default: true.
    * With `false`, a reply whose steps fold under the status keeps it as the fold's trigger, without
    * the time ("Worked"); any other reply shows none.
@@ -197,6 +202,9 @@ const ShowToolData = createContext(true);
 /** Whether a finished tool call's row shows how long it ran (`ChatTranscriptProps.showToolDurations`). */
 const ShowToolDurations = createContext(true);
 
+/** The kinds whose failed row says why; every kind when none are named (`toolFailureReasonKinds`). */
+const ToolFailureReasonKinds = createContext<readonly ErrorKind[] | undefined>(undefined);
+
 /** Whether a reply shows its work status (`ChatTranscriptProps.showWorkStatus`). */
 const ShowWorkStatus = createContext(true);
 
@@ -215,7 +223,12 @@ const DetailsSlot = createContext<((message: ChatMessageDetails) => ReactNode) |
 );
 
 /** What a tool call's row shows beside its label. */
-type ToolRowShows = { usage: boolean; detail: boolean; duration: boolean };
+type ToolRowShows = {
+  usage: boolean;
+  detail: boolean;
+  duration: boolean;
+  reasonKinds: readonly ErrorKind[] | undefined;
+};
 
 /** What the transcript's props say a tool call's row shows. */
 function useToolRowShows(): ToolRowShows {
@@ -223,6 +236,7 @@ function useToolRowShows(): ToolRowShows {
     usage: useContext(ShowUsage),
     detail: useContext(ShowToolData),
     duration: useContext(ShowToolDurations),
+    reasonKinds: useContext(ToolFailureReasonKinds),
   };
 }
 
@@ -1004,9 +1018,10 @@ function failedToolItem(
   return {
     ...base,
     status: 'error',
-    target: said,
+    ...(shows.reasonKinds?.includes(state.failure.kind) === false
+      ? {}
+      : { target: said, errorMessage: said }),
     ...toolUsageStats(state, shows),
-    errorMessage: said,
     ...rowDetail(
       t,
       tool,
@@ -1494,17 +1509,19 @@ export function ChatTranscript<Host extends JsonObject = JsonObject>(
             <RenderRef.Provider value={props.renderRef}>
               <ShowToolData.Provider value={props.showToolData !== false}>
                 <ShowToolDurations.Provider value={props.showToolDurations !== false}>
-                  <ShowWorkStatus.Provider value={props.showWorkStatus !== false}>
-                    <ShowResumedNotice.Provider value={props.showResumedNotice !== false}>
-                      <NameTiming.Provider value={props.nameAppears ?? 'at-start'}>
-                        <ChatTranscriptBody
-                          {...props}
-                          turnKeyOf={turnKeyOf}
-                          turnTimeOf={turnTimeOf}
-                        />
-                      </NameTiming.Provider>
-                    </ShowResumedNotice.Provider>
-                  </ShowWorkStatus.Provider>
+                  <ToolFailureReasonKinds.Provider value={props.toolFailureReasonKinds}>
+                    <ShowWorkStatus.Provider value={props.showWorkStatus !== false}>
+                      <ShowResumedNotice.Provider value={props.showResumedNotice !== false}>
+                        <NameTiming.Provider value={props.nameAppears ?? 'at-start'}>
+                          <ChatTranscriptBody
+                            {...props}
+                            turnKeyOf={turnKeyOf}
+                            turnTimeOf={turnTimeOf}
+                          />
+                        </NameTiming.Provider>
+                      </ShowResumedNotice.Provider>
+                    </ShowWorkStatus.Provider>
+                  </ToolFailureReasonKinds.Provider>
                 </ShowToolDurations.Provider>
               </ShowToolData.Provider>
             </RenderRef.Provider>

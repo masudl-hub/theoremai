@@ -41,7 +41,12 @@ import {
 } from '../../tools/execute.ts';
 import { formatToolFailureForModel, formatToolResult } from '../../tools/model-text.ts';
 import { profileToolsParallel } from '../../tools/resolve.ts';
-import type { ModelToolResult, ToolCallEvent, ToolFailure } from '../../tools/types.ts';
+import type {
+  ModelToolResult,
+  ToolCallEvent,
+  ToolCallRequest,
+  ToolFailure,
+} from '../../tools/types.ts';
 import { isReplyEvent, type ReasoningPart } from '../../turn-events.ts';
 import type {
   Profile,
@@ -820,6 +825,18 @@ function stepReply(outcome: StepOutcome): TurnHistoryMessage[] {
   });
 }
 
+/** A step's call as its first event shows it; a call that already failed is not worded. */
+function stepCallRequest(
+  call: ToolCallBase & { shown: Record<string, unknown>; failure?: unknown },
+  tools: StepExecutionState['tools'],
+  step: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount'>,
+): TurnEventOf<'tool'> {
+  const activity = call.failure
+    ? undefined
+    : callActivity(tools.get(call.name)?.labels, call.shown);
+  return toolCallRequestEvent(call, call.shown, { ...step, ...(activity ? { activity } : {}) });
+}
+
 /**
  * Run the model's calls. Each reaches the host as its raw call first, all of them before
  * any runs; their phases then arrive as each tool gives them. With `tools.parallel` they
@@ -865,13 +882,10 @@ async function* handleModelCalls(
         }),
   }));
   for (const [index, call] of calls.entries()) {
-    const request = toolCallRequestEvent(call, call.shown, {
+    const request = stepCallRequest(call, state.tools, {
       ...(index === 0 && reasoning.length ? { reasoning } : {}),
       stepId,
       stepCallCount: calls.length,
-      ...(call.failure
-        ? {}
-        : { activity: callActivity(state.tools.get(call.name)?.labels, call.shown) }),
     });
     state.allEmittedEvents.push(request);
     yield request;

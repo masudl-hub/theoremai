@@ -8,22 +8,25 @@ import type { ToolCallEvent, TurnEvent, TurnEventOf } from '../kernel/types.ts';
 import { partialJsonObject } from '../kernel/util/partial-json.ts';
 import type { ToolCall } from './types.ts';
 
+/** A call as its first event makes it. */
+function madeCall(tool: Extract<ToolCallEvent, { phase?: undefined }>): ToolCall {
+  return {
+    name: tool.name,
+    callId: tool.callId,
+    ...(tool.operationId ? { operationId: tool.operationId } : {}),
+    arguments: tool.arguments,
+    ...(tool.activity ? { activity: tool.activity } : {}),
+    ...(tool.reasoning ? { reasoning: tool.reasoning } : {}),
+    ...(tool.stepId ? { stepId: tool.stepId } : {}),
+  };
+}
+
 /**
  * The raw call comes first for every call (`turnEventSchema`); a phase for a call never made is a
  * broken stream.
  */
 function applyToolEvent(call: ToolCall | undefined, tool: ToolCallEvent): ToolCall {
-  if (tool.phase === undefined) {
-    return {
-      name: tool.name,
-      callId: tool.callId,
-      ...(tool.operationId ? { operationId: tool.operationId } : {}),
-      arguments: tool.arguments,
-      ...(tool.activity ? { activity: tool.activity } : {}),
-      ...(tool.reasoning ? { reasoning: tool.reasoning } : {}),
-      ...(tool.stepId ? { stepId: tool.stepId } : {}),
-    };
-  }
+  if (tool.phase === undefined) return madeCall(tool);
   if (call === undefined) {
     throw new TheoremError(
       'bad_response',

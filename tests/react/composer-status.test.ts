@@ -142,3 +142,14 @@ Deno.test('no problem draws no card', async () => {
   assertEquals(drawn.status(), null);
   await drawn.close();
 });
+
+Deno.test("the working pill's end padding is a property the host sets, with Theorem's ring as the default", async () => {
+  const drawn = await row({ phase: 'streaming', workingSince: Date.now(), onStop: () => {} });
+  const pill = drawn.host.querySelector<HTMLElement>('[data-pill="working"]');
+  assert(pill);
+  assertEquals(
+    pill.style.paddingInlineEnd,
+    'var(--theorem-composer-pill-end-padding, calc((var(--theorem-composer-pill-height, var(--size-element-lg)) - var(--size-element-sm)) / 2))',
+  );
+  await drawn.close();
+});

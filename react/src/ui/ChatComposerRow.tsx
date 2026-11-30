@@ -127,7 +127,7 @@ const PILL: CSSProperties = {
 /** why: The stop button sits in the pill's end with the same ring of space all round it. */
 const WORKING_PILL: CSSProperties = {
   ...PILL,
-  paddingInlineEnd: `calc((${PILL_HEIGHT} - var(--size-element-sm)) / 2)`,
+  paddingInlineEnd: knob('pill-end-padding', `calc((${PILL_HEIGHT} - var(--size-element-sm)) / 2)`),
 };
 /** invariant: The pill row keeps one pill's height whatever it holds, so the composer never moves. */
 const PILL_ROW: CSSProperties = { paddingInline: INSET, minHeight: PILL_HEIGHT };

@@ -211,6 +211,7 @@ Each part of the look is a CSS custom property. Set it on any element above the 
 | `--theorem-composer-pill-radius` | The corner radius of each pill and of the stop button. | `var(--radius-full)` |
 | `--theorem-composer-pill-fill` | The fill of each pill. | the surface's fill |
 | `--theorem-composer-pill-shadow` | The shadow of each pill. | the surface's shadow |
+| `--theorem-composer-pill-end-padding` | The space between the working pill's stop button and the pill's end. | half the pill's height less the stop button's, so the same ring of space goes round the button |
 | `--theorem-composer-pill-align` | Where one pill sits in the row, as `justify-content`. Two or more pills start at the row's start, and scroll once they do not fit. | `center` |
 
 ```tsx

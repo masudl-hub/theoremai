@@ -23,6 +23,7 @@ import {
 } from '@theoremjs/agents';
 import {
   applyToolEvent,
+  foldTurnEvents,
   type ToolEndBlock,
   type TranscriptBlock,
 } from '@theoremjs/agents/interface';
@@ -156,7 +157,12 @@ export type WriteContext = {
 export type DetachedEnding = {
   operationId: string;
   tool: Extract<Extract<TurnEvent, { type: 'tool' }>['tool'], { phase: 'complete' | 'error' }>;
+  /** What the call cited; absent when it cited nothing. */
+  sources?: Extract<TurnEvent, { type: 'citation' }>['sources'];
 };
+
+/** What a call's end adds to a transcript: its `tool-end` block, then what it cited, if anything. */
+export type ToolEndBlocks = [ToolEndBlock, ...TranscriptBlock[]];
 
 type ToolBlock = Extract<TranscriptBlock, { kind: 'tool' }>;
 type ToolCall = ToolBlock['tool'];
@@ -171,16 +177,23 @@ export function awaitsEnd(
   return !transcript.some((end) => end.kind === 'tool-end' && end.tool.operationId === operationId);
 }
 
+/** The id of the `tool-end` block of one operation, and of the citation block after it. */
+const endId = (operationId: string) => `end-${operationId}`;
+const citedId = (operationId: string) => `${endId(operationId)}-sources`;
+
 /**
- * The block that ends the call `start` left running, as `ending` ended it. A store's `end` places
- * it with `withToolEnd`.
+ * The blocks that end the call `start` left running, as `ending` ended it. A store's `end` places
+ * them with `withToolEnd`.
  */
-export function toolEndBlock(start: ToolBlock, ending: DetachedEnding): ToolEndBlock {
-  return {
-    id: `end-${ending.operationId}`,
-    kind: 'tool-end',
-    tool: applyToolEvent(start.tool, ending.tool),
-  };
+export function toolEndBlocks(start: ToolBlock, ending: DetachedEnding): ToolEndBlocks {
+  const { operationId, sources } = ending;
+  const cited = sources
+    ? foldTurnEvents([{ type: 'citation', sources, callId: start.tool.callId }])
+    : [];
+  return [
+    { id: endId(operationId), kind: 'tool-end', tool: applyToolEvent(start.tool, ending.tool) },
+    ...cited.map((block) => ({ ...block, id: citedId(operationId) })),
+  ];
 }
 
 /** When the reply a `turn-done` closes began (epoch ms), when it is stamped. */
@@ -219,19 +232,20 @@ function endIndex(transcript: readonly TranscriptBlock[], start: number, end: To
 }
 
 /**
- * `transcript` with `end` where its call ended. The same array when it holds no call of that
+ * `transcript` with `blocks` where their call ended. The same array when it holds no call of that
  * operation as it detached, or already has its end.
  */
 export function withToolEnd(
   transcript: readonly TranscriptBlock[],
-  end: ToolEndBlock,
+  blocks: ToolEndBlocks,
 ): readonly TranscriptBlock[] {
+  const [end] = blocks;
   const start = transcript.findIndex(
     (block) => block.kind === 'tool' && block.tool.operationId === end.tool.operationId,
   );
   const call = transcript[start];
   if (!call || !awaitsEnd(call, transcript)) return transcript;
-  return transcript.toSpliced(endIndex(transcript, start, end.tool), 0, end);
+  return transcript.toSpliced(endIndex(transcript, start, end.tool), 0, ...blocks);
 }
 
 export type ConversationWriteResult =
@@ -260,8 +274,8 @@ export interface TheoremConversationStore {
   ): Promise<ConversationWriteResult>;
   /**
    * A call a reply left running in the background ended. In whichever of the session's
-   * conversations holds the call's block, the store adds a `tool-end` block (`toolEndBlock`) where
-   * the call ended (`withToolEnd`), leaves the call's block as it detached, and keeps the end when
+   * conversations holds the call's block, the store adds a `tool-end` block, and a citation block
+   * for what the call cited (`toolEndBlocks`), where the call ended (`withToolEnd`), leaves the call's block as it detached, and keeps the end when
    * a later write lacks it. It changes no revision, so a reply
    * that runs meanwhile still saves. With no such block (it was rewound away) it changes nothing.
    * A store that keeps nothing (`createSealedConversationStore`) does nothing: the page reads the
@@ -350,7 +364,7 @@ function withEnding(
       block.kind === 'tool' && block.tool.operationId === ending.operationId,
   );
   // why: A call rewound away has no block, and takes no end.
-  return [...(start ? withToolEnd(transcript, toolEndBlock(start, ending)) : transcript)];
+  return [...(start ? withToolEnd(transcript, toolEndBlocks(start, ending)) : transcript)];
 }
 
 /** `next`, with each end `stored` holds whose call `next` still holds and has no end for. */
@@ -359,8 +373,12 @@ function keptEnds(
   stored: StoredConversation | undefined,
 ): StoredConversation {
   let transcript: readonly TranscriptBlock[] = next.transcript;
-  for (const block of stored?.transcript ?? []) {
-    if (block.kind === 'tool-end') transcript = withToolEnd(transcript, block);
+  const held = stored?.transcript ?? [];
+  for (const [i, block] of held.entries()) {
+    if (block.kind !== 'tool-end') continue;
+    const cited = citedId(block.tool.operationId ?? '');
+    const after = held.slice(i + 1, i + 2).filter((next) => next.id === cited);
+    transcript = withToolEnd(transcript, [block, ...after]);
   }
   return transcript === next.transcript ? next : { ...next, transcript: [...transcript] };
 }

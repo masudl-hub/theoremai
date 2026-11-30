@@ -5,7 +5,9 @@ const load = (path: string) => import(path);
 const react = '../../react/node_modules';
 const React = await load(`${react}/react/index.js`);
 const { renderToStaticMarkup } = await load(`${react}/react-dom/server.node.js`);
-const { Icons, noIcon, TheoremIconsProvider } = await load('../../react/src/ui/icons.ts');
+const { Icons, noIcon, TheoremIconsProvider, useCitationIcons } = await load(
+  '../../react/src/ui/icons.ts',
+);
 const { createElement } = React.default ?? React;
 
 const mark = (name: string) => () => createElement('mark', null, name);
@@ -34,6 +36,27 @@ Deno.test('a host draws a name differently, and a nested provider keeps the rest
   assert(!html.includes('pen'));
   assert(!html.includes('tabler-icon-edit'));
   assertStringIncludes(html, 'tabler-icon-search');
+});
+
+Deno.test("a site has the icon the host's hook gives it, and none without a hook", () => {
+  const Marks = () => {
+    const iconOf = useCitationIcons(['a.example', 'b.example']);
+    return createElement('p', null, `${iconOf('a.example')} ${iconOf('b.example')}`);
+  };
+  const given = (sites: readonly string[]) => (site: string) =>
+    site === sites[0] ? `/icons/${site}` : undefined;
+  assertStringIncludes(renderToStaticMarkup(createElement(Marks)), '>undefined undefined<');
+  assertStringIncludes(
+    renderToStaticMarkup(
+      createElement(
+        TheoremIconsProvider,
+        { citationIcons: given },
+        // why: A nested provider that names no hook keeps the one above.
+        createElement(TheoremIconsProvider, { icons: {} }, createElement(Marks)),
+      ),
+    ),
+    '>/icons/a.example undefined<',
+  );
 });
 
 // why: A glyph imported anywhere else could not be changed by a host.

@@ -67,7 +67,7 @@ import {
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
 import { type TurnClock, useTurnClock } from '../hooks/use-turn-clock.ts';
 import { useDisclosureMotion } from './disclosure-motion.ts';
-import { Icons } from './icons.ts';
+import { Icons, useCitationIcons } from './icons.ts';
 import {
   type LabelText,
   toolNameLabel,
@@ -839,6 +839,8 @@ function sourceTitle(title: string) {
 /** One chip; the rest open in a scrollable DropdownMenu with favicons. */
 function Sources({ citations }: { citations: readonly SourceCitation[] }) {
   const t = useLabels();
+  const iconOf = useCitationIcons(citations.flatMap(({ site }) => (site ? [site] : [])));
+  const icon = (citation: SourceCitation) => (citation.site ? iconOf(citation.site) : undefined);
   if (citations.length === 0) return null;
   return (
     <OverflowList
@@ -851,7 +853,7 @@ function Sources({ citations }: { citations: readonly SourceCitation[] }) {
           return citation ? [citation] : [];
         });
         if (more.length === 0) return null;
-        const favicon = more.find((citation) => citation.icon)?.icon;
+        const favicon = more.map(icon).find((src) => src !== undefined);
         const moreLabel = t('@theorem.transcript.sources_more', { count: more.length });
         return (
           <DropdownMenu
@@ -871,14 +873,15 @@ function Sources({ citations }: { citations: readonly SourceCitation[] }) {
                 />
               </button>
             )}
-            items={more.map((citation) => ({
-              id: citation.key,
-              label: sourceTitle(citation.title),
-              ...(citation.icon
-                ? { icon: <img src={citation.icon} alt="" style={SOURCE_FAVICON} /> }
-                : {}),
-              ...(citation.href ? { href: citation.href, target: '_blank' as const } : {}),
-            }))}
+            items={more.map((citation) => {
+              const src = icon(citation);
+              return {
+                id: citation.key,
+                label: sourceTitle(citation.title),
+                ...(src ? { icon: <img src={src} alt="" style={SOURCE_FAVICON} /> } : {}),
+                ...(citation.href ? { href: citation.href, target: '_blank' as const } : {}),
+              };
+            })}
           />
         );
       }}
@@ -886,7 +889,7 @@ function Sources({ citations }: { citations: readonly SourceCitation[] }) {
       {citations.map((citation, i) => (
         <Citation
           key={citation.key}
-          source={{ title: citation.title, url: citation.href, src: citation.icon }}
+          source={{ title: citation.title, url: citation.href, src: icon(citation) }}
           number={i + 1}
         />
       ))}

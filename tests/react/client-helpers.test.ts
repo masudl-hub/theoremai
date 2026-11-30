@@ -1095,9 +1095,8 @@ Deno.test('source citations link only http(s) sources', () => {
   );
 });
 
-Deno.test('a source favicon names only its site, never the page', () => {
+Deno.test("a source names its site for the host's icon, never the page", () => {
   const web = (title: string, uri: string): Source => ({ type: 'web', title, uri });
-  const favicon = (site: string) => `https://www.google.com/s2/favicons?domain=${site}&sz=32`;
   const citations = citationsFromBlock({
     kind: 'citation',
     id: 'c1',
@@ -1113,8 +1112,8 @@ Deno.test('a source favicon names only its site, never the page', () => {
     ],
   });
   assertEquals(
-    citations.map((citation) => citation.icon),
-    [favicon('docs.example.org'), favicon('lisboa.pt'), undefined, undefined],
+    citations.map((citation) => citation.site),
+    ['docs.example.org', 'lisboa.pt', undefined, undefined],
   );
 });
 

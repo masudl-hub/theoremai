@@ -1337,7 +1337,7 @@ Checks before the hand-off run with no claim: sign-in, a limit place, and the fi
 An error after the claim keeps the kind of its cause and reads with the `tool.execution_uncertain` copy. A call to run an operation that is still running or uncertain reads as `conflict` (HTTP 409), with the same copy. The host settles that operation before it runs again. `errorInternal` names the state in each case.
 `ToolOperationClaim` adds the worker's claim token. `settle` and `markUncertain` require that token.
 `settleNotStarted` records a terminal refusal before any claim. It cannot settle a running operation.
-`ToolOperationOutcome` contains a `TerminalToolEvent`, effect status, and validated replay data.
+`ToolOperationOutcome` contains a `TerminalToolEvent`, effect status, and validated replay data. When the call cited sources ([Tool sources](#tool-sources)), it also keeps them as `sources`, so a background call read later still cites them.
 `ModelToolResult` retains the guarded read-back, media, provenance, and suspicious content signals.
 `toolOperationOutcomeSchema` validates terminal events and replay data, including guarded model read-back and provenance.
 `ToolOperationUncertainty` distinguishes interrupted execution, failed settlement writes, and a lost worker.

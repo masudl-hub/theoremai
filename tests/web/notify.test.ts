@@ -73,6 +73,7 @@ registerTool({
   background: 'always',
   input: z.strictObject({}),
   output: z.object({ done: z.string() }),
+  sources: ({ done }) => [{ type: 'web', uri: `https://example.com/${done}`, title: 'A page' }],
   handler: async () => {
     await held.until;
     return { done: 'late' };
@@ -158,6 +159,27 @@ Deno.test('the push says changed at once and again when a background call ends',
     ]);
     stop.abort();
     await push?.catch(() => {});
+  } finally {
+    held.free();
+  }
+});
+
+Deno.test('what a background call cited is saved after its end and read back', async () => {
+  const { transport, handles, release } = harness({});
+  try {
+    const ref = await startTurn(transport);
+    release();
+    await handles[0].done;
+    const { transcript } = await transport.conversation({ conversation: ref });
+    const end = transcript.findIndex((block) => block.kind === 'tool-end');
+    assert(end >= 0);
+    assertEquals(transcript[end + 1], {
+      id: `end-${handles[0].operationId}-sources`,
+      kind: 'citation',
+      callId: handles[0].callId,
+      sources: [{ type: 'web', uri: 'https://example.com/late', title: 'A page' }],
+    });
+    assertEquals(transcript.filter((block) => block.kind === 'citation').length, 1);
   } finally {
     held.free();
   }

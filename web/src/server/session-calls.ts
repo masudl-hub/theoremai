@@ -664,10 +664,10 @@ async function saveEnding(
   outcome: ToolOperationOutcome,
 ): Promise<void> {
   const { endings } = ctx;
-  const tool = endings && readerEnding(outcome, endings.forReader);
-  if (!endings || !tool) return;
+  const ending = endings && readerEnding(operationId, outcome, endings.forReader);
+  if (!endings || !ending) return;
   try {
-    await endings.store.end(at.sessionId, { operationId, tool });
+    await endings.store.end(at.sessionId, ending);
   } catch (err) {
     ctx.options.onError?.(err, at);
   }

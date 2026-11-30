@@ -200,6 +200,18 @@ import { noIcon, TheoremIconsProvider } from '@theoremjs/react/ui';
 
 An icon is a component. It takes the SVG attributes Theorem gives it and a `size`. `noIcon` draws nothing. `TheoremIconName` lists the names; `react/src/ui/icons.ts` gives each default. The tool access and action marks are `accessReadOnly`, `accessReadWrite`, `accessDestructive`, `actionRead`, `actionWrite` and `actionDelete`. The approval card marks a call with its tool's `actionKind` when it has one, and with its access otherwise. `useTheoremIcons()` gives your own components the same glyphs. The `'row'` composer's are `composerWorking` and `composerBackgroundJob`, before a pill's words (default: Astryx's Spinner), and `composerStop`, in the working pill's stop button.
 
+A source under a reply has no icon of its own. `citationIcons` on `TheoremIconsProvider` is a hook you write: it gets the sites of a reply's sources and returns each site's icon URL, or undefined for none. Theorem asks no icon service itself. Keep the hook's identity stable, such as a function at module scope.
+
+```tsx
+import { type UseCitationIcons, TheoremIconsProvider } from '@theoremjs/react/ui';
+
+const useSiteIcons: UseCitationIcons = () => (site) => `/icons/${encodeURIComponent(site)}`;
+
+<TheoremIconsProvider citationIcons={useSiteIcons}>
+  <TheoremChat endpoint="/api/chat" />
+</TheoremIconsProvider>;
+```
+
 The glyphs Astryx's own components draw come from the theme, not from this map: `theoremTheme` sets them to `tablerIcons`, and a theme that extends it can change them.
 
 ### The row composer's look

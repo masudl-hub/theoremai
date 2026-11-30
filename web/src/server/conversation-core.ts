@@ -41,7 +41,6 @@ import {
   type ComposerProfileInterface,
   interfaceFromProfile,
   refuseInterfacePick,
-  type ToolEndBlock,
   type TranscriptBlock,
 } from '@theoremjs/agents/interface';
 import type {
@@ -86,7 +85,8 @@ import {
   type ReplyEnd,
   type StoredConversation,
   type TheoremConversationStore,
-  toolEndBlock,
+  type ToolEndBlocks,
+  toolEndBlocks,
   unknownConversation,
   withToolEnd,
 } from './conversation-store.ts';
@@ -1213,7 +1213,7 @@ async function lateEnd<Item extends InboxItem>(
   block: ToolBlock,
   operations: TheoremSessionState['operations'],
   host: ConversationHost,
-): Promise<ToolEndBlock | undefined> {
+): Promise<ToolEndBlocks | undefined> {
   const { tool } = block;
   const id = tool.operationId;
   const operation = id && Object.hasOwn(operations, id) ? operations[id] : undefined;
@@ -1228,15 +1228,17 @@ async function lateEnd<Item extends InboxItem>(
     const failure = { code: 'outcome_withheld', kind: 'blocked', message } as const;
     const { name, callId } = tool;
     const at = operation.settledAt;
-    return {
-      id: `end-${id}`,
-      kind: 'tool-end',
-      tool: {
-        ...tool,
-        state: { name, callId, at, phase: 'error', failure, readBack: message },
-        endedAt: at,
+    return [
+      {
+        id: `end-${id}`,
+        kind: 'tool-end',
+        tool: {
+          ...tool,
+          state: { name, callId, at, phase: 'error', failure, readBack: message },
+          endedAt: at,
+        },
       },
-    };
+    ];
   }
   const { name, callId } = tool;
   const outcome = detachedEnd(
@@ -1244,8 +1246,8 @@ async function lateEnd<Item extends InboxItem>(
     operation,
     labels,
   );
-  const ending = outcome && readerEnding(outcome, host.forReader);
-  return ending && id ? toolEndBlock(block, { operationId: id, tool: ending }) : undefined;
+  const ending = outcome && id ? readerEnding(id, outcome, host.forReader) : undefined;
+  return ending && toolEndBlocks(block, ending);
 }
 
 /** The answer's reply, handed first what the paused reply read, so it tells them as it goes on. */

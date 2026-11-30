@@ -193,16 +193,46 @@ export type TheoremIconMap = Readonly<Record<TheoremIconName, TheoremIconGlyph>>
 
 const IconsContext = createContext<TheoremIconMap>(DEFAULT_ICONS);
 
+/**
+ * A hook the host writes: given the sites of a reply's sources, it returns each site's icon URL,
+ * or undefined for a site that has none to show.
+ *
+ * invariant: It is called as a hook, so give one function that stays the same while mounted.
+ */
+export type UseCitationIcons = (sites: readonly string[]) => (site: string) => string | undefined;
+
+// why: An icon for a site comes from a service, and which one to ask is the host's to choose.
+const useNoCitationIcons: UseCitationIcons = () => () => undefined;
+
+const CitationIconsContext = createContext<UseCitationIcons>(useNoCitationIcons);
+
+/** The icons of these sites, from the host's hook. */
+export function useCitationIcons(sites: readonly string[]): (site: string) => string | undefined {
+  const useHostIcons = use(CitationIconsContext);
+  return useHostIcons(sites);
+}
+
 export type TheoremIconsProviderProps = {
   /** The names to draw differently; the rest keep what the nearest provider above gives them. */
   icons?: Partial<TheoremIconMap>;
+  /** Where a source's site icon comes from. Unset above and here, a source has no icon. */
+  citationIcons?: UseCitationIcons;
   children: ReactNode;
 };
 
-export function TheoremIconsProvider({ icons, children }: TheoremIconsProviderProps) {
+export function TheoremIconsProvider({
+  icons,
+  citationIcons,
+  children,
+}: TheoremIconsProviderProps) {
   const above = use(IconsContext);
   const merged = useMemo(() => ({ ...above, ...icons }), [above, icons]);
-  return createElement(IconsContext, { value: merged }, children);
+  const citationsAbove = use(CitationIconsContext);
+  return createElement(
+    IconsContext,
+    { value: merged },
+    createElement(CitationIconsContext, { value: citationIcons ?? citationsAbove }, children),
+  );
 }
 
 /** The glyphs in force here, for a caller that must know which one it holds. */

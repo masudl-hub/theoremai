@@ -7,7 +7,7 @@ import {
   emptyConversation,
   type StoredConversation,
   type TheoremConversationStore,
-  toolEndBlock,
+  toolEndBlocks,
   unknownConversation,
   withToolEnd,
 } from '../../web/src/server/mod.ts';
@@ -122,6 +122,8 @@ const ENDING = {
   },
 } as const;
 
+const SOURCES = [{ type: 'web' as const, uri: 'https://example.com/a', title: 'A page' }];
+
 const phaseOf = (conversation: StoredConversation | undefined) =>
   conversation?.transcript.flatMap((block) =>
     block.kind === 'tool' || block.kind === 'tool-end' ? [block.tool.state?.phase] : [],
@@ -152,10 +154,31 @@ Deno.test("a memory store saves a call's end as its own block, and a stale write
   assertEquals(kindsOf(kept?.conversation), ['user-text', 'tool', 'text', 'tool-end']);
 });
 
+Deno.test('what a call cited is kept right after its end, once, through a stale write', async () => {
+  const store = createMemoryConversationStore();
+  const written = await store.write('session-a', null, null, detaching());
+  if (!written.written) throw new Error('expected the conversation to be written');
+  const ending = { ...ENDING, sources: [...SOURCES, ...SOURCES] };
+  await store.end('session-a', ending);
+  await store.end('session-a', ending);
+  const next = detaching();
+  next.transcript.push({ id: 'text-1', kind: 'text', text: 'Still looking.' });
+  const later = await store.write('session-a', written.ref, written.revision, next);
+  if (!later.written) throw new Error('expected the write from the current revision to land');
+  const kept = (await store.read('session-a', later.ref))?.conversation;
+  assertEquals(kindsOf(kept), ['user-text', 'tool', 'text', 'tool-end', 'citation']);
+  assertEquals(kept?.transcript.at(-1), {
+    id: 'end-op_1-sources',
+    kind: 'citation',
+    callId: 'c1',
+    sources: SOURCES,
+  });
+});
+
 Deno.test('an end goes after the reply it ended in, and before a later one', () => {
   const [user, call] = detaching().transcript;
   if (!user || call?.kind !== 'tool') throw new Error('expected a call');
-  const end = toolEndBlock(call, ENDING);
+  const end = toolEndBlocks(call, ENDING);
   const done = (id: string, endedAt: number): TranscriptBlock => ({
     id,
     kind: 'turn-done',
@@ -200,8 +223,14 @@ Deno.test("a call's end block changes nothing in the history the model reads", (
   if (!user || call?.kind !== 'tool') throw new Error('expected a call');
   const words: TranscriptBlock = { id: 'text-1', kind: 'text', text: 'Looking.' };
   assertEquals(
-    historyFromTranscriptBlocks([user, call, toolEndBlock(call, ENDING), words]),
-    historyFromTranscriptBlocks([user, call, words]),
+    historyFromTranscriptBlocks([
+      user,
+      call,
+      { id: 'done-1', kind: 'turn-done' },
+      ...toolEndBlocks(call, { ...ENDING, sources: SOURCES }),
+      words,
+    ]),
+    historyFromTranscriptBlocks([user, call, { id: 'done-1', kind: 'turn-done' }, words]),
   );
 });
 

@@ -28,6 +28,20 @@ Deno.test('an end after a closed reply starts a turn, and the later reply follow
   assertEquals(turns([user, start, done, end]), [['user-1'], ['tool-1'], ['end-op_1']]);
 });
 
+Deno.test('what an end cited stays with its row', () => {
+  const cited: TranscriptBlock = {
+    id: 'end-op_1-sources',
+    kind: 'citation',
+    callId: 'c1',
+    sources: [{ type: 'web', uri: 'https://example.com', title: 'A page' }],
+  };
+  assertEquals(turns([user, start, done, end, cited]), [
+    ['user-1'],
+    ['tool-1'],
+    ['end-op_1', 'end-op_1-sources'],
+  ]);
+});
+
 Deno.test('an end told inside a reply stays in that reply', () => {
   assertEquals(turns([user, start, end, words]), [['user-1'], ['tool-1', 'end-op_1', 'text-1']]);
 });

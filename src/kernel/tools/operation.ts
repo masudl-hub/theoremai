@@ -3,9 +3,10 @@ import { type ErrorKind, TheoremError } from '../../guardrails/error.ts';
 import { errorKindSchema, guardrailHit, provenance } from '../../guardrails/event-schemas.ts';
 import { type JsonObject, type JsonValue, jsonObjectSchema, jsonValueSchema } from '../json.ts';
 import type { InjectUnit } from '../stages.ts';
-import type { GateReference, TurnEventOf } from '../turn-events.ts';
+import type { GateReference, Source, TurnEventOf } from '../turn-events.ts';
 import {
   interactionPartSchema,
+  sourceSchema,
   TURN_EVENT_SCHEMAS,
   toolOutputPartRecord,
   turnHistoryMessageSchema,
@@ -60,6 +61,8 @@ export interface ToolOperationReply {
 export interface ToolOperationOutcome {
   event: TerminalToolEvent;
   effects: 'not_started' | 'completed' | 'unknown';
+  /** What the call's own `citation` events cited, so an end read later cites it too. */
+  sources?: Source[];
   replay: {
     modelResult?: ModelToolResult;
     outputRaw?: unknown;
@@ -182,6 +185,7 @@ export const toolOperationReplySchema: z.ZodType<ToolOperationReply> = z.strictO
 export const toolOperationOutcomeSchema: z.ZodType<ToolOperationOutcome> = z.strictObject({
   event: terminalSchema,
   effects: z.enum(['not_started', 'completed', 'unknown']),
+  sources: z.array(sourceSchema).optional(),
   replay: z.strictObject({
     modelResult: modelResultSchema.optional(),
     outputRaw: jsonValueSchema.optional(),

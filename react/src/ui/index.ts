@@ -71,6 +71,7 @@ export {
   TheoremIconsProvider,
   type TheoremIconsProviderProps,
   tablerIcons,
+  type UseCitationIcons,
   useTheoremIcons,
 } from './icons.ts';
 export { LiveCaptionsPanel, type LiveCaptionsPanelProps } from './LiveCaptionsPanel.tsx';

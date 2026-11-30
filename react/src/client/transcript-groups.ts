@@ -155,6 +155,18 @@ function joinsTurn(last: TranscriptTurnGroup | undefined, isUser: boolean): bool
 /** The app's key for the turn a block's `host` value belongs to. */
 export type TurnKeyOf = (host: JsonObject) => string;
 
+/** When the app says a block's `host` value was written, in milliseconds since the epoch. */
+export type TurnTimeOf = (host: JsonObject) => number | undefined;
+
+/** The times the app gives a message's `host` values, in block order. */
+export function hostTimes(
+  host: readonly JsonObject[] | undefined,
+  timeOf: TurnTimeOf | undefined,
+): number[] {
+  if (!timeOf) return [];
+  return (host ?? []).flatMap((value) => timeOf(value) ?? []);
+}
+
 /**
  * Whether the app lets two neighbouring blocks share a turn: their keys are equal. A block with no
  * `host` value has no key, and shares a turn only with another that has none.

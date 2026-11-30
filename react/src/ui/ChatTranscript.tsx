@@ -52,6 +52,7 @@ import {
   type ComposeAssistantTurnOptions,
   composeAssistantTurn,
   groupTranscriptBlocks,
+  hostTimes,
   pendingPromptOf,
   promptReplyKey,
   promptTime,
@@ -170,6 +171,13 @@ export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
    * never reads what a key means. Without it, neighbours from one side share a message.
    */
   turnKeyOf?: (host: Host) => string;
+  /**
+   * Dates messages by the app's own record: given a block's `host`, return when the block was
+   * written, in milliseconds since the epoch, or `undefined` when the value holds no time. The
+   * person's message takes the first time its blocks give, a reply the last. A message with no
+   * time from the app keeps Theorem's: from the reply's end, or from when the page first showed it.
+   */
+  turnTimeOf?: (host: Host) => number | undefined;
 };
 
 /** Whether the transcript shows usage (`ChatTranscriptProps.usage`). */
@@ -1430,6 +1438,8 @@ export function ChatTranscript<Host extends JsonObject = JsonObject>(
     : undefined;
   const keyOf = props.turnKeyOf;
   const turnKeyOf = keyOf ? (host: JsonObject) => keyOf(host as Host) : undefined;
+  const dateOf = props.turnTimeOf;
+  const turnTimeOf = dateOf ? (host: JsonObject) => dateOf(host as Host) : undefined;
   return (
     <TheoremLabelsProvider>
       <ReplySlot.Provider value={replySlot}>
@@ -1440,7 +1450,11 @@ export function ChatTranscript<Host extends JsonObject = JsonObject>(
                 <ShowToolDurations.Provider value={props.showToolDurations !== false}>
                   <ShowWorkStatus.Provider value={props.showWorkStatus !== false}>
                     <ShowResumedNotice.Provider value={props.showResumedNotice !== false}>
-                      <ChatTranscriptBody {...props} turnKeyOf={turnKeyOf} />
+                      <ChatTranscriptBody
+                        {...props}
+                        turnKeyOf={turnKeyOf}
+                        turnTimeOf={turnTimeOf}
+                      />
                     </ShowResumedNotice.Provider>
                   </ShowWorkStatus.Provider>
                 </ShowToolDurations.Provider>
@@ -1469,6 +1483,7 @@ function ChatTranscriptBody({
   labels,
   clock,
   turnKeyOf,
+  turnTimeOf,
 }: Omit<ChatTranscriptProps, 'slots'>) {
   const groups = useMemo(
     () => groupTranscriptBlocks(blocks, dividers && new Set(Object.keys(dividers)), turnKeyOf),
@@ -1498,7 +1513,7 @@ function ChatTranscriptBody({
         key={group.key}
         blocks={group.blocks}
         host={group.host}
-        at={promptTime(groups, index, timeOf)}
+        at={hostTimes(group.host, turnTimeOf)[0] ?? promptTime(groups, index, timeOf)}
         status={status}
         stopped={stopText(group.stop, group.blocks, labels)}
         error={error}
@@ -1517,7 +1532,7 @@ function ChatTranscriptBody({
       replyStart,
     });
     // why: A reply is dated when it last stopped: a reply that just finished reads "now".
-    const at = endedAt ?? timeOf(key);
+    const at = hostTimes(group.host, turnTimeOf).at(-1) ?? endedAt ?? timeOf(key);
     return (
       <AssistantTurn
         key={key}

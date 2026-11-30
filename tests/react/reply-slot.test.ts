@@ -237,3 +237,28 @@ Deno.test("words from another key draw after an earlier reply's slot, not above 
   assert(html.indexOf('Here is your link.') < card);
   assert(card < html.indexOf('Hello on the call.'));
 });
+
+const written = (id: string, kind: string, writtenAt?: number) => ({
+  id,
+  kind,
+  text: id,
+  host: writtenAt === undefined ? { place: 'page' } : { place: 'page', writtenAt },
+});
+
+Deno.test('turnTimeOf dates a prompt by its first time and a reply by its last', () => {
+  const stamps = [Date.UTC(2004, 0, 15), Date.UTC(2005, 0, 15), Date.UTC(2006, 0, 15)];
+  const html = draw({
+    blocks: [
+      written('u1', 'user-text', stamps[0]),
+      written('u2', 'user-text', Date.UTC(2011, 0, 15)),
+      written('a1', 'text', Date.UTC(2012, 0, 15)),
+      written('a2', 'text', stamps[1]),
+      // why: A block with no time leaves the message the last time the others gave.
+      written('a3', 'text'),
+      written('u3', 'user-text', stamps[2]),
+    ],
+    turnTimeOf: (host: { writtenAt?: number }) => host.writtenAt,
+  });
+  for (const year of ['2004', '2005', '2006']) assertStringIncludes(html, year);
+  assert(!html.includes('2011') && !html.includes('2012'), 'a message took the wrong time');
+});

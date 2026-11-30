@@ -415,6 +415,7 @@ const STATUS: CSSProperties = {
   boxShadow: SHADOW,
   padding: STATUS_PADDING,
 };
+const STATUS_ROLE = { error: 'alert', warning: 'status' } as const;
 
 /**
  * The composer's problem, over the surface so the field stays where it is.
@@ -423,22 +424,17 @@ const STATUS: CSSProperties = {
 function RowStatus({ status, renderStatus }: Pick<ComposerRowParts, 'status' | 'renderStatus'>) {
   if (!status) return null;
   if (renderStatus) return renderStatus(status);
-  const glyph =
-    status.type === 'error' ? (
-      <Icon icon="error" size="sm" color="inherit" />
-    ) : (
-      <Icon icon="warning" size="sm" color="inherit" />
-    );
+  const kind = status.type;
   return (
     <Card
       elevation="none"
       className="theorem-composer-status"
-      data-status={status.type}
-      role={status.type === 'error' ? 'alert' : 'status'}
+      data-status={kind}
+      role={STATUS_ROLE[kind]}
       style={STATUS}
     >
       <HStack gap={2} vAlign="start">
-        {glyph}
+        <Icon icon={kind} size="sm" color="inherit" />
         <StackItem size="fill">
           <Text size="sm">{status.message}</Text>
         </StackItem>

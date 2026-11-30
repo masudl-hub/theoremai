@@ -861,7 +861,8 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     'The heading that opens the repair request sent to the model after a validator or the egress check rejects its output.',
   'repair.prompt_intro':
     'The first line of the repair request, saying why the model is asked to revise.',
-  'repair.prompt_instructions': 'The numbered steps at the end of the repair request, except one for rejected list items, which ends with repair.items_instructions.',
+  'repair.prompt_instructions':
+    'The numbered steps at the end of the repair request, except one for rejected list items, which ends with repair.items_instructions.',
   'repair.history_heading':
     'The heading over the recent conversation in the repair request. Takes {count}, the number of messages shown.',
   'repair.section_previous_output':

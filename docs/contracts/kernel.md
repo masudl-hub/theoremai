@@ -2214,11 +2214,15 @@ what its tools returned, such as a quote to the page that was read.
 | `fix` | The model rewrites the refused items alone, once and while `maxRetries` has an attempt left; an item refused again is removed |
 
 The rewrite is one attempt: it reads only the refused items and each check's
-error (`claims[0]: …`, counted among the refused), under a schema that holds
-only their lists, so the model does not write the kept reply again. It keeps the
-turn's tools and this turn's history. Its guidance is the labels' `repair.items_guidance`.
-Rewrites go back by position. Field validators run first; a reply they send back
-is rewritten whole.
+error (`claims[0]: …`, counted among the refused). It keeps the turn's tools,
+this turn's history, and the reply's schema: the answer tool and the response
+format do not change, so the provider's prompt cache of them still applies. The
+labels' `repair.items_guidance` asks for only the lists that held a refused item.
+
+A model may still write the whole reply, for example when a provider enforces the
+schema. Only the lists that held a refused item are read. A list as long as the
+original gives each rewrite by its index. Any other list gives them by position.
+Field validators run first; a reply they send back is rewritten whole.
 
 Removed items leave on the `structured` event as `removed: [{ path, reason, item }]`,
 and an agent tool returns them as `removed` beside `structured`, so the calling

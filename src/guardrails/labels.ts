@@ -530,7 +530,7 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'repair.default_guidance':
     'Revise the previous output so it satisfies the validator rejection. Preserve the intended user-facing substance unless the guidance says otherwise.',
   'repair.items_guidance':
-    'The previous output holds only the items that were rejected; the rest of your reply is kept. Return only these items, corrected, in the same order.',
+    'The previous output holds only the items that were rejected; the rest of your reply is kept. Answer the same way as before, through the same tool if you used one, with only the lists that hold rejected items. In each of those lists, return only these items, corrected, in the same order.',
   'repair.cut_off_guidance':
     'Your answer was cut off before it ended. Give the whole answer again, written shorter so it fits. Keep what matters most.',
   'repair.reply_cut_off': 'The reply was cut off at the output limit before it ended.',

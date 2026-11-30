@@ -146,8 +146,6 @@ interface PendingItemFix {
   /** The reply the items were refused in; the rewritten ones go back into it. */
   reply: unknown;
   refused: ItemFailure[];
-  /** The profile's own structured schema, put back once the rewrite returns. */
-  structured: ResolvedGeneration['structured'];
 }
 
 interface AttemptFlowState {

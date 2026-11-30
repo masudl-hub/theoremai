@@ -228,6 +228,54 @@ Deno.test('with a validation retry left, a missed answer is repaired', async () 
   assertEquals(of(events, 'error'), []);
 });
 
+Deno.test('a rewrite keeps the tools byte for byte, and merges a partial answer', async () => {
+  registerStructured('rewrittenTurn', {
+    jsonSchema: {
+      type: 'object',
+      properties: {
+        message: { type: 'string' },
+        claims: { type: 'array', items: { type: 'object' } },
+      },
+      required: ['message', 'claims'],
+    },
+  });
+  const cited = (item: unknown) =>
+    typeof item === 'object' && item !== null && 'source' in item
+      ? { isValid: true as const }
+      : { isValid: false as const, error: 'a claim needs a source' };
+  const profile = 'answer_fix_cached';
+  registerProfile(
+    defineProfile({
+      type: 'text',
+      identity: { handle: 'test', system: 'test' },
+      id: profile,
+      ...geminiModels('gemini35FlashLite'),
+      maxSteps: 3,
+      tools: { allow: ['fetch_sensor'] },
+      inputs: { text: true },
+      outputs: {
+        structured: 'rewrittenTurn',
+        validation: { maxRetries: 1, items: { claims: { check: cited, onFail: 'fix' } } },
+      },
+      guardrails: { quota: { perDay: 100 } },
+    }),
+  );
+  const { model, requests } = scripted([
+    answered({ message: 'Dry', claims: [{ claim: 'bare' }] }),
+    answered({ claims: [{ claim: 'bare', source: 'b' }] }),
+  ]);
+  const events = await collect(profile, model);
+  assertEquals(requests.length, 2);
+  assertEquals(JSON.stringify(requests[1]?.wireTools), JSON.stringify(requests[0]?.wireTools));
+  assertEquals(requests[1]?.structured, null);
+  assertEquals(requests[1]?.system, requests[0]?.system);
+  assertEquals(of(events, 'error'), []);
+  assertEquals(
+    of(keptReply(events), 'structured').map((e) => e.structured),
+    [{ message: 'Dry', claims: [{ claim: 'bare', source: 'b' }] }],
+  );
+});
+
 Deno.test('a rewrite that never calls the answer tool removes the refused items and keeps the reply', async () => {
   registerStructured('claimedTurn', {
     jsonSchema: {

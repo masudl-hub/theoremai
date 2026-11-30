@@ -286,7 +286,7 @@ export const openRouterOpenAi: Protocol<OpenRouterOptions> = extendProtocol(open
         begun = true;
         content += collectReasoning(row, details);
         const events: ProtocolEvent[] = [];
-        // probed 2026-10-01: each chat chunk names the upstream host that served it in `provider`, such as "Nvidia".
+        // probed 2026-10-01: recorded chat chunks name the upstream host that served it in `provider`, such as "Nvidia".
         const served = nonEmptyString(row.provider);
         if (served && served !== upstream) {
           upstream = served;

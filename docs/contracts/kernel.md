@@ -905,8 +905,8 @@ the turn it runs. Theorem holds no price.
 | `{ kind: 'estimated', usd }` | The price you declare. A free call is `usd: 0` |
 | `{ kind: 'unknown' }` | The call was billed, and the amount is not known |
 
-The kernel runs it on the output the tool's schema accepted, before the output
-guard and `post_tool`. A result that is later blocked or edited keeps its cost.
+The kernel runs it only for a call it traces, on the output the tool's schema
+accepted, before the output guard and `post_tool`. A result that is later blocked or edited keeps its cost.
 A throw, or any other value (`usd` below 0 included), is a tool `warning`
 (`code: 'cost_invalid'`) and records `unknown`. The call still completes.
 
@@ -916,7 +916,7 @@ The call's `execute_tool` span records `theorem.usage.cost_kind`, and
 | `theorem.usage.cost_kind` | When |
 | --- | --- |
 | `reported`, `estimated`, `unknown` | What `cost` returned |
-| `unknown` | Also a call that was sent and then failed or was stopped, and a not-signed-in answer |
+| `unknown` | Also a call that was sent and then failed or was stopped, or that the service answered as not signed in |
 | `undeclared` | A call with an output, from a tool with no `cost` |
 | `not_sent` | The call never left: refused, gated, or failed before the send |
 

@@ -454,7 +454,8 @@ also carry:
   are inlined. A text part that is the structured part's JSON as the model
   typed it is shown once, as the JSON. Tool calls and tool results keep their
   ids, names, and arguments.
-- Only model calls and decisions carry usage: a viewer sums them across a
+- Only model calls and decisions get OpenInference usage; a tool call's cost
+  keeps its `theorem.*` names. A viewer sums usage across a
   trace, and an agent span's usage is already the sum of its calls.
 - A model call with no reported cost (Google reports none) gets no
   `llm.cost.total`; Phoenix then prices it from its own model table, for

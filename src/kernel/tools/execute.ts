@@ -43,7 +43,7 @@ import { fillActivityLabel } from './activity-label.ts';
 import { type AgentCaller, agentToolOrigin } from './agent.ts';
 import { planDetach, splitBackground, type ToolBackgroundSupport } from './background.ts';
 import { coordinateTool } from './coordinate.ts';
-import { ToolCostMeter } from './cost.ts';
+import { type ToolCostMeter, toolCostMeter } from './cost.ts';
 import {
   dispatchToolBody,
   failedActivity,
@@ -995,7 +995,36 @@ export async function* executeFunction(
     }
     return yield* fail(functionHandlerFailure(err));
   }
-  output = cleared.output(output);
+  return yield* settleFunctionOutput({
+    tools,
+    tool,
+    ctx,
+    base,
+    snapshot,
+    stages,
+    guard,
+    meter,
+    input,
+    output: cleared.output(output),
+    fail,
+  });
+}
+
+/** Checks what a handler returned, prices it, and settles the call with it. */
+async function* settleFunctionOutput(args: {
+  tools: ToolRegistry;
+  tool: FunctionToolDef;
+  ctx: ToolContext;
+  base: ToolCallBase;
+  snapshot: TurnToolSnapshot | undefined;
+  stages: ToolStageSupport | undefined;
+  guard: ReturnType<typeof resultGuard>;
+  meter: ToolCostMeter | undefined;
+  input: unknown;
+  output: unknown;
+  fail: (failure: ToolFailure) => AsyncGenerator<TurnEvent, ToolExecuteSettlement>;
+}): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
+  const { tools, tool, ctx, base, snapshot, output, fail } = args;
   if (output === undefined) {
     return yield* fail({
       code: 'invalid_output',
@@ -1012,7 +1041,7 @@ export async function* executeFunction(
       details: schemaIssueDetails(checked.error.issues),
     });
   }
-  if (meter) yield* meter.price(base, tool.cost, checked.data);
+  if (args.meter) yield* args.meter.price(base, tool.cost, checked.data);
   const promoted = applyT2LoaderPromotion(tools, tool, checked.data, ctx, snapshot);
   if (!promoted.ok) {
     return yield* fail(promoted.failure);
@@ -1023,10 +1052,10 @@ export async function* executeFunction(
   return yield* settleToolCall({
     base,
     toolName: tool.name,
-    callId,
-    input,
-    stages,
-    guard,
+    callId: base.callId,
+    input: args.input,
+    stages: args.stages,
+    guard: args.guard,
     provisional: {
       outputRaw: promoted.output,
       modelResult: projectForModel(tool, promoted.output, ctx.profile.labels),
@@ -1487,6 +1516,24 @@ export async function* executeRegisteredTool(
   );
 }
 
+/** A traced call's cost meter. An agent tool has none: its cost is on the spans of its own turn. */
+function costMetering(
+  tool: RegisteredTool | undefined,
+  beginBody: RegisteredToolCall['beginBody'],
+) {
+  const meter = tool?.type === 'agent' ? undefined : toolCostMeter();
+  return {
+    meter,
+    cost: (): ToolCallEnd['cost'] => meter?.cost() ?? 'nested',
+    // why: Every transport takes the claim right before it sends, so a taken claim is a sent call.
+    beginBody: async (input: unknown) => {
+      const claim = await beginBody?.(input);
+      meter?.markSent();
+      return claim;
+    },
+  };
+}
+
 async function* executeTracedTool(
   args: RegisteredToolCall,
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
@@ -1503,18 +1550,12 @@ async function* executeTracedTool(
     approved: resumeApproval(args.ctx.resume),
     step: args.ctx.turn?.step,
   });
-  const meter = tool?.type === 'agent' ? undefined : new ToolCostMeter();
-  const cost = (): ToolCallEnd['cost'] => meter?.cost() ?? 'nested';
+  const { meter, cost, beginBody } = costMetering(tool, args.beginBody);
   const exec = runRegisteredTool(
     {
       ...args,
       meter,
-      // why: Every transport takes the claim right before it sends, so a taken claim is a sent call.
-      beginBody: async (input) => {
-        const claim = await args.beginBody?.(input);
-        meter?.markSent();
-        return claim;
-      },
+      beginBody,
       ctx: { ...args.ctx, traceparent: trace.span.traceparent() },
       ...(args.stages ? { stages: { ...args.stages, span: trace.span } } : {}),
     },

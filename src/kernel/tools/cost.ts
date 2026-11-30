@@ -31,48 +31,53 @@ export type ToolCallCost =
 export type ToolSpanCost = ToolCallCost | { kind: 'undeclared' } | { kind: 'not_sent' };
 
 /** One call's cost as it becomes known: whether it was sent, then what its output cost. */
-export class ToolCostMeter {
-  private sent = false;
-  private priced?: ToolCallCost | { kind: 'undeclared' };
-
-  markSent(): void {
-    this.sent = true;
-  }
-
+export interface ToolCostMeter {
+  markSent(): void;
   /** Reads the cost of an output the tool's schema accepted. A bad slot is a warning, never a failed call. */
-  *price<TOut>(
+  price<TOut>(
     base: ToolCallBase,
-    cost: ((output: TOut) => ToolCallCost) | undefined,
+    slot: ((output: TOut) => ToolCallCost) | undefined,
     output: TOut,
-  ): Generator<TurnEventOf<'tool'>> {
-    if (!cost) {
-      this.priced = { kind: 'undeclared' };
-      return;
-    }
-    this.priced = { kind: 'unknown' };
-    let said: unknown;
-    try {
-      said = cost(output);
-    } catch (err) {
-      yield costInvalid(base, `cost threw: ${messageOf(err)}`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-      return;
-    }
-    const parsed = toolCallCostSchema.safeParse(said);
-    if (parsed.success) {
-      this.priced = parsed.data;
-      return;
-    }
-    const why = parsed.error.issues
-      .map((issue) => `${issuePath(issue.path) || 'cost'}: ${issue.message}`)
-      .join('; ');
-    yield costInvalid(base, `cost not recorded: ${why}`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-  }
-
+  ): Generator<TurnEventOf<'tool'>>;
   /** A call that left with no accepted output (it failed or was stopped) is `unknown`. */
-  cost(): ToolSpanCost {
-    if (!this.sent) return { kind: 'not_sent' };
-    return this.priced ?? { kind: 'unknown' };
-  }
+  cost(): ToolSpanCost;
+}
+
+export function toolCostMeter(): ToolCostMeter {
+  let sent = false;
+  let priced: ToolCallCost | { kind: 'undeclared' } | undefined;
+  return {
+    markSent() {
+      sent = true;
+    },
+    *price(base, slot, output) {
+      if (!slot) {
+        priced = { kind: 'undeclared' };
+        return;
+      }
+      priced = { kind: 'unknown' };
+      let said: unknown;
+      try {
+        said = slot(output);
+      } catch (err) {
+        yield costInvalid(base, `cost threw: ${messageOf(err)}`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+        return;
+      }
+      const parsed = toolCallCostSchema.safeParse(said);
+      if (parsed.success) {
+        priced = parsed.data;
+        return;
+      }
+      const why = parsed.error.issues
+        .map((issue) => `${issuePath(issue.path) || 'cost'}: ${issue.message}`)
+        .join('; ');
+      yield costInvalid(base, `cost not recorded: ${why}`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    },
+    cost() {
+      if (!sent) return { kind: 'not_sent' };
+      return priced ?? { kind: 'unknown' };
+    },
+  };
 }
 
 function costInvalid(base: ToolCallBase, message: string): TurnEventOf<'tool'> {

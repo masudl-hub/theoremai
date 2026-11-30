@@ -189,7 +189,7 @@ policy, or through `RunDecisionOptions.sink` when the host passes one: a
 given, stamped with `DecisionRequest.metadata`) carrying the
 protocol's `gen_ai.operation.name` (`decide` for the first-party decision protocols), `gen_ai.provider.name` from the model binding,
 `gen_ai.agent.name` (the profile), the requested and answering model, token
-usage and its cost (`theorem.usage.cost_usd`), `theorem.decision.contract`, and the state, questions, and answers as
+usage and its cost (`theorem.usage.cost_usd`, with `theorem.usage.cost_kind` `reported` or `estimated`), `theorem.decision.contract`, and the state, questions, and answers as
 stored JSON content under the profile's scrub policy. The trace holds the type and size of each
 image (`theorem.decision.assets`) and never the image. Invalid local requests are rejected before creating a trace. A failed dispatched decision ends
 the span `ERROR` with `error.type` its error kind. As with turns, a failed
@@ -674,7 +674,7 @@ The kernel validates protocol events before it releases them or executes client 
 | `session` | Live control: `closing_soon` (optional `timeLeftMs`); `ended`, the provider's close after it warned of one — not an error: `ended { cause: 'go_away', code, closedAfterMs, errorKind? }` (`errorKind` when the code is not 1000), `timeLeftMs` (the last warning's window), `message` (the user's wording, labels `live.session_ended`) and the raw close as `errorInternal`; `waiting_for_input`, `turn_complete` (one spoken response ended), `working` (server still reasoning / awaiting async tools), `idle` (cycle boundary) |
 | `stage` | Turn timeline (`stage`: `pre_turn` \| `pre_tool` \| `post_tool` \| `post_step` \| `before_end` \| `post_turn`) — see [`stages.md`](stages.md). With `released`, an inject dropped the reply past that many characters: `keptReply` cuts it there. In a live call, `wake` is the id of the `wake()` that started the turn |
 | `tokens` | One per model call, after that call's output: `TurnTokens` (see [Token usage](#token-usage)); may gate `meter: 'input'` |
-| `response` | Protocol → runner only, never yielded by `runTurn`: the response identity (`id`, `model`) as soon as the wire names it, and again when it grows or changes. The runner records it on the call's trace span (`gen_ai.response.id` / `gen_ai.response.model`), so a call that fails or is cut by a guardrail still names the model that served it |
+| `response` | Protocol → runner only, never yielded by `runTurn`: the response identity (`id`, `model`, and `upstreamProvider`, the upstream host a gateway says served the call; OpenRouter chat names it) as soon as the wire names it, and again when it grows or changes. The runner records it on the call's trace span (`gen_ai.response.id` / `gen_ai.response.model`, and `upstreamProvider` as `theorem.response.upstream_provider`), so a call that fails or is cut by a guardrail still names the model that served it |
 | `compaction` | `timing: 'before'` ran the compactor: `outcome`, the `history` the turn used, `summary` when compacted, `failure` when not, `droppedMedia`, the meter's count and message counts (see [Compaction](#compaction)) |
 | `done` | Terminal or live boundary: `stop` (`completed` / `interrupted` / `generation_complete` / …), `compaction`, `tokens` (the turn's usage), optional `providerState`; when `stop.kind` is `tool` or `gate`, required `tools` (`TurnToolSnapshot`) for host `invokeTool` resume, absent otherwise |
 | `provider_checkpoint` | Live native checkpoint in `providerState`, with the covered portable `history` |
@@ -892,6 +892,37 @@ unchanged. The call's `execute_tool` span records the cited sources as a
 `theorem.grounding` event, and every tool warning (the tool's own and
 `sources_invalid`) as a `theorem.tool.warning` event. A tool that cites nothing
 omits `sources`.
+
+### Tool cost
+
+A function, HTTP, or MCP tool may declare `cost: (output) => ToolCallCost`: what
+one call cost. An agent tool takes no slot, since its cost is on the spans of
+the turn it runs. Theorem holds no price.
+
+| `cost` returns | Meaning |
+| --- | --- |
+| `{ kind: 'reported', usd }` | The service's answer stated the price |
+| `{ kind: 'estimated', usd }` | The price you declare. A free call is `usd: 0` |
+| `{ kind: 'unknown' }` | The call was billed, and the amount is not known |
+
+The kernel runs it on the output the tool's schema accepted, before the output
+guard and `post_tool`. A result that is later blocked or edited keeps its cost.
+A throw, or any other value (`usd` below 0 included), is a tool `warning`
+(`code: 'cost_invalid'`) and records `unknown`. The call still completes.
+
+The call's `execute_tool` span records `theorem.usage.cost_kind`, and
+`theorem.usage.cost_usd` only where there is an amount:
+
+| `theorem.usage.cost_kind` | When |
+| --- | --- |
+| `reported`, `estimated`, `unknown` | What `cost` returned |
+| `unknown` | Also a call that was sent and then failed or was stopped, and a not-signed-in answer |
+| `undeclared` | A call with an output, from a tool with no `cost` |
+| `not_sent` | The call never left: refused, gated, or failed before the send |
+
+A function tool counts as sent once its handler is about to run. A tool with no
+`cost` also records `unknown` for a sent call with no output. The turn's usage
+stays the model's alone: a reader adds tool costs from the spans.
 
 ### Output fields the model does not read
 
@@ -2319,7 +2350,7 @@ Live barrel: `src/kernel/mod.ts`. Type surface: `export type *` from
 | Scope | `KernelScope`, `createKernelScope`, `defaultKernelScope`, `KernelRegistry`, `createKernelRegistry` |
 | Profile editing | `unsetValue` (what leaving a field out stands for), `outOfScopeFields`, `profileTypesForField`, `systemPromptProblem`, `activityLabelProblem`, `CONTINUE_INSTRUCTION_TYPES`, `jsonSchemaFromZod`, `declaredInputSchema` (a tool's input as the tool declared it), `agentToolInputFor`, `agentToolOutput`, `ToolAuthConfig`, `ToolAuthFor`, `toolAuthForCall`, `ToolLabels` |
 | Profiles | `ProfileDefinition`, `ProfileDefinitionBase`, `TextProfileDefinition`, `ImageProfileDefinition`, `SpeechProfileDefinition`, `TranscriptionProfileDefinition`, `LiveProfileDefinition`, `HostProfileDefinition`, `DecisionProfileDefinition`, `EmbeddingProfileDefinition`, `ProfileRegistry`, `createProfileRegistry`, `clearProfiles`, `defineProfile`, `getProfile`, `hasProfile`, `listProfiles`, `registerProfile`, `registerProfiles`, `projectProfile`, `projectProfileObject`, `requireModelProfile`, `resolveTurn`, `resolveTurnSystemPrompt`, `systemLinesProblem`, `systemReading` and `SystemReadingLine` (what each line says and which text is private, however its parts are cut), `optionsProblem`, `optionValues` |
-| Tools | `ANSWER_TOOL`, `ToolRegistry`, `assertToolSettings`, `createToolRegistry`, `registerTool`, `registerTools`, `invokeTool`, `invokeToolStep`, `runTool`, `runToolStep`, `RunToolStepRequest`, `SettledToolCall`, `ToolCallResult`, `ToolStepCallResult`, `GATE_DECISIONS`, `GateDecision`, `answerGatedCall`, `GateAnswerRequest`, `HeldGatedCall`, `AnsweredGate`, `ToolGateAuth`, `gateExpired`, `resolveGateTtlMs`, `sessionPermissionsAfterApproval`, `askUserTool`, `registerHarnessTools`, `getTool`, `hasTool`, `requireTool`, `listTools`, `resetTools`, `formatToolResult`, `formatToolFailureForModel`, `projectForModel`, `toolOutputPartSchema`, `leanToolResultData`, `isMediaRefPart`, `prepareTurnToolSnapshot`, `buildHttpToolTarget`, `executeHttpTool`, `executeMcpTool`, `parseMcpRpcResponse`, `isUnsupportedMcpProtocolError`, `MCP_PROTOCOL_VERSIONS`, `mcpRequestMeta`, `McpProtocolVersion`, `resolveToolAuth`, `credentialPlacement`, `withCredentialQuery`, `CredentialQuery`, `sealedCredentialHost`, `SealedSlot`, `SealedCredentialHostOptions`, `probeTool`, `ProbeToolOptions`, `ToolProbe`, `ToolProbeAnswer`, `ToolProbeTarget`, `ToolContext`, `GateReference`, `gateReferenceSchema`, `executeRegisteredTool`, `McpRpcResponse`, `ModelToolResult`, `ToolMediaEntry`, `ToolStreamEvent`, `PageAnswer`, `PageFailure`, `pageFailureSchema`, `CredentialRefusedError`, `ToolFailed`, `StatedToolFailure` |
+| Tools | `ANSWER_TOOL`, `ToolRegistry`, `assertToolSettings`, `createToolRegistry`, `registerTool`, `registerTools`, `invokeTool`, `invokeToolStep`, `runTool`, `runToolStep`, `RunToolStepRequest`, `SettledToolCall`, `ToolCallResult`, `ToolStepCallResult`, `GATE_DECISIONS`, `GateDecision`, `answerGatedCall`, `GateAnswerRequest`, `HeldGatedCall`, `AnsweredGate`, `ToolGateAuth`, `gateExpired`, `resolveGateTtlMs`, `sessionPermissionsAfterApproval`, `askUserTool`, `registerHarnessTools`, `getTool`, `hasTool`, `requireTool`, `listTools`, `resetTools`, `formatToolResult`, `formatToolFailureForModel`, `projectForModel`, `toolOutputPartSchema`, `leanToolResultData`, `isMediaRefPart`, `prepareTurnToolSnapshot`, `buildHttpToolTarget`, `executeHttpTool`, `executeMcpTool`, `parseMcpRpcResponse`, `isUnsupportedMcpProtocolError`, `MCP_PROTOCOL_VERSIONS`, `mcpRequestMeta`, `McpProtocolVersion`, `resolveToolAuth`, `credentialPlacement`, `withCredentialQuery`, `CredentialQuery`, `sealedCredentialHost`, `SealedSlot`, `SealedCredentialHostOptions`, `probeTool`, `ProbeToolOptions`, `ToolProbe`, `ToolProbeAnswer`, `ToolProbeTarget`, `ToolContext`, `ToolCallCost`, `GateReference`, `gateReferenceSchema`, `executeRegisteredTool`, `McpRpcResponse`, `ModelToolResult`, `ToolMediaEntry`, `ToolStreamEvent`, `PageAnswer`, `PageFailure`, `pageFailureSchema`, `CredentialRefusedError`, `ToolFailed`, `StatedToolFailure` |
 | Tool execution | `ToolBackground`, `ToolBackgroundCall`, `ToolBackgroundHandle`, `ToolBackgroundService`, `ToolBackgroundSettled`, `ToolSteerReceipt`, `ToolSteerRefusal`, `ToolOperationReply`, `toolOperationReplySchema`, `BackgroundToolEvent`, `ToolExecutionCoordinator`, `createMemoryToolExecution`, `MemoryToolExecutionOptions`, `authorizeToolReplay`, `BeginToolOperationResult`, `ToolOperationClaim`, `ToolOperationIdentity`, `ToolOperationOutcome`, `ToolOperationUncertainty`, `toolOperationOutcomeSchema`, `SavedToolInvocation`, `savedToolInvocationSchema`, `toolInvocationHash`, `TerminalToolEvent`, `PageToolDispatch`, `PageToolExecution` |
 | Auth (stateless OAuth/PKCE) | `createOAuthPkceFlow`, `exchangeOAuthPkce`, `refreshOAuthToken`, `revokeOAuthToken`, `OAuthTokenError`, `callsOfOAuthError`, `RevokeOAuthTokenOptions`, `OAuthRevocation`, `OAuthRevokeResult`, `OAuthCall`, `NoRenewal`, `RenewedCredential`, `FailedRenewal`, `RenewalMaker`, `discoverResourceMetadata`, `discoverAuthServerMetadata`, `validateIssuer`, `tokenAudienceCovers`, `generateCodeVerifier`, `computeCodeChallenge`, `sealStatePayload`, `unsealStatePayload`, `sealSecret`, `openSecret`, `SealSecretInput`, `OpenSecretInput`, `ToolCredentialSource`, `memoryCredentialSource`, `CredentialSource`, `SealedCredentialSource`, `SealedCredential`, `SealedRequest`, `isSealedSource`, `ProtectedResourceMetadata`, `AuthorizationServerMetadata`, `OAuthTokens`, `OAuth2Credential`, `ToolCredential`, `OAuthTransportOptions`, `OAuthEndpoints`, `CreatePkceFlowOptions`, `PkceFlowResult`, `ExchangePkceCodeOptions`, `ExchangePkceCodeResult`, `RefreshOAuthTokenOptions`, `SealedStatePayload`, `toBase64Url`, `fromBase64Url`, `credentialFromTypedSecret`, `credentialForSignInGate` |
 | Structured | `SchemaRegistry`, `createSchemaRegistry`, `getStructured`, `registerStructured` |

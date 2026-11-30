@@ -533,6 +533,8 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
     'Milliseconds the body runs before the model gets its reply. A body that ends sooner answers in the turn.',
   'registerTool.category': 'A label for grouping tools; nothing reads it yet.',
   'registerTool.conflictsWith': 'The built-in tools a builtin tool cannot run beside.',
+  'registerTool.cost':
+    "What one call cost, read from its output and recorded on the call's execute_tool span; it never adds to the turn's tokens. A free call is estimated with usd 0. A throw, or a cost that is not one of the three shapes, is a cost_invalid warning and records unknown.",
   'registerTool.description': 'Tells the model what the tool does (custom tools only).',
   'registerTool.endpoint':
     'The URL the tool calls, with {name} placeholders for mapping.pathParams; the scheme and host must be written out.',

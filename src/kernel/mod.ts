@@ -314,6 +314,7 @@ export type {
   ToolSteerRefusal,
 } from './tools/background.ts';
 export { declaredInputSchema } from './tools/call-order.ts';
+export type { ToolCallCost } from './tools/cost.ts';
 export type { StatedToolFailure } from './tools/failed.ts';
 export { ToolFailed } from './tools/failed.ts';
 export {

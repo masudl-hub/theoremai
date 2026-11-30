@@ -173,6 +173,7 @@ Deno.test('OpenRouter decisions use their binding, provider cost, and trace iden
   assertEquals(result.usage, { inputTokens: 64, outputTokens: 0, costUsd: 0 });
   assertEquals(records[0]?.spans[0]?.attributes['gen_ai.provider.name'], 'openrouter');
   assertEquals(records[0]?.spans[0]?.attributes['theorem.usage.cost_usd'], 0);
+  assertEquals(records[0]?.spans[0]?.attributes['theorem.usage.cost_kind'], 'reported');
 });
 Deno.test('decision bindings need a provider, a model, and a protocol the provider serves', async () => {
   for (const binding of [
@@ -674,6 +675,7 @@ Deno.test('a decision writes one decide record under the host span it names', as
       input: attributes['gen_ai.usage.input_tokens'],
       output: attributes['gen_ai.usage.output_tokens'],
       cost: attributes['theorem.usage.cost_usd'],
+      costKind: attributes['theorem.usage.cost_kind'],
     },
     {
       operation: 'decide',
@@ -686,6 +688,7 @@ Deno.test('a decision writes one decide record under the host span it names', as
       input: 1000000,
       output: 5,
       cost: 0.042,
+      costKind: 'estimated',
     },
   );
   if (!record) throw new Error('no record');

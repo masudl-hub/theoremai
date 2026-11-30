@@ -736,6 +736,7 @@ function recordProviderToolFailure(
     outcome: 'error',
     result: { text: formatToolResult(modelResult) },
     failure,
+    cost: { kind: 'not_sent' },
   });
   recordToolModelResult(state, call, modelResult);
   return event;

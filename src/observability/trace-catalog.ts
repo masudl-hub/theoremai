@@ -252,6 +252,16 @@ const TOOL_OUTCOMES: Readonly<
   cancelled: { label: 'Cancelled', doc: 'The turn was stopped before the call settled.' },
 };
 
+const COST_KINDS: Readonly<
+  Record<'reported' | 'estimated' | 'unknown' | 'undeclared' | 'not_sent', TraceOptionMeta>
+> = {
+  reported: { label: 'Reported', doc: "The service's answer stated the price." },
+  estimated: { label: 'Estimated', doc: 'A declared price, not one the service stated.' },
+  unknown: { label: 'Unknown', doc: 'The call may have been billed, and the amount is not known.' },
+  undeclared: { label: 'Not declared', doc: 'The tool declares no cost slot.' },
+  not_sent: { label: 'Not sent', doc: 'The call never left, so nothing was billed.' },
+};
+
 const TOOL_ORIGIN_OPTIONS: Readonly<Record<ToolOrigin, TraceOptionMeta>> = {
   local: { label: 'Host code', doc: 'TypeScript the host registered, run in-process.' },
   builtin: { label: 'Built-in', doc: 'A tool theorem ships.' },
@@ -899,6 +909,12 @@ const SPAN_ATTRIBUTES: Readonly<Record<string, TraceAttributeMeta>> = {
     'id',
     'The model the provider says answered.',
   ),
+  'theorem.response.upstream_provider': attr(
+    'response',
+    'Served by',
+    'text',
+    'The upstream host a gateway says served the call. Absent when it names none.',
+  ),
   'gen_ai.response.finish_reasons': attr(
     'response',
     'Provider finish reason',
@@ -996,7 +1012,14 @@ const SPAN_ATTRIBUTES: Readonly<Record<string, TraceAttributeMeta>> = {
     'usage',
     'Cost',
     'usd',
-    "As the provider reported it, or priced from Jev's fixed price for a decision. Absent when no call reported a cost.",
+    "A model call's or decision's cost, as the provider reported it or priced from its prices, or a tool call's, as the tool's cost slot said it. Absent when no amount is known.",
+  ),
+  'theorem.usage.cost_kind': attr(
+    'usage',
+    'Cost kind',
+    'text',
+    "Where a tool call's or a decision's cost came from, or why it has none.",
+    COST_KINDS,
   ),
   'theorem.usage.upstream_cost_usd': attr(
     'usage',

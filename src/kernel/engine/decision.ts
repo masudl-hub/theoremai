@@ -485,7 +485,10 @@ function recordResult(root: SpanHandle, result: DecisionResult): void {
           'gen_ai.usage.output_tokens': result.usage.outputTokens,
           ...(result.usage.costUsd === undefined
             ? {}
-            : { 'theorem.usage.cost_usd': result.usage.costUsd }),
+            : {
+                'theorem.usage.cost_usd': result.usage.costUsd,
+                'theorem.usage.cost_kind': result.usage.estimated ? 'estimated' : 'reported',
+              }),
         }
       : {}),
   });

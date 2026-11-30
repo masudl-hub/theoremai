@@ -392,3 +392,22 @@ Deno.test('an upstream that cannot decode a clip refuses every audio file, befor
     ['audio/*'],
   );
 });
+
+Deno.test('a chunk naming its upstream host is reported once, and silence reports none', async () => {
+  const chunk = { choices: [{ delta: { content: 'Rain.' } }] };
+  const stop = { choices: [{ delta: {}, finish_reason: 'stop' }] };
+  const named = setup([
+    { ...chunk, provider: 'Upstream A' },
+    { ...stop, provider: 'Upstream A' },
+  ]);
+  const heard = await collect(callProtocol(named.call).complete(request));
+  assertEquals(
+    heard.filter((event) => event.type === 'response'),
+    [{ type: 'response', response: { upstreamProvider: 'Upstream A' } }],
+  );
+  const silent = await collect(callProtocol(setup([chunk, stop]).call).complete(request));
+  assertEquals(
+    silent.filter((event) => event.type === 'response'),
+    [],
+  );
+});

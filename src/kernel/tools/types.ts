@@ -43,6 +43,7 @@ import type {
 } from '../types.ts';
 import type { LabelTemplate } from './activity-label.ts';
 import type { ToolBackground, ToolBackgroundService } from './background.ts';
+import type { ToolCallCost } from './cost.ts';
 import type { PageToolExecution, ToolExecutionCoordinator } from './operation.ts';
 import type { UncheckedOutput } from './unchecked-output.ts';
 
@@ -305,6 +306,18 @@ export interface ToolOutputHooks<TOut = unknown> {
    * not cited.
    */
   sources?: (output: TOut) => Source[];
+  /**
+   * What one call cost, read from its output and recorded on the call's execute_tool span; it never
+   * adds to the turn's tokens. A free call is estimated with usd 0. A throw, or a cost that is not
+   * one of the three shapes, is a cost_invalid warning and records unknown.
+   *
+   * @remarks Gets the output `output` parsed, before the output guard and `post_tool`. Returns
+   * `reported` (the service's answer stated the price), `estimated` (the price you declare; a free
+   * call is `usd: 0`) or `unknown` (billed, amount not known). `usd` is 0 or more. A throw, or any
+   * other value, is a `cost_invalid` warning and records `unknown`. A call that fails or is stopped
+   * after it was sent is `unknown`; this is not called for it.
+   */
+  cost?: (output: TOut) => ToolCallCost;
 }
 
 /**
@@ -654,7 +667,7 @@ export interface AgentToolDef extends ToolBase {
 export interface RegisteredAgentTool
   extends AgentToolDef,
     ToolHostHooks<AgentToolInput>,
-    ToolOutputHooks<AgentToolOutput> {
+    Omit<ToolOutputHooks<AgentToolOutput>, 'cost'> {
   /** The Zod schema for the tool's arguments, sent to the model and checked on every call. */
   input: z.ZodType<AgentToolInput>;
   /**

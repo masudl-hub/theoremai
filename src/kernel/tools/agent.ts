@@ -4,7 +4,7 @@ import type { ToolOrigin } from '../../guardrails/types.ts';
 import type { SpanHandle } from '../../observability/trace-span.ts';
 import { mediaKindForMime } from '../registry/catalog.ts';
 import { optionValues } from '../registry/options.ts';
-import { keptReply, sourceSchema } from '../turn-events.ts';
+import { keptReply, removedItemSchema, sourceSchema } from '../turn-events.ts';
 import type {
   Profile,
   ProfileId,
@@ -175,16 +175,7 @@ function agentToolInputFor(
 const agentToolOutput: z.ZodType<AgentToolOutput> = z.object({
   text: z.string().optional(),
   structured: z.unknown().optional(),
-  removed: z
-    .array(
-      z.object({
-        path: z.string(),
-        reason: z.string(),
-        item: z.unknown(),
-        cause: z.literal('rewrite_unreadable').optional(),
-      }),
-    )
-    .optional(),
+  removed: z.array(removedItemSchema).optional(),
   parts: z.array(toolOutputPartSchema).optional(),
   sources: z.array(sourceSchema).optional(),
 });

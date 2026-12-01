@@ -336,9 +336,9 @@ Deno.test('a rewrite that never calls the answer tool removes the refused items 
   assertEquals(structured[0]?.removed, [
     {
       path: 'claims',
-      reason: labelText('repair.rewrite_unreadable'),
+      reason: 'a claim needs a source',
       item: { claim: 'bare' },
-      cause: 'rewrite_unreadable',
+      cause: { kind: 'rewrite_unreadable', message: labelText('repair.rewrite_unreadable') },
     },
   ]);
 });

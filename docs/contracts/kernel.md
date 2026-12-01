@@ -2247,9 +2247,9 @@ Key order does not count when items are compared. Among the refused items the
 model's order is trusted, and each is checked again.
 Field validators run first; a reply they send back is rewritten whole.
 
-An item removed for want of a readable rewrite carries
-`cause: 'rewrite_unreadable'`, and its `reason` is the label
-`repair.rewrite_unreadable`, not the check's first error.
+An item removed for want of a readable rewrite keeps the check's first error as
+its `reason`, and carries `cause: { kind: 'rewrite_unreadable', message }`. The
+`message` is the label `repair.rewrite_unreadable`.
 
 Removed items leave on the `structured` event as `removed: [{ path, reason, item, cause? }]`,
 and an agent tool returns them as `removed` beside `structured`, so the calling

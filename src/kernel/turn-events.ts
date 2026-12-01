@@ -1035,11 +1035,18 @@ export type DoneEvent = DoneBase &
 export interface RemovedItem {
   /** The dotted path of the list it sat in. */
   path: string;
-  /** Why: the check's error, or with `cause` the label `repair.rewrite_unreadable`. */
+  /** Why: the error of the check that refused it. With `cause`, the check's first error. */
   reason: string;
   item: unknown;
   /** Set when the item went because the rewrite asked for it could not be read, not because a check refused a rewrite. */
-  cause?: 'rewrite_unreadable';
+  cause?: RemovedCause;
+}
+
+/** What else removed an item, beside the check that refused it. */
+export interface RemovedCause {
+  kind: 'rewrite_unreadable';
+  /** The label `repair.rewrite_unreadable`. */
+  message: string;
 }
 
 /** A field of a structured reply that still failed its checks when the turn ran out of retries. */
@@ -1294,6 +1301,14 @@ const doneEvent = z.union([
   }),
 ]);
 
+/** A {@linkcode RemovedItem}, as the `structured` event and an agent tool's output carry it. */
+export const removedItemSchema = z.object({
+  path: z.string(),
+  reason: z.string(),
+  item: z.unknown(),
+  cause: z.object({ kind: z.literal('rewrite_unreadable'), message: z.string() }).optional(),
+});
+
 /** Each kind's own schema: a wire parser checks a line against its kind's alone, so a failure names the field that broke. */
 const TURN_EVENTS = {
   provider_checkpoint: z.object({
@@ -1315,16 +1330,7 @@ const TURN_EVENTS = {
   structured: z.object({
     type: z.literal('structured'),
     structured: z.unknown(),
-    removed: z
-      .array(
-        z.object({
-          path: z.string(),
-          reason: z.string(),
-          item: z.unknown(),
-          cause: z.literal('rewrite_unreadable').optional(),
-        }),
-      )
-      .optional(),
+    removed: z.array(removedItemSchema).optional(),
     failed: z.array(z.object({ path: z.string(), error: z.string() })).optional(),
   }),
   structured_draft: z.object({

@@ -483,21 +483,21 @@ function withRewrittenItems(
   return { reply, unread };
 }
 
-/** `refused` with each item that got no readable rewrite saying so, in place of its first reason. */
+/** `refused` with each item that got no readable rewrite saying so, beside its first reason. */
 function markUnread(
   refused: ItemFailure[],
   unread: ItemFailure[],
   profile: Profile,
 ): ItemFailure[] {
-  return refused.map((failure) =>
-    unread.some(({ path, index }) => path === failure.path && index === failure.index)
-      ? {
-          ...failure,
-          reason: labelText('repair.rewrite_unreadable', {}, profile.labels),
-          cause: 'rewrite_unreadable',
-        }
-      : failure,
-  );
+  return refused.map((failure) => {
+    const first = unread.find(
+      ({ path, index }) => path === failure.path && index === failure.index,
+    );
+    if (!first) return failure;
+    const message = labelText('repair.rewrite_unreadable', {}, profile.labels);
+    // why: The check ran again on the unchanged item, perhaps after the rewrite's own tool calls; the first refusal is the one the rewrite was asked to answer.
+    return { ...failure, reason: first.reason, cause: { kind: 'rewrite_unreadable', message } };
+  });
 }
 
 /** `reply` without its refused items. */

@@ -3,6 +3,7 @@ import type {
   ItemCheckTurn,
   ProfileItemRule,
   ProfileValidator,
+  RemovedCause,
   ValidationResult,
 } from '../../types.ts';
 
@@ -195,7 +196,7 @@ interface ItemFailure {
   item: unknown;
   reason: string;
   onFail: ProfileItemRule['onFail'];
-  cause?: 'rewrite_unreadable';
+  cause?: RemovedCause;
 }
 
 /** The value at a dotted path, reached through object properties only. */

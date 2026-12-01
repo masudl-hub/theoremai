@@ -206,9 +206,9 @@ for (const [name, claims] of Object.entries(NEITHER_SHAPE)) {
     assertEquals(event.removed, [
       {
         path: 'claims',
-        reason: labelText('repair.rewrite_unreadable'),
+        reason: 'a claim needs a source',
         item: { claim: 'bare' },
-        cause: 'rewrite_unreadable',
+        cause: { kind: 'rewrite_unreadable', message: labelText('repair.rewrite_unreadable') },
       },
     ]);
   });

@@ -499,8 +499,6 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
     'The JSON Schema a structured reply must follow, sent to the model as its response format.',
   'registerTool.access':
     "What the tool can change, which taint.afterRemoteRead holds or refuses calls by after a turn reads a remote tool's result.",
-  'registerTool.actionKind':
-    'What a call does, saved and streamed with the call: its row and its approval card show it. It changes no hold and no permission. Unset, a call has no kind.',
   'registerTool.after':
     'Gives the model an after field on this tool: the tools called in the same step that must settle before this call starts. The kernel removes the field before the tool, the stages or a gate read the input. A name with no other call in the step fails the call wait_unknown.',
   'registerTool.answeredBy':
@@ -787,7 +785,6 @@ export const OPTION_DOCS: Readonly<
     | 'TAINT_GATES'
     | 'THINKING_LEVELS'
     | 'TOOL_ACCESS'
-    | 'TOOL_ACTION_KINDS'
     | 'TOOL_AUTH_TYPES'
     | 'TOOL_BACKGROUND_MODES'
     | 'TOOL_LOAD_TIERS'
@@ -929,11 +926,6 @@ export const OPTION_DOCS: Readonly<
     'read-only': 'Only reads.',
     'read-write': 'Creates or updates things.',
     destructive: 'Deletes, charges, or does something else hard to undo.',
-  },
-  TOOL_ACTION_KINDS: {
-    read: 'Looks something up.',
-    write: 'Creates or changes something.',
-    delete: 'Removes something.',
   },
   TOOL_AUTH_TYPES: {
     bearer: 'A token; a secret typed in at the prompt becomes a bearer token.',

@@ -67,7 +67,6 @@ Deno.test('EXTRA_FIELDS covers registerTool keys shown in profile docs', () => {
     'registerTool.description',
     'registerTool.category',
     'registerTool.access',
-    'registerTool.actionKind',
     'registerTool.paths',
     'registerTool.loadTier',
     'registerTool.permission',

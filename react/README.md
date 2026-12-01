@@ -198,7 +198,7 @@ import { noIcon, TheoremIconsProvider } from '@theoremjs/react/ui';
 </TheoremIconsProvider>;
 ```
 
-An icon is a component. It takes the SVG attributes Theorem gives it and a `size`. `noIcon` draws nothing. `TheoremIconName` lists the names; `react/src/ui/icons.ts` gives each default. The tool access and action marks are `accessReadOnly`, `accessReadWrite`, `accessDestructive`, `actionRead`, `actionWrite` and `actionDelete`. The approval card marks a call with its tool's `actionKind` when it has one, and with its access otherwise. `useTheoremIcons()` gives your own components the same glyphs. The `'row'` composer's are `composerWorking` and `composerBackgroundJob`, before a pill's words (default: Astryx's Spinner), and `composerStop`, in the working pill's stop button.
+An icon is a component. It takes the SVG attributes Theorem gives it and a `size`. `noIcon` draws nothing. `TheoremIconName` lists the names; `react/src/ui/icons.ts` gives each default. The tool access marks are `accessReadOnly`, `accessReadWrite` and `accessDestructive`. The `'row'` composer's are `composerWorking` and `composerBackgroundJob`, before a pill's words (default: Astryx's Spinner), and `composerStop`, in the working pill's stop button.
 
 A source under a reply has no icon of its own. `citationIcons` on `TheoremIconsProvider` is a hook you write: it gets the sites of a reply's sources and returns each site's icon URL, or undefined for none. Theorem asks no icon service itself. Keep the hook's identity stable, such as a function at module scope.
 
@@ -906,7 +906,7 @@ Four more `slots` stand in for parts the transcript draws. Use them to change ho
 | Slot | Stands in for | Receives |
 | --- | --- | --- |
 | `name` | A reply's name, where the name shows (`nameAppears`). | `{ handle, streaming }` |
-| `toolCalls` | Each list of tool calls: in a reply, in its trace, and in an agent call's detail. | `{ list, streaming }`. `list` is what the transcript gives Astryx's `ChatToolCalls`; each of its calls (`ChatToolCallRow`) also has `actionKind` where its tool declares one. Astryx's rows draw their own status icon, so to draw a mark for the kind, draw the rows yourself with `useTheoremIcons()`. |
+| `toolCalls` | Each list of tool calls: in a reply, in its trace, and in an agent call's detail. | `{ list, streaming }`. `list` is what the transcript gives Astryx's `ChatToolCalls`. |
 | `markdown` | The Markdown of a reply's words and thoughts. | What the transcript gives Astryx's `Markdown`, its `children` and `isStreaming` among them. |
 | `status` | The words of a reply's work status ("Working for 12s", then "Worked for 22s"). With a trace, they are the trigger that opens it. | `{ words, streaming }`. Its type is `ChatTurnStatus`. |
 

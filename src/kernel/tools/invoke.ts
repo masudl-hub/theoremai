@@ -32,7 +32,7 @@ import {
 } from './background.ts';
 import { coordinateTool } from './coordinate.ts';
 import {
-  callWording,
+  callActivity,
   failedActivity,
   failureEvent,
   newCallId,
@@ -349,7 +349,7 @@ async function* invokeStepTraced(
       {
         stepId,
         stepCallCount: calls.length,
-        ...callWording(registry.tools.get(invoke.name), args),
+        activity: callActivity(registry.tools.get(invoke.name)?.labels, args),
       },
     );
   }
@@ -420,7 +420,7 @@ async function* invokeTraced(
       { name: request.name, callId, operationId: request.operationId },
       args,
       {
-        ...callWording(registry.tools.get(request.name), args),
+        activity: callActivity(registry.tools.get(request.name)?.labels, args),
       },
     );
   }

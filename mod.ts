@@ -332,7 +332,6 @@ export type {
   StepLimitMode,
   StudioAuthType,
   ToolAccess,
-  ToolActionKind,
   ToolAuthType,
   ToolPermission,
   ToolType,
@@ -377,7 +376,6 @@ export {
   SUMMARY_MODES,
   THINKING_LEVELS,
   TOOL_ACCESS,
-  TOOL_ACTION_KINDS,
   TOOL_AUTH_TYPES,
   TOOL_GATE_KINDS,
   TOOL_LOAD_TIERS,
@@ -435,7 +433,6 @@ export {
   turnStopFromClientStreamEnd,
 } from './src/kernel/stop.ts';
 export { systemLinesProblem } from './src/kernel/system-lines.ts';
-export type { ToolActionCase, ToolActionKindRule } from './src/kernel/tools/action-kind.ts';
 export type {
   ToolBackground,
   ToolBackgroundCall,

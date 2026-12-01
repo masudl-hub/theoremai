@@ -41,7 +41,6 @@ import type {
   TurnRequest,
   TurnSpeech,
 } from '../types.ts';
-import type { ToolActionKindRule } from './action-kind.ts';
 import type { LabelTemplate } from './activity-label.ts';
 import type { ToolBackground, ToolBackgroundService } from './background.ts';
 import type { ToolCallCost } from './cost.ts';
@@ -104,11 +103,6 @@ export interface ToolBase {
    * remote tool's result.
    */
   access: ToolAccess;
-  /**
-   * What a call does, saved and streamed with the call: its row and its approval card show it.
-   * It changes no hold and no permission. Unset, a call has no kind.
-   */
-  actionKind?: ToolActionKindRule;
   /**
    * The turn paths this tool is offered on, where * means every path; a turn with no path gets only
    * * tools. Host profiles ignore it.

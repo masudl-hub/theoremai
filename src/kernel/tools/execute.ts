@@ -39,7 +39,6 @@ import {
 } from '../turn-events.ts';
 import type { Profile, ToolId, TurnEvent, TurnTokens } from '../types.ts';
 import { isRecord } from '../util/record.ts';
-import { callActionKind, type ToolActionKindRule } from './action-kind.ts';
 import { fillActivityLabel } from './activity-label.ts';
 import { type AgentCaller, agentToolOrigin } from './agent.ts';
 import { planDetach, splitBackground, type ToolBackgroundSupport } from './background.ts';
@@ -1093,13 +1092,12 @@ function earlyFailure(failure: ToolFailure): ToolExecuteSettlement {
 }
 
 export async function* executeBuiltin(
-  tool: { name: string; actionKind?: ToolActionKindRule },
+  tool: { name: string },
   ctx: ToolContext,
   base: ToolCallBase,
   snapshot: TurnToolSnapshot,
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
-  const actionKind = callActionKind(tool.actionKind, {});
-  yield toolEvent(base, { phase: 'running', ...(actionKind ? { actionKind } : {}) });
+  yield toolEvent(base, { phase: 'running' });
   throwIfAborted(ctx.signal);
   if (!snapshot.builtins.includes(tool.name)) {
     const failure: ToolFailure = {

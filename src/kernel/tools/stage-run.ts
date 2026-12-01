@@ -15,7 +15,6 @@ import {
   stageEventFields,
 } from '../stages.ts';
 import type { Profile, TurnEvent, TurnHistoryMessage, TurnTokens } from '../types.ts';
-import type { ToolActionKindRule } from './action-kind.ts';
 import { splitCallOrder, stepCallIds } from './call-order.ts';
 import { type ToolCallBase, toolEvent } from './events.ts';
 import { inputForModel } from './model-view.ts';
@@ -131,7 +130,6 @@ export async function* runPreToolPipeline(args: {
     input: { safeParse: (value: unknown) => z.ZodSafeParseResult<unknown> };
     inputSchema?: Record<string, unknown>;
     access: ToolAccess;
-    actionKind?: ToolActionKindRule;
     labels?: ToolLabels;
     after?: boolean;
     preTool?: (

@@ -5,7 +5,6 @@
  */
 
 import { labelText } from '../../guardrails/labels.ts';
-import type { ToolActionKind } from '../schema.ts';
 import type { ToolPhaseEvent, TurnEvent, TurnEventOf } from '../turn-events.ts';
 import type { StartedInvoke, StartedStep } from './invoke.ts';
 import type { InvokeToolStepRequest } from './types.ts';
@@ -23,7 +22,6 @@ export type SettledToolCall = Extract<
 export type ToolCallResult = SettledToolCall & {
   events: TurnEvent[];
   activity?: string;
-  actionKind?: ToolActionKind;
 };
 
 /** A step's call, settled: its place in the step's `calls` beside its result. */
@@ -57,15 +55,11 @@ interface CallFold {
   callId: string;
   settled?: SettledToolCall;
   activity?: string;
-  actionKind?: ToolActionKind;
   events: TurnEvent[];
 }
 
 function foldTool(fold: CallFold, tool: TurnEventOf<'tool'>['tool']): void {
-  if (tool.phase === 'running') {
-    fold.activity = tool.activity ?? fold.activity;
-    fold.actionKind = tool.actionKind ?? fold.actionKind;
-  }
+  if (tool.phase === 'running') fold.activity = tool.activity ?? fold.activity;
   if (isSettled(tool)) fold.settled = tool;
 }
 
@@ -89,7 +83,6 @@ function settle(fold: CallFold, invokeError: TurnEventOf<'error'> | undefined): 
     ...settled,
     events: fold.events,
     ...(fold.activity ? { activity: fold.activity } : {}),
-    ...(fold.actionKind ? { actionKind: fold.actionKind } : {}),
   };
 }
 

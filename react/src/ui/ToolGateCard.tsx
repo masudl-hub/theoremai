@@ -9,7 +9,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Token } from '@astryxdesign/core/Token';
 import { VStack } from '@astryxdesign/core/VStack';
-import type { ToolAccess, ToolActionKind, ToolGate } from '@theoremjs/agents/kernel';
+import type { ToolAccess, ToolGate } from '@theoremjs/agents/kernel';
 import type { ToolDecisionAction } from '@theoremjs/web/client';
 import { humanize, isOAuthComplete } from '@theoremjs/web/client';
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useState } from 'react';
@@ -87,22 +87,12 @@ const ACCESS_ICON: Record<ToolAccess, TheoremIconGlyph> = {
   destructive: Icons.accessDestructive,
 };
 
-const ACTION_ICON: Record<ToolActionKind, TheoremIconGlyph> = {
-  read: Icons.actionRead,
-  write: Icons.actionWrite,
-  delete: Icons.actionDelete,
-};
-
-/** The tool's access in words, under the mark of what this call does where the tool says. */
-function ToolAccessTag({
-  access,
-  actionKind,
-}: Pick<ToolGate, 'actionKind'> & { access: ToolAccess }) {
+function ToolAccessTag({ access }: { access: ToolAccess }) {
   const t = useLabels();
   return (
     <HStack gap={1} align="center">
       <Icon
-        icon={actionKind ? ACTION_ICON[actionKind] : ACCESS_ICON[access]}
+        icon={ACCESS_ICON[access]}
         size="sm"
         color={access === 'destructive' ? 'error' : 'secondary'}
       />
@@ -146,7 +136,7 @@ function ApprovalBody({
   return (
     <ActionCard
       title={approvalHeading(t, gate, toolName, agent)}
-      tag={gate.access ? <ToolAccessTag access={gate.access} actionKind={gate.actionKind} /> : null}
+      tag={gate.access ? <ToolAccessTag access={gate.access} /> : null}
       actions={
         <>
           <Button

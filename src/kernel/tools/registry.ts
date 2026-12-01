@@ -3,7 +3,6 @@ import { TheoremError } from '../../guardrails/error.ts';
 import { profileInputs } from '../registry/catalog.ts';
 import { toolFieldProblems } from '../schema.ts';
 import type { Profile, ProfileId } from '../types.ts';
-import { actionKindProblem, type ToolActionKindRule } from './action-kind.ts';
 import { activityLabelProblem } from './activity-label.ts';
 import { agentToolInputFor, agentToolOutput, agentToolProfile, normalizeAgent } from './agent.ts';
 import { assertBackgroundSetting, backgroundField, type ToolBackground } from './background.ts';
@@ -60,7 +59,6 @@ function schemasFromZod<TIn, TOut>(def: {
   input: z.ZodType<TIn>;
   output: z.ZodType<TOut>;
   labels?: ToolLabels;
-  actionKind?: ToolActionKindRule;
 }) {
   // why: A studio compile registers each tool once for every agent that uses it, again on each edit that settles.
   const { inputSchema, outputSchema } = checkedSchemas(def.input, def.output);
@@ -81,10 +79,6 @@ function schemasFromZod<TIn, TOut>(def: {
         `Tool "${def.name}" ${field} label: ${problem}`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
       );
     }
-  }
-  const kindProblem = actionKindProblem(def.actionKind, inputSchema);
-  if (kindProblem) {
-    throw new TheoremError('config', `Tool "${def.name}" actionKind: ${kindProblem}`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
   }
   // invariant: Each registration gets its own copy, so nothing a tool does to its schemas reaches another.
   return { inputSchema: structuredClone(inputSchema), outputSchema: structuredClone(outputSchema) };

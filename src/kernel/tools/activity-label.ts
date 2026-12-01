@@ -96,8 +96,7 @@ function labelValue(value: unknown): string | undefined {
   return (dateText(text) ?? text) || undefined;
 }
 
-/** The conditions a `when` writes, joined by "and". */
-export function parseChecks(raw: string): Check[] | 'unreadable' {
+function parseChecks(raw: string): Check[] | 'unreadable' {
   const checks: Check[] = [];
   // why: one space between words first, so no pattern below can try a run of spaces two ways.
   for (const part of raw.replace(/\s+/g, ' ').split(' and ')) {

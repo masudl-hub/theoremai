@@ -113,7 +113,6 @@ export type {
   ChatReplySlot,
   ChatStatusSlot,
   ChatToolCallList,
-  ChatToolCallRow,
   ChatToolCallsSlot,
   ChatTranscriptSlots,
   ChatTurnStatus,

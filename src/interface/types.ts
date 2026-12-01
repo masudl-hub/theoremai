@@ -4,7 +4,7 @@ import type { GuardrailEvent } from '../guardrails/event-schemas.ts';
 import type { LabelOverrides } from '../guardrails/labels.ts';
 import type { ResolvedGuardrailPolicy } from '../guardrails/types.ts';
 import type { JsonObject } from '../kernel/json.ts';
-import type { MediaInputKind, ToolActionKind } from '../kernel/schema.ts';
+import type { MediaInputKind } from '../kernel/schema.ts';
 import type { ProfileToolsSpec, ToolCallEdit, ToolPhaseEvent } from '../kernel/tools/types.ts';
 import type { ReasoningPart } from '../kernel/turn-events.ts';
 import type {
@@ -283,8 +283,6 @@ export interface ToolCall {
   activity?: string;
   /** What the call did, from its `complete` phase, or that it failed, from its `error` phase. */
   activityPast?: string;
-  /** What the call does, as its tool declares it. Absent: the tool declares nothing. */
-  actionKind?: ToolActionKind;
   /**
    * While the call runs: what the tool has written of its output so far, from its `draft` phases
    * (an agent tool's: its agent's reply). Gone once the call settles; `state` has the output.

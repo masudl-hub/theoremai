@@ -419,7 +419,7 @@ Deno.test('tools mutation coverage asserts low-level execution event payloads', 
   });
   const builtinCtx = asValue<ToolContext>({ profile: {} });
   const builtin = executeBuiltin(
-    { name: 'googleSearch' },
+    { name: 'googleSearch', access: 'read-only' },
     builtinCtx,
     base,
     asValue<TurnToolSnapshot>({
@@ -431,7 +431,7 @@ Deno.test('tools mutation coverage asserts low-level execution event payloads', 
   assertEquals(builtinFailure.code, 'provider_native');
   assertEquals(builtinFailure.kind, 'request');
   const missing = executeBuiltin(
-    { name: 'googleSearch' },
+    { name: 'googleSearch', access: 'read-only' },
     builtinCtx,
     base,
     asValue<TurnToolSnapshot>({

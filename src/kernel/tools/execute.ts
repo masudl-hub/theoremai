@@ -30,6 +30,7 @@ import { mapStrings } from '../engine/tree.ts';
 import { sumTurnTokens } from '../engine/usage.ts';
 import { jsonObjectSchema } from '../json.ts';
 import { isTextFile, rewriteTextFile, textFileText } from '../registry/attachments.ts';
+import type { ToolAccess } from '../schema.ts';
 import type { InjectUnit } from '../stages.ts';
 import {
   isAwaitingUserInput,
@@ -1092,12 +1093,12 @@ function earlyFailure(failure: ToolFailure): ToolExecuteSettlement {
 }
 
 export async function* executeBuiltin(
-  tool: { name: string },
+  tool: { name: string; access: ToolAccess },
   ctx: ToolContext,
   base: ToolCallBase,
   snapshot: TurnToolSnapshot,
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
-  yield toolEvent(base, { phase: 'running' });
+  yield toolEvent(base, { phase: 'running', access: tool.access });
   throwIfAborted(ctx.signal);
   if (!snapshot.builtins.includes(tool.name)) {
     const failure: ToolFailure = {

@@ -8,6 +8,7 @@
 import {
   MEDIA_INPUT_KIND_VALUES,
   reasoningPartSchema,
+  TOOL_ACCESS,
   TURN_STOP_KINDS,
   type TurnEvent,
   type TurnStop,
@@ -55,6 +56,7 @@ const toolCall = z.object({
   edited: z.object({ from: argumentsRecord, to: argumentsRecord }).optional(),
   activity: z.string().optional(),
   activityPast: z.string().optional(),
+  access: z.enum(TOOL_ACCESS).optional(),
   outputDraft: z.string().optional(),
   state: toolCallState.optional(),
   startedAt: z.number().optional(),

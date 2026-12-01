@@ -1453,6 +1453,9 @@ from the input the tool got, and the transcript keeps the running one. `complete
 `activityPast` filled from the input and output. When a placeholder has no such value, the phase carries no
 label and the transcript names the tool in words instead.
 
+A call's first event and its `running` phase also carry `access`, the tool's `access`, and the
+transcript keeps it. It is absent when no tool has the call's name.
+
 A label is one line, or a **list label**: a list of lines that the kernel reads
 from the top. The kernel shows the first line that fits. A line fits when each
 `{path}` has a value or a fallback, and its condition holds.

@@ -27,7 +27,7 @@ import {
 } from '../../stop.ts';
 import type { BoundSystem } from '../../system-parts.ts';
 import {
-  callActivity,
+  callFacts,
   failedActivity,
   failureEvent,
   type ToolCallBase,
@@ -826,16 +826,15 @@ function stepReply(outcome: StepOutcome): TurnHistoryMessage[] {
   });
 }
 
-/** A step's call as its first event shows it; a call that already failed is not worded. */
+/** A step's call as its first event shows it; a call that already failed has no activity. */
 function stepCallRequest(
   call: ToolCallBase & { shown: Record<string, unknown>; failure?: unknown },
   tools: StepExecutionState['tools'],
   step: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount'>,
 ): TurnEventOf<'tool'> {
-  const activity = call.failure
-    ? undefined
-    : callActivity(tools.get(call.name)?.labels, call.shown);
-  return toolCallRequestEvent(call, call.shown, { ...step, ...(activity ? { activity } : {}) });
+  const tool = tools.get(call.name);
+  const facts = callFacts(call.failure ? { access: tool?.access } : tool, call.shown);
+  return toolCallRequestEvent(call, call.shown, { ...step, ...facts });
 }
 
 /**

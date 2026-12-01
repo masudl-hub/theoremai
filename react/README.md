@@ -906,7 +906,7 @@ Four more `slots` stand in for parts the transcript draws. Use them to change ho
 | Slot | Stands in for | Receives |
 | --- | --- | --- |
 | `name` | A reply's name, where the name shows (`nameAppears`). | `{ handle, streaming }` |
-| `toolCalls` | Each list of tool calls: in a reply, in its trace, and in an agent call's detail. | `{ list, streaming }`. `list` is what the transcript gives Astryx's `ChatToolCalls`. |
+| `toolCalls` | Each list of tool calls: in a reply, in its trace, and in an agent call's detail. | `{ list, streaming }`. `list` is what the transcript gives Astryx's `ChatToolCalls`; each call also has `access`, its tool's `access`, where the call holds one. |
 | `markdown` | The Markdown of a reply's words and thoughts. | What the transcript gives Astryx's `Markdown`, its `children` and `isStreaming` among them. |
 | `status` | The words of a reply's work status ("Working for 12s", then "Worked for 22s"). With a trace, they are the trigger that opens it. | `{ words, streaming }`. Its type is `ChatTurnStatus`. |
 

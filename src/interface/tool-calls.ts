@@ -16,6 +16,7 @@ function madeCall(tool: Extract<ToolCallEvent, { phase?: undefined }>): ToolCall
     ...(tool.operationId ? { operationId: tool.operationId } : {}),
     arguments: tool.arguments,
     ...(tool.activity ? { activity: tool.activity } : {}),
+    ...(tool.access ? { access: tool.access } : {}),
     ...(tool.reasoning ? { reasoning: tool.reasoning } : {}),
     ...(tool.stepId ? { stepId: tool.stepId } : {}),
   };
@@ -47,6 +48,7 @@ function applyToolEvent(call: ToolCall | undefined, tool: ToolCallEvent): ToolCa
         startedAt: tool.at,
         ...(tool.edited ? { edited: tool.edited } : {}),
         ...(tool.activity ? { activity: tool.activity } : {}),
+        ...(tool.access ? { access: tool.access } : {}),
       };
     }
     case 'complete':

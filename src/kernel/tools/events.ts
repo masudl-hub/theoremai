@@ -7,6 +7,7 @@ import { NETWORK_RULES } from '../../guardrails/rules.ts';
 import type { GuardrailEvent, NetworkGuardrailSpec } from '../../guardrails/types.ts';
 import type { SpanHandle } from '../../observability/trace-span.ts';
 import { recordToolCheck } from '../engine/tool-trace.ts';
+import type { ToolAccess } from '../schema.ts';
 import { type Source, sourceSchema } from '../turn-events.ts';
 import type { TurnEvent, TurnEventOf } from '../types.ts';
 import { isRecord } from '../util/record.ts';
@@ -81,9 +82,16 @@ export function failureEvent(
   });
 }
 
-/** What a call is doing, in its tool's words: the tool's `activity` label filled from `input`. */
-export function callActivity(labels: ToolLabels | undefined, input: unknown): string | undefined {
-  return fillActivityLabel(labels?.activity, { input });
+/** What a call's tool says of it, as its events carry it. */
+export type CallFacts = Pick<ToolCallRequest, 'activity' | 'access'>;
+
+/** The tool's `activity` label filled from `input`, and its `access`. */
+export function callFacts(
+  tool: { labels?: ToolLabels; access?: ToolAccess } | undefined,
+  input: unknown,
+): CallFacts {
+  const activity = fillActivityLabel(tool?.labels?.activity, { input });
+  return { ...(activity ? { activity } : {}), ...(tool?.access ? { access: tool.access } : {}) };
 }
 
 /** The first event of every call. */
@@ -95,7 +103,8 @@ export function toolCallRequestEvent(
     stepId,
     stepCallCount,
     activity,
-  }: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount' | 'activity'> = {},
+    access,
+  }: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount'> & CallFacts = {},
 ): TurnEventOf<'tool'> {
   return {
     type: 'tool',
@@ -105,6 +114,7 @@ export function toolCallRequestEvent(
       ...(base.operationId ? { operationId: base.operationId } : {}),
       arguments: args,
       ...(activity ? { activity } : {}),
+      ...(access ? { access } : {}),
       ...(reasoning?.length ? { reasoning } : {}),
       ...(stepId ? { stepId } : {}),
       ...(stepCallCount ? { stepCallCount } : {}),
@@ -165,14 +175,19 @@ export function* sourceEvents(
   if (cited.length > 0) yield { type: 'citation', sources: cited, callId: base.callId };
 }
 
+export type DispatchedTool = {
+  labels?: ToolLabels;
+  access?: ToolAccess;
+  inputSchema?: Record<string, unknown>;
+};
+
 function toolRunningEvent(
-  tool: { labels?: ToolLabels; inputSchema?: Record<string, unknown> },
+  tool: DispatchedTool,
   rawInput: unknown,
   ctx: ToolContext,
   base: ToolCallBase,
 ): TurnEvent {
   const edited = ctx.resume?.edited;
-  const activity = callActivity(tool.labels, rawInput);
   return toolEvent(base, {
     phase: 'running',
     ...(edited
@@ -183,7 +198,7 @@ function toolRunningEvent(
           },
         }
       : {}),
-    ...(activity ? { activity } : {}),
+    ...callFacts(tool, rawInput),
   });
 }
 
@@ -209,7 +224,7 @@ export class HandOff {
 }
 
 export async function* dispatchToolBody(
-  tool: { labels?: ToolLabels; inputSchema?: Record<string, unknown> },
+  tool: DispatchedTool,
   input: unknown,
   ctx: ToolContext,
   base: ToolCallBase,

@@ -1,7 +1,7 @@
 import { assertEquals } from '@std/assert';
 import { backgroundJobs, groupTranscriptBlocks } from '../../react/src/client/transcript-groups.ts';
 import type { TranscriptBlock } from '../../src/interface/mod.ts';
-import { type ToolEndBlocks, withToolEnd } from '../../web/src/server/conversation-store.ts';
+import { toolEndBlocks, type ToolEndBlocks, withToolEnd } from '../../web/src/server/conversation-store.ts';
 
 const CALL = { name: 'plan', callId: 'c1', operationId: 'op_1', arguments: {} };
 const user: TranscriptBlock = { id: 'user-1', kind: 'user-text', text: 'make a plan' };
@@ -98,4 +98,17 @@ Deno.test('calls that ended between the same two turns stand in the order they e
       ['user-1', 'tool-a', 'tool-b', 'done-1', 'end-a', 'end-b', 'text-1', 'done-2'],
     );
   }
+});
+
+Deno.test("an end row carries its call's access", () => {
+  const call: Parameters<typeof toolEndBlocks>[0] = {
+    id: 'tool-1',
+    kind: 'tool',
+    tool: { ...CALL, access: 'destructive' },
+  };
+  const [row] = toolEndBlocks(call, {
+    operationId: 'op_1',
+    tool: { name: 'plan', callId: 'c1', phase: 'complete', at: 6, output: {} },
+  });
+  assertEquals(row?.kind === 'tool-end' && row.tool.access, 'destructive');
 });

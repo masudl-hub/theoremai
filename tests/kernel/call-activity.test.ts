@@ -92,6 +92,31 @@ Deno.test("a turn's call carries its activity from its first event", async () =>
     shown.flatMap((block) => (block.kind === 'tool' ? [block.tool.activity] : []));
   assertEquals(activities(pending), ['Booking Kew', undefined]);
   assertEquals(activities(blocks), ['Booking Kew', undefined]);
+  assertEquals(
+    blocks.flatMap((block) => (block.kind === 'tool' ? [block.tool.access] : [])),
+    ['read-only', 'read-only'],
+  );
+});
+
+Deno.test('a call refused for its arguments still carries its access', async () => {
+  let step = 0;
+  const model: TurnModel = {
+    async *complete() {
+      step += 1;
+      if (step === 1) {
+        yield { type: 'tool', tool: { name: 'book_room', arguments: { room: 1 }, callId: 'c1' } };
+      } else yield { type: 'text', text: 'not booked' };
+    },
+  };
+  const events = await Array.fromAsync(
+    runScopedTurn(scopeWithTools(), { profile: PROFILE, input: { text: 'Book 1' } }, model),
+  );
+  assertEquals(
+    foldTurnEvents(events).flatMap((block) =>
+      block.kind === 'tool' ? [[block.tool.state?.phase, block.tool.access]] : [],
+    ),
+    [['error', 'read-only']],
+  );
 });
 
 Deno.test("a call carries its tool's access from its first event into its block", async () => {

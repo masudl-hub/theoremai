@@ -11,7 +11,6 @@ import {
   guardToolResult,
   guardToolValue,
   inspectToolArguments,
-  toolCallEvent,
 } from '../../guardrails/tool-result.ts';
 import type {
   GuardrailHit,
@@ -103,6 +102,7 @@ import { CredentialRefusedError, signedInFetch } from './signed-in-fetch.ts';
 import {
   emitGateSettlement,
   type PostToolStageOutcome,
+  runCallCheck,
   runPostToolStages,
   runPreToolPipeline,
   type ToolStageSupport,
@@ -133,6 +133,7 @@ export {
   permissionGranted,
 } from './permission.ts';
 
+import { decidedAccessForCall } from './access.ts';
 import { checkedToolOutputParts, toolOutputPartIssues } from './output-parts.ts';
 import { type SchemaIssue, schemaIssueDetails } from './schema-issues.ts';
 import { UncheckedOutput } from './unchecked-output.ts';
@@ -1692,6 +1693,7 @@ async function* runRegisteredTool(
   const stopped = yield* settleTaint({
     tool,
     input: inspected.args,
+    access: decidedAccessForCall(tool, inspected.args),
     ctx: fullCtx,
     base,
     provenance,
@@ -1719,8 +1721,10 @@ async function* runRegisteredTool(
  * Both checks run first, so a call either rule holds asks the user once.
  */
 async function* settleTaint(args: {
-  tool: Parameters<typeof gateDetails>[0] & { name: string; access: string };
+  tool: Parameters<typeof gateDetails>[0] & { name: string };
   input: unknown;
+  /** The access the call is decided by. */
+  access: ToolAccess;
   ctx: ToolContext;
   base: ToolCallBase;
   provenance: Provenance;
@@ -1733,7 +1737,7 @@ async function* settleTaint(args: {
     {
       stage: 'taint' as const,
       refused: { kind: 'blocked', code: 'tainted_turn' } as const,
-      run: () => checkTaintGate(ctx.turn?.taint, tool.access, policy, labels),
+      run: () => checkTaintGate(ctx.turn?.taint, args.access, policy, labels),
     },
     {
       stage: 'destination' as const,
@@ -1743,13 +1747,12 @@ async function* settleTaint(args: {
   ];
   const asks: string[] = [];
   for (const check of checks) {
-    const start = performance.now();
-    const { verdict, confirm } = check.run();
-    const event = toolCallEvent(verdict, args.provenance);
-    recordToolCheck(args.span, check.stage, performance.now() - start, event);
-    if (event) {
-      yield { type: 'guardrail', guardrail: event };
-    }
+    const { verdict, confirm } = yield* runCallCheck(
+      check.stage,
+      check.run,
+      args.provenance,
+      args.span,
+    );
     if (verdict.action === 'block') {
       const failure: ToolFailure = { ...check.refused, message: verdict.rejection };
       yield failureEvent(base, failure);
@@ -1762,7 +1765,7 @@ async function* settleTaint(args: {
     kind: 'confirmation',
     tool: tool.name,
     summary: asks.join(' '),
-    ...gateDetails(tool, input),
+    ...gateDetails(tool, input, args.access),
   };
   yield* emitGateSettlement({
     base,

@@ -833,8 +833,12 @@ function stepCallRequest(
   step: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount'>,
 ): TurnEventOf<'tool'> {
   const tool = tools.get(call.name);
-  const facts = callFacts(call.failure ? { access: tool?.access } : tool, call.shown);
-  return toolCallRequestEvent(call, call.shown, { ...step, ...facts });
+  const { activity, ...facts } = callFacts(tool, call.shown);
+  return toolCallRequestEvent(call, call.shown, {
+    ...step,
+    ...facts,
+    ...(activity && !call.failure ? { activity } : {}),
+  });
 }
 
 /**

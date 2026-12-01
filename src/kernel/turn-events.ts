@@ -570,7 +570,8 @@ true satisfies Equals<z.infer<typeof toolAuthChallenge>, ToolAuthChallenge>;
 
 /**
  * Fields every gate carries. `tool`, `summary`, and `request` are trimmed and never blank.
- * `request` is the tool's `labels.request` filled from the call's input; `access` is the tool's.
+ * `request` is the tool's `labels.request` filled from the call's input; `access` is the access the
+ * call is decided by: the call's own, or the tool's strongest when it cannot be picked.
  */
 export interface ToolGateBase {
   tool: string;
@@ -735,7 +736,11 @@ export interface ToolCallRequest extends ToolEventBase {
    * Absent when the tool has no such label or a placeholder has no value. `running` carries it again.
    */
   activity?: string;
-  /** The tool's `access`. Absent when no tool has the call's name. `running` carries it again. */
+  /**
+   * The call's access: the tool's, or what the tool picks from this call's input. Absent when no
+   * tool has the call's name or the tool cannot pick one for this input. `running` carries it again,
+   * from the input the tool got.
+   */
   access?: ToolAccess;
   /**
    * On a step's first call: the signed reasoning the model wrote before the step's calls. It goes back on the assistant message

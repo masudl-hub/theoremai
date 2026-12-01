@@ -499,6 +499,9 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
     'The JSON Schema a structured reply must follow, sent to the model as its response format.',
   'registerTool.access':
     "What the tool can change, which taint.afterRemoteRead holds or refuses calls by after a turn reads a remote tool's result.",
+  'registerTool.access.of': "One call's access, from its input after the input schema checked it.",
+  'registerTool.access.values':
+    "Every access a call can have; with no call in view, the tool's access is the strongest of them.",
   'registerTool.after':
     'Gives the model an after field on this tool: the tools called in the same step that must settle before this call starts. The kernel removes the field before the tool, the stages or a gate read the input. A name with no other call in the step fails the call wait_unknown.',
   'registerTool.answeredBy':

@@ -52,6 +52,7 @@ const testProfile: Profile = {
       'local_mcp',
       'http_deny_probe',
       'http_post_mutate_probe',
+      'http_reads_or_sends_probe',
       'echo_headers',
     ],
   },
@@ -1854,6 +1855,57 @@ Deno.test('Declarative HTTP Tool asks a busy service again for a read, never for
     assertEquals(sent, 1);
     assertEquals(toolEventsOf(write.events, 'error')[0]?.failure?.code, 'http_429');
     assertEquals(toolEventsOf(write.events, 'error')[0]?.failure?.kind, 'rate_limit');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+Deno.test('an HTTP tool that picks its access per call asks a busy service again only for a read call', async () => {
+  resetTools();
+  registerTool({
+    name: 'http_reads_or_sends_probe',
+    description: 'Busy probe that reads or sends',
+    type: 'http',
+    endpoint: 'https://api.example.com/notes',
+    method: 'POST',
+    category: 'api',
+    loadTier: 'T0',
+    permission: 'auto',
+    paths: ['*'],
+    access: {
+      values: ['read-only', 'read-write'],
+      of: (input) => (input.mode === 'send' ? 'read-write' : 'read-only'),
+    },
+    input: z.object({ mode: z.enum(['read', 'send']) }),
+    output: z.object({ hits: z.number() }),
+  });
+  const originalFetch = globalThis.fetch;
+  let sent = 0;
+  globalThis.fetch = (() => {
+    sent += 1;
+    return Promise.resolve(
+      sent % 2 === 1
+        ? new Response('busy', { status: 429, headers: { 'retry-after': '0' } })
+        : new Response('{"hits":3}', {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+    );
+  }) as typeof fetch;
+  try {
+    const read = await collectToolRun(
+      'http_reads_or_sends_probe',
+      { mode: 'read' },
+      'call_busy_read_mode',
+    );
+    assertEquals([sent, toolEventsOf(read.events, 'complete')[0]?.output], [2, { hits: 3 }]);
+    sent = 0;
+    const send = await collectToolRun(
+      'http_reads_or_sends_probe',
+      { mode: 'send' },
+      'call_busy_send_mode',
+    );
+    assertEquals([sent, toolEventsOf(send.events, 'error')[0]?.failure?.code], [1, 'http_429']);
   } finally {
     globalThis.fetch = originalFetch;
   }

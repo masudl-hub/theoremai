@@ -91,7 +91,7 @@ The kernel records the provenance of all tool results:
 
 ### Gating Tools After Remote Reads (`afterRemoteRead`)
 
-The `afterRemoteRead` policy sets what happens to a call that changes something once the turn has read remote content, by the tool's access:
+The `afterRemoteRead` policy sets what happens to a call that changes something once the turn has read remote content, by the call's access (the strongest its tool can pick, when the call cannot pick one):
 
 ```ts
 // ... inside defineProfile guardrails

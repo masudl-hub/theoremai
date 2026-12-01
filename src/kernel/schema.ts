@@ -1188,7 +1188,13 @@ export const EXTRA_FIELDS: Record<string, FieldMeta> = withFieldDocs({
   'registerTool.inputSchema': field('Record<string, unknown>'),
   'registerTool.outputSchema': field('Record<string, unknown>'),
   'registerStructured.jsonSchema': field('Record<string, unknown>'),
-  'registerTool.access': field(unionType(TOOL_ACCESS), TOOL_ACCESS, OPTION_DOCS.TOOL_ACCESS),
+  'registerTool.access': field(
+    'ToolAccess | ToolAccessByInput',
+    TOOL_ACCESS,
+    OPTION_DOCS.TOOL_ACCESS,
+  ),
+  'registerTool.access.values': field('ToolAccess[]'),
+  'registerTool.access.of': field('(input) => ToolAccess'),
   'registerTool.loadTier': field(
     unionType(TOOL_LOAD_TIERS),
     TOOL_LOAD_TIERS,

@@ -1453,8 +1453,55 @@ from the input the tool got, and the transcript keeps the running one. `complete
 `activityPast` filled from the input and output. When a placeholder has no such value, the phase carries no
 label and the transcript names the tool in words instead.
 
-A call's first event and its `running` phase also carry `access`, the tool's `access`, and the
-transcript keeps it. It is absent when no tool has the call's name.
+A call's first event and its `running` phase also carry `access`, the call's access, and the
+transcript keeps it. It is absent when no tool has the call's name, or when the tool cannot pick an
+access for the call's input.
+
+#### Access per call
+
+Use this when one tool does actions that change different things: for example, a tool that reads a
+setting with one action and saves it with another. Give `access` a value set and a function instead
+of one value:
+
+```ts
+registerTool({
+  type: 'function',
+  name: 'manage_settings',
+  // ...
+  access: {
+    values: ['read-only', 'read-write'],
+    of: (input) => (input.action === 'read' ? 'read-only' : 'read-write'),
+  },
+  input: z.object({ action: z.enum(['read', 'save']), value: z.string().optional() }),
+  // ...
+});
+```
+
+`of` gets the call's input after the input schema checked it. `values` lists every access `of` can
+pick. Only function, HTTP and MCP tools can pick per call. Registration refuses an empty `values`,
+a value that is not an access, a value listed twice, an `of` that is not a function, and a
+per-call `access` on a builtin or agent tool.
+
+Each reader takes the access it needs:
+
+| Reader | Access it reads |
+| --- | --- |
+| A call's first event | Picked from the input the model sent. Absent when it cannot be picked. |
+| The `running` phase | Picked from the input the tool got. Absent when it cannot be picked. |
+| `taint.afterRemoteRead`, the gate's `access`, the HTTP retry | The decided access: the call's own, or the strongest of `values` when it cannot be picked. |
+| `hostInterface`, MCP tool hints, Studio | The strongest of `values`, because no call is in view. |
+
+An access cannot be picked when the schema refuses the input, when `of` throws, or when `of`
+returns a value that `values` does not list. A decision never takes a weaker access than the call
+can have.
+
+A host `pre_tool` stage or a tool's `preTool` can change the input. When the changed input has a
+stronger access than the input the taint check judged, the taint check runs again at the new
+access. It refuses the call or asks the person, as the first check would. A call the person
+already approved is not asked again.
+
+A host reads one call's access with `toolAccessForCall(tool, input)` and a tool's strongest with
+`toolAccessCeiling(tool)`, both from `@theoremjs/agents/kernel`.
 
 A label is one line, or a **list label**: a list of lines that the kernel reads
 from the top. The kernel shows the first line that fits. A line fits when each
@@ -1503,7 +1550,7 @@ label, or one whose placeholder has no value, shows the labels'
 `labels.request` says what a gated call would do, as the rest of "@agent wants
 to …": `'check the weather in {city}'`. The kernel fills it from the input onto
 the gate (`ToolGate.request`) of a permission or confirmation gate, beside the
-tool's `access`; the approval card names the tool in words when the request is
+call's decided `access`; the approval card names the tool in words when the request is
 unset or a placeholder has no value.
 
 Builtins (`type: 'builtin'`) are provider-native — kernel pins them in
@@ -1714,7 +1761,7 @@ carried. See [observability.md](./observability.md#trace-records).
 A browser reaches a host through `createTheoremHostHandler`
 (`@theoremjs/web/server`) and `<TheoremHost />`. For a host the tools are the
 interface, so its `describe` is the one exception to tool ids only: each
-allowed tool's name, description, kind, access, permission, and input and
+allowed tool's name, description, kind, strongest access, permission, and input and
 output JSON Schema (`hostInterface`), never its endpoint, headers or
 credentials. `interfaceFromProfile` still refuses a host.
 
@@ -2379,7 +2426,7 @@ Live barrel: `src/kernel/mod.ts`. Type surface: `export type *` from
 | Schema | `PROFILE_FIELDS`, `PROFILE_GRAPH`, `PROFILE_TYPES`, `PROFILE_ID_MAX_CHARS`, `PROFILE_HANDLE_MAX_CHARS`, `EXTRA_FIELDS`, `REQUEST_FIELDS`, `API_EXPORTS`, `ApiExportMeta`, `fieldMeta`, `catalogPathFor`, `DYNAMIC_FIELD_PARENTS`, `spineFacetsForProfileType`, `profileGraphFacet`, `ProfileGraphFacet`, `ProfileGraphFacetId`, `ProfileGraphEditor`, `ProfileGraphRole`, `THINKING_LEVELS`, `KEY_SLOT_NAME`, `isKeySlotName`, `MEDIA_INPUT_KINDS`, `MEDIA_INPUT_KIND_VALUES`, `MEDIA_WILDCARDS`, `ATTACHMENT_ACCEPT_MIMES`, `IMAGE_ATTACHMENT_ACCEPT_MIMES`, `VOICE_ACCEPT_MIMES`, `SUMMARY_MODES`, `STREAM_MODES`, `SPEECH_AUDIO_FORMATS`, `COMPACTION_METERS`, `COMPACTION_OUTCOMES`, `COMPACTION_TIMINGS`, `TURN_STOP_KINDS`, `CONTINUE_STOP_KINDS`, `PARTIAL_REPLY_MODES`, `PartialReplyMode`, `TURN_STAGES`, `TURN_INJECT_STAGES`, `TOOL_GATE_KINDS`, `AWAITING_USER_INPUT_KINDS`, `AWAITING_USER_INPUT_STATUS`, `TOOL_LOAD_TIERS`, `TOOL_ACCESS`, `TOOL_PERMISSION`, `TOOL_TYPES`, `AUTH_UNAUTHENTICATED_POLICIES`, `HTTP_METHODS`, `STUDIO_AUTH_TYPES`, `TOOL_AUTH_TYPES`, `AuthUnauthenticatedPolicy`, `CustomToolType`, `HttpMethod`, `StudioAuthType`, `ToolAccess`, `ToolAuthType`, `ToolPermission`, `ToolType`, `ToolGateKind`, `TurnStage`, `TurnInjectStage`, `AwaitingUserInputKind`, `BLOCKED_REPLY_ON_BLOCK`, `BlockedReplyOnBlock`, `ProfileType`, `ThinkingLevel`, `MediaInputKind`, `SummaryMode`, `StreamMode`, `SpeechAudioFormat`, `DEFAULT_RESUMED_AFTER_MS`, `CONTEXT_SENDERS`, `ContextSender`, `LIVE_ACTIVITY_HANDLINGS`, `LiveActivityHandling`, `LIVE_START_SENSITIVITIES`, `LiveStartSensitivity`, `LIVE_END_SENSITIVITIES`, `LiveEndSensitivity`, `CompactionMeter`, `CompactionTiming`, `CompactionOutcome`, `STEP_LIMIT_MODES`, `StepLimitMode`, `ITEM_FAIL_ACTIONS`, `TOOL_RESUME_CAUSES`, `ToolResumeCause`, `STAGE_APPLY_WARNING_CODES`, `ToolLoadTier`, `FieldMeta`, `FieldProblem`, `profileFieldProblems`, `toolFieldProblems` |
 | Utilities | `base64ToBytes`, `bytesToBase64`, `isRecord`, `Equals` (compile-time type equality, for exact-shape checks) |
 | Scope | `KernelScope`, `createKernelScope`, `defaultKernelScope`, `KernelRegistry`, `createKernelRegistry` |
-| Profile editing | `unsetValue` (what leaving a field out stands for), `outOfScopeFields`, `profileTypesForField`, `systemPromptProblem`, `activityLabelProblem`, `CONTINUE_INSTRUCTION_TYPES`, `jsonSchemaFromZod`, `declaredInputSchema` (a tool's input as the tool declared it), `agentToolInputFor`, `agentToolOutput`, `ToolAuthConfig`, `ToolAuthFor`, `toolAuthForCall`, `ToolLabels` |
+| Profile editing | `unsetValue` (what leaving a field out stands for), `outOfScopeFields`, `profileTypesForField`, `systemPromptProblem`, `activityLabelProblem`, `CONTINUE_INSTRUCTION_TYPES`, `jsonSchemaFromZod`, `declaredInputSchema` (a tool's input as the tool declared it), `agentToolInputFor`, `agentToolOutput`, `ToolAuthConfig`, `ToolAuthFor`, `toolAuthForCall`, `ToolAccessByInput`, `toolAccessForCall` (one call's access), `toolAccessCeiling` (a tool's strongest access), `ToolLabels` |
 | Profiles | `ProfileDefinition`, `ProfileDefinitionBase`, `TextProfileDefinition`, `ImageProfileDefinition`, `SpeechProfileDefinition`, `TranscriptionProfileDefinition`, `LiveProfileDefinition`, `HostProfileDefinition`, `DecisionProfileDefinition`, `EmbeddingProfileDefinition`, `ProfileRegistry`, `createProfileRegistry`, `clearProfiles`, `defineProfile`, `getProfile`, `hasProfile`, `listProfiles`, `registerProfile`, `registerProfiles`, `projectProfile`, `projectProfileObject`, `requireModelProfile`, `resolveTurn`, `resolveTurnSystemPrompt`, `systemLinesProblem`, `systemReading` and `SystemReadingLine` (what each line says and which text is private, however its parts are cut), `optionsProblem`, `optionValues` |
 | Tools | `ANSWER_TOOL`, `ToolRegistry`, `assertToolSettings`, `createToolRegistry`, `registerTool`, `registerTools`, `invokeTool`, `invokeToolStep`, `runTool`, `runToolStep`, `RunToolStepRequest`, `SettledToolCall`, `ToolCallResult`, `ToolStepCallResult`, `GATE_DECISIONS`, `GateDecision`, `answerGatedCall`, `GateAnswerRequest`, `HeldGatedCall`, `AnsweredGate`, `ToolGateAuth`, `gateExpired`, `resolveGateTtlMs`, `sessionPermissionsAfterApproval`, `askUserTool`, `registerHarnessTools`, `getTool`, `hasTool`, `requireTool`, `listTools`, `resetTools`, `formatToolResult`, `formatToolFailureForModel`, `projectForModel`, `toolOutputPartSchema`, `leanToolResultData`, `isMediaRefPart`, `prepareTurnToolSnapshot`, `buildHttpToolTarget`, `executeHttpTool`, `executeMcpTool`, `parseMcpRpcResponse`, `isUnsupportedMcpProtocolError`, `MCP_PROTOCOL_VERSIONS`, `mcpRequestMeta`, `McpProtocolVersion`, `resolveToolAuth`, `credentialPlacement`, `withCredentialQuery`, `CredentialQuery`, `sealedCredentialHost`, `SealedSlot`, `SealedCredentialHostOptions`, `probeTool`, `ProbeToolOptions`, `ToolProbe`, `ToolProbeAnswer`, `ToolProbeTarget`, `ToolContext`, `ToolCallCost`, `ToolCallUsage`, `GateReference`, `gateReferenceSchema`, `executeRegisteredTool`, `McpRpcResponse`, `ModelToolResult`, `ToolMediaEntry`, `ToolStreamEvent`, `PageAnswer`, `PageFailure`, `pageFailureSchema`, `CredentialRefusedError`, `ToolFailed`, `StatedToolFailure` |
 | Tool execution | `ToolBackground`, `ToolBackgroundCall`, `ToolBackgroundHandle`, `ToolBackgroundService`, `ToolBackgroundSettled`, `ToolSteerReceipt`, `ToolSteerRefusal`, `ToolOperationReply`, `toolOperationReplySchema`, `BackgroundToolEvent`, `ToolExecutionCoordinator`, `createMemoryToolExecution`, `MemoryToolExecutionOptions`, `authorizeToolReplay`, `BeginToolOperationResult`, `ToolOperationClaim`, `ToolOperationIdentity`, `ToolOperationOutcome`, `ToolOperationUncertainty`, `toolOperationOutcomeSchema`, `SavedToolInvocation`, `savedToolInvocationSchema`, `toolInvocationHash`, `TerminalToolEvent`, `PageToolDispatch`, `PageToolExecution` |

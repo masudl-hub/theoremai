@@ -99,11 +99,6 @@ export interface ToolBase {
   /** A label for grouping tools; nothing reads it yet. */
   category: string;
   /**
-   * What the tool can change, which taint.afterRemoteRead holds or refuses calls by after a turn reads a
-   * remote tool's result.
-   */
-  access: ToolAccess;
-  /**
    * The turn paths this tool is offered on, where * means every path; a turn with no path gets only
    * * tools. Host profiles ignore it.
    */
@@ -134,6 +129,11 @@ export interface ToolBase {
 export interface BuiltinToolDef extends ToolBase {
   /** How the tool runs. */
   type: 'builtin';
+  /**
+   * What the tool can change, which taint.afterRemoteRead holds or refuses calls by after a turn reads a
+   * remote tool's result.
+   */
+  access: ToolAccess;
   /** The built-in tools a builtin tool cannot run beside. */
   conflictsWith?: string[];
 }
@@ -370,6 +370,17 @@ export interface FunctionToolDef<TIn = unknown, TOut = unknown>
     ToolOutputHooks<TOut> {
   /** How the tool runs. */
   type: 'function';
+  /**
+   * What the tool can change, which taint.afterRemoteRead holds or refuses calls by after a turn reads a
+   * remote tool's result.
+   *
+   * @remarks A tool whose actions change different things picks each call's access. Plain, every call has this access. `{ values, of }`: `of` picks one call's access from
+   * its input after the input schema checked it, and `values` lists every access `of` can pick. A
+   * reader with no call in view takes the strongest of `values`. A call whose access cannot be
+   * picked (input the schema refuses, `of` throws, or picks a value `values` leaves out) carries no
+   * access, and every decision made on it takes the strongest.
+   */
+  access: ToolAccess | ToolAccessByInput<TIn>;
   /** The Zod schema for the tool's arguments, sent to the model and checked on every call. */
   input: z.ZodType<TIn>;
   /**
@@ -401,6 +412,14 @@ export interface FunctionToolDef<TIn = unknown, TOut = unknown>
    * `undefined` from it means the call needs none.
    */
   auth?: ToolAuthConfig | ToolAuthFor<TIn>;
+}
+
+/** A tool's access chosen per call from the call's input; see `access` on a function, HTTP, or MCP tool. */
+export interface ToolAccessByInput<TIn = unknown> {
+  /** Every access a call can have; with no call in view, the tool's access is the strongest of them. */
+  values: readonly [ToolAccess, ...ToolAccess[]];
+  /** One call's access, from its input after the input schema checked it. */
+  of: (input: TIn) => ToolAccess;
 }
 
 /** Picks a function tool's sign-in from the call's input; `undefined` when the call needs none. */
@@ -464,6 +483,17 @@ export interface HttpToolDef<TIn = unknown, TOut = unknown>
     ToolMediaHooks<TOut> {
   /** How the tool runs. */
   type: 'http';
+  /**
+   * What the tool can change, which taint.afterRemoteRead holds or refuses calls by after a turn reads a
+   * remote tool's result.
+   *
+   * @remarks A tool whose actions change different things picks each call's access. Plain, every call has this access. `{ values, of }`: `of` picks one call's access from
+   * its input after the input schema checked it, and `values` lists every access `of` can pick. A
+   * reader with no call in view takes the strongest of `values`. A call whose access cannot be
+   * picked (input the schema refuses, `of` throws, or picks a value `values` leaves out) carries no
+   * access, and every decision made on it takes the strongest.
+   */
+  access: ToolAccess | ToolAccessByInput<TIn>;
   /** The Zod schema for the tool's arguments, sent to the model and checked on every call. */
   input: z.ZodType<TIn>;
   /**
@@ -535,6 +565,17 @@ export interface McpToolDef<TIn = unknown, TOut = unknown>
     ToolMediaHooks<TOut> {
   /** How the tool runs. */
   type: 'mcp';
+  /**
+   * What the tool can change, which taint.afterRemoteRead holds or refuses calls by after a turn reads a
+   * remote tool's result.
+   *
+   * @remarks A tool whose actions change different things picks each call's access. Plain, every call has this access. `{ values, of }`: `of` picks one call's access from
+   * its input after the input schema checked it, and `values` lists every access `of` can pick. A
+   * reader with no call in view takes the strongest of `values`. A call whose access cannot be
+   * picked (input the schema refuses, `of` throws, or picks a value `values` leaves out) carries no
+   * access, and every decision made on it takes the strongest.
+   */
+  access: ToolAccess | ToolAccessByInput<TIn>;
   /** The Zod schema for the tool's arguments, sent to the model and checked on every call. */
   input: z.ZodType<TIn>;
   /**
@@ -608,6 +649,11 @@ export type AgentToolChannel = 'attachments' | 'voice' | 'options' | 'speech';
 export interface AgentToolDef extends ToolBase {
   /** How the tool runs. */
   type: 'agent';
+  /**
+   * What the tool can change, which taint.afterRemoteRead holds or refuses calls by after a turn reads a
+   * remote tool's result.
+   */
+  access: ToolAccess;
   /**
    * The profile this agent tool runs: text, image, or speech. Register it first. Nothing it calls
    * may stop on a gate.

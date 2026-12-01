@@ -54,7 +54,7 @@ export type ChatNameSlot = (name: ChatReplyName) => ReactNode;
 
 /** One call's row as the `toolCalls` slot is given it. */
 export type ChatToolCallRow = ChatToolCallItem & {
-  /** The tool's `access`. Absent: the call holds none. */
+  /** The call's access, as the call holds it. Absent: the call holds none. */
   access?: ToolAccess;
   /**
    * Set on a call that went on in the background after its reply. `running`: it has not ended, and

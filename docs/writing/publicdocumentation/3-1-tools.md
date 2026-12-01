@@ -69,6 +69,7 @@ Every custom tool registered with `registerTool` declares metadata that governs 
   * `'read-only'`: Idempotent queries. The kernel may automatically retry these when upstream services are busy or fail transiently.
   * `'read-write'`: Mutates external state. Never retried automatically.
   * `'destructive'`: Deletes data, executes financial transactions, or performs irreversible actions. Guardrails can restrict or require confirmation for these calls after reading untrusted data.
+  * A function, HTTP, or MCP tool whose actions differ can pick its access per call: `access: { values: ['read-only', 'read-write'], of: (input) => input.action === 'send' ? 'read-write' : 'read-only' }`. `of` reads the input after the input schema checked it. Each call carries the access it picks; a list of tools shows the strongest of `values`. When `of` throws or picks a value outside `values`, the call carries no access and every decision on it uses the strongest.
 * **`permission`**: `'auto'`, `'session_consent'`, or `'always_confirm'`:
   * `'auto'`: Executes without human intervention.
   * `'session_consent'`: Requests approval on first use, then runs freely for the duration of the session.

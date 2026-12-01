@@ -17,7 +17,12 @@ import {
   TURN_EVENT_SCHEMAS,
   z,
 } from '@theoremjs/agents';
-import { declaredInputSchema, type Equals } from '@theoremjs/agents/kernel';
+import {
+  declaredInputSchema,
+  type Equals,
+  type ToolAccessByInput,
+  toolAccessCeiling,
+} from '@theoremjs/agents/kernel';
 import type { PageDispatchResult } from './page-dispatch.ts';
 import type { TraceFeed } from './trace-feed.ts';
 import {
@@ -43,6 +48,7 @@ export type HostToolView = {
   name: string;
   description: string;
   kind: HostToolKind;
+  /** What a call can change: the strongest access a call of the tool can have. */
   access: ToolAccess;
   permission: ToolPermission;
   /** JSON Schema for the call's input: the form is drawn from it. */
@@ -64,7 +70,7 @@ export type HostToolSource = {
   type: string;
   name: string;
   description: string;
-  access: ToolAccess;
+  access: ToolAccess | ToolAccessByInput<never>;
   permission: ToolPermission;
   /** Whether the kernel added the model's `after` field to `inputSchema`. */
   after?: boolean;
@@ -92,7 +98,7 @@ export function hostInterface(
           name: tool.name,
           description: tool.description,
           kind: tool.type,
-          access: tool.access,
+          access: toolAccessCeiling(tool),
           permission: tool.permission,
           // why: A call from the page is one call in no step, so the model's `after` field has nothing to order.
           inputSchema: declaredInputSchema(tool),

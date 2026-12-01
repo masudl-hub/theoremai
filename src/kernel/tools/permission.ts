@@ -1,7 +1,14 @@
 import type { ToolAccess } from '../schema.ts';
 import type { ToolGateBase } from '../turn-events.ts';
+import { decidedAccess } from './access.ts';
 import { fillActivityLabel } from './activity-label.ts';
-import type { InvokeToolResume, ToolGate, ToolLabels, ToolPermission } from './types.ts';
+import type {
+  InvokeToolResume,
+  ToolAccessByInput,
+  ToolGate,
+  ToolLabels,
+  ToolPermission,
+} from './types.ts';
 
 export function isResumeContinuation(resume?: InvokeToolResume): boolean {
   return typeof resume?.granted === 'boolean';
@@ -25,13 +32,18 @@ export function permissionGranted(toolName: string, sessionPermissions?: string[
 /** What a gate says about the call beyond its kind: the tool's access and its filled request. */
 export type GateDetails = Pick<ToolGateBase, 'access' | 'request'>;
 
-/** What an approval card says about a call: what it would do, and what the tool can change. */
+/**
+ * What an approval card says about a call: what it would do, and what it can change. `access` is
+ * the access the call is decided by; left out, it is decided from `input`, which the tool's input
+ * schema has checked.
+ */
 export function gateDetails(
-  tool: { access: ToolAccess; labels?: ToolLabels },
+  tool: { access: ToolAccess | ToolAccessByInput<unknown>; labels?: ToolLabels },
   input: unknown,
+  access: ToolAccess = decidedAccess(tool, input),
 ): GateDetails {
   const request = fillActivityLabel(tool.labels?.request, { input });
-  return { access: tool.access, ...(request ? { request } : {}) };
+  return { access, ...(request ? { request } : {}) };
 }
 
 export function checkPermission(

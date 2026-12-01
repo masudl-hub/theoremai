@@ -12,9 +12,10 @@ import { mapStrings } from '../engine/tree.ts';
 import { hookCrashFailure, hookFailed } from '../hook-failure.ts';
 import { isTextFile, modelTextFile } from '../registry/attachments.ts';
 import { mediaKindForMime } from '../registry/catalog.ts';
-import type { AuthUnauthenticatedPolicy } from '../schema.ts';
+import type { AuthUnauthenticatedPolicy, ToolAccess } from '../schema.ts';
 import type { InteractionPart, ToolOutputPart, ToolWarning } from '../turn-events.ts';
 import type { TurnEvent } from '../types.ts';
+import { decidedAccess } from './access.ts';
 import {
   credentialId,
   credentialOmitter,
@@ -802,6 +803,7 @@ export async function* executeHttpTool(
   return yield* sendWithCredential(prepared.signedIn, tool.outputSchema, guarded.url, (url) =>
     sendHttpRequest(
       tool,
+      decidedAccess(tool, input),
       url,
       target.body,
       prepared.signedIn,
@@ -845,8 +847,8 @@ export const MCP_REQUEST_HEADERS: Readonly<Record<string, string>> = {
 };
 
 /** A read changes nothing, so a busy or briefly down service is asked again, as a model call is; a write is never sent twice. */
-function readRetried(tool: HttpToolDef, send: typeof fetch, timeLeft: () => number): typeof fetch {
-  return tool.access === 'read-only' ? retryTransient(send, waitDefault, timeLeft) : send;
+function readRetried(access: ToolAccess, send: typeof fetch, timeLeft: () => number): typeof fetch {
+  return access === 'read-only' ? retryTransient(send, waitDefault, timeLeft) : send;
 }
 
 /** What is left of a `timeoutMs` that starts now; with none, no end. */
@@ -871,6 +873,8 @@ function spentTimeout(
 
 async function* sendHttpRequest(
   tool: HttpToolDef,
+  /** The access the call is decided by: only a read-only call is sent again. */
+  access: ToolAccess,
   targetUrl: URL,
   body: string | undefined,
   signedIn: SignedInSend | undefined,
@@ -903,8 +907,8 @@ async function* sendHttpRequest(
         {
           policy: toolNetworkPolicy(ctx),
           followRedirects: true,
-          fetchFn: readRetried(tool, ctx.fetch ?? fetch, timeLeft),
-          ...(signedIn ? { originFetchFn: readRetried(tool, signedIn.send, timeLeft) } : {}),
+          fetchFn: readRetried(access, ctx.fetch ?? fetch, timeLeft),
+          ...(signedIn ? { originFetchFn: readRetried(access, signedIn.send, timeLeft) } : {}),
           originBoundHeaders: { ...tool.headers },
           resolveHost: ctx.resolveHost,
           onCheck: checks.onCheck,

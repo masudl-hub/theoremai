@@ -1672,3 +1672,82 @@ Deno.test('a pre_tool stage that changes ctx.taint changes no later check', asyn
   const next = await run({ scope, profile, name: 'writes', ctx: { turn }, stages });
   check(next.settlement.failure?.code, 'tainted_turn', 'the next write is still refused');
 });
+/** A tool that reads, or sends: its access is picked from `action` on each call. */
+function readsOrSends(over: Record<string, unknown> = {}): ToolDefinitionInput {
+  return fnTool('acts', {
+    access: {
+      values: ['read-only', 'read-write'],
+      of: (input: { action: string }) => (input.action === 'send' ? 'read-write' : 'read-only'),
+    },
+    input: z.object({ action: z.enum(['read', 'send']) }),
+    ...over,
+  });
+}
+Deno.test("a taint gate goes by each call's access, and checks again when a pre_tool edit raises it", async () => {
+  let ran = 0;
+  const scope = scopeOf(
+    readsOrSends({
+      handler: () => {
+        ran++;
+        return { finding: 'ok' };
+      },
+    }),
+  );
+  const profile = profileOf(['acts'], { taint: { afterRemoteRead: { write: 'block' } } });
+  const turn = {
+    step: 1,
+    taint: { sources: [{ origin: 'http' as const, tool: 'fetch', depth: 1 }], suspicious: [] },
+  };
+  const read = await run({
+    scope,
+    profile,
+    name: 'acts',
+    input: { action: 'read' },
+    ctx: { turn },
+  });
+  check([read.settlement.failure, ran], [undefined, 1], 'a read runs');
+  const send = await run({
+    scope,
+    profile,
+    name: 'acts',
+    input: { action: 'send' },
+    ctx: { turn },
+  });
+  check(
+    [failureOf(send).code, failureOf(send).kind, ran],
+    ['tainted_turn', 'blocked', 1],
+    'a send is refused',
+  );
+  const edited = await run({
+    scope,
+    profile,
+    name: 'acts',
+    input: { action: 'read' },
+    ctx: { turn },
+    stages: stagesOf(profile, (ctx) =>
+      ctx.stage === 'pre_tool' ? { mutate: { input: { action: 'send' } } } : undefined,
+    ),
+  });
+  check(
+    [failureOf(edited).code, edited.settlement.denied, ran],
+    ['tainted_turn', true, 1],
+    'a read a pre_tool edit makes a send is refused',
+  );
+});
+Deno.test("an approval card shows the call's own access", async () => {
+  const scope = scopeOf(readsOrSends({ permission: 'always_confirm' }));
+  const profile = profileOf(['acts']);
+  const cards = [];
+  for (const action of ['read', 'send']) {
+    const held = await run({ scope, profile, name: 'acts', input: { action } });
+    cards.push([held.settlement.gated?.kind, held.settlement.gated?.access]);
+  }
+  check(
+    cards,
+    [
+      ['permission', 'read-only'],
+      ['permission', 'read-write'],
+    ],
+    'each card',
+  );
+});

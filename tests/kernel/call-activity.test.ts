@@ -33,6 +33,25 @@ function scopeWithTools(): KernelScope {
       handler: () => ({ ok: true }),
     });
   }
+  scope.tools.register({
+    type: 'function',
+    name: 'reads_or_sends',
+    description: 'reads a note, or sends it',
+    category: 'test',
+    access: {
+      values: ['read-only', 'read-write'],
+      of: (input) => {
+        if (input.action === 'lost') throw new Error('no access for this action');
+        return input.action === 'send' ? 'read-write' : 'read-only';
+      },
+    },
+    paths: ['*'],
+    loadTier: 'T0',
+    permission: 'auto',
+    input: z.object({ action: z.enum(['read', 'send', 'lost']) }),
+    output: z.object({ ok: z.boolean() }),
+    handler: () => ({ ok: true }),
+  });
   scope.profiles.register(
     defineProfile({
       type: 'text',
@@ -40,7 +59,7 @@ function scopeWithTools(): KernelScope {
       id: PROFILE,
       ...geminiModels('gemini35FlashLite'),
       maxSteps: 2,
-      tools: { allow: ['book_room', 'unlabelled'] },
+      tools: { allow: ['book_room', 'unlabelled', 'reads_or_sends'] },
       inputs: { text: true },
     }),
   );
@@ -181,4 +200,45 @@ Deno.test('a running phase words the call again, and its own words win', () => {
   ]);
   const [block] = blocks;
   assertEquals(block?.kind === 'tool' ? block.tool.activity : 'no block', undefined);
+});
+
+Deno.test('each call carries the access its tool picks for it, and none when it cannot pick', async () => {
+  let step = 0;
+  const model: TurnModel = {
+    async *complete() {
+      step += 1;
+      if (step === 1) {
+        for (const [callId, action] of [
+          ['c1', 'read'],
+          ['c2', 'send'],
+          ['c3', 'lost'],
+        ]) {
+          yield { type: 'tool', tool: { name: 'reads_or_sends', arguments: { action }, callId } };
+        }
+      } else yield { type: 'text', text: 'done' };
+    },
+  };
+  const events = await Array.fromAsync(
+    runScopedTurn(scopeWithTools(), { profile: PROFILE, input: { text: 'Send it' } }, model),
+  );
+  assertEquals(
+    toolEvents(events)
+      .filter((tool) => tool.phase === undefined || tool.phase === 'running')
+      .map((tool) => [tool.callId, tool.phase ?? 'call', 'access' in tool ? tool.access : 'none']),
+    [
+      ['c1', 'call', 'read-only'],
+      ['c2', 'call', 'read-write'],
+      ['c3', 'call', 'none'],
+      ['c1', 'running', 'read-only'],
+      ['c2', 'running', 'read-write'],
+      ['c3', 'running', 'none'],
+    ],
+  );
+  const saved = foldTurnEvents(events).flatMap((block) =>
+    block.kind === 'tool' ? [transcriptBlockSchema.parse(block)] : [],
+  );
+  assertEquals(
+    saved.map((block) => (block.kind === 'tool' ? (block.tool.access ?? 'none') : 'no call')),
+    ['read-only', 'read-write', 'none'],
+  );
 });

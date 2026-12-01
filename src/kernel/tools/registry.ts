@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import { TheoremError } from '../../guardrails/error.ts';
 import { profileInputs } from '../registry/catalog.ts';
-import { toolFieldProblems } from '../schema.ts';
+import { TOOL_ACCESS, toolFieldProblems } from '../schema.ts';
 import type { Profile, ProfileId } from '../types.ts';
 import { activityLabelProblem } from './activity-label.ts';
 import { agentToolInputFor, agentToolOutput, agentToolProfile, normalizeAgent } from './agent.ts';
@@ -134,6 +134,34 @@ function assertQueryParam(
   }
 }
 
+/**
+ * An access picked per call lists each access it can pick once, from the three there are, and
+ * picks with a function. Only a tool with an input schema to pick from can pick per call.
+ */
+function assertAccess(def: { name: string; type?: string; access?: unknown }): void {
+  const { access } = def;
+  if (typeof access !== 'object' || access === null) return;
+  const { values, of } = access as { values?: unknown; of?: unknown };
+  const problem =
+    def.type === 'builtin' || def.type === 'agent'
+      ? `picks per call on a '${def.type}' tool, which has no input schema to pick from` // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+      : !Array.isArray(values) || values.length === 0
+        ? 'values needs at least one access' // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+        : values.some((value) => !(TOOL_ACCESS as readonly unknown[]).includes(value))
+          ? `values takes only ${TOOL_ACCESS.map((value) => `'${value}'`).join(', ')}` // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+          : new Set(values).size !== values.length
+            ? 'values names an access twice' // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+            : typeof of !== 'function'
+              ? "of needs a function from the call's input to its access" // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+              : undefined;
+  if (problem) {
+    throw new TheoremError(
+      'config',
+      `Tool "${def.name}" access ${problem}`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    );
+  }
+}
+
 /** A limit is a whole number of requests in a window of some time. */
 function assertLimit(name: string, limit: HttpToolLimit | undefined): void {
   if (limit === undefined) return;
@@ -185,8 +213,9 @@ function assertToolSettings(
         Pick<HttpToolDef, 'maxResponseBytes' | 'imageLimits'> &
         Pick<McpToolDef, 'session'> &
         Pick<FunctionToolDef, 'answeredBy'>
-    > & { type?: string; background?: ToolBackground },
+    > & { type?: string; background?: ToolBackground; access?: unknown },
 ): void {
+  assertAccess(def);
   if (def.type !== 'builtin') {
     assertBackgroundSetting({
       name: def.name,

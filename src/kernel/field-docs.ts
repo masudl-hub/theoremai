@@ -499,6 +499,9 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
     'The JSON Schema a structured reply must follow, sent to the model as its response format.',
   'registerTool.access':
     "What the tool can change, which taint.afterRemoteRead holds or refuses calls by after a turn reads a remote tool's result.",
+  'registerTool.access.of': "One call's access, from its input after the input schema checked it.",
+  'registerTool.access.values':
+    "Every access a call can have; with no call in view, the tool's access is the strongest of them.",
   'registerTool.after':
     'Gives the model an after field on this tool: the tools called in the same step that must settle before this call starts. The kernel removes the field before the tool, the stages or a gate read the input. A name with no other call in the step fails the call wait_unknown.',
   'registerTool.answeredBy':
@@ -568,7 +571,7 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'registerTool.limit':
     "The service's own limit for one key; the kernel keeps this tool's requests within it.",
   'registerTool.loadTier':
-    'When the tool becomes available to the model; live and host profiles load every allowed tool at the start.',
+    'When the tool becomes available to the model; host profiles, and live profiles with no t1Policy or t2Loader, load every allowed tool at the start.',
   'registerTool.mapping': 'Where each argument goes in the request.',
   'registerTool.mapping.bodyParam':
     'The one argument sent as the whole JSON body; without it, a method other than GET sends every argument the path and query leave unused.',
@@ -714,7 +717,7 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'tools.t1Policy':
     'Your function that picks, at the start of each turn, which T2 tools to load up front; the rest wait for tools.t2Loader. A throw loads none up front, reported as hook_failed.',
   'tools.t2Loader':
-    "The function tool that loads T2 tools. It must be in allow and return { loaded: ToolId[] }. One forbidden id fails the load. Ids off the turn path are skipped. The tools it loads can be called from the next step: a step's calls see the tools as they stood when the step began.",
+    "The function tool that loads T2 tools. It must be in allow and return { loaded: ToolId[] }. One forbidden id fails the load. Ids off the turn path are skipped. The tools it loads can be called from the next step: a step's calls see the tools as they stood when the step began. On a live call, once the model's reply ends, the socket reopens with the loaded tools and the call so far, and the model reads the loader's result there.",
   turnBehaviour:
     'Whether a reply that stopped early can be continued, and whether a running turn can be steered.',
   'turnBehaviour.allowSteering':

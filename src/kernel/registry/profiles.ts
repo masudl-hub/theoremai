@@ -1038,7 +1038,12 @@ function validatedProfile(input: ProfileDefinition): Profile {
         ...modelFields,
         live: input.live,
         inputs: input.inputs,
-        tools: { allow: input.tools.allow, ...optionalParallel(input.tools.parallel) },
+        tools: {
+          allow: input.tools.allow,
+          ...(input.tools.t1Policy ? { t1Policy: input.tools.t1Policy } : {}),
+          ...(input.tools.t2Loader ? { t2Loader: input.tools.t2Loader } : {}),
+          ...optionalParallel(input.tools.parallel),
+        },
         turnBehaviour: input.turnBehaviour,
         guardrails,
         observability,
@@ -1267,8 +1272,10 @@ function assertProfileToolLoader(tools: ToolRegistry, profile: Profile): void {
       `Profile ${profile.id} tools.t2Loader '${loaderId}' must also be listed in tools.allow`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     );
   }
+  // why: A process that only relays a call registers the profile without its tools; the
+  // process that resolves the call's tools refuses a loader it does not have (`resolveTurnTools`).
   const tool = tools.get(loaderId);
-  if (tool?.type !== 'function') {
+  if (tool && tool.type !== 'function') {
     throw new TheoremError(
       'config',
       `Profile ${profile.id} tools.t2Loader '${loaderId}' must be a registered type: 'function' tool`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)

@@ -283,7 +283,10 @@ export interface ToolCall {
   activity?: string;
   /** What the call did, from its `complete` phase, or that it failed, from its `error` phase. */
   activityPast?: string;
-  /** The tool's `access`. Absent: no tool had the call's name, or the call was saved without it. */
+  /**
+   * The call's access, from its first event, then from its last `running` phase. Absent: no tool had
+   * the call's name, the tool could not pick one for this input, or the call was saved without it.
+   */
   access?: ToolAccess;
   /**
    * While the call runs: what the tool has written of its output so far, from its `draft` phases

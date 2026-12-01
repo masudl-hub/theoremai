@@ -136,7 +136,7 @@ function captureAndSendFrame(videoElement: HTMLVideoElement, canvas: HTMLCanvasE
 
 ### Turnkey React Video
 
-For turnkey applications, [`LiveRunner`](../../../react/README.md) from `@theoremjs/react/live` automates camera acquisition, device toggling (`facingMode: 'user' | 'environment'`), canvas downsampling (ideal 640x480, a frame every 400 ms by default; set `video.frameIntervalMs` on `useLiveCall` to change it), and video preview rendering:
+For turnkey applications, [`LiveRunner`](../../../react/README.md) from `@theoremjs/react/live` automates camera acquisition, device toggling (`facingMode: 'user' | 'environment'`), canvas downsampling (ideal 640x480, a frame every `video.frameIntervalMs` milliseconds, which you must set on `useLiveCall` when the profile takes video), and video preview rendering:
 
 ```tsx
 import { LiveRunner, useLiveCall } from '@theoremjs/react/live';
@@ -153,6 +153,7 @@ export function VesselDispatchCall({ iface }: CallProps) {
       relayUrl: 'wss://api.example.com/api/live/relay',
       profile: 'harbor.live_dispatch',
     }),
+    video: { frameIntervalMs: 1000 },
   });
   return <LiveRunner call={call} />;
 }

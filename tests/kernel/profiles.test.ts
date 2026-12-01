@@ -354,7 +354,7 @@ Deno.test('registerProfile takes only positive whole media limits', () => {
     );
   }
 });
-Deno.test('defineProfile rejects inputs, outputs, and t2Loader on live profiles', () => {
+Deno.test('defineProfile rejects inputs and outputs on live profiles, and keeps t1Policy and t2Loader', () => {
   const liveBase = {
     id: 'live_shape_bot',
     type: 'live' as const,
@@ -381,28 +381,13 @@ Deno.test('defineProfile rejects inputs, outputs, and t2Loader on live profiles'
     Error,
     "type 'live' must not set outputs",
   );
-  assertThrows(
-    () =>
-      registerProfile(
-        defineProfile({
-          ...liveBase,
-          tools: { allow: ['load_tools'], t2Loader: 'load_tools' },
-        } as never),
-      ),
-    Error,
-    "type 'live' must not set tools.t2Loader",
-  );
-  assertThrows(
-    () =>
-      registerProfile(
-        defineProfile({
-          ...liveBase,
-          tools: { allow: ['deferred_tool'], t1Policy: () => ['deferred_tool'] },
-        } as never),
-      ),
-    Error,
-    "type 'live' must not set tools.t1Policy",
-  );
+  const policy = () => ['deferred_tool'];
+  const tiered = defineProfile({
+    ...liveBase,
+    tools: { allow: ['load_tools', 'deferred_tool'], t1Policy: policy, t2Loader: 'load_tools' },
+  });
+  assertEquals(tiered.tools.t2Loader, 'load_tools');
+  assertEquals(tiered.tools.t1Policy, policy);
 });
 Deno.test("registerProfile accepts T2 tools on type 'live' and wires all of them", () => {
   registerTool({

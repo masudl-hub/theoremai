@@ -51,7 +51,9 @@ export function profileToolAllow(profile: Profile): readonly ToolId[] {
 }
 
 export function profileToolsSpec(profile: Profile): ProfileToolsSpec | undefined {
-  return profile.type === 'text' || profile.type === 'image' ? profile.tools : undefined;
+  return profile.type === 'text' || profile.type === 'image' || profile.type === 'live'
+    ? profile.tools
+    : undefined;
 }
 
 /** `tools.parallel` as the profile sets it: whether a step's calls run side by side. */
@@ -159,9 +161,16 @@ export function promoteBuiltin(tools: ToolRegistry, state: TurnToolSnapshot, id:
   state.builtins.push(id);
 }
 
-/** Live declarations are fixed at session setup, so every allowed tool there is effectively T0. */
+/** A live profile with no `t1Policy` or `t2Loader` declares every allowed tool at setup, as it always has. */
+function loadsEveryTool(profile: Profile): boolean {
+  if (profile.type === 'host') return true;
+  if (profile.type !== 'live') return false;
+  const spec = profileToolsSpec(profile);
+  return !spec?.t1Policy && !spec?.t2Loader;
+}
+
 export function initialVisible(tools: ToolRegistry, profile: Profile, gated: ToolId[]): ToolId[] {
-  if (profile.type === 'live' || profile.type === 'host') {
+  if (loadsEveryTool(profile)) {
     return [...gated];
   }
   return gated.filter((id) => tools.get(id)?.loadTier === 'T0');
@@ -172,7 +181,7 @@ export function initialBuiltins(tools: ToolRegistry, profile: Profile, gated: To
     tools,
     gated.filter((id) => {
       const tool = tools.get(id);
-      return tool?.type === 'builtin' && (profile.type === 'live' || tool.loadTier === 'T0');
+      return tool?.type === 'builtin' && (loadsEveryTool(profile) || tool.loadTier === 'T0');
     }),
   );
 }
@@ -185,11 +194,22 @@ function assertToolPathsDeclared(tools: ToolRegistry, profile: Profile): void {
   if (problem) throw new TheoremError('config', `Profile ${profile.id}: ${problem}`); // labels-exempt: developer contract error
 }
 
-/** A T2 loader changes the turn that called it, so it must finish in that turn. */
+/**
+ * A T2 loader is a function tool where the turn's tools are resolved, and changes the turn that
+ * called it, so it must finish in that turn. A snapshot passed in as data skips this, as it skips
+ * `applyT1Policy`: the process that resolved it checked its own loader.
+ */
 function assertLoaderAnswersInTurn(tools: ToolRegistry, profile: Profile): void {
   const loader = profileToolsSpec(profile)?.t2Loader;
-  const tool = loader === undefined ? undefined : tools.get(loader);
-  if (!tool || tool.type === 'builtin' || (tool.background ?? 'never') === 'never') return;
+  if (loader === undefined) return;
+  const tool = tools.get(loader);
+  if (tool?.type !== 'function') {
+    throw new TheoremError(
+      'config',
+      `Profile ${profile.id} tools.t2Loader '${loader}' must be a registered type: 'function' tool`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    );
+  }
+  if ((tool.background ?? 'never') === 'never') return;
   throw new TheoremError(
     'config',
     `Profile ${profile.id}: tools.t2Loader '${tool.name}' sets background, and a loader cannot detach`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
@@ -203,7 +223,6 @@ export function resolveTurnTools(
   modelId: ModelId | undefined,
 ): TurnToolSnapshot {
   assertToolPathsDeclared(tools, profile);
-  assertLoaderAnswersInTurn(tools, profile);
   const customAllowed = resolveAllowedCustomToolIds(tools, profile, req);
   const modelBuiltins =
     profile.type === 'host' ||
@@ -229,7 +248,10 @@ export function resolveTurnTools(
   };
 }
 
-/** Resolves the tools a turn may call into a snapshot, then applies the profile's `t1Policy` to it. */
+/**
+ * Resolves the tools a turn may call into a snapshot, applies the profile's `t1Policy` to it, then
+ * declares the request's `promoted` tools, as a turn does.
+ */
 export async function prepareTurnToolSnapshot(
   tools: ToolRegistry,
   profile: Profile,
@@ -237,7 +259,9 @@ export async function prepareTurnToolSnapshot(
   modelId: ModelId | undefined,
 ): Promise<TurnToolSnapshot> {
   const snapshot = resolveTurnTools(tools, profile, req, modelId);
+  assertLoaderAnswersInTurn(tools, profile);
   await expandT1Policy(tools, snapshot, profile, req);
+  promoteTurnTools(tools, snapshot, req.promoted);
   return snapshot;
 }
 
@@ -262,6 +286,7 @@ export async function applyT1Policy(
   profile: Profile,
   req: TurnRequest,
 ): Promise<{ crashed: unknown } | undefined> {
+  assertLoaderAnswersInTurn(tools, profile);
   try {
     await expandT1Policy(tools, state, profile, req);
   } catch (crashed) {
@@ -344,38 +369,80 @@ export function promoteLoadedTools(
   loaded: string[],
   profile: Profile,
 ): PromoteLoadedResult {
-  if (profile.type === 'live' || profile.type === 'host') {
-    return { promoted: [] };
+  if (loadsEveryTool(profile)) {
+    return { promoted: [], declared: [] };
   }
-  const toPromote: ToolId[] = [];
+  const resolved = resolveLoadedTools(tools, state, loaded, profile);
+  if ('failure' in resolved) return { promoted: [], declared: [], failure: resolved.failure };
+  const applied = applyLoadedTools(state, resolved.declared, profile);
+  state.executable = state.visible.filter((id) => isExecutable(tools, id));
+  return applied;
+}
+
+/**
+ * The declarations of the tools a loader loaded, read from the registry that holds them. A tool
+ * the path does not grant this turn is left out; any other id that cannot load fails the call.
+ */
+function resolveLoadedTools(
+  tools: ToolRegistry,
+  state: TurnToolSnapshot,
+  loaded: string[],
+  profile: Profile,
+): { declared: WireFunctionTool[] } | { failure: ToolFailure } {
+  const declared: WireFunctionTool[] = [];
   for (const id of loaded) {
     if (typeof id !== 'string' || LOADED_ID_BLOCKLIST.has(id)) {
-      return {
-        promoted: [],
-        failure: {
-          code: 'invalid_output',
-          kind: 'bad_response',
-          message: 'tools.t2Loader loaded ids must be plain strings', // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-        },
-      };
+      return promotionRefused(
+        'tools.t2Loader loaded ids must be plain strings', // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+      );
     }
     const target = promotionTarget(tools, id, profile);
-    if ('failure' in target) {
-      return { promoted: [], failure: target.failure };
-    }
+    if ('failure' in target) return target;
     const { tool } = target;
-    if (!pathMatches(tool.paths, state.path) || !state.gated.includes(id)) {
-      continue;
+    if (!pathMatches(tool.paths, state.path) || !state.gated.includes(id)) continue;
+    const wire = wireForTool(tools, id, state.modelBackground);
+    if (wire) declared.push(wire);
+  }
+  return { declared };
+}
+
+/**
+ * Declare tools a loader loaded on the snapshot, from their declarations alone, so a process
+ * without the tool registry promotes them as the process that ran the loader did.
+ */
+export function applyLoadedTools(
+  state: TurnToolSnapshot,
+  declared: readonly WireFunctionTool[],
+  profile: Profile,
+): PromoteLoadedResult {
+  for (const wire of declared) {
+    if (!profileToolAllow(profile).includes(wire.name)) {
+      return {
+        promoted: [],
+        declared: [],
+        ...promotionRefused(
+          `tools.t2Loader attempted to promote tool '${wire.name}' outside profile allow`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+        ),
+      };
     }
-    toPromote.push(id);
+    if (!state.gated.includes(wire.name)) {
+      return {
+        promoted: [],
+        declared: [],
+        ...promotionRefused(
+          `tools.t2Loader attempted to promote tool '${wire.name}' that this session's snapshot does not grant`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+        ),
+      };
+    }
   }
   const promoted: ToolId[] = [];
-  for (const id of toPromote) {
-    promoteTool(tools, state, id);
-    promoted.push(id);
+  for (const wire of declared) {
+    if (!state.visible.includes(wire.name)) state.visible.push(wire.name);
+    if (!state.wire.some((w) => w.name === wire.name)) state.wire.push(structuredClone(wire));
+    if (!state.executable.includes(wire.name)) state.executable.push(wire.name);
+    promoted.push(wire.name);
   }
-  state.executable = state.visible.filter((id) => isExecutable(tools, id));
-  return { promoted };
+  return { promoted, declared: declared.map((wire) => structuredClone(wire)) };
 }
 
 function promotionRefused(message: string): { failure: ToolFailure } {

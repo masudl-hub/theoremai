@@ -1547,7 +1547,7 @@ working agent is allowed to do, so the kernel does not guess a setting — but t
 risk is reported from the first turn, so a host can see how often the gate *would*
 fire before turning it on. The setting is keyed by access rather than by tool
 name, which keeps the guardrail vocabulary
-independent of the tool registry; the kernel maps a tool's declared access onto it.
+independent of the tool registry; the kernel maps each call's decided access onto it: the access the call picks, or the tool's strongest when it cannot pick one.
 
 ### Destinations — sending where the content says
 

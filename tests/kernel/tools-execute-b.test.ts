@@ -1169,10 +1169,32 @@ Deno.test('a remote body settles by its outcome: a result, a failure, an abort, 
   check(failed.settlement.failure?.code, 'http_500', 'failure code');
   check(failed.settlement.callNotStarted, undefined, 'the request went out');
   check('outputRaw' in failed.settlement, false, 'no output');
+  const abortReads: unknown[] = [];
   const aborted = await drain('xb_http_ok', {
-    stages: stagesWith((ctx) => (ctx.stage === 'pre_tool' ? { abort: true } : undefined)),
+    stages: stagesWith(
+      (ctx) => (ctx.stage === 'pre_tool' ? { abort: true } : undefined),
+      (ctx) => {
+        if (ctx.stage === 'post_tool') {
+          abortReads.push([ctx.reached, ctx.callNotStarted, ctx.failure?.code]);
+        }
+        return undefined;
+      },
+    ),
   });
-  check(bare(aborted.settlement), { aborted: true, callNotStarted: true }, 'aborted');
+  check(
+    shapeFailure(aborted.settlement),
+    {
+      aborted: true,
+      callNotStarted: true,
+      failure: {
+        code: 'cancelled',
+        kind: 'cancelled',
+        message: labelText('session.tool_aborted', { tool: 'xb_http_ok' }),
+      },
+    },
+    'aborted',
+  );
+  check(abortReads, [['tool', true, 'cancelled']], 'post_tool read the abort once');
   const post2: unknown[] = [];
   registerHttp('xb_http_pre_deny', {
     preTool: () => ({ deny: { code: 'no', message: 'denied' } }),

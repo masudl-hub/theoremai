@@ -1,6 +1,5 @@
 /// <reference lib="dom" />
-import { defaultKernelScope, type LiveProfile } from '../../mod.ts';
-import { clientProfileInterface } from '../../src/interface/mod.ts';
+import { liveTextInterface } from '../fixtures/live-text-profile.ts';
 import { installDom, loadReact } from '../fixtures/react-page.ts';
 
 /**
@@ -8,16 +7,7 @@ import { installDom, loadReact } from '../fixtures/react-page.ts';
  * where each pin was drawn on the stage and what its function was given.
  */
 
-const PROFILE: LiveProfile = {
-  type: 'live',
-  id: 'live-runner-pin',
-  identity: { handle: 'helper' },
-  models: { stub: { protocol: 'geminiLive', provider: 'gemini', apiId: 'stub' } },
-  defaultModel: 'stub',
-  live: { voice: 'Aoede', ingress: { text: true, audio: false, video: false } },
-  tools: { allow: [] },
-};
-const iface = clientProfileInterface(PROFILE, defaultKernelScope.tools);
+const iface = liveTextInterface('live-runner-pin');
 
 installDom();
 // why: A browser has audio output, and a call opens it as it starts.

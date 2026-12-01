@@ -107,6 +107,15 @@ function stripMediaRefused(event: TurnEvent): TurnEvent {
   return rest;
 }
 
+/** A loader's declarations are for the process that runs the call, not for the page. */
+function stripLoadedTools(event: TurnEvent): TurnEvent {
+  if (event.type !== 'tool' || event.tool.phase !== 'complete' || !event.tool.loadedTools) {
+    return event;
+  }
+  const { loadedTools: _loaded, ...tool } = event.tool;
+  return { ...event, tool };
+}
+
 function stripEvidenceRaw(event: TurnEvent): TurnEvent {
   if (event.type !== 'evidence' || !event.evidence?.raw) {
     return event;
@@ -135,8 +144,10 @@ function forClient(event: TurnEvent, options?: ClientTurnOptions): TurnEvent {
   let out =
     options?.reader === 'builder'
       ? builderWording(outer)
-      : stripMediaRefused(
-          stripCompactionInternal(stripGuardrailInternal(stripErrorInternal(outer))),
+      : stripLoadedTools(
+          stripMediaRefused(
+            stripCompactionInternal(stripGuardrailInternal(stripErrorInternal(outer))),
+          ),
         );
   if (!options?.includeEvidenceRaw) {
     out = stripEvidenceRaw(out);

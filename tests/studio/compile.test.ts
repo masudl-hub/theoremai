@@ -565,7 +565,7 @@ Deno.test('a draft compiles only the fields its type takes in the schema', () =>
   const live = setProfileType(image, 'live', TEST_KEYS);
   const liveProfile = compiled({
     ...live,
-    tools: { t2Loader: 'not_checked', parallel: true, showData: true },
+    tools: { t2Loader: '', parallel: true, showData: true },
   }).profile;
   assert(liveProfile.type === 'live');
   assertEquals(Object.keys(liveProfile.tools), ['allow', 'parallel']);

@@ -415,6 +415,10 @@ read one outcome and the model reads another:
   `awaiting`, the model reads `awaiting_after_reply`.
 - A background call stopped, or whose store failed, while 12 ran: 12 reads the
   result, the model reads the stop or the failure.
+- A live call that another process ran with `invokeTool` and answered with a
+  loader's answer the session refuses (its loaded and declared tools differ,
+  or a declared tool does not load): 12 in that process reads the answer, the
+  model reads the failure.
 
 Some calls do not settle in this turn:
 - A replayed call: its first run settled it.

@@ -1805,6 +1805,15 @@ export interface SessionRequest extends AgentRunRequest {
    */
   lateResults?: LateResultsSource;
   /**
+   * Tools an earlier session of this call loaded; the call opens with them declared, as a turn
+   * does with {@linkcode TurnRequest.promoted}.
+   *
+   * @remarks Read when the profile sets `tools.t2Loader` or `tools.t1Policy`. An id `tools.allow`
+   * or the path does not grant is left out. Refused with a non-empty list and `snapshot`: pass it
+   * to `prepareTurnToolSnapshot`, which resolves the snapshot.
+   */
+  promoted?: ToolId[];
+  /**
    * Registry-resolved tool snapshot from the process that owns the tool registry
    * (`prepareTurnToolSnapshot`). When set, session setup declares `snapshot.wire`
    * instead of resolving tools locally, so a relay process without the registry

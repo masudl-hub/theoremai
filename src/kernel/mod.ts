@@ -303,6 +303,7 @@ export {
 export type { SystemReadingLine } from './system-lines.ts';
 export { systemLinesProblem, systemReading } from './system-lines.ts';
 export { systemPromptProblem } from './system-parts.ts';
+export { decidedAccessForCall, toolAccessCeiling, toolAccessForCall } from './tools/access.ts';
 export { activityLabelProblem } from './tools/activity-label.ts';
 export { agentToolInputFor, agentToolOutput } from './tools/agent.ts';
 export type {
@@ -403,6 +404,7 @@ export type {
   ModelToolResult,
   PageAnswer,
   PageFailure,
+  ToolAccessByInput,
   ToolAuthConfig,
   ToolAuthFor,
   ToolContext,

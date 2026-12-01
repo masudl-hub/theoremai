@@ -99,18 +99,13 @@ export interface ToolBase {
   /** A label for grouping tools; nothing reads it yet. */
   category: string;
   /**
-   * What the tool can change, which taint.afterRemoteRead holds or refuses calls by after a turn reads a
-   * remote tool's result.
-   */
-  access: ToolAccess;
-  /**
    * The turn paths this tool is offered on, where * means every path; a turn with no path gets only
    * * tools. Host profiles ignore it.
    */
   paths: string[];
   /**
-   * When the tool becomes available to the model; live and host profiles load every allowed tool at
-   * the start.
+   * When the tool becomes available to the model; host profiles, and live profiles with no t1Policy
+   * or t2Loader, load every allowed tool at the start.
    */
   loadTier: ToolLoadTier;
   /** Whether the host must approve a call before it runs; the provider's own tools never ask. */
@@ -134,6 +129,11 @@ export interface ToolBase {
 export interface BuiltinToolDef extends ToolBase {
   /** How the tool runs. */
   type: 'builtin';
+  /**
+   * What the tool can change, which taint.afterRemoteRead holds or refuses calls by after a turn reads a
+   * remote tool's result.
+   */
+  access: ToolAccess;
   /** The built-in tools a builtin tool cannot run beside. */
   conflictsWith?: string[];
 }
@@ -370,6 +370,17 @@ export interface FunctionToolDef<TIn = unknown, TOut = unknown>
     ToolOutputHooks<TOut> {
   /** How the tool runs. */
   type: 'function';
+  /**
+   * What the tool can change, which taint.afterRemoteRead holds or refuses calls by after a turn reads a
+   * remote tool's result.
+   *
+   * @remarks A tool whose actions change different things picks each call's access. Plain, every call has this access. `{ values, of }`: `of` picks one call's access from
+   * its input after the input schema checked it, and `values` lists every access `of` can pick. A
+   * reader with no call in view takes the strongest of `values`. A call whose access cannot be
+   * picked (input the schema refuses, `of` throws, or picks a value `values` leaves out) carries no
+   * access, and every decision made on it takes the strongest.
+   */
+  access: ToolAccess | ToolAccessByInput<TIn>;
   /** The Zod schema for the tool's arguments, sent to the model and checked on every call. */
   input: z.ZodType<TIn>;
   /**
@@ -401,6 +412,14 @@ export interface FunctionToolDef<TIn = unknown, TOut = unknown>
    * `undefined` from it means the call needs none.
    */
   auth?: ToolAuthConfig | ToolAuthFor<TIn>;
+}
+
+/** A tool's access chosen per call from the call's input; see `access` on a function, HTTP, or MCP tool. */
+export interface ToolAccessByInput<TIn = unknown> {
+  /** Every access a call can have; with no call in view, the tool's access is the strongest of them. */
+  values: readonly [ToolAccess, ...ToolAccess[]];
+  /** One call's access, from its input after the input schema checked it. */
+  of: (input: TIn) => ToolAccess;
 }
 
 /** Picks a function tool's sign-in from the call's input; `undefined` when the call needs none. */
@@ -464,6 +483,17 @@ export interface HttpToolDef<TIn = unknown, TOut = unknown>
     ToolMediaHooks<TOut> {
   /** How the tool runs. */
   type: 'http';
+  /**
+   * What the tool can change, which taint.afterRemoteRead holds or refuses calls by after a turn reads a
+   * remote tool's result.
+   *
+   * @remarks A tool whose actions change different things picks each call's access. Plain, every call has this access. `{ values, of }`: `of` picks one call's access from
+   * its input after the input schema checked it, and `values` lists every access `of` can pick. A
+   * reader with no call in view takes the strongest of `values`. A call whose access cannot be
+   * picked (input the schema refuses, `of` throws, or picks a value `values` leaves out) carries no
+   * access, and every decision made on it takes the strongest.
+   */
+  access: ToolAccess | ToolAccessByInput<TIn>;
   /** The Zod schema for the tool's arguments, sent to the model and checked on every call. */
   input: z.ZodType<TIn>;
   /**
@@ -535,6 +565,17 @@ export interface McpToolDef<TIn = unknown, TOut = unknown>
     ToolMediaHooks<TOut> {
   /** How the tool runs. */
   type: 'mcp';
+  /**
+   * What the tool can change, which taint.afterRemoteRead holds or refuses calls by after a turn reads a
+   * remote tool's result.
+   *
+   * @remarks A tool whose actions change different things picks each call's access. Plain, every call has this access. `{ values, of }`: `of` picks one call's access from
+   * its input after the input schema checked it, and `values` lists every access `of` can pick. A
+   * reader with no call in view takes the strongest of `values`. A call whose access cannot be
+   * picked (input the schema refuses, `of` throws, or picks a value `values` leaves out) carries no
+   * access, and every decision made on it takes the strongest.
+   */
+  access: ToolAccess | ToolAccessByInput<TIn>;
   /** The Zod schema for the tool's arguments, sent to the model and checked on every call. */
   input: z.ZodType<TIn>;
   /**
@@ -608,6 +649,11 @@ export type AgentToolChannel = 'attachments' | 'voice' | 'options' | 'speech';
 export interface AgentToolDef extends ToolBase {
   /** How the tool runs. */
   type: 'agent';
+  /**
+   * What the tool can change, which taint.afterRemoteRead holds or refuses calls by after a turn reads a
+   * remote tool's result.
+   */
+  access: ToolAccess;
   /**
    * The profile this agent tool runs: text, image, or speech. Register it first. Nothing it calls
    * may stop on a gate.
@@ -805,6 +851,8 @@ export type ToolDefinitionInput<TIn = unknown, TOut = unknown> =
 
 export interface PromoteLoadedResult {
   promoted: ToolId[];
+  /** The declarations of the promoted tools, as the model is sent them. */
+  declared: WireFunctionTool[];
   failure?: ToolFailure;
 }
 
@@ -908,17 +956,20 @@ export interface ProfileToolsSpec {
    * Your function that picks, at the start of each turn, which T2 tools to load up front; the rest
    * wait for tools.t2Loader. A throw loads none up front, reported as hook_failed.
    *
-   * @remarks Returns ids already allowed with `loadTier: 'T2'` to load at turn start. Not supported
-   * on `type: 'live'`.
+   * @remarks Returns ids already allowed with `loadTier: 'T2'` to load at turn start. On `type:
+   * 'live'` it runs once, as the call opens.
    */
   t1Policy?: ToolPolicy;
   /**
    * The function tool that loads T2 tools. It must be in allow and return { loaded: ToolId[] }. One
    * forbidden id fails the load. Ids off the turn path are skipped. The tools it loads can be
-   * called from the next step: a step's calls see the tools as they stood when the step began.
+   * called from the next step: a step's calls see the tools as they stood when the step began. On
+   * a live call, once the model's reply ends, the socket reopens with the loaded tools and the call
+   * so far, and the model reads the loader's result there.
    *
-   * @remarks Must be in `allow`; completing with `{ loaded: string[] }` promotes those T2 ids. Not
-   * on `type: 'live'`. The tools it loads can be called from the next step.
+   * @remarks Must be in `allow`; completing with `{ loaded: string[] }` promotes those T2 ids. The
+   * tools it loads can be called from the next step. On `type: 'live'` the reopen is a `reconnect`
+   * span in the trace; the model and the user are told nothing of it.
    */
   t2Loader?: ToolId;
   /**
@@ -943,13 +994,33 @@ export interface ProfileToolsSpec {
   showData?: boolean;
 }
 
-/** Live declarations cannot be added mid-session, so every allowed tool is wired at setup as if T0. */
+/** With no t1Policy or t2Loader, every allowed tool is declared at setup, as if T0. */
 export interface LiveProfileToolsSpec {
   /**
    * Your registered tools this agent may use; the provider's own tools go on the model's
    * builtInTools instead.
    */
   allow: ToolId[];
+  /**
+   * Your function that picks, at the start of each turn, which T2 tools to load up front; the rest
+   * wait for tools.t2Loader. A throw loads none up front, reported as hook_failed.
+   *
+   * @remarks Returns ids already allowed with `loadTier: 'T2'` to load at turn start. On `type:
+   * 'live'` it runs once, as the call opens.
+   */
+  t1Policy?: ToolPolicy;
+  /**
+   * The function tool that loads T2 tools. It must be in allow and return { loaded: ToolId[] }. One
+   * forbidden id fails the load. Ids off the turn path are skipped. The tools it loads can be
+   * called from the next step: a step's calls see the tools as they stood when the step began. On
+   * a live call, once the model's reply ends, the socket reopens with the loaded tools and the call
+   * so far, and the model reads the loader's result there.
+   *
+   * @remarks Must be in `allow`; completing with `{ loaded: string[] }` promotes those T2 ids. The
+   * tools it loads can be called from the next step. On `type: 'live'` the reopen is a `reconnect`
+   * span in the trace; the model and the user are told nothing of it.
+   */
+  t2Loader?: ToolId;
   /**
    * true: the calls of one step run side by side, and a call whose pre_tool answers waitFor starts
    * its body once those calls settle. Left out or false: they run one at a time, in the order the

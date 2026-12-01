@@ -11,12 +11,15 @@ import type { ToolAccess } from '../schema.ts';
 import { type Source, sourceSchema } from '../turn-events.ts';
 import type { TurnEvent, TurnEventOf } from '../types.ts';
 import { isRecord } from '../util/record.ts';
+import { accessOfParsed, toolAccessForCall } from './access.ts';
 import { fillActivityLabel, toolNameInWords } from './activity-label.ts';
 import { formatToolFailureForModel, formatToolResult } from './model-text.ts';
 import { inputForModel } from './model-view.ts';
 import type { ToolOperationClaim } from './operation.ts';
 import { issuePath, schemaIssueDetails } from './schema-issues.ts';
 import type {
+  RegisteredTool,
+  ToolAccessByInput,
   ToolCallRequest,
   ToolContext,
   ToolFailure,
@@ -85,13 +88,21 @@ export function failureEvent(
 /** What a call's tool says of it, as its events carry it. */
 export type CallFacts = Pick<ToolCallRequest, 'activity' | 'access'>;
 
-/** The tool's `activity` label filled from `input`, and its `access`. */
-export function callFacts(
-  tool: { labels?: ToolLabels; access?: ToolAccess } | undefined,
+function factsOf(
+  labels: ToolLabels | undefined,
+  access: ToolAccess | undefined,
   input: unknown,
 ): CallFacts {
-  const activity = fillActivityLabel(tool?.labels?.activity, { input });
-  return { ...(activity ? { activity } : {}), ...(tool?.access ? { access: tool.access } : {}) };
+  const activity = fillActivityLabel(labels?.activity, { input });
+  return { ...(activity ? { activity } : {}), ...(access ? { access } : {}) };
+}
+
+/**
+ * The tool's `activity` label filled from `input` as the model sent it, and the call's access: no
+ * access when no tool has the call's name or the tool cannot pick one for this input.
+ */
+export function callFacts(tool: RegisteredTool | undefined, input: unknown): CallFacts {
+  return factsOf(tool?.labels, tool && toolAccessForCall(tool, input), input);
 }
 
 /** The first event of every call. */
@@ -177,7 +188,7 @@ export function* sourceEvents(
 
 export type DispatchedTool = {
   labels?: ToolLabels;
-  access?: ToolAccess;
+  access: ToolAccess | ToolAccessByInput<unknown>;
   inputSchema?: Record<string, unknown>;
 };
 
@@ -198,7 +209,7 @@ function toolRunningEvent(
           },
         }
       : {}),
-    ...callFacts(tool, rawInput),
+    ...factsOf(tool.labels, accessOfParsed(tool, rawInput), rawInput),
   });
 }
 

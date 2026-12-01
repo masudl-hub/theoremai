@@ -80,9 +80,13 @@ function LiveView({
       stated={stated}
       context={context}
       pageTools={pageTools}
+      video={STUDIO_VIDEO}
     />
   );
 }
+
+// why: The studio is a host and picks its own camera rate: Google's Live docs give 1 frame a second as the most it takes.
+const STUDIO_VIDEO = { frameIntervalMs: 1000 };
 
 /** The call lives here, below the check that the draft is a live profile. */
 function LiveViewCall({ trace, ...input }: LiveCallInput & Pick<LiveRunnerProps, 'trace'>) {

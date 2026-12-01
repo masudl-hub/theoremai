@@ -48,25 +48,25 @@ Deno.test('live tuning left out keeps Theorem values; a value set wins', () => {
   assertEquals(set.outputSampleRate, 24_000);
 });
 
-Deno.test('live video options left out keep Theorem values; one that cannot work is a config error', () => {
-  assertEquals(resolveVideoOptions(), {
-    frameIntervalMs: 400,
+Deno.test('live video takes the host frame interval; other options left out keep Theorem values; one that cannot work is a config error', () => {
+  assertEquals(resolveVideoOptions({ frameIntervalMs: 1000 }), {
+    frameIntervalMs: 1000,
     mimeType: 'image/jpeg',
     quality: 0.62,
     camera: { width: { ideal: 640 }, height: { ideal: 480 } },
     initialFacingMode: 'user',
   });
   assertEquals(
-    resolveVideoOptions({ frameIntervalMs: 1000, mimeType: 'image/webp', quality: 1 })
+    resolveVideoOptions({ frameIntervalMs: 2000, mimeType: 'image/webp', quality: 1 })
       .frameIntervalMs,
-    1000,
+    2000,
   );
   for (const options of [
     { frameIntervalMs: 0 },
     { frameIntervalMs: 2.5 },
     { frameIntervalMs: 2_147_483_648 },
-    { quality: -0.1 },
-    { quality: Number.NaN },
+    { frameIntervalMs: 1000, quality: -0.1 },
+    { frameIntervalMs: 1000, quality: Number.NaN },
   ]) {
     const err = assertThrows(() => resolveVideoOptions(options), TheoremError);
     assertEquals(err.kind, 'config');
@@ -337,11 +337,6 @@ Deno.test('the camera sends at the set rate, takes a new rate at once, and repor
     assertEquals(
       camera.intervals.map((timer) => timer.ms),
       [1000],
-    );
-    capture.setFrameIntervalMs(undefined);
-    assertEquals(
-      camera.intervals.map((timer) => timer.ms),
-      [400],
     );
     const err = assertThrows(() => capture.setFrameIntervalMs(0), TheoremError);
     assertEquals(err.kind, 'config');

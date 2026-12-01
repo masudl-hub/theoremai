@@ -516,6 +516,7 @@ export type {
   ModelToolResult,
   PageAnswer,
   PageFailure,
+  ToolAccessByInput,
   ToolContext,
   ToolMediaEntry,
   ToolStreamEvent,

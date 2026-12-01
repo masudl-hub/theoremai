@@ -39,6 +39,7 @@ Theorem defines ten distinct span categories ([`trace-catalog.ts`](../../../src/
 | **`call`** | `chat` / `generate_content` / `embeddings` | `CLIENT` | Outgoing model inference request to an upstream provider adapter. Tracks prompt tokens, completion tokens, and reasoning tokens. |
 | **`tool`** | `execute_tool <toolId>` | `INTERNAL` | Execution of a function, HTTP, MCP, or delegated agent tool. |
 | **`http`** | `http` | `CLIENT` | Individual HTTP request attempt initiated by remote REST tools. |
+| **`reconnect`** | `reconnect` | `INTERNAL` | A live session closed its socket and opened one that declares the tools its loader loaded. Carries `theorem.tools.loaded`. |
 | **`cutout`** | `cutout` | `INTERNAL` | Automated history compaction, message trimming, or image cropping steps. |
 | **`decision`** | `decide <contract>` | `INTERNAL` | Single-pass evaluation of JSON state and decision criteria (`runDecision`). |
 | **`evaluation`** | `theorem.eval.trial` / `theorem.eval.run` | `INTERNAL` | Benchmark trials and evaluation suite executions. |

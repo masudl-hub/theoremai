@@ -56,6 +56,13 @@ export type ChatNameSlot = (name: ChatReplyName) => ReactNode;
 export type ChatToolCallRow = ChatToolCallItem & {
   /** The tool's `access`. Absent: the call holds none. */
   access?: ToolAccess;
+  /**
+   * Set on a call that went on in the background after its reply. `running`: it has not ended, and
+   * the row's `status` is `running`. `started`: it ended, and the end has a row of its own where it
+   * happened. This row only says the call started: its `status` is `pending`, since a row has no
+   * outcome to show, and nothing is still to come on it. Draw it as settled.
+   */
+  background?: 'running' | 'started';
 };
 
 /** A list of tool calls as the transcript's `toolCalls` slot is given it. */

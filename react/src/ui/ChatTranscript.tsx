@@ -1100,12 +1100,14 @@ function toolCallItem(t: LabelText, tool: ToolBlock['tool'], shows: ToolRowShows
           ...base,
           name: t('@theorem.transcript.tool_started', { name: base.name }),
           status: 'pending',
+          background: 'started',
           ...rowDetail(t, tool, shows),
         };
       }
       return {
         ...base,
         status: 'running',
+        background: 'running',
         target: t('@theorem.transcript.tool_background'),
         ...rowDetail(t, tool, shows),
       };

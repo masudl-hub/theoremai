@@ -88,3 +88,48 @@ Deno.test("a stand-in's call rows carry the tool's access", () => {
   );
   assertEquals(seen, ['destructive', undefined]);
 });
+
+Deno.test("a stand-in's call rows say how a background call stands", () => {
+  const detached = (operationId: string) => ({
+    id: `tool-${operationId}`,
+    kind: 'tool',
+    tool: {
+      name: 'plan',
+      callId: operationId,
+      operationId,
+      arguments: {},
+      state: { name: 'plan', callId: operationId, phase: 'background', at: 5 },
+    },
+  });
+  const seen = new Map<string, string | undefined>();
+  renderToStaticMarkup(
+    createElement(ChatTranscript, {
+      blocks: [
+        detached('over'),
+        detached('going'),
+        {
+          id: 'end-over',
+          kind: 'tool-end',
+          tool: { name: 'plan', callId: 'over', operationId: 'over' },
+        },
+      ],
+      handle: 'Concierge',
+      stepLayout: 'inline',
+      slots: {
+        toolCalls: (given: { list: { calls: { key: string; background?: string }[] } }) => {
+          for (const call of given.list.calls) {
+            if (call.background) seen.set(call.key, call.background);
+          }
+          return null;
+        },
+      },
+    }),
+  );
+  assertEquals(
+    [...seen],
+    [
+      ['over', 'started'],
+      ['going', 'running'],
+    ],
+  );
+});

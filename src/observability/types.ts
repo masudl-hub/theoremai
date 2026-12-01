@@ -31,7 +31,7 @@ export interface TraceIncludeSpec {
   /**
    * Keeps token counts and other usage figures on spans; upstreamLog rows keep their own.
    *
-   * @remarks Usage attributes (`gen_ai.usage.*`, `theorem.usage.*`). Default: true.
+   * @remarks Usage attributes (`gen_ai.usage.*`, `theorem.usage.*`, `theorem.tool.usage.*`). Default: true.
    */
   usage?: boolean;
   /**

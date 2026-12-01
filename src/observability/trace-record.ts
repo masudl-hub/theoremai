@@ -31,7 +31,7 @@ const TRACE_SCHEMA_URL =
 const TEXT_REF = 'content_sha256';
 const JSON_REF = 'json_sha256';
 
-const USAGE_PREFIXES = ['gen_ai.usage.', 'theorem.usage.'];
+const USAGE_PREFIXES = ['gen_ai.usage.', 'theorem.usage.', 'theorem.tool.usage.'];
 const EVENT_INCLUDE: Record<string, keyof ResolvedTraceInclude> = {
   'theorem.upstream.row': 'upstreamLog',
   'theorem.wire.request': 'outboundWire',

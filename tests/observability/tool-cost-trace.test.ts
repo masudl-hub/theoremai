@@ -64,7 +64,31 @@ registerTool({
   cost: (output) => ({ kind: 'reported', usd: output.spent }),
 });
 
+costTool('cost_credits', () => ({
+  kind: 'estimated',
+  usd: 0,
+  usage: { amount: 5, unit: 'credits' },
+}));
+costTool('cost_unknown_credits', () => ({
+  kind: 'unknown',
+  usage: { amount: 0, unit: 'credits' },
+}));
+costTool('cost_bad_usage', () => ({
+  kind: 'reported',
+  usd: 0.5,
+  usage: { amount: -1, unit: 'credits' },
+}));
+costTool('cost_bad_price', () => ({
+  kind: 'estimated',
+  usd: -1,
+  usage: { amount: 2, unit: 'credits' },
+}));
+
 const NAMES = [
+  'cost_credits',
+  'cost_unknown_credits',
+  'cost_bad_usage',
+  'cost_bad_price',
   'cost_reported',
   'cost_free',
   'cost_unknown',
@@ -117,6 +141,10 @@ async function toolCallOf(name: string) {
       .filter((e) => e.name === 'theorem.tool.warning')
       .map((e) => e.attributes.code),
     outcome: span.attributes['theorem.tool.outcome'],
+    usage: [
+      span.attributes['theorem.tool.usage.amount'],
+      span.attributes['theorem.tool.usage.unit'],
+    ],
   };
 }
 
@@ -124,6 +152,24 @@ Deno.test("a tool's cost slot is recorded on its call, and not added to the turn
   const call = await toolCallOf('cost_reported');
   assertEquals([call.kind, call.usd], ['reported', 0.004]);
   assertEquals(call.record.spans[0]?.attributes['theorem.usage.cost_usd'], undefined);
+});
+
+Deno.test('usage is recorded beside any kind, and a bad side does not drop the other', async () => {
+  const none = [undefined, undefined];
+  for (const [name, kind, usd, usage, warnings] of [
+    ['cost_reported', 'reported', 0.004, none, []],
+    ['cost_credits', 'estimated', 0, [5, 'credits'], []],
+    ['cost_unknown_credits', 'unknown', undefined, [0, 'credits'], []],
+    ['cost_bad_usage', 'reported', 0.5, none, ['cost_invalid']],
+    ['cost_bad_price', 'unknown', undefined, [2, 'credits'], ['cost_invalid']],
+  ] as const) {
+    const call = await toolCallOf(name);
+    assertEquals(
+      [call.kind, call.usd, call.usage, call.warnings],
+      [kind, usd, [...usage], [...warnings]],
+      name,
+    );
+  }
 });
 
 Deno.test('a free call is estimated at 0', async () => {

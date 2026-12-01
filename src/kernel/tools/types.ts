@@ -316,6 +316,7 @@ export interface ToolOutputHooks<TOut = unknown> {
    * call is `usd: 0`) or `unknown` (billed, amount not known). `usd` is 0 or more. A throw, or any
    * other value, is a `cost_invalid` warning and records `unknown`. A call that fails or is stopped
    * after it was sent is `unknown`; this is not called for it.
+   * `usage` records what the service counted in its own unit; a bad one is the same warning.
    */
   cost?: (output: TOut) => ToolCallCost;
 }

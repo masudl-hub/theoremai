@@ -291,6 +291,12 @@ export type ReplyWiring<Item extends InboxItem = InboxItem> = SaveHooks<Item> & 
    * app's inbox holds every item a reply is told.
    */
   inbox?: (at: CoreContext) => AppInbox<Item>;
+  /**
+   * Which reply the person's answer to a paused call runs as. `new` (the default):
+   * a reply with a new id, as for any message. `paused`: the reply that paused, under its own id,
+   * so what it saves before and after the answer is one reply.
+   */
+  answeredReply?: 'new' | 'paused';
 };
 
 /** Refuses an app's inbox beside a decider for the session's: one inbox holds what a reply is told. */
@@ -1498,7 +1504,11 @@ async function answer<Item extends InboxItem>(
   const opened = await openConversation(host, body.conversation, { kind: 'answer', call });
   const settling = await settlingOf(ctx, at, body);
   const paused = opened.conversation.paused?.reply;
-  return heldLines(ctx, at, host, opened, { opening: 'message', takeOver: true }, (held) =>
+  const start: ReplyStart =
+    paused !== undefined && ctx.options.answeredReply === 'paused'
+      ? { opening: 'message', takeOver: true, reply: paused }
+      : { opening: 'message', takeOver: true };
+  return heldLines(ctx, at, host, opened, start, (held) =>
     answered(held, paused, () =>
       answerReply({
         host,

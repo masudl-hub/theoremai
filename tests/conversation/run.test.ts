@@ -51,3 +51,28 @@ Deno.test('a hold that cannot renew aborts its reply, and another hold tells wha
   assertEquals(second, { outcome: 'released' });
   assertEquals(inbox.states('chat').get('a'), 'told');
 });
+
+Deno.test('a message that names a reply runs under that reply, and one that names none gets a new id', async () => {
+  const inbox = createMemoryInbox<InboxItem>({ leaseMs: 30_000, now: () => 1_000 });
+  const ids = ['hold-1', 'new-reply', 'hold-2'];
+  const newId = () => ids.shift() ?? crypto.randomUUID();
+  const replies: string[] = [];
+  const run = (reply: string | undefined) =>
+    runConversation({
+      conversation: 'chat',
+      inbox,
+      policy: () => ({ tell: [] }),
+      gaveUp: () => undefined,
+      start: { opening: 'message', ...(reply === undefined ? {} : { reply }) },
+      newId,
+      renewEveryMs: 60_000,
+      reply: (started) => {
+        replies.push(started.reply);
+        return Promise.resolve();
+      },
+    });
+
+  assertEquals(await run(undefined), { outcome: 'released' });
+  assertEquals(await run('paused-reply'), { outcome: 'released' });
+  assertEquals(replies, ['new-reply', 'paused-reply']);
+});

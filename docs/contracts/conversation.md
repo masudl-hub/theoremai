@@ -61,7 +61,7 @@ The layer has no HTTP and no transcript. The app gives two things:
 
 ## Paused replies
 
-A reply that stops on a gate keeps what it read. The pause save marks those items for that reply, past any lease. When the person answers, the reply that goes on calls `ReplyRun.resume(paused)` to take them back. If it fails, they go back to the paused reply, not to the inbox. The reply that goes on has a new id, unless the start names one: a `message` start with `reply` runs under that id. The conversation core passes the paused reply's id when the app sets `answeredReply: 'paused'`.
+A reply that stops on a gate keeps what it read. The pause save marks those items for that reply, past any lease. When the person answers, the reply that goes on calls `ReplyRun.resume(paused)` to take them back. If it fails, they go back to the paused reply, not to the inbox. The reply that goes on has a new id, unless the start names one: a `message` start with `reply` runs under that id. The conversation core passes the paused reply's id when the app sets `answeredReply: 'paused'`, and the answered call's own turn is then `prepare`d with that reply's run, as each model run of the reply is.
 
 | What happens | Where the item goes |
 | --- | --- |

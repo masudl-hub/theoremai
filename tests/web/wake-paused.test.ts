@@ -134,6 +134,8 @@ async function paused(gateTtlMs: number | undefined, calls = 1, answeredReply?: 
   const saves: { ended: string; blocks: string[] }[] = [];
   /** The id of the reply each save is of, in the order saved. */
   const replies: (string | undefined)[] = [];
+  /** The reply each answered call's turn was given to `prepare`, in the order prepared. */
+  const settledIn: (string | undefined)[] = [];
   const core = createTheoremConversationCore<Note>({
     operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: PROFILE,
@@ -142,6 +144,10 @@ async function paused(gateTtlMs: number | undefined, calls = 1, answeredReply?: 
     sessionStore: sessions,
     ...(gateTtlMs === undefined ? {} : { gateTtlMs }),
     ...(answeredReply === undefined ? {} : { answeredReply }),
+    prepare: (turn, run) => {
+      if (turn.answersHeldCall) settledIn.push(run?.reply);
+      return turn;
+    },
     inbox: () => ({
       inbox,
       conversation: PERSON,
@@ -165,7 +171,20 @@ async function paused(gateTtlMs: number | undefined, calls = 1, answeredReply?: 
   const due = () => inbox.arrive(PERSON, { id: 'note-1', kind: 'note', handovers: [] });
   const waits = async () =>
     (await conversations.read(PERSON, ref))?.conversation.paused !== undefined;
-  return { core, seen, sessions, saves, replies, ref, gates, before, due, waits, first };
+  return {
+    core,
+    seen,
+    sessions,
+    saves,
+    replies,
+    settledIn,
+    ref,
+    gates,
+    before,
+    due,
+    waits,
+    first,
+  };
 }
 
 /**
@@ -307,7 +326,7 @@ for (const [answeredReply, keeps] of [
   ['paused', true],
 ] as const) {
   Deno.test(`an answer with answeredReply ${answeredReply ?? 'unset'} ${keeps ? 'keeps the paused' : 'gets a new'} reply id`, async () => {
-    const { core, ref, gates, replies } = await paused(undefined, 1, answeredReply);
+    const { core, ref, gates, replies, settledIn } = await paused(undefined, 1, answeredReply);
     const pausedReply = replies.at(-1);
     assert(pausedReply !== undefined, 'the paused save named no reply');
     await drain(await core.answer(at(), { ...gates[0], conversation: ref, decision: 'approve' }));
@@ -315,5 +334,7 @@ for (const [answeredReply, keeps] of [
     assert(answered !== undefined, 'the answered save named no reply');
     assertEquals(answered === pausedReply, keeps);
     assertEquals(ran, ['record-1']);
+    // The answered call's own turn runs in the paused reply only when the answer goes on as it.
+    assertEquals(settledIn, [keeps ? pausedReply : undefined]);
   });
 }

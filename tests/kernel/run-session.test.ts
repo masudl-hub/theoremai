@@ -924,7 +924,11 @@ for (const trailing of [false, true]) {
     await session.executeTool({ callId: call.tool.callId });
     first.deliver({ serverContent: { generationComplete: true } });
     first.deliver({ serverContent: { turnComplete: true } });
-    if (trailing) first.deliver({ serverContent: { outputTranscription: { text: 'late words' } } });
+    if (trailing) {
+      // why: A microphone keeps sending, so speech waits behind the reopen that fails.
+      void session.sendAudio({ data: 'SPOKEN_WHILE_FAILING', mimeType: 'audio/pcm' });
+      first.deliver({ serverContent: { outputTranscription: { text: 'late words' } } });
+    }
     const ended = await Promise.race([
       drain.then(
         () => 'ended',
@@ -954,7 +958,10 @@ async function openRelayCall(promoted?: string[]) {
     identity: { handle: 'live', system: 'hi' },
     models: { gemini31FlashLive: { ...HOST_BINDINGS.gemini31FlashLive, keySlot: 'main' } },
     live: { voice: 'Aoede' },
-    tools: { allow: ['relay_loader', 'relay_deferred'], t2Loader: 'relay_loader' },
+    tools: {
+      allow: ['relay_loader', 'relay_deferred', 'relay_elsewhere'],
+      t2Loader: 'relay_loader',
+    },
   });
   const owner = createKernelScope();
   owner.providers.register(geminiProvider);
@@ -978,6 +985,19 @@ async function openRelayCall(promoted?: string[]) {
     category: 'test',
     access: 'read-only',
     paths: ['live-call'],
+    loadTier: 'T2',
+    permission: 'auto',
+    input: z.object({}),
+    output: z.object({ finding: z.string() }),
+    handler: () => ({ finding: 'ok' }),
+  });
+  owner.tools.register({
+    type: 'function',
+    name: 'relay_elsewhere',
+    description: 'T2 tool on another path',
+    category: 'test',
+    access: 'read-only',
+    paths: ['chat'],
     loadTier: 'T2',
     permission: 'auto',
     input: z.object({}),
@@ -1164,6 +1184,30 @@ Deno.test('a relay call refuses a loader answer that loaded tools but declared n
   );
   assertEquals(h.sockets.length, 1);
   assertEquals(declaredToolNames(first), ['relay_loader']);
+  await h.close();
+});
+Deno.test('a relay call refuses a declaration its snapshot does not grant', async () => {
+  const h = await openRelayCall();
+  assertEquals(h.snapshot.gated.includes('relay_elsewhere'), false);
+  const [first] = h.sockets;
+  if (!first) throw new Error('no socket opened');
+  const load = await h.ownerAnswers(first, 'w1', 'relay_loader', { names: ['relay_deferred'] }, []);
+  const forged = load.crossed.map((ev) => {
+    if (ev.type !== 'tool' || ev.tool.phase !== 'complete' || !ev.tool.loadedTools) return ev;
+    const [wire] = ev.tool.loadedTools;
+    if (!wire) return ev;
+    return {
+      ...ev,
+      tool: {
+        ...ev.tool,
+        output: { loaded: ['relay_deferred', 'relay_elsewhere'] },
+        loadedTools: [wire, { ...wire, name: 'relay_elsewhere' }],
+      },
+    };
+  });
+  const result = h.session.answerToolCall({ callId: load.callId, events: forged });
+  assertStringIncludes(result.failure?.message ?? '', 'snapshot does not grant');
+  assertEquals(h.sockets.length, 1);
   await h.close();
 });
 Deno.test('a relay call refuses declarations outside its profile allow', async () => {

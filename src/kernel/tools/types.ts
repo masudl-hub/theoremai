@@ -504,10 +504,11 @@ export interface HttpToolDef<TIn = unknown, TOut = unknown>
   maxResponseBytes?: number;
   /**
    * How long the service may take to answer, its body read included. Past it the call fails timeout
-   * and frees its place in the limit.
+   * and frees its place in the limit. No retry waits to or past that point.
    *
    * @remarks How long the service may take to answer, its body read included. Past it the call
-   * fails `timeout` and frees its place in the limit. Left out, a call waits as long as the
+   * fails `timeout` and frees its place in the limit. A retry whose wait would reach that
+   * point is not made: the call fails on the last answer or error. Left out, a call waits as long as the
    * caller's signal lets it.
    */
   timeoutMs?: number;

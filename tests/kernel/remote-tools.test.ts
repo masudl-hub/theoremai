@@ -1852,6 +1852,35 @@ Deno.test('Declarative HTTP Tool asks a busy service again for a read, never for
   }
 });
 
+Deno.test('an HTTP read takes no retry wait that reaches its timeoutMs', async () => {
+  resetTools();
+  registerTool({
+    name: 'fetch_everything',
+    description: 'Busy probe',
+    type: 'http',
+    endpoint: 'https://api.example.com/search',
+    method: 'POST',
+    category: 'api',
+    access: 'read-only',
+    loadTier: 'T0',
+    permission: 'auto',
+    paths: ['*'],
+    input: z.object({ q: z.string() }),
+    output: z.object({ hits: z.number() }),
+    timeoutMs: 900,
+  });
+  let sent = 0;
+  const busy: typeof fetch = () => {
+    sent += 1;
+    return Promise.resolve(new Response('busy', { status: 503 }));
+  };
+  const run = await withFetch(busy, () =>
+    collectToolRun('fetch_everything', { q: 'lamp' }, 'call_busy_deadline'),
+  );
+  assertEquals(sent, 1);
+  assertEquals(toolEventsOf(run.events, 'error')[0]?.failure?.code, 'http_503');
+});
+
 Deno.test('a hidden MCP tool keeps its result from the model and gives it to the host', async () => {
   resetTools();
   registerTool({

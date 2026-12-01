@@ -605,7 +605,7 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'registerTool.sources':
     'The sources a result cites. One that fails sourceSchema, or a throw, is a sources_invalid warning and is not cited.',
   'registerTool.timeoutMs':
-    'How long the service may take to answer, its body read included. Past it the call fails timeout and frees its place in the limit.',
+    'How long the service may take to answer, its body read included. Past it the call fails timeout and frees its place in the limit. No retry waits to or past that point.',
   'registerTool.type': 'How the tool runs.',
   'runTurn.answersHeldCall':
     "Set on the turn TurnWiring.prepare is given for a held call that goes on once answered: no model runs, and input is the paused turn's.",

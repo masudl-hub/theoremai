@@ -199,3 +199,19 @@ Deno.test('waitDefault resolves after the delay and rejects on abort', async () 
   controller.abort();
   await assertRejects(() => waitDefault(10, controller.signal), DOMException);
 });
+
+Deno.test('retryTransient takes no wait that reaches the end of the call', async () => {
+  const { waits, wait } = recordWaits();
+  const busy = answering(new Response('busy', { status: 503 }));
+  assertEquals((await retryTransient(busy.send, wait, () => 1000)('https://x.test')).status, 503);
+  const asked = answering(
+    new Response('slow down', { status: 429, headers: { 'retry-after': '2' } }),
+  );
+  assertEquals((await retryTransient(asked.send, wait, () => 1500)('https://x.test')).status, 429);
+  const down = answering(new TypeError('fetch failed'));
+  await assertRejects(
+    () => retryTransient(down.send, wait, () => 900)('https://x.test'),
+    TypeError,
+  );
+  assertEquals([busy.calls(), asked.calls(), down.calls(), waits.length], [1, 1, 1, 0]);
+});

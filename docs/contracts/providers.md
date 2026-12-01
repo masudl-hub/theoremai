@@ -849,7 +849,7 @@ The protocol receives the merged limits through `ProtocolContext.limits`.
 Retries keep the original deadline and byte counts.
 Theorem sends a request again when it fails with a network error or a 408, 429, 500, 502, 503, 504 or 529 status, while the waits between tries stay within five seconds in all, and at most four times.
 A network error is any send that got no response and was not aborted or timed out. Its message is never read.
-Each wait is the response's `Retry-After` when it gives one. Otherwise it is 1, 2, 4, then 8 seconds. A wait that would pass the five seconds is not taken, and the last answer goes back as it came.
+Each wait is the response's `Retry-After` when it gives one. Otherwise it is 1, 2, 4, then 8 seconds. A wait that would pass the five seconds, or reach the end of the call's own timeout, is not taken, and the last answer or error goes back as it came.
 A timeout or an abort is not retried. A 429 moves to the fallback key slot only after the last try.
 Injected fetch counts decompressed bytes before forwarding each chunk. SSE records include incomplete records and comments.
 Injected WebSocket transport checks message bytes before protocol JSON parsing.

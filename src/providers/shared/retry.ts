@@ -67,8 +67,8 @@ export function retryAfterMs(headers: Headers, now = Date.now()): number | undef
 /**
  * Retries a transient status (408, 429, 5xx gateway) or a network failure while the waits stay
  * within five seconds in all, at most four times. Each wait is the response's `Retry-After` when it gives one, else
- * 1s, 2s, 4s then 8s; a wait that would pass the five seconds, or the call's own time left, is not
- * taken, and the last answer or error goes back as it came. An abort ends the wait.
+ * 1s, 2s, 4s then 8s; a wait that would pass the five seconds, or reach the end of the call's own
+ * time, is not taken, and the last answer or error goes back as it came. An abort ends the wait.
  */
 export function retryTransient(
   send: typeof fetch,
@@ -78,7 +78,7 @@ export function retryTransient(
   return async (url, init) => {
     let waited = 0;
     for (let attempt = 0; ; attempt++) {
-      const left = Math.min(WAIT_BUDGET_MS - waited, timeLeft());
+      const fits = (ms: number): boolean => ms <= WAIT_BUDGET_MS - waited && ms < timeLeft();
       let delay: number;
       try {
         const res = await send(url, init);
@@ -86,13 +86,13 @@ export function retryTransient(
           return res;
         }
         delay = retryAfterMs(res.headers) ?? backoffMs(attempt);
-        if (delay > left || attempt >= MAX_RETRIES) {
+        if (!fits(delay) || attempt >= MAX_RETRIES) {
           return res;
         }
         await res.body?.cancel();
       } catch (err) {
         delay = backoffMs(attempt);
-        if (!isTransientThrown(err) || delay > left || attempt >= MAX_RETRIES) {
+        if (!isTransientThrown(err) || !fits(delay) || attempt >= MAX_RETRIES) {
           throw err;
         }
       }

@@ -442,7 +442,7 @@ export type {
   ToolSteerReceipt,
   ToolSteerRefusal,
 } from './src/kernel/tools/background.ts';
-export type { ToolCallCost } from './src/kernel/tools/cost.ts';
+export type { ToolCallCost, ToolCallUsage } from './src/kernel/tools/cost.ts';
 export { authorizeToolReplay } from './src/kernel/tools/execute.ts';
 export type { StatedToolFailure } from './src/kernel/tools/failed.ts';
 export { ToolFailed } from './src/kernel/tools/failed.ts';

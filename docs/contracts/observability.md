@@ -104,7 +104,7 @@ defineProfile({
 | `upstreamLog` | on | `theorem.upstream.row` events (scrubbed provider rows and frames) |
 | `outboundWire` | off when authored | `theorem.wire.request` events (scrubbed outbound request bodies) |
 | `evidenceRaw` | off when authored | `raw` on `theorem.grounding` events; normalized sources stay |
-| `usage` | on | `gen_ai.usage.*` and `theorem.usage.*` attributes |
+| `usage` | on | `gen_ai.usage.*`, `theorem.usage.*` and `theorem.tool.usage.*` attributes |
 | `guardrailDecisions` | on | `theorem.guardrail` events |
 | `guardrailMatchPreview` | off | `match` on guardrail hits, in the trace and the live stream |
 
@@ -246,6 +246,8 @@ carry text inline: `buildRecord` resolves every content marker once, under
 - Credential headers are recorded as `[redacted]`; every other header is kept.
 - With `scrub.canary` on for Theorem's side, every canary bound in the record
   (the turn's and any nested turn's) is removed from stored text.
+- With `include.usage` off, a record keeps no token, cost or tool usage
+  attribute.
 - A hash identifies the text *after* scrub, so original bytes are unrecoverable
   when scrub is on.
 - Scrub leaves email addresses, phone numbers, and bank account numbers in

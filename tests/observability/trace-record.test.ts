@@ -249,7 +249,12 @@ Deno.test('include flags drop the families they govern', async () => {
     ['theorem.grounding', { sources: ['s'], raw: traceJson({ c: 3 }) }],
     ['theorem.guardrail', guardrail],
   ];
-  const usage = { 'gen_ai.usage.input_tokens': 3, 'theorem.usage.cost': 1, other: true };
+  const usage = {
+    'gen_ai.usage.input_tokens': 3,
+    'theorem.usage.cost': 1,
+    'theorem.tool.usage.amount': 5,
+    other: true,
+  };
   const off = await build(
     usage,
     {
@@ -268,6 +273,7 @@ Deno.test('include flags drop the families they govern', async () => {
   assertEquals(root?.attributes.other, true);
   assertEquals('gen_ai.usage.input_tokens' in (root?.attributes ?? {}), false);
   assertEquals('theorem.usage.cost' in (root?.attributes ?? {}), false);
+  assertEquals('theorem.tool.usage.amount' in (root?.attributes ?? {}), false);
   assertEquals(
     root?.events.map((e) => [e.name, e.attributes]),
     [

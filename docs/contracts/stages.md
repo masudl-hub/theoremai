@@ -59,7 +59,7 @@ ceiling on host side effects.
 | --- | --- | --- | --- |
 | `pre_turn` | Once per user turn / live utterance cycle, before model work for that cycle | if inject allowed | `abort` |
 | `pre_tool` | Per `callId`, after chosen, before body | no | `deny`, `confirm` (gate), `mutate`, `waitFor`, `abort` |
-| `post_tool` | Per `callId` that became a step, after the body (success / fail / awaiting) or after the kernel refused the call before its tool had it, before the terminal `tool` event. For a call past its reply this is the real end, and `inject`, `abort`, and `end` are removed ([background tool calls](./kernel.md#background-tool-calls)) | if inject allowed | `deny`, `mutate`, `labelFailed`, `abort`, `end` (text turns) |
+| `post_tool` | Per `callId` that became a step (not yet the calls the [pipeline](#tool-execute-pipeline-frozen-order) names), after the body (success / fail / awaiting) or after the kernel refused the call before its tool had it, before the terminal `tool` event. For a call past its reply this is the real end, and `inject`, `abort`, and `end` are removed ([background tool calls](./kernel.md#background-tool-calls)) | if inject allowed | `deny`, `mutate`, `labelFailed`, `abort`, `end` (text turns) |
 | `post_step` | Text turns only. Once a step, after every call of the step settled, when the model takes another step: not after a step stopped, gated or ended, nor after the last step `maxSteps` allows. Before the step's steers and late results land | no | `context` |
 | `before_end` | About to end the turn / utterance cycle; host may extend | if inject allowed | `abort` |
 | `post_turn` | After cycle-ending `done` | **never** (ignored) | observe only |
@@ -95,7 +95,7 @@ interface StageContext {
   input?: unknown;
   /** pre_tool in a turn's step: every call the model made in the step, in its order, as the host was shown it. */
   stepCalls?: readonly { callId: string; tool: string; input: unknown }[];
-  /** post_step: every call the model made in the step, in its order, each settled. `failed` when it threw, was denied, or the provider failed it. */
+  /** post_step: every call the model made in the step, in its order, each settled. `failed` when it threw, was denied, or the kernel refused it before its tool had it. */
   settledCalls?: readonly { callId: string; tool: string; input: unknown; outcome: 'completed' | 'failed' }[];
   /** pre_tool: the user approved this call where it stopped, at its permission or a confirmation. A sign-in is not an approval. */
   approved?: true;
@@ -390,10 +390,21 @@ Applies to function, HTTP, and MCP tools on every execute path
 2. `inspectToolArguments` / taint gate (**before** host stages).
 
 A call refused at 1 or 2, or one the kernel cannot run (no tool takes its
-name, the model filled host-only fields, a builtin, a failed T2 promotion in
-`invokeTool`, a provider that hands the call over already failed), skips 3–11
-and goes to 12 with `reached: 'early_failure'`, `callNotStarted: true`, its
-`failure` and its `input`. Every other call reaches 12 with `reached: 'tool'`.
+name, the model filled host-only fields, a builtin, a tool type it has no
+runner for, a failed T2 promotion in `invokeTool`), skips 3–11 and goes to 12
+with `reached: 'early_failure'`, `callNotStarted: true`, its `failure` and its
+`input`. Every other call reaches 12 with `reached: 'tool'`. No tool wrote an
+early failure's text, so the failure guard does not read it, nor a `deny` or
+`mutate: { details }` the host gives it: that text is the kernel's and the
+host's own.
+
+Not yet: these calls became steps but settle without `post_tool`:
+- Live: a released gate nobody answered in time (`session.gate_expired`), a
+  call `pre_tool` aborted before its body (`session.tool_aborted`), and a call
+  the provider hands over already failed (malformed arguments).
+- Text turns and `invokeTool`: a call `pre_tool` aborted before its body.
+- Background calls past their reply: stopped or failed after the reply, the
+  store failing (`crashed`), and `result_too_large` under `maxOutcomeBytes`.
 3. Schema parse of input.
 4. Declarative catalog `permission` (may → gate).
 5. Auth readiness for HTTP/MCP (may → gate `kind: 'auth'`).

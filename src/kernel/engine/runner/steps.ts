@@ -26,27 +26,16 @@ import {
   stageAbortStop,
 } from '../../stop.ts';
 import type { BoundSystem } from '../../system-parts.ts';
-import {
-  callFacts,
-  failedActivity,
-  type ToolCallBase,
-  toolCallRequestEvent,
-} from '../../tools/events.ts';
+import { callFacts, type ToolCallBase, toolCallRequestEvent } from '../../tools/events.ts';
 import type { ToolExecuteSettlement } from '../../tools/execute.ts';
 import {
   executeRegisteredTool,
-  settleEarlyFailure,
   shownToolArguments,
   type ToolStageSupport,
 } from '../../tools/execute.ts';
 import { formatToolResult } from '../../tools/model-text.ts';
 import { profileToolsParallel } from '../../tools/resolve.ts';
-import type {
-  ModelToolResult,
-  ToolCallEvent,
-  ToolCallRequest,
-  ToolFailure,
-} from '../../tools/types.ts';
+import type { ModelToolResult, ToolCallEvent, ToolCallRequest } from '../../tools/types.ts';
 import { isReplyEvent, type ReasoningPart } from '../../turn-events.ts';
 import type {
   Profile,
@@ -59,8 +48,6 @@ import type {
   TurnStop,
   TurnToolSnapshot,
 } from '../../types.ts';
-import { findLast } from '../../util/find-last.ts';
-import { startToolTrace } from '../tool-trace.ts';
 import { startCallTrace } from '../turn-trace.ts';
 import { canDropMedia, dropMedia, refusedReport, restoreMedia } from './refused-media.ts';
 import {
@@ -107,31 +94,21 @@ function isAnswerOnlyStep(profile: Profile, generation: ResolvedGeneration, step
 }
 
 /**
- * A call the model made in one step: its raw call, which owns the arguments,
- * and the failure a provider pairs with a malformed one (the model reads that
- * back instead of the tool running).
+ * A call the model made in one step: its raw call, which owns the arguments. A protocol hands
+ * over a call whose arguments do not parse as a turn-level `bad_response`, never as a call.
  */
 interface ModelCall extends ToolCallBase {
   arguments: Record<string, unknown>;
-  failure?: ToolFailure;
 }
 
-/**
- * Hold the model's calls until its stream ends: a raw call, and a provider's
- * failure for a call it already sent. Returns false for any other tool event.
- */
+/** Hold the model's calls until its stream ends. Returns false for any other tool event. */
 function holdModelCall(calls: ModelCall[], tool: ToolCallEvent): boolean {
-  if (tool.phase === undefined) {
-    calls.push({
-      name: tool.name,
-      callId: tool.callId,
-      arguments: tool.arguments,
-    });
-    return true;
-  }
-  const call = findLast(calls, (held) => held.callId === tool.callId);
-  if (tool.phase !== 'error' || !call) return false;
-  call.failure = tool.failure;
+  if (tool.phase !== undefined) return false;
+  calls.push({
+    name: tool.name,
+    callId: tool.callId,
+    arguments: tool.arguments,
+  });
   return true;
 }
 
@@ -245,7 +222,7 @@ async function* showAnswer(
   },
 ): AsyncGenerator<TurnEvent> {
   if (!answersByTool(step.generation)) return;
-  const answer = tally.calls.find((call) => call.name === ANSWER_TOOL && !call.failure);
+  const answer = tally.calls.find((call) => call.name === ANSWER_TOOL);
   tally.calls = answer ? [] : tally.calls.filter((call) => call.name !== ANSWER_TOOL);
   if (!answer) return;
   if (tally.stop?.kind === 'tool') {
@@ -273,7 +250,7 @@ function keepCutOffCall(
   profile: Profile,
 ): void {
   if (!tally.cut || !control.toolDrafts || !cutOffRepairs(profile)) return;
-  const made = new Set(tally.calls.filter((call) => !call.failure).map((call) => call.callId));
+  const made = new Set(tally.calls.map((call) => call.callId));
   const cut = [...control.toolDrafts].findLast(([id, draft]) => !made.has(id) && draft.text.trim());
   if (!cut) return;
   state.cutOffCall = cut[1];
@@ -697,10 +674,10 @@ function recordToolModelResult(
   state.currentHistory.push(toolResultMessage(call, modelResult));
 }
 
-async function* forwardToolEvents<Settlement extends ToolExecuteSettlement>(
-  exec: AsyncGenerator<TurnEvent, Settlement>,
+async function* forwardToolEvents(
+  exec: AsyncGenerator<TurnEvent, ToolExecuteSettlement>,
   state: StepExecutionState,
-): AsyncGenerator<TurnEvent, Settlement> {
+): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
   let next = await exec.next();
   while (!next.done) {
     state.allEmittedEvents.push(next.value);
@@ -713,35 +690,6 @@ async function* forwardToolEvents<Settlement extends ToolExecuteSettlement>(
 function toolSpanOpener(state: StepExecutionState) {
   return (name: string, attributes: TraceAttributes) =>
     state.trace.root.child(name, { attributes });
-}
-
-/**
- * Settle a call the provider handed over already failed (malformed arguments,
- * no function name): nothing runs. post_tool reads it as an early failure, then
- * the model reads the failure back.
- */
-async function* settleProviderToolFailure(
-  state: StepExecutionState,
-  stages: ToolStageSupport,
-  call: ModelCall & { shown: unknown },
-  failure: ToolFailure,
-): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
-  const settled = yield* forwardToolEvents(
-    settleEarlyFailure(call, failure, stages, { input: call.shown }),
-    state,
-  );
-  startToolTrace(toolSpanOpener(state), {
-    name: call.name,
-    callId: call.callId,
-    call,
-    step: state.stepCount,
-  }).end({
-    outcome: 'error',
-    result: { text: formatToolResult(settled.modelResult) },
-    failure: settled.failure,
-    cost: { kind: 'not_sent' },
-  });
-  return settled;
 }
 
 /**
@@ -773,7 +721,7 @@ async function* runPostStep(args: {
       callId: call.callId,
       tool: call.name,
       input: call.shown,
-      outcome: call.failure || settlements[index]?.failure ? 'failed' : 'completed',
+      outcome: settlements[index]?.failure ? 'failed' : 'completed',
     })),
   });
 }
@@ -828,14 +776,13 @@ function stepReply(outcome: StepOutcome): TurnHistoryMessage[] {
   });
 }
 
-/** A step's call as its first event shows it; a call that already failed has no activity. */
+/** A step's call as its first event shows it. */
 function stepCallRequest(
-  call: ToolCallBase & { shown: Record<string, unknown>; failure?: unknown },
+  call: ToolCallBase & { shown: Record<string, unknown> },
   tools: StepExecutionState['tools'],
   step: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount'>,
 ): TurnEventOf<'tool'> {
-  const tool = tools.get(call.name);
-  const facts = callFacts(call.failure ? { access: tool?.access } : tool, call.shown);
+  const facts = callFacts(tools.get(call.name), call.shown);
   return toolCallRequestEvent(call, call.shown, { ...step, ...facts });
 }
 
@@ -844,7 +791,7 @@ function stepCallRequest(
  * any runs; their phases then arrive as each tool gives them. With `tools.parallel` they
  * run side by side; otherwise one at a time, in the order the model made them. A call
  * whose `pre_tool` answers `waitFor` starts its body once those calls settle
- * (`step-order.ts`). A call the provider handed over already failed does not run. A call
+ * (`step-order.ts`). A call
  * reads the turn's taint, destinations, and visible tools as they stood when the step
  * began: the model chose every call in the step before any of their results came back.
  *
@@ -872,16 +819,14 @@ async function* handleModelCalls(
   const calls = upstreamCalls.map((call) => ({
     ...call,
     operationId: crypto.randomUUID(),
-    // why: The host and every `pre_tool` see the call as its tool gets it; a failed call never reaches a tool.
-    shown: call.failure
-      ? call.arguments
-      : shownToolArguments({
-          tools: state.tools,
-          profile,
-          name: call.name,
-          input: call.arguments,
-          scope: leakScope,
-        }),
+    // why: The host and every `pre_tool` see the call as its tool gets it.
+    shown: shownToolArguments({
+      tools: state.tools,
+      profile,
+      name: call.name,
+      input: call.arguments,
+      scope: leakScope,
+    }),
   }));
   for (const [index, call] of calls.entries()) {
     const request = stepCallRequest(call, state.tools, {
@@ -956,27 +901,15 @@ async function* handleModelCalls(
       }),
       state,
     );
-  for (const call of calls) {
-    if (call.failure) order.settle(call.callId);
-  }
   const settlements = yield* runSideBySide(
-    calls.map((call) =>
-      call.failure ? undefined : inStep(order, call.callId, () => execute(call)),
-    ),
+    calls.map((call) => inStep(order, call.callId, () => execute(call))),
   );
 
   let gated = false;
   let cancelled = false;
   let ended = false;
   for (const [index, call] of calls.entries()) {
-    const settlement = call.failure
-      ? yield* settleProviderToolFailure(
-          state,
-          stages,
-          { ...call, activityFailed: failedActivity(call.name, profile.labels) },
-          call.failure,
-        )
-      : settlements[index];
+    const settlement = settlements[index];
     if (!settlement) continue;
     const outcome = yield* applyToolSettlement(settlement, state, generation.tools, call);
     if (outcome === 'stop_cancelled') cancelled = true;

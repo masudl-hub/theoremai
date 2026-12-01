@@ -1052,7 +1052,8 @@ export interface InvalidField {
 /**
  * What became of a failed call's reply when it is sent again (`resend`):
  * - `retracted`: the call's reply events ({@linkcode isReplyEvent}), every one since the last
- *   `tool`, `resend` or `attempt` event, are not the reply; {@linkcode keptReply} drops them.
+ *   `tool`, `resend` or `attempt` event, are not the reply; {@linkcode keptReply} drops them. A
+ *   tool's citation is not a reply event, and stays.
  * - `continued`: the call showed only words, they stay, and the call sent again goes on from them.
  * - `unshown`: the call had shown nothing, so there is nothing to keep or take back.
  */
@@ -1483,14 +1484,19 @@ export const turnEventSchema: z.ZodType<TurnEvent> = turnEvent;
 export const TURN_EVENT_SCHEMAS: { readonly [K in TurnEventType]: z.ZodType<TurnEventOf<K>> } =
   TURN_EVENTS;
 
-/** Events that make up a reply: what an `attempt` throws away, and what a `resend` withdraws. */
+/**
+ * Events that make up a reply: what an `attempt` throws away, what a `resend` withdraws, and what a
+ * `stage` event's `released` cuts. A `citation` with no `callId` is one (a provider's grounding on
+ * the reply's words). A `citation` with a `callId` is not: it says a tool call ran and what it read,
+ * as the `tool` events do, so no cut takes it back.
+ */
 export function isReplyEvent(event: TurnEvent): boolean {
   return (
     event.type === 'text' ||
     event.type === 'media' ||
     event.type === 'structured' ||
     event.type === 'structured_draft' ||
-    event.type === 'citation'
+    (event.type === 'citation' && event.callId === undefined)
   );
 }
 
@@ -1527,8 +1533,8 @@ function cutReply(reply: readonly TurnEvent[], released: number): TurnEvent[] {
  * `events` without the replies a retry threw away: each `attempt` drops the reply events
  * ({@linkcode isReplyEvent}) before it, back to the turn's start or its last `done`. A `stage` event
  * with `released` keeps only that much of the reply's text, and drops what followed it. A `resend`
- * whose reply was `retracted` drops the reply events of the call before it. Tool calls, thoughts and everything else stay, since
- * they happened.
+ * whose reply was `retracted` drops the reply events of the call before it. Tool calls, a tool's
+ * citations (those with a `callId`), thoughts and everything else stay, since they happened.
  */
 export function keptReply(events: readonly TurnEvent[]): TurnEvent[] {
   const kept: TurnEvent[] = [];

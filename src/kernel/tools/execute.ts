@@ -894,6 +894,7 @@ export async function* executeFunction(
     return yield* settleToolFailure(guard, base, parsed.failure, stages, {
       toolName: tool.name,
       callId,
+      input: rawInput,
       callNotStarted: true,
     });
   }

@@ -80,6 +80,7 @@ export interface SettledStepCall extends StepCall {
 export type StageCallBag = {
   callId?: string;
   tool?: string;
+  /** The call's input. post_tool has it for a call refused before it ran too, input that failed its schema included. */
   input?: unknown;
   /** `pre_tool` in a turn's step: every call the model made in the step, in the order it made them. */
   stepCalls?: readonly StepCall[];

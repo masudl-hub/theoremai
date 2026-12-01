@@ -622,19 +622,25 @@ Deno.test('a handler that returns nothing, or the wrong shape, fails with its ow
   check(wrong.settlement.failure?.message, labelText('tool.output_invalid'), 'wrong shape');
   check(wrong.settlement.failure?.details !== undefined, true, 'with details');
 });
-Deno.test('an input that fails its schema settles before anything else, naming the call', async () => {
+Deno.test('an input that fails its schema settles before anything else, naming the call and its input', async () => {
   registerFn('xb_bad_input', { input: z.object({ n: z.number() }) });
   const post: {
     tool?: string;
     callId?: string;
     callNotStarted?: boolean;
+    input?: unknown;
   }[] = [];
   const { settlement } = await drain('xb_bad_input', {
     input: { n: 'x' },
     callId: 'call_bad',
     stages: stagesWith((ctx) => {
       if (ctx.stage === 'post_tool') {
-        post.push({ tool: ctx.tool, callId: ctx.callId, callNotStarted: ctx.callNotStarted });
+        post.push({
+          tool: ctx.tool,
+          callId: ctx.callId,
+          callNotStarted: ctx.callNotStarted,
+          input: ctx.input,
+        });
       }
       return undefined;
     }),
@@ -653,7 +659,7 @@ Deno.test('an input that fails its schema settles before anything else, naming t
   );
   check(
     post,
-    [{ tool: 'xb_bad_input', callId: 'call_bad', callNotStarted: true }],
+    [{ tool: 'xb_bad_input', callId: 'call_bad', callNotStarted: true, input: { n: 'x' } }],
     'post_tool saw it',
   );
 });

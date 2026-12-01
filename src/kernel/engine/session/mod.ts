@@ -107,11 +107,11 @@ import {
 import { ownToolsOf } from '../../tools/project.ts';
 import type { ToolRegistry } from '../../tools/registry.ts';
 import {
+  applyLoadedTools,
   applyT1Policy,
   cloneTurnToolSnapshot,
   extractLoadedIds,
   profileToolsSpec,
-  promoteLoadedTools,
   promoteTurnTools,
 } from '../../tools/resolve.ts';
 import type {
@@ -307,6 +307,33 @@ function assertLiveProfile(profile: Profile): asserts profile is LiveProfile {
       `runSession requires profile.type 'live' (got '${profile.type}' for ${profile.id})`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     );
   }
+}
+
+/**
+ * Declare on the session what a loader's answer loaded, from the declarations it carries. A
+ * granted id with no declaration fails the call: the model would be told it has a tool it cannot
+ * call. An id the snapshot does not grant is skipped, as the process that ran the loader skips it.
+ */
+function loadedAnswerFailure(
+  snapshot: TurnToolSnapshot,
+  settled: Extract<SettledPhase, { phase: 'complete' }>,
+  profile: Profile,
+): ToolFailure | undefined {
+  const loaded = extractLoadedIds(settled.output) ?? [];
+  const declared = settled.loadedTools ?? [];
+  const named = new Set(declared.map((wire) => wire.name));
+  const undeclared = loaded.filter(
+    (id) =>
+      snapshot.gated.includes(id) && !named.has(id) && !snapshot.wire.some((w) => w.name === id),
+  );
+  if (undeclared.length > 0 || [...named].some((name) => !loaded.includes(name))) {
+    return {
+      code: 'invalid_output',
+      kind: 'bad_response',
+      message: `the loader's answer loaded ${JSON.stringify(loaded)} and declared ${JSON.stringify([...named])}; answer with the events invokeTool gave`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    };
+  }
+  return applyLoadedTools(snapshot, declared, profile).failure;
 }
 
 /**
@@ -1894,9 +1921,9 @@ function buildLiveSession(args: {
         throw new TheoremError('request', `the run answering call ${callId} carries no readBack`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
       }
       if (settled.phase === 'complete' && held.name === loader) {
-        // why: The run that loaded the tools had its own snapshot; this call declares them too.
-        const loaded = extractLoadedIds(settled.output) ?? [];
-        const { failure } = promoteLoadedTools(args.tools, snapshot, loaded, profile);
+        // why: The run that loaded the tools had its own snapshot, and may have run in a process
+        // whose registry this one lacks, so its answer carries what it declared.
+        const failure = loadedAnswerFailure(snapshot, settled, profile);
         if (failure) {
           forward();
           settleHeldFailure(callId, held, failure);
@@ -1992,6 +2019,12 @@ async function openTracedSession(
 
   const opened: TurnEvent[] = [...requestEvents];
   if (req.snapshot) {
+    if (req.promoted?.length) {
+      throw new TheoremError(
+        'config',
+        'runSession takes promoted or snapshot, not both: pass promoted to prepareTurnToolSnapshot, which resolves the snapshot', // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+      );
+    }
     gen0.tools = sessionSnapshotWithinAllow(profile, req.snapshot);
   } else {
     const t1Policy = await applyT1Policy(registry.tools, gen0.tools, profile, safe);

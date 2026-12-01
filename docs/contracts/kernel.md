@@ -1227,7 +1227,8 @@ snapshot with `prepareTurnToolSnapshot(profile, request, modelId)` and hands it
 across as data; `runSession` declares `snapshot.wire` at setup instead of
 resolving locally. The profile's `tools.allow` remains the ceiling: any custom
 id in the snapshot outside it is refused with `TheoremError`. Without a snapshot
-and without the registry, a session declares no tools.
+and without the registry, a session declares no tools. For tools a loader loads
+on such a call, and for a resumed call, see **Loading tools on a live call**.
 
 ```ts
 // Startup
@@ -1661,7 +1662,22 @@ Everything the host sends after step 4 starts waits for the new socket and reach
 
 The model and the user are told nothing. The trace records a `reconnect` span under the session root, with `theorem.tools.loaded`. A reopen that fails sets `error.type` on the span and ends the call with code `1011` and reason `reopen-failed`.
 
-On the relay path (`answerToolCall`), the session promotes the loaded ids against its own registry, so each one must be registered there. After a host-level resume, pass the ids loaded before on `SessionRequest.promoted`.
+A **relay** is a process that opens the call from a `snapshot` and has another process run each call. Its registry may hold none of the tools. A load works there as follows:
+
+1. The owning process runs the loader with `invokeTool`. The loader's `complete` event carries `loadedTools`: the declarations of the tools it loaded, as the model is sent them.
+2. The relay hands those events, unchanged, to `answerToolCall`. The session declares `loadedTools` with no registry lookup. The in-process path and the relay share this step (`applyLoadedTools`).
+3. Every later `invokeTool` for this call passes `promoted`: the ids `promotedToolIdsFromEvents` reads from the loader's events. Without it, a loaded tool fails `not_loaded`.
+
+The session fails the loader call, and does not reopen, when the answer is not consistent:
+
+- An id the answer loaded and the snapshot grants has no declaration in `loadedTools`.
+- A declaration names a tool the answer did not load, that `tools.allow` does not list, or that the snapshot does not grant.
+
+`forClient` removes `loadedTools` from a visitor's copy. The builder's copy keeps it.
+
+To resume a call, pass the ids loaded before as `promoted` to `prepareTurnToolSnapshot`. The snapshot then declares them. `runSession` refuses a non-empty `SessionRequest.promoted` together with a `snapshot`, with a `config` error.
+
+A relay can register a profile whose `t2Loader` it does not have. The process that resolves the turn's tools refuses a loader that is not a registered function tool.
 
 ### Host profile (`type: 'host'`)
 

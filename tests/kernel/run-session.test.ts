@@ -4,6 +4,7 @@ import type { DetectSpec } from '../../src/guardrails/detectors.ts';
 import { TheoremError } from '../../src/guardrails/error.ts';
 import { labelText } from '../../src/guardrails/labels.ts';
 import type { ResolveHost } from '../../src/guardrails/network.ts';
+import { promotedToolIdsFromEvents } from '../../src/interface/mod.ts';
 import {
   memoryCredentialSource,
   type ToolCredentialSource,
@@ -18,14 +19,16 @@ import {
 } from '../../src/kernel/default-scope.ts';
 import type { SignInGatePolicy } from '../../src/kernel/engine/session/mod.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
-import { defaultKernelScope } from '../../src/kernel/scope.ts';
+import { createKernelScope, defaultKernelScope } from '../../src/kernel/scope.ts';
 import type { StageHandler } from '../../src/kernel/stages.ts';
 import type { ToolBackgroundHandle } from '../../src/kernel/tools/background.ts';
 import { createMemoryToolExecution } from '../../src/kernel/tools/memory-execution.ts';
 import { prepareTurnToolSnapshot, sealedCredentialHost } from '../../src/kernel/tools/mod.ts';
 import type { InvokeToolResume } from '../../src/kernel/tools/types.ts';
+import { turnEventSchema } from '../../src/kernel/turn-events.ts';
 import type { ProfileSystem, SessionRequest, TurnEvent } from '../../src/kernel/types.ts';
 import { OMIT_INJECTION } from '../../src/observability/spans.ts';
+import { geminiProvider } from '../../src/providers/mod.ts';
 import { eventsOf } from '../fixtures/events.ts';
 import { STOP_LEAKS } from '../fixtures/leaks.ts';
 import { MockLiveWebSocket } from '../fixtures/live-socket.ts';
@@ -731,6 +734,115 @@ Deno.test('runSession reopens a live call with the tools its loader loaded, seed
   await session.close();
   await drain.catch(() => undefined);
 });
+Deno.test('speech and camera frames sent while a live call reopens reach the new socket, in order', async () => {
+  clearProfiles();
+  resetTools();
+  registerTool({
+    type: 'function',
+    name: 'session_loader',
+    description: 'loads tools',
+    category: 'test',
+    access: 'read-only',
+    paths: ['*'],
+    loadTier: 'T0',
+    permission: 'auto',
+    input: z.object({ names: z.array(z.string()) }),
+    output: z.object({ loaded: z.array(z.string()) }),
+    handler: () => ({ loaded: ['session_deferred'] }),
+  });
+  registerTool({
+    type: 'function',
+    name: 'session_deferred',
+    description: 'T2 tool',
+    category: 'test',
+    access: 'read-only',
+    paths: ['*'],
+    loadTier: 'T2',
+    permission: 'auto',
+    input: z.object({}),
+    output: z.object({ finding: z.string() }),
+    handler: () => ({ finding: 'ok' }),
+  });
+  const profile = defineProfile({
+    type: 'live',
+    id: 'session_live_reopen_media',
+    identity: { handle: 'live', system: 'hi' },
+    models: { gemini31FlashLive: { ...HOST_BINDINGS.gemini31FlashLive, keySlot: 'main' } },
+    live: { voice: 'Aoede', ingress: { audio: true, video: true } },
+    tools: { allow: ['session_loader', 'session_deferred'], t2Loader: 'session_loader' },
+  });
+  registerProfile(profile);
+  const sockets: MockLiveWebSocket[] = [];
+  let releaseSecond: (() => void) | undefined;
+  const session = await runSession(
+    { profile: profile.id },
+    {
+      vault: { main: 'test-key' },
+      openWebSocket: () => {
+        const socket = new MockLiveWebSocket();
+        sockets.push(socket);
+        if (sockets.length === 1) {
+          setTimeout(() => socket.open(), 0);
+          return Promise.resolve(socket as unknown as WebSocket);
+        }
+        return new Promise<WebSocket>((resolve) => {
+          releaseSecond = () => {
+            setTimeout(() => socket.open(), 0);
+            resolve(socket as unknown as WebSocket);
+          };
+        });
+      },
+    },
+  );
+  const events: TurnEvent[] = [];
+  const drain = (async () => {
+    for await (const ev of session.events()) events.push(ev);
+  })();
+  const until = async (ready: () => boolean, what: string) => {
+    for (let i = 0; i < 200 && !ready(); i += 1) await new Promise((r) => setTimeout(r, 0));
+    if (!ready()) throw new Error(`never: ${what}`);
+  };
+  const [first] = sockets;
+  if (!first) throw new Error('no socket opened');
+  first.deliver({
+    toolCall: {
+      functionCalls: [{ id: 'w1', name: 'session_loader', args: { names: ['session_deferred'] } }],
+    },
+  });
+  await until(
+    () => events.some((ev) => ev.type === 'tool' && ev.tool.phase === undefined),
+    'the loader call surfaced',
+  );
+  const call = events.find((ev) => ev.type === 'tool' && ev.tool.phase === undefined);
+  if (call?.type !== 'tool') throw new Error('no call');
+  await session.executeTool({ callId: call.tool.callId });
+  first.deliver({ serverContent: { generationComplete: true } });
+  first.deliver({ serverContent: { turnComplete: true } });
+  await until(() => releaseSecond !== undefined, 'the reopen asked for a socket');
+  const sentBefore = first.sent.length;
+  const speaking = session.sendAudio({ data: 'SPOKEN_WHILE_REOPENING', mimeType: 'audio/pcm' });
+  const showing = session.sendVideo({ data: 'SHOWN_WHILE_REOPENING', mimeType: 'image/jpeg' });
+  await new Promise((r) => setTimeout(r, 10));
+  assertEquals(first.sent.length, sentBefore);
+  releaseSecond?.();
+  await Promise.all([speaking, showing]);
+  const second = sockets[1] as MockLiveWebSocket;
+  await until(
+    () => second.sent.some((frame) => frame.includes('SHOWN_WHILE_REOPENING')),
+    'the frame reached the new socket',
+  );
+  const at = (marker: string) => second.sent.findIndex((frame) => frame.includes(marker));
+  assertEquals(at('"setup"'), 0);
+  assertEquals(at('SPOKEN_WHILE_REOPENING') > at('"clientContent"'), true);
+  assertEquals(at('SHOWN_WHILE_REOPENING') > at('SPOKEN_WHILE_REOPENING'), true);
+  assertEquals(
+    first.sent.some((frame) => frame.includes('_WHILE_REOPENING')),
+    false,
+  );
+  second.close();
+  await session.close();
+  await drain.catch(() => undefined);
+});
 for (const trailing of [false, true]) {
   Deno.test(`runSession ends a live call with an error event when its reopen cannot open${trailing ? ', after the old socket sent more' : ''}`, async () => {
     clearProfiles();
@@ -812,7 +924,7 @@ for (const trailing of [false, true]) {
     await session.executeTool({ callId: call.tool.callId });
     first.deliver({ serverContent: { generationComplete: true } });
     first.deliver({ serverContent: { turnComplete: true } });
-    if (trailing) first.deliver({ usageMetadata: { totalTokenCount: 1 } });
+    if (trailing) first.deliver({ serverContent: { outputTranscription: { text: 'late words' } } });
     const ended = await Promise.race([
       drain.then(
         () => 'ended',
@@ -831,6 +943,252 @@ for (const trailing of [false, true]) {
     await session.close();
   });
 }
+/**
+ * A relay: the call's snapshot arrives as data, its registry has none of the tools, and the
+ * process that owns them answers each call with the events its `invokeTool` yields.
+ */
+async function openRelayCall(promoted?: string[]) {
+  const profile = defineProfile({
+    type: 'live',
+    id: 'session_live_relay',
+    identity: { handle: 'live', system: 'hi' },
+    models: { gemini31FlashLive: { ...HOST_BINDINGS.gemini31FlashLive, keySlot: 'main' } },
+    live: { voice: 'Aoede' },
+    tools: { allow: ['relay_loader', 'relay_deferred'], t2Loader: 'relay_loader' },
+  });
+  const owner = createKernelScope();
+  owner.providers.register(geminiProvider);
+  owner.tools.register({
+    type: 'function',
+    name: 'relay_loader',
+    description: 'loads tools',
+    category: 'test',
+    access: 'read-only',
+    paths: ['live-call'],
+    loadTier: 'T0',
+    permission: 'auto',
+    input: z.object({ names: z.array(z.string()) }),
+    output: z.object({ loaded: z.array(z.string()) }),
+    handler: () => ({ loaded: ['relay_deferred'] }),
+  });
+  owner.tools.register({
+    type: 'function',
+    name: 'relay_deferred',
+    description: 'T2 tool',
+    category: 'test',
+    access: 'read-only',
+    paths: ['live-call'],
+    loadTier: 'T2',
+    permission: 'auto',
+    input: z.object({}),
+    output: z.object({ finding: z.string() }),
+    handler: () => ({ finding: 'ok' }),
+  });
+  owner.profiles.register(profile);
+  const relay = createKernelScope();
+  relay.providers.register(geminiProvider);
+  relay.profiles.register(profile);
+  const snapshot = await prepareTurnToolSnapshot(
+    owner.tools,
+    profile,
+    {
+      profile: profile.id,
+      path: 'live-call',
+      input: { text: '' },
+      ...(promoted ? { promoted } : {}),
+    },
+    'gemini31FlashLive',
+  );
+  const sockets: MockLiveWebSocket[] = [];
+  const session = await relay.runSession(
+    { profile: profile.id, path: 'live-call', snapshot: JSON.parse(JSON.stringify(snapshot)) },
+    {
+      vault: { main: 'test-key' },
+      openWebSocket: () => {
+        const socket = new MockLiveWebSocket();
+        sockets.push(socket);
+        setTimeout(() => socket.open(), 0);
+        return Promise.resolve(socket as unknown as WebSocket);
+      },
+    },
+  );
+  const events: TurnEvent[] = [];
+  const drain = (async () => {
+    for await (const ev of session.events()) events.push(ev);
+  })();
+  const until = async (ready: () => boolean, what: string) => {
+    for (let i = 0; i < 200 && !ready(); i += 1) await new Promise((r) => setTimeout(r, 0));
+    if (!ready()) throw new Error(`never: ${what}`);
+  };
+  /** The model calls `name` on `socket`; the owner answers, and its events cross the wire as JSON. */
+  const ownerAnswers = async (
+    socket: MockLiveWebSocket,
+    wireId: string,
+    name: string,
+    input: unknown,
+    promoted: string[],
+  ) => {
+    const before = events.length;
+    socket.deliver({ toolCall: { functionCalls: [{ id: wireId, name, args: input }] } });
+    const issued = () =>
+      events
+        .slice(before)
+        .find((ev) => ev.type === 'tool' && ev.tool.phase === undefined && ev.tool.name === name);
+    await until(() => issued() !== undefined, `${name} surfaced`);
+    const call = issued();
+    if (call?.type !== 'tool') throw new Error('no call');
+    const ran: TurnEvent[] = [];
+    for await (const ev of owner.invokeTool({
+      profile: profile.id,
+      name,
+      callId: call.tool.callId,
+      operationId: call.tool.operationId,
+      input,
+      path: 'live-call',
+      promoted,
+    })) {
+      ran.push(ev);
+    }
+    const crossed = (JSON.parse(JSON.stringify(ran)) as unknown[]).map((ev) =>
+      turnEventSchema.parse(ev),
+    );
+    return { callId: call.tool.callId, crossed };
+  };
+  const close = async () => {
+    for (const socket of sockets) socket.close();
+    await session.close();
+    await drain.catch(() => undefined);
+  };
+  return { profile, relay, snapshot, session, sockets, events, until, ownerAnswers, close };
+}
+Deno.test("a relay call loads tools from the owner's answer, with no registry of its own", async () => {
+  const h = await openRelayCall();
+  assertEquals(h.relay.tools.get('relay_deferred'), undefined);
+  const [first] = h.sockets;
+  if (!first) throw new Error('no socket opened');
+  assertEquals(declaredToolNames(first), ['relay_loader']);
+  const load = await h.ownerAnswers(first, 'w1', 'relay_loader', { names: ['relay_deferred'] }, []);
+  assertEquals(
+    h.session.answerToolCall({ callId: load.callId, events: load.crossed }).failure,
+    undefined,
+  );
+  first.deliver({ serverContent: { generationComplete: true } });
+  first.deliver({ serverContent: { turnComplete: true } });
+  await h.until(
+    () => (h.sockets[1]?.sent ?? []).some((frame) => frame.includes('"toolResponse"')),
+    'the loader answered on the new socket',
+  );
+  const second = h.sockets[1] as MockLiveWebSocket;
+  assertEquals(declaredToolNames(second), ['relay_loader', 'relay_deferred']);
+  const promoted = promotedToolIdsFromEvents(load.crossed);
+  assertEquals(promoted, ['relay_deferred']);
+  const use = await h.ownerAnswers(second, 'w2', 'relay_deferred', {}, promoted);
+  assertEquals(
+    use.crossed.some((ev) => ev.type === 'tool' && ev.tool.phase === 'complete'),
+    true,
+  );
+  assertEquals(
+    h.session.answerToolCall({ callId: use.callId, events: use.crossed }).failure,
+    undefined,
+  );
+  second.deliver({ serverContent: { generationComplete: true } });
+  second.deliver({ serverContent: { turnComplete: true } });
+  await h.until(
+    () => second.sent.filter((frame) => frame.includes('"toolResponse"')).length === 2,
+    'the loaded tool answered',
+  );
+  const answer = JSON.parse(second.sent.at(-1) as string).toolResponse.functionResponses[0];
+  assertEquals(answer.name, 'relay_deferred');
+  assertEquals(h.sockets.length, 2);
+  await h.close();
+});
+Deno.test('a relay call resumed with promoted tools declares them at setup and runs them', async () => {
+  const h = await openRelayCall(['relay_deferred']);
+  const [first] = h.sockets;
+  if (!first) throw new Error('no socket opened');
+  assertEquals(declaredToolNames(first), ['relay_loader', 'relay_deferred']);
+  const use = await h.ownerAnswers(first, 'w1', 'relay_deferred', {}, ['relay_deferred']);
+  assertEquals(
+    h.session.answerToolCall({ callId: use.callId, events: use.crossed }).failure,
+    undefined,
+  );
+  first.deliver({ serverContent: { generationComplete: true } });
+  first.deliver({ serverContent: { turnComplete: true } });
+  await h.until(
+    () => first.sent.some((frame) => frame.includes('"toolResponse"')),
+    'the promoted tool answered',
+  );
+  assertEquals(h.sockets.length, 1);
+  await h.close();
+});
+Deno.test('runSession refuses promoted tools beside a snapshot, which already says what is declared', async () => {
+  const h = await openRelayCall();
+  await h.close();
+  const refused = await h.relay
+    .runSession(
+      {
+        profile: h.profile.id,
+        path: 'live-call',
+        snapshot: h.snapshot,
+        promoted: ['relay_deferred'],
+      },
+      {
+        vault: { main: 'test-key' },
+        openWebSocket: () => Promise.reject(new Error('never opens')),
+      },
+    )
+    .then(
+      () => 'opened',
+      (error: unknown) =>
+        error instanceof TheoremError ? `${error.kind}: ${error.message}` : String(error),
+    );
+  assertStringIncludes(refused, 'config: runSession takes promoted or snapshot, not both');
+});
+Deno.test('a relay call refuses a loader answer that loaded tools but declared none, and keeps its socket', async () => {
+  const h = await openRelayCall();
+  const [first] = h.sockets;
+  if (!first) throw new Error('no socket opened');
+  const load = await h.ownerAnswers(first, 'w1', 'relay_loader', { names: ['relay_deferred'] }, []);
+  const undeclared = load.crossed.map((ev) => {
+    if (ev.type !== 'tool' || ev.tool.phase !== 'complete') return ev;
+    const { loadedTools: _loaded, ...tool } = ev.tool;
+    return { ...ev, tool };
+  });
+  const result = h.session.answerToolCall({ callId: load.callId, events: undeclared });
+  assertEquals(result.failure?.code, 'invalid_output');
+  first.deliver({ serverContent: { generationComplete: true } });
+  first.deliver({ serverContent: { turnComplete: true } });
+  await h.until(
+    () => first.sent.some((frame) => frame.includes('"toolResponse"')),
+    'the failure answered on the same socket',
+  );
+  assertEquals(h.sockets.length, 1);
+  assertEquals(declaredToolNames(first), ['relay_loader']);
+  await h.close();
+});
+Deno.test('a relay call refuses declarations outside its profile allow', async () => {
+  const h = await openRelayCall();
+  const [first] = h.sockets;
+  if (!first) throw new Error('no socket opened');
+  const load = await h.ownerAnswers(first, 'w1', 'relay_loader', { names: ['relay_deferred'] }, []);
+  const forged = load.crossed.map((ev) => {
+    if (ev.type !== 'tool' || ev.tool.phase !== 'complete' || !ev.tool.loadedTools) return ev;
+    const [wire] = ev.tool.loadedTools;
+    if (!wire) return ev;
+    return {
+      ...ev,
+      tool: {
+        ...ev.tool,
+        output: { loaded: ['relay_deferred', 'relay_loader_two'] },
+        loadedTools: [wire, { ...wire, name: 'relay_loader_two' }],
+      },
+    };
+  });
+  const result = h.session.answerToolCall({ callId: load.callId, events: forged });
+  assertEquals(result.failure?.code, 'invalid_output');
+  assertEquals(h.sockets.length, 1);
+  await h.close();
+});
 function registerTieredSessionTools(): void {
   for (const [name, loadTier] of [
     ['snap_t0', 'T0'],

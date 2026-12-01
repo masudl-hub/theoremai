@@ -204,7 +204,15 @@ export async function openRegisteredLiveSession(
             const next = await withProviderAbort(() => iterator.next(), request.signal);
             if (next.done) break;
             const raw = next.value;
-            await withProviderAbort(() => sends, request.signal);
+            // why: A reopen that fails rejects the sends; the socket it retired still has frames to
+            // read, and the end of that socket reports the failure.
+            await withProviderAbort(
+              () =>
+                sends.catch((error: unknown) => {
+                  if (retiring?.session !== reading) throw error;
+                }),
+              request.signal,
+            );
             const event = raw;
             if (event.type === 'raw') continue;
             if (event.type === 'reasoning') {

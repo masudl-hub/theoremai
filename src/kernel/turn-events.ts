@@ -821,6 +821,11 @@ export type ToolPhaseEvent = ToolPhaseBase &
         activityPast?: string;
         /** An agent tool's call: the called agent's own usage. The caller's `done.tokens` includes it, unless the call settled after `done`. */
         tokens?: TurnTokens;
+        /**
+         * A `tools.t2Loader` call: the declarations of the tools it loaded. A live session given
+         * this event by `answerToolCall` declares them, with no tool registry of its own.
+         */
+        loadedTools?: WireFunctionTool[];
       }
     | { phase: 'gate'; gate: ToolGate; readBack?: string }
     /** The model reads `readBack` now and the call goes on; its real end reaches the host alone. */
@@ -864,6 +869,7 @@ const toolPhaseEvent = z.discriminatedUnion('phase', [
     hidden: z.literal(true).optional(),
     activityPast: z.string().optional(),
     tokens: turnTokens.optional(),
+    loadedTools: z.array(wireFunctionTool).optional(),
   }),
   z.object({
     ...toolPhaseBase,

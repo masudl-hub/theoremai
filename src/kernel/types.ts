@@ -1809,8 +1809,8 @@ export interface SessionRequest extends AgentRunRequest {
    * does with {@linkcode TurnRequest.promoted}.
    *
    * @remarks Read when the profile sets `tools.t2Loader` or `tools.t1Policy`. An id `tools.allow`
-   * or the path does not grant is left out. Ignored with `snapshot`, which already says what is
-   * declared.
+   * or the path does not grant is left out. Refused with a non-empty list and `snapshot`: pass it
+   * to `prepareTurnToolSnapshot`, which resolves the snapshot.
    */
   promoted?: ToolId[];
   /**

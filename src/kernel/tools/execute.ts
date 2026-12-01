@@ -124,6 +124,7 @@ import type {
   ToolMediaEntry,
   ToolStreamEvent,
   TurnToolSnapshot,
+  WireFunctionTool,
 } from './types.ts';
 
 export {
@@ -281,7 +282,9 @@ function applyT2LoaderPromotion(
   checkedData: unknown,
   ctx: ToolContext,
   snapshot: TurnToolSnapshot | undefined,
-): { ok: true; output: unknown } | { ok: false; failure: ToolFailure } {
+):
+  | { ok: true; output: unknown; loadedTools?: WireFunctionTool[] }
+  | { ok: false; failure: ToolFailure } {
   if (!loadsT2(tool, ctx)) {
     return { ok: true, output: checkedData };
   }
@@ -310,12 +313,11 @@ function applyT2LoaderPromotion(
       },
     };
   }
-  const { promoted, failure: promoteFailure } = promoteLoadedTools(
-    tools,
-    snapshot,
-    loaded,
-    ctx.profile,
-  );
+  const {
+    promoted,
+    declared,
+    failure: promoteFailure,
+  } = promoteLoadedTools(tools, snapshot, loaded, ctx.profile);
   if (promoteFailure) {
     return { ok: false, failure: promoteFailure };
   }
@@ -332,7 +334,7 @@ function applyT2LoaderPromotion(
       },
     };
   }
-  return { ok: true, output: rechecked.data };
+  return { ok: true, output: rechecked.data, loadedTools: declared };
 }
 
 export type ToolExecuteSettlement = {
@@ -453,9 +455,10 @@ function completeEvent(
     parts: readonly ToolOutputPart[];
     labels?: ToolLabels;
     labelFailed?: true;
+    loadedTools?: readonly WireFunctionTool[];
   },
 ): TurnEvent {
-  const { input, outputRaw, modelResult, parts } = settled;
+  const { input, outputRaw, modelResult, parts, loadedTools } = settled;
   const activityPast = settled.labelFailed
     ? failedActivityOf(base)
     : pastActivity(settled.labels, input, outputRaw);
@@ -466,6 +469,7 @@ function completeEvent(
     ...(parts.length ? { parts: [...parts] } : {}),
     ...(modelResult.hidden ? { hidden: true as const } : {}),
     ...(activityPast ? { activityPast } : {}),
+    ...(loadedTools ? { loadedTools: [...loadedTools] } : {}),
   });
 }
 
@@ -489,6 +493,8 @@ async function* settleToolCall(args: {
   /** Fetches the pictures the settled output names; runs only for a result the guard let through. */
   media?: (output: unknown) => ReturnType<typeof fetchToolMedia>;
   labels?: ToolLabels;
+  /** A loader's call: the declarations of the tools it loaded, which its complete event carries. */
+  loadedTools?: readonly WireFunctionTool[];
 }): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
   const { base, input, stages, provisional, guard, sources } = args;
   const guarded = yield* 'failure' in provisional
@@ -545,6 +551,7 @@ async function* settleToolCall(args: {
         parts: yield* guard.shownParts(modelResult.media ?? []),
         labels: args.labels,
         ...(post?.labelFailed ? { labelFailed: true as const } : {}),
+        ...(args.loadedTools ? { loadedTools: args.loadedTools } : {}),
       });
   return {
     modelResult,
@@ -1063,6 +1070,7 @@ async function* settleFunctionOutput(args: {
     },
     sources: tool.sources,
     labels: tool.labels,
+    ...(promoted.loadedTools ? { loadedTools: promoted.loadedTools } : {}),
     ...forModelOf(tool),
     ...(ownsOutput
       ? {}

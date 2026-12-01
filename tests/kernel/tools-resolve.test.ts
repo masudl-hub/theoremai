@@ -433,7 +433,7 @@ Deno.test('resolveTurnTools checks tool paths for text, image and live profiles 
   }
 });
 
-Deno.test('resolveTurnTools accepts a T2 loader that never detaches, and refuses one that can', () => {
+Deno.test('prepareTurnToolSnapshot accepts a T2 loader that never detaches, and refuses one that can or that is not registered', async () => {
   const loaders = createToolRegistry();
   const loader = (name: string, background?: 'never' | 'always') =>
     loaders.register({
@@ -455,25 +455,35 @@ Deno.test('resolveTurnTools accepts a T2 loader that never detaches, and refuses
   loader('detaches', 'always');
   for (const name of ['plain', 'never_detaches']) {
     check(
-      resolveTurnTools(loaders, textProfile([name], { t2Loader: name }), req(), undefined).gated,
+      (
+        await prepareTurnToolSnapshot(
+          loaders,
+          textProfile([name], { t2Loader: name }),
+          req(),
+          undefined,
+        )
+      ).gated,
       [name],
       name,
     );
   }
-  try {
-    resolveTurnTools(
+  for (const [name, message] of [
+    [
+      'detaches',
+      "Profile p: tools.t2Loader 'detaches' sets background, and a loader cannot detach",
+    ],
+    ['gone', "Profile p tools.t2Loader 'gone' must be a registered type: 'function' tool"],
+  ]) {
+    const refused = await prepareTurnToolSnapshot(
       loaders,
-      textProfile(['detaches'], { t2Loader: 'detaches' }),
+      textProfile([name], { t2Loader: name }),
       req(),
       undefined,
+    ).then(
+      () => 'resolved',
+      (err: Error) => err.message,
     );
-    throw new Error('expected a refusal');
-  } catch (err) {
-    check(
-      (err as Error).message,
-      "Profile p: tools.t2Loader 'detaches' sets background, and a loader cannot detach",
-      'detaching loader',
-    );
+    check(refused, message, name);
   }
 });
 
@@ -784,6 +794,7 @@ Deno.test('promoteLoadedTools rejects non-string and prototype-polluting ids wit
       promoteLoadedTools(tools, state, ['f2', id as string], profile),
       {
         promoted: [],
+        declared: [],
         failure: { code: 'invalid_output', kind: 'bad_response', message: BAD_ID },
       },
       `${String(id)}`,
@@ -798,7 +809,7 @@ Deno.test('promoteLoadedTools does nothing for host, or for live with no loader 
     const state = snapshot({ gated: ['f2'], executable: ['keep'] });
     for (const loaded of [['f2'], ['__proto__'], ['missing']]) {
       const result = promoteLoadedTools(tools, state, loaded, profile);
-      check(result, { promoted: [] }, `${type} ${loaded}`);
+      check(result, { promoted: [], declared: [] }, `${type} ${loaded}`);
       check('failure' in result, false, `${type} ${loaded} has no failure key`);
     }
     check(state, snapshot({ gated: ['f2'], executable: ['keep'] }), `${type} state untouched`);
@@ -812,7 +823,13 @@ Deno.test('promoteLoadedTools promotes T2 tools on a live profile with a loader'
     tools: { allow: ['f2', 'loader'], t2Loader: 'loader' },
   });
   const state = snapshot({ gated: ['f2'] });
-  check(promoteLoadedTools(tools, state, ['f2'], profile), { promoted: ['f2'] }, 'promoted');
+  const loaded = promoteLoadedTools(tools, state, ['f2'], profile);
+  check(loaded.promoted, ['f2'], 'promoted');
+  check(
+    loaded.declared.map((wire) => wire.name),
+    ['f2'],
+    'declared',
+  );
   check(state.visible, ['f2'], 'visible');
   check(
     state.wire.map((tool) => tool.name),
@@ -830,7 +847,8 @@ Deno.test('promoteLoadedTools promotes gated, path-matching T2 tools in order, a
     executable: ['stale'],
   });
   const result = promoteLoadedTools(tools, state, ['f2b', 'fweb2', 'f2'], profile);
-  check(result, { promoted: ['f2b', 'f2'] }, 'result');
+  check(result.promoted, ['f2b', 'f2'], 'result');
+  check(result.declared, state.wire, 'declared as sent');
   check(state.visible, ['f0', 'b0', 'f2b', 'f2'], 'visible');
   check(state.executable, ['f0', 'f2b', 'f2'], 'executable excludes builtins');
   check(
@@ -840,16 +858,16 @@ Deno.test('promoteLoadedTools promotes gated, path-matching T2 tools in order, a
   );
 
   const ungated = snapshot({ gated: ['f2'], path: 'web' });
-  check(
-    promoteLoadedTools(tools, ungated, ['f2b', 'f2'], profile),
-    { promoted: ['f2'] },
-    'ungated',
-  );
+  check(promoteLoadedTools(tools, ungated, ['f2b', 'f2'], profile).promoted, ['f2'], 'ungated');
   const unmatched = snapshot({ gated: ['fweb2'], path: 'other' });
-  check(promoteLoadedTools(tools, unmatched, ['fweb2'], profile), { promoted: [] }, 'path');
+  check(promoteLoadedTools(tools, unmatched, ['fweb2'], profile).promoted, [], 'path');
   const matched = snapshot({ gated: ['fweb2'], path: 'web' });
-  check(promoteLoadedTools(tools, matched, ['fweb2'], profile), { promoted: ['fweb2'] }, 'match');
-  check(promoteLoadedTools(tools, snapshot(), [], profile), { promoted: [] }, 'nothing loaded');
+  check(promoteLoadedTools(tools, matched, ['fweb2'], profile).promoted, ['fweb2'], 'match');
+  check(
+    promoteLoadedTools(tools, snapshot(), [], profile),
+    { promoted: [], declared: [] },
+    'nothing loaded',
+  );
 });
 
 Deno.test('promoteLoadedTools is all-or-nothing: a later invalid id discards earlier promotions', () => {
@@ -860,6 +878,7 @@ Deno.test('promoteLoadedTools is all-or-nothing: a later invalid id discards ear
     result,
     {
       promoted: [],
+      declared: [],
       failure: {
         code: 'invalid_output',
         kind: 'bad_response',

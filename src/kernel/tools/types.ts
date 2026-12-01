@@ -805,6 +805,8 @@ export type ToolDefinitionInput<TIn = unknown, TOut = unknown> =
 
 export interface PromoteLoadedResult {
   promoted: ToolId[];
+  /** The declarations of the promoted tools, as the model is sent them. */
+  declared: WireFunctionTool[];
   failure?: ToolFailure;
 }
 

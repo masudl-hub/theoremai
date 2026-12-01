@@ -151,6 +151,10 @@ export const REQUEST_FIELDS: Record<RequestPath, FieldMeta> = withFieldDocs<Requ
     type: 'typeof fetch',
     unset: 'The global fetch',
   },
+  'runTurn.now': {
+    type: '() => number',
+    unset: 'performance.now',
+  },
   'runTurn.onStage': {
     type: 'StageHandler',
   },

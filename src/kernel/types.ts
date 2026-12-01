@@ -1442,6 +1442,16 @@ export interface AgentRunRequest extends RunControls, ModelChoice {
    */
   fetch?: typeof fetch;
   /**
+   * The clock an HTTP tool's `timeoutMs` is read on, in milliseconds. A host that replays recorded
+   * answers gives each answer the time it took.
+   *
+   * @remarks Must never go backwards, and must run through the retry waits, which are real timers.
+   * Only differences are read. It never stops a request: the abort timer stays real. It decides
+   * whether a retry fits, and whether a request that failed ran out of time. Default:
+   * `performance.now`.
+   */
+  now?: () => number;
+  /**
    * Your function that sees each stage of a text turn or a live session, and can answer with what
    * the stage allows. A throw at pre_tool fails that call. A throw at any other stage is reported as
    * hook_failed, and the turn goes on without its answer.

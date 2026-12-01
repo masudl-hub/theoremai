@@ -857,7 +857,7 @@ async function* handleModelCalls(
   profile: Profile,
   state: StepExecutionState,
   system: BoundSystem,
-  { onStage, signal, credentials, resolveHost, fetch }: Partial<TurnRequest> = {},
+  { onStage, signal, credentials, resolveHost, fetch, now }: Partial<TurnRequest> = {},
 ): AsyncGenerator<TurnEvent, boolean> {
   const { calls: upstreamCalls, reasoning } = outcome;
   if (upstreamCalls.length > 0) recordReply(state, stepReply(outcome), outcome.replyAt);
@@ -942,6 +942,7 @@ async function* handleModelCalls(
           credentials,
           resolveHost,
           fetch,
+          now,
           host: generation.host,
           resume: undefined,
           signal,

@@ -641,6 +641,7 @@ function buildLiveSession(args: {
   credentials?: CredentialSource;
   resolveHost?: ResolveHost;
   fetch?: typeof fetch;
+  now?: () => number;
   sessionPermissions?: string[];
   path?: string;
   snapshot: TurnToolSnapshot;
@@ -676,6 +677,7 @@ function buildLiveSession(args: {
     host: sessionHost,
     resolveHost,
     fetch,
+    now,
     path,
     snapshot,
     trace,
@@ -1298,6 +1300,7 @@ function buildLiveSession(args: {
         credentials: per.credentials ?? sessionCredentials,
         resolveHost,
         fetch,
+        now,
         path,
         signal,
         resume,
@@ -1940,6 +1943,7 @@ async function openTracedSession(
     credentials: req.credentials,
     resolveHost: req.resolveHost,
     fetch: req.fetch,
+    now: req.now,
     sessionPermissions: req.sessionPermissions,
     path: req.path,
     snapshot: gen0.tools,

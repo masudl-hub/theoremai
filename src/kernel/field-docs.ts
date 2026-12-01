@@ -653,6 +653,8 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'runTurn.metadata': 'Your own values, kept on the trace; Theorem does not read them.',
   'runTurn.model':
     "The model id the turn or session picks from the profile's models; one the profile does not declare is refused. The web handler refuses the page's pick unless the profile sets allowModelSelect.",
+  'runTurn.now':
+    "The clock an HTTP tool's `timeoutMs` is read on, in milliseconds. A host that replays recorded answers gives each answer the time it took.",
   'runTurn.onAgentCall':
     'Runs before each agent tool call, to shape the request to the called agent or to refuse the call.',
   'runTurn.onEvent':

@@ -6,12 +6,18 @@ import {
   type ToolCredentialSource,
 } from '../../src/kernel/auth/credential-source.ts';
 import type { ToolCredential } from '../../src/kernel/auth/types.ts';
-import { registerTool, resetTools } from '../../src/kernel/default-scope.ts';
+import {
+  invokeTool,
+  registerProfile,
+  registerTool,
+  resetTools,
+} from '../../src/kernel/default-scope.ts';
 import {
   assertEquals,
   assertStringIncludes,
   assertThrows,
 } from '../../src/kernel/engine/assert.ts';
+import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import { defaultKernelScope } from '../../src/kernel/scope.ts';
 import type { ToolExecuteSettlement } from '../../src/kernel/tools/execute.ts';
 import { executeRegisteredTool, parseMcpRpcResponse } from '../../src/kernel/tools/mod.ts';
@@ -20,6 +26,7 @@ import type { ToolAuthConfig } from '../../src/kernel/tools/types.ts';
 import type { Profile } from '../../src/kernel/types.ts';
 import { isRecord } from '../../src/kernel/util/record.ts';
 import { eventsOf, guardrailAt, toolEventsOf } from '../fixtures/events.ts';
+import { geminiModels } from '../fixtures/models.ts';
 
 const testProfile: Profile = {
   id: 'test-profile',
@@ -1879,6 +1886,60 @@ Deno.test('an HTTP read takes no retry wait that reaches its timeoutMs', async (
   );
   assertEquals(sent, 1);
   assertEquals(toolEventsOf(run.events, 'error')[0]?.failure?.code, 'http_503');
+});
+
+registerProfile(
+  defineProfile({
+    type: 'text',
+    identity: { handle: 'test', system: 'test' },
+    id: 'host_clock_probe',
+    ...geminiModels('gemini35FlashLite'),
+    maxSteps: 1,
+    tools: { allow: ['fetch_everything'] },
+    inputs: { text: true },
+  }),
+);
+
+Deno.test("an HTTP tool's timeoutMs is read on the host's clock", async () => {
+  resetTools();
+  registerTool({
+    name: 'fetch_everything',
+    description: 'Replayed probe',
+    type: 'http',
+    endpoint: 'https://api.example.com/search',
+    method: 'POST',
+    category: 'api',
+    access: 'read-only',
+    loadTier: 'T0',
+    permission: 'auto',
+    paths: ['*'],
+    input: z.object({ q: z.string() }),
+    output: z.object({ hits: z.number() }),
+    // why: Long enough that the real abort timer cannot fire.
+    timeoutMs: 60_000,
+  });
+  for (const [took, answer, code] of [
+    [60_000, () => Promise.reject(new TypeError('recorded timeout')), 'timeout'],
+    [59_999, () => Promise.resolve(new Response('busy', { status: 503 })), 'http_503'],
+  ] as const) {
+    let at = 0;
+    let sent = 0;
+    const replayed: typeof fetch = () => {
+      sent += 1;
+      at += took;
+      return answer();
+    };
+    const events = await Array.fromAsync(
+      invokeTool({
+        profile: 'host_clock_probe',
+        name: 'fetch_everything',
+        input: { q: 'lamp' },
+        fetch: replayed,
+        now: () => at,
+      }),
+    );
+    assertEquals([sent, toolEventsOf(events, 'error')[0]?.failure?.code], [1, code]);
+  }
 });
 
 Deno.test('a hidden MCP tool keeps its result from the model and gives it to the host', async () => {

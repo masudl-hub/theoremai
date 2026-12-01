@@ -63,7 +63,7 @@ const fillStore: StageHandler = (ctx) => {
   if (ctx.stage !== 'pre_tool') return undefined;
   const input = ctx.input as Record<string, unknown>;
   return {
-    mutate: { input: { ...input, storeId: STORE, filter: { size: 'small', shelf: 'b2' } } },
+    mutate: { input: { ...input, storeId: STORE, filter: { size: 'small', shelf: 'shelf-b2' } } },
   };
 };
 
@@ -96,9 +96,9 @@ Deno.test('the model never sees a marked input field; the host fills it and the 
   assertEquals(sent.includes('shelf'), false);
   assertEquals(sent.includes('exposeToModel'), false);
   assertEquals(received, [
-    { item: 'lamp', storeId: STORE, filter: { size: 'small', shelf: 'b2' } },
+    { item: 'lamp', storeId: STORE, filter: { size: 'small', shelf: 'shelf-b2' } },
   ]);
-  const leaks = (text: string) => text.includes(STORE) || text.includes('b2');
+  const leaks = (text: string) => text.includes(STORE) || text.includes('shelf-b2');
   assertEquals(leaks(JSON.stringify(requests[1]?.history)), false);
   const replayed = appendAssistantEventsToHistory([], events);
   assertEquals(leaks(JSON.stringify(replayed)), false);
@@ -161,7 +161,7 @@ Deno.test('a confirmed call holds the model view, and the host fills the field a
     }),
   );
   assertEquals(received, [
-    { item: 'lamp', storeId: STORE, filter: { size: 'small', shelf: 'b2' } },
+    { item: 'lamp', storeId: STORE, filter: { size: 'small', shelf: 'shelf-b2' } },
   ]);
 });
 

@@ -151,7 +151,7 @@ The profile, the keys, and the system prompt stay on the server. The browser rec
 | `@theoremjs/react/live` | `useLiveCall`, `LiveRunner`, `LiveCallTile` and `LiveVideoPreview`, the voice and video call and its UI |
 | `@theoremjs/react/server` | `@theoremjs/web/server`: the handlers and the stores they use |
 | `@theoremjs/react/ui/theme` | `theoremTheme`, the base for your own Astryx theme |
-| `@theoremjs/react/ui/icons` | The icon set of the theme |
+| `@theoremjs/react/ui/icons` | `tablerIcons`, the theme's icon set, and the icon map Theorem draws from (see [Icons](#icons)) |
 | `@theoremjs/react/client` | `@theoremjs/web/client`: the client logic, without the hooks |
 
 To draw your own figures like the trace panel does, `@theoremjs/react/ui` also exports its chart parts. `ChartCard` holds a chart under its name and one figure. `ChartStat` is one figure in a card. `RankedBars` draws one bar per `RankedBar`, in the order given, with a `TraceFill` for each. `RadialBars` draws the same rows as rings. `Sunburst` draws `SunburstNode` parts as rings, each child outside its parent.
@@ -181,11 +181,38 @@ To draw your own figures like the trace panel does, `@theoremjs/react/ui` also e
 | `composerEmptyAction` | Shows in place of the send button while the composer has nothing to send, for example a button that starts a call. It never replaces stop or the send menu. `TheoremChatComposer` and `ChatComposerBar` take it as `emptyAction`. Default: the send button. |
 | `renderComposerStatus` | Draws the composer's problem: a send that failed (`type: 'error'`), or files or a voice note it could not take (`type: 'warning'`), with its `message`. Give what you draw its own `role`: `alert` for an error, `status` for a warning. `TheoremChatComposer` and `ChatComposerBar` take it as `renderStatus`. Default: in `'row'`, Theorem's card over the surface (see [The row composer's look](#the-row-composers-look)); in `'stacked'`, Astryx's status, in the status colour. |
 | `renderComposerPillWords` | Draws the words of the working pill and of each background call's pill in the `'row'` composer, from `{ pill, words }`. `pill` is `'working'` or `'background'`. The pill keeps its words for screen readers. `TheoremChatComposer` and `ChatComposerBar` take it as `renderPillWords`. Default: Theorem's words. |
-| `composerIcons` | The glyphs the `'row'` composer draws: `working`, before the working pill's text; `backgroundJob`, before each background call's name; `stop`, in the working pill's stop button. Each one you leave out keeps Theorem's; `null` draws none. See [The row composer's look](#the-row-composers-look). |
 | `media` | Which media from tools the chat shows. `'sent'` shows only what a tool sent to the person. `'all'` also shows what only the model read, for an evaluation view. Default: `'sent'`. See [Tool media](#tool-media). |
 | `resolveMedia` | Turns a tool's reference into an address the page can load. See [Tool media](#tool-media). |
 | `mediaViewer` | The viewer every picture and video opens in. Default: Astryx's Lightbox, with zoom. See [Your own media viewer](#your-own-media-viewer). |
 | `transcript` | The options of `TheoremChatTranscript` that the chat does not set itself, given to its transcript as they are: `slots`, `turnKeyOf`, `turnTimeOf`, `dividers`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `toolFailureReasonKinds`, `showWorkStatus`, `showResumedNotice`, and `nameAppears`. Its type is `TheoremChatTranscriptOptions`. See [Draw under a reply](#draw-under-a-reply) and [Draw beside a message's time](#draw-beside-a-messages-time). |
+
+### Icons
+
+Every glyph Theorem's React draws itself has a name, and each name has a Tabler default. `TheoremIconsProvider` draws any of them differently for what is inside it. The names you leave out keep their defaults, and a nested provider changes only the names it gives.
+
+```tsx
+import { noIcon, TheoremIconsProvider } from '@theoremjs/react/ui';
+
+<TheoremIconsProvider icons={{ copy: MyCopyIcon, composerWorking: noIcon }}>
+  <TheoremChat endpoint="/api/chat" composerLayout="row" />
+</TheoremIconsProvider>;
+```
+
+An icon is a component. It takes the SVG attributes Theorem gives it and a `size`. `noIcon` draws nothing. `TheoremIconName` lists the names; `react/src/ui/icons.ts` gives each default. The tool access marks are `accessReadOnly`, `accessReadWrite` and `accessDestructive`. The `'row'` composer's are `composerWorking` and `composerBackgroundJob`, before a pill's words (default: Astryx's Spinner), and `composerStop`, in the working pill's stop button.
+
+A source under a reply has no icon of its own. `citationIcons` on `TheoremIconsProvider` is a hook you write: it gets the sites of a reply's sources and returns each site's icon URL, or undefined for none. Theorem asks no icon service itself. Keep the hook's identity stable, such as a function at module scope.
+
+```tsx
+import { type UseCitationIcons, TheoremIconsProvider } from '@theoremjs/react/ui';
+
+const useSiteIcons: UseCitationIcons = () => (site) => `/icons/${encodeURIComponent(site)}`;
+
+<TheoremIconsProvider citationIcons={useSiteIcons}>
+  <TheoremChat endpoint="/api/chat" />
+</TheoremIconsProvider>;
+```
+
+The glyphs Astryx's own components draw come from the theme, not from this map: `theoremTheme` sets them to `tablerIcons`, and a theme that extends it can change them.
 
 ### The row composer's look
 
@@ -220,7 +247,6 @@ Each part of the look is a CSS custom property. Set it on any element above the 
 <TheoremChat
   endpoint="/api/theorem"
   composerLayout="row"
-  composerIcons={{ working: <LeafSpinner /> }}
   labels={{ en: { '@theorem.composer.pill.working_for': 'Thinking · {duration}' } }}
   className="chat"
 />
@@ -759,7 +785,7 @@ To draw one piece in your own way, use `ChatTranscript` and `ChatComposerBar` fr
 
 The composer bar has a selector for the model, its effort, and each option. When their values do not fit the bar, each selector shows only its icon, and a tooltip gives its name and value. When the icons do not fit either, the row scrolls inside the composer. A control you pass as `generationSelect` keeps its own look and scrolls with the row.
 
-A tool call that runs on in the background after its reply ends shows as running, with "⋅ running in the background" after its name (`@theorem.transcript.tool_background`). The words go when the call's end reaches the transcript.
+A tool call that runs on in the background after its reply ends shows as running, with "⋅ running in the background" after its name (`@theorem.transcript.tool_background`). When the call's end reaches the transcript, the row where the call was made reads "started …" with its running words (`@theorem.transcript.tool_started`), and the end is a row of its own where the call ended: its done label, or its failed label. A later reply follows that row; with none, the row stands alone.
 
 A failed tool call in `ChatTranscript` shows its failure in the person's wording: the row shows the failure's `error`, which the server words in the profile's labels. The message the model read shows only in the call's details, with its `code`, `kind`, and `details`.
 
@@ -880,7 +906,7 @@ Four more `slots` stand in for parts the transcript draws. Use them to change ho
 | Slot | Stands in for | Receives |
 | --- | --- | --- |
 | `name` | A reply's name, where the name shows (`nameAppears`). | `{ handle, streaming }` |
-| `toolCalls` | Each list of tool calls: in a reply, in its trace, and in an agent call's detail. | `{ list, streaming }`. `list` is what the transcript gives Astryx's `ChatToolCalls`. |
+| `toolCalls` | Each list of tool calls: in a reply, in its trace, and in an agent call's detail. | `{ list, streaming }`. `list` is what the transcript gives Astryx's `ChatToolCalls`; each call also has `access`, its tool's `access` (`read-only`, `read-write` or `destructive`), where the call holds one. Astryx's list does not draw it; to mark a call by its access, draw the rows in this slot. |
 | `markdown` | The Markdown of a reply's words and thoughts. | What the transcript gives Astryx's `Markdown`, its `children` and `isStreaming` among them. |
 | `status` | The words of a reply's work status ("Working for 12s", then "Worked for 22s"). With a trace, they are the trigger that opens it. | `{ words, streaming }`. Its type is `ChatTurnStatus`. |
 

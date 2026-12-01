@@ -3,10 +3,10 @@ import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconX } from '@tabler/icons-react';
 import { voiceFormatFromMime } from '../client/voice-label.ts';
 import { InkWaveform } from '../components/InkWaveform.tsx';
 import { useVoicePlayback } from '../components/use-voice-playback.ts';
+import { Icons } from './icons.ts';
 import { voiceNoteName } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
 
@@ -66,7 +66,7 @@ export function VoiceNote({ src, mimeType = 'audio/webm', label, onRemove }: Voi
           tooltip={remove}
           variant="ghost"
           size="sm"
-          icon={<Icon icon={IconX} />}
+          icon={<Icon icon={Icons.remove} />}
           onClick={onRemove}
         />
       ) : null}

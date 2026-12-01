@@ -45,7 +45,7 @@ import {
 import { useTheoremInterface } from '../hooks/use-theorem-interface.ts';
 import type { ComposerInputComponent } from './ChatComposerBar.tsx';
 import { ChatComposerBar, type ComposerLayout } from './ChatComposerBar.tsx';
-import type { ComposerPill, ComposerPillWords, ComposerRowIcons } from './ChatComposerRow.tsx';
+import type { ComposerPill, ComposerPillWords } from './ChatComposerRow.tsx';
 import { ChatTranscript, type ChatTranscriptProps } from './ChatTranscript.tsx';
 import { useGlide } from './glide.ts';
 import type { TheoremLabels } from './labels.ts';
@@ -187,12 +187,6 @@ export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
    * reply in progress and the background jobs. See {@link ComposerLayout}.
    */
   composerLayout?: ComposerLayout;
-  /**
-   * Glyphs the `row` composer draws: the working pill's, each background job's, and stop's. Each
-   * one left out keeps Theorem's. Its text is in `labels`; its look is the
-   * `--theorem-composer-*` CSS properties.
-   */
-  composerIcons?: ComposerRowIcons;
   /** The composer's text field; Astryx's `ChatComposerInput` when absent. */
   composerInput?: ComposerInputComponent;
   /** The composer field's triggers, such as a list opened by a typed character. */
@@ -284,7 +278,6 @@ export type TheoremChatComposerProps = {
   /** Focus the field from outside. */
   inputRef?: Ref<ChatComposerInputHandle>;
   layout?: ComposerLayout;
-  icons?: ComposerRowIcons;
   /** The text field; Astryx's `ChatComposerInput` when absent. */
   inputComponent?: ComposerInputComponent;
   /** The field's triggers. */
@@ -314,7 +307,6 @@ export function TheoremChatComposer({
   placeholder,
   inputRef,
   layout,
-  icons,
   pills,
   inputComponent,
   triggers,
@@ -332,7 +324,6 @@ export function TheoremChatComposer({
       renderPillWords={renderPillWords}
       iface={iface}
       layout={layout}
-      icons={icons}
       pills={pills}
       workingSince={chat.workingSince}
       backgroundJobs={chat.backgroundJobs}
@@ -426,7 +417,6 @@ function ChatBodyComposer({
         placeholder={body.placeholder}
         inputRef={inputRef}
         layout={body.composerLayout}
-        icons={body.composerIcons}
         inputComponent={body.composerInput}
         triggers={body.composerTriggers}
         refText={body.refText}

@@ -6,7 +6,6 @@ import { useLocale } from '@astryxdesign/core/i18n';
 import { Text } from '@astryxdesign/core/Text';
 import { Tooltip } from '@astryxdesign/core/Tooltip';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconPencil } from '@tabler/icons-react';
 import type {
   DecisionAnswer,
   DecisionAsset,
@@ -25,6 +24,7 @@ import {
 } from '../client/decision-images.ts';
 import { Arrive, Stream } from './arrive.tsx';
 import { CardWall } from './CardWall.tsx';
+import { Icons } from './icons.ts';
 import { resultMeta } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
 import { useMediaViewer } from './media-viewer.tsx';
@@ -443,7 +443,7 @@ function AnswerCard({
         tooltip={edit}
         size="sm"
         variant="ghost"
-        icon={<Icon icon={IconPencil} size="xsm" color="secondary" />}
+        icon={<Icon icon={Icons.edit} size="xsm" color="secondary" />}
         onClick={() => {
           onQuestion(question.id);
         }}

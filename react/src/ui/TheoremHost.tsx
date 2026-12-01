@@ -1,7 +1,6 @@
 import { Banner } from '@astryxdesign/core/Banner';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { HStack } from '@astryxdesign/core/HStack';
-import type { IconType } from '@astryxdesign/core/Icon';
 import { useLocale } from '@astryxdesign/core/i18n';
 import { List, ListItem } from '@astryxdesign/core/List';
 import { Selector, SelectorOption } from '@astryxdesign/core/Selector';
@@ -10,7 +9,6 @@ import { Text } from '@astryxdesign/core/Text';
 import { Token } from '@astryxdesign/core/Token';
 import type { DefinedTheme } from '@astryxdesign/core/theme';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconFileSmile, IconMathFunction, IconWorld } from '@tabler/icons-react';
 import type { HttpOptions, PageTools } from '@theoremjs/web/client';
 import {
   createHostTransport,
@@ -41,6 +39,7 @@ import {
   ResponseColumn,
   RunBar,
 } from './ConsoleFrame.tsx';
+import { Icons, type TheoremIconGlyph } from './icons.ts';
 import {
   keyNamer,
   type LabelText,
@@ -50,7 +49,6 @@ import {
   workDuration,
 } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
-import { IconMcp } from './mcp-icon.tsx';
 import type { MediaViewer } from './media-viewer.tsx';
 import { PaneFailure, PaneLoading } from './PaneState.tsx';
 import { SchemaFields } from './SchemaFields.tsx';
@@ -143,11 +141,11 @@ function checkRequest(t: LabelText, tool: HostToolView, text: string): RequestCh
 }
 
 /** The kind's icon. The same glyphs the studio uses for a tool's type. */
-const KIND_ICON: Record<HostToolKind, IconType> = {
-  function: IconMathFunction,
-  http: IconWorld,
-  mcp: IconMcp,
-  agent: IconFileSmile,
+const KIND_ICON: Record<HostToolKind, TheoremIconGlyph> = {
+  function: Icons.toolFunction,
+  http: Icons.toolHttp,
+  mcp: Icons.toolMcp,
+  agent: Icons.toolAgent,
 };
 
 /** The most room a row of the tool menu takes, and the lines of description it shows. */

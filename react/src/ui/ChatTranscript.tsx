@@ -6,7 +6,6 @@ import {
   ChatMessageMetadata,
   type ChatMessageStatus,
   ChatSystemMessage,
-  type ChatToolCallItem,
   ChatToolCalls,
 } from '@astryxdesign/core/Chat';
 import { Citation } from '@astryxdesign/core/Citation';
@@ -26,7 +25,6 @@ import { Timestamp } from '@astryxdesign/core/Timestamp';
 import { Token } from '@astryxdesign/core/Token';
 import { Tooltip as HoverTip } from '@astryxdesign/core/Tooltip';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconCheck, IconCopy } from '@tabler/icons-react';
 import type { ErrorKind, LabelOverrides, ToolFailure } from '@theoremjs/agents';
 import type { UserPart, UserRef } from '@theoremjs/agents/interface';
 import { stopText, type TranscriptBlock } from '@theoremjs/agents/interface';
@@ -53,6 +51,7 @@ import {
   assistantTurnTiming,
   type ComposeAssistantTurnOptions,
   composeAssistantTurn,
+  endedOperations,
   groupTranscriptBlocks,
   hostTimes,
   pendingPromptOf,
@@ -68,6 +67,7 @@ import {
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
 import { type TurnClock, useTurnClock } from '../hooks/use-turn-clock.ts';
 import { useDisclosureMotion } from './disclosure-motion.ts';
+import { Icons, useCitationIcons } from './icons.ts';
 import {
   type LabelText,
   toolNameLabel,
@@ -78,7 +78,12 @@ import {
 import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
 import { useMarkdownPlugins } from './markdown-plugins.tsx';
 import { type MediaViewerItem, useMediaViewer } from './media-viewer.tsx';
-import type { ChatMessageDetails, ChatReply, ChatTranscriptSlots } from './reply-slot.ts';
+import type {
+  ChatMessageDetails,
+  ChatReply,
+  ChatToolCallRow,
+  ChatTranscriptSlots,
+} from './reply-slot.ts';
 import { keyedByContent } from './row-keys.ts';
 import { ShapedData } from './ShapedData.tsx';
 import { sameShape, useStable } from './stable.ts';
@@ -95,6 +100,8 @@ import { transcriptBlockCopyText } from './transcript-copy-text.ts';
 import { VoiceNote } from './VoiceNote.tsx';
 
 type ToolBlock = Extract<TranscriptBlock, { kind: 'tool' }>;
+/** A block that is a call's row: the call, or the end of one that went on in the background. */
+type ToolRowBlock = Extract<TranscriptBlock, { kind: 'tool' | 'tool-end' }>;
 
 export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
   /** What the app draws in the transcript; see {@link ChatTranscriptSlots}. Default: nothing. */
@@ -232,12 +239,17 @@ const DetailsSlot = createContext<((message: ChatMessageDetails) => ReactNode) |
   undefined,
 );
 
+/** The background calls whose end the transcript has: their first rows say they started. */
+const EndedCalls = createContext<ReadonlySet<string>>(new Set());
+
 /** What a tool call's row shows beside its label. */
 type ToolRowShows = {
   usage: boolean;
   detail: boolean;
   duration: boolean;
   reasonKinds: readonly ErrorKind[] | undefined;
+  /** The operation ids of the background calls whose end the transcript has. */
+  ended: ReadonlySet<string>;
 };
 
 /** What the transcript's props say a tool call's row shows. */
@@ -247,6 +259,7 @@ function useToolRowShows(): ToolRowShows {
     detail: useContext(ShowToolData),
     duration: useContext(ShowToolDurations),
     reasonKinds: useContext(ToolFailureReasonKinds),
+    ended: useContext(EndedCalls),
   };
 }
 
@@ -273,7 +286,7 @@ function CopyButton({ text }: { text: string }) {
       tooltip={label}
       size="sm"
       variant="ghost"
-      icon={<Icon icon={copied ? IconCheck : IconCopy} size="xsm" color="secondary" />}
+      icon={<Icon icon={copied ? Icons.copied : Icons.copy} size="xsm" color="secondary" />}
       onClick={() => {
         void navigator.clipboard.writeText(text).then(() => {
           setCopied(true);
@@ -740,7 +753,7 @@ export function ReferencedMedia({ reference }: { reference: MediaReference }) {
 
 type BodyRow =
   | { kind: 'block'; block: TranscriptBlock }
-  | { kind: 'tools'; blocks: ToolBlock[] }
+  | { kind: 'tools'; blocks: ToolRowBlock[] }
   | { kind: 'gallery'; items: GalleryItem[] }
   | { kind: 'sources'; citations: SourceCitation[] };
 
@@ -760,7 +773,7 @@ function bodyRows(
     const item = galleryItemOf(t, block);
     if (item) addToGallery(rows, item);
     else if (block.kind === 'citation') addToSources(rows, citationsFromBlock(block));
-    else if (block.kind === 'tool') addToTools(rows, block);
+    else if (block.kind === 'tool' || block.kind === 'tool-end') addToTools(rows, block);
     else rows.push({ kind: 'block', block });
   }
   return rows;
@@ -772,9 +785,10 @@ function addToGallery(rows: BodyRow[], item: GalleryItem): void {
   else rows.push({ kind: 'gallery', items: [item] });
 }
 
-function addToTools(rows: BodyRow[], block: ToolBlock): void {
+function addToTools(rows: BodyRow[], block: ToolRowBlock): void {
   const last = rows.at(-1);
-  if (last?.kind === 'tools') last.blocks.push(block);
+  // why: An end keeps its own row: folded under a count of calls, it would not show.
+  if (last?.kind === 'tools' && last.blocks[0]?.kind === block.kind) last.blocks.push(block);
   else rows.push({ kind: 'tools', blocks: [block] });
 }
 
@@ -825,6 +839,8 @@ function sourceTitle(title: string) {
 /** One chip; the rest open in a scrollable DropdownMenu with favicons. */
 function Sources({ citations }: { citations: readonly SourceCitation[] }) {
   const t = useLabels();
+  const iconOf = useCitationIcons(citations.flatMap(({ site }) => (site ? [site] : [])));
+  const icon = (citation: SourceCitation) => (citation.site ? iconOf(citation.site) : undefined);
   if (citations.length === 0) return null;
   return (
     <OverflowList
@@ -837,7 +853,7 @@ function Sources({ citations }: { citations: readonly SourceCitation[] }) {
           return citation ? [citation] : [];
         });
         if (more.length === 0) return null;
-        const favicon = more.find((citation) => citation.icon)?.icon;
+        const favicon = more.map(icon).find((src) => src !== undefined);
         const moreLabel = t('@theorem.transcript.sources_more', { count: more.length });
         return (
           <DropdownMenu
@@ -857,14 +873,15 @@ function Sources({ citations }: { citations: readonly SourceCitation[] }) {
                 />
               </button>
             )}
-            items={more.map((citation) => ({
-              id: citation.key,
-              label: sourceTitle(citation.title),
-              ...(citation.icon
-                ? { icon: <img src={citation.icon} alt="" style={SOURCE_FAVICON} /> }
-                : {}),
-              ...(citation.href ? { href: citation.href, target: '_blank' as const } : {}),
-            }))}
+            items={more.map((citation) => {
+              const src = icon(citation);
+              return {
+                id: citation.key,
+                label: sourceTitle(citation.title),
+                ...(src ? { icon: <img src={src} alt="" style={SOURCE_FAVICON} /> } : {}),
+                ...(citation.href ? { href: citation.href, target: '_blank' as const } : {}),
+              };
+            })}
           />
         );
       }}
@@ -872,7 +889,7 @@ function Sources({ citations }: { citations: readonly SourceCitation[] }) {
       {citations.map((citation, i) => (
         <Citation
           key={citation.key}
-          source={{ title: citation.title, url: citation.href, src: citation.icon }}
+          source={{ title: citation.title, url: citation.href, src: icon(citation) }}
           number={i + 1}
         />
       ))}
@@ -931,7 +948,7 @@ function ResultBlock({ block }: { block: TranscriptBlock }) {
 // whole tool call (row and expanded detail) uses the body font instead.
 const CODE_FONT_AS_BODY = { '--font-family-code': 'var(--font-family-body)' } as CSSProperties;
 
-function ToolCalls({ calls }: { calls: ChatToolCallItem[] }) {
+function ToolCalls({ calls }: { calls: ChatToolCallRow[] }) {
   const draw = useContext(AppSlots).toolCalls;
   const streaming = useContext(ReplyStreaming);
   const list = { calls, style: CODE_FONT_AS_BODY };
@@ -1019,7 +1036,7 @@ function failedToolItem(
   tool: ToolBlock['tool'],
   state: Extract<NonNullable<ToolBlock['tool']['state']>, { phase: 'error' }>,
   shows: ToolRowShows,
-): ChatToolCallItem {
+): ChatToolCallRow {
   // why: The server words every failure it hands the page, in the profile's labels; the row
   // shows that wording, never the model's message.
   const said = state.failure.error;
@@ -1042,16 +1059,18 @@ function failedToolItem(
   };
 }
 
-function toolCallItem(
-  t: LabelText,
-  tool: ToolBlock['tool'],
-  shows: ToolRowShows,
-): ChatToolCallItem {
+/** What a call's row holds whatever its phase. */
+function rowBase(t: LabelText, tool: ToolBlock['tool']) {
   // why: Not the block id: the saved reply re-mints those, and a row would be drawn anew.
-  const base = {
+  return {
     key: tool.operationId ?? tool.callId,
     name: toolCallLabel(tool, (name) => toolNameLabel(t, name)),
+    ...(tool.access ? { access: tool.access } : {}),
   };
+}
+
+function toolCallItem(t: LabelText, tool: ToolBlock['tool'], shows: ToolRowShows): ChatToolCallRow {
+  const base = rowBase(t, tool);
   const { state } = tool;
   switch (state?.phase) {
     case 'error':
@@ -1073,8 +1092,17 @@ function toolCallItem(
       };
     case 'running':
       return { ...base, status: 'running', ...rowDetail(t, tool, shows) };
-    // why: The reply ended and the call goes on; the row says so until its end comes back.
+    // why: The reply ended and the call goes on; the row says so until the transcript has its end,
+    // then that it started, since the end has a row where it happened.
     case 'background':
+      if (tool.operationId && shows.ended.has(tool.operationId)) {
+        return {
+          ...base,
+          name: t('@theorem.transcript.tool_started', { name: base.name }),
+          status: 'pending',
+          ...rowDetail(t, tool, shows),
+        };
+      }
       return {
         ...base,
         status: 'running',
@@ -1087,7 +1115,7 @@ function toolCallItem(
 }
 
 /** Calls side by side in a reply's body: one call's row, or several under their count. */
-function ToolRun({ blocks }: { blocks: readonly ToolBlock[] }) {
+function ToolRun({ blocks }: { blocks: readonly ToolRowBlock[] }) {
   const t = useLabels();
   const shows = useToolRowShows();
   return <ToolCalls calls={blocks.map((block) => toolCallItem(t, block.tool, shows))} />;
@@ -1146,7 +1174,7 @@ function TraceList({ items, streaming }: { items: readonly TraceItem[]; streamin
   const t = useLabels();
   const shows = useToolRowShows();
   const rows: ReactNode[] = [];
-  let tools: ChatToolCallItem[] = [];
+  let tools: ChatToolCallRow[] = [];
   const flush = () => {
     if (tools.length === 0) return;
     rows.push(<ToolCalls key={tools[0]?.key} calls={tools} />);
@@ -1522,6 +1550,12 @@ const UserTurn = memo(function UserTurn(props: {
   );
 }, samePropsOfTurn);
 
+/** When the latest call's end in a turn that is only such ends happened. */
+function lastCallEnd(blocks: readonly TranscriptBlock[]): number | undefined {
+  const last = blocks.at(-1);
+  return last?.kind === 'tool-end' ? last.tool.endedAt : undefined;
+}
+
 /** Why a turn failed: its error block's message. */
 function failureOf(group: TranscriptTurnGroup | undefined): string | undefined {
   return group?.blocks.findLast((block) => block.kind === 'error')?.message;
@@ -1646,6 +1680,7 @@ function ChatTranscriptBody({
   const handlers = useBlockHandlers(blocks, onToolDecision, onAuthenticated);
   const turn = { handle, handlers, imageOutput, bodyKindPlacement, stepLayout };
 
+  const ended = useMemo(() => endedOperations(blocks), [blocks]);
   const lastUser = groups.findLastIndex((group) => group.kind === 'user');
 
   const userTurn = (group: Extract<TranscriptTurnGroup, { kind: 'user' }>, index: number) => {
@@ -1675,8 +1710,13 @@ function ChatTranscriptBody({
       streaming,
       replyStart,
     });
-    // why: A reply is dated when it last stopped: a reply that just finished reads "now".
-    const at = hostTimes(group.host, turnTimeOf).at(-1) ?? endedAt ?? timeOf(key);
+    // why: A reply is dated when it last stopped: a reply that just finished reads "now". A
+    // call's end with no reply after it is dated when the call ended.
+    const at =
+      hostTimes(group.host, turnTimeOf).at(-1) ??
+      endedAt ??
+      lastCallEnd(group.blocks) ??
+      timeOf(key);
     return (
       <AssistantTurn
         key={key}
@@ -1721,8 +1761,10 @@ function ChatTranscriptBody({
   }
 
   return (
-    <ChatMessageList ref={listRef} isStreaming={streaming} emptyState={emptyState}>
-      {turns}
-    </ChatMessageList>
+    <EndedCalls.Provider value={ended}>
+      <ChatMessageList ref={listRef} isStreaming={streaming} emptyState={emptyState}>
+        {turns}
+      </ChatMessageList>
+    </EndedCalls.Provider>
   );
 }

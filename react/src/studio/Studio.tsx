@@ -4,9 +4,9 @@ import { List, ListItem } from '@astryxdesign/core/List';
 import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Token } from '@astryxdesign/core/Token';
-import { IconSearch } from '@tabler/icons-react';
 import { createHostTransport, type HostTransport } from '@theoremjs/web/client';
 import { useEffect, useMemo, useState } from 'react';
+import { Icons } from '../ui/icons.ts';
 import { type ResolveMedia, TheoremHost } from '../ui/index.ts';
 import './studio.css';
 
@@ -106,7 +106,7 @@ function Tree(props: {
         label="Search profiles and tools"
         isLabelHidden
         placeholder="Search"
-        startIcon={IconSearch}
+        startIcon={Icons.search}
         value={query}
         onChange={setQuery}
       />

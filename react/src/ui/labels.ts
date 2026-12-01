@@ -287,6 +287,12 @@ export const THEOREM_UI_CATALOG = {
     description:
       "The words after a tool call's name, on its row, while it runs on in the background.",
   },
+  '@theorem.transcript.tool_started': {
+    defaultMessage: 'started {name}',
+    description:
+      "A call's row where it was made, once it has ended in the background: its end has a row of its own.",
+    params: ['name'],
+  },
   '@theorem.transcript.tool_output': {
     defaultMessage: 'Output',
     description: "A tool call's result, in its detail.",

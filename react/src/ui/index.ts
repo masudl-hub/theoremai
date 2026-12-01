@@ -40,11 +40,10 @@ export {
   type ChatComposerBarProps,
   type ComposerInputComponent,
   type ComposerLayout,
-  EFFORT_ICON,
   generationOptions,
   type LiveComposerBarProps,
 } from './ChatComposerBar.tsx';
-export type { ComposerPill, ComposerPillWords, ComposerRowIcons } from './ChatComposerRow.tsx';
+export type { ComposerPill, ComposerPillWords } from './ChatComposerRow.tsx';
 export {
   ChatTranscript,
   type ChatTranscriptProps,
@@ -63,7 +62,17 @@ export { type RefTokenOptions, refToken } from './composer-refs.tsx';
 export { TheoremDecisionAnswers, type TheoremDecisionAnswersProps } from './DecisionAnswers.tsx';
 export { useDisclosureMotion } from './disclosure-motion.ts';
 export { EmbeddingSpaceView, type EmbeddingSpaceViewProps } from './EmbeddingSpace.tsx';
-export { tablerIcons } from './icons.ts';
+export {
+  noIcon,
+  type TheoremIconGlyph,
+  type TheoremIconMap,
+  type TheoremIconName,
+  type TheoremIconProps,
+  TheoremIconsProvider,
+  type TheoremIconsProviderProps,
+  tablerIcons,
+  type UseCitationIcons,
+} from './icons.ts';
 export { LiveCaptionsPanel, type LiveCaptionsPanelProps } from './LiveCaptionsPanel.tsx';
 export {
   composerDrawerLabel,
@@ -103,6 +112,7 @@ export type {
   ChatReplySlot,
   ChatStatusSlot,
   ChatToolCallList,
+  ChatToolCallRow,
   ChatToolCallsSlot,
   ChatTranscriptSlots,
   ChatTurnStatus,

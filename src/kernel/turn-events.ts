@@ -735,6 +735,8 @@ export interface ToolCallRequest extends ToolEventBase {
    * Absent when the tool has no such label or a placeholder has no value. `running` carries it again.
    */
   activity?: string;
+  /** The tool's `access`. Absent when no tool has the call's name. `running` carries it again. */
+  access?: ToolAccess;
   /**
    * On a step's first call: the signed reasoning the model wrote before the step's calls. It goes back on the assistant message
    * holding the step's calls, word for word; a host keeping its own history keeps it there.
@@ -758,6 +760,7 @@ const toolCallRequest = z.object({
   phase: z.undefined().optional(),
   arguments: jsonObject,
   activity: z.string().optional(),
+  access: z.enum(TOOL_ACCESS).optional(),
   reasoning: z.array(reasoningPartSchema).optional(),
   stepId: z.string().min(1).optional(),
   stepCallCount: z.number().int().min(1).optional(),
@@ -801,7 +804,7 @@ export interface ToolCallEdit {
  */
 export type ToolPhaseEvent = ToolPhaseBase &
   (
-    | { phase: 'running'; edited?: ToolCallEdit; activity?: string }
+    | { phase: 'running'; edited?: ToolCallEdit; activity?: string; access?: ToolAccess }
     | { phase: 'dispatch'; grantId: string; arguments: Record<string, unknown> }
     | { phase: 'progress'; data: unknown }
     | { phase: 'draft'; text: string }
@@ -839,6 +842,7 @@ const toolPhaseEvent = z.discriminatedUnion('phase', [
     phase: z.literal('running'),
     edited: z.object({ from: jsonObject, to: jsonObject }).optional(),
     activity: z.string().optional(),
+    access: z.enum(TOOL_ACCESS).optional(),
   }),
   z.object({
     ...toolPhaseBase,

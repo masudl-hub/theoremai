@@ -1,7 +1,7 @@
 import { Icon } from '@astryxdesign/core/Icon';
 import { ToggleButton } from '@astryxdesign/core/ToggleButton';
-import { IconMicrophone, IconMicrophoneOff } from '@tabler/icons-react';
 import type { LiveCall } from '../components/live/use-live-call.ts';
+import { Icons } from './icons.ts';
 import { useLabels } from './labels-provider.tsx';
 
 /** The microphone toggle every live view draws. A slash on the icon means a click mutes. */
@@ -15,8 +15,8 @@ export function LiveMicToggle({ call, size }: { call: LiveCall; size?: 'sm' }) {
       {...(size ? { size } : {})}
       isPressed={!call.isMuted}
       isDisabled={!call.sessionActive}
-      icon={<Icon icon={IconMicrophone} />}
-      pressedIcon={<Icon icon={IconMicrophoneOff} />}
+      icon={<Icon icon={Icons.micOn} />}
+      pressedIcon={<Icon icon={Icons.micOff} />}
       onPressedChange={call.handleToggleMic}
     />
   );

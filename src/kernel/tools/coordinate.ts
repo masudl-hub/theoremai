@@ -3,7 +3,7 @@ import type { LabelOverrides } from '../../guardrails/labels.ts';
 import { settleable } from '../engine/runner/step-order.ts';
 import { hookCrashFailure, hookFailed } from '../hook-failure.ts';
 import { type JsonObject, jsonObjectSchema } from '../json.ts';
-import type { ToolGate } from '../turn-events.ts';
+import type { Source, ToolGate } from '../turn-events.ts';
 import type { TurnEvent, TurnTokens } from '../types.ts';
 import type {
   ToolBackgroundCall,
@@ -154,6 +154,7 @@ class CoordinatedExecution {
   private terminal?: TerminalToolEvent;
   private stopped?: { reason?: string };
   private spent?: TurnTokens;
+  private cited: Source[] = [];
   private cut = settleable<typeof CUT>();
   private graceTimer?: ReturnType<typeof setTimeout>;
 
@@ -198,6 +199,9 @@ class CoordinatedExecution {
   }
 
   observe(event: TurnEvent): boolean {
+    if (event.type === 'citation' && event.callId === this.operation.callId) {
+      this.cited.push(...event.sources);
+    }
     if (event.type !== 'tool') return true;
     if (event.tool.phase === 'complete' || event.tool.phase === 'error') {
       this.terminal = { ...event, tool: event.tool };
@@ -233,6 +237,7 @@ class CoordinatedExecution {
     const outcome = {
       event: this.terminal,
       effects,
+      ...(this.cited.length > 0 ? { sources: this.cited } : {}),
       replay: {
         modelResult,
         outputRaw,

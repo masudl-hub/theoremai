@@ -10,7 +10,6 @@ import { Text } from '@astryxdesign/core/Text';
 import { Token } from '@astryxdesign/core/Token';
 import { Tooltip as HoverTip } from '@astryxdesign/core/Tooltip';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconArrowLeft, IconX } from '@tabler/icons-react';
 import {
   inlineContent,
   TRACE_ATTRIBUTE_GROUPS,
@@ -26,6 +25,7 @@ import {
 import type { ReactNode } from 'react';
 import { messageText, storedValue, traceActor, traceOutcome } from '../client/trace-story.ts';
 import { nanosToMs, type TraceNode } from '../client/trace-view.ts';
+import { Icons } from './icons.ts';
 import { keyedByContent } from './row-keys.ts';
 import { ShapedData } from './ShapedData.tsx';
 import { PanePanel, Prose } from './SidePanel.tsx';
@@ -179,7 +179,7 @@ function SpanHeader({
           label={format.t(isClose ? '@theorem.panel.trace.close' : '@theorem.panel.trace.back')}
           variant="ghost"
           size="sm"
-          icon={<Icon icon={isClose ? IconX : IconArrowLeft} />}
+          icon={<Icon icon={isClose ? Icons.close : Icons.back} />}
           onClick={onBack}
         />
       </HStack>

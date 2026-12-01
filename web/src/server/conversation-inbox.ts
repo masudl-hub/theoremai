@@ -96,19 +96,27 @@ export function detachedEnding(
   outcome: ToolOperationOutcome,
   reader: ChatReader,
 ): DetachedEnding | undefined {
-  const tool = readerEnding(outcome, readerOf(reader));
-  return tool && { operationId, tool };
+  return readerEnding(operationId, outcome, readerOf(reader));
 }
 
-/** A detached call's end as `forReader` lets its reader read it: the event its block takes. */
+/** A detached call's end as `forReader` lets its reader read it: its event, and what it cited. */
 export function readerEnding(
+  operationId: string,
   outcome: ToolOperationOutcome,
   forReader: (event: TurnEvent) => TurnEvent,
-): DetachedEnding['tool'] | undefined {
+): DetachedEnding | undefined {
   const event = forReader(outcome.event);
   if (event.type !== 'tool') return undefined;
   const { tool } = event;
-  return tool.phase === 'complete' || tool.phase === 'error' ? tool : undefined;
+  if (tool.phase !== 'complete' && tool.phase !== 'error') return undefined;
+  const cited =
+    outcome.sources &&
+    forReader({ type: 'citation', sources: outcome.sources, callId: tool.callId });
+  return {
+    operationId,
+    tool,
+    ...(cited?.type === 'citation' ? { sources: cited.sources } : {}),
+  };
 }
 
 /** Options for {@link sessionConversationInbox}. */

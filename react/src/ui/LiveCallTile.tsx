@@ -7,11 +7,11 @@ import { StackItem } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import type { DefinedTheme } from '@astryxdesign/core/theme';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconArrowsDiagonal, IconPhoneOff } from '@tabler/icons-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { InkWaveform } from '../components/InkWaveform.tsx';
 import type { LiveCall } from '../components/live/use-live-call.ts';
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
+import { Icons } from './icons.ts';
 import { LiveMicToggle } from './LiveMicToggle.tsx';
 import { LiveToolGateDialog } from './LiveToolGateDialog.tsx';
 import { LiveVideoPreview } from './LiveVideoPreview.tsx';
@@ -175,7 +175,7 @@ function TileControls({
         variant="destructive"
         size="sm"
         isDisabled={!call.sessionActive}
-        icon={<Icon icon={IconPhoneOff} />}
+        icon={<Icon icon={Icons.endCall} />}
         onClick={call.handleEnd}
       />
     ),
@@ -186,7 +186,7 @@ function TileControls({
         tooltip={t('@theorem.live.expand')}
         variant="ghost"
         size="sm"
-        icon={<Icon icon={IconArrowsDiagonal} />}
+        icon={<Icon icon={Icons.expandCall} />}
         onClick={onExpand}
       />
     ),

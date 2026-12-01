@@ -11,19 +11,10 @@ import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import { Toolbar } from '@astryxdesign/core/Toolbar';
 import type { DefinedTheme } from '@astryxdesign/core/theme';
 import { VStack } from '@astryxdesign/core/VStack';
-import {
-  IconArrowsDiagonalMinimize2,
-  IconCamera,
-  IconCameraRotate,
-  IconMessage,
-  IconPhone,
-  IconPhoneOff,
-  IconVideo,
-  IconVideoOff,
-} from '@tabler/icons-react';
 import { Fragment, type ReactNode, useLayoutEffect, useRef } from 'react';
 import { InkWaveform } from '../components/InkWaveform.tsx';
 import type { LiveCall } from '../components/live/use-live-call.ts';
+import { Icons } from './icons.ts';
 import { LiveCaptionsPanel } from './LiveCaptionsPanel.tsx';
 import { LiveMicToggle } from './LiveMicToggle.tsx';
 import { LiveToolGateDialog } from './LiveToolGateDialog.tsx';
@@ -163,7 +154,7 @@ function LiveRunnerBody({
   const captionsToggle = hasCaptions ? (
     <SidePanelToggle
       labels={captionLabels}
-      icon={<Icon icon={IconMessage} />}
+      icon={<Icon icon={Icons.callMessages} />}
       panelId={captions.id}
       open={captions.open}
       onToggle={captions.toggle}
@@ -260,14 +251,14 @@ function LiveLanding({ call }: { call: LiveCall }) {
                 call.voiceAvailable ? '@theorem.live.start_voice_call' : '@theorem.live.start_call',
               )}
               variant="primary"
-              icon={<Icon icon={IconPhone} />}
+              icon={<Icon icon={Icons.startCall} />}
               onClick={() => call.startCall({ video: false })}
             />
             {call.videoAvailable ? (
               <Button
                 label={t('@theorem.live.start_video_call')}
                 variant="secondary"
-                icon={<Icon icon={IconVideo} />}
+                icon={<Icon icon={Icons.videoOn} />}
                 onClick={() => call.startCall({ video: true })}
               />
             ) : null}
@@ -406,7 +397,7 @@ function LiveControls({
         tooltip={t('@theorem.live.snapshot')}
         variant="ghost"
         isDisabled={inactive}
-        icon={<Icon icon={IconCamera} />}
+        icon={<Icon icon={Icons.camera} />}
         onClick={call.handleSnapshot}
       />
     ),
@@ -416,7 +407,7 @@ function LiveControls({
         label={t('@theorem.live.minimize')}
         tooltip={t('@theorem.live.minimize')}
         variant="ghost"
-        icon={<Icon icon={IconArrowsDiagonalMinimize2} />}
+        icon={<Icon icon={Icons.minimizeCall} />}
         onClick={onMinimize}
       />
     ),
@@ -456,8 +447,8 @@ function LiveVideoControls({ call }: { call: LiveCall }) {
         isIconOnly
         isPressed={call.isVideoOn}
         isDisabled={inactive}
-        icon={<Icon icon={IconVideo} />}
-        pressedIcon={<Icon icon={IconVideoOff} />}
+        icon={<Icon icon={Icons.videoOn} />}
+        pressedIcon={<Icon icon={Icons.videoOff} />}
         onPressedChange={() => {
           void call.handleToggleVideo();
         }}
@@ -468,7 +459,7 @@ function LiveVideoControls({ call }: { call: LiveCall }) {
           tooltip={t('@theorem.live.flip_camera')}
           variant="ghost"
           isDisabled={inactive}
-          icon={<Icon icon={IconCameraRotate} />}
+          icon={<Icon icon={Icons.flipCamera} />}
           onClick={() => {
             void call.handleFlipCamera();
           }}
@@ -486,7 +477,7 @@ function LiveCallButton({ call }: { call: LiveCall }) {
       label={t('@theorem.live.start_call')}
       tooltip={t('@theorem.live.start_call')}
       variant="primary"
-      icon={<Icon icon={IconPhone} />}
+      icon={<Icon icon={Icons.startCall} />}
       onClick={() => {
         void call.handleRestart();
       }}
@@ -497,7 +488,7 @@ function LiveCallButton({ call }: { call: LiveCall }) {
       tooltip={t('@theorem.live.end_call')}
       variant="destructive"
       isDisabled={!call.sessionActive}
-      icon={<Icon icon={IconPhoneOff} />}
+      icon={<Icon icon={Icons.endCall} />}
       onClick={call.handleEnd}
     />
   );

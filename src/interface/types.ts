@@ -4,7 +4,7 @@ import type { GuardrailEvent } from '../guardrails/event-schemas.ts';
 import type { LabelOverrides } from '../guardrails/labels.ts';
 import type { ResolvedGuardrailPolicy } from '../guardrails/types.ts';
 import type { JsonObject } from '../kernel/json.ts';
-import type { MediaInputKind } from '../kernel/schema.ts';
+import type { MediaInputKind, ToolAccess } from '../kernel/schema.ts';
 import type { ProfileToolsSpec, ToolCallEdit, ToolPhaseEvent } from '../kernel/tools/types.ts';
 import type { ReasoningPart } from '../kernel/turn-events.ts';
 import type {
@@ -192,6 +192,7 @@ export type TranscriptBlockKind =
   | 'thought'
   | 'text'
   | 'tool'
+  | 'tool-end'
   | 'structured'
   | 'media'
   | 'grounding'
@@ -282,6 +283,8 @@ export interface ToolCall {
   activity?: string;
   /** What the call did, from its `complete` phase, or that it failed, from its `error` phase. */
   activityPast?: string;
+  /** The tool's `access`. Absent: no tool had the call's name, or the call was saved without it. */
+  access?: ToolAccess;
   /**
    * While the call runs: what the tool has written of its output so far, from its `draft` phases
    * (an agent tool's: its agent's reply). Gone once the call settles; `state` has the output.
@@ -305,6 +308,17 @@ export interface ToolCall {
 
 export interface ToolBlock extends TranscriptBlockBase {
   kind: 'tool';
+  tool: ToolCall;
+}
+
+/**
+ * How a call that went on in the background ended, at the place in the transcript where it ended.
+ * The call's own `tool` block stays as it detached; `tool.operationId` joins the two. Its place is
+ * where it stands among the blocks. History skips it: the model reads the end in `late-results`.
+ */
+export interface ToolEndBlock extends TranscriptBlockBase {
+  kind: 'tool-end';
+  /** The call as it ended. */
   tool: ToolCall;
 }
 
@@ -416,6 +430,7 @@ export type TranscriptBlock =
   | ThoughtBlock
   | TextBlock
   | ToolBlock
+  | ToolEndBlock
   | StructuredBlock
   | MediaBlock
   | GroundingBlock

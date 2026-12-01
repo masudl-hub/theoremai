@@ -1,12 +1,13 @@
 import type { TranscriptBlock } from '@theoremjs/agents/interface';
 import type { Source } from '@theoremjs/agents/kernel';
 
-/** One source as a citation: its title, and when it's on the web, its link and favicon. */
+/** One source as a citation: its title, and when it's on the web, its link and site. */
 export type SourceCitation = {
   key: string;
   title: string;
   href?: string;
-  icon?: string;
+  /** The host name of the site the source is on, for the host's own icon. */
+  site?: string;
 };
 
 export type SourceCitationBlock = Extract<TranscriptBlock, { kind: 'citation' }>;
@@ -29,7 +30,7 @@ function citationFromSource(source: Source, key: string): SourceCitation {
     key,
     title: source.title.trim() || hostLabel(source.uri) || source.type,
     ...(url ? { href: url.href } : {}),
-    ...(site ? { icon: faviconUrl(site) } : {}),
+    ...(site ? { site } : {}),
   };
 }
 
@@ -50,11 +51,6 @@ function siteOf(url: URL, title: string): string | undefined {
   const named = title.trim().toLowerCase();
   if (!named.includes('.') || !URL.canParse(`https://${named}`)) return undefined;
   return new URL(`https://${named}`).hostname === named ? named : undefined;
-}
-
-/** Google's favicon service; the visitor's browser sends it the site's host, never the page. */
-function faviconUrl(site: string): string {
-  return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(site)}&sz=32`;
 }
 
 function hostLabel(uri: string): string {

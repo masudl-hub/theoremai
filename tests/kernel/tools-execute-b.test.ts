@@ -782,7 +782,7 @@ Deno.test('a builtin the kernel is asked to run settles with the reason, and an 
   const run = async (builtins: string[], signal?: AbortSignal) => {
     const events: TurnEvent[] = [];
     const exec = executeBuiltin(
-      { name: 'googleSearch' },
+      { name: 'googleSearch', access: 'read-only' },
       { profile, callId: 'b1', operationId: 'operation-b1', signal },
       base,
       snapshot(builtins),

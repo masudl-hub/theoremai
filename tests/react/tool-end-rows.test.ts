@@ -1,7 +1,11 @@
 import { assertEquals } from '@std/assert';
 import { backgroundJobs, groupTranscriptBlocks } from '../../react/src/client/transcript-groups.ts';
 import type { TranscriptBlock } from '../../src/interface/mod.ts';
-import { toolEndBlocks, type ToolEndBlocks, withToolEnd } from '../../web/src/server/conversation-store.ts';
+import {
+  type ToolEndBlocks,
+  toolEndBlocks,
+  withToolEnd,
+} from '../../web/src/server/conversation-store.ts';
 
 const CALL = { name: 'plan', callId: 'c1', operationId: 'op_1', arguments: {} };
 const user: TranscriptBlock = { id: 'user-1', kind: 'user-text', text: 'make a plan' };

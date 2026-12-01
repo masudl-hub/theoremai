@@ -1,3 +1,4 @@
+import { TheoremError } from '@theoremjs/agents';
 import type {
   LiveCallEnd,
   LiveConnection,
@@ -173,10 +174,15 @@ export function useLiveRunnerControls(args: {
       return;
     }
     try {
+      const video = args.videoOptionsRef.current;
+      if (!video) {
+        // labels-exempt: builder config error; useLiveCall refuses this at setup
+        throw new TheoremError('config', 'live video needs video.frameIntervalMs');
+      }
       const capture = await startLiveVideoCapture(
         (data, mimeType) => args.clientRef.current?.sendVideo(data, mimeType) ?? false,
         {
-          ...args.videoOptionsRef.current,
+          ...video,
           onFrame: (frame) => args.videoOptionsRef.current?.onFrame?.(frame),
         },
       );

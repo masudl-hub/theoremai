@@ -21,12 +21,19 @@ export type LiveVideoFrame = {
 };
 
 /**
- * How a live call captures the camera. Each field left out keeps Theorem's value. A change to
- * `frameIntervalMs` during a call takes effect at once; the rest are read when the camera starts.
+ * How a live call captures the camera. Each optional field left out keeps Theorem's value. A change
+ * to `frameIntervalMs` during a call takes effect at once; the rest are read when the camera starts.
  */
 export type LiveVideoOptions = {
-  /** How often a frame is sent, in milliseconds. Default `400`. */
-  frameIntervalMs?: number;
+  /**
+   * How often a frame is sent, in milliseconds. Theorem sets no rate: each frame is billed as
+   * input, so the host picks one.
+   *
+   * @remarks For reference only: Google's Live API page lists video input as "images (JPEG <=
+   * 1FPS)", and its Live capabilities page says frames go "at a specific frame rate (max 1 frame
+   * per second)" (https://aistudio.google.com/docs/live-api/capabilities).
+   */
+  frameIntervalMs: number;
   /** The image type frames are encoded as, for `canvas.toDataURL`. Default `image/jpeg`. */
   mimeType?: string;
   /** The encoder quality, 0 to 1, for a lossy `mimeType`. Default `0.62`. */
@@ -47,13 +54,12 @@ export type LiveVideoCapture = {
   readonly video: HTMLVideoElement;
   facingMode: () => LiveFacingMode;
   flip: () => Promise<LiveFacingMode>;
-  /** Sends frames this often from now on; `undefined` goes back to Theorem's interval. */
-  setFrameIntervalMs: (ms: number | undefined) => void;
+  /** Sends frames this often from now on. */
+  setFrameIntervalMs: (ms: number) => void;
   /** The camera's picture now, encoded as sent frames are, but not sent; `null` before the first picture. */
   grab: () => LiveVideoFrame | null;
 };
 
-const DEFAULT_FRAME_INTERVAL_MS = 400;
 const DEFAULT_QUALITY = 0.62;
 const DEFAULT_MIME_TYPE = 'image/jpeg';
 const DEFAULT_CAMERA: Omit<MediaTrackConstraints, 'facingMode'> = {
@@ -70,15 +76,15 @@ function checkFrameIntervalMs(ms: number): number {
   return ms;
 }
 
-/** `options` with Theorem's value for each field left out; a value that cannot work is a `config` error. */
-export function resolveVideoOptions(options: LiveVideoOptions = {}) {
+/** `options` with Theorem's value for each optional field left out; a value that cannot work is a `config` error. */
+export function resolveVideoOptions(options: LiveVideoOptions) {
   const quality = options.quality ?? DEFAULT_QUALITY;
   if (!Number.isFinite(quality) || quality < 0 || quality > 1) {
     // labels-exempt: builder config error at setup; no user sees it
     throw new TheoremError('config', `live video quality is not valid: ${quality}`);
   }
   return {
-    frameIntervalMs: checkFrameIntervalMs(options.frameIntervalMs ?? DEFAULT_FRAME_INTERVAL_MS),
+    frameIntervalMs: checkFrameIntervalMs(options.frameIntervalMs),
     mimeType: options.mimeType ?? DEFAULT_MIME_TYPE,
     quality,
     camera: options.camera ?? DEFAULT_CAMERA,
@@ -127,7 +133,7 @@ export function liveVideoFrame(args: {
  */
 export function startLiveVideoCapture(
   send: (data: string, mimeType: string) => boolean,
-  options?: LiveVideoOptions,
+  options: LiveVideoOptions,
 ): Promise<LiveVideoCapture> {
   const resolved = resolveVideoOptions(options);
   let frameIntervalMs = resolved.frameIntervalMs;
@@ -168,7 +174,7 @@ export function startLiveVideoCapture(
 
     const capture = () => {
       const frame = grab();
-      if (frame && send(frame.data, frame.mimeType)) options?.onFrame?.(frame);
+      if (frame && send(frame.data, frame.mimeType)) options.onFrame?.(frame);
     };
 
     const startTimer = () => {
@@ -196,7 +202,7 @@ export function startLiveVideoCapture(
         return nextFacing;
       },
       setFrameIntervalMs: (ms) => {
-        const next = checkFrameIntervalMs(ms ?? DEFAULT_FRAME_INTERVAL_MS);
+        const next = checkFrameIntervalMs(ms);
         if (next === frameIntervalMs) return;
         frameIntervalMs = next;
         if (timer) clearInterval(timer);

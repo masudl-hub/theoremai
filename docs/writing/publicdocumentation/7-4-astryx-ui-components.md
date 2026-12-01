@@ -83,6 +83,7 @@ export function HarborCallView({ iface }: { iface: LiveProfileInterface }) {
       relayUrl: 'wss://api.example.com/api/live/relay',
       profile: 'harbor.live_dispatch',
     }),
+    video: { frameIntervalMs: 1000 },
   });
   return <LiveRunner call={call} />;
 }

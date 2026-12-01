@@ -525,7 +525,11 @@ A `live` profile runs a voice or video call. The call goes through a WebSocket r
 ```tsx
 import { LiveRunner, useLiveCall } from '@theoremjs/react/live';
 
-const call = useLiveCall({ iface, connection: () => ({ profile: 'support.voice' }) });
+const call = useLiveCall({
+  iface,
+  connection: () => ({ profile: 'support.voice' }),
+  video: { frameIntervalMs: 1000 },
+});
 
 <LiveRunner call={call} />
 ```
@@ -574,6 +578,7 @@ Three more values for `useLiveCall` come from the page. The profile declares eac
 const call = useLiveCall({
   iface,
   connection: () => ({ profile: 'support.voice' }),
+  video: { frameIntervalMs: 1000 },
   options: { language: 'fr' },
   context: { page: '/pricing', cart },
   pageTools: {
@@ -614,11 +619,11 @@ A failed call does not reconnect. Without `live.sessionResumption`, a provider-e
 
 ### The camera
 
-Use the `video` option of `useLiveCall` when the model needs frames at another rate or size, or when your code needs each frame the model saw. Each field you leave out keeps Theorem's value.
+Set the `video` option of `useLiveCall` when the profile takes video ingress, which is on unless `live.ingress.video` is `false`. It is required then: Theorem sets no frame rate, and `useLiveCall` throws a `config` error without it. Each optional field you leave out keeps Theorem's value.
 
 | Field | What it sets | Default |
 | --- | --- | --- |
-| `frameIntervalMs` | How often a frame goes to the model, in milliseconds. A new value during a call takes effect at once. | `400` |
+| `frameIntervalMs` | How often a frame goes to the model, in milliseconds. A new value during a call takes effect at once. Each frame is billed as input. For reference, Google's Live API docs say it takes at most 1 frame per second. | Required |
 | `mimeType`, `quality` | The image type and the encoder quality (0 to 1). | `image/jpeg`, `0.62` |
 | `camera` | The camera track constraints, except `facingMode`. | Ideal 640 by 480 |
 | `initialFacingMode` | `'user'` or `'environment'`. | `'user'` |
@@ -635,6 +640,7 @@ const callRef = useRef<LiveCall | null>(null);
 const call = useLiveCall({
   iface,
   connection,
+  video: { frameIntervalMs: 1000 },
   pageTools: {
     capture_frame: async () => {
       const frame = callRef.current?.grabFrame() ?? null;

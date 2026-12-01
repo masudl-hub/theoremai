@@ -106,7 +106,7 @@ interface StageContext {
   /**
    * post_tool: how far the call got. `tool`: its tool's own checks had it (its schema, its
    * permission, pre_tool), and it may have run. `early_failure`: the kernel refused it before any
-   * of them, so no tool ran; `failure` names why, `callNotStarted` is true, and `outputRaw`,
+   * of them (or the call store failed as the kernel looked it up), so no tool ran; `failure` names why, `callNotStarted` is true, and `outputRaw`,
    * `outputForModel` and `activityPast` are absent.
    */
   reached?: 'tool' | 'early_failure';
@@ -422,6 +422,9 @@ Some calls do not settle in this turn:
   stops with no reason: it stays uncertain until it is answered.
 - A call whose run throws in the foreground (not a store failure): the turn
   ends with the error.
+- A call the turn's `AbortSignal` stops (a host stop): the turn ends
+  cancelled. A call already running is marked uncertain; a call not yet
+  running ends with the turn.
 
 3. Schema parse of input.
 4. Declarative catalog `permission` (may → gate).

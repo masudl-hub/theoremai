@@ -109,8 +109,8 @@ export type StageCallBag = {
    * `post_tool`: how far the call got. `tool`: its tool's own checks had it (its schema, its
    * permission, `pre_tool`), and it may have run. `early_failure`: the kernel refused it before
    * any of them, so no tool ran: no tool takes its name, the tool is not allowed or not visible
-   * this turn, the model filled host-only fields, its arguments or the turn's taint blocked it, or
-   * the kernel cannot run its tool. Then `failure` names why, `callNotStarted` is true, and
+   * this turn, the model filled host-only fields, its arguments or the turn's taint blocked it, the
+   * kernel cannot run its tool, or the call store failed as the kernel looked the call up. Then `failure` names why, `callNotStarted` is true, and
    * `outputRaw`, `outputForModel` and `activityPast` are absent. No tool wrote its text, so the
    * failure guard does not read it, nor a `deny` or `mutate: { details }` on it.
    */

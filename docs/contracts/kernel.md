@@ -1390,8 +1390,8 @@ The call counts as settled for its step at the reply. `waitFor` and one-at-a-tim
 
 After the reply:
 
-- `post_tool` runs at the real end. Its `inject`, `abort`, and `end` are removed, because no turn is open.
-- A body that returns `awaiting` settles as a failure with the code `awaiting_after_reply`.
+- `post_tool` runs at the real end, once, also for a call stopped, cut or failed there: it reads that failure with `reached: 'tool'`. Its `inject`, `abort`, and `end` are removed, because no turn is open.
+- A body that returns `awaiting` settles as a failure with the code `awaiting_after_reply`. `post_tool` reads `awaiting`, before the kernel replaces it.
 - An agent tool's tokens go on the late terminal event, not on `done`. A stopped agent tool reports the tokens spent so far.
 - The call writes its own trace record at its real end, joined to the turn through `traceparent`. A store crash after the reply reaches `event` as a `hook_failed` event with the call's `callId`, and is also a `theorem.hook_failed` event on that record. A throw from `event` itself is only on that record.
 - `maxOutcomeBytes` applies to the final outcome.

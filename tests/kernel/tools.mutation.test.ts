@@ -397,7 +397,7 @@ Deno.test('tools mutation coverage asserts low-level execution event payloads', 
   const runningEvent = await dispatch.next();
   assertEquals(claimed, 0);
   const { at, ...running } = asValue<{ tool: { at: unknown } }>(runningEvent.value).tool;
-  assertEquals(running, { phase: 'running', name: 'probe', callId: 'c1', access: 'read-only' });
+  assertEquals(running, { phase: 'running', access: 'read-only', name: 'probe', callId: 'c1' });
   assertEquals(typeof at, 'number');
   const handOff = await dispatch.next();
   assertEquals([handOff.done, claimed], [true, 0]);

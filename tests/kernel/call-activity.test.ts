@@ -221,17 +221,27 @@ Deno.test('each call carries the access its tool picks for it, and none when it 
   const events = await Array.fromAsync(
     runScopedTurn(scopeWithTools(), { profile: PROFILE, input: { text: 'Send it' } }, model),
   );
+  // why: The kernel gives each call its own id, so a row names its call by the action it asked for.
+  const actionOf = new Map(
+    toolEvents(events).flatMap((tool) =>
+      tool.phase === undefined ? [[tool.callId, String(tool.arguments?.action)] as const] : [],
+    ),
+  );
   assertEquals(
     toolEvents(events)
       .filter((tool) => tool.phase === undefined || tool.phase === 'running')
-      .map((tool) => [tool.callId, tool.phase ?? 'call', 'access' in tool ? tool.access : 'none']),
+      .map((tool) => [
+        actionOf.get(tool.callId),
+        tool.phase ?? 'call',
+        'access' in tool ? tool.access : 'none',
+      ]),
     [
-      ['c1', 'call', 'read-only'],
-      ['c2', 'call', 'read-write'],
-      ['c3', 'call', 'none'],
-      ['c1', 'running', 'read-only'],
-      ['c2', 'running', 'read-write'],
-      ['c3', 'running', 'none'],
+      ['read', 'call', 'read-only'],
+      ['send', 'call', 'read-write'],
+      ['lost', 'call', 'none'],
+      ['read', 'running', 'read-only'],
+      ['send', 'running', 'read-write'],
+      ['lost', 'running', 'none'],
     ],
   );
   const saved = foldTurnEvents(events).flatMap((block) =>

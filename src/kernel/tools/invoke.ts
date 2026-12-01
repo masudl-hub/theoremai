@@ -571,6 +571,7 @@ async function* invokePrepared(
       credentials: request.credentials,
       resolveHost: request.resolveHost,
       fetch: request.fetch,
+      now: request.now,
       limitWait: request.limitWait,
       path: request.path,
       signal: request.signal,

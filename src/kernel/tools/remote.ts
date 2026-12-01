@@ -850,9 +850,23 @@ function readRetried(tool: HttpToolDef, send: typeof fetch, timeLeft: () => numb
 }
 
 /** What is left of a `timeoutMs` that starts now; with none, no end. */
-function timeLeftFrom(timeoutMs = Number.POSITIVE_INFINITY): () => number {
-  const end = performance.now() + timeoutMs;
-  return () => end - performance.now();
+function timeLeftFrom(
+  timeoutMs = Number.POSITIVE_INFINITY,
+  now = () => performance.now(),
+): () => number {
+  const end = now() + timeoutMs;
+  return () => end - now();
+}
+
+/** Whether a failed call spent its `timeoutMs`: its timer fired, or the host's clock says so. */
+function spentTimeout(
+  ctx: ToolContext,
+  timer: AbortSignal | undefined,
+  timeLeft: () => number,
+): boolean {
+  if (ctx.signal?.aborted) return false;
+  // why: A replayed answer takes its recorded time on the host's clock, which fires no timer.
+  return timer?.aborted === true || (ctx.now !== undefined && timeLeft() <= 0);
 }
 
 async function* sendHttpRequest(
@@ -870,6 +884,7 @@ async function* sendHttpRequest(
   const headers = httpRequestHeaders(tool.method);
 
   let timedOut: AbortSignal | undefined;
+  let timeLeft = timeLeftFrom();
   try {
     const place = tool.limit
       ? await takeLimitPlace(tool, tool.limit, ctx.signal, ctx.limitWait)
@@ -877,7 +892,7 @@ async function* sendHttpRequest(
     if (place && 'full' in place) return failureOutcome(limitFullFailure(tool, place), false);
     // why: the timeout starts at send, so a call's wait for a place is not counted against it.
     timedOut = tool.timeoutMs === undefined ? undefined : AbortSignal.timeout(tool.timeoutMs);
-    const timeLeft = timeLeftFrom(tool.timeoutMs);
+    timeLeft = timeLeftFrom(tool.timeoutMs, ctx.now);
     const signal =
       timedOut && ctx.signal ? AbortSignal.any([ctx.signal, timedOut]) : (timedOut ?? ctx.signal);
     const response = await answeredIn(
@@ -945,7 +960,7 @@ async function* sendHttpRequest(
     };
   } catch (err) {
     handOff.rethrowClaimFailure();
-    if (tool.timeoutMs !== undefined && timedOut?.aborted && !ctx.signal?.aborted) {
+    if (tool.timeoutMs !== undefined && spentTimeout(ctx, timedOut, timeLeft)) {
       return failureOutcome(timeoutFailure(targetUrl.hostname, tool.timeoutMs), false);
     }
     return yield* thrownOutcome(err, checks);

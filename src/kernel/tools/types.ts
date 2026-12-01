@@ -201,6 +201,8 @@ export interface ToolContext {
   resolveHost?: ResolveHost;
   /** Sends this call's requests once their checks pass; the run's `fetch`. Default: the global `fetch`. */
   fetch?: typeof fetch;
+  /** The run's `now`: the clock an HTTP tool's `timeoutMs` is read on. */
+  now?: () => number;
   /** How long this call waits for a place in its tool's `limit`. Default: `briefly`. */
   limitWait?: LimitWait;
   /** Opaque application context from `TurnRequest.host` / `InvokeToolRequest.host`; the kernel never reads it. */
@@ -849,6 +851,8 @@ export interface InvokeToolRequest extends RunControls {
   resolveHost?: ResolveHost;
   /** Sends the call's requests once their checks pass. Default: the global `fetch`. */
   fetch?: typeof fetch;
+  /** The clock an HTTP tool's `timeoutMs` is read on, as a run's `now`. Default: `performance.now`. */
+  now?: () => number;
   /**
    * How long the call waits for a place in its tool's `limit`. Default: `briefly`. Work that
    * runs in the background may pass `until_room`, and stops the wait with its signal.

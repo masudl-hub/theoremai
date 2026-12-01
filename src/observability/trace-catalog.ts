@@ -1083,6 +1083,18 @@ const SPAN_ATTRIBUTES: Readonly<Record<string, TraceAttributeMeta>> = {
     'Where the tool runs, which sets how far its result is trusted.',
     TOOL_ORIGIN_OPTIONS,
   ),
+  'theorem.tool.usage.amount': attr(
+    'tool',
+    'Usage',
+    'number',
+    "What the service counted for this call, in the tool's own unit, as the tool's cost slot said it.",
+  ),
+  'theorem.tool.usage.unit': attr(
+    'tool',
+    'Usage unit',
+    'text',
+    'The unit of the usage amount, as the tool names it.',
+  ),
   'theorem.tool.permission': attr(
     'tool',
     'Permission',

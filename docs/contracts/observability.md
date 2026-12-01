@@ -338,7 +338,9 @@ A model call's span and `invoke_agent` carry `theorem.usage.cost_kind` with
 `estimated` when any part of it is. With no amount, both are absent.
 
 An `execute_tool` span carries `theorem.usage.cost_kind` and, where there is an
-amount, `theorem.usage.cost_usd` (see [Tool cost](./kernel.md#tool-cost)). An
+amount, `theorem.usage.cost_usd`. Where the tool's `cost` gave a `usage`, it also
+carries `theorem.tool.usage.amount` and `theorem.tool.usage.unit` (see
+[Tool cost](./kernel.md#tool-cost)). An
 agent tool's span carries neither: its cost is on the spans of its own turn. No
 tool cost is added to `invoke_agent`.
 

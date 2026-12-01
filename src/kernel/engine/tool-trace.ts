@@ -129,6 +129,12 @@ function costAttributes(cost: ToolCallEnd['cost']): TraceAttributes {
   return {
     'theorem.usage.cost_kind': cost.kind,
     ...('usd' in cost ? { 'theorem.usage.cost_usd': cost.usd } : {}),
+    ...('usage' in cost && cost.usage
+      ? {
+          'theorem.tool.usage.amount': cost.usage.amount,
+          'theorem.tool.usage.unit': cost.usage.unit,
+        }
+      : {}),
   };
 }
 

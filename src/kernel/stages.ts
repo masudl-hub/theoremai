@@ -77,6 +77,9 @@ export interface SettledStepCall extends StepCall {
   outcome: 'completed' | 'failed';
 }
 
+/** How far a call got when `post_tool` reads it; see {@linkcode StageCallBag.reached}. */
+export type PostToolReached = 'tool' | 'early_failure';
+
 export type StageCallBag = {
   callId?: string;
   tool?: string;
@@ -101,6 +104,16 @@ export type StageCallBag = {
     readonly suspicious: readonly Readonly<GuardrailHit>[];
   };
   callNotStarted?: boolean;
+  /**
+   * `post_tool`: how far the call got. `tool`: its tool's own checks had it (its schema, its
+   * permission, `pre_tool`), and it may have run. `early_failure`: the kernel refused it before
+   * any of them, so no tool ran: no tool takes its name, the tool is not allowed or not visible
+   * this turn, the model filled host-only fields, its arguments or the turn's taint blocked it,
+   * the kernel cannot run its tool, or the provider handed it over already failed. Then `failure`
+   * names why, `callNotStarted` is true, and `outputRaw`, `outputForModel` and `activityPast` are
+   * absent.
+   */
+  reached?: PostToolReached;
   outputRaw?: unknown;
   /**
    * `post_tool`: the output as the model reads it, before it becomes text: `outputRaw` without

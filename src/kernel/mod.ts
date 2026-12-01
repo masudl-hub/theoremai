@@ -255,6 +255,7 @@ export type { KernelScope } from './scope.ts';
 export { createKernelScope, defaultKernelScope } from './scope.ts';
 export type {
   AwaitingUserInput,
+  PostToolReached,
   StageAffordance,
   StageApplyInput,
   StageApplyOutput,

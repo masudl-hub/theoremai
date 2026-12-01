@@ -425,6 +425,7 @@ Deno.test('tools mutation coverage asserts low-level execution event payloads', 
     asValue<TurnToolSnapshot>({
       builtins: ['googleSearch'],
     }),
+    { input: {}, stages: undefined },
   ) as AsyncGenerator;
   assertEquals((await builtin.next()).value.tool.phase, 'running');
   const builtinFailure = (await builtin.next()).value.tool.failure;
@@ -437,6 +438,7 @@ Deno.test('tools mutation coverage asserts low-level execution event payloads', 
     asValue<TurnToolSnapshot>({
       builtins: [],
     }),
+    { input: {}, stages: undefined },
   ) as AsyncGenerator;
   await missing.next();
   const missingFailure = (await missing.next()).value.tool.failure;

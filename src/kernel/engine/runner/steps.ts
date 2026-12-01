@@ -29,17 +29,17 @@ import type { BoundSystem } from '../../system-parts.ts';
 import {
   callFacts,
   failedActivity,
-  failureEvent,
   type ToolCallBase,
   toolCallRequestEvent,
 } from '../../tools/events.ts';
 import type { ToolExecuteSettlement } from '../../tools/execute.ts';
 import {
   executeRegisteredTool,
+  settleEarlyFailure,
   shownToolArguments,
   type ToolStageSupport,
 } from '../../tools/execute.ts';
-import { formatToolFailureForModel, formatToolResult } from '../../tools/model-text.ts';
+import { formatToolResult } from '../../tools/model-text.ts';
 import { profileToolsParallel } from '../../tools/resolve.ts';
 import type {
   ModelToolResult,
@@ -697,10 +697,10 @@ function recordToolModelResult(
   state.currentHistory.push(toolResultMessage(call, modelResult));
 }
 
-async function* forwardToolEvents(
-  exec: AsyncGenerator<TurnEvent, ToolExecuteSettlement>,
+async function* forwardToolEvents<Settlement extends ToolExecuteSettlement>(
+  exec: AsyncGenerator<TurnEvent, Settlement>,
   state: StepExecutionState,
-): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
+): AsyncGenerator<TurnEvent, Settlement> {
   let next = await exec.next();
   while (!next.done) {
     state.allEmittedEvents.push(next.value);
@@ -717,16 +717,19 @@ function toolSpanOpener(state: StepExecutionState) {
 
 /**
  * Settle a call the provider handed over already failed (malformed arguments,
- * no function name): nothing runs, and the model reads the failure back.
+ * no function name): nothing runs. post_tool reads it as an early failure, then
+ * the model reads the failure back.
  */
-function recordProviderToolFailure(
+async function* settleProviderToolFailure(
   state: StepExecutionState,
-  call: ModelCall,
+  stages: ToolStageSupport,
+  call: ModelCall & { shown: unknown },
   failure: ToolFailure,
-): TurnEvent {
-  const event = failureEvent(call, failure);
-  state.allEmittedEvents.push(event);
-  const modelResult = formatToolFailureForModel(failure);
+): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
+  const settled = yield* forwardToolEvents(
+    settleEarlyFailure(call, failure, stages, { input: call.shown }),
+    state,
+  );
   startToolTrace(toolSpanOpener(state), {
     name: call.name,
     callId: call.callId,
@@ -734,12 +737,11 @@ function recordProviderToolFailure(
     step: state.stepCount,
   }).end({
     outcome: 'error',
-    result: { text: formatToolResult(modelResult) },
-    failure,
+    result: { text: formatToolResult(settled.modelResult) },
+    failure: settled.failure,
     cost: { kind: 'not_sent' },
   });
-  recordToolModelResult(state, call, modelResult);
-  return event;
+  return settled;
 }
 
 /**
@@ -967,15 +969,14 @@ async function* handleModelCalls(
   let cancelled = false;
   let ended = false;
   for (const [index, call] of calls.entries()) {
-    if (call.failure) {
-      yield recordProviderToolFailure(
-        state,
-        { ...call, activityFailed: failedActivity(call.name, profile.labels) },
-        call.failure,
-      );
-      continue;
-    }
-    const settlement = settlements[index];
+    const settlement = call.failure
+      ? yield* settleProviderToolFailure(
+          state,
+          stages,
+          { ...call, activityFailed: failedActivity(call.name, profile.labels) },
+          call.failure,
+        )
+      : settlements[index];
     if (!settlement) continue;
     const outcome = yield* applyToolSettlement(settlement, state, generation.tools, call);
     if (outcome === 'stop_cancelled') cancelled = true;

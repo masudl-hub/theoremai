@@ -34,7 +34,6 @@ import { coordinateTool } from './coordinate.ts';
 import {
   callFacts,
   failedActivity,
-  failureEvent,
   newCallId,
   toolCallArguments,
   toolCallRequestEvent,
@@ -42,6 +41,7 @@ import {
 import {
   authorizeToolReplay,
   executeRegisteredTool,
+  settleEarlyFailure,
   type ToolExecuteSettlement,
 } from './execute.ts';
 import type { ToolOperationClaim } from './operation.ts';
@@ -540,11 +540,20 @@ async function* invokePrepared(
   beginBody?: (preparedInput: unknown) => Promise<ToolOperationClaim | undefined>,
   step?: InvokeStep,
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
+  const stages: ToolStageSupport = {
+    handlers: request.onStage ? [request.onStage] : [],
+    profile,
+    step: 1,
+    history: () => [],
+    injectAllowed: false,
+    host: request.host,
+    signal: request.signal,
+    ...step,
+  };
   if (request.promoted?.length) {
     const { failure } = promoteLoadedTools(registry.tools, snapshot, request.promoted, profile);
     if (failure) {
-      failBeforeTool({ outcome: 'error', failure });
-      yield failureEvent(
+      const settled = yield* settleEarlyFailure(
         {
           name: request.name,
           callId,
@@ -552,11 +561,13 @@ async function* invokePrepared(
           activityFailed: failedActivity(request.name, profile.labels),
         },
         failure,
+        stages,
+        { input: plainToolInput(request.input) },
       );
-      return { failure, callNotStarted: true };
+      failBeforeTool({ outcome: 'error', failure: settled.failure });
+      return settled;
     }
   }
-  const handlers = request.onStage ? [request.onStage] : [];
   return yield* executeRegisteredTool({
     tools: registry.tools,
     beginBody,
@@ -582,16 +593,7 @@ async function* invokePrepared(
     },
     snapshot,
     openSpan,
-    stages: {
-      handlers,
-      profile,
-      step: 1,
-      history: () => [],
-      injectAllowed: false,
-      host: request.host,
-      signal: request.signal,
-      ...step,
-    },
+    stages,
   });
 }
 

@@ -531,6 +531,42 @@ Deno.test('adversarial/invoke: promote failure attributes to host target tool', 
   assertEquals(failureOf(t)?.code, 'invalid_output');
   assertEquals(failureOf(t)?.kind, 'bad_response');
 });
+Deno.test('adversarial/invoke: a failed promotion reaches post_tool as an early failure', async () => {
+  flashProfile('promote_stage_probe', 1, {
+    allow: ['load_tools', 'stub_tool'],
+    t2Loader: 'load_tools',
+  });
+  const post: unknown[] = [];
+  await invokeRegisteredTool({
+    profile: 'promote_stage_probe',
+    name: 'stub_tool',
+    input: { id: '7' },
+    promoted: ['stub_tool'],
+    onStage: (ctx) => {
+      if (ctx.stage === 'post_tool') {
+        post.push({
+          tool: ctx.tool,
+          reached: ctx.reached,
+          callNotStarted: ctx.callNotStarted,
+          code: ctx.failure?.code,
+          input: ctx.input,
+          ran: ctx.outputRaw !== undefined,
+        });
+      }
+      return undefined;
+    },
+  });
+  assertEquals(post, [
+    {
+      tool: 'stub_tool',
+      reached: 'early_failure',
+      callNotStarted: true,
+      code: 'invalid_output',
+      input: { id: '7' },
+      ran: false,
+    },
+  ]);
+});
 Deno.test('adversarial/runTurn: tool error still feeds provider continuation text', async () => {
   flashProfile('error_continuation_probe', 2, { allow: ['crashing_tool'] });
   let secondInput: TurnHistoryMessage[] | undefined;

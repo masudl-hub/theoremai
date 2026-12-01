@@ -8,6 +8,7 @@ import { jsonObjectSchema } from '../json.ts';
 import type { ToolAccess } from '../schema.ts';
 import {
   type InjectUnit,
+  type PostToolReached,
   runStage,
   type StageHandler,
   type StageResult,
@@ -327,6 +328,7 @@ export async function* runPostToolStages(args: {
   callId: string;
   input?: unknown;
   callNotStarted?: boolean;
+  reached: PostToolReached;
   outputRaw?: unknown;
   outputForModel?: unknown;
   outputModel?: ModelToolResult;

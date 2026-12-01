@@ -59,7 +59,7 @@ ceiling on host side effects.
 | --- | --- | --- | --- |
 | `pre_turn` | Once per user turn / live utterance cycle, before model work for that cycle | if inject allowed | `abort` |
 | `pre_tool` | Per `callId`, after chosen, before body | no | `deny`, `confirm` (gate), `mutate`, `waitFor`, `abort` |
-| `post_tool` | Per `callId`, after the body (success / fail / awaiting), before the terminal `tool` event. For a call past its reply this is the real end, and `inject`, `abort`, and `end` are removed ([background tool calls](./kernel.md#background-tool-calls)) | if inject allowed | `deny`, `mutate`, `labelFailed`, `abort`, `end` (text turns) |
+| `post_tool` | Per `callId` that became a step, after the body (success / fail / awaiting) or after the kernel refused the call before its tool had it, before the terminal `tool` event. For a call past its reply this is the real end, and `inject`, `abort`, and `end` are removed ([background tool calls](./kernel.md#background-tool-calls)) | if inject allowed | `deny`, `mutate`, `labelFailed`, `abort`, `end` (text turns) |
 | `post_step` | Text turns only. Once a step, after every call of the step settled, when the model takes another step: not after a step stopped, gated or ended, nor after the last step `maxSteps` allows. Before the step's steers and late results land | no | `context` |
 | `before_end` | About to end the turn / utterance cycle; host may extend | if inject allowed | `abort` |
 | `post_turn` | After cycle-ending `done` | **never** (ignored) | observe only |
@@ -101,8 +101,15 @@ interface StageContext {
   approved?: true;
   /** pre_tool: what the turn had read from outside the host when the step began, the record guardrails.taint checks. A copy: changing it changes no check. Unset when it has read nothing. */
   taint?: { readonly sources: readonly Readonly<Provenance>[]; readonly suspicious: readonly Readonly<GuardrailHit>[] };
-  /** True when pre_tool settled without running the body (deny or gate). */
+  /** True when the call settled without running the body: refused before its tool had it, failed its schema, denied, or gated. */
   callNotStarted?: boolean;
+  /**
+   * post_tool: how far the call got. `tool`: its tool's own checks had it (its schema, its
+   * permission, pre_tool), and it may have run. `early_failure`: the kernel refused it before any
+   * of them, so no tool ran; `failure` names why, `callNotStarted` is true, and `outputRaw`,
+   * `outputForModel` and `activityPast` are absent.
+   */
+  reached?: 'tool' | 'early_failure';
   outputRaw?: unknown;
   /** post_tool: outputRaw as the model reads it, without the fields marked exposeToModel: false. Absent when the call failed or the tool is hidden from the model. */
   outputForModel?: unknown;
@@ -379,8 +386,14 @@ tool stages.
 Applies to function, HTTP, and MCP tools on every execute path
 (`runTurn` tools, `invokeTool`, `LiveSession.executeTool`):
 
-1. Allow / path / visibility / load-tier checks (unchanged).
-2. `inspectToolArguments` / taint gate (unchanged; **before** host stages).
+1. Allow / path / visibility / load-tier checks.
+2. `inspectToolArguments` / taint gate (**before** host stages).
+
+A call refused at 1 or 2, or one the kernel cannot run (no tool takes its
+name, the model filled host-only fields, a builtin, a failed T2 promotion in
+`invokeTool`, a provider that hands the call over already failed), skips 3–11
+and goes to 12 with `reached: 'early_failure'`, `callNotStarted: true`, its
+`failure` and its `input`. Every other call reaches 12 with `reached: 'tool'`.
 3. Schema parse of input.
 4. Declarative catalog `permission` (may → gate).
 5. Auth readiness for HTTP/MCP (may → gate `kind: 'auth'`).
@@ -392,7 +405,7 @@ Applies to function, HTTP, and MCP tools on every execute path
 9. Body (function handler / HTTP / MCP).
 10. T2 loader promotion when applicable (**before** projection).
 11. `projectForModel` → guard (fence, redaction, provenance) → model result.
-12. `onStage({ stage: 'post_tool', outputRaw, outputForModel?, outputModel, activityPast?, activityFailed, failure?, awaiting? })`
+12. `onStage({ stage: 'post_tool', reached, outputRaw, outputForModel?, outputModel, activityPast?, activityFailed, failure?, awaiting? })`
     — `outputForModel` is `outputRaw` without the fields its schema marks
     `exposeToModel: false` ([kernel](kernel.md#output-fields-the-model-does-not-read)).
     `outputModel` is the guarded result. `activityPast` is the tool's past
@@ -421,15 +434,17 @@ Applies to function, HTTP, and MCP tools on every execute path
     never see a result the model did not get.
 14. Record provider-facing tool result when this path is responsible for it.
 
-**Builtins:** no local body. No `pre_tool`/`post_tool` on the host execute path;
-provider-native builtin traffic is not kernel-executed.
+**Builtins:** no local body and no `pre_tool`; provider-native builtin traffic
+is not kernel-executed. A builtin call the kernel is asked to run is refused
+(`not_loaded` or `provider_native`), and `post_tool` reads that refusal with
+`reached: 'early_failure'`.
 
 ### Three different human waits (do not collapse)
 
 | Kind | Wire | Provider tool result | Turn / cycle |
 | --- | --- | --- | --- |
 | **Gate** (permission / confirm-to-run / auth) | `tool.phase: 'gate'` + `gate: ToolGate`; stage `pre_tool` with `callNotStarted: true`; then **`done.stop.kind: 'gate'`** + `done.tools` snapshot | **None yet** | Honest **suspension** — generator ends; host must resume |
-| **Deny** | `post_tool` (with `failure` + `callNotStarted: true` for a `pre_tool` deny, or with the completed `outputRaw` for a `post_tool` deny) then `tool.phase: 'error'` + failure | **One** synthetic failure result for that `call_id` (required so Interactions/Live rounds do not deadlock) | Continues |
+| **Deny** | `post_tool` (with `failure` + `callNotStarted: true` for a `pre_tool` deny or an early failure, or with the completed `outputRaw` for a `post_tool` deny) then `tool.phase: 'error'` + failure | **One** synthetic failure result for that `call_id` (required so Interactions/Live rounds do not deadlock) | Continues |
 | **Awaiting user input** | Body **completes**; `tool.phase: 'complete'`; `awaiting: true` on stage; `post_tool` | **One** final result = awaiting payload | Turn may **truly** `done` (`completed` etc.); host UI orthogonal |
 
 **Resume gate:** `invokeTool` with `resume: { granted: true }` (and credentials

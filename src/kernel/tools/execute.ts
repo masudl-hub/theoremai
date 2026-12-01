@@ -394,14 +394,7 @@ function* reviseAfterStages(
   reproject: Reproject | undefined,
   failure: ToolFailure | undefined,
 ): Generator<TurnEvent, Revised | undefined> {
-  if (post.deny) {
-    return yield* failedWith(guard, {
-      code: post.deny.code,
-      kind: 'blocked',
-      message: post.deny.message,
-      ...(post.deny.details ? { details: post.deny.details } : {}),
-    });
-  }
+  if (post.deny) return yield* failedWith(guard, deniedFailure(post.deny));
   if (post.mutate && 'details' in post.mutate) {
     if (!failure) return undefined;
     return yield* failedWith(guard, { ...failure, details: post.mutate.details });
@@ -422,6 +415,16 @@ function* reviseAfterStages(
     outputRaw: next.outputRaw,
     modelResult: guarded.modelResult,
     awaiting: isAwaitingUserInput(next.outputRaw),
+  };
+}
+
+/** The failure a host's post_tool `deny` settles a call with. */
+function deniedFailure(deny: NonNullable<PostToolStageOutcome['deny']>): ToolFailure {
+  return {
+    code: deny.code,
+    kind: 'blocked',
+    message: deny.message,
+    ...(deny.details ? { details: deny.details } : {}),
   };
 }
 
@@ -584,6 +587,7 @@ async function* postToolOf(
     callId,
     input,
     callNotStarted: now.callNotStarted,
+    reached: 'tool',
     outputRaw,
     ...(outputRaw !== undefined && forModel ? { outputForModel: forModel(outputRaw) } : {}),
     outputModel: now.modelResult,
@@ -1089,8 +1093,52 @@ export function notLoadedMessage(
   return labelText('tool.not_visible', { tool: tool.name }, profile.labels);
 }
 
-function earlyFailure(failure: ToolFailure): ToolExecuteSettlement {
-  return { failure, callNotStarted: true, modelResult: formatToolFailureForModel(failure) };
+/**
+ * A call the kernel refused before its tool's own checks had it: post_tool reads it as
+ * `reached: 'early_failure'`, then the call shows its failure. A post_tool `deny` or
+ * `mutate { details }` settles it as on any failed call. Nothing here came from a tool, so the
+ * failure guard reads none of it, and the model reads the failure as the kernel words it.
+ */
+export async function* settleEarlyFailure(
+  base: ToolCallBase,
+  failure: ToolFailure,
+  stages: ToolStageSupport | undefined,
+  call: { input: unknown; denied?: true },
+): AsyncGenerator<
+  TurnEvent,
+  ToolExecuteSettlement & { failure: ToolFailure; modelResult: ModelToolResult }
+> {
+  let settled = failure;
+  let denied = call.denied;
+  let post: PostToolStageOutcome | undefined;
+  if (stages) {
+    post = yield* runPostToolStages({
+      stages,
+      toolName: base.name,
+      callId: base.callId,
+      input: call.input,
+      callNotStarted: true,
+      reached: 'early_failure',
+      outputModel: formatToolFailureForModel(failure),
+      activityFailed: failedActivityOf(base),
+      failure,
+      mutates: 'details',
+    });
+    if (post.deny) {
+      settled = deniedFailure(post.deny);
+      denied = true;
+    } else if (post.mutate && 'details' in post.mutate) {
+      settled = { ...failure, details: post.mutate.details };
+    }
+  }
+  yield failureEvent(base, settled);
+  return {
+    failure: settled,
+    callNotStarted: true,
+    modelResult: formatToolFailureForModel(settled),
+    ...(denied ? { denied } : {}),
+    ...stageSettlement(post),
+  };
 }
 
 export async function* executeBuiltin(
@@ -1098,25 +1146,22 @@ export async function* executeBuiltin(
   ctx: ToolContext,
   base: ToolCallBase,
   snapshot: TurnToolSnapshot,
+  call: { input: unknown; stages: ToolStageSupport | undefined },
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
   yield toolEvent(base, { phase: 'running', access: tool.access });
   throwIfAborted(ctx.signal);
-  if (!snapshot.builtins.includes(tool.name)) {
-    const failure: ToolFailure = {
-      code: 'not_loaded',
-      kind: 'request',
-      message: labelText('tool.builtin_not_enabled', { tool: tool.name }, ctx.profile.labels),
-    };
-    yield failureEvent(base, failure);
-    return earlyFailure(failure);
-  }
-  const failure: ToolFailure = {
-    code: 'provider_native',
-    kind: 'request',
-    message: labelText('tool.provider_native', { tool: tool.name }, ctx.profile.labels),
-  };
-  yield failureEvent(base, failure);
-  return earlyFailure(failure);
+  const failure: ToolFailure = snapshot.builtins.includes(tool.name)
+    ? {
+        code: 'provider_native',
+        kind: 'request',
+        message: labelText('tool.provider_native', { tool: tool.name }, ctx.profile.labels),
+      }
+    : {
+        code: 'not_loaded',
+        kind: 'request',
+        message: labelText('tool.builtin_not_enabled', { tool: tool.name }, ctx.profile.labels),
+      };
+  return yield* settleEarlyFailure(base, failure, call.stages, { input: call.input });
 }
 
 function registeredEligibilityFailure(args: {
@@ -1610,8 +1655,7 @@ async function* runRegisteredTool(
       kind: 'request',
       message: labelText('tool.not_registered', { tool: name }, profile.labels),
     };
-    yield failureEvent(base, failure);
-    return earlyFailure(failure);
+    return yield* settleEarlyFailure(base, failure, stages, { input: safeInput });
   }
   if (tool.type === 'builtin') {
     if (!snapshot) {
@@ -1620,11 +1664,10 @@ async function* runRegisteredTool(
         kind: 'request',
         message: labelText('tool.builtin_needs_snapshot', { tool: name }, profile.labels),
       };
-      yield failureEvent(base, failure);
-      return earlyFailure(failure);
+      return yield* settleEarlyFailure(base, failure, stages, { input: safeInput });
     }
     const fullCtx: ToolContext = { ...ctx, callId, profile, operationId };
-    return yield* executeBuiltin(tool, fullCtx, base, snapshot);
+    return yield* executeBuiltin(tool, fullCtx, base, snapshot, { input: safeInput, stages });
   }
 
   const eligibility =
@@ -1637,13 +1680,11 @@ async function* runRegisteredTool(
       visible: ctx.turn?.visible,
     }) ?? hostFieldsFailure(args, tool, safeInput);
   if (eligibility) {
-    yield failureEvent(base, eligibility);
-    return earlyFailure(eligibility);
+    return yield* settleEarlyFailure(base, eligibility, stages, { input: safeInput });
   }
   const pinned = pinCallAuth(tool, safeInput);
   if ('failure' in pinned) {
-    yield failureEvent(base, pinned.failure);
-    return earlyFailure(pinned.failure);
+    return yield* settleEarlyFailure(base, pinned.failure, stages, { input: safeInput });
   }
   tool = pinned.tool;
 
@@ -1686,8 +1727,7 @@ async function* runRegisteredTool(
       kind: 'blocked',
       message: labelText('detect.call_blocked', {}, profile.labels),
     };
-    yield failureEvent(base, failure);
-    return { ...earlyFailure(failure), denied: true };
+    return yield* settleEarlyFailure(base, failure, stages, { input: safeInput, denied: true });
   }
 
   const stopped = yield* settleTaint({
@@ -1697,7 +1737,7 @@ async function* runRegisteredTool(
     base,
     provenance,
     policy,
-    span: stages?.span,
+    stages,
   });
   if (stopped) return stopped;
 
@@ -1726,9 +1766,9 @@ async function* settleTaint(args: {
   base: ToolCallBase;
   provenance: Provenance;
   policy: ResolvedGuardrailPolicy;
-  span: ToolStageSupport['span'];
+  stages: ToolStageSupport | undefined;
 }): AsyncGenerator<TurnEvent, ToolExecuteSettlement | undefined> {
-  const { tool, input, ctx, base, policy } = args;
+  const { tool, input, ctx, base, policy, stages } = args;
   const { labels } = ctx.profile;
   const checks = [
     {
@@ -1747,14 +1787,13 @@ async function* settleTaint(args: {
     const start = performance.now();
     const { verdict, confirm } = check.run();
     const event = toolCallEvent(verdict, args.provenance);
-    recordToolCheck(args.span, check.stage, performance.now() - start, event);
+    recordToolCheck(stages?.span, check.stage, performance.now() - start, event);
     if (event) {
       yield { type: 'guardrail', guardrail: event };
     }
     if (verdict.action === 'block') {
       const failure: ToolFailure = { ...check.refused, message: verdict.rejection };
-      yield failureEvent(base, failure);
-      return { ...earlyFailure(failure), denied: true };
+      return yield* settleEarlyFailure(base, failure, stages, { input, denied: true });
     }
     if (confirm) asks.push(confirm);
   }
@@ -1799,8 +1838,7 @@ async function* executeAgentTool(args: {
       kind: 'unsupported',
       message: labelText('tool.unsupported_type', { tool: tool.name }, ctx.profile.labels),
     };
-    yield failureEvent(base, failure);
-    return earlyFailure(failure);
+    return yield* settleEarlyFailure(base, failure, args.stages, { input: args.safeInput });
   }
   let tokens: TurnTokens | undefined;
   const span = args.stages?.span;
@@ -1932,11 +1970,12 @@ async function* settleByType(
   }
 
   if (tool.type !== 'http' && tool.type !== 'mcp') {
-    return earlyFailure({
+    const failure: ToolFailure = {
       code: 'unknown_tool',
       kind: 'request',
       message: labelText('tool.unsupported_type', { tool: name }, fullCtx.profile.labels),
-    });
+    };
+    return yield* settleEarlyFailure(base, failure, stages, { input: safeInput });
   }
   const guard = resultGuard(tools, tool, fullCtx, snapshot, stages?.span);
   const body: ToolBodyOutcome =

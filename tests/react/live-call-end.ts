@@ -1,6 +1,5 @@
 /// <reference lib="dom" />
-import { defaultKernelScope, type LiveProfile } from '../../mod.ts';
-import { clientProfileInterface } from '../../src/interface/mod.ts';
+import { liveTextInterface } from '../fixtures/live-text-profile.ts';
 import { installDom, loadReact } from '../fixtures/react-page.ts';
 
 /**
@@ -8,16 +7,7 @@ import { installDom, loadReact } from '../fixtures/react-page.ts';
  * ends each host's `onCallEnded` got, and how many sockets each call opened.
  */
 
-const PROFILE: LiveProfile = {
-  type: 'live',
-  id: 'live-call-end',
-  identity: { handle: 'helper' },
-  models: { stub: { protocol: 'geminiLive', provider: 'gemini', apiId: 'stub' } },
-  defaultModel: 'stub',
-  live: { voice: 'Aoede', ingress: { text: true, audio: false, video: false } },
-  tools: { allow: [] },
-};
-const iface = clientProfileInterface(PROFILE, defaultKernelScope.tools);
+const iface = liveTextInterface('live-call-end');
 
 installDom();
 /** Each audio output the page opened, and how often it was asked to play. */
@@ -176,11 +166,17 @@ async function failingConnection() {
   return { ends };
 }
 
-async function hangUp() {
+/** A page on a relay whose host records each end it hears, after `label`. */
+async function heardPage(label = '') {
   const live = relay();
   const ends: string[] = [];
   const p = page(live.connection);
-  await p.draw((end) => void ends.push(`first:${end.cause}`));
+  await p.draw((end) => void ends.push(`${label}${end.cause}`));
+  return { live, ends, p };
+}
+
+async function hangUp() {
+  const { live, ends, p } = await heardPage('first:');
   await p.start();
   await p.draw((end) => void ends.push(`second:${end.cause}`));
   await p.end();
@@ -189,10 +185,7 @@ async function hangUp() {
 }
 
 async function unmounted() {
-  const live = relay();
-  const ends: string[] = [];
-  const p = page(live.connection);
-  await p.draw((end) => void ends.push(end.cause));
+  const { ends, p } = await heardPage();
   await p.start();
   await p.unmount();
   return { ends };
@@ -221,10 +214,7 @@ async function audioInPress(prepareFirst: boolean) {
 
 /** The browser refuses to open audio: the call fails, and no socket opens. */
 async function audioRefused() {
-  const live = relay();
-  const ends: string[] = [];
-  const p = page(live.connection);
-  await p.draw((end) => void ends.push(end.cause));
+  const { live, ends, p } = await heardPage();
   refuseAudio = true;
   await p.start();
   refuseAudio = false;

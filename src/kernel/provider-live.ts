@@ -115,6 +115,143 @@ function cancelBatch(callId: string, callNames: ReadonlyMap<string, string>): Li
   ]);
 }
 
+type LiveDone = Extract<ProtocolEvent, { type: 'done' }>;
+
+/** What a live call has read of the step it is in. */
+type LiveStep = {
+  pending: ModelEvent[];
+  boundary: ModelEvent[];
+  reasoning: ReasoningPart[];
+  failed: boolean;
+};
+
+function openStep(): LiveStep {
+  return { pending: [], boundary: [], reasoning: [], failed: false };
+}
+
+function clearStep(step: LiveStep): void {
+  Object.assign(step, openStep());
+}
+
+function incompleteBatch(): LiveQueueItem {
+  return {
+    type: 'batch',
+    row: {},
+    turnPhase: 'abort',
+    events: [{ type: 'done', stop: { kind: 'stream_incomplete' } }],
+  };
+}
+
+async function* abortableEvents(
+  session: ProtocolSession,
+  signal: AbortSignal | undefined,
+): AsyncGenerator<ProtocolEvent> {
+  const iterator = session.events()[Symbol.asyncIterator]();
+  try {
+    while (true) {
+      const next = await withProviderAbort(() => iterator.next(), signal);
+      if (next.done) return;
+      yield next.value;
+    }
+  } finally {
+    const returned = iterator.return?.();
+    if (returned) void returned.catch(() => {});
+  }
+}
+
+/** The close that ends a call whose reopen failed; none when the new socket opened. */
+async function reopenFailure(opened: Promise<void>): Promise<LiveQueueItem | undefined> {
+  try {
+    await opened;
+    return undefined;
+  } catch (error) {
+    return {
+      type: 'closed',
+      code: 1011,
+      reason: 'reopen-failed',
+      error:
+        error instanceof TheoremError
+          ? error
+          : new TheoremError('unavailable', labelText('provider.session_closed'), {
+              cause: error,
+            }),
+    };
+  }
+}
+
+/** A session event at a step's end: held, sent with the boundary, or passed on (undefined). */
+function boundaryItems(
+  event: Extract<ProtocolEvent, { type: 'session' }>,
+  step: LiveStep,
+): LiveQueueItem[] | undefined {
+  if (event.session.kind === 'turn_complete') {
+    step.boundary.push(event);
+    return [];
+  }
+  if (
+    !step.boundary.length ||
+    step.pending.length ||
+    (event.session.kind !== 'working' && event.session.kind !== 'idle')
+  )
+    return undefined;
+  const items = [streamingBatch([...step.boundary, event])];
+  step.boundary = [];
+  return items;
+}
+
+async function doneItems(
+  event: LiveDone,
+  step: LiveStep,
+  terminal: (event: LiveDone) => Promise<LiveQueueItem>,
+): Promise<LiveQueueItem[]> {
+  if (event.stop.kind === 'generation_complete')
+    return [streamingBatch([{ type: 'done', stop: event.stop }])];
+  const item = await terminal(event);
+  clearStep(step);
+  return [item];
+}
+
+/** What one event from the socket adds to the call's queue. */
+async function stepItems(
+  event: ProtocolEvent,
+  step: LiveStep,
+  callNames: Map<string, string>,
+  history: ModelRequest['history'],
+  terminal: (event: LiveDone) => Promise<LiveQueueItem>,
+): Promise<LiveQueueItem[]> {
+  switch (event.type) {
+    case 'raw':
+      return [];
+    case 'reasoning': {
+      const { type: _type, ...part } = event;
+      step.reasoning.push(part as ReasoningPart);
+      return [];
+    }
+    case 'tool_call':
+      rememberLiveCall(event.call, callNames, history);
+      step.pending.push(queuedCall(event.call, step.pending, step.reasoning));
+      return [];
+    case 'tool_cancel': {
+      const cancelled = cancelBatch(event.callId, callNames);
+      step.pending = step.pending.filter(
+        (item) => item.type !== 'tool' || item.tool.callId !== event.callId,
+      );
+      return [cancelled];
+    }
+    case 'done':
+      return await doneItems(event, step, terminal);
+    case 'session': {
+      const held = boundaryItems(event, step);
+      if (held) return held;
+      break;
+    }
+    case 'error':
+      step.failed = true;
+      break;
+  }
+  return [streamingBatch([event as ModelEvent])];
+}
+
 export async function openRegisteredLiveSession(
   provider: RegisteredProvider,
   binding: ModelBinding,
@@ -192,117 +329,42 @@ export async function openRegisteredLiveSession(
       if (restored.warning)
         yield streamingBatch([{ type: 'provider_warning', warning: restored.warning }]);
       const callNames = new Map<string, string>();
-      let pending: ModelEvent[] = [];
-      let boundary: ModelEvent[] = [];
-      let reasoning: ReasoningPart[] = [];
-      let failed = false;
+      const step = openStep();
+      const terminal = (event: LiveDone) =>
+        liveTerminalBatch(
+          provider,
+          binding,
+          call.keySlot(),
+          current,
+          event,
+          step.failed,
+          step.pending,
+          step.boundary,
+        );
       for (;;) {
         const reading = session;
-        const iterator = reading.events()[Symbol.asyncIterator]();
-        try {
-          while (true) {
-            const next = await withProviderAbort(() => iterator.next(), request.signal);
-            if (next.done) break;
-            const raw = next.value;
-            // why: A reopen that fails rejects the sends; the socket it retired still has frames to
-            // read, and the end of that socket reports the failure.
-            await withProviderAbort(
-              () =>
-                sends.catch((error: unknown) => {
-                  if (retiring?.session !== reading) throw error;
-                }),
-              request.signal,
-            );
-            const event = raw;
-            if (event.type === 'raw') continue;
-            if (event.type === 'reasoning') {
-              const { type: _type, ...part } = event;
-              reasoning.push(part as ReasoningPart);
-              continue;
-            }
-            if (event.type === 'session' && event.session.kind === 'turn_complete') {
-              boundary.push(event);
-              continue;
-            }
-            if (
-              event.type === 'session' &&
-              boundary.length &&
-              !pending.length &&
-              (event.session.kind === 'working' || event.session.kind === 'idle')
-            ) {
-              yield streamingBatch([...boundary, event]);
-              boundary = [];
-              continue;
-            }
-            if (event.type === 'tool_call') {
-              rememberLiveCall(event.call, callNames, current.history);
-              pending.push(queuedCall(event.call, pending, reasoning));
-              continue;
-            }
-            if (event.type === 'tool_cancel') {
-              const cancelled = cancelBatch(event.callId, callNames);
-              pending = pending.filter(
-                (item) => item.type !== 'tool' || item.tool.callId !== event.callId,
-              );
-              yield cancelled;
-              continue;
-            }
-            if (event.type === 'error') failed = true;
-            if (event.type === 'done') {
-              if (event.stop.kind === 'generation_complete') {
-                yield streamingBatch([{ type: 'done', stop: event.stop }]);
-                continue;
-              }
-              yield await liveTerminalBatch(
-                provider,
-                binding,
-                call.keySlot(),
-                current,
-                event,
-                failed,
-                pending,
-                boundary,
-              );
-              pending = [];
-              boundary = [];
-              reasoning = [];
-              failed = false;
-            } else yield streamingBatch([event as ModelEvent]);
-          }
-        } finally {
-          const returned = iterator.return?.();
-          if (returned) void returned.catch(() => {});
+        for await (const event of abortableEvents(reading, request.signal)) {
+          // why: A reopen that fails rejects the sends; the socket it retired still has frames to
+          // read, and the end of that socket reports the failure.
+          await withProviderAbort(
+            () =>
+              sends.catch((error: unknown) => {
+                if (retiring?.session !== reading) throw error;
+              }),
+            request.signal,
+          );
+          yield* await stepItems(event, step, callNames, current.history, terminal);
         }
-        if (pending.length || boundary.length)
-          yield {
-            type: 'batch',
-            row: {},
-            turnPhase: 'abort',
-            events: [{ type: 'done', stop: { kind: 'stream_incomplete' } }],
-          };
-        pending = [];
-        boundary = [];
-        reasoning = [];
-        failed = false;
+        if (step.pending.length || step.boundary.length) yield incompleteBatch();
+        clearStep(step);
         // why: A socket a reopen closed is not the call ending; its replacement is read next.
         if (retiring?.session !== reading) {
           yield liveClosedItem(reading.closeInfo?.());
           return;
         }
-        try {
-          await retiring.opened;
-        } catch (error) {
-          yield {
-            type: 'closed',
-            code: 1011,
-            reason: 'reopen-failed',
-            error:
-              error instanceof TheoremError
-                ? error
-                : new TheoremError('unavailable', labelText('provider.session_closed'), {
-                    cause: error,
-                  }),
-          };
+        const failure = await reopenFailure(retiring.opened);
+        if (failure) {
+          yield failure;
           return;
         }
       }

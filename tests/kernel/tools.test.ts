@@ -339,6 +339,40 @@ Deno.test('preTool deny settles modelResult + post_tool callNotStarted', async (
   const post = events.find((e) => e.type === 'stage' && e.stage === 'post_tool');
   assertEquals(post?.type === 'stage' ? post.callNotStarted : undefined, true);
 });
+Deno.test('an invoked call a pre_tool abort stops settles through post_tool once, as a call its tool had', async () => {
+  registerProfile(
+    defineProfile({
+      type: 'text',
+      identity: { handle: 'test', system: 'test' },
+      id: 'pretool_abort_bot',
+      ...geminiModels('gemini35FlashLite'),
+      maxSteps: 1,
+      tools: { allow: ['preflight_confirm_tool'] },
+      inputs: { text: true },
+      guardrails: { quota: { perDay: 10 } },
+    }),
+  );
+  const reads: unknown[] = [];
+  const onStage: StageHandler = (ctx) => {
+    if (ctx.stage === 'pre_tool') return { abort: { reason: 'halt' } };
+    if (ctx.stage === 'post_tool') {
+      reads.push([ctx.reached, ctx.callNotStarted, ctx.failure?.code]);
+    }
+    return undefined;
+  };
+  const events = await invokeRegisteredTool({
+    profile: 'pretool_abort_bot',
+    name: 'preflight_confirm_tool',
+    input: {},
+    onStage,
+    resume: { granted: true },
+  });
+  assertEquals(reads, [['tool', true, 'cancelled']]);
+  assertEquals(
+    failureOf(lastTool(events, 'preflight_confirm_tool'))?.message,
+    labelText('session.tool_aborted', { tool: 'preflight_confirm_tool' }),
+  );
+});
 Deno.test('handler streaming is live through invoke and runTurn', async () => {
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {

@@ -79,10 +79,9 @@ import {
   type ToolBackgroundService,
   type ToolBackgroundSupport,
 } from '../../tools/background.ts';
-import { callFacts, failedActivity, failureEvent } from '../../tools/events.ts';
+import { callFacts } from '../../tools/events.ts';
 import {
   executeRegisteredTool,
-  lapsedGateFailure,
   shownToolArguments,
   type ToolExecuteSettlement,
 } from '../../tools/execute.ts';
@@ -104,7 +103,6 @@ import type { ToolRegistry } from '../../tools/registry.ts';
 import { cloneTurnToolSnapshot } from '../../tools/resolve.ts';
 import type {
   InvokeToolResume,
-  ToolFailure,
   ToolGate,
   ToolPhaseEvent,
   TurnToolSnapshot,
@@ -838,34 +836,26 @@ function buildLiveSession(args: {
     }
   };
 
-  const settleHeldFailure = (callId: string, held: HeldCall, failure: ToolFailure) => {
-    const readBack = formatToolResult(formatToolFailureForModel(failure));
-    enqueuePending(
-      failureEvent(
-        {
-          name: held.name,
-          callId,
-          operationId: held.operationId,
-          activityFailed: failedActivity(held.name, profile.labels),
-        },
-        failure,
-        readBack,
-      ),
-    );
-    settleHeld(callId, held, readBack);
+  /**
+   * A released call nobody answered in time settles as expired through its run, as a held call
+   * that lapses does: `post_tool` reads it, and the model reads that it expired.
+   */
+  const lapseReleased = async (callId: string, held: HeldCall): Promise<void> => {
+    if (closed || calls.get(callId) !== held || typeof held.state !== 'object') return;
+    const signIn = held.state.gate.kind === 'auth';
+    const resume = {
+      granted: false as const,
+      cause: 'expired' as const,
+      ...(signIn ? { signIn } : {}),
+    };
+    await runHeld(callId, held, held.arguments, resume, {});
   };
 
-  /** A released call nobody answered in time: the model reads that it expired. */
-  const lapseReleased = (callId: string, held: HeldCall) => {
-    if (closed || calls.get(callId) !== held || typeof held.state !== 'object') return;
-    const { gate } = held.state;
-    const failure = lapsedGateFailure(
-      held.name,
-      'expired',
-      gate.kind === 'auth' ? gate.authChallenge.service : undefined,
-      profile.labels,
-    );
-    settleHeldFailure(callId, held, failure);
+  /** A lapse no caller waits for reports its crash on the session's events. */
+  const lapseUnawaited = (callId: string, held: HeldCall) => {
+    lapseReleased(callId, held).catch((error) => {
+      enqueuePending(hookFailed('execution', error, { callId }));
+    });
   };
 
   /** A closed session answers nothing more. */
@@ -893,14 +883,12 @@ function buildLiveSession(args: {
     held.lapse =
       gateTtlMs === undefined
         ? undefined
-        : setTimeout(() => lapseReleased(callId, held), gateTtlMs);
+        : setTimeout(() => lapseUnawaited(callId, held), gateTtlMs);
     return true;
   };
 
   /**
-   * Hold each call the model makes. A call the provider already failed
-   * (malformed arguments) is settled here: the model reads its failure. A
-   * provider cancel lets go of a call that is not running.
+   * Hold each call the model makes. A provider cancel lets go of a call that is not running.
    */
   const holdCalls = (events: readonly ModelEvent[]) => {
     for (const ev of events) {
@@ -917,13 +905,7 @@ function buildLiveSession(args: {
       }
       const held = calls.get(tool.callId);
       if (!held) continue;
-      if (tool.phase === 'error' && tool.readBack !== undefined) {
-        settleHeld(tool.callId, held, tool.readBack);
-      } else if (
-        tool.phase === 'cancel' &&
-        held.state !== 'running' &&
-        held.state !== 'uncertain'
-      ) {
+      if (tool.phase === 'cancel' && held.state !== 'running' && held.state !== 'uncertain') {
         calls.delete(tool.callId);
       }
     }
@@ -1360,21 +1342,10 @@ function buildLiveSession(args: {
     if (s.aborted) {
       // why: A stage stopped the call. The model still reads an answer, or it
       // waits for one; then the open cycle ends cancelled, as a turn does.
-      const failure: ToolFailure | undefined = s.callNotStarted
-        ? {
-            code: 'cancelled',
-            kind: 'cancelled',
-            message: labelText('session.tool_aborted', { tool: held.name }, profile.labels),
-          }
-        : s.failure;
-      if (s.callNotStarted && failure) {
-        settleHeldFailure(callId, held, failure);
-      } else {
-        const output = liveToolOutput(s);
-        if (output === undefined) calls.delete(callId);
-        else settleHeld(callId, held, output, s.modelResult?.parts);
-      }
-      const { aborted } = s;
+      const output = liveToolOutput(s);
+      if (output === undefined) calls.delete(callId);
+      else settleHeld(callId, held, output, s.modelResult?.parts);
+      const { aborted, failure } = s;
       await withIngress(async () => {
         if (cycle === 'open') await cancelCycle(aborted);
       });
@@ -1444,7 +1415,7 @@ function buildLiveSession(args: {
     }
     if (held.state === 'uncertain') throw heldOperation('uncertain');
     if (gateLapsed(held)) {
-      if (isReleased(held)) lapseReleased(callId, held);
+      if (isReleased(held)) await lapseReleased(callId, held);
       else
         await runHeld(callId, held, held.arguments, resumeForAnswer({ decision: 'abandon' }), {});
       throw gateExpiredError(callId);
@@ -1749,7 +1720,7 @@ function buildLiveSession(args: {
         throw new TheoremError('request', `call ${callId} is not waiting for an answer`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
       }
       if (gateLapsed(held)) {
-        lapseReleased(callId, held);
+        lapseUnawaited(callId, held);
         throw gateExpiredError(callId);
       }
       let settled: SettledPhase | undefined;

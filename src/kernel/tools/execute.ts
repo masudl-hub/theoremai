@@ -43,7 +43,7 @@ import { isRecord } from '../util/record.ts';
 import { fillActivityLabel } from './activity-label.ts';
 import { type AgentCaller, agentToolOrigin } from './agent.ts';
 import { planDetach, splitBackground, type ToolBackgroundSupport } from './background.ts';
-import { coordinateTool } from './coordinate.ts';
+import { coordinateTool, type SettleFailedCallFacts } from './coordinate.ts';
 import { type ToolCostMeter, toolCostMeter } from './cost.ts';
 import {
   dispatchToolBody,
@@ -654,6 +654,18 @@ function stageSettlement(
   };
 }
 
+/**
+ * A call a stage aborted before its body ran: it settles as `cancelled` through `post_tool`, and
+ * the model reads that it was stopped. The turn or the live cycle still ends cancelled.
+ */
+function abortedBeforeBody(toolName: string, labels: LabelOverrides | undefined): ToolFailure {
+  return {
+    code: 'cancelled',
+    kind: 'cancelled',
+    message: labelText('session.tool_aborted', { tool: toolName }, labels),
+  };
+}
+
 function settleToolFailure(
   guard: ResultGuard,
   base: ToolCallBase,
@@ -755,7 +767,14 @@ async function* runFunctionPreBodyStages(args: {
   const pre = yield* runPreToolPipeline(args);
   if (pre.ok) return pre;
   if (pre.kind === 'aborted') {
-    return { aborted: pre.aborted, callNotStarted: true };
+    const stopped = abortedBeforeBody(tool.name, args.ctx.profile.labels);
+    const settled = yield* settleToolFailure(guard, base, stopped, stages, {
+      toolName: tool.name,
+      callId: base.callId,
+      input: args.input,
+      callNotStarted: true,
+    });
+    return { ...settled, aborted: pre.aborted };
   }
   if (pre.kind === 'gated') {
     return { gated: pre.gate, callNotStarted: true };
@@ -1296,7 +1315,13 @@ async function* settleBodyOutcome(args: {
     return { gated: outcome.gate, callNotStarted: true, ...(gateReadBack ? { gateReadBack } : {}) };
   }
   if (outcome.kind === 'aborted') {
-    return { aborted: outcome.aborted, callNotStarted: true };
+    const settled = yield* settleToolFailure(guard, base, abortedBeforeBody(name, labels), stages, {
+      toolName: name,
+      callId,
+      input: safeInput,
+      callNotStarted: true,
+    });
+    return { ...settled, aborted: outcome.aborted };
   }
   if (outcome.kind === 'failed') {
     return yield* settleToolFailure(guard, base, outcome.failure, stages, {
@@ -1559,7 +1584,11 @@ export async function* executeRegisteredTool(
         resume: args.ctx.resume,
         snapshot: args.snapshot,
       }),
-    { detach, labels: args.profile.labels },
+    {
+      detach,
+      labels: args.profile.labels,
+      settle: (failure, how) => settleCoordinatedFailure(args, failure, how),
+    },
   );
 }
 
@@ -1634,21 +1663,64 @@ async function* executeTracedTool(
   }
 }
 
-async function* runRegisteredTool(
-  args: RegisteredToolCall,
-  registered: RegisteredTool | undefined,
-): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
-  let tool = registered;
-  const { profile, name, callId, ctx, snapshot, stages } = args;
+/** A call's identity as its events show it, and the input its stages read. */
+function callShape(
+  args: Pick<RegisteredToolCall, 'profile' | 'name' | 'callId' | 'ctx' | 'input'>,
+  tool: RegisteredTool | undefined,
+) {
+  const { profile, name, callId } = args;
   const { input } = splitBackground(tool?.type === 'builtin' ? undefined : tool, args.input);
   const safeInput = plainToolInput(input);
-  const operationId = ctx.operationId ?? crypto.randomUUID();
+  const operationId = args.ctx.operationId ?? crypto.randomUUID();
   const base = {
     name,
     callId,
     operationId,
     activityFailed: failedActivity(name, profile.labels, tool?.labels, safeInput),
   };
+  return { safeInput, operationId, base };
+}
+
+/**
+ * A call the coordinator failed outside the run (its store crashed, its body threw past the reply,
+ * it was stopped), settled through `post_tool` as the run settles one. A call the kernel refused
+ * before its tool had it is an early failure; any other reached its tool.
+ */
+export function settleCoordinatedFailure(
+  args: RegisteredToolCall,
+  failure: ToolFailure,
+  how: SettleFailedCallFacts,
+): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
+  const { profile, name, callId, snapshot } = args;
+  const stages = args.stages && { ...args.stages, signal: how.signal };
+  const tool = args.tools.get(name);
+  const { safeInput, operationId, base } = callShape(args, tool);
+  if (how.reached === 'early_failure') {
+    return settleEarlyFailure(base, failure, stages, { input: safeInput });
+  }
+  if (!tool) throw operationBroken(`The call to ${name} reached a tool that is not registered`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+  const ctx = { ...args.ctx, signal: how.signal, callId, profile, operationId };
+  return settleToolFailure(
+    resultGuard(args.tools, tool, ctx, snapshot, undefined),
+    base,
+    failure,
+    stages,
+    {
+      toolName: name,
+      callId,
+      input: safeInput,
+      callNotStarted: how.callNotStarted,
+    },
+  );
+}
+
+async function* runRegisteredTool(
+  args: RegisteredToolCall,
+  registered: RegisteredTool | undefined,
+): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
+  let tool = registered;
+  const { profile, name, callId, ctx, snapshot, stages } = args;
+  const { safeInput, operationId, base } = callShape(args, tool);
   if (!tool) {
     const failure: ToolFailure = {
       code: 'unknown_tool',

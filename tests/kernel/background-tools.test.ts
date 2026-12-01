@@ -430,6 +430,105 @@ Deno.test('graceMs cuts a body that ignores its signal and drops what comes late
   assertEquals(await failureCode(run.execution, run.handle), 'stopped');
 });
 
+/** What `post_tool` read of each call it had: how far the call got, and its failure. */
+function postToolReads() {
+  const reads: [string | undefined, boolean, string | undefined][] = [];
+  const onStage: StageHandler = (ctx) => {
+    if (ctx.stage === 'post_tool') {
+      reads.push([ctx.reached, ctx.callNotStarted === true, ctx.failure?.code]);
+    }
+    return undefined;
+  };
+  return { reads, onStage };
+}
+
+Deno.test('a call stopped past its reply settles through post_tool once, as a call its tool had', async () => {
+  const post = postToolReads();
+  const run = await detached('always', { onStage: post.onStage });
+  await run.started.promise;
+  run.handle.stop('timed_out');
+  run.release.resolve({ done: 'late' });
+  await run.handle.done;
+  assertEquals(post.reads, [['tool', false, 'timed_out']]);
+  assertEquals(await failureCode(run.execution, run.handle), 'timed_out');
+});
+
+Deno.test('a call cut after its grace settles through post_tool once', async () => {
+  const post = postToolReads();
+  const run = await detached('always', { onStage: post.onStage });
+  await run.started.promise;
+  run.handle.stop('stopped', { graceMs: 1 });
+  await run.handle.done;
+  assertEquals(post.reads, [['tool', false, 'stopped']]);
+  assertEquals(await failureCode(run.execution, run.handle), 'stopped');
+});
+
+Deno.test('a post_tool deny on a stopped call settles it denied', async () => {
+  const run = await detached('always', {
+    onStage: (ctx) => (ctx.stage === 'post_tool' ? { deny: { message: 'Not now.' } } : undefined),
+  });
+  await run.started.promise;
+  run.handle.stop('timed_out');
+  run.release.resolve({ done: 'late' });
+  await run.handle.done;
+  const known = await run.execution.lookup(identity(run.handle));
+  assert(known?.kind === 'settled');
+  assertEquals(known.outcome.replay.denied, true);
+  assertEquals(phases(run.sink).at(-1), 'error');
+});
+
+Deno.test('a stop that lands while post_tool runs keeps its one post_tool', async () => {
+  const inStage = deferred<void>();
+  const leave = deferred<void>();
+  const reads: (string | undefined)[] = [];
+  const run = await detached('always', {
+    onStage: async (ctx) => {
+      if (ctx.stage !== 'post_tool') return undefined;
+      reads.push(ctx.failure?.code);
+      inStage.resolve();
+      await leave.promise;
+      return undefined;
+    },
+  });
+  run.release.resolve({ done: 'late' });
+  await inStage.promise;
+  run.handle.stop('timed_out');
+  leave.resolve();
+  await run.handle.done;
+  assertEquals(reads, [undefined]);
+  assertEquals(await failureCode(run.execution, run.handle), 'timed_out');
+});
+
+Deno.test('a run that throws past its reply settles through post_tool once, as run_failed', async () => {
+  const post = postToolReads();
+  const release = deferred<void>();
+  const scope = scopeWith({
+    background: 'always',
+    output: z.object({
+      done: z.string().refine(() => {
+        throw new Error('reader broke');
+      }),
+    }),
+    handler: async () => {
+      await release.promise;
+      return { done: 'late' };
+    },
+  } as Partial<FunctionToolDef>);
+  const execution = createMemoryToolExecution();
+  const host = recording();
+  await turn(scope, caller(callJob()), {
+    execution,
+    background: host.service,
+    onStage: post.onStage,
+  });
+  const handle = host.handles[0];
+  assert(handle);
+  release.resolve();
+  await handle.done;
+  assertEquals(post.reads, [['tool', false, 'run_failed']]);
+  assertEquals(await failureCode(execution, handle), 'run_failed');
+});
+
 Deno.test('a shutdown with graceMs cuts the body, marks the claim and drops what comes later', async () => {
   const run = await detached('always');
   await run.started.promise;
@@ -473,6 +572,29 @@ Deno.test('a service that throws on detached stops the body, and the model reads
   await running;
   assertEquals(marks, ['settlement_write_failed']);
   assert(!phases(events).includes('background'));
+});
+
+Deno.test('a reply the host could not take settles the call through post_tool, as a call its tool had', async () => {
+  const post = postToolReads();
+  const body = heldBody();
+  const scope = scopeWith({ background: 'always', handler: body.handler });
+  const service: ToolBackgroundService = {
+    detached: () => {
+      throw new Error('host broke');
+    },
+    event: () => {},
+  };
+  const running = turn(scope, caller(callJob()), {
+    execution: createMemoryToolExecution(),
+    background: service,
+    onStage: post.onStage,
+  });
+  await body.started.promise;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  body.release.resolve({ done: 'never read' });
+  const events = await running;
+  assertEquals(post.reads, [['tool', false, 'hook_failed']]);
+  assertEquals(phases(events).filter((phase) => phase === 'error').length, 1);
 });
 
 Deno.test('a stop after settlement does nothing', async () => {

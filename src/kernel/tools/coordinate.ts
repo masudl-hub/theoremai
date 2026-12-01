@@ -3,6 +3,7 @@ import type { LabelOverrides } from '../../guardrails/labels.ts';
 import { settleable } from '../engine/runner/step-order.ts';
 import { hookCrashFailure, hookFailed } from '../hook-failure.ts';
 import { type JsonObject, jsonObjectSchema } from '../json.ts';
+import type { PostToolReached } from '../stages.ts';
 import type { Source, ToolGate } from '../turn-events.ts';
 import type { TurnEvent, TurnTokens } from '../types.ts';
 import type {
@@ -61,6 +62,20 @@ export interface ToolCallHooks {
   /** A detached agent call's steers, for its agent's own turn. */
   steers?: SteerQueue;
 }
+
+/** How a call the coordinator failed reaches `post_tool`. */
+export interface SettleFailedCallFacts {
+  reached: PostToolReached;
+  callNotStarted: boolean;
+  /** The turn's signal while the turn reads the call; none past the reply, where no turn stops it. */
+  signal: AbortSignal | undefined;
+}
+
+/** Settles a failure the coordinator gives a call through the caller's own `post_tool`. */
+export type SettleFailedCall = (
+  failure: ToolFailure,
+  how: SettleFailedCallFacts,
+) => AsyncGenerator<TurnEvent, ToolExecuteSettlement>;
 
 export type ToolRun = (
   beginBody: ((preparedInput: unknown) => Promise<ToolOperationClaim | undefined>) | undefined,
@@ -157,11 +172,15 @@ class CoordinatedExecution {
   private cited: Source[] = [];
   private cut = settleable<typeof CUT>();
   private graceTimer?: ReturnType<typeof setTimeout>;
+  /** `post_tool` already had the call: a later failure replaces its outcome without a second fire. */
+  private postToolFired = false;
 
   constructor(
     private coordinator: ToolExecutionCoordinator,
     private operation: ToolOperationIdentity,
     private accepted: JsonObject,
+    private settle: SettleFailedCall,
+    private turnSignal: AbortSignal | undefined,
     private signal?: AbortSignal,
     private trigger?: DetachTrigger,
   ) {}
@@ -201,6 +220,9 @@ class CoordinatedExecution {
   observe(event: TurnEvent): boolean {
     if (event.type === 'citation' && event.callId === this.operation.callId) {
       this.cited.push(...event.sources);
+    }
+    if (event.type === 'stage' && event.stage === 'post_tool' && event.callId === this.callId) {
+      this.postToolFired = true;
     }
     if (event.type !== 'tool') return true;
     if (event.tool.phase === 'complete' || event.tool.phase === 'error') {
@@ -415,6 +437,14 @@ class CoordinatedExecution {
         emit,
       );
     }
+    await this.settleKept(settlement, emit);
+  }
+
+  /** Saves a settlement past the reply, then hands the host its terminal event. */
+  private async settleKept(
+    settlement: ToolExecuteSettlement,
+    emit: (event: TurnEvent) => Promise<void>,
+  ): Promise<void> {
     // why: No turn is open, so a post_tool inject, abort, or end has nothing to reach.
     const { pendingInject: _inject, aborted: _aborted, ended: _ended, ...kept } = settlement;
     const { terminal, crashed } = await this.finish(kept);
@@ -436,13 +466,31 @@ class CoordinatedExecution {
     );
   }
 
+  /** A call that failed past its reply settles through `post_tool`, unless `post_tool` already had it. */
   private async settleFailed(
     failure: ToolFailure,
     emit: (event: TurnEvent) => Promise<void>,
   ): Promise<void> {
-    const saved = failedOutcome(this.base(), 'unknown', failure, this.spent);
-    await this.save(saved);
-    await emit(saved.event);
+    if (this.postToolFired) {
+      const saved = failedOutcome(this.base(), 'unknown', failure, this.spent);
+      await this.save(saved);
+      await emit(saved.event);
+      return;
+    }
+    const run = this.settle(failure, { reached: 'tool', callNotStarted: false, signal: undefined });
+    for (;;) {
+      const next = await run.next();
+      if (next.done) return await this.settleKept(next.value, emit);
+      const event = this.withSpent(next.value);
+      if (this.observe(event)) await emit(event);
+    }
+  }
+
+  /** The call's terminal event with what its agent spent, as a run's own terminal carries it. */
+  private withSpent(event: TurnEvent): TurnEvent {
+    if (!this.spent || event.type !== 'tool' || event.tool.callId !== this.callId) return event;
+    if (event.tool.phase !== 'complete' && event.tool.phase !== 'error') return event;
+    return { ...event, tool: { ...event.tool, tokens: this.spent } };
   }
 
   /**
@@ -512,17 +560,27 @@ class CoordinatedExecution {
     return undefined;
   }
 
-  /** A call the store could not start or keep: it fails, and the model reads that failure. */
-  failed(crashed: StoreCrashed): { event: TerminalToolEvent; settlement: ToolExecuteSettlement } {
-    const effects = this.claim ? 'unknown' : 'not_started';
-    const outcome = failedOutcome(
-      this.base(),
-      effects,
-      hookCrashFailure(crashed.error, this.labels, this.claim !== undefined),
-      this.spent,
-    );
-    const settlement = this.claim ? outcome.replay : { ...outcome.replay, callNotStarted: true };
-    return { event: outcome.event, settlement };
+  /**
+   * A call the store could not start or keep: it fails through `post_tool`, and the model reads
+   * that failure. A lookup crash came before the run, so its tool never had the call.
+   */
+  async *failed(
+    crashed: StoreCrashed,
+    reached: PostToolReached,
+  ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
+    const failure = hookCrashFailure(crashed.error, this.labels, this.claim !== undefined);
+    const callNotStarted = this.claim === undefined;
+    if (this.postToolFired) {
+      const outcome = failedOutcome(this.base(), 'unknown', failure, this.spent);
+      yield outcome.event;
+      return outcome.replay;
+    }
+    const run = this.settle(failure, { reached, callNotStarted, signal: this.turnSignal });
+    for (;;) {
+      const next = await run.next();
+      if (next.done) return next.value;
+      yield this.withSpent(next.value);
+    }
   }
 }
 
@@ -591,11 +649,11 @@ async function* closeReporting(
 async function* failCall(
   execution: CoordinatedExecution,
   crash: StoreCrashed,
+  reached: PostToolReached,
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
-  const failed = execution.failed(crash);
-  yield failed.event;
+  const settlement = yield* execution.failed(crash, reached);
   yield* closeReporting(execution, crash);
-  return failed.settlement;
+  return settlement;
 }
 
 export async function* coordinateTool(
@@ -604,22 +662,31 @@ export async function* coordinateTool(
   invocation: unknown,
   signal: AbortSignal | undefined,
   run: ToolRun,
-  authorizeReplay?: (outcome?: ToolOperationOutcome) => void | Promise<void>,
-  /** A call that may finish in the background, and the profile's wording. */
-  call: { detach?: ToolDetach; labels?: LabelOverrides } = {},
+  authorizeReplay: ((outcome?: ToolOperationOutcome) => void | Promise<void>) | undefined,
+  /** A call that may finish in the background, the profile's wording, and how a failure settles. */
+  call: { detach?: ToolDetach; labels?: LabelOverrides; settle: SettleFailedCall },
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
   if (!coordinator) return yield* run(undefined, { signal });
-  const { detach, labels } = call;
+  const { detach, labels, settle } = call;
   const accepted = jsonObjectSchema.parse(operationWireValue(invocation));
   const operation = { ...identity, invocationHash: await toolInvocationHash(accepted) };
   const detached = detach ? detaching(detach, signal) : undefined;
   const trigger = detached?.trigger;
   const callSignal = trigger ? trigger.signal : signal;
-  const execution = new CoordinatedExecution(coordinator, operation, accepted, callSignal, trigger);
+  const execution = new CoordinatedExecution(
+    coordinator,
+    operation,
+    accepted,
+    settle,
+    signal,
+    callSignal,
+    trigger,
+  );
   execution.labels = labels;
   throwIfAborted(signal);
   const existing = await lookup(coordinator, operation, signal);
-  if (existing instanceof StoreCrashed) return yield* failCall(execution, existing);
+  if (existing instanceof StoreCrashed)
+    return yield* failCall(execution, existing, 'early_failure');
   throwIfAborted(signal);
   if (existing?.kind === 'running' || existing?.kind === 'uncertain')
     throw heldOperation(existing.kind);
@@ -662,7 +729,7 @@ export async function* coordinateTool(
       yield saved.event;
       return saved.replay;
     }
-    if (error instanceof StoreCrashed) return yield* failCall(execution, error);
+    if (error instanceof StoreCrashed) return yield* failCall(execution, error, 'tool');
     throw execution.failure(error);
   } finally {
     if (!handedOff) {

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { createMemoryToolExecution, type ToolExecutionCoordinator } from '../../mod.ts';
 import { TheoremError } from '../../src/guardrails/error.ts';
 import { forClientEvents } from '../../src/host/mod.ts';
-import { registerProfile, registerTool } from '../../src/kernel/default-scope.ts';
+import { invokeTool, registerProfile, registerTool } from '../../src/kernel/default-scope.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import type { TurnStage } from '../../src/kernel/schema.ts';
 import type { TurnEvent, TurnModel, TurnRequest } from '../../src/kernel/types.ts';
@@ -160,15 +160,25 @@ function coordinator(over: Partial<ToolExecutionCoordinator>): ToolExecutionCoor
   return { ...createMemoryToolExecution(), ...over };
 }
 
-for (const method of ['lookup', 'begin'] as const) {
+for (const [method, reached] of [
+  ['lookup', 'early_failure'],
+  ['begin', 'tool'],
+] as const) {
   Deno.test(`a ${method} crash fails the call as not started, and the turn goes on`, async () => {
+    const reads: unknown[] = [];
     const events = await turn({
       execution: coordinator({
         [method]: () => {
           throw new Error(`${method} down`);
         },
       }),
+      onStage: (ctx) => {
+        if (ctx.stage === 'post_tool')
+          reads.push([ctx.reached, ctx.callNotStarted, ctx.failure?.code]);
+        return undefined;
+      },
     });
+    assertEquals(reads, [[reached, true, 'hook_failed']]);
     assertEquals(toolFailures(events), [['hook_failed', DID_NOT_RUN]]);
     assertEquals(
       reports(events).map((e) => [e.hook, e.callId, e.errorInternal]),
@@ -190,6 +200,35 @@ for (const method of ['lookup', 'begin'] as const) {
       TheoremError,
       'session is full',
     );
+  });
+}
+
+for (const [method, reached] of [
+  ['lookup', 'early_failure'],
+  ['begin', 'tool'],
+] as const) {
+  Deno.test(`an invoked call whose ${method} crashes settles through post_tool once`, async () => {
+    const reads: unknown[] = [];
+    const events = await Array.fromAsync(
+      invokeTool({
+        profile: PROFILE,
+        name: TOOL,
+        input: { val: 1 },
+        execution: coordinator({
+          [method]: () => {
+            throw new Error(`${method} down`);
+          },
+        }),
+        onStage: (ctx) => {
+          if (ctx.stage === 'post_tool') {
+            reads.push([ctx.reached, ctx.callNotStarted, ctx.failure?.code]);
+          }
+          return undefined;
+        },
+      }),
+    );
+    assertEquals(reads, [[reached, true, 'hook_failed']]);
+    assertEquals(toolFailures(events), [['hook_failed', DID_NOT_RUN]]);
   });
 }
 

@@ -1589,6 +1589,72 @@ Deno.test('runSession settles an expired gate as abandoned, then refuses the dec
     'cancelled',
   );
 });
+/** Records what each post_tool reads: whether the tool had the call, whether its body ran, its failure. */
+function postToolReads(): { reads: unknown[]; onStage: StageHandler } {
+  const reads: unknown[] = [];
+  return {
+    reads,
+    onStage: (ctx) => {
+      if (ctx.stage === 'post_tool') {
+        reads.push([ctx.reached, ctx.callNotStarted === true, ctx.failure?.code]);
+      }
+      return undefined;
+    },
+  };
+}
+Deno.test('a live call a pre_tool abort stops settles through post_tool once, as a call its tool had', async () => {
+  clearProfiles();
+  resetTools();
+  registerLookupTool();
+  const { reads, onStage } = postToolReads();
+  const h = await openToolSession(['live_lookup_ssn'], {
+    onStage: (ctx) => (ctx.stage === 'pre_tool' ? { abort: { reason: 'halt' } } : onStage(ctx)),
+  });
+  await h.modelCalls({ id: 'c-abort', name: 'live_lookup_ssn' });
+  const stopped = await h.session.executeTool({ callId: h.id('c-abort') });
+  assertEquals(stopped.failure?.code, 'cancelled');
+  assertEquals(reads, [['tool', true, 'cancelled']]);
+  assertEquals(
+    h.toolResponses().map((r) => r.id),
+    ['c-abort'],
+  );
+  await h.close();
+});
+Deno.test('a live gate answered after it lapsed settles through post_tool once, as abandoned', async () => {
+  clearProfiles();
+  resetTools();
+  registerConfirmTool();
+  const { reads, onStage } = postToolReads();
+  const h = await openToolSession(['live_confirm_tool'], { gateTtlMs: 1, onStage });
+  await h.modelCalls({ id: 'c-lapse-gate', name: 'live_confirm_tool' });
+  await h.session.executeTool({ callId: h.id('c-lapse-gate') });
+  await new Promise((r) => setTimeout(r, 5));
+  await assertRejects(
+    () => h.session.executeTool({ callId: h.id('c-lapse-gate'), decision: 'approve' }),
+    TheoremError,
+  );
+  await h.close();
+  assertEquals(reads, [['tool', true, 'cancelled']]);
+});
+Deno.test('a released live sign-in that lapses settles through post_tool once, as a call its tool had', async () => {
+  clearProfiles();
+  resetTools();
+  registerTrackerTool();
+  const { reads, onStage } = postToolReads();
+  const h = await openToolSession(['live_tracker'], {
+    signInGate: 'answer',
+    gateTtlMs: 20,
+    onStage,
+  });
+  await h.modelCalls({ id: 'c-lapse-sign', name: 'live_tracker' });
+  await h.session.answerToolCall({
+    callId: h.id('c-lapse-sign'),
+    events: await h.invokeFor('live_tracker', h.id('c-lapse-sign')),
+  });
+  await new Promise((r) => setTimeout(r, 40));
+  await h.close();
+  assertEquals(reads, [['tool', true, 'expired']]);
+});
 Deno.test('runSession refuses a gateTtlMs that is not a positive number', async () => {
   clearProfiles();
   resetTools();

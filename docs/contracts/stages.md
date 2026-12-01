@@ -59,7 +59,7 @@ ceiling on host side effects.
 | --- | --- | --- | --- |
 | `pre_turn` | Once per user turn / live utterance cycle, before model work for that cycle | if inject allowed | `abort` |
 | `pre_tool` | Per `callId`, after chosen, before body | no | `deny`, `confirm` (gate), `mutate`, `waitFor`, `abort` |
-| `post_tool` | Per `callId` that became a step (not yet the calls the [pipeline](#tool-execute-pipeline-frozen-order) names), after the body (success / fail / awaiting) or after the kernel refused the call before its tool had it, before the terminal `tool` event. For a call past its reply this is the real end, and `inject`, `abort`, and `end` are removed ([background tool calls](./kernel.md#background-tool-calls)) | if inject allowed | `deny`, `mutate`, `labelFailed`, `abort`, `end` (text turns) |
+| `post_tool` | Per `callId` that became a step (except the calls the [pipeline](#tool-execute-pipeline-frozen-order) says do not settle in the turn), after the body (success / fail / awaiting) or after the kernel refused the call before its tool had it, before the terminal `tool` event. For a call past its reply this is the real end, and `inject`, `abort`, and `end` are removed ([background tool calls](./kernel.md#background-tool-calls)) | if inject allowed | `deny`, `mutate`, `labelFailed`, `abort`, `end` (text turns) |
 | `post_step` | Text turns only. Once a step, after every call of the step settled, when the model takes another step: not after a step stopped, gated or ended, nor after the last step `maxSteps` allows. Before the step's steers and late results land | no | `context` |
 | `before_end` | About to end the turn / utterance cycle; host may extend | if inject allowed | `abort` |
 | `post_turn` | After cycle-ending `done` | **never** (ignored) | observe only |
@@ -357,10 +357,12 @@ the turn.
 - Ends the turn (text) or the open cycle (live) with a cancelled `done`, then
   `post_turn`. `stop` is `{ kind: 'cancelled' }`, with `native` set to the
   stage's `reason` when it gave one. A host `AbortSignal` ends the same way.
-- On live, an abort at `pre_tool` or `post_tool` still answers the model: a
-  call stopped before its body ran reads `session.tool_aborted` (a `cancelled`
-  failure, also streamed as the call's `error` event); a call whose body ran
-  reads its own result. The call is then settled; running it again is refused.
+- On every path, an abort at `pre_tool` or `post_tool` still settles the call:
+  a call stopped before its body ran reads `session.tool_aborted` (a
+  `cancelled` failure, also streamed as the call's `error` event) and fires
+  `post_tool` with `callNotStarted: true`; a call whose body ran reads its own
+  result. On live the model reads that answer, and running the call again is
+  refused.
 
 ---
 
@@ -398,13 +400,29 @@ early failure's text, so the failure guard does not read it, nor a `deny` or
 `mutate: { details }` the host gives it: that text is the kernel's and the
 host's own.
 
-Not yet: these calls became steps but settle without `post_tool`:
-- Live: a released gate nobody answered in time (`session.gate_expired`), a
-  call `pre_tool` aborted before its body (`session.tool_aborted`), and a call
-  the provider hands over already failed (malformed arguments).
-- Text turns and `invokeTool`: a call `pre_tool` aborted before its body.
-- Background calls past their reply: stopped or failed after the reply, the
-  store failing (`crashed`), and `result_too_large` under `maxOutcomeBytes`.
+Every call that becomes a step and settles in the turn settles through 12
+once, on every path. A call stopped before its body ran (a `pre_tool` abort, a gate that lapsed, a
+store that failed as the call began) reads `reached: 'tool'` and
+`callNotStarted: true`. A background call stopped or failed past its reply
+reads `reached: 'tool'` and its failure. A store that fails as the kernel looks
+the call up reads `reached: 'early_failure'`.
+
+Some calls settle in 12, and then the kernel replaces their outcome. The host
+read one outcome and the model reads another:
+- A result larger than `maxOutcomeBytes`: 12 reads the result, the model reads
+  `result_too_large`.
+- A background call whose tool asks to wait past its reply: 12 reads
+  `awaiting`, the model reads `awaiting_after_reply`.
+- A background call stopped, or whose store failed, while 12 ran: 12 reads the
+  result, the model reads the stop or the failure.
+
+Some calls do not settle in this turn:
+- A replayed call: its first run settled it.
+- A call held or uncertain when the session or turn ends, and a call a shutdown
+  stops with no reason: it stays uncertain until it is answered.
+- A call whose run throws in the foreground (not a store failure): the turn
+  ends with the error.
+
 3. Schema parse of input.
 4. Declarative catalog `permission` (may → gate).
 5. Auth readiness for HTTP/MCP (may → gate `kind: 'auth'`).
@@ -666,9 +684,9 @@ never supplies the tool name or the model's input.
   on a result sends nothing meanwhile. Does **not** return a second
   AsyncIterable of turn events.
 - On complete / awaiting / error settle: sends Gemini the call's `readBack`
-  (deny → failure text). A call the provider already failed (malformed
-  arguments) is answered by the session itself; a provider cancel lets go of a
-  call that is not running.
+  (deny → failure text). A provider cancel lets go of a call that is not
+  running. A reply that failed (malformed arguments among them) hands over no
+  call: none of its calls is held.
 - On a stage **abort**: answers the model as the `abort` rules above say, then
   ends the open cycle cancelled.
 - On **gate**: sends nothing upstream; returns `gated`; the host shows UI and

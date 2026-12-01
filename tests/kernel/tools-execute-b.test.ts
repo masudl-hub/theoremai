@@ -281,16 +281,49 @@ Deno.test('a pre_tool abort or confirmation settles before the body, naming what
       return { finding: 'ran' };
     },
   });
+  const stopped = {
+    code: 'cancelled',
+    kind: 'cancelled',
+    message: labelText('session.tool_aborted', { tool: 'xb_pre_abort' }),
+  };
+  const reads: unknown[] = [];
+  const readPostTool: StageHandler = (ctx) => {
+    if (ctx.stage === 'post_tool') {
+      reads.push([ctx.reached, ctx.callNotStarted === true, ctx.failure?.code]);
+    }
+    return undefined;
+  };
   const aborted = await drain('xb_pre_abort', {
-    stages: stagesWith((ctx) =>
-      ctx.stage === 'pre_tool' ? { abort: { reason: 'halt' } } : undefined,
+    stages: stagesWith(
+      (ctx) => (ctx.stage === 'pre_tool' ? { abort: { reason: 'halt' } } : undefined),
+      readPostTool,
     ),
   });
-  check(bare(aborted.settlement), { aborted: { reason: 'halt' }, callNotStarted: true }, 'abort');
+  check(
+    shapeFailure(aborted.settlement),
+    { aborted: { reason: 'halt' }, callNotStarted: true, failure: stopped },
+    'abort',
+  );
   const bareAbort = await drain('xb_pre_abort', {
-    stages: stagesWith((ctx) => (ctx.stage === 'pre_tool' ? { abort: true } : undefined)),
+    stages: stagesWith(
+      (ctx) => (ctx.stage === 'pre_tool' ? { abort: true } : undefined),
+      readPostTool,
+    ),
   });
-  check(bare(bareAbort.settlement), { aborted: true, callNotStarted: true }, 'bare abort');
+  check(
+    shapeFailure(bareAbort.settlement),
+    { aborted: true, callNotStarted: true, failure: stopped },
+    'bare abort',
+  );
+  check(
+    reads,
+    [
+      ['tool', true, 'cancelled'],
+      ['tool', true, 'cancelled'],
+    ],
+    'each abort settles through post_tool once, as a call its tool had',
+  );
+  check(toolEventsOf(aborted.events, 'error').length, 1, 'the abort streams its error');
   registerFn('xb_pre_confirm', {
     preTool: () => ({ confirm: { summary: 'Really?' } }),
     handler: () => {

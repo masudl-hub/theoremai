@@ -41,6 +41,8 @@ import {
 import {
   authorizeToolReplay,
   executeRegisteredTool,
+  type RegisteredToolCall,
+  settleCoordinatedFailure,
   settleEarlyFailure,
   type ToolExecuteSettlement,
 } from './execute.ts';
@@ -524,23 +526,31 @@ function runCall(
         resume: request.resume,
         snapshot,
       }),
-    { detach, labels: profile.labels },
+    {
+      detach,
+      labels: profile.labels,
+      settle: (failure, how) => {
+        const settling = { ...request, signal: how.signal };
+        return settleCoordinatedFailure(
+          invokeRegisteredCall(registry, settling, profile, snapshot, callId, {
+            stages: invokeStages(settling, profile, step),
+            agents,
+          }),
+          failure,
+          how,
+        );
+      },
+    },
   );
 }
 
-async function* invokePrepared(
-  registry: KernelRegistry,
+/** The stages an invoked call runs: the request's own `onStage`, in the step it runs in. */
+function invokeStages(
   request: InvokeToolRequest,
   profile: Profile,
-  snapshot: TurnToolSnapshot,
-  callId: string,
-  openSpan: (name: string, attributes: TraceAttributes) => SpanHandle,
-  failBeforeTool: (end: Omit<ToolCallEnd, 'cost'>) => void,
-  agents: AgentCaller,
-  beginBody?: (preparedInput: unknown) => Promise<ToolOperationClaim | undefined>,
-  step?: InvokeStep,
-): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
-  const stages: ToolStageSupport = {
+  step: InvokeStep | undefined,
+): ToolStageSupport {
+  return {
     handlers: request.onStage ? [request.onStage] : [],
     profile,
     step: 1,
@@ -550,28 +560,26 @@ async function* invokePrepared(
     signal: request.signal,
     ...step,
   };
-  if (request.promoted?.length) {
-    const { failure } = promoteLoadedTools(registry.tools, snapshot, request.promoted, profile);
-    if (failure) {
-      const settled = yield* settleEarlyFailure(
-        {
-          name: request.name,
-          callId,
-          operationId: request.operationId,
-          activityFailed: failedActivity(request.name, profile.labels),
-        },
-        failure,
-        stages,
-        { input: plainToolInput(request.input) },
-      );
-      failBeforeTool({ outcome: 'error', failure: settled.failure });
-      return settled;
-    }
-  }
-  return yield* executeRegisteredTool({
+}
+
+/** An invoked call as the kernel runs a registered tool call. */
+function invokeRegisteredCall(
+  registry: KernelRegistry,
+  request: InvokeToolRequest,
+  profile: Profile,
+  snapshot: TurnToolSnapshot,
+  callId: string,
+  run: {
+    stages: ToolStageSupport;
+    agents: AgentCaller;
+    beginBody?: (preparedInput: unknown) => Promise<ToolOperationClaim | undefined>;
+    openSpan?: (name: string, attributes: TraceAttributes) => SpanHandle;
+  },
+): RegisteredToolCall {
+  return {
     tools: registry.tools,
-    beginBody,
-    agents,
+    beginBody: run.beginBody,
+    agents: run.agents,
     profile,
     name: request.name,
     input: request.input,
@@ -592,9 +600,50 @@ async function* invokePrepared(
       host: request.host,
     },
     snapshot,
-    openSpan,
-    stages,
-  });
+    ...(run.openSpan ? { openSpan: run.openSpan } : {}),
+    stages: run.stages,
+  };
+}
+
+async function* invokePrepared(
+  registry: KernelRegistry,
+  request: InvokeToolRequest,
+  profile: Profile,
+  snapshot: TurnToolSnapshot,
+  callId: string,
+  openSpan: (name: string, attributes: TraceAttributes) => SpanHandle,
+  failBeforeTool: (end: Omit<ToolCallEnd, 'cost'>) => void,
+  agents: AgentCaller,
+  beginBody?: (preparedInput: unknown) => Promise<ToolOperationClaim | undefined>,
+  step?: InvokeStep,
+): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
+  const stages = invokeStages(request, profile, step);
+  if (request.promoted?.length) {
+    const { failure } = promoteLoadedTools(registry.tools, snapshot, request.promoted, profile);
+    if (failure) {
+      const settled = yield* settleEarlyFailure(
+        {
+          name: request.name,
+          callId,
+          operationId: request.operationId,
+          activityFailed: failedActivity(request.name, profile.labels),
+        },
+        failure,
+        stages,
+        { input: plainToolInput(request.input) },
+      );
+      failBeforeTool({ outcome: 'error', failure: settled.failure });
+      return settled;
+    }
+  }
+  return yield* executeRegisteredTool(
+    invokeRegisteredCall(registry, request, profile, snapshot, callId, {
+      stages,
+      agents,
+      beginBody,
+      openSpan,
+    }),
+  );
 }
 
 export { invokeTool, invokeToolStep, startInvoke, startInvokeStep };

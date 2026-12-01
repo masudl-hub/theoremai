@@ -82,7 +82,7 @@ A `Profile` binds:
 | `type` | Wire archetype discriminator: `'text'`, `'image'`, `'speech'`, `'live'`, `'host'`, `'decision'`, or `'embedding'` (`PROFILE_TYPES`) |
 | `identity` | `handle`, optional `options` and `system` — absent on `host`; `handle` only on `speech` and `decision`. `system` is a string or a list of lines. See [Prompt lines](#prompt-lines). |
 | `models` | Host-named `ModelBinding`s (each carries a `protocol`, a registered `provider` ID, and `apiId`), `defaultModel` (registration always sets it: the declared one, else the only key), optional `allowModelSelect`, and `maxSteps` except on `live` — absent on `host`; `decision` binds exactly one model and never selects |
-| `tools` | Allowlist ceiling (`allow: ToolId[]`) — present on `text`, `image`, `live`, `host`; absent on `speech` and `decision`. Tier loading (`t1Policy`, `t2Loader`) and `showData` are declared only on `text` and `image`; `parallel` on every type that takes `tools` |
+| `tools` | Allowlist ceiling (`allow: ToolId[]`) — present on `text`, `image`, `live`, `host`; absent on `speech` and `decision`. Tier loading (`t1Policy`, `t2Loader`) is declared on `text`, `image`, and `live`; `showData` only on `text` and `image`; `parallel` on every type that takes `tools` |
 | `inputs` | Text / `maxTextChars` / attachments / voice / options / context / per-mime limits — present on `text`, `image`; `live` takes `options` and `context` only, and may leave `inputs` out (its channels are `live.ingress`); absent on `speech`; `decision` carries its own `DecisionInputsSpec`, not turn inputs. Each `inputs.options` entry is `{ label?, choices: { value, description? }[] }`; optional `label` / `description` are UI-only. See [Prompt lines](#prompt-lines) |
 | `image` / `speech` / `live` | Modality-specific pins (top-level, not nested under `outputs`) |
 | `outputs` | Structured, streaming, validation — present on `text`, `image`, `speech`; absent on `live` |
@@ -819,13 +819,15 @@ Tools, profiles, and structured schemas live in a kernel scope (see
 default scope via `registerTool` or `registerTools`. Profiles declare **custom** tools on `tools.allow` and **provider builtins** on
 `models.*.builtInTools`. On `text` / `image` turns visibility is `loadTier` (T0 at
 turn start; T2 on demand, picked at turn start by `tools.t1Policy` or loaded
-mid-turn by `tools.t2Loader`). On `live` every
-allowed tool (and every model builtin) is wired at session setup regardless of
-`loadTier`; on `host` every allowed tool is executable with no tiers and no path
+mid-turn by `tools.t2Loader`). A `live` profile with a `t1Policy` or a `t2Loader`
+tiers the same way: `t1Policy` runs once as the call opens, and a load reopens the
+socket (see [Live profile](#live-profile-type-live)). A `live` profile with
+neither wires every allowed tool (and every model builtin) at session setup
+regardless of `loadTier`; on `host` every allowed tool is executable with no tiers and no path
 gating. Each of these facts has one owner, and every kernel, CLI, and interface
 reader goes through it: `profileToolAllow` (`src/kernel/tools/resolve.ts`) returns a
 profile's allow list, empty for `speech` and `decision`; `profileToolsSpec`
-returns the tiered spec (`t1Policy`, `t2Loader`) for `text` and `image` only;
+returns the tiered spec (`t1Policy`, `t2Loader`) for `text`, `image`, and `live`;
 `profileInputs` (`src/kernel/registry/catalog.ts`) returns turn inputs for `text` and
 `image` only. So projection, resolution, execute eligibility, T2 promotion, and
 T2 loading see no tools on `speech` and `decision`, and `invokeTool` rejects
@@ -1225,7 +1227,8 @@ snapshot with `prepareTurnToolSnapshot(profile, request, modelId)` and hands it
 across as data; `runSession` declares `snapshot.wire` at setup instead of
 resolving locally. The profile's `tools.allow` remains the ceiling: any custom
 id in the snapshot outside it is refused with `TheoremError`. Without a snapshot
-and without the registry, a session declares no tools.
+and without the registry, a session declares no tools. For tools a loader loads
+on such a call, and for a resumed call, see **Loading tools on a live call**.
 
 ```ts
 // Startup
@@ -1687,12 +1690,43 @@ Live is a **session** contract (`runSession`), not a turn contract (`runTurn`). 
 | `identity` | yes | `handle`, `options`, `system` |
 | `model` | yes | A binding whose protocol has a `live` endpoint, such as `geminiLive` |
 | `live` | yes | Voice, VAD, transcription, resumption, compression, **`ingress`** (realtime mic / camera / text toggles; text off unless `ingress.text: true`) |
-| `tools` | yes | `{ allow: ToolId[]; parallel? }` — `parallel` orders a step a host runs through `invokeToolStep`. Every allowlisted id and every model `builtInTools` id is wired once at Gemini Live setup regardless of `loadTier` (declarations cannot be added mid-session, so on live every allowed tool is effectively T0) |
+| `tools` | yes | `{ allow: ToolId[]; t1Policy?; t2Loader?; parallel? }` — `parallel` orders a step a host runs through `invokeToolStep`. With no `t1Policy` and no `t2Loader`, every allowlisted id and every model `builtInTools` id is declared at setup regardless of `loadTier`. With either, setup declares the T0 tools and the T2 tools `t1Policy` picks |
 | `guardrails` | optional | Canary, sanitize, egress (live outbound gate) |
 | `inputs` | **no** | Turn file attachments — use `live.ingress` for realtime channels instead |
 | `outputs` | **no** | No structured JSON or SSE/buffered turn streaming on Gemini Live |
 | `turnBehaviour` | `allowSteering` only | `allowSteering: false` stops mid-turn injects and late results. For resumption, use `live.sessionResumption` + `SessionRequest.providerState` |
-| `tools.t1Policy` / `tools.t2Loader` | **no** | Declarations are fixed after setup; the whole allow list is the session declaration set |
+| `tools.t1Policy` / `tools.t2Loader` | yes | See **Loading tools on a live call** below |
+
+#### Loading tools on a live call
+
+Use `t1Policy` and `t2Loader` on a live profile when it has many tools and each reply should carry only the ones it needs. A live socket fixes its tools at setup, so a load opens a new socket.
+
+1. Setup declares the T0 tools and the T2 tools that `t1Policy` picks. `t1Policy` runs once, as the call opens. A throw loads none and reports `hook_failed`.
+2. The model calls the `t2Loader` tool. The host runs it like any call.
+3. When the loader loads a tool that the socket does not declare, the session holds the loader's answer until the model's reply ends.
+4. The session closes the socket and opens one that declares the loaded tools. The new socket gets no resume handle. Its seed is the call so far: the history, the calls still running, and the open user line.
+5. The session sends the loader's answer, then every answer it held meanwhile, as ordinary tool responses.
+
+Everything the host sends after step 4 starts waits for the new socket and reaches it in order: audio, video, text, context, and tool answers. The reconnect bounds the wait; no other limit applies. Audio the old socket took but had not transcribed before it closed is lost.
+
+The model and the user are told nothing. The trace records a `reconnect` span under the session root, with `theorem.tools.loaded`. A reopen that fails sets `error.type` on the span and ends the call with code `1011` and reason `reopen-failed`.
+
+A **relay** is a process that opens the call from a `snapshot` and has another process run each call. Its registry may hold none of the tools. A load works there as follows:
+
+1. The owning process runs the loader with `invokeTool`. The loader's `complete` event carries `loadedTools`: the declarations of the tools it loaded, as the model is sent them.
+2. The relay hands those events, unchanged, to `answerToolCall`. The session declares `loadedTools` with no registry lookup. The in-process path and the relay share this step (`applyLoadedTools`).
+3. Every later `invokeTool` for this call passes `promoted`: the ids `promotedToolIdsFromEvents` reads from the loader's events. Without it, a loaded tool fails `not_loaded`.
+
+The session fails the loader call, and does not reopen, when the answer is not consistent:
+
+- An id the answer loaded and the snapshot grants has no declaration in `loadedTools`.
+- A declaration names a tool the answer did not load, that `tools.allow` does not list, or that the snapshot does not grant.
+
+`forClient` removes `loadedTools` from a visitor's copy. The builder's copy keeps it.
+
+To resume a call, pass the ids loaded before as `promoted` to `prepareTurnToolSnapshot`. The snapshot then declares them. `runSession` refuses a non-empty `SessionRequest.promoted` together with a `snapshot`, with a `config` error.
+
+A relay can register a profile whose `t2Loader` it does not have. The process that resolves the turn's tools refuses a loader that is not a registered function tool.
 
 ### Host profile (`type: 'host'`)
 

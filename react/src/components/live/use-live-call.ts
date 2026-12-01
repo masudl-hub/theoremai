@@ -1,4 +1,4 @@
-import { liveIngressEnabledFromSpec } from '@theoremjs/agents';
+import { liveIngressEnabledFromSpec, TheoremError } from '@theoremjs/agents';
 import type { LiveProfileInterface } from '@theoremjs/agents/interface';
 import type { LiveCallEnd, LiveCallOptions, LiveConnection } from '@theoremjs/web/client';
 import { createTraceFeed, liveState } from '@theoremjs/web/client';
@@ -107,7 +107,10 @@ export type LiveCallInput = {
    * returns its draft as the relay's open message.
    */
   connection: () => LiveConnection | Promise<LiveConnection>;
-  /** How the call captures the camera; see {@link LiveVideoOptions}. */
+  /**
+   * How the call captures the camera; see {@link LiveVideoOptions}. Required when the profile
+   * takes video ingress, since only the host picks the frame rate.
+   */
   video?: LiveVideoOptions;
   /**
    * What the snapshot control does. Left out, the call shows no snapshot control. Pressed while
@@ -257,11 +260,19 @@ export function useLiveCall({ iface, connection, video, ...options }: LiveCallIn
   }, [clientRef, statedJson]);
 
   // why: A video option that cannot work throws here, at setup, not later as a camera failure.
+  if (videoAvailable && !video) {
+    // labels-exempt: builder config error at setup; no user sees it
+    throw new TheoremError(
+      'config',
+      'live video takes video ingress, so it needs video.frameIntervalMs',
+    );
+  }
   if (video) resolveVideoOptions(video);
   // why: A new rate reaches the running camera at once, as the host's own tool may set it mid-call.
   const frameIntervalMs = video?.frameIntervalMs;
   useEffect(() => {
-    if (ui.isVideoOn) ui.videoCaptureRef.current?.setFrameIntervalMs(frameIntervalMs);
+    if (ui.isVideoOn && frameIntervalMs !== undefined)
+      ui.videoCaptureRef.current?.setFrameIntervalMs(frameIntervalMs);
   }, [frameIntervalMs, ui.isVideoOn, ui.videoCaptureRef]);
 
   usePageToolWarnings(iface.tools.page, options.pageTools);

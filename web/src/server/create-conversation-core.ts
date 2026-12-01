@@ -86,6 +86,7 @@ export function createTheoremConversationCore<Item extends InboxItem = InboxItem
       authorizationUrl: options.authorizationUrl,
       onError: options.onError,
       inbox: options.inbox,
+      answeredReply: options.answeredReply,
       beforeSave: options.beforeSave,
       afterSave: options.afterSave,
       compact: options.compact,

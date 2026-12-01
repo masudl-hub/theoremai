@@ -292,7 +292,7 @@ arrives over a wire (the live relay's `trace` envelope) is parsed with
 | Specialist run by a tool | Its own `invoke_agent` record | The calling `execute_tool` span |
 | `invokeTool` | `execute_tool {name}` — one record per invoke | The request's `traceparent` |
 | `invokeToolStep` | `tool_step {profile}` — one record per step, an `execute_tool {name}` span per call under it | The request's `traceparent` |
-| Live session | One record per model response (`{operation} {model}`), one per tool call, and the session root at close | Responses under the session root; a tool under the response that asked for it |
+| Live session | One record per model response (`{operation} {model}`), one per tool call, and the session root at close, which holds a `reconnect` span for each reopen that loaded tools | Responses under the session root; a tool under the response that asked for it |
 | `flushMintTrace` (host) | One `cutout` span | The held turn's root |
 
 Every record of one conversation step shares a trace id, so a reader joins them

@@ -292,3 +292,33 @@ Deno.test("forClient runs the app's redact on a called agent's event too", () =>
   });
   assertEquals(JSON.stringify(copy).includes('cost'), false);
 });
+
+Deno.test("forClient strips a loader's declarations for a visitor and keeps them for the builder", () => {
+  const loadedTools = [
+    { type: 'function' as const, name: 'look_up', description: 'looks up', parameters: {} },
+  ];
+  const event: TurnEvent = {
+    type: 'tool',
+    tool: {
+      name: 'load_tools',
+      callId: 'c3',
+      phase: 'complete',
+      at: 1,
+      output: { loaded: ['look_up'] },
+      loadedTools,
+    },
+  };
+  const visitor = forClient(event);
+  assertEquals(visitor.type === 'tool' && 'loadedTools' in visitor.tool, false);
+  assertEquals(
+    visitor.type === 'tool' && visitor.tool.phase === 'complete' && visitor.tool.output,
+    {
+      loaded: ['look_up'],
+    },
+  );
+  const builder = forClient(event, { reader: 'builder' });
+  assertEquals(
+    builder.type === 'tool' && builder.tool.phase === 'complete' && builder.tool.loadedTools,
+    loadedTools,
+  );
+});

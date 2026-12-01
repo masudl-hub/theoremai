@@ -577,8 +577,8 @@ Deno.test('registration checks a profile against the tools and the profiles alre
   );
   check(
     reg(textProfile({ tools: { allow: ['gone'], t2Loader: 'gone' } })),
-    "Profile p tools.t2Loader 'gone' must be a registered type: 'function' tool",
-    'a loader not registered',
+    'registered',
+    'a loader registered only where the tools resolve',
   );
   const limits = (over: Loose) => textProfile({ inputs: { text: true, ...over } });
   check(

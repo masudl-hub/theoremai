@@ -556,19 +556,21 @@ async function* settleAnswered(
   ctx: CallsContext,
   at: CoreContext,
   answered: AnsweredCall,
+  prepare: AppPrepare | undefined = ctx.options.prepare,
 ): AsyncGenerator<TurnEvent> {
-  yield* invokeAnswered(ctx, at, answered);
+  yield* invokeAnswered(ctx, at, answered, prepare);
 }
 
 async function* invokeAnswered(
   ctx: CallsContext,
   at: CoreContext,
   { callId, pending, answer }: AnsweredCall,
+  prepare: AppPrepare | undefined,
 ): AsyncGenerator<TurnEvent> {
   const host = await at.host;
   // why: The held call goes on with what the application set for its turn: its context, stage handler and credentials.
   const prepared = await preparedTurn(
-    ctx.options.prepare,
+    prepare,
     {
       profile: ctx.profile.id,
       execution: sessionToolCoordinator(ctx.sessions, at.sessionId),
@@ -759,8 +761,9 @@ async function* invokeEvents(
   ctx: CallsContext,
   at: CoreContext,
   answered: AnsweredCall,
+  prepare: AppPrepare | undefined,
 ): AsyncGenerator<TurnEvent> {
-  const events = settleAnswered(ctx, at, answered);
+  const events = settleAnswered(ctx, at, answered, prepare);
   const { pending, answer } = answered;
   yield* recorded(
     ctx.sessions,
@@ -859,12 +862,15 @@ async function* replayOperation(
   );
 }
 
-/** The answered call's events: its saved outcome again, or the call run as answered. */
+/**
+ * The answered call's events: its saved outcome again, or the call run as answered, through
+ * `prepare` (the app's own, unless the caller gives the one bound to the reply the call goes on in).
+ */
 export async function settlingOf(
   ctx: CallsContext,
   at: CoreContext,
   body: TheoremInvokeRequest,
-): Promise<() => AsyncIterable<TurnEvent>> {
+): Promise<(prepare?: AppPrepare) => AsyncIterable<TurnEvent>> {
   const saved = await ctx.sessions.read(at.sessionId);
   const operation = Object.hasOwn(saved.operations, body.operationId)
     ? saved.operations[body.operationId]
@@ -902,5 +908,5 @@ export async function settlingOf(
   const answered = await ctx.sessions.mutate(at.sessionId, (state) =>
     answerPendingGate(state, answerRequest(body), ctx.profile.id),
   );
-  return () => invokeEvents(ctx, at, answered);
+  return (prepare = ctx.options.prepare) => invokeEvents(ctx, at, answered, prepare);
 }

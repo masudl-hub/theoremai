@@ -23,7 +23,7 @@ export interface RunConversationOptions<Item extends InboxItem> {
   inbox: ConversationInbox<Item>;
   policy: InboxPolicy<Item>;
   start: ReplyStart;
-  /** Makes the ids of replies, and of holds the start does not name. */
+  /** Makes the ids of holds and replies the start does not name. */
   newId: () => string;
   /** How often the hold renews its lease while the reply runs, in milliseconds. */
   renewEveryMs: number;
@@ -108,7 +108,7 @@ async function runReply<Item extends InboxItem>(
   signal: AbortSignal,
 ): Promise<{ thrown: unknown } | undefined> {
   const { conversation, inbox, start } = options;
-  const reply = options.newId();
+  const reply = (start.opening === 'message' ? start.reply : undefined) ?? options.newId();
   const handed = new Set<string>();
   const kept = (items: readonly Item[]): readonly Item[] => {
     for (const item of items) handed.add(item.id);

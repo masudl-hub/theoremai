@@ -256,10 +256,10 @@ export type TheoremHandlerOptions<Item extends InboxItem = InboxItem> = ReplyWir
    * and `/follow` the page asks for, in place of the core the handler builds. The page's request
    * reaches it as a `CoreContext`: the session's id, the request's signal, and `host`. The core
    * brings its own profile, provider, inbox, stores, notifier, reply feed and save steps, so none
-   * of these is read here: `prepare`, `onStage`, `inbox`, `beforeSave`, `afterSave`, `compact`,
-   * `lateResultsDecider`, `background`, `notifier`, `replyFeed`, `notifyRetryMs`,
-   * `authorizeToolReplay`, `authorizationUrl`. The handler refuses one set beside it. `intake` and
-   * `onContinue` still run here, and `intake` then needs no `inbox`: the core's own is the one it
+   * of these is read here: `prepare`, `onStage`, `inbox`, `answeredReply`, `beforeSave`,
+   * `afterSave`, `compact`, `lateResultsDecider`, `background`, `notifier`, `replyFeed`,
+   * `notifyRetryMs`, `authorizeToolReplay`, `authorizationUrl`. The handler refuses one set beside
+   * it. `intake` and `onContinue` still run here, and `intake` then needs no `inbox`: the core's own is the one it
    * saves into. `conversationStore` is still required for a profile that keeps a conversation, and
    * the handler reads no conversation from it.
    */
@@ -339,6 +339,7 @@ export type TheoremHostHandlerOptions = Omit<
   | 'conversationStore'
   | 'prepare'
   | 'inbox'
+  | 'answeredReply'
   | 'beforeSave'
   | 'afterSave'
   | 'compact'
@@ -567,6 +568,7 @@ const CORE_OWNED = [
   'prepare',
   'onStage',
   'inbox',
+  'answeredReply',
   'beforeSave',
   'afterSave',
   'compact',
@@ -1027,13 +1029,21 @@ export function createTheoremHandler<Item extends InboxItem = InboxItem>(
     // labels-exempt: builder config error at setup; no user sees it
     throw new TheoremError('config', 'createTheoremHandler needs `inbox` or `core` with `intake`');
   }
-  const { prepare, inbox, beforeSave, afterSave, compact } = options;
+  const { prepare, inbox, answeredReply, beforeSave, afterSave, compact } = options;
   return serve('createTheoremHandler', chat.profile, options, {
     chat,
     wire: (state) =>
       createConversationCore<Item>({
         ...state,
-        options: { ...state.options, prepare, inbox, beforeSave, afterSave, compact },
+        options: {
+          ...state.options,
+          prepare,
+          inbox,
+          answeredReply,
+          beforeSave,
+          afterSave,
+          compact,
+        },
       }),
   });
 }

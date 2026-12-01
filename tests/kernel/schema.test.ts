@@ -101,10 +101,10 @@ Deno.test('EXTRA_FIELDS covers registerTool keys shown in profile docs', () => {
   assertEquals(studioAuth?.options?.includes('bearer'), true);
 });
 
-Deno.test('host is a profile type; load tiers belong to text and image', () => {
+Deno.test('host is a profile type; load tiers belong to text, image and live', () => {
   assertEquals(PROFILE_TYPES.includes('host'), true);
-  assertEquals(fieldMeta('tools.t1Policy')?.profileTypes, ['text', 'image']);
-  assertEquals(fieldMeta('tools.t2Loader')?.profileTypes, ['text', 'image']);
+  assertEquals(fieldMeta('tools.t1Policy')?.profileTypes, ['text', 'image', 'live']);
+  assertEquals(fieldMeta('tools.t2Loader')?.profileTypes, ['text', 'image', 'live']);
   assertEquals(fieldMeta('profile.type')?.doc?.includes('host'), true);
 });
 

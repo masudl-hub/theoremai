@@ -227,7 +227,8 @@ export type HoldStop = {
 /**
  * The turn the app runs for one model run of a reply, as `TurnWiring.prepare` is. `run` is the
  * reply's hold of the app's `inbox`: the items it opened with, and `take` for those that arrive
- * as it runs. It is unset with no app inbox, and for the turn of an answered call. A
+ * as it runs. It is unset with no app inbox, and for the turn of an answered call unless the
+ * call goes on as the reply that paused (`answeredReply: 'paused'`), whose hold it then is. A
  * `ReplyRefusal` in place of the turn makes the app's line the reply, saved as `refused`, with no
  * model run; the turn of an answered call cannot be refused.
  */
@@ -291,6 +292,12 @@ export type ReplyWiring<Item extends InboxItem = InboxItem> = SaveHooks<Item> & 
    * app's inbox holds every item a reply is told.
    */
   inbox?: (at: CoreContext) => AppInbox<Item>;
+  /**
+   * Which reply the person's answer to a paused call runs as. `new` (the default):
+   * a reply with a new id, as for any message. `paused`: the reply that paused, under its own id,
+   * so what it saves before and after the answer is one reply.
+   */
+  answeredReply?: 'new' | 'paused';
 };
 
 /** Refuses an app's inbox beside a decider for the session's: one inbox holds what a reply is told. */
@@ -1498,17 +1505,36 @@ async function answer<Item extends InboxItem>(
   const opened = await openConversation(host, body.conversation, { kind: 'answer', call });
   const settling = await settlingOf(ctx, at, body);
   const paused = opened.conversation.paused?.reply;
-  return heldLines(ctx, at, host, opened, { opening: 'message', takeOver: true }, (held) =>
+  const asPaused = paused !== undefined && ctx.options.answeredReply === 'paused';
+  const start: ReplyStart = asPaused
+    ? { opening: 'message', takeOver: true, reply: paused }
+    : { opening: 'message', takeOver: true };
+  return heldLines(ctx, at, host, opened, start, (held) =>
     answered(held, paused, () =>
       answerReply({
         host,
         opened,
         call,
-        settling: settling(),
+        settling: settling(inPausedReply(ctx.options.prepare, asPaused, held)),
         runner: chatRunner(ctx, at, body, held),
       }),
     ),
   );
+}
+
+/**
+ * The app's `prepare` for an answered call's turn. Going on as the reply that paused
+ * (`answeredReply: 'paused'`), it is given that reply's hold of the app's inbox, as each model
+ * run of the reply is; otherwise the call's turn has no reply of its own and is given none.
+ */
+function inPausedReply<Item extends InboxItem>(
+  prepare: ReplyPrepare<Item> | undefined,
+  asPaused: boolean,
+  held: HeldRun<Item>,
+): ReplyPrepare<Item> | undefined {
+  if (prepare === undefined || !asPaused || held.reads.from !== 'app') return prepare;
+  const run = held.reads.run;
+  return (turn) => prepare(turn, run);
 }
 
 /**

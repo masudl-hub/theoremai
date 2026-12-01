@@ -120,7 +120,7 @@ export const logisticsAgent = defineProfile({
 * **`t1Policy`**: A host function called at the start of every turn. It receives `ToolLoadContext` (`path`, `input`, `host`) and returns an array of `T2` tool names to load for this exchange. You can import your own routing logic here—such as rule-based heuristics, keyword matching, or embedding similarity search.
 * **`t2Loader`**: Names a function tool the model can call mid-turn when its current toolset is insufficient. The loader tool executes host search logic and returns `{ loaded: [...] }` with the newly loaded tool names.
 
-Live and host profiles ignore `loadTier` and load all allowed tools at turn start.
+Host profiles ignore `loadTier` and load every allowed tool. A live profile does the same when it sets neither `t1Policy` nor `t2Loader`. With either, it tiers: `t1Policy` runs once as the call opens, and a load reopens the socket with the loaded tools after the model's reply ends.
 
 ---
 

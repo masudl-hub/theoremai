@@ -139,14 +139,12 @@ export const PROFILE_FIELD_SCOPE: Readonly<Record<string, ProfileFieldScope>> = 
     reason: 'speech, transcription, decision, and embedding profiles call no tools',
   },
   'tools.t1Policy': {
-    profileTypes: ['text', 'image'],
-    reason:
-      'live wires every allowed tool once at session setup, and a host profile can execute every allowed tool',
+    profileTypes: ['text', 'image', 'live'],
+    reason: 'a host profile can execute every allowed tool',
   },
   'tools.t2Loader': {
-    profileTypes: ['text', 'image'],
-    reason:
-      'live function declarations are fixed at session setup, and a host profile can execute every allowed tool',
+    profileTypes: ['text', 'image', 'live'],
+    reason: 'a host profile can execute every allowed tool',
   },
   inputs: {
     profileTypes: ['text', 'image', 'transcription', 'live', 'decision', 'embedding'],

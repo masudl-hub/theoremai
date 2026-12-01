@@ -1038,7 +1038,12 @@ function validatedProfile(input: ProfileDefinition): Profile {
         ...modelFields,
         live: input.live,
         inputs: input.inputs,
-        tools: { allow: input.tools.allow, ...optionalParallel(input.tools.parallel) },
+        tools: {
+          allow: input.tools.allow,
+          ...(input.tools.t1Policy ? { t1Policy: input.tools.t1Policy } : {}),
+          ...(input.tools.t2Loader ? { t2Loader: input.tools.t2Loader } : {}),
+          ...optionalParallel(input.tools.parallel),
+        },
         turnBehaviour: input.turnBehaviour,
         guardrails,
         observability,

@@ -279,6 +279,32 @@ class LiveTrace {
       this.bound = { ...bound, binding: { ...bound.binding, keySlot: String(row.keySlot) } };
   }
 
+  /**
+   * A reopen for the tools a loader loaded: one `reconnect` span under the root, from the old
+   * socket's close to the new socket's setup. `end` takes the reopen's failure, when it failed.
+   */
+  reconnect(loaded: readonly string[]): (failure?: unknown) => void {
+    const span = this.root.child('reconnect', {
+      attributes: { 'theorem.tools.loaded': [...loaded] },
+    });
+    return (failure) => {
+      if (failure === undefined) {
+        span.end();
+        return;
+      }
+      span.set({ 'error.type': errorKind(failure) });
+      span.end({
+        code: 'ERROR',
+        message: failure instanceof Error ? failure.message : String(failure),
+      });
+    };
+  }
+
+  /** The request the reopened socket was set up with, so later responses record its tools. */
+  rebind(change: Pick<ModelRequest, 'wireTools' | 'history' | 'context'>): void {
+    if (this.bound) this.bound = { ...this.bound, request: { ...this.bound.request, ...change } };
+  }
+
   setup(frame: Record<string, unknown>): void {
     this.root.event('theorem.upstream.row', { row: traceJson(frame) });
     this.root.event('theorem.session', { kind: 'setup_complete' });

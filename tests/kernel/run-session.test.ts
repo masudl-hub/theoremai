@@ -631,6 +631,106 @@ Deno.test('runSession setup declarations equal the full allow list regardless of
   liveMock.close();
   await session.close();
 });
+Deno.test('runSession reopens a live call with the tools its loader loaded, seeded and answered there', async () => {
+  clearProfiles();
+  resetTools();
+  registerTool({
+    type: 'function',
+    name: 'session_loader',
+    description: 'loads tools',
+    category: 'test',
+    access: 'read-only',
+    paths: ['*'],
+    loadTier: 'T0',
+    permission: 'auto',
+    input: z.object({ names: z.array(z.string()) }),
+    output: z.object({ loaded: z.array(z.string()) }),
+    handler: () => ({ loaded: ['session_deferred'] }),
+  });
+  registerTool({
+    type: 'function',
+    name: 'session_deferred',
+    description: 'T2 tool',
+    category: 'test',
+    access: 'read-only',
+    paths: ['*'],
+    loadTier: 'T2',
+    permission: 'auto',
+    input: z.object({}),
+    output: z.object({ finding: z.string() }),
+    handler: () => ({ finding: 'ok' }),
+  });
+  const profile = defineProfile({
+    type: 'live',
+    id: 'session_live_reopen',
+    identity: { handle: 'live', system: 'hi' },
+    models: { gemini31FlashLive: { ...HOST_BINDINGS.gemini31FlashLive, keySlot: 'main' } },
+    live: { voice: 'Aoede' },
+    tools: { allow: ['session_loader', 'session_deferred'], t2Loader: 'session_loader' },
+  });
+  registerProfile(profile);
+  const sockets: MockLiveWebSocket[] = [];
+  const session = await runSession(
+    { profile: profile.id },
+    {
+      vault: { main: 'test-key' },
+      openWebSocket: () => {
+        const socket = new MockLiveWebSocket();
+        sockets.push(socket);
+        setTimeout(() => socket.open(), 0);
+        return Promise.resolve(socket as unknown as WebSocket);
+      },
+    },
+  );
+  const events: TurnEvent[] = [];
+  const drain = (async () => {
+    for await (const ev of session.events()) events.push(ev);
+  })();
+  const until = async (ready: () => boolean, what: string) => {
+    for (let i = 0; i < 200 && !ready(); i += 1) await new Promise((r) => setTimeout(r, 0));
+    if (!ready()) throw new Error(`never: ${what}`);
+  };
+  const [first] = sockets;
+  if (!first) throw new Error('no socket opened');
+  assertEquals(declaredToolNames(first), ['session_loader']);
+  first.deliver({
+    toolCall: {
+      functionCalls: [{ id: 'w1', name: 'session_loader', args: { names: ['session_deferred'] } }],
+    },
+  });
+  await until(
+    () => events.some((ev) => ev.type === 'tool' && ev.tool.phase === undefined),
+    'the loader call surfaced',
+  );
+  const call = events.find((ev) => ev.type === 'tool' && ev.tool.phase === undefined);
+  if (call?.type !== 'tool') throw new Error('no call');
+  await session.executeTool({ callId: call.tool.callId });
+  assertEquals(sockets.length, 1);
+  first.deliver({ serverContent: { generationComplete: true } });
+  first.deliver({ serverContent: { turnComplete: true } });
+  await until(
+    () => (sockets[1]?.sent ?? []).some((frame) => frame.includes('"toolResponse"')),
+    'the loader answered on the new socket',
+  );
+  const second = sockets[1] as MockLiveWebSocket;
+  assertEquals(declaredToolNames(second), ['session_loader', 'session_deferred']);
+  assertEquals(
+    first.sent.some((frame) => frame.includes('"toolResponse"')),
+    false,
+  );
+  const kinds = second.sent.map((frame) => Object.keys(JSON.parse(frame))[0]);
+  assertEquals(kinds, ['setup', 'clientContent', 'toolResponse']);
+  const seed = JSON.parse(second.sent[1] as string).clientContent.turns as {
+    role: string;
+    parts: { functionCall?: { name: string } }[];
+  }[];
+  assertEquals(seed.at(-1)?.parts[0]?.functionCall?.name, 'session_loader');
+  const answer = JSON.parse(second.sent[2] as string).toolResponse.functionResponses[0];
+  assertEquals(answer.name, 'session_loader');
+  second.close();
+  await session.close();
+  await drain.catch(() => undefined);
+});
 function registerTieredSessionTools(): void {
   for (const [name, loadTier] of [
     ['snap_t0', 'T0'],

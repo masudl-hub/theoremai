@@ -131,9 +131,13 @@ export async function openRegisteredLiveSession(
     policy,
   );
   const call = guardedCall(provider, binding, 'live', host, { ...request, liveConnection: true });
-  const session = await call.openSession(
+  let session = await call.openSession(
     protocolRequest(request, protocolOf(provider, binding), restored),
   );
+  /** The request the open socket was set up with; a reopen replaces it. */
+  let current = request;
+  /** The socket a reopen closed, and the reopen that replaces it. */
+  let retiring: { session: ProtocolSession; opened: Promise<void> } | undefined;
   let sends = Promise.resolve();
   const send = (fn: () => Promise<void>) => {
     sends = sends.then(() => withProviderAbort(fn, request.signal));
@@ -160,6 +164,24 @@ export async function openRegisteredLiveSession(
         }),
       );
     },
+    reopen(next) {
+      // invariant: Every send made after this call waits behind it, so it reaches the new socket,
+      // in order, once that socket is set up.
+      const opened = sends.then(() =>
+        withProviderAbort(async () => {
+          const { history, context, wireTools } = next();
+          const retired = session;
+          retiring = { session: retired, opened };
+          current = { ...request, wireTools, history, context, input: [] };
+          await retired.close('tools-loaded');
+          session = await call.openSession(
+            protocolRequest(current, protocolOf(provider, binding), {}),
+          );
+        }, request.signal),
+      );
+      sends = opened;
+      return opened;
+    },
     close(_code, reason) {
       sends = sends.then(
         () => session.close(reason),
@@ -174,81 +196,108 @@ export async function openRegisteredLiveSession(
       let boundary: ModelEvent[] = [];
       let reasoning: ReasoningPart[] = [];
       let failed = false;
-      const iterator = session.events()[Symbol.asyncIterator]();
-      try {
-        while (true) {
-          const next = await withProviderAbort(() => iterator.next(), request.signal);
-          if (next.done) break;
-          const raw = next.value;
-          await withProviderAbort(() => sends, request.signal);
-          const event = raw;
-          if (event.type === 'raw') continue;
-          if (event.type === 'reasoning') {
-            const { type: _type, ...part } = event;
-            reasoning.push(part as ReasoningPart);
-            continue;
-          }
-          if (event.type === 'session' && event.session.kind === 'turn_complete') {
-            boundary.push(event);
-            continue;
-          }
-          if (
-            event.type === 'session' &&
-            boundary.length &&
-            !pending.length &&
-            (event.session.kind === 'working' || event.session.kind === 'idle')
-          ) {
-            yield streamingBatch([...boundary, event]);
-            boundary = [];
-            continue;
-          }
-          if (event.type === 'tool_call') {
-            rememberLiveCall(event.call, callNames, request.history);
-            pending.push(queuedCall(event.call, pending, reasoning));
-            continue;
-          }
-          if (event.type === 'tool_cancel') {
-            const cancelled = cancelBatch(event.callId, callNames);
-            pending = pending.filter(
-              (item) => item.type !== 'tool' || item.tool.callId !== event.callId,
-            );
-            yield cancelled;
-            continue;
-          }
-          if (event.type === 'error') failed = true;
-          if (event.type === 'done') {
-            if (event.stop.kind === 'generation_complete') {
-              yield streamingBatch([{ type: 'done', stop: event.stop }]);
+      for (;;) {
+        const reading = session;
+        const iterator = reading.events()[Symbol.asyncIterator]();
+        try {
+          while (true) {
+            const next = await withProviderAbort(() => iterator.next(), request.signal);
+            if (next.done) break;
+            const raw = next.value;
+            await withProviderAbort(() => sends, request.signal);
+            const event = raw;
+            if (event.type === 'raw') continue;
+            if (event.type === 'reasoning') {
+              const { type: _type, ...part } = event;
+              reasoning.push(part as ReasoningPart);
               continue;
             }
-            yield await liveTerminalBatch(
-              provider,
-              binding,
-              call.keySlot(),
-              request,
-              event,
-              failed,
-              pending,
-              boundary,
-            );
-            pending = [];
-            boundary = [];
-            reasoning = [];
-            failed = false;
-          } else yield streamingBatch([event as ModelEvent]);
+            if (event.type === 'session' && event.session.kind === 'turn_complete') {
+              boundary.push(event);
+              continue;
+            }
+            if (
+              event.type === 'session' &&
+              boundary.length &&
+              !pending.length &&
+              (event.session.kind === 'working' || event.session.kind === 'idle')
+            ) {
+              yield streamingBatch([...boundary, event]);
+              boundary = [];
+              continue;
+            }
+            if (event.type === 'tool_call') {
+              rememberLiveCall(event.call, callNames, current.history);
+              pending.push(queuedCall(event.call, pending, reasoning));
+              continue;
+            }
+            if (event.type === 'tool_cancel') {
+              const cancelled = cancelBatch(event.callId, callNames);
+              pending = pending.filter(
+                (item) => item.type !== 'tool' || item.tool.callId !== event.callId,
+              );
+              yield cancelled;
+              continue;
+            }
+            if (event.type === 'error') failed = true;
+            if (event.type === 'done') {
+              if (event.stop.kind === 'generation_complete') {
+                yield streamingBatch([{ type: 'done', stop: event.stop }]);
+                continue;
+              }
+              yield await liveTerminalBatch(
+                provider,
+                binding,
+                call.keySlot(),
+                current,
+                event,
+                failed,
+                pending,
+                boundary,
+              );
+              pending = [];
+              boundary = [];
+              reasoning = [];
+              failed = false;
+            } else yield streamingBatch([event as ModelEvent]);
+          }
+        } finally {
+          const returned = iterator.return?.();
+          if (returned) void returned.catch(() => {});
         }
-      } finally {
-        const returned = iterator.return?.();
-        if (returned) void returned.catch(() => {});
+        if (pending.length || boundary.length)
+          yield {
+            type: 'batch',
+            row: {},
+            turnPhase: 'abort',
+            events: [{ type: 'done', stop: { kind: 'stream_incomplete' } }],
+          };
+        pending = [];
+        boundary = [];
+        reasoning = [];
+        failed = false;
+        // why: A socket a reopen closed is not the call ending; its replacement is read next.
+        if (retiring?.session !== reading) {
+          yield liveClosedItem(reading.closeInfo?.());
+          return;
+        }
+        try {
+          await retiring.opened;
+        } catch (error) {
+          yield {
+            type: 'closed',
+            code: 1011,
+            reason: 'reopen-failed',
+            error:
+              error instanceof TheoremError
+                ? error
+                : new TheoremError('unavailable', labelText('provider.session_closed'), {
+                    cause: error,
+                  }),
+          };
+          return;
+        }
       }
-      if (pending.length || boundary.length)
-        yield {
-          type: 'batch',
-          row: {},
-          turnPhase: 'abort',
-          events: [{ type: 'done', stop: { kind: 'stream_incomplete' } }],
-        };
-      yield liveClosedItem(session.closeInfo?.());
     },
   };
 }

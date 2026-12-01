@@ -335,7 +335,7 @@ Deno.test('promoteBuiltin adds a builtin, evicts conflicts declared on either si
   }
 });
 
-Deno.test('initialVisible shows every gated tool for live and host, and only T0 tools otherwise', () => {
+Deno.test('initialVisible shows every gated tool for host and for live with no loader or policy, and only T0 tools otherwise', () => {
   const gated = ['f0', 'f1', 'f2', 'b0', 'b1', 'missing'];
   for (const type of ['live', 'host'] as const) {
     const out = initialVisible(tools, as<Profile>({ type }), gated);
@@ -344,6 +344,11 @@ Deno.test('initialVisible shows every gated tool for live and host, and only T0 
   }
   for (const type of ['text', 'image', 'decision'] as const) {
     check(initialVisible(tools, as<Profile>({ type }), gated), ['f0', 'b0'], `${type} T0 only`);
+  }
+  for (const spec of [{ t2Loader: 'f0' }, { t1Policy: () => [] }]) {
+    const live = as<Profile>({ type: 'live', tools: { allow: [], ...spec } });
+    check(initialVisible(tools, live, gated), ['f0', 'b0'], `live ${Object.keys(spec)} T0 only`);
+    check(initialBuiltins(tools, live, gated), ['b0'], `live ${Object.keys(spec)} T0 builtins`);
   }
 });
 
@@ -732,11 +737,22 @@ Deno.test('expandT1Policy leaves a T0 selection alone even when it is not yet vi
   check(state.executable, [], 'executable recomputed');
 });
 
-Deno.test('expandT1Policy without a policy, or on a live or host profile, changes nothing', async () => {
+Deno.test('expandT1Policy loads the T2 tools a live policy picks', async () => {
+  const state = snapshot({ gated: ['f0', 'f1'], visible: ['f0'], executable: ['f0'] });
+  const profile = as<Profile>({
+    id: 'p',
+    type: 'live',
+    tools: { allow: [], t1Policy: () => ['f1'] },
+  });
+  await expandT1Policy(tools, state, profile, req());
+  check(state.visible, ['f0', 'f1'], 'visible');
+  check(state.executable, ['f0', 'f1'], 'executable');
+});
+
+Deno.test('expandT1Policy without a policy, or on a host profile, changes nothing', async () => {
   for (const profile of [
     as<Profile>({ type: 'text', tools: { allow: [] } }),
     as<Profile>({ type: 'decision' }),
-    as<Profile>({ type: 'live', tools: { allow: [], t1Policy: () => ['f1'] } }),
     as<Profile>({ type: 'host', tools: { allow: [], t1Policy: () => ['f1'] } }),
   ]) {
     const state = snapshot({ gated: ['f1'], executable: ['kept'] });
@@ -778,7 +794,7 @@ Deno.test('promoteLoadedTools rejects non-string and prototype-polluting ids wit
   }
 });
 
-Deno.test('promoteLoadedTools does nothing for live and host profiles, even with invalid ids', () => {
+Deno.test('promoteLoadedTools does nothing for host, or for live with no loader or policy, even with invalid ids', () => {
   for (const type of ['live', 'host'] as const) {
     const profile = as<Profile>({ type, tools: { allow: ['f2'] } });
     const state = snapshot({ gated: ['f2'], executable: ['keep'] });
@@ -789,6 +805,22 @@ Deno.test('promoteLoadedTools does nothing for live and host profiles, even with
     }
     check(state, snapshot({ gated: ['f2'], executable: ['keep'] }), `${type} state untouched`);
   }
+});
+
+Deno.test('promoteLoadedTools promotes T2 tools on a live profile with a loader', () => {
+  const profile = as<Profile>({
+    id: 'p',
+    type: 'live',
+    tools: { allow: ['f2', 'loader'], t2Loader: 'loader' },
+  });
+  const state = snapshot({ gated: ['f2'] });
+  check(promoteLoadedTools(tools, state, ['f2'], profile), { promoted: ['f2'] }, 'promoted');
+  check(state.visible, ['f2'], 'visible');
+  check(
+    state.wire.map((tool) => tool.name),
+    ['f2'],
+    'wire',
+  );
 });
 
 Deno.test('promoteLoadedTools promotes gated, path-matching T2 tools in order, and skips others silently', () => {

@@ -45,7 +45,12 @@ import type { TurnTaint } from '../../../guardrails/types.ts';
 import { resolveObservabilityPolicy } from '../../../observability/resolve-policy.ts';
 import type { TraceSink } from '../../../observability/trace-sink.ts';
 import { liveToolReadBack } from '../../../providers/live.ts';
-import type { LiveConnection, LiveGoAway, LiveQueueItem } from '../../../providers/types.ts';
+import type {
+  LiveConnection,
+  LiveGoAway,
+  LiveQueueItem,
+  LiveReopen,
+} from '../../../providers/types.ts';
 import {
   type CredentialSource,
   isSealedSource,
@@ -101,7 +106,14 @@ import {
 } from '../../tools/operation.ts';
 import { ownToolsOf } from '../../tools/project.ts';
 import type { ToolRegistry } from '../../tools/registry.ts';
-import { cloneTurnToolSnapshot } from '../../tools/resolve.ts';
+import {
+  applyT1Policy,
+  cloneTurnToolSnapshot,
+  extractLoadedIds,
+  profileToolsSpec,
+  promoteLoadedTools,
+  promoteTurnTools,
+} from '../../tools/resolve.ts';
 import type {
   InvokeToolResume,
   ToolFailure,
@@ -201,6 +213,9 @@ export interface LiveLines {
    */
   keep(line: LiveLine): Promise<void>;
 }
+
+/** A call's answer, held for the socket that declares what the loader loaded. */
+type HeldAnswer = { callId: string; name: string; readBack: string; parts?: InteractionPart[] };
 
 type HeldCall = {
   operationId: string;
@@ -752,6 +767,24 @@ function buildLiveSession(args: {
   };
   /** What the model has said this turn: one line, kept when the turn ends. */
   let assistantLine = '';
+  /** The note of the next user line, sent to the model before its words; history keeps it once the line closes. */
+  let openLineNote =
+    lines && args.firstLineId !== undefined
+      ? lines.note({ id: args.firstLineId, role: 'user' })
+      : undefined;
+  /** The context the socket holds outside history: the opening context, then the host's latest. */
+  let contextGiven: readonly string[] = args.openingContext?.texts ?? [];
+  const loader = profileToolsSpec(profile)?.t2Loader;
+  /** The function tools the open socket declares. */
+  let declared = new Set(snapshot.wire.map((tool) => tool.name));
+  /**
+   * A reopen that declares what the loader loaded. Until the model's reply ends, every call's
+   * answer waits in `answers`; then the socket reopens and they go to the new one. A loader
+   * answer that loads more while the reopen runs waits in `later`, for the next one.
+   */
+  let reopen:
+    | { answers: HeldAnswer[]; started: boolean; sentDuring: Set<string>; later: HeldAnswer[] }
+    | undefined;
 
   const hearUser = (text: string, typed: boolean) => {
     userLine.text = typed && userLine.text ? `${userLine.text} ${text}` : `${userLine.text}${text}`;
@@ -820,7 +853,77 @@ function buildLiveSession(args: {
   ) => {
     recordToolSettle({ name: held.name, callId, arguments: held.arguments }, readBack, parts);
     assertOpen();
+    const answer: HeldAnswer = { callId, name: held.name, readBack, ...(parts ? { parts } : {}) };
+    const loads = held.name === loader && snapshot.wire.some((tool) => !declared.has(tool.name));
+    if (reopen && !reopen.started) {
+      reopen.answers.push(answer);
+      return;
+    }
+    if (reopen && loads) {
+      reopen.later.push(answer);
+      return;
+    }
+    if (!reopen && loads) {
+      reopen = { answers: [answer], started: false, sentDuring: new Set(), later: [] };
+      startReopen();
+      return;
+    }
+    reopen?.sentDuring.add(callId);
     connection.sendToolResponse(callId, held.name, readBack, parts);
+  };
+
+  /** What the new socket is seeded with: history, less the answers it is sent after setup, plus what is open. */
+  const reseed = (answered: ReadonlySet<string>): TurnHistoryMessage[] => {
+    const seed = (structuredClone(history) as TurnHistoryMessage[]).filter(
+      (message) =>
+        message.role !== 'tool' ||
+        message.tool_call_id === undefined ||
+        !answered.has(message.tool_call_id),
+    );
+    for (const [callId, held] of calls) {
+      if (seed.some((message) => message.tool_calls?.some((call) => call.id === callId))) continue;
+      joinLiveCall(seed, { callId, name: held.name, arguments: held.arguments });
+    }
+    if (openLineNote) seed.push({ role: 'system', content: openLineNote });
+    const heard = userLine.text.trim();
+    if (heard) seed.push({ role: 'user', content: heard });
+    return seed;
+  };
+
+  /**
+   * Once the model's reply has ended, close the socket and open one that declares the loaded
+   * tools, seeded with the call so far; the held answers follow the seed, so the model goes on.
+   */
+  const startReopen = () => {
+    const pending = reopen;
+    if (!pending || pending.started || responding || closed) return;
+    pending.started = true;
+    const end = trace.reconnect(
+      snapshot.wire.filter((tool) => !declared.has(tool.name)).map((tool) => tool.name),
+    );
+    const opened = connection.reopen((): LiveReopen => {
+      const answered = new Set([...pending.answers.map((a) => a.callId), ...pending.sentDuring]);
+      const next = {
+        wireTools: structuredClone(snapshot.wire),
+        history: reseed(answered),
+        context: [...contextGiven],
+      };
+      declared = new Set(next.wireTools.map((tool) => tool.name));
+      trace.rebind(next);
+      return next;
+    });
+    for (const a of pending.answers)
+      connection.sendToolResponse(a.callId, a.name, a.readBack, a.parts);
+    opened.then(
+      () => {
+        end();
+        reopen = pending.later.length
+          ? { answers: pending.later, started: false, sentDuring: new Set(), later: [] }
+          : undefined;
+        startReopen();
+      },
+      (failure: unknown) => end(failure),
+    );
   };
 
   const settleHeld = (
@@ -992,6 +1095,7 @@ function buildLiveSession(args: {
   const landContext = (context: TurnContext) => {
     const read = readSessionContext(profile, context);
     noteContext(read);
+    contextGiven = read.texts;
     for (const text of read.texts) {
       assertOpen();
       connection.sendContext(text);
@@ -1011,7 +1115,9 @@ function buildLiveSession(args: {
     let id = '';
     const noted = withIngress(async () => {
       id = await host.reserve();
-      if (!closed) connection.sendContext(host.note({ id, role: 'user' }));
+      if (closed) return;
+      openLineNote = host.note({ id, role: 'user' });
+      connection.sendContext(openLineNote);
     }).then(() => id);
     // why: A failure is reported where the id is needed, when its line closes; a line never
     // spoken needs no id.
@@ -1024,6 +1130,7 @@ function buildLiveSession(args: {
     const { id: lineId, text: said } = userLine;
     const text = said.trim();
     if (!text) return;
+    openLineNote = undefined;
     userLine = { id: lines && !ending ? reserveUserLine(lines) : undefined, text: '' };
     if (!lines || !lineId) {
       history.push({ role: 'user', content: text });
@@ -1553,6 +1660,7 @@ function buildLiveSession(args: {
         yield projectGuardrailTurnEvent(stampDone(ev), includeMatch);
       }
     }
+    startReopen();
   };
 
   const streamToHost = async function* (): AsyncGenerator<TurnEvent> {
@@ -1785,6 +1893,16 @@ function buildLiveSession(args: {
       if (readBack === undefined) {
         throw new TheoremError('request', `the run answering call ${callId} carries no readBack`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
       }
+      if (settled.phase === 'complete' && held.name === loader) {
+        // why: The run that loaded the tools had its own snapshot; this call declares them too.
+        const loaded = extractLoadedIds(settled.output) ?? [];
+        const { failure } = promoteLoadedTools(args.tools, snapshot, loaded, profile);
+        if (failure) {
+          forward();
+          settleHeldFailure(callId, held, failure);
+          return { failure };
+        }
+      }
       forward();
       settleHeld(callId, held, readBack);
       if (settled.phase === 'background') return {};
@@ -1872,8 +1990,13 @@ async function openTracedSession(
     ...(lines && firstLineId !== undefined ? [lines.note({ id: firstLineId, role: 'user' })] : []),
   ];
 
+  const opened: TurnEvent[] = [...requestEvents];
   if (req.snapshot) {
     gen0.tools = sessionSnapshotWithinAllow(profile, req.snapshot);
+  } else {
+    const t1Policy = await applyT1Policy(registry.tools, gen0.tools, profile, safe);
+    if (t1Policy) opened.push(hookFailed('tools.t1Policy', t1Policy.crashed, { span: trace.root }));
+    promoteTurnTools(registry.tools, gen0.tools, req.promoted);
   }
   gen0.builtins = gen0.tools.builtins;
 
@@ -1949,7 +2072,7 @@ async function openTracedSession(
     snapshot: gen0.tools,
     historySeed: req.history,
     openInitialCycle: hasInitialInput,
-    requestEvents,
+    requestEvents: opened,
     openingContext,
     opening: hasInitialInput ? undefined : openingPrompt(profile, req, turnFacts(profile, safe)),
     trace,

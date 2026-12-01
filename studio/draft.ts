@@ -935,7 +935,7 @@ export function draftAllows(draft: StudioDraft, path: string): boolean {
 
 /**
  * Why `tool` never loads on this draft: the studio can't write a T1 policy, so a T2 tool loads
- * only through the T2 loader. In a workspace every agent shows the whole library, so `allowed`
+ * only through the T2 loader. A live call with no loader declares every allowed tool. In a workspace every agent shows the whole library, so `allowed`
  * says which tools this agent runs: the rest are not its to load.
  */
 export function loadTierWarning(
@@ -946,6 +946,7 @@ export function loadTierWarning(
   if (allowed && !allowed.includes(tool.key)) return undefined;
   if (
     tool.loadTier === 'T2' &&
+    draft.identity.profileType !== 'live' &&
     draftAllows(draft, 'tools.t2Loader') &&
     !draft.tools.t2Loader.trim()
   ) {

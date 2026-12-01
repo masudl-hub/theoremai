@@ -98,6 +98,7 @@ type TraceSpanType =
   | 'session'
   | 'call'
   | 'response'
+  | 'reconnect'
   | 'tool'
   | 'http'
   | 'cutout'
@@ -1074,6 +1075,12 @@ const SPAN_ATTRIBUTES: Readonly<Record<string, TraceAttributeMeta>> = {
     'parts',
     'Media and other parts the result carried.',
   ),
+  'theorem.tools.loaded': attr(
+    'tool',
+    'Loaded tools',
+    'list',
+    'The tools the loader loaded, which the reopened socket declares.',
+  ),
   'theorem.tool.data': attr('tool', 'Raw output', 'json', "The tool's output before formatting."),
   'theorem.tool.outcome': attr('tool', 'Outcome', 'text', 'How the call settled.', TOOL_OUTCOMES),
   'theorem.tool.origin': attr(
@@ -1773,6 +1780,10 @@ const TRACE_SPAN_TYPES: Readonly<Record<TraceSpanType, TraceOptionMeta>> = {
   session: { label: 'Live session', doc: 'A Live session, from setup to close.' },
   call: { label: 'Model call', doc: 'One request to a model and its answer.' },
   response: { label: 'Live response', doc: 'One spoken response in a Live session.' },
+  reconnect: {
+    label: 'Reconnect',
+    doc: 'The Live session closed its socket and opened one that declares the tools its loader loaded.',
+  },
   tool: { label: 'Tool call', doc: 'One tool call theorem ran, from its hooks to settlement.' },
   http: { label: 'HTTP try', doc: 'One HTTP attempt of a model call.' },
   cutout: { label: 'Cutout', doc: 'A side effect the host recorded after the turn.' },
@@ -1835,6 +1846,7 @@ function traceSpanMeta(span: TraceSpan): TraceSpanMeta {
     return withSubject('http', stringAttribute(span, 'url.path'));
   }
   if (span.name === 'cutout') return withSubject('cutout', stringAttribute(span, 'url.path'));
+  if (span.name === 'reconnect') return withSubject('reconnect', undefined);
   if (span.name === 'theorem.eval.trial' || span.name === 'theorem.eval.run') {
     return withSubject('evaluation', stringAttribute(span, 'theorem.evaluation.suite'));
   }

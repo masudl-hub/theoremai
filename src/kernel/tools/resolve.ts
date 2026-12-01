@@ -51,7 +51,9 @@ export function profileToolAllow(profile: Profile): readonly ToolId[] {
 }
 
 export function profileToolsSpec(profile: Profile): ProfileToolsSpec | undefined {
-  return profile.type === 'text' || profile.type === 'image' ? profile.tools : undefined;
+  return profile.type === 'text' || profile.type === 'image' || profile.type === 'live'
+    ? profile.tools
+    : undefined;
 }
 
 /** `tools.parallel` as the profile sets it: whether a step's calls run side by side. */
@@ -159,9 +161,16 @@ export function promoteBuiltin(tools: ToolRegistry, state: TurnToolSnapshot, id:
   state.builtins.push(id);
 }
 
-/** Live declarations are fixed at session setup, so every allowed tool there is effectively T0. */
+/** A live profile with no `t1Policy` or `t2Loader` declares every allowed tool at setup, as it always has. */
+function loadsEveryTool(profile: Profile): boolean {
+  if (profile.type === 'host') return true;
+  if (profile.type !== 'live') return false;
+  const spec = profileToolsSpec(profile);
+  return !spec?.t1Policy && !spec?.t2Loader;
+}
+
 export function initialVisible(tools: ToolRegistry, profile: Profile, gated: ToolId[]): ToolId[] {
-  if (profile.type === 'live' || profile.type === 'host') {
+  if (loadsEveryTool(profile)) {
     return [...gated];
   }
   return gated.filter((id) => tools.get(id)?.loadTier === 'T0');
@@ -172,7 +181,7 @@ export function initialBuiltins(tools: ToolRegistry, profile: Profile, gated: To
     tools,
     gated.filter((id) => {
       const tool = tools.get(id);
-      return tool?.type === 'builtin' && (profile.type === 'live' || tool.loadTier === 'T0');
+      return tool?.type === 'builtin' && (loadsEveryTool(profile) || tool.loadTier === 'T0');
     }),
   );
 }
@@ -344,7 +353,7 @@ export function promoteLoadedTools(
   loaded: string[],
   profile: Profile,
 ): PromoteLoadedResult {
-  if (profile.type === 'live' || profile.type === 'host') {
+  if (loadsEveryTool(profile)) {
     return { promoted: [] };
   }
   const toPromote: ToolId[] = [];

@@ -4,7 +4,7 @@ import { fetchGuarded, type ResolveHost } from '../../guardrails/network.ts';
 import { type ErrorKind, TheoremError } from '../../guardrails/theorem-error.ts';
 import type { NetworkGuardrailSpec } from '../../guardrails/types.ts';
 import type { SpanHandle } from '../../observability/trace-span.ts';
-import { retryTransient } from '../../providers/shared/retry.ts';
+import { retryTransient, waitDefault } from '../../providers/shared/retry.ts';
 import { isSealedSource, type SealedCredentialSource } from '../auth/credential-source.ts';
 import { tokenAudienceCovers } from '../auth/oauth.ts';
 import type { AuthScopeRefused } from '../auth/scope-refusal.ts';
@@ -845,8 +845,14 @@ export const MCP_REQUEST_HEADERS: Readonly<Record<string, string>> = {
 };
 
 /** A read changes nothing, so a busy or briefly down service is asked again, as a model call is; a write is never sent twice. */
-function readRetried(tool: HttpToolDef, send: typeof fetch): typeof fetch {
-  return tool.access === 'read-only' ? retryTransient(send) : send;
+function readRetried(tool: HttpToolDef, send: typeof fetch, timeLeft: () => number): typeof fetch {
+  return tool.access === 'read-only' ? retryTransient(send, waitDefault, timeLeft) : send;
+}
+
+/** What is left of a `timeoutMs` that starts now; with none, no end. */
+function timeLeftFrom(timeoutMs = Number.POSITIVE_INFINITY): () => number {
+  const end = performance.now() + timeoutMs;
+  return () => end - performance.now();
 }
 
 async function* sendHttpRequest(
@@ -871,6 +877,7 @@ async function* sendHttpRequest(
     if (place && 'full' in place) return failureOutcome(limitFullFailure(tool, place), false);
     // why: the timeout starts at send, so a call's wait for a place is not counted against it.
     timedOut = tool.timeoutMs === undefined ? undefined : AbortSignal.timeout(tool.timeoutMs);
+    const timeLeft = timeLeftFrom(tool.timeoutMs);
     const signal =
       timedOut && ctx.signal ? AbortSignal.any([ctx.signal, timedOut]) : (timedOut ?? ctx.signal);
     const response = await answeredIn(
@@ -881,8 +888,8 @@ async function* sendHttpRequest(
         {
           policy: toolNetworkPolicy(ctx),
           followRedirects: true,
-          fetchFn: readRetried(tool, ctx.fetch ?? fetch),
-          ...(signedIn ? { originFetchFn: readRetried(tool, signedIn.send) } : {}),
+          fetchFn: readRetried(tool, ctx.fetch ?? fetch, timeLeft),
+          ...(signedIn ? { originFetchFn: readRetried(tool, signedIn.send, timeLeft) } : {}),
           originBoundHeaders: { ...tool.headers },
           resolveHost: ctx.resolveHost,
           onCheck: checks.onCheck,

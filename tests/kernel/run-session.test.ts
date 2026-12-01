@@ -731,6 +731,106 @@ Deno.test('runSession reopens a live call with the tools its loader loaded, seed
   await session.close();
   await drain.catch(() => undefined);
 });
+for (const trailing of [false, true]) {
+  Deno.test(`runSession ends a live call with an error event when its reopen cannot open${trailing ? ', after the old socket sent more' : ''}`, async () => {
+    clearProfiles();
+    resetTools();
+    registerTool({
+      type: 'function',
+      name: 'session_loader',
+      description: 'loads tools',
+      category: 'test',
+      access: 'read-only',
+      paths: ['*'],
+      loadTier: 'T0',
+      permission: 'auto',
+      input: z.object({ names: z.array(z.string()) }),
+      output: z.object({ loaded: z.array(z.string()) }),
+      handler: () => ({ loaded: ['session_deferred'] }),
+    });
+    registerTool({
+      type: 'function',
+      name: 'session_deferred',
+      description: 'T2 tool',
+      category: 'test',
+      access: 'read-only',
+      paths: ['*'],
+      loadTier: 'T2',
+      permission: 'auto',
+      input: z.object({}),
+      output: z.object({ finding: z.string() }),
+      handler: () => ({ finding: 'ok' }),
+    });
+    const profile = defineProfile({
+      type: 'live',
+      id: 'session_live_reopen_fails',
+      identity: { handle: 'live', system: 'hi' },
+      models: { gemini31FlashLive: { ...HOST_BINDINGS.gemini31FlashLive, keySlot: 'main' } },
+      live: { voice: 'Aoede' },
+      tools: { allow: ['session_loader', 'session_deferred'], t2Loader: 'session_loader' },
+    });
+    registerProfile(profile);
+    const sockets: MockLiveWebSocket[] = [];
+    let opens = 0;
+    const session = await runSession(
+      { profile: profile.id },
+      {
+        vault: { main: 'test-key' },
+        openWebSocket: () => {
+          opens += 1;
+          if (opens > 1) return Promise.reject(new Error('second socket refused'));
+          const socket = new MockLiveWebSocket();
+          sockets.push(socket);
+          setTimeout(() => socket.open(), 0);
+          return Promise.resolve(socket as unknown as WebSocket);
+        },
+      },
+    );
+    const events: TurnEvent[] = [];
+    const drain = (async () => {
+      for await (const ev of session.events()) events.push(ev);
+    })();
+    const until = async (ready: () => boolean, what: string) => {
+      for (let i = 0; i < 200 && !ready(); i += 1) await new Promise((r) => setTimeout(r, 0));
+      if (!ready()) throw new Error(`never: ${what}`);
+    };
+    const [first] = sockets;
+    if (!first) throw new Error('no socket opened');
+    first.deliver({
+      toolCall: {
+        functionCalls: [
+          { id: 'w1', name: 'session_loader', args: { names: ['session_deferred'] } },
+        ],
+      },
+    });
+    await until(
+      () => events.some((ev) => ev.type === 'tool' && ev.tool.phase === undefined),
+      'the loader call surfaced',
+    );
+    const call = events.find((ev) => ev.type === 'tool' && ev.tool.phase === undefined);
+    if (call?.type !== 'tool') throw new Error('no call');
+    await session.executeTool({ callId: call.tool.callId });
+    first.deliver({ serverContent: { generationComplete: true } });
+    first.deliver({ serverContent: { turnComplete: true } });
+    if (trailing) first.deliver({ usageMetadata: { totalTokenCount: 1 } });
+    const ended = await Promise.race([
+      drain.then(
+        () => 'ended',
+        (error: unknown) => `threw: ${error instanceof Error ? error.message : String(error)}`,
+      ),
+      new Promise<string>((r) => setTimeout(() => r('still open'), 2000)),
+    ]);
+    assertEquals(ended, 'ended');
+    assertEquals(opens, 2);
+    const last = events.at(-1);
+    assertEquals(last?.type, 'error');
+    assertEquals(
+      last?.type === 'error' && last.errorInternal?.includes('second socket refused'),
+      true,
+    );
+    await session.close();
+  });
+}
 function registerTieredSessionTools(): void {
   for (const [name, loadTier] of [
     ['snap_t0', 'T0'],

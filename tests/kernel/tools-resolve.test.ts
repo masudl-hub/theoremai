@@ -187,17 +187,15 @@ Deno.test('profileToolAllow and profileToolsSpec read the allow list and tools s
   check(profileToolAllow(textProfile(['f0', 'f1'])), ['f0', 'f1'], 'text allow');
   check(profileToolAllow(as<Profile>({ type: 'host', tools: { allow: ['f0'] } })), ['f0'], 'host');
   const spec = { allow: ['f0'] };
-  for (const type of ['text', 'image'] as const) {
+  for (const type of ['text', 'image', 'live'] as const) {
     const profile = as<Profile>({ type, tools: spec });
     check(profileToolsSpec(profile) === spec, true, `${type} returns its tools spec`);
   }
-  for (const type of ['live', 'host'] as const) {
-    check(
-      profileToolsSpec(as<Profile>({ type, tools: spec })),
-      undefined,
-      `${type} has no t1Policy spec`,
-    );
-  }
+  check(
+    profileToolsSpec(as<Profile>({ type: 'host', tools: spec })),
+    undefined,
+    'host has no t1Policy spec',
+  );
   check(profileToolsSpec(as<Profile>({ type: 'decision' })), undefined, 'decision');
 });
 

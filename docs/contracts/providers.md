@@ -183,6 +183,7 @@ Implement only the operations that the protocol provides.
 The kernel rejects a missing required operation. Requests contain normalized history, content, tools, and generation settings.
 The protocol converts these values to its upstream format.
 An `openSession` request can also carry `context`: the fenced texts of `SessionRequest.context`. Send them after `history` and before any input, in the same upstream message where the API allows it, so that the model reads them before the first thing the user says. The session's later `sendContext` calls arrive through `ProtocolSession.sendContext`.
+A live call that loads tools calls `openSession` again during the call, after it closes the first session with reason `tools-loaded`. That request declares the loaded tools, and its `history` can end on a tool call whose answer arrives next through `sendToolResult`. See [Loading tools on a live call](kernel.md#loading-tools-on-a-live-call).
 
 ### Embedding protocols
 

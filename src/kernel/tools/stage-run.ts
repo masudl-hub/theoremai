@@ -135,7 +135,7 @@ function invalidAfterMutate(error: z.ZodError, ctx: ToolContext): PreBodyOutcome
 }
 
 /** The tool a call's checks before its body read. */
-type PreToolPipelineTool = {
+export type PreToolPipelineTool = {
   name: string;
   input: { safeParse: (value: unknown) => z.ZodSafeParseResult<unknown> };
   type: 'function' | 'http' | 'mcp';

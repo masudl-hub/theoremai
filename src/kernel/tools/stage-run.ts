@@ -108,7 +108,6 @@ export type PostToolStageOutcome = {
   end?: true;
 };
 
-/** Tool `preTool` → host `pre_tool` → mutate re-parse. */
 /** What a resume already granted, so `pre_tool` asks it no second time. */
 function resumeApproval(resume: ToolContext['resume']) {
   const granted = isGateResumeGranted(resume);
@@ -135,20 +134,24 @@ function invalidAfterMutate(error: z.ZodError, ctx: ToolContext): PreBodyOutcome
   };
 }
 
+/** The tool a call's checks before its body read. */
+type PreToolPipelineTool = {
+  name: string;
+  input: { safeParse: (value: unknown) => z.ZodSafeParseResult<unknown> };
+  type: 'function' | 'http' | 'mcp';
+  inputSchema?: Record<string, unknown>;
+  access: ToolAccess | ToolAccessByInput<unknown>;
+  labels?: ToolLabels;
+  after?: boolean;
+  preTool?: (
+    input: never,
+    ctx: ToolContext,
+  ) => StageResult | undefined | Promise<StageResult | undefined>;
+};
+
+/** Tool `preTool` → host `pre_tool` → mutate re-parse → taint again → wait for the step's calls. */
 export async function* runPreToolPipeline(args: {
-  tool: {
-    name: string;
-    input: { safeParse: (value: unknown) => z.ZodSafeParseResult<unknown> };
-    type: 'function' | 'http' | 'mcp';
-    inputSchema?: Record<string, unknown>;
-    access: ToolAccess | ToolAccessByInput<unknown>;
-    labels?: ToolLabels;
-    after?: boolean;
-    preTool?: (
-      input: never,
-      ctx: ToolContext,
-    ) => StageResult | undefined | Promise<StageResult | undefined>;
-  };
+  tool: PreToolPipelineTool;
   input: unknown;
   ctx: ToolContext;
   base: ToolCallBase;
@@ -158,17 +161,12 @@ export async function* runPreToolPipeline(args: {
   const { input, names } = splitCallOrder(tool, args.input);
   // why: A resumed call's step has ended, so every call it waited for has settled.
   const after = ctx.resume ? [] : stepCallIds(names, base.callId, stages?.stepCalls);
-  let toolPreTool: StageResult | undefined;
   const { confirmed, approved, approvedAsIs } = resumeApproval(ctx.resume);
-  if (tool.preTool && !approvedAsIs) {
-    try {
-      toolPreTool = (await tool.preTool(input as never, ctx)) ?? undefined;
-    } catch (err) {
-      throwIfAborted(ctx.signal);
-      yield hookFailed('tools.preTool', err, { callId: base.callId, span: stages?.span });
-      return { ok: false, kind: 'failed', failure: hookCrashFailure(err, ctx.profile.labels) };
-    }
-  }
+  const own = approvedAsIs
+    ? { ok: true as const, result: undefined }
+    : yield* runToolPreTool(tool, input, ctx, base, stages);
+  if (!own.ok) return own.outcome;
+  const toolPreTool = own.result;
   if (!stages && toolPreTool === undefined && after.length === 0) {
     return { ok: true, input };
   }
@@ -183,30 +181,7 @@ export async function* runPreToolPipeline(args: {
     approved,
     taint: ctx.turn?.taint,
   });
-  if (!pre.ok) {
-    if (pre.kind !== 'gated') return pre;
-    if ('input' in pre) {
-      const candidate = pre.input;
-      const parsed = tool.input.safeParse(plainToolInput(candidate));
-      if (!parsed.success) return invalidAfterMutate(parsed.error, ctx);
-      pre.gate = {
-        ...pre.gate,
-        ...gateDetails(tool, parsed.data),
-        // why: The model reads these back as its call; the host's pre_tool fills a marked field again when the call resumes.
-        preparedArguments: jsonObjectSchema.parse(
-          operationWireValue(inputForModel(tool.inputSchema ?? {}, plainToolInput(candidate))),
-        ),
-      };
-    }
-    yield stageEventFields('pre_tool', {
-      callId: base.callId,
-      toolName: tool.name,
-      callNotStarted: true,
-      gate: pre.gate,
-    });
-    yield toolEvent(base, { phase: 'gate', gate: pre.gate });
-    return pre;
-  }
+  if (!pre.ok) return pre.kind === 'gated' ? yield* stopAtGate(tool, pre, ctx, base) : pre;
   const reparsed = pre.mutated ? tool.input.safeParse(plainToolInput(pre.input)) : undefined;
   if (reparsed && !reparsed.success) return invalidAfterMutate(reparsed.error, ctx);
   if (reparsed) {
@@ -230,6 +205,63 @@ export async function* runPreToolPipeline(args: {
   );
   if (waitFailure) return { ok: false, kind: 'failed', failure: waitFailure };
   return { ok: true, input: reparsed ? reparsed.data : pre.input };
+}
+
+/** The tool's own `preTool`: what it returned, or the failure its crash makes of the call. */
+async function* runToolPreTool(
+  tool: PreToolPipelineTool,
+  input: unknown,
+  ctx: ToolContext,
+  base: ToolCallBase,
+  stages: ToolStageSupport | undefined,
+): AsyncGenerator<
+  TurnEvent,
+  { ok: true; result: StageResult | undefined } | { ok: false; outcome: PreBodyOutcome }
+> {
+  if (!tool.preTool) return { ok: true, result: undefined };
+  try {
+    return { ok: true, result: (await tool.preTool(input as never, ctx)) ?? undefined };
+  } catch (err) {
+    throwIfAborted(ctx.signal);
+    yield hookFailed('tools.preTool', err, { callId: base.callId, span: stages?.span });
+    return {
+      ok: false,
+      outcome: { ok: false, kind: 'failed', failure: hookCrashFailure(err, ctx.profile.labels) },
+    };
+  }
+}
+
+/**
+ * A call `pre_tool` gated stops at its gate. When `pre_tool` edited the input, the gate shows the
+ * edited call, and the call fails if the edit no longer fits the tool's input.
+ */
+async function* stopAtGate(
+  tool: PreToolPipelineTool,
+  pre: Extract<PreBodyOutcome, { kind: 'gated' }>,
+  ctx: ToolContext,
+  base: ToolCallBase,
+): AsyncGenerator<TurnEvent, PreBodyOutcome> {
+  if ('input' in pre) {
+    const candidate = pre.input;
+    const parsed = tool.input.safeParse(plainToolInput(candidate));
+    if (!parsed.success) return invalidAfterMutate(parsed.error, ctx);
+    pre.gate = {
+      ...pre.gate,
+      ...gateDetails(tool, parsed.data),
+      // why: The model reads these back as its call; the host's pre_tool fills a marked field again when the call resumes.
+      preparedArguments: jsonObjectSchema.parse(
+        operationWireValue(inputForModel(tool.inputSchema ?? {}, plainToolInput(candidate))),
+      ),
+    };
+  }
+  yield stageEventFields('pre_tool', {
+    callId: base.callId,
+    toolName: tool.name,
+    callNotStarted: true,
+    gate: pre.gate,
+  });
+  yield toolEvent(base, { phase: 'gate', gate: pre.gate });
+  return pre;
 }
 
 /**

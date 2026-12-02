@@ -665,6 +665,11 @@ export type TheoremChatTranscriptProps<Host extends JsonObject = JsonObject> = O
   iface: ComposerProfileInterface;
   /** The name over each reply. Default: the profile's handle. */
   handle?: string;
+  /**
+   * Blocks of your own, drawn after the chat's, such as a live call's lines your store does not
+   * hold yet. The chat never holds, sends, or saves them. Default: none.
+   */
+  trailingBlocks?: ChatTranscriptProps<Host>['blocks'];
 };
 
 /**
@@ -676,14 +681,22 @@ export function TheoremChatTranscript<Host extends JsonObject = JsonObject>({
   chat,
   iface,
   handle,
+  trailingBlocks,
   ...props
 }: TheoremChatTranscriptProps<Host>) {
   const t = useLabels();
+  const blocks = useMemo(
+    () =>
+      trailingBlocks === undefined || trailingBlocks.length === 0
+        ? chat.shownBlocks
+        : [...chat.shownBlocks, ...trailingBlocks],
+    [chat.shownBlocks, trailingBlocks],
+  );
   return (
     <ChatTranscript<Host>
       {...props}
       handle={handle ?? t('@theorem.agent.handle', { handle: iface.identity.handle })}
-      blocks={chat.shownBlocks}
+      blocks={blocks}
       streaming={chat.streaming}
       delivery={chat.delivery}
       answering={chat.answering}

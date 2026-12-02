@@ -62,6 +62,11 @@ export type LiveCallTileProps = {
   labels?: TheoremLabels;
   /** How the running tool's activity label is cased, as on `LiveRunner`. */
   toolLabelCase?: ToolLabelCase;
+  /**
+   * Whether the call's tool step takes the time's place, while it runs and while it is held.
+   * `true` when left out. Set `false` where something beside the tile already shows the steps.
+   */
+  steps?: boolean;
   slots?: LiveCallTileSlots;
   /** How the camera preview is drawn, and what is drawn over it. */
   video?: LiveVideoPreviewOptions;
@@ -70,7 +75,7 @@ export type LiveCallTileProps = {
 /**
  * A small view of a running call: the camera preview, or the ink waveform
  * when the camera is off, then the call time, mute, end, and expand. While a
- * tool runs, its name takes the time's place, and a tool gate opens the same
+ * tool runs, its name takes the time's place (unless `steps` is `false`), and a tool gate opens the same
  * dialog `LiveRunner` shows. It fills the box the host gives it; the host
  * places it.
  */
@@ -92,6 +97,7 @@ const WAVE_COLOR: CSSProperties = { color: 'var(--color-icon-primary)' };
 function LiveCallTileBody({
   call,
   onExpand,
+  steps = true,
   slots = {},
   video,
 }: Omit<LiveCallTileProps, 'theme' | 'mode' | 'labels'>) {
@@ -110,7 +116,7 @@ function LiveCallTileBody({
           {renderLiveSlot(slots.media, call, <TileMedia call={call} video={video} />)}
           <HStack gap={1} vAlign="center" padding={2}>
             <StackItem size="fill">
-              {renderLiveSlot(slots.time, call, <TileTime call={call} />)}
+              {renderLiveSlot(slots.time, call, <TileTime call={call} steps={steps} />)}
             </StackItem>
             <TileControls call={call} onExpand={onExpand} slot={slots.controls} />
           </HStack>
@@ -150,10 +156,12 @@ function TileMedia({
 }
 
 /** How long the call has run, or its state before it connects and after it ends, or its step while one runs or is held. */
-function TileTime({ call }: { call: LiveCall }) {
+function TileTime({ call, steps }: { call: LiveCall; steps: boolean }) {
   const t = useLabels();
   const labelCase = useToolLabelCase();
-  const step = liveStepLabel(t, call.liveState, call.activeTool, call.heldStep, labelCase);
+  const step = steps
+    ? liveStepLabel(t, call.liveState, call.activeTool, call.heldStep, labelCase)
+    : null;
   const since = call.sessionActive && step === null ? call.connectedAt : null;
   const now = useSecondTicker(since !== null);
   return (

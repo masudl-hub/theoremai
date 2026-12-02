@@ -19,8 +19,8 @@ import { LiveCaptionsPanel } from './LiveCaptionsPanel.tsx';
 import { LiveMicToggle } from './LiveMicToggle.tsx';
 import { LiveToolGateDialog } from './LiveToolGateDialog.tsx';
 import { LiveVideoPreview } from './LiveVideoPreview.tsx';
-import { liveStateLabel, type TheoremLabels } from './labels.ts';
-import { useLabels } from './labels-provider.tsx';
+import { liveStateLabel, type TheoremLabels, type ToolLabelCase } from './labels.ts';
+import { useLabels, useToolLabelCase } from './labels-provider.tsx';
 import {
   type LiveControl,
   type LiveControlId,
@@ -71,6 +71,8 @@ export type LiveRunnerProps = Pick<TheoremChatProps, 'media' | 'resolveMedia' | 
   mode?: 'system' | 'light' | 'dark';
   /** Replacement lines by locale, as on `TheoremChat`. */
   labels?: TheoremLabels;
+  /** How the running tool's activity label is cased in the status line; as on `TheoremChat`. */
+  toolLabelCase?: ToolLabelCase;
   /**
    * Drive the trace from the host's own control. The built-in toggle hides.
    * The open trace takes the call's place, unless this page is inside
@@ -106,6 +108,7 @@ export function LiveRunner({
   theme,
   mode,
   labels,
+  toolLabelCase,
   media,
   resolveMedia,
   mediaViewer,
@@ -116,6 +119,7 @@ export function LiveRunner({
       theme={theme}
       mode={mode}
       labels={labels}
+      toolLabelCase={toolLabelCase}
       detectCodeLanguage={undefined}
       media={media}
       resolveMedia={resolveMedia}
@@ -128,7 +132,7 @@ export function LiveRunner({
 
 type LiveRunnerBodyProps = Omit<
   LiveRunnerProps,
-  'theme' | 'mode' | 'labels' | 'media' | 'resolveMedia' | 'mediaViewer'
+  'theme' | 'mode' | 'labels' | 'toolLabelCase' | 'media' | 'resolveMedia' | 'mediaViewer'
 >;
 
 function LiveRunnerBody({
@@ -285,6 +289,7 @@ function LiveStage({
   slots: LiveRunnerSlots;
 }) {
   const t = useLabels();
+  const labelCase = useToolLabelCase();
   const ref = useEnterMotion<HTMLElement>();
   return (
     <VStack ref={ref} height="100%" hAlign="center">
@@ -297,7 +302,7 @@ function LiveStage({
               {t('@theorem.agent.handle', { handle: call.handle })}
             </Text>
             <Text size="sm" color="secondary">
-              {liveStateLabel(t, call.liveState, call.activeTool)}
+              {liveStateLabel(t, call.liveState, call.activeTool, labelCase)}
             </Text>
           </VStack>,
         )}

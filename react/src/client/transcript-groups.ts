@@ -486,8 +486,11 @@ export function assistantTurnTiming(args: {
 export function toolCallLabel(
   tool: Extract<TranscriptBlock, { kind: 'tool' }>['tool'],
   nameOf: (name: string) => string = humanize,
+  /** Shapes the activity label when it stands alone; the name from `nameOf` is not shaped. */
+  shapeActivity: (activity: string) => string = (activity) => activity,
 ): string {
-  return activityOf(tool) ?? nameOf(tool.name);
+  const activity = activityOf(tool);
+  return activity === undefined ? nameOf(tool.name) : shapeActivity(activity);
 }
 
 function activityOf(tool: Extract<TranscriptBlock, { kind: 'tool' }>['tool']): string | undefined {

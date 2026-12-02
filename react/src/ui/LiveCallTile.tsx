@@ -15,8 +15,8 @@ import { Icons } from './icons.ts';
 import { LiveMicToggle } from './LiveMicToggle.tsx';
 import { LiveToolGateDialog } from './LiveToolGateDialog.tsx';
 import { LiveVideoPreview } from './LiveVideoPreview.tsx';
-import { liveDuration, liveStateLabel, type TheoremLabels } from './labels.ts';
-import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
+import { liveDuration, liveStateLabel, type TheoremLabels, type ToolLabelCase } from './labels.ts';
+import { TheoremLabelsProvider, useLabels, useToolLabelCase } from './labels-provider.tsx';
 import {
   type LiveControl,
   type LiveControlId,
@@ -54,6 +54,8 @@ export type LiveCallTileProps = {
   mode?: 'system' | 'light' | 'dark';
   /** Replacement lines by locale, as on `LiveRunner`. */
   labels?: TheoremLabels;
+  /** How the running tool's activity label is cased, as on `LiveRunner`. */
+  toolLabelCase?: ToolLabelCase;
   slots?: LiveCallTileSlots;
   /** How the camera preview is drawn, and what is drawn over it. */
   video?: LiveVideoPreviewOptions;
@@ -66,10 +68,10 @@ export type LiveCallTileProps = {
  * dialog `LiveRunner` shows. It fills the box the host gives it; the host
  * places it.
  */
-export function LiveCallTile({ theme, mode, labels, ...props }: LiveCallTileProps) {
+export function LiveCallTile({ theme, mode, labels, toolLabelCase, ...props }: LiveCallTileProps) {
   return (
     <TheoremThemeProvider theme={theme} mode={mode}>
-      <TheoremLabelsProvider labels={labels}>
+      <TheoremLabelsProvider labels={labels} toolLabelCase={toolLabelCase}>
         <LiveCallTileBody {...props} />
       </TheoremLabelsProvider>
     </TheoremThemeProvider>
@@ -144,12 +146,13 @@ function TileMedia({
 /** How long the call has run, or its state: before it connects, after it ends, and while a tool runs. */
 function TileTime({ call }: { call: LiveCall }) {
   const t = useLabels();
+  const labelCase = useToolLabelCase();
   const since = call.sessionActive && call.liveState !== 'calling_tool' ? call.connectedAt : null;
   const now = useSecondTicker(since !== null);
   return (
     <Text type="supporting" hasTabularNumbers maxLines={1}>
       {since === null
-        ? liveStateLabel(t, call.liveState, call.activeTool)
+        ? liveStateLabel(t, call.liveState, call.activeTool, labelCase)
         : liveDuration(t, now - since)}
     </Text>
   );

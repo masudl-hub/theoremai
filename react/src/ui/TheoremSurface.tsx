@@ -1,6 +1,6 @@
 import type { DefinedTheme } from '@astryxdesign/core/theme';
 import type { ReactNode } from 'react';
-import type { TheoremLabels } from './labels.ts';
+import type { TheoremLabels, ToolLabelCase } from './labels.ts';
 import { TheoremLabelsProvider } from './labels-provider.tsx';
 import { MarkdownPluginsProvider } from './markdown-plugins.tsx';
 import type { MediaViewer } from './media-viewer.tsx';
@@ -12,6 +12,7 @@ export type TheoremSurfaceProps = {
   theme?: DefinedTheme;
   mode?: 'system' | 'light' | 'dark';
   labels?: TheoremLabels;
+  toolLabelCase?: ToolLabelCase;
   detectCodeLanguage?: boolean;
   media?: ToolMediaShown;
   resolveMedia?: ResolveMedia;
@@ -28,6 +29,7 @@ export function TheoremSurface({
   theme,
   mode,
   labels,
+  toolLabelCase,
   detectCodeLanguage,
   media,
   resolveMedia,
@@ -36,7 +38,7 @@ export function TheoremSurface({
 }: TheoremSurfaceProps) {
   return (
     <TheoremThemeProvider theme={theme} mode={mode}>
-      <TheoremLabelsProvider labels={labels}>
+      <TheoremLabelsProvider labels={labels} toolLabelCase={toolLabelCase}>
         <MarkdownPluginsProvider detectCodeLanguage={detectCodeLanguage}>
           <ToolMediaProvider media={media} resolveMedia={resolveMedia} mediaViewer={mediaViewer}>
             {children}

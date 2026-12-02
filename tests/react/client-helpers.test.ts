@@ -36,6 +36,7 @@ import { voiceFormatFromMime } from '../../react/src/client/voice-label.ts';
 import {
   composerDrawerLabel,
   liveStateLabel,
+  toolLabelText,
   voiceNoteName,
   workStatusLabel,
 } from '../../react/src/ui/labels.ts';
@@ -522,6 +523,28 @@ Deno.test("a live call's tool line is the tool's activity label, else its name i
     'Searching the web for otters',
   );
   assertEquals(liveStateLabel(t, 'calling_tool', { name: 'search_web' }), 'calling search web');
+});
+
+Deno.test("a live call's tool line raises only the first character, unless told to keep it", () => {
+  const tool = { name: 'note', activity: 'wrote a note and saved the list' };
+  assertEquals(liveStateLabel(t, 'calling_tool', tool), 'Wrote a note and saved the list');
+  assertEquals(
+    liveStateLabel(t, 'calling_tool', tool, 'sentence'),
+    'Wrote a note and saved the list',
+  );
+  assertEquals(
+    liveStateLabel(t, 'calling_tool', tool, 'as-written'),
+    'wrote a note and saved the list',
+  );
+});
+
+Deno.test('toolLabelText raises one character, by code point, and leaves the rest as written', () => {
+  assertEquals(toolLabelText('saved a and saved b'), 'Saved a and saved b');
+  assertEquals(toolLabelText('Saved'), 'Saved');
+  assertEquals(toolLabelText(''), '');
+  assertEquals(toolLabelText('élan up'), 'Élan up');
+  assertEquals(toolLabelText('𐐨x'), '𐐀x');
+  assertEquals(toolLabelText('saved', 'as-written'), 'saved');
 });
 
 Deno.test('liveState maps all states and connect phases; liveStateLabel words them', () => {

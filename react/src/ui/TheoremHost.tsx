@@ -45,10 +45,12 @@ import {
   type LabelText,
   liveDuration,
   type TheoremLabels,
+  type ToolLabelCase,
+  toolLabelText,
   toolNameLabel,
   workDuration,
 } from './labels.ts';
-import { useLabels } from './labels-provider.tsx';
+import { useLabels, useToolLabelCase } from './labels-provider.tsx';
 import type { MediaViewer } from './media-viewer.tsx';
 import { PaneFailure, PaneLoading } from './PaneState.tsx';
 import { SchemaFields } from './SchemaFields.tsx';
@@ -71,6 +73,12 @@ export type TheoremHostProps = {
   mode?: 'system' | 'light' | 'dark';
   /** Replacement lines by locale, for any `@theorem.*` or `@astryx.*` key. */
   labels?: TheoremLabels;
+  /**
+   * How a tool's activity label is cased where it stands alone, as a call's heading and its
+   * status. Default `'sentence'`: the first character in capitals, like Theorem's own lines.
+   * `'as-written'` keeps the label as the profile wrote it.
+   */
+  toolLabelCase?: ToolLabelCase;
   /**
    * Colour code the reply left untagged: a fence with no language is read and, when it is plainly
    * one of JavaScript, TypeScript, Python, shell, JSON, CSS, HTML, XML, YAML, or Markdown, shown as it.
@@ -178,12 +186,17 @@ function callActivity(
   t: LabelText,
   call: TheoremHostCall,
   now: number,
+  labelCase: ToolLabelCase,
 ): {
   label: string;
   duration: string | null;
 } {
   const label = call.call
-    ? toolCallLabel(call.call, (name) => toolNameLabel(t, name))
+    ? toolCallLabel(
+        call.call,
+        (name) => toolNameLabel(t, name),
+        (activity) => toolLabelText(activity, labelCase),
+      )
     : toolNameLabel(t, call.name, call.name);
   const duration = call.isRunning
     ? liveDuration(t, now - call.startedAt)
@@ -272,7 +285,7 @@ function CallOutcome({
 }) {
   const t = useLabels();
   const now = useSecondTicker(call.isRunning);
-  const { label, duration } = callActivity(t, call, now);
+  const { label, duration } = callActivity(t, call, now, useToolLabelCase());
   if (responseFills(call)) return <PaneLoading label={label} since={call.startedAt} />;
   const activity = (
     <Text size="sm" color="secondary">
@@ -610,6 +623,7 @@ export function TheoremHost({
   theme,
   mode,
   labels,
+  toolLabelCase,
   detectCodeLanguage,
   resolveMedia,
   mediaViewer,
@@ -626,6 +640,7 @@ export function TheoremHost({
       theme={theme}
       mode={mode}
       labels={labels}
+      toolLabelCase={toolLabelCase}
       detectCodeLanguage={detectCodeLanguage}
       media="all"
       resolveMedia={resolveMedia}

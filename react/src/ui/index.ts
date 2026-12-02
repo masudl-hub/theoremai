@@ -84,6 +84,8 @@ export {
   type TheoremLabels,
   type TheoremLabelValues,
   type TheoremUiCatalog,
+  type ToolLabelCase,
+  toolLabelText,
   voiceNoteName,
   workStatusLabel,
 } from './labels.ts';
@@ -91,6 +93,7 @@ export {
   TheoremLabelsProvider,
   type TheoremLabelsProviderProps,
   useLabels,
+  useToolLabelCase,
 } from './labels-provider.tsx';
 export {
   AstryxMediaViewer,

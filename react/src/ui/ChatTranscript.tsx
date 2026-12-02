@@ -70,12 +70,14 @@ import { useDisclosureMotion } from './disclosure-motion.ts';
 import { Icons, useCitationIcons } from './icons.ts';
 import {
   type LabelText,
+  type ToolLabelCase,
+  toolLabelText,
   toolNameLabel,
   usageLine,
   workDuration,
   workStatusLabel,
 } from './labels.ts';
-import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
+import { TheoremLabelsProvider, useLabels, useToolLabelCase } from './labels-provider.tsx';
 import { useMarkdownPlugins } from './markdown-plugins.tsx';
 import { type MediaViewerItem, useMediaViewer } from './media-viewer.tsx';
 import type {
@@ -160,6 +162,12 @@ export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
   stepLayout?: StepLayout;
   /** Whether a finished tool call's row shows how long it ran. Default: true. */
   showToolDurations?: boolean;
+  /**
+   * How a tool call's activity label is cased as its row's name. Default `'sentence'`: the first
+   * character in capitals, like Theorem's own lines ("Worked for 3.2s"). `'as-written'` keeps the
+   * label as the profile wrote it. The stored label never changes.
+   */
+  toolLabelCase?: ToolLabelCase;
   /**
    * The failure kinds whose failed tool call row says why, after the call's failed label. Default:
    * every kind. Leave a kind out when the label says enough and the person has nothing to do.
@@ -250,6 +258,8 @@ type ToolRowShows = {
   reasonKinds: readonly ErrorKind[] | undefined;
   /** The operation ids of the background calls whose end the transcript has. */
   ended: ReadonlySet<string>;
+  /** How a call's activity label is cased as the row's name. */
+  labelCase: ToolLabelCase;
 };
 
 /** What the transcript's props say a tool call's row shows. */
@@ -260,6 +270,7 @@ function useToolRowShows(): ToolRowShows {
     duration: useContext(ShowToolDurations),
     reasonKinds: useContext(ToolFailureReasonKinds),
     ended: useContext(EndedCalls),
+    labelCase: useToolLabelCase(),
   };
 }
 
@@ -1117,17 +1128,21 @@ function failedToolItem(
 }
 
 /** What a call's row holds whatever its phase. */
-function rowBase(t: LabelText, tool: ToolBlock['tool']) {
+function rowBase(t: LabelText, tool: ToolBlock['tool'], labelCase: ToolLabelCase) {
   // why: Not the block id: the saved reply re-mints those, and a row would be drawn anew.
   return {
     key: tool.operationId ?? tool.callId,
-    name: toolCallLabel(tool, (name) => toolNameLabel(t, name)),
+    name: toolCallLabel(
+      tool,
+      (name) => toolNameLabel(t, name),
+      (activity) => toolLabelText(activity, labelCase),
+    ),
     tool,
   };
 }
 
 function toolCallItem(t: LabelText, tool: ToolBlock['tool'], shows: ToolRowShows): ChatToolCallRow {
-  const base = rowBase(t, tool);
+  const base = rowBase(t, tool, shows.labelCase);
   const { state } = tool;
   switch (state?.phase) {
     case 'error':
@@ -1717,7 +1732,7 @@ export function ChatTranscript<Host extends JsonObject = JsonObject>(
     [dateOf],
   );
   return (
-    <TheoremLabelsProvider>
+    <TheoremLabelsProvider toolLabelCase={props.toolLabelCase}>
       <AppSlots.Provider value={slots}>
         <ReplySlot.Provider value={replySlot}>
           <DetailsSlot.Provider value={detailsSlot}>

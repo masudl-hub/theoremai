@@ -1631,6 +1631,31 @@ export function workStatusLabel(t: LabelText, status: WorkStatus | null): string
 }
 
 /**
+ * How a tool's activity label is cased where it stands alone: as a row's heading, a call's status
+ * line, or a pill. `'sentence'` (default) raises its first character; `'as-written'` shows the
+ * label as the profile wrote it.
+ *
+ * Labels are written to read after a name ("wrote a note"), so they begin in lower case. Alone,
+ * that reads as a fragment, and Theorem's own lines ("Worked for 3.2s") begin with a capital, so
+ * the default matches them. Only the first character changes, never the words after it, and the
+ * stored label is never touched.
+ */
+export type ToolLabelCase = 'sentence' | 'as-written';
+
+/** The case a tool label takes when the host names none. */
+export const DEFAULT_TOOL_LABEL_CASE: ToolLabelCase = 'sentence';
+
+/** A tool's activity label cased for display: only its first character, never each piece. */
+export function toolLabelText(
+  label: string,
+  labelCase: ToolLabelCase = DEFAULT_TOOL_LABEL_CASE,
+): string {
+  if (labelCase === 'as-written') return label;
+  const first = String.fromCodePoint(label.codePointAt(0) ?? 0);
+  return label === '' ? label : first.toLocaleUpperCase() + label.slice(first.length);
+}
+
+/**
  * A live call's status line. While a tool runs it is the tool's activity label, as chat shows
  * it, else `calling_tool` with the tool's name in words, as its gate names it.
  */
@@ -1638,10 +1663,11 @@ export function liveStateLabel(
   t: LabelText,
   state: LiveState,
   tool: LiveActiveTool | null,
+  labelCase: ToolLabelCase = DEFAULT_TOOL_LABEL_CASE,
 ): string {
   if (state === 'calling_tool') {
     return (
-      tool?.activity ??
+      (tool?.activity === undefined ? undefined : toolLabelText(tool.activity, labelCase)) ??
       t('@theorem.live.state.calling_tool', {
         tool: toolNameLabel(t, tool?.name ?? '', humanize(tool?.name ?? '').toLowerCase()),
       })

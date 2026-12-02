@@ -48,7 +48,7 @@ import { ChatComposerBar, type ComposerLayout } from './ChatComposerBar.tsx';
 import type { ComposerPill, ComposerPillWords } from './ChatComposerRow.tsx';
 import { ChatTranscript, type ChatTranscriptProps } from './ChatTranscript.tsx';
 import { useGlide } from './glide.ts';
-import type { TheoremLabels } from './labels.ts';
+import type { TheoremLabels, ToolLabelCase } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
 import type { MediaViewer } from './media-viewer.tsx';
 import { PaneFailure, PaneLoading } from './PaneState.tsx';
@@ -73,6 +73,13 @@ export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
    * the host's Astryx `InternationalizationProvider` locale (default `en`).
    */
   labels?: TheoremLabels;
+  /**
+   * How a tool's activity label is cased where it stands alone: a call's row, a background
+   * pill, a live call's status. Default `'sentence'`: the first character in capitals, like
+   * Theorem's own lines ("Worked for 3.2s"). `'as-written'` keeps the label as the profile wrote
+   * it. The stored label never changes.
+   */
+  toolLabelCase?: ToolLabelCase;
   /**
    * Colour code the reply left untagged: a fence with no language is read and, when it is plainly
    * one of JavaScript, TypeScript, Python, shell, JSON, CSS, HTML, XML, YAML, or Markdown, shown as it.
@@ -263,7 +270,14 @@ function ChatColumn({
 
 type ChatBodyProps<Host extends JsonObject = JsonObject> = Omit<
   TheoremChatProps<Host>,
-  'endpoint' | 'http' | 'transport' | 'theme' | 'mode' | 'labels' | 'detectCodeLanguage'
+  | 'endpoint'
+  | 'http'
+  | 'transport'
+  | 'theme'
+  | 'mode'
+  | 'labels'
+  | 'detectCodeLanguage'
+  | 'toolLabelCase'
 > & {
   transport: TheoremTransport;
   iface: ComposerProfileInterface;
@@ -688,7 +702,7 @@ export function TheoremChatTranscript<Host extends JsonObject = JsonObject>({
 function ChatForTransport<Host extends JsonObject>(
   props: Omit<
     TheoremChatProps<Host>,
-    'endpoint' | 'http' | 'theme' | 'mode' | 'labels' | 'detectCodeLanguage'
+    'endpoint' | 'http' | 'theme' | 'mode' | 'labels' | 'detectCodeLanguage' | 'toolLabelCase'
   > & {
     transport: TheoremTransport;
   },
@@ -722,6 +736,7 @@ export function TheoremChat<Host extends JsonObject = JsonObject>({
   theme,
   mode,
   labels,
+  toolLabelCase,
   detectCodeLanguage,
   media,
   resolveMedia,
@@ -739,6 +754,7 @@ export function TheoremChat<Host extends JsonObject = JsonObject>({
       theme={theme}
       mode={mode}
       labels={labels}
+      toolLabelCase={toolLabelCase}
       detectCodeLanguage={detectCodeLanguage}
       media={media}
       resolveMedia={resolveMedia}

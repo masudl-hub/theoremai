@@ -814,6 +814,12 @@ A failed tool call in `ChatTranscript` shows its failure in the person's wording
 
 Pass `showToolDurations={false}` to leave out how long each call ran.
 
+### Case of a tool's label
+
+A tool writes its label to read after a name ("wrote a note"). Where the label stands alone, as a call's row, a background pill, a host call's heading, or a live call's status, Theorem raises its first character ("Wrote a note"), as its own lines ("Worked for 3.2s") begin with a capital. Only the first character changes. The stored label does not.
+
+Pass `toolLabelCase="as-written"` to show the label as the profile wrote it. It is a prop of `TheoremChat`, `TheoremChatTranscript`, `ChatTranscript`, `TheoremHost`, `LiveRunner`, `LiveCallTile`, `TheoremSurface` and `TheoremLabelsProvider`. A provider that sets it governs everything inside it.
+
 A failed call's row shows the call's failed label and then a sentence on why it failed. Pass `toolFailureReasonKinds` to keep that sentence only for the failure kinds you name, such as `['cancelled', 'declined']`; `[]` leaves it out of every row. The model still reads the failure, and the call's detail still holds it.
 
 Pass `showWorkStatus={false}` to leave out a reply's work status ("Working for 12s", "Worked for 3.5s"). A reply whose steps fold under the status keeps it as the fold's trigger, without the time ("Worked"). Any other reply shows none.

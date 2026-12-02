@@ -20,8 +20,8 @@ import {
 import type { BackgroundJob } from '../client/transcript-groups.ts';
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
 import { Icons, noIcon, useTheoremIcons } from './icons.ts';
-import { liveDuration, toolNameLabel } from './labels.ts';
-import { useLabels } from './labels-provider.tsx';
+import { liveDuration, toolLabelText, toolNameLabel } from './labels.ts';
+import { useLabels, useToolLabelCase } from './labels-provider.tsx';
 
 /** The words of one of Theorem's pills, as `renderPillWords` is given them. */
 export type ComposerPillWords = {
@@ -252,6 +252,7 @@ function PillRow(
   >,
 ) {
   const t = useLabels();
+  const labelCase = useToolLabelCase();
   const BackgroundJobGlyph = useTheoremIcons().composerBackgroundJob;
   const pills = [
     props.isWorking ? (
@@ -274,7 +275,7 @@ function PillRow(
             pill: 'background',
             words:
               job.unlabelledTool === undefined
-                ? job.label
+                ? toolLabelText(job.label, labelCase)
                 : toolNameLabel(t, job.unlabelledTool, job.label),
           },
           props.renderPillWords,

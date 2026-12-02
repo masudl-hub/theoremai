@@ -5,13 +5,18 @@ import {
   type Overrides,
   useTranslator,
 } from '@astryxdesign/core/i18n';
-import { type ReactNode, use, useMemo } from 'react';
+import { createContext, type ReactNode, use, useMemo } from 'react';
 import {
   assertLabelOverrides,
+  DEFAULT_TOOL_LABEL_CASE,
   type LabelText,
   THEOREM_UI_CATALOG,
   type TheoremLabels,
+  type ToolLabelCase,
 } from './labels.ts';
+
+/** How tool labels are cased where they stand alone; the nearest provider that sets it. */
+const ToolLabelCaseContext = createContext<ToolLabelCase>(DEFAULT_TOOL_LABEL_CASE);
 
 /** Message tables this module built, by the base language their catalog sits under. */
 const WITH_CATALOG = new WeakMap<MessagesByLocale, string>();
@@ -57,6 +62,12 @@ function withLabels(
 export type TheoremLabelsProviderProps = {
   /** Replacements by locale for any `@theorem.*` or `@astryx.*` line; checked on mount. */
   labels?: TheoremLabels;
+  /**
+   * How a tool's activity label is cased where it stands alone (a chat row, a host call, a live
+   * call's status, a background pill). Default `'sentence'`; see {@link ToolLabelCase}. A nested
+   * provider that sets none keeps its parent's.
+   */
+  toolLabelCase?: ToolLabelCase;
   children: ReactNode;
 };
 
@@ -66,8 +77,14 @@ export type TheoremLabelsProviderProps = {
  * exported component renders one, so none shows a raw key; nested ones pass
  * straight through.
  */
-export function TheoremLabelsProvider({ labels, children }: TheoremLabelsProviderProps) {
+export function TheoremLabelsProvider({
+  labels,
+  toolLabelCase,
+  children,
+}: TheoremLabelsProviderProps) {
   const host = use(InternationalizationContext);
+  const inherited = use(ToolLabelCaseContext);
+  const labelCase = toolLabelCase ?? inherited;
   const messages = useMemo(
     () => withCatalog(host.messages, host.locale),
     [host.messages, host.locale],
@@ -77,17 +94,25 @@ export function TheoremLabelsProvider({ labels, children }: TheoremLabelsProvide
     if (labels) assertLabelOverrides(labels, true);
     return withLabels(host.overrides, labels);
   }, [host.overrides, labels]);
-  if (messages === host.messages && overrides === host.overrides) return <>{children}</>;
-  return (
-    <InternationalizationProvider
-      locale={host.locale}
-      dir={host.direction}
-      messages={messages}
-      overrides={overrides}
-    >
-      {children}
-    </InternationalizationProvider>
-  );
+  const shown =
+    messages === host.messages && overrides === host.overrides ? (
+      children
+    ) : (
+      <InternationalizationProvider
+        locale={host.locale}
+        dir={host.direction}
+        messages={messages}
+        overrides={overrides}
+      >
+        {children}
+      </InternationalizationProvider>
+    );
+  return <ToolLabelCaseContext value={labelCase}>{shown}</ToolLabelCaseContext>;
+}
+
+/** How tool labels are cased here, from the nearest labels provider. */
+export function useToolLabelCase(): ToolLabelCase {
+  return use(ToolLabelCaseContext);
 }
 
 /** The default UI's words, from the nearest Theorem labels provider. */

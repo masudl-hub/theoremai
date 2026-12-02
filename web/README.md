@@ -287,7 +287,7 @@ for await (const event of invokeTool({
 }
 
 // The relay
-await session.answerToolCall({ callId, events });
+await session.answerToolCall({ callId, events }).amended;
 ```
 
 - `createMemoryPageToolBroker` works only in one process. Two servers need a broker of your own that implements `PageToolBroker`.

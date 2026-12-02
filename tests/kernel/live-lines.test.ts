@@ -1,5 +1,6 @@
-import { assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
+import { assertEquals, assertRejects, assertStringIncludes, assertThrows } from '@std/assert';
 import { z } from 'zod';
+import { TheoremError } from '../../src/guardrails/error.ts';
 import { foldTurnEvents } from '../../src/interface/blocks.ts';
 import {
   clearProfiles,
@@ -10,6 +11,7 @@ import {
 } from '../../src/kernel/default-scope.ts';
 import type { LiveLine, LiveLines } from '../../src/kernel/engine/session/mod.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
+import type { ToolFailure, ToolGate, TurnEvent } from '../../src/kernel/turn-events.ts';
 import type { TurnHistoryMessage } from '../../src/kernel/types.ts';
 import { MockLiveWebSocket } from '../fixtures/live-socket.ts';
 import { HOST_BINDINGS } from '../fixtures/models.ts';
@@ -22,7 +24,7 @@ const said = (text: string) => ({ serverContent: { outputTranscription: { text }
 const TURN_COMPLETE = { serverContent: { turnComplete: true } };
 
 /** A host that numbers lines in order; `log` has what it kept and saw, in the order it happened. */
-function lineHost(failKeep = false) {
+function lineHost(failKeep = false, failAmend = false) {
   let next = 0;
   const log: string[] = [];
   const kept: LiveLine[] = [];
@@ -41,6 +43,7 @@ function lineHost(failKeep = false) {
     },
     amend: async (line) => {
       await tick();
+      if (failAmend) throw new Error('store down');
       amended.push(line);
       log.push(`amend ${line.id}`);
     },
@@ -105,11 +108,14 @@ async function openLines(
   if (!mock) throw new Error('no socket opened');
   /** The kernel's id for each call the model made, in the order the session surfaced them. */
   const issued: string[] = [];
+  /** The operation id of each call the model made, in the same order. */
+  const operations: string[] = [];
   const drain = (async () => {
     for await (const event of session.events()) {
       if (event.type === 'tool' && event.tool.phase === undefined) {
         log.push('tool');
         issued.push(event.tool.callId);
+        if (event.tool.operationId) operations.push(event.tool.operationId);
       }
     }
   })();
@@ -134,7 +140,17 @@ async function openLines(
     mock.close();
     await drain.catch(() => undefined);
   };
-  return { session, mock, drain, deliver, end, clientTexts, issued, history: () => history };
+  return {
+    session,
+    mock,
+    drain,
+    deliver,
+    end,
+    clientTexts,
+    issued,
+    operations,
+    history: () => history,
+  };
 }
 
 Deno.test('a user line is kept under the id its note gave, before the tool call reaches the host', async () => {
@@ -414,4 +430,141 @@ Deno.test('a call that settles after the call ended still settles on the line th
     [[made?.id, ['text:Let me look.', 'tool:call', 'tool:running', 'tool:complete']]],
   );
   assertEquals(foldEachLine(host.held()), [['text', 'tool:complete']]);
+});
+
+/** The run another process made of the model's first call: running, then `settle`. */
+function ranElsewhere(
+  call: { issued: string[]; operations: string[] },
+  settle:
+    | { phase: 'complete'; output: unknown; readBack: string }
+    | { phase: 'gate'; gate: ToolGate }
+    | { phase: 'error'; failure: ToolFailure; readBack: string },
+): TurnEvent[] {
+  const [callId] = call.issued;
+  const [operationId] = call.operations;
+  if (!callId || !operationId) throw new Error('the session never surfaced the call');
+  const base = { callId, operationId, name: 'live_lookup' };
+  return [
+    { type: 'tool', tool: { ...base, phase: 'running', at: 1 } },
+    { type: 'tool', tool: { ...base, at: 2, ...settle } },
+  ];
+}
+
+/** The model's call, made and left running as the call ends. */
+async function callLeftRunning(id: string, host: ReturnType<typeof lineHost>) {
+  const call = await openLines(id, host.lines);
+  await call.session.sendAudio(AUDIO);
+  await call.deliver(heard('Look it up.'), said('Let me look.'), {
+    toolCall: { functionCalls: [{ id: 'c1', name: 'live_lookup', args: {} }] },
+  });
+  return call;
+}
+
+/** What the model was sent as tool answers. */
+function toolResponses(mock: MockLiveWebSocket): unknown[] {
+  return mock.sent.flatMap((frame) => JSON.parse(frame)?.toolResponse?.functionResponses ?? []);
+}
+
+const FOUND = { phase: 'complete', output: { finding: 'ok' }, readBack: 'found it' } as const;
+
+Deno.test('a call another process settles after the call ended amends the line that made it, and the model reads nothing', async () => {
+  const host = lineHost();
+  const call = await callLeftRunning('lines_answer_after_end', host);
+  await call.end();
+  const made = host.kept.at(-1);
+  assertEquals(lineEvents(made), ['text:Let me look.', 'tool:call']);
+  const answered = call.session.answerToolCall({
+    callId: call.issued[0] ?? '',
+    events: ranElsewhere(call, FOUND),
+  });
+  assertEquals(answered.outputRaw, { finding: 'ok' });
+  await answered.amended;
+  assertEquals(
+    host.amended.map((line) => [line.id, lineEvents(line)]),
+    [[made?.id, ['text:Let me look.', 'tool:call', 'tool:running', 'tool:complete']]],
+  );
+  assertEquals(foldEachLine(host.held()), [['text', 'tool:complete']]);
+  assertEquals(toolResponses(call.mock), []);
+  assertThrows(
+    () =>
+      call.session.answerToolCall({
+        callId: call.issued[0] ?? '',
+        events: ranElsewhere(call, FOUND),
+      }),
+    TheoremError,
+    'not waiting for an answer',
+  );
+});
+
+Deno.test('an answer that lands while the close keeps the last line joins that line', async () => {
+  const host = lineHost();
+  const call = await callLeftRunning('lines_answer_while_closing', host);
+  const closing = call.session.close();
+  const answered = call.session.answerToolCall({
+    callId: call.issued[0] ?? '',
+    events: ranElsewhere(call, FOUND),
+  });
+  await answered.amended;
+  await closing;
+  call.mock.close();
+  await call.drain.catch(() => undefined);
+  assertEquals(foldEachLine(host.held()), [['text', 'tool:complete']]);
+  assertEquals(toolResponses(call.mock), []);
+});
+
+Deno.test("a gate answered after the call ended stays open for the run that answers it, and each amends the call's line", async () => {
+  const host = lineHost();
+  const call = await callLeftRunning('lines_gate_after_end', host);
+  await call.end();
+  const callId = call.issued[0] ?? '';
+  const asked = call.session.answerToolCall({
+    callId,
+    events: ranElsewhere(call, {
+      phase: 'gate',
+      gate: { kind: 'confirmation', tool: 'live_lookup' },
+    }),
+  });
+  assertEquals(asked.gated?.kind, 'confirmation');
+  await asked.amended;
+  assertEquals(foldEachLine(host.held()), [['text', 'tool:gate']]);
+  const denied = call.session.answerToolCall({
+    callId,
+    events: ranElsewhere(call, {
+      phase: 'error',
+      failure: { code: 'declined', kind: 'declined', message: 'declined' },
+      readBack: 'declined',
+    }),
+  });
+  await denied.amended;
+  assertEquals(foldEachLine(host.held()), [['text', 'tool:error']]);
+  assertEquals(toolResponses(call.mock), []);
+});
+
+Deno.test('a line the host cannot amend after the call ended fails the answer that carried it', async () => {
+  const host = lineHost(false, true);
+  const call = await callLeftRunning('lines_answer_amend_fails', host);
+  await call.end();
+  const answered = call.session.answerToolCall({
+    callId: call.issued[0] ?? '',
+    events: ranElsewhere(call, FOUND),
+  });
+  await assertRejects(() => answered.amended, Error, 'store down');
+});
+
+Deno.test('a closed session that keeps no lines takes no answer', async () => {
+  const call = await openLines('lines_none_answer_after_end');
+  await call.session.sendAudio(AUDIO);
+  await call.deliver(heard('Look it up.'), {
+    toolCall: { functionCalls: [{ id: 'c1', name: 'live_lookup', args: {} }] },
+  });
+  await call.end();
+  assertThrows(
+    () =>
+      call.session.answerToolCall({
+        callId: call.issued[0] ?? '',
+        events: ranElsewhere(call, FOUND),
+      }),
+    TheoremError,
+    'Live session is closed',
+  );
 });

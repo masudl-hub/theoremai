@@ -126,6 +126,7 @@ import type {
   KeyVault,
   LateResultsSource,
   LiveAnswerToolCallArgs,
+  LiveAnswerToolCallResult,
   LiveExecuteToolArgs,
   LiveExecuteToolResult,
   LiveProfile,
@@ -856,26 +857,27 @@ function buildLiveSession(args: {
     work.type === 'tool' ? work.tool.callId : work.type === 'citation' ? work.callId : undefined;
   /**
    * A host's event as part of the model's line, when the host keeps lines and it is work: the
-   * closed line holding its call when there is one, else the line the model is on.
+   * closed line holding its call when there is one, else the line the model is on. Settles once
+   * the host has it: the amend of the closed line, or at once for the line the model is on.
    */
-  const noteLineWork = (event: TurnEvent) => {
-    if (!lines) return;
+  const noteLineWork = (event: TurnEvent): Promise<void> => {
+    if (!lines) return Promise.resolve();
     const delivered = withPublicLabels(event, profile.labels);
     if (
       delivered.type !== 'thought' &&
       delivered.type !== 'tool' &&
       delivered.type !== 'citation'
     ) {
-      return;
+      return Promise.resolve();
     }
     const callId = callOfWork(delivered);
     const holder = callId === undefined ? undefined : lineOfCall.get(callId);
     if (!holder) {
       assistantEvents.push(delivered);
-      return;
+      return Promise.resolve();
     }
     holder.events.push(delivered);
-    void amendLine(holder);
+    return amendLine(holder);
   };
   /** The note of the next user line, sent to the model before its words; history keeps it once the line closes. */
   let openLineNote =
@@ -927,14 +929,16 @@ function buildLiveSession(args: {
     addSeenUrls(givenUrls.tools, readBack);
   };
 
-  const enqueuePending = (ev: TurnEvent) => {
+  /** Hand the host an event; settles once a closed line it joins has it (`noteLineWork`). */
+  const enqueuePending = (ev: TurnEvent): Promise<void> => {
     const tagged = ev.type === 'stage' && cycleWake !== undefined ? { ...ev, wake: cycleWake } : ev;
     const projected = projectGuardrailTurnEvent(tagged, includeMatch);
-    noteLineWork(projected);
+    const noted = noteLineWork(projected);
     pendingHostEvents.push(projected);
     const wake = wakeHost;
     wakeHost = undefined;
     wake?.();
+    return noted;
   };
 
   for (const ev of args.requestEvents) enqueuePending(ev);
@@ -1314,7 +1318,7 @@ function buildLiveSession(args: {
         assistantLine += said;
         if (lines) sayInLine(said);
       }
-      noteLineWork(projectGuardrailTurnEvent(event, includeMatch));
+      void noteLineWork(projectGuardrailTurnEvent(event, includeMatch));
     }
   };
 
@@ -1336,6 +1340,28 @@ function buildLiveSession(args: {
       linesEnded.catch(() => undefined);
     }
     return linesEnded;
+  };
+  /**
+   * A closed session's answer to a call: its phases join the kept line that holds the call, and
+   * the model reads nothing. The lines the close keeps go first, so the call has its line.
+   */
+  const amendClosedLine = async (callId: string, events: readonly TurnEvent[]) => {
+    await startEndLines();
+    if (!lineOfCall.has(callId)) {
+      throw new TheoremError('request', `no kept line holds call ${callId}`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    }
+    await Promise.all(
+      events
+        .filter((ev) => ev.type !== 'done')
+        .map((ev) => noteLineWork(projectGuardrailTurnEvent(ev, includeMatch))),
+    );
+  };
+  /** An answer's line write, which its host waits on and which reports its own failure. */
+  const answeredWrite = (write: Promise<unknown>): Promise<void> => {
+    const amended = write.then(() => undefined);
+    // why: The host that answered waits on `amended`; one that does not must not crash its process.
+    amended.catch(() => undefined);
+    return amended;
   };
   const endLines = async () => {
     try {
@@ -1983,13 +2009,14 @@ function buildLiveSession(args: {
         page,
       });
     },
-    answerToolCall({ callId, events }: LiveAnswerToolCallArgs): LiveExecuteToolResult {
-      assertOpen();
+    answerToolCall({ callId, events }: LiveAnswerToolCallArgs): LiveAnswerToolCallResult {
+      // why: A closed session with lines still takes an answer for the line that holds the call.
+      if (!lines) assertOpen();
       const held = calls.get(callId);
       if (!held || (held.state !== 'open' && !isReleased(held))) {
         throw new TheoremError('request', `call ${callId} is not waiting for an answer`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
       }
-      if (gateLapsed(held)) {
+      if (!closed && gateLapsed(held)) {
         lapseUnawaited(callId, held);
         throw gateExpiredError(callId);
       }
@@ -2012,36 +2039,43 @@ function buildLiveSession(args: {
       if (!settled) {
         throw new TheoremError('request', `the run answering call ${callId} settled nothing`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
       }
-      const forward = () => {
-        for (const ev of events) {
-          if (ev.type !== 'done') enqueuePending(ev);
-        }
-      };
+      const forward = () =>
+        answeredWrite(Promise.all(events.filter((ev) => ev.type !== 'done').map(enqueuePending)));
       if (settled.phase === 'gate') {
-        forward();
+        const gated = { gated: settled.gate };
+        // why: The model is gone; the call stays open for the run that answers its gate, no lapse.
+        if (closed) return { ...gated, amended: answeredWrite(amendClosedLine(callId, events)) };
+        const amended = forward();
         releaseGated(callId, held, isReleased(held), settled.gate, settled.readBack);
-        return { gated: settled.gate };
+        return { ...gated, amended };
       }
       const { readBack } = settled;
       if (readBack === undefined) {
         throw new TheoremError('request', `the run answering call ${callId} carries no readBack`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+      }
+      const result: LiveExecuteToolResult =
+        settled.phase === 'background'
+          ? {}
+          : settled.phase === 'complete'
+            ? { outputRaw: settled.output, ...(settled.awaiting ? { awaiting: true } : {}) }
+            : { failure: settled.failure };
+      if (closed) {
+        calls.delete(callId);
+        return { ...result, amended: answeredWrite(amendClosedLine(callId, events)) };
       }
       if (settled.phase === 'complete' && held.name === loader) {
         // why: The run that loaded the tools had its own snapshot, and may have run in a process
         // whose registry this one lacks, so its answer carries what it declared.
         const failure = loadedAnswerFailure(snapshot, settled, profile);
         if (failure) {
-          forward();
+          const amended = forward();
           settleHeldFailure(callId, held, failure);
-          return { failure };
+          return { failure, amended };
         }
       }
-      forward();
+      const amended = forward();
       settleHeld(callId, held, readBack);
-      if (settled.phase === 'background') return {};
-      return settled.phase === 'complete'
-        ? { outputRaw: settled.output, ...(settled.awaiting ? { awaiting: true } : {}) }
-        : { failure: settled.failure };
+      return { ...result, amended };
     },
     async close(reason = 'session-closed'): Promise<void> {
       if (!closed) {

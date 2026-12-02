@@ -157,7 +157,7 @@ envelope then carries `startsToolCalls: 'relay'`, and the page sends no `execute
 until the relay pushes it an unasked `executeToolResult`: `dispatched` runs the page
 tool and `gated` calls `onGate`. The tool server runs the call with `invokeTool` and the
 same session store, with `sessionPageDispatch` on a page broker the two servers share. The relay
-settles the call with `session.answerToolCall({ callId, events })`. Left out, the page
+settles the call with `session.answerToolCall({ callId, events })` and waits on its `amended`. Left out, the page
 starts each call, as above. See the [web README](../../web/README.md#run-calls-on-another-server).
 
 A relay sends the page its own messages with `liveHostEnvelope(message)`: a `host`

@@ -1865,6 +1865,13 @@ export type LiveExecuteToolResult = {
 };
 
 /**
+ * What `answerToolCall` returns: the run's result, and `amended`, the write of the kept line that
+ * holds the call (`LiveLines.amend`) with the run's phases. It resolves at once when no kept line
+ * holds the call yet: the phases go with that line's `keep`. It rejects when the write fails.
+ */
+export type LiveAnswerToolCallResult = LiveExecuteToolResult & { amended: Promise<void> };
+
+/**
  * Open live session returned by `runSession`. It streams events until
  * `close()` and exposes realtime media ingress and staged tool execution.
  */
@@ -1919,7 +1926,12 @@ export interface LiveSession {
    * gate leaves the call open; a released sign-in (`signInGate: 'answer'`)
    * takes its outcome until `gateTtlMs`. An unknown, settled, running or
    * expired call, or events that settle nothing for it, is a `request` error.
+   *
+   * A closed session with `lines` still takes the answer: its phases join the
+   * kept line that holds the call, through `amended`, and the model reads
+   * nothing. A gate leaves the call open for the run that answers it, with no
+   * `gateTtlMs`. A closed session without `lines` is a `request` error.
    */
-  answerToolCall(args: LiveAnswerToolCallArgs): LiveExecuteToolResult;
+  answerToolCall(args: LiveAnswerToolCallArgs): LiveAnswerToolCallResult;
   close(reason?: string): Promise<void>;
 }

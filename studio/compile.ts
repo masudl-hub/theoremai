@@ -77,7 +77,7 @@ import {
 } from '@theoremjs/agents/schema';
 import { isCredentialName, MASK } from '@theoremjs/agents/surface';
 import { STUDIO_KEY_SLOT_CAP } from './browser-connection.ts';
-import { GOOGLE_SPEECH_FORMATS, GOOGLE_THINKING_LEVELS } from './cookbooks/providers.ts';
+import { GOOGLE_SPEECH_FORMATS } from './cookbooks/providers.ts';
 import type {
   DecisionDraft,
   GuardrailsDraft,
@@ -291,7 +291,6 @@ function unknownOptionMessage(
 /** The binding's efforts, keyed by alias, and its default; each problem is reported on the binding. */
 function compileEfforts(
   binding: ModelBindingDraft,
-  route: ModelRoute,
   nodeId: string,
   report: Report,
 ): {
@@ -305,14 +304,6 @@ function compileEfforts(
     else if (name in efforts) {
       report(nodeId, `Effort alias '${name}' is used twice.`, 'efforts', index);
     } else efforts[name] = level;
-    if (isGoogleRoute(route) && !(GOOGLE_THINKING_LEVELS as readonly string[]).includes(level)) {
-      report(
-        nodeId,
-        `${binding.provider} takes the ${orList(GOOGLE_THINKING_LEVELS)} thinking level, not ${level}.`,
-        'efforts',
-        index,
-      );
-    }
   });
   if (binding.allowEffortSelect && Object.keys(efforts).length < 2) {
     report(nodeId, 'Effort select needs at least two efforts.', 'allowEffortSelect');
@@ -343,7 +334,7 @@ function compileBinding(
   const nodeId = modelBindingNodeId(binding.key);
   const route = checkBindingRoute(binding, type, providers, report);
   const { apiId } = route;
-  const { efforts, defaultEffort } = compileEfforts(binding, route, nodeId, report);
+  const { efforts, defaultEffort } = compileEfforts(binding, nodeId, report);
   const effortCount = Object.keys(efforts).length;
   checkWhole(report, nodeId, 'maxOutputTokens', 'Max output tokens', binding.maxOutputTokens, 1);
   if (

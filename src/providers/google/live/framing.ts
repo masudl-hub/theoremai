@@ -25,7 +25,6 @@ import {
 } from '../../shared/tool-args.ts';
 import { liveBuiltinTool } from '../builtins.ts';
 import { groundingFromLiveMetadata } from '../grounding.ts';
-import { assertGoogleThinkingLevel } from '../thinking.ts';
 import { GEMINI_LIVE_WS_URL } from '../urls.ts';
 import { byModality, modalityCounts } from '../usage.ts';
 
@@ -84,7 +83,6 @@ function buildLiveGenerationConfig(req: ModelRequest): Record<string, unknown> {
       },
     };
   }
-  assertGoogleThinkingLevel(req.thinking);
   const thinkingConfig = {
     ...(req.thinking ? { thinkingLevel: req.thinking } : {}),
     ...(req.summaries ? { includeThoughts: req.summaries === 'auto' } : {}),

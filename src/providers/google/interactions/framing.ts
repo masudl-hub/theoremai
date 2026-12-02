@@ -11,7 +11,6 @@ import { withCarriedToolFiles } from '../../shared/carried-tool-files.ts';
 import { historyToolArguments, historyToolIdentity } from '../../shared/tool-args.ts';
 import { interactionsBuiltinTool } from '../builtins.ts';
 import { GOOGLE_SPEECH_FORMATS } from '../limits.ts';
-import { assertGoogleThinkingLevel } from '../thinking.ts';
 
 /** A turn as Interactions frames it: the request, plus whether Google keeps it and what it continues. */
 export type InteractionsRequest = ModelRequest & {
@@ -356,7 +355,6 @@ export function baseInteractionsBody(req: InteractionsRequest): Record<string, u
     // why: TTS models reject chat thinking knobs; voice lives under speech_config.
     attachSpeechConfig(req, generationConfig);
   } else {
-    assertGoogleThinkingLevel(req.thinking);
     if (req.thinking) {
       generationConfig.thinkingLevel = req.thinking;
     }

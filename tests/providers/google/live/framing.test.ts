@@ -1025,7 +1025,7 @@ Deno.test('foldGeminiLiveServerMessage folds a codeExecutionResult part as evide
   ]);
 });
 
-Deno.test('buildGeminiLiveSetupMessage refuses a thinking level Gemini does not take', () => {
+Deno.test('buildGeminiLiveSetupMessage sends the thinking level it is given', () => {
   const req: ModelRequest = {
     model: 'gemini-3.1-flash-live-preview',
     apiId: 'gemini-3.1-flash-live-preview',
@@ -1039,7 +1039,10 @@ Deno.test('buildGeminiLiveSetupMessage refuses a thinking level Gemini does not 
     image: null,
     live: {},
   };
-  assertThrows(() => buildGeminiLiveSetupMessage(req), TheoremError, 'xhigh');
+  const { setup } = buildGeminiLiveSetupMessage(req) as {
+    setup: { generationConfig: Record<string, unknown> };
+  };
+  assertEquals(setup.generationConfig.thinkingConfig, { thinkingLevel: 'xhigh' });
 });
 
 Deno.test('live tool results preserve approved inline media in function-response parts', () => {

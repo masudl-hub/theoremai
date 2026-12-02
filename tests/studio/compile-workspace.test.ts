@@ -282,7 +282,6 @@ Deno.test("a model's mistakes each say what would work", () => {
     (issue) => issue.message,
   );
   assertEquals(messages, [
-    'gemini takes the minimal, low, medium or high thinking level, not xhigh.',
     "Default effort 'balanced' is not one of the efforts. Pick normal, deep or max.",
     'geminiInteractions has no option persistViaInteractionID. Did you mean persistViaInteractionId?',
   ]);

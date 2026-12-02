@@ -10,7 +10,6 @@ import {
   type ProfileImageSpec,
   type ProfileLiveSpec,
   type ProfileSpeechSpec,
-  TheoremError,
 } from '@theoremjs/agents';
 
 /** The Gemini API's model list, which a connection check reads with a key. */
@@ -53,32 +52,8 @@ export const GOOGLE_SPEECH_VOICES = [
 /** The name of a Gemini speech voice. */
 export type GoogleSpeechVoice = (typeof GOOGLE_SPEECH_VOICES)[number];
 
-/** The thinking levels Gemini's `thinkingLevel` takes; OpenRouter models take them all. */
-export const GOOGLE_THINKING_LEVELS = ['minimal', 'low', 'medium', 'high'] as const;
-
 /** The audio format Gemini speech returns (PCM, wrapped as WAV); OpenRouter speech also takes `mp3`. */
 export const GOOGLE_SPEECH_FORMATS = ['pcm'] as const;
-
-/** A thinking level Gemini takes: minimal, low, medium, or high. */
-export type GoogleThinkingLevel = (typeof GOOGLE_THINKING_LEVELS)[number];
-
-/**
- * A `geminiInteractions` or `geminiLive` binding's `efforts`, typed to the levels Gemini takes.
- * The runtime check refuses an untyped host's level when the binding is built, not when a turn runs.
- */
-export function googleEfforts<Efforts extends Record<string, GoogleThinkingLevel>>(
-  efforts: Efforts,
-): Efforts {
-  for (const [alias, level] of Object.entries(efforts)) {
-    if (!(GOOGLE_THINKING_LEVELS as readonly string[]).includes(level)) {
-      throw new TheoremError(
-        'config',
-        `Effort '${alias}': Gemini does not take '${level}' (${GOOGLE_THINKING_LEVELS.join(', ')})`,
-      );
-    }
-  }
-  return efforts;
-}
 
 /** The image MIME types a Gemini profile can take as input. */
 export const GOOGLE_IMAGE_INPUT_MIMES = [

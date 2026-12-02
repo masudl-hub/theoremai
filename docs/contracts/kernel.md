@@ -2293,8 +2293,8 @@ Beyond compaction rules (above), `registerProfile` / `defineProfile` assert:
 - Credential slots resolve from model overrides, then the provider registration's defaults.
   The kernel reads the credential from the vault when an operation runs.
 - Each `efforts` level is one of `THINKING_LEVELS`. Which of those a model
-  takes is not the kernel's to say: the Gemini protocols refuse a level
-  outside `minimal`, `low`, `medium`, or `high` (`unsupported`).
+  takes is not Theorem's to say: the Gemini protocols send the level as given,
+  and the API's refusal comes back as a typed upstream error.
 - An option-mapped `outputs.structured` names an option on `identity.options` or `inputs.options`, and its
   `map` keys are that option's choice **values**. At turn time `resolveTurn` rejects an option
   the profile does not declare, or a value outside its choices (`request`).

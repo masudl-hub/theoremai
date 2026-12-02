@@ -19,7 +19,7 @@ import { isModelProfile, requireModelProfile } from '../../src/kernel/registry/r
 import { defaultKernelScope } from '../../src/kernel/scope.ts';
 import { resolveTurnTools } from '../../src/kernel/tools/resolve.ts';
 import type { ModelBinding, TurnModel } from '../../src/kernel/types.ts';
-import { GOOGLE_BUILTIN_TOOLS, googleEfforts } from '../../studio/cookbooks/providers.ts';
+import { GOOGLE_BUILTIN_TOOLS } from '../../studio/cookbooks/providers.ts';
 import {
   geminiModels,
   HOST_BINDINGS,
@@ -30,15 +30,6 @@ import { createTestKernelScope } from '../fixtures/provider-scope.ts';
 import { runTurn } from '../fixtures/registered-runner.ts';
 
 registerTools(GOOGLE_BUILTIN_TOOLS);
-Deno.test('googleEfforts passes the levels Gemini takes and refuses the rest when the binding is built', () => {
-  const efforts = { quick: 'low', deep: 'high' } as const;
-  assertEquals(googleEfforts(efforts), efforts);
-  assertThrows(
-    () => googleEfforts({ big: 'xhigh' } as unknown as Record<'big', 'high'>),
-    TheoremError,
-    "does not take 'xhigh'",
-  );
-});
 Deno.test('defineProfile preserves explicit typed fields without defaults', () => {
   const profile = defineProfile({
     id: 'host_profile',

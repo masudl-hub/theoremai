@@ -909,9 +909,10 @@ Deno.test('attachResponseFormat refuses image pins Google cannot send', () => {
   }
 });
 
-Deno.test('baseInteractionsBody refuses a thinking level Gemini does not take', () => {
-  for (const level of ['none', 'xhigh', 'max'] as const) {
-    assertThrows(() => baseInteractionsBody(baseReq({ thinking: level })), TheoremError, level);
+Deno.test('baseInteractionsBody sends the thinking level it is given', () => {
+  for (const level of ['minimal', 'xhigh', 'max'] as const) {
+    const body = baseInteractionsBody(baseReq({ thinking: level }));
+    const config = body.generationConfig as Record<string, unknown>;
+    assertEquals(config.thinkingLevel, level);
   }
-  baseInteractionsBody(baseReq({ thinking: 'high' }));
 });

@@ -1,4 +1,4 @@
-import { assertEquals, assertStringIncludes } from '@std/assert';
+import { assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
 import { z } from 'zod';
 import {
   clearProfiles,
@@ -10,6 +10,7 @@ import {
 import type { LiveLine, LiveLines } from '../../src/kernel/engine/session/mod.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import type { TurnHistoryMessage } from '../../src/kernel/types.ts';
+import { foldTurnEvents } from '../../src/interface/blocks.ts';
 import { MockLiveWebSocket } from '../fixtures/live-socket.ts';
 import { HOST_BINDINGS } from '../fixtures/models.ts';
 
@@ -25,6 +26,7 @@ function lineHost(failKeep = false) {
   let next = 0;
   const log: string[] = [];
   const kept: LiveLine[] = [];
+  const amended: LiveLine[] = [];
   const lines: LiveLines = {
     reserve: () => {
       next += 1;
@@ -37,11 +39,25 @@ function lineHost(failKeep = false) {
       kept.push(line);
       log.push(`keep ${line.id}`);
     },
+    amend: async (line) => {
+      await tick();
+      amended.push(line);
+      log.push(`amend ${line.id}`);
+    },
   };
-  return { lines, kept, log };
+  /** Each line as the host holds it now: as kept, or as last amended. */
+  const held = () =>
+    kept.map((line) => amended.findLast((later) => later.id === line.id) ?? line);
+  return { lines, kept, amended, held, log };
 }
 
-async function openLines(id: string, lines?: LiveLines, log: string[] = [], greeting?: string) {
+async function openLines(
+  id: string,
+  lines?: LiveLines,
+  log: string[] = [],
+  greeting?: string,
+  handler: () => Promise<{ finding: string }> | { finding: string } = () => ({ finding: 'ok' }),
+) {
   clearProfiles();
   resetTools();
   registerTool({
@@ -55,7 +71,7 @@ async function openLines(id: string, lines?: LiveLines, log: string[] = [], gree
     permission: 'auto',
     input: z.object({}),
     output: z.object({ finding: z.string() }),
-    handler: () => ({ finding: 'ok' }),
+    handler,
   });
   const profile = defineProfile({
     type: 'live',
@@ -308,6 +324,9 @@ Deno.test("a model line carries its words and its tool's events in the order the
     'tool:complete',
     'text: Found it.',
   ]);
+  // The model's call and the host's phases of it fold to one step.
+  assertEquals(foldEachLine(host.held()), [['text', 'tool:complete', 'text']]);
+  assertEquals(host.amended, []);
   await call.end();
 });
 
@@ -326,4 +345,74 @@ Deno.test('a turn in which the model only worked is a line with no words', async
   assertEquals([line?.role, line?.text], ['assistant', '']);
   assertEquals(lineEvents(line), ['tool:call', 'tool:running', 'tool:complete']);
   await call.end();
+});
+
+/** Each model line the host holds, folded alone as a host folds it: its blocks, a step by phase. */
+function foldEachLine(held: readonly LiveLine[]): string[][] {
+  return held.flatMap((line) =>
+    line.role === 'assistant'
+      ? [
+          foldTurnEvents(line.events).map((block) =>
+            block.kind === 'tool' ? `tool:${block.tool.state?.phase ?? 'call'}` : block.kind,
+          ),
+        ]
+      : [],
+  );
+}
+
+Deno.test('a call the user spoke over settles on the line that made it, never on the next', async () => {
+  const host = lineHost();
+  const call = await openLines('lines_late_phase', host.lines);
+  await call.session.sendAudio(AUDIO);
+  await call.deliver(heard('Look it up.'), said('Let me look.'), {
+    toolCall: { functionCalls: [{ id: 'c1', name: 'live_lookup', args: {} }] },
+  });
+  await call.deliver({ serverContent: { interrupted: true } }, TURN_COMPLETE);
+  const [issued] = call.issued;
+  if (!issued) throw new Error('the session never surfaced the call');
+  const made = host.kept.at(-1);
+  assertEquals(lineEvents(made), ['text:Let me look.', 'tool:call']);
+  await call.session.executeTool({ callId: issued });
+  await call.deliver(heard('Go on.'), said('Found it.'), TURN_COMPLETE);
+  await call.end();
+  assertEquals(
+    host.amended.map((line) => [line.id, lineEvents(line)]),
+    [
+      [made?.id, ['text:Let me look.', 'tool:call', 'tool:running']],
+      [made?.id, ['text:Let me look.', 'tool:call', 'tool:running', 'tool:complete']],
+    ],
+  );
+  assertEquals(lineEvents(host.kept.at(-1)), ['text:Found it.']);
+  assertEquals(foldEachLine(host.held()), [['text', 'tool:complete'], ['text']]);
+});
+
+Deno.test('a call that settles after the call ended still settles on the line that made it', async () => {
+  const host = lineHost();
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const call = await openLines('lines_phase_after_end', host.lines, [], undefined, async () => {
+    await released;
+    return { finding: 'ok' };
+  });
+  await call.session.sendAudio(AUDIO);
+  await call.deliver(heard('Look it up.'), said('Let me look.'), {
+    toolCall: { functionCalls: [{ id: 'c1', name: 'live_lookup', args: {} }] },
+  });
+  const [issued] = call.issued;
+  if (!issued) throw new Error('the session never surfaced the call');
+  const running = call.session.executeTool({ callId: issued });
+  await tick(20);
+  await call.end();
+  const made = host.kept.at(-1);
+  assertEquals(lineEvents(made), ['text:Let me look.', 'tool:call', 'tool:running']);
+  release();
+  // A closed session answers the model nothing, so the call's runner hears that.
+  await assertRejects(() => running, Error, 'Live session is closed');
+  assertEquals(
+    host.amended.map((line) => [line.id, lineEvents(line)]),
+    [[made?.id, ['text:Let me look.', 'tool:call', 'tool:running', 'tool:complete']]],
+  );
+  assertEquals(foldEachLine(host.held()), [['text', 'tool:complete']]);
 });

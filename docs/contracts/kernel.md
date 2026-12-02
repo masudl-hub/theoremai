@@ -2198,17 +2198,19 @@ A **line** (`LiveLine`) is one of two things:
 
 A model line also carries `events` (`LiveLineEvent[]`): what the model said and did in that turn, in the order it happened.
 Its words are `text` events, one for each run of words between work; joined, they are the line's `text` before trimming.
-Its work is each `thought`, `tool` and `citation` event (`LiveLineWork`), as the host received it from `events()`: a tool call, then each later phase of it that came before the turn ended.
+Its work is each `thought`, `tool` and `citation` event (`LiveLineWork`), as the host received it from `events()`: a tool call, then each later phase of it.
+A phase that comes after the line is closed (the user spoke over the model, or the call ended before the tool settled) joins the line that holds the call, through `amend`. It never goes on a later line, and it is not dropped.
 Fold them with `foldTurnEvents` to get the line's blocks, words and steps in place.
 A turn in which the model worked and said nothing is a model line with empty `text`. A turn with neither words nor work keeps no line.
 
-`LiveLines` has three functions:
+`LiveLines` has four functions:
 
 | Function | What the session does with it |
 | --- | --- |
 | `reserve()` | Gets the id for a line still to come. The first id is reserved before setup. A failure there fails the open. |
 | `note({ id, role })` | Gets the text that tells the model a line's id. The host owns the words. |
 | `keep(line)` | Hands over a finished line. A failure ends the session with that error. |
+| `amend(line)` | Hands over a kept model line again, with a later phase of a call it holds: the same `id`, all of its events so far, the later ones last. A failure ends the session with that error, and fails the call that carried the phase. |
 
 The model reads a user line's note before that line:
 
@@ -2218,10 +2220,14 @@ user line ends:  keep -> then the model's event (a tool call) reaches the host
                  reserve -> note for the next user line, ahead of input sent after it
 turn ends:       keep the user line, if it got no reply
                  reserve -> keep the model line -> note the model line
+a call it holds settles later:
+                 amend the model line, each phase as it comes
 session ends:    keep each open line; no note follows
+                 a call still running amends its line when it settles
 ```
 
 - The session waits for `keep` before it delivers the model's next event. So a tool call reaches the host only after the line before it is kept. Resolve `keep` once the line is the host's (queued durably), not once it is stored far away.
+- The host gets a line's amends in order, each after the line's `keep`. The session waits for them before the model's next line or tool call reaches the host, and before the call that carried the phase answers its runner. Store each amend as the line's whole state; it is not a delta.
 - An id that gets no words stays with the next user line.
 - Each note goes to the model as background context: it opens no turn and draws no reply.
 - History holds one entry per line. A user line's note is a `system` entry before it. A model line's note is a `system` entry after it.

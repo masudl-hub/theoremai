@@ -224,6 +224,16 @@ export interface LiveLines {
    * far away. A failure ends the session with that error.
    */
   keep(line: LiveLine): Promise<void>;
+  /**
+   * A kept model line again, with a later phase of a call it holds: the model's turn ended before
+   * that call settled (the user spoke over it, or the call ended), so the phase joins the line that
+   * holds the call, never a later one. `id` is the kept line's, and `events` are all of its events
+   * so far, the later ones last. A line's amends come in order, each after its `keep`. The session
+   * waits for an amend before the model's next line or tool call reaches the host, and before the
+   * call that carried the phase answers its runner; a failure ends the session with that error,
+   * and fails that call.
+   */
+  amend(line: Extract<LiveLine, { role: 'assistant' }>): Promise<void>;
 }
 
 /** A call's answer, held for the socket that declares what the loader loaded. */
@@ -814,17 +824,58 @@ function buildLiveSession(args: {
     if (last?.type === 'text') last.text = `${last.text}${said}`;
     else assistantEvents.push({ type: 'text', text: said });
   };
-  /** A host's event as part of the model's line, when the host keeps lines and it is work. */
+  /**
+   * A model line on its way to the host or kept there. `id` is set once the host reserved it;
+   * `sent` counts the events the host has of it.
+   */
+  type ModelLine = { id?: string; text: string; events: LiveLineEvent[]; sent: number };
+  /** The closed model line that holds each call, so a later phase of the call joins that line. */
+  const lineOfCall = new Map<string, ModelLine>();
+  /**
+   * The host's line writes, in order: each line's keep, then its amends. A failed write fails
+   * every write after it, and whatever waits on them.
+   */
+  let lineWrites: Promise<void> = Promise.resolve();
+  const writeLine = (write: () => Promise<void>): Promise<void> => {
+    const written = lineWrites.then(write);
+    lineWrites = written;
+    // why: Whoever waits on `lineWrites` (the stream, the call, the close) reports a failure.
+    written.catch(() => undefined);
+    return written;
+  };
+  /** Send the host what a closed model line has that the host does not. */
+  const amendLine = (line: ModelLine) =>
+    writeLine(async () => {
+      if (!lines || line.id === undefined || line.sent === line.events.length) return;
+      const events = [...line.events];
+      line.sent = events.length;
+      await lines.amend({ id: line.id, role: 'assistant', text: line.text, events });
+    });
+  /** The call a piece of work belongs to, when it belongs to one. */
+  const callOfWork = (work: LiveLineWork): string | undefined =>
+    work.type === 'tool' ? work.tool.callId : work.type === 'citation' ? work.callId : undefined;
+  /**
+   * A host's event as part of the model's line, when the host keeps lines and it is work: the
+   * closed line holding its call when there is one, else the line the model is on.
+   */
   const noteLineWork = (event: TurnEvent) => {
     if (!lines) return;
     const delivered = withPublicLabels(event, profile.labels);
     if (
-      delivered.type === 'thought' ||
-      delivered.type === 'tool' ||
-      delivered.type === 'citation'
+      delivered.type !== 'thought' &&
+      delivered.type !== 'tool' &&
+      delivered.type !== 'citation'
     ) {
-      assistantEvents.push(delivered);
+      return;
     }
+    const callId = callOfWork(delivered);
+    const holder = callId === undefined ? undefined : lineOfCall.get(callId);
+    if (!holder) {
+      assistantEvents.push(delivered);
+      return;
+    }
+    holder.events.push(delivered);
+    void amendLine(holder);
   };
   /** The note of the next user line, sent to the model before its words; history keeps it once the line closes. */
   let openLineNote =
@@ -1207,7 +1258,7 @@ function buildLiveSession(args: {
       { role: 'system', content: lines.note({ id, role: 'user' }) },
       { role: 'user', content: text },
     );
-    await lines.keep({ id, role: 'user', text });
+    await writeLine(() => lines.keep({ id, role: 'user', text }));
   };
 
   /** Close the model's line at the end of its turn: kept, then its note goes to the model. */
@@ -1217,8 +1268,21 @@ function buildLiveSession(args: {
     assistantLine = '';
     assistantEvents = [];
     if (!lines || (!text && !events.some((event) => event.type !== 'text'))) return;
-    const id = await lines.reserve();
-    await lines.keep({ id, role: 'assistant', text, events });
+    const line: ModelLine = { text, events, sent: 0 };
+    // why: A phase of a call this line holds may arrive from here on, while the line is being kept.
+    for (const event of events) {
+      if (event.type === 'tool') lineOfCall.set(event.tool.callId, line);
+    }
+    await writeLine(async () => {
+      const id = await lines.reserve();
+      line.id = id;
+      const kept = [...line.events];
+      line.sent = kept.length;
+      await lines.keep({ id, role: 'assistant', text, events: kept });
+    });
+    await amendLine(line);
+    const { id } = line;
+    if (id === undefined) return;
     const note = lines.note({ id, role: 'assistant' });
     history.push({ role: 'system', content: note });
     if (ending) return;
@@ -1233,6 +1297,7 @@ function buildLiveSession(args: {
    * reaches the host only once the line before it is kept.
    */
   const recordLines = async (events: readonly TurnEvent[]) => {
+    await lineWrites;
     const writes = events.some((event) => event.type === 'text');
     for (const event of events) {
       if (isModelAction(event)) await closeUserLine(false);
@@ -1264,7 +1329,9 @@ function buildLiveSession(args: {
   /** Keep the lines still open as the session ends, once; no note follows, the model is gone. */
   const startEndLines = (): Promise<void> => {
     if (!linesEnded) {
-      linesEnded = closeUserLine(true).then(() => closeAssistantLine(true));
+      linesEnded = closeUserLine(true)
+        .then(() => closeAssistantLine(true))
+        .then(() => lineWrites);
       // why: `endLines` reports the failure; a session no one closes has no one to tell.
       linesEnded.catch(() => undefined);
     }
@@ -1579,7 +1646,14 @@ function buildLiveSession(args: {
   };
 
   const runHeld = async (...input: Parameters<typeof runHeldCore>) => {
-    const result = await runHeldCore(...input);
+    const ran = runHeldCore(...input);
+    // why: A phase of this call that joined a closed line is the host's before the call answers,
+    // whether it answers with its outcome or fails (as it does once the session is closed).
+    await ran.then(
+      () => lineWrites,
+      () => lineWrites,
+    );
+    const result = await ran;
     await connection.flush?.();
     return result;
   };

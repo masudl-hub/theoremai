@@ -73,17 +73,6 @@ export const GOOGLE_VOICE_INPUT_MIMES = [
 ] as const;
 
 /**
- * TTS models that reject any history with a model turn, so compaction's summary fails them
- * (live, 29/09/2026).
- */
-export const GOOGLE_SINGLE_TURN_API_IDS = [
-  'gemini-2.5-flash-preview-tts',
-  'gemini-3.1-flash-tts-preview',
-  'gemini-3.8-flash-tts',
-  'gemini-3.8-flash-lite-tts',
-] as const;
-
-/**
  * Models that reject any thinking setting, `summaries: false` included: leave
  * `efforts` and `summaries` unset (live, 30/09/2026).
  */

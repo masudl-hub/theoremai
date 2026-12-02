@@ -72,30 +72,6 @@ export const GOOGLE_VOICE_INPUT_MIMES = [
   'audio/mp4',
 ] as const;
 
-/**
- * Models that reject any thinking setting, `summaries: false` included: leave
- * `efforts` and `summaries` unset (live, 30/09/2026).
- */
-export const GOOGLE_NO_THINKING_API_IDS = [
-  'gemini-2.5-flash-image',
-  'antigravity-preview-05-2026',
-  'antigravity-preview-09-2026',
-  'antigravity-preview-latest',
-] as const;
-
-/**
- * Models that refuse a thinking level and take `summaries`: leave `efforts` unset
- * (live, 01/10/2026: Live closes 1007 "Thinking level is not supported for this model";
- * 04/10/2026: setup takes `includeThoughts` either way).
- */
-export const GOOGLE_NO_EFFORT_API_IDS = ['gemini-3.8-live'] as const;
-
-/**
- * Models that refuse a session without a thinking level: pin `efforts`
- * (live, 01/10/2026: Live closes 1007 "Thinking level must be specified for this model").
- */
-export const GOOGLE_THINKING_REQUIRED_API_IDS = ['gemini-3.8-live-extended-thinking'] as const;
-
 /** Which grounding builtins a model's free-tier quota allows. */
 export interface GoogleFreeTierGrounding {
   googleSearch: boolean;
@@ -144,42 +120,19 @@ export function googleFreeTierBuiltins(apiId: string): Array<'googleSearch' | 'g
 
 /** A Gemini binding field that breaks a Gemini rule, and what is wrong with it. */
 export interface GoogleBindingViolation {
-  field: 'apiId' | 'efforts' | 'summaries' | 'builtInTools';
+  field: 'apiId' | 'builtInTools';
   message: string;
 }
 
-function pinsEffort(binding: Pick<ModelBinding, 'efforts'>): boolean {
-  return Object.keys(binding.efforts ?? {}).length > 0;
-}
-
 /**
- * The first setting Google would refuse on this binding, or `undefined`. With `freeTier`, it
- * also holds the binding to the free-tier table: a listed model, and only the grounding its
- * quota allows.
+ * With `freeTier`, the first setting the free-tier table refuses on this binding: a model that is
+ * not listed, or grounding its quota does not allow. `undefined` when nothing is refused.
  */
 export function googleBindingViolation(
-  binding: Pick<ModelBinding, 'apiId' | 'efforts' | 'summaries' | 'builtInTools'>,
+  binding: Pick<ModelBinding, 'apiId' | 'builtInTools'>,
   options: { freeTier?: boolean } = {},
 ): GoogleBindingViolation | undefined {
   const apiId = binding.apiId.trim();
-  const noThinking: readonly string[] = GOOGLE_NO_THINKING_API_IDS;
-  const noEffort: readonly string[] = GOOGLE_NO_EFFORT_API_IDS;
-  const thinkingRequired: readonly string[] = GOOGLE_THINKING_REQUIRED_API_IDS;
-  if ((noThinking.includes(apiId) || noEffort.includes(apiId)) && pinsEffort(binding)) {
-    return {
-      field: 'efforts',
-      message: `${apiId} takes no thinking level; leave efforts unset.`,
-    };
-  }
-  if (noThinking.includes(apiId) && binding.summaries !== undefined) {
-    return {
-      field: 'summaries',
-      message: `${apiId} takes no thinking setting; leave summaries unset.`,
-    };
-  }
-  if (thinkingRequired.includes(apiId) && !pinsEffort(binding)) {
-    return { field: 'efforts', message: `${apiId} needs a thinking level; pin efforts.` };
-  }
   if (!options.freeTier) return undefined;
   if (!GOOGLE_FREE_TIER_GROUNDING[apiId]) {
     return { field: 'apiId', message: `${apiId} has no free-tier quota.` };

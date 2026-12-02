@@ -176,9 +176,24 @@ function sameTurnKey(a: TranscriptBlock, b: TranscriptBlock, keyOf: TurnKeyOf): 
 }
 
 /**
- * Whether a call's end block stands on the reply before it, or a block stands on the end block
- * before it. An end after a closed reply starts a turn, and what comes next on that side joins it,
- * so a later reply follows the end. Its `host` value keys it only against a reply that has one.
+ * Whether a turn ends on a call's end: its `tool-end` block, then only the citations that end
+ * carries (the sources of that call, by its `callId`).
+ */
+function endsOnCallEnd(blocks: readonly TranscriptBlock[]): boolean {
+  let at = blocks.length - 1;
+  while (at >= 0 && blocks[at]?.kind === 'citation') at -= 1;
+  const end = blocks[at];
+  if (end?.kind !== 'tool-end') return false;
+  return blocks
+    .slice(at + 1)
+    .every((block) => block.kind === 'citation' && block.callId === end.tool.callId);
+}
+
+/**
+ * Whether a call's end block stands on the reply before it, or a block stands on the end before
+ * it. An end after a closed reply starts a turn, and what comes next on that side joins it, so a
+ * later reply follows the end and what it cited. Its `host` value keys it only against a reply
+ * that has one.
  */
 function joinsAtEnd(
   last: TranscriptTurnGroup,
@@ -192,7 +207,7 @@ function joinsAtEnd(
     const apart = block.host && keyOf && !sameTurnKey(before, block, keyOf);
     return !closed && !apart;
   }
-  return before.kind === 'tool-end' ? true : undefined;
+  return endsOnCallEnd(last.blocks) ? true : undefined;
 }
 
 /** `block` on the turn before it when it joins that turn, else as a turn of its own. */

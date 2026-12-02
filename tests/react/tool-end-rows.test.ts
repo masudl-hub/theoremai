@@ -70,6 +70,46 @@ Deno.test('a later reply keyed by the app still follows the end before it', () =
   );
 });
 
+Deno.test('a later reply keyed by the app follows the end and what it cited', () => {
+  const replyA: TranscriptBlock = { ...start, host: { row: 'a' } };
+  const endA: TranscriptBlock = { ...end, host: { row: 'a' } };
+  const cited: TranscriptBlock = {
+    id: 'end-op_1-sources',
+    kind: 'citation',
+    callId: 'c1',
+    sources: [{ type: 'web', uri: 'https://example.com', title: 'A page' }],
+    host: { row: 'a' },
+  };
+  const replyB: TranscriptBlock = { ...words, host: { row: 'b' } };
+  const groups = groupTranscriptBlocks([replyA, done, endA, cited, replyB], undefined, (host) =>
+    String(host.row),
+  );
+  assertEquals(
+    groups.map((group) => group.blocks.map((block) => block.id)),
+    [['tool-1'], ['end-op_1', 'end-op_1-sources', 'text-1']],
+  );
+});
+
+Deno.test("a citation of another call is not the end's", () => {
+  const other: TranscriptBlock = {
+    id: 'cite-2',
+    kind: 'citation',
+    callId: 'c2',
+    sources: [{ type: 'web', uri: 'https://example.com', title: 'A page' }],
+    host: { row: 'a' },
+  };
+  const replyB: TranscriptBlock = { ...words, host: { row: 'b' } };
+  const groups = groupTranscriptBlocks(
+    [start, done, { ...end, host: { row: 'a' } }, other, replyB],
+    undefined,
+    (host) => String(host.row ?? ''),
+  );
+  assertEquals(
+    groups.map((group) => group.blocks.map((block) => block.id)),
+    [['tool-1'], ['end-op_1', 'cite-2'], ['text-1']],
+  );
+});
+
 Deno.test('a call with its end is no longer a background job', () => {
   assertEquals(backgroundJobs([user, start]).length, 1);
   assertEquals(backgroundJobs([user, start, end]), []);

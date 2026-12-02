@@ -1632,18 +1632,18 @@ export function workStatusLabel(t: LabelText, status: WorkStatus | null): string
 
 /**
  * How a tool's activity label is cased where it stands alone: as a row's heading, a call's status
- * line, or a pill. `'sentence'` (default) raises its first character; `'as-written'` shows the
- * label as the profile wrote it.
+ * line, or a pill. `'as-written'` (default) shows the label as the profile wrote it; `'sentence'`
+ * raises its first character.
  *
- * Labels are written to read after a name ("wrote a note"), so they begin in lower case. Alone,
- * that reads as a fragment, and Theorem's own lines ("Worked for 3.2s") begin with a capital, so
- * the default matches them. Only the first character changes, never the words after it, and the
- * stored label is never touched.
+ * Labels are often written to read after a name ("wrote a note"), so they begin in lower case.
+ * `'sentence'` suits a host whose labels stand alone, next to Theorem's own lines ("Worked for
+ * 3.2s"). The default changes nothing a host already shows: Theorem sets no case policy. Only the
+ * first character changes, never the words after it, and the stored label is never touched.
  */
 export type ToolLabelCase = 'sentence' | 'as-written';
 
 /** The case a tool label takes when the host names none. */
-export const DEFAULT_TOOL_LABEL_CASE: ToolLabelCase = 'sentence';
+export const DEFAULT_TOOL_LABEL_CASE: ToolLabelCase = 'as-written';
 
 /** A tool's activity label cased for display: only its first character, never each piece. */
 export function toolLabelText(

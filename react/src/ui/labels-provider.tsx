@@ -64,7 +64,7 @@ export type TheoremLabelsProviderProps = {
   labels?: TheoremLabels;
   /**
    * How a tool's activity label is cased where it stands alone (a chat row, a host call, a live
-   * call's status, a background pill). Default `'sentence'`; see {@link ToolLabelCase}. A nested
+   * call's status, a background pill). Default `'as-written'`; see {@link ToolLabelCase}. A nested
    * provider that sets none keeps its parent's.
    */
   toolLabelCase?: ToolLabelCase;

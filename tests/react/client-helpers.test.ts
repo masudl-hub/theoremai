@@ -525,9 +525,9 @@ Deno.test("a live call's tool line is the tool's activity label, else its name i
   assertEquals(liveStateLabel(t, 'calling_tool', { name: 'search_web' }), 'calling search web');
 });
 
-Deno.test("a live call's tool line raises only the first character, unless told to keep it", () => {
+Deno.test("a live call's tool line keeps the label as written unless told to raise its first character", () => {
   const tool = { name: 'note', activity: 'wrote a note and saved the list' };
-  assertEquals(liveStateLabel(t, 'calling_tool', tool), 'Wrote a note and saved the list');
+  assertEquals(liveStateLabel(t, 'calling_tool', tool), 'wrote a note and saved the list');
   assertEquals(
     liveStateLabel(t, 'calling_tool', tool, 'sentence'),
     'Wrote a note and saved the list',
@@ -538,15 +538,15 @@ Deno.test("a live call's tool line raises only the first character, unless told 
   );
 });
 
-Deno.test('toolLabelText raises one character, by code point, and leaves the rest as written', () => {
-  assertEquals(toolLabelText('saved a and saved b'), 'Saved a and saved b');
-  assertEquals(toolLabelText('Saved'), 'Saved');
-  assertEquals(toolLabelText(''), '');
-  assertEquals(toolLabelText('élan up'), 'Élan up');
-  assertEquals(toolLabelText('𐐨x'), '𐐀x');
+Deno.test('toolLabelText raises one character, by code point, only for sentence case', () => {
+  assertEquals(toolLabelText('saved a and saved b', 'sentence'), 'Saved a and saved b');
+  assertEquals(toolLabelText('Saved', 'sentence'), 'Saved');
+  assertEquals(toolLabelText('', 'sentence'), '');
+  assertEquals(toolLabelText('élan up', 'sentence'), 'Élan up');
+  assertEquals(toolLabelText('𐐨x', 'sentence'), '𐐀x');
   assertEquals(toolLabelText('saved', 'as-written'), 'saved');
+  assertEquals(toolLabelText('saved'), 'saved');
 });
-
 Deno.test('liveState maps all states and connect phases; liveStateLabel words them', () => {
   assertEquals(
     liveLine({ status: 'ready', connectPhase: null, toolName: 'search', isMuted: false }),

@@ -75,9 +75,9 @@ export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
   labels?: TheoremLabels;
   /**
    * How a tool's activity label is cased where it stands alone: a call's row, a background
-   * pill, a live call's status. Default `'sentence'`: the first character in capitals, like
-   * Theorem's own lines ("Worked for 3.2s"). `'as-written'` keeps the label as the profile wrote
-   * it. The stored label never changes.
+   * pill, a live call's status. Default `'as-written'`: the label as the profile wrote it.
+   * `'sentence'` raises its first character ("Worked for 3.2s" begins the same way). The stored
+   * label never changes.
    */
   toolLabelCase?: ToolLabelCase;
   /**

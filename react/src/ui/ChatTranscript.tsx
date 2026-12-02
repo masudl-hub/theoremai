@@ -955,8 +955,13 @@ function ToolCalls({ calls }: { calls: ChatToolCallRow[] }) {
   const streaming = useContext(ReplyStreaming);
   const list = { calls, style: CODE_FONT_AS_BODY };
   if (draw) return draw({ list, streaming });
-  if (!calls.some((call) => call.phase === 'unknown')) return <ChatToolCalls {...list} />;
+  if (!calls.some(isUnknownCall)) return <ChatToolCalls {...list} />;
   return <>{runsAroundUnknown(calls)}</>;
+}
+
+/** A call whose outcome no record holds. */
+function isUnknownCall(call: ChatToolCallRow): boolean {
+  return call.tool.state?.phase === 'unknown';
 }
 
 /** Calls in their order: each run of Astryx's rows together, each unknown call its own row. */
@@ -969,7 +974,7 @@ function runsAroundUnknown(calls: readonly ChatToolCallRow[]): ReactNode[] {
     run = [];
   };
   for (const call of calls) {
-    if (call.phase !== 'unknown') {
+    if (!isUnknownCall(call)) {
       run.push(call);
       continue;
     }
@@ -1118,7 +1123,6 @@ function rowBase(t: LabelText, tool: ToolBlock['tool']) {
     key: tool.operationId ?? tool.callId,
     name: toolCallLabel(tool, (name) => toolNameLabel(t, name)),
     tool,
-    ...(tool.state ? { phase: tool.state.phase } : {}),
   };
 }
 
@@ -1177,7 +1181,7 @@ function toolCallItem(t: LabelText, tool: ToolBlock['tool'], shows: ToolRowShows
       };
     }
     // why: Astryx's statuses have no still unsettled one; Theorem's own row draws this phase
-    // (`UnknownCallRow`), and a host that draws the rows reads `phase`, not `status`.
+    // (`UnknownCallRow`), and a host that draws the rows reads `tool.state.phase`, not `status`.
     case 'unknown':
       return {
         ...base,

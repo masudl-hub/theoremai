@@ -66,16 +66,7 @@ export type ChatToolCallRow = ChatToolCallItem & {
    * outcome to show, and nothing is still to come on it. Draw it as settled.
    */
   background?: 'running' | 'started';
-  /**
-   * The call's phase, as its state holds it; absent before it has one. It says what `status`
-   * cannot: a gate waiting, a call cancelled, a gate nobody answered, a call whose outcome no record
-   * holds. A host that draws the rows (`toolCalls`) gives each its own mark from it.
-   */
-  phase?: ToolCallPhase;
 };
-
-/** A call's phase, as a tool block's state holds it. */
-export type ToolCallPhase = NonNullable<ToolCall['state']>['phase'];
 
 /** A list of tool calls as the transcript's `toolCalls` slot is given it. */
 export type ChatToolCallList = {

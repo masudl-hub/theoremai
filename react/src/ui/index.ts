@@ -116,7 +116,6 @@ export type {
   ChatToolCallsSlot,
   ChatTranscriptSlots,
   ChatTurnStatus,
-  ToolCallPhase,
 } from './reply-slot.ts';
 export { InPlace, PaneLayout, PanePanel, Prose, RaisedPane } from './SidePanel.tsx';
 export {

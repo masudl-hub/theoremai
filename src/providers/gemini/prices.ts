@@ -1,10 +1,12 @@
 import type { PriceTable } from '../../kernel/protocols/prices.ts';
 
-/* probed 2026-10-15: https://ai.google.dev/gemini-api/docs/pricing, paid tier, US dollars per
- * million tokens. The Gemini API reports no cost. gemini-3.8-flash rises to $1.50 input and $7.50
- * output on 2027-01-01. Cached input is one rate here, so gemini-3.1-flash-lite's cached audio
+/* probed 2026-12-02: https://aistudio.google.com/docs/pricing, paid tier, US dollars per
+ * million tokens. The Gemini API reports no cost. On 2027-01-01 gemini-3.8-flash and
+ * gemini-3.6-flash rise to $1.50 input and $7.50 output, and gemini-3.8-flash-tts and
+ * gemini-3.8-flash-lite-tts double. Cached input is one rate here, so gemini-3.1-flash-lite's cached audio
  * ($0.05) is billed at its cached text rate. Gemma, gemini-3.7-flash and gemini-3.5-flash list no paid price;
- * gemini-2.5-flash-image's output is all image, $30 per million tokens.
+ * gemini-2.5-flash-image's output is all image, $30 per million tokens. gemini-2.5-flash is no
+ * longer on the page, so its row keeps the price probed 2026-10-15.
  */
 
 const live = {
@@ -15,10 +17,11 @@ const live = {
 
 /** What the Gemini API charges per model. */
 export const geminiPrices: PriceTable = {
-  checked: '2026-10-15',
+  checked: '2026-12-02',
   models: {
     'gemini-3.8-flash': { input: 0.75, output: 3.75, cachedInput: 0.075 },
     'gemini-3.6-flash': { input: 0.75, output: 3.75, cachedInput: 0.075 },
+    'gemini-4-live': live,
     'gemini-3.8-live': live,
     'gemini-3.8-live-extended-thinking': live,
     'gemini-3.1-flash-live-preview': live,

@@ -68,10 +68,13 @@ export function detachedEnd(
 /**
  * When a call detached, epoch ms: kept after its end is saved on its block, so the end is told
  * apart. A block saved before `detached` was kept has only its background phase. Undefined for a
- * call that never detached.
+ * call that never detached, and for a start a host set (`ToolCallHostStartState`).
  */
 function detachedAt(tool: Extract<TranscriptBlock, { kind: 'tool' }>['tool']): number | undefined {
-  return tool.detached?.at ?? (tool.state?.phase === 'background' ? tool.state.at : undefined);
+  const { state } = tool;
+  // why: A start a host set from its own records is no call this session detached: its end is the host's.
+  if (state !== undefined && 'setBy' in state) return undefined;
+  return tool.detached?.at ?? (state?.phase === 'background' ? state.at : undefined);
 }
 
 /** Who reads a chat's events: the host's `clientEvents`, in the profile's `labels`. */

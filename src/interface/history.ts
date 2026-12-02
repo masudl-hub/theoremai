@@ -144,9 +144,14 @@ function appendToolDenialToHistory(
   return appendToolCallPair(history, tool, formatToolResult(formatToolFailureForModel(failure)));
 }
 
-/** `undefined` while the call is open. */
+/**
+ * `undefined` while the call is open, and for a call a host found went on as a job that the model
+ * read nothing of: no text of it was read, so none is replayed.
+ */
 function settledToolContent(call: ToolCall): string | undefined {
-  const phase = call.state?.phase;
+  const state = call.state;
+  if (state !== undefined && 'setBy' in state) return state.readBack;
+  const phase = state?.phase;
   return phase === 'complete' || phase === 'error' || phase === 'background'
     ? toolReadBack(call)
     : undefined;

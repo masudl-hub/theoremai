@@ -92,3 +92,27 @@ Deno.test("the gate's, the unanswered and the unknown words are the host's when 
   assertEquals(left('unanswered').includes('>no answer came<'), true);
   assertEquals(left('unknown').includes('>result lost<'), true);
 });
+
+Deno.test("a host's start of a call that went on as a job is drawn started once its end is in", () => {
+  const start = { name: 'book_room', callId: 'c1', phase: 'background', setBy: 'host', at: 1 };
+  const call = { ...callIn(start), tool: { ...callIn(start).tool, operationId: 'job-1' } };
+  const end = {
+    id: 'end-job-1',
+    kind: 'tool-end',
+    tool: {
+      ...call.tool,
+      endedAt: 2,
+      state: { name: 'book_room', callId: 'c1', phase: 'complete', at: 2, output: 'Booked.' },
+    },
+  };
+  const html = renderToStaticMarkup(
+    createElement(ChatTranscript, {
+      blocks: [prompt, call, end],
+      streaming: false,
+      handle: 'Concierge',
+      stepLayout: 'inline',
+    }),
+  );
+  assertEquals(html.includes('>started Book room<'), true);
+  assertEquals(html.includes('running in the background'), false);
+});

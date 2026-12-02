@@ -8,8 +8,15 @@ import type {
   TranscriptBlock,
 } from './types.ts';
 
+/** A call's state that a host set from its own records, not a kernel phase. */
+type HostState = Extract<ToolCallState, { phase: 'unanswered' | 'unknown' } | { setBy: 'host' }>;
+
 /** A call's state that a kernel phase set. */
-type PhaseState = Exclude<ToolCallState, { phase: 'unanswered' | 'unknown' }>;
+type PhaseState = Exclude<ToolCallState, HostState>;
+
+function isHostState(state: ToolCallState): state is HostState {
+  return state.phase === 'unanswered' || state.phase === 'unknown' || 'setBy' in state;
+}
 
 /**
  * A call's state as a person may have it when the profile sets `tools.showData: false`: its labels
@@ -42,11 +49,15 @@ function phaseStateWithoutData(state: PhaseState): PhaseState {
   }
 }
 
-/** What a host found a saved call left as holds no data: it is kept as it is. */
+/** What a host found of a saved call: it keeps where the call stands, not what the model read. */
+function hostStateWithoutData(state: HostState): HostState {
+  if (state.phase !== 'background') return state;
+  const { readBack: _readBack, ...rest } = state;
+  return rest;
+}
+
 function stateWithoutData(state: ToolCallState): ToolCallState {
-  return state.phase === 'unanswered' || state.phase === 'unknown'
-    ? state
-    : phaseStateWithoutData(state);
+  return isHostState(state) ? hostStateWithoutData(state) : phaseStateWithoutData(state);
 }
 
 /**

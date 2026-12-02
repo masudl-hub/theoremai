@@ -257,13 +257,26 @@ export interface TextBlock extends TranscriptBlockBase {
 export type ToolCallLeftState = Pick<ToolPhaseEvent, 'name' | 'callId' | 'at'> &
   ({ phase: 'unanswered' } | { phase: 'unknown' });
 
-/** Where a call stands: the latest phase that changes its status, or what a host found it left as. */
+/**
+ * A saved call a host found went on as a job after its run ended, set from the host's own records:
+ * `ToolCall.operationId` names the job, and the job's end follows as a `tool-end` block. The kernel
+ * never emits it. `readBack`: what the model read of the call before it went on, when it read
+ * anything; a call the model read nothing of has none.
+ */
+export type ToolCallHostStartState = Pick<ToolPhaseEvent, 'name' | 'callId' | 'at'> & {
+  phase: 'background';
+  setBy: 'host';
+  readBack?: string;
+};
+
+/** Where a call stands: the latest phase that changes its status, or what a host found of it. */
 export type ToolCallState =
   | Extract<
       ToolPhaseEvent,
       { phase: 'running' | 'gate' | 'background' | 'complete' | 'error' | 'cancel' }
     >
-  | ToolCallLeftState;
+  | ToolCallLeftState
+  | ToolCallHostStartState;
 
 /** invariant: An issued operation joins its request and phases; historical calls use callId. */
 /** A call that went on in the background: `ToolCall.detached`. */

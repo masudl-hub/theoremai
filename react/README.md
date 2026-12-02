@@ -797,6 +797,8 @@ A cancelled call never ends, so its row does not wait. It has the failed look, w
 
 A call can also be left without an end that only your server knows of, from its own records. It sets one of two phases on the saved call: `unanswered`, for a gate nobody answered before it lapsed, and `unknown`, for a call none of its records holds an outcome for. An `unanswered` row has the failed look, with "not answered" after its name (`@theorem.transcript.tool_unanswered`). An `unknown` row keeps the waiting look, with "outcome unknown" after its name (`@theorem.transcript.tool_unknown`). The kernel never emits either phase.
 
+Your server can also find from its own records that a saved call went on as a job after its run ended. It sets the call's `operationId` to the job and its state to `{ phase: 'background', setBy: 'host' }`, then places the job's end with `withToolEnd`. The row reads "started …" once the end is in, as a background call's row does. Set `readBack` on the state only when the model read something of the call; history replays it then, and leaves the call out without it.
+
 A gate after the first gate of a reply is a row, not a card. It keeps the waiting look, with "waiting" after its name (`@theorem.transcript.tool_gated`).
 
 A failed tool call in `ChatTranscript` shows its failure in the person's wording: the row shows the failure's `error`, which the server words in the profile's labels. The message the model read shows only in the call's details, with its `code`, `kind`, and `details`.

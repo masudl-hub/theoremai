@@ -44,8 +44,20 @@ const toolCallLeftState = z.object({
   phase: z.enum(['unanswered', 'unknown']),
 });
 true satisfies Equals<z.infer<typeof toolCallLeftState>, ToolCallLeftState>;
+type ToolCallHostStartState = Extract<ToolCallState, { setBy: 'host' }>;
+/** A host's start of a call that went on as a job: no kernel event either. */
+const toolCallHostStartState = z.object({
+  name: z.string(),
+  callId: z.string(),
+  at: z.number(),
+  phase: z.literal('background'),
+  setBy: z.literal('host'),
+  readBack: z.string().optional(),
+});
+true satisfies Equals<z.infer<typeof toolCallHostStartState>, ToolCallHostStartState>;
 const toolCallState = z.custom<ToolCallState>((value) => {
   if (toolCallLeftState.safeParse(value).success) return true;
+  if (toolCallHostStartState.safeParse(value).success) return true;
   const parsed = turnEventSchema.safeParse({ type: 'tool', tool: value });
   if (!parsed.success || parsed.data.type !== 'tool' || !('phase' in parsed.data.tool)) {
     return false;

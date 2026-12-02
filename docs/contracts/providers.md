@@ -264,12 +264,12 @@ The kernel treats these declarations as provider facts, not product policy.
 
 The Google protocol sends a request's `task` the way each model takes it.
 `gemini-embedding-001` gets `RETRIEVAL_QUERY` or `RETRIEVAL_DOCUMENT` as its
-`taskType`, in place of the binding's default. Gemini Embedding 2 refuses
-`taskType`, so the protocol writes the task into an input that is all text,
+`taskType`, in place of the binding's default. Gemini Embedding 2 takes
+`taskType` and ignores it, so the protocol writes the task into an input that is all text,
 with Google's formats `task: search result | query: …` and
 `title: none | text: …`. An input with media is sent as it is, as Google
 advises. A binding that sets `taskType` on Gemini Embedding 2 fails with a
-`config` error. The OpenRouter and Ollama protocols send no task.
+`config` error, because Google would return vectors without the task. The OpenRouter and Ollama protocols send no task.
 
 The OpenRouter embedding protocol declares text and image content support for the selected
 embedding model. On 2026-10-16, the embedding model catalog listed

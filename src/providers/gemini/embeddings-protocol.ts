@@ -84,7 +84,7 @@ const options: z.ZodType<GeminiEmbeddingsOptions> = z.strictObject({
     ),
 });
 
-/** Models that take the task as `taskType`. Later ones (Gemini Embedding 2 on) refuse the field and read the task from the text. */
+/** Models that take the task as `taskType`. Later ones (Gemini Embedding 2 on) ignore the field and read the task from the text. */
 const TASK_FIELD_MODELS = /^(gemini-embedding-001|text-embedding-|embedding-)/;
 
 // why: ai.google.dev/gemini-api/docs/embeddings gives 6 images and 1 PDF per input, and duration caps (not counts) for audio and video; a batch of 101 inputs is refused (checked 2026-10-19).
@@ -158,7 +158,7 @@ export const geminiEmbeddings: Protocol<GeminiEmbeddingsOptions> = defineProtoco
   operationNames: { embedding: 'embeddings' },
   options,
   embeddingLimits: (apiId) => (TASK_FIELD_MODELS.test(apiId) ? TEXT_ONLY : MULTIMODAL),
-  // why: Gemini Embedding 2 reads the task from the text and refuses the field; the request's `task` says it.
+  // probed 2026-12-02: gemini-embedding-2 answers 200 to any `taskType` with the vector it gives without one, so a binding's `taskType` would be lost without a word; the request's `task` says it.
   refusedOptions: (apiId) => (TASK_FIELD_MODELS.test(apiId) ? [] : ['taskType']),
   create(context) {
     return {

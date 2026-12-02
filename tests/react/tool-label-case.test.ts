@@ -49,6 +49,16 @@ Deno.test("'sentence' raises the first character of the label only", () => {
   assertEquals(html.includes('saved the note and wrote a list'), false);
 });
 
+Deno.test("'lower' lowercases the whole label, filled-in text included", () => {
+  const titled = {
+    ...done,
+    tool: { ...done.tool, activityPast: 'Brought back Revive Plant' },
+  };
+  const html = drawn({ blocks: [blocks[0], titled], toolLabelCase: 'lower' });
+  assertEquals(html.includes('brought back revive plant'), true);
+  assertEquals(html.includes('Revive Plant'), false);
+});
+
 Deno.test('a provider above the transcript sets the case; the transcript keeps it', () => {
   const html = renderToStaticMarkup(
     createElement(

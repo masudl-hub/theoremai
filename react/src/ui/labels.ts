@@ -1632,25 +1632,29 @@ export function workStatusLabel(t: LabelText, status: WorkStatus | null): string
 
 /**
  * How a tool's activity label is cased where it stands alone: as a row's heading, a call's status
- * line, or a pill. `'as-written'` (default) shows the label as the profile wrote it; `'sentence'`
- * raises its first character.
+ * line, or a pill.
+ *
+ * - `'as-written'` (default) shows the label as the profile wrote it.
+ * - `'sentence'` raises its first character.
+ * - `'lower'` lowercases the whole label, filled-in text such as a title included.
  *
  * Labels are often written to read after a name ("wrote a note"), so they begin in lower case.
  * `'sentence'` suits a host whose labels stand alone, next to Theorem's own lines ("Worked for
- * 3.2s"). The default changes nothing a host already shows: Theorem sets no case policy. Only the
- * first character changes, never the words after it, and the stored label is never touched.
+ * 3.2s"); `'lower'` suits a host whose voice is lower case. The default changes nothing a host
+ * already shows: Theorem sets no case policy. The stored label is never touched.
  */
-export type ToolLabelCase = 'sentence' | 'as-written';
+export type ToolLabelCase = 'as-written' | 'sentence' | 'lower';
 
 /** The case a tool label takes when the host names none. */
 export const DEFAULT_TOOL_LABEL_CASE: ToolLabelCase = 'as-written';
 
-/** A tool's activity label cased for display: only its first character, never each piece. */
+/** A tool's activity label cased for display: `'sentence'` raises only its first character, never each piece. */
 export function toolLabelText(
   label: string,
   labelCase: ToolLabelCase = DEFAULT_TOOL_LABEL_CASE,
 ): string {
   if (labelCase === 'as-written') return label;
+  if (labelCase === 'lower') return label.toLocaleLowerCase();
   const first = String.fromCodePoint(label.codePointAt(0) ?? 0);
   return label === '' ? label : first.toLocaleUpperCase() + label.slice(first.length);
 }

@@ -816,7 +816,7 @@ Pass `showToolDurations={false}` to leave out how long each call ran.
 
 ### Case of a tool's label
 
-A tool writes its label to read after a name ("wrote a note"). Where the label stands alone, as a call's row, a background pill, a host call's heading, or a live call's status, Theorem shows it as written. Pass `toolLabelCase="sentence"` to raise its first character ("Wrote a note"). Only the first character changes. The stored label does not.
+A tool writes its label to read after a name ("wrote a note"). Where the label stands alone, as a call's row, a background pill, a host call's heading, or a live call's status, Theorem shows it as written. Pass `toolLabelCase="sentence"` to raise its first character ("Wrote a note"), or `toolLabelCase="lower"` to lowercase the whole label, titles filled into it included ("wrote a note called plan"). The stored label does not change. A tool with no label shows its name in words, and the case does not touch it.
 
 `toolLabelCase` is a prop of `TheoremChat`, `TheoremChatTranscript`, `ChatTranscript`, `TheoremHost`, `LiveRunner`, `LiveCallTile`, `TheoremSurface` and `TheoremLabelsProvider`. A provider that sets it governs everything inside it.
 

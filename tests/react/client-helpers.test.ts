@@ -533,6 +533,15 @@ Deno.test("a live call's tool line keeps the label as written unless told to rai
     'Wrote a note and saved the list',
   );
   assertEquals(
+    liveStateLabel(
+      t,
+      'calling_tool',
+      { name: 'note', activity: 'Brought back Revive Plant' },
+      'lower',
+    ),
+    'brought back revive plant',
+  );
+  assertEquals(
     liveStateLabel(t, 'calling_tool', tool, 'as-written'),
     'wrote a note and saved the list',
   );
@@ -544,6 +553,7 @@ Deno.test('toolLabelText raises one character, by code point, only for sentence 
   assertEquals(toolLabelText('', 'sentence'), '');
   assertEquals(toolLabelText('élan up', 'sentence'), 'Élan up');
   assertEquals(toolLabelText('𐐨x', 'sentence'), '𐐀x');
+  assertEquals(toolLabelText('Saved Plan İ', 'lower'), 'saved plan i̇');
   assertEquals(toolLabelText('saved', 'as-written'), 'saved');
   assertEquals(toolLabelText('saved'), 'saved');
 });

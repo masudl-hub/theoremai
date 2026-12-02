@@ -382,7 +382,6 @@ Pin the versioned id when a decision must not change under you.
 `systemOne` sends each image in the `assets` map as `data_base64` with its format. It does not send multipart bodies.
 TypeSafe reads a reference anywhere in a string, as the whole string or inside it, and puts the image there once for each use.
 Without `images`, a request that holds images or a `box` question fails before it leaves the process.
-A `box` question also fails on a pinned `jev-1.13.*` id.
 
 ## OpenRouter
 

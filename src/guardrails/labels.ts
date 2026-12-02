@@ -25,7 +25,6 @@ export const LABEL_KEYS = [
   'provider.decision_model_missing',
   'provider.decision_ended',
   'provider.decision_images_off',
-  'provider.decision_box_model',
   'provider.budget_exhausted',
   'provider.adapter_version',
   'provider.adapter_methods',
@@ -412,8 +411,6 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'provider.decision_ended': 'Decision request ended',
   'provider.decision_images_off':
     "The decision holds images or a box question, so set `images: true` in this model's options.",
-  'provider.decision_box_model':
-    "Model '{apiId}' cannot answer a box question; use Jev 1.14 or later.",
   'provider.budget_exhausted': 'The model response exceeded its operating limit.',
   'provider.adapter_version': 'Unsupported provider adapter version',
   'provider.adapter_methods': 'Provider adapters require executable host methods',
@@ -747,7 +744,6 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
   'provider.decision_model_missing': 'Provider validation diagnostic.',
   'provider.decision_ended': 'Provider validation diagnostic.',
   'provider.decision_images_off': 'Provider validation diagnostic.',
-  'provider.decision_box_model': 'Provider validation diagnostic. Takes {apiId}.',
   'provider.budget_exhausted': 'Provider response budget exhaustion.',
   'provider.adapter_version': 'Provider validation diagnostic.',
   'provider.adapter_methods': 'Provider validation diagnostic.',
@@ -1098,7 +1094,6 @@ const LABEL_PLACEHOLDERS: Partial<Record<LabelKey, readonly string[]>> = {
   'protocol.no_key': ['provider'],
   'protocol.reply_shape': ['protocol', 'issues'],
   'protocol.http': ['provider', 'status'],
-  'provider.decision_box_model': ['apiId'],
   'protocol.no_operation': ['protocol', 'operation'],
   'protocol.definition': ['id', 'issues'],
   'protocol.provider_id_clash': ['provider'],

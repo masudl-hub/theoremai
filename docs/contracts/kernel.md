@@ -172,8 +172,7 @@ Keys are never read. The kernel sends only the images that some string reference
 references that cannot occur in your text by accident. The kernel checks only the image type and
 that the base64 is padded and bare. The provider keeps its own limits on size and count.
 `systemOne` refuses a request that sends images or has a `box` question unless the binding sets
-`options.images`, and it refuses a `box` question on `jev-1.13.*`. `openRouterDecisions` takes no
-options.
+`options.images`. `openRouterDecisions` takes no options.
 
 `decision.guardrails.disclosure` is a host hook immediately before the request
 leaves the process. It may return `allow` or `block`; a block prevents dispatch.

@@ -138,13 +138,10 @@ Deno.test('systemOne refuses images and box questions the binding has not opted 
   );
 });
 
-Deno.test('systemOne refuses a box question on a pinned Jev 1.13 only', async () => {
-  await assertRejects(
-    () => post({ images: true }, { questions: boxQuestion }, 'jev-1.13.0').result,
-    TheoremError,
-    'jev-1.13.0',
-  );
-  await post({ images: true }, { questions: boxQuestion }, 'jev-latest').result;
+Deno.test('systemOne sends a box question whatever the model id', async () => {
+  for (const apiId of ['jev-1.13.0', 'jev-latest']) {
+    await post({ images: true }, { questions: boxQuestion }, apiId).result;
+  }
 });
 
 Deno.test('systemOne options are strict', () => {

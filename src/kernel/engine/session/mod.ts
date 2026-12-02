@@ -192,8 +192,21 @@ export type SignInGatePolicy = 'hold' | 'answer';
 /** Who said a line of the call. */
 export type LiveLineRole = 'user' | 'assistant';
 
-/** One finished line of the call: all the user said before the model acted on it, or all the model said in one turn. */
-export type LiveLine = { id: string; role: LiveLineRole; text: string };
+/** What the model did in its turn besides speaking, as the host received it: a thought, a tool call or a later phase of one, a citation. */
+export type LiveLineWork = Extract<TurnEvent, { type: 'thought' | 'tool' | 'citation' }>;
+
+/** One piece of a model line, in the order it happened: words the model said, or work it did. */
+export type LiveLineEvent = { type: 'text'; text: string } | LiveLineWork;
+
+/**
+ * One finished line of the call: all the user said before the model acted on it, or all the
+ * model said and did in one turn. A model line's `events` are its words and its work in the
+ * order they happened; its words are `text` before trimming, one event for each run of words between work. A turn in which the model
+ * worked and said nothing is a line with empty `text`.
+ */
+export type LiveLine =
+  | { id: string; role: 'user'; text: string }
+  | { id: string; role: 'assistant'; text: string; events: LiveLineEvent[] };
 
 /**
  * The host's ids and store for the lines of a live call. The model reads a user line's note
@@ -793,6 +806,26 @@ function buildLiveSession(args: {
   };
   /** What the model has said this turn: one line, kept when the turn ends. */
   let assistantLine = '';
+  /** What the model has said and done this turn, in order, as the host received it. */
+  let assistantEvents: LiveLineEvent[] = [];
+  /** Words the model said, joined to the words before them when no work came between. */
+  const sayInLine = (said: string) => {
+    const last = assistantEvents.at(-1);
+    if (last?.type === 'text') last.text = `${last.text}${said}`;
+    else assistantEvents.push({ type: 'text', text: said });
+  };
+  /** A host's event as part of the model's line, when the host keeps lines and it is work. */
+  const noteLineWork = (event: TurnEvent) => {
+    if (!lines) return;
+    const delivered = withPublicLabels(event, profile.labels);
+    if (
+      delivered.type === 'thought' ||
+      delivered.type === 'tool' ||
+      delivered.type === 'citation'
+    ) {
+      assistantEvents.push(delivered);
+    }
+  };
   /** The note of the next user line, sent to the model before its words; history keeps it once the line closes. */
   let openLineNote =
     lines && args.firstLineId !== undefined
@@ -845,7 +878,9 @@ function buildLiveSession(args: {
 
   const enqueuePending = (ev: TurnEvent) => {
     const tagged = ev.type === 'stage' && cycleWake !== undefined ? { ...ev, wake: cycleWake } : ev;
-    pendingHostEvents.push(projectGuardrailTurnEvent(tagged, includeMatch));
+    const projected = projectGuardrailTurnEvent(tagged, includeMatch);
+    noteLineWork(projected);
+    pendingHostEvents.push(projected);
     const wake = wakeHost;
     wakeHost = undefined;
     wake?.();
@@ -1178,10 +1213,12 @@ function buildLiveSession(args: {
   /** Close the model's line at the end of its turn: kept, then its note goes to the model. */
   const closeAssistantLine = async (ending: boolean) => {
     const text = assistantLine.trim();
+    const events = assistantEvents;
     assistantLine = '';
-    if (!text || !lines) return;
+    assistantEvents = [];
+    if (!lines || (!text && !events.some((event) => event.type !== 'text'))) return;
     const id = await lines.reserve();
-    await lines.keep({ id, role: 'assistant', text });
+    await lines.keep({ id, role: 'assistant', text, events });
     const note = lines.note({ id, role: 'assistant' });
     history.push({ role: 'system', content: note });
     if (ending) return;
@@ -1210,7 +1247,9 @@ function buildLiveSession(args: {
       if (said) {
         recordAssistantText(said);
         assistantLine += said;
+        if (lines) sayInLine(said);
       }
+      noteLineWork(projectGuardrailTurnEvent(event, includeMatch));
     }
   };
 

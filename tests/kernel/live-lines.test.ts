@@ -143,7 +143,12 @@ Deno.test("the model's turn is one line, kept and then noted", async () => {
   await call.deliver(heard('Hi'), said('Hello'), said(' there.'), TURN_COMPLETE);
   assertEquals(host.kept, [
     { id: 'msg.1', role: 'user', text: 'Hi' },
-    { id: 'msg.3', role: 'assistant', text: 'Hello there.' },
+    {
+      id: 'msg.3',
+      role: 'assistant',
+      text: 'Hello there.',
+      events: [{ type: 'text', text: 'Hello there.' }],
+    },
   ]);
   assertEquals(call.clientTexts(false), ['[note] user msg.2', '[note] assistant msg.3']);
   assertEquals(call.history(), [
@@ -235,9 +240,14 @@ Deno.test('the greeting is not a line: the first line is the first thing the use
   await call.session.sendAudio(AUDIO);
   await call.deliver(heard('Hi.'), said('How can I help?'), TURN_COMPLETE);
   assertEquals(host.kept, [
-    { id: 'msg.2', role: 'assistant', text: 'Hello!' },
+    { id: 'msg.2', role: 'assistant', text: 'Hello!', events: [{ type: 'text', text: 'Hello!' }] },
     { id: 'msg.1', role: 'user', text: 'Hi.' },
-    { id: 'msg.4', role: 'assistant', text: 'How can I help?' },
+    {
+      id: 'msg.4',
+      role: 'assistant',
+      text: 'How can I help?',
+      events: [{ type: 'text', text: 'How can I help?' }],
+    },
   ]);
   await call.end();
 });
@@ -263,4 +273,57 @@ Deno.test('a line the host cannot keep at the close is reported once', async () 
   await call.drain.catch((err: Error) => reports.push(err.message));
   assertEquals(reports.length, 1);
   assertStringIncludes(reports[0] ?? '', 'store down');
+});
+
+/** A kept line's events as `text:<words>` and `tool:<phase>`, in order. */
+function lineEvents(line: LiveLine | undefined): string[] {
+  if (line?.role !== 'assistant') throw new Error('not a model line');
+  return line.events.map((event) =>
+    event.type === 'text'
+      ? `text:${event.text}`
+      : event.type === 'tool'
+        ? `tool:${event.tool.phase ?? 'call'}`
+        : event.type,
+  );
+}
+
+Deno.test("a model line carries its words and its tool's events in the order they happened", async () => {
+  const host = lineHost();
+  const call = await openLines('lines_events_in_order', host.lines);
+  await call.session.sendAudio(AUDIO);
+  await call.deliver(heard('Look it up.'), said('Let me look.'));
+  await call.deliver({
+    toolCall: { functionCalls: [{ id: 'c1', name: 'live_lookup', args: {} }] },
+  });
+  const [issued] = call.issued;
+  if (!issued) throw new Error('the session never surfaced the call');
+  await call.session.executeTool({ callId: issued });
+  await call.deliver(said(' Found it.'), TURN_COMPLETE);
+  const line = host.kept.at(-1);
+  assertEquals(line?.text, 'Let me look. Found it.');
+  assertEquals(lineEvents(line), [
+    'text:Let me look.',
+    'tool:call',
+    'tool:running',
+    'tool:complete',
+    'text: Found it.',
+  ]);
+  await call.end();
+});
+
+Deno.test('a turn in which the model only worked is a line with no words', async () => {
+  const host = lineHost();
+  const call = await openLines('lines_work_only', host.lines);
+  await call.session.sendAudio(AUDIO);
+  await call.deliver(heard('Goodbye.'), {
+    toolCall: { functionCalls: [{ id: 'c1', name: 'live_lookup', args: {} }] },
+  });
+  const [issued] = call.issued;
+  if (!issued) throw new Error('the session never surfaced the call');
+  await call.session.executeTool({ callId: issued });
+  await call.deliver(TURN_COMPLETE);
+  const line = host.kept.at(-1);
+  assertEquals([line?.role, line?.text], ['assistant', '']);
+  assertEquals(lineEvents(line), ['tool:call', 'tool:running', 'tool:complete']);
+  await call.end();
 });

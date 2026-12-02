@@ -71,8 +71,10 @@ export {
 } from './engine/live-ingress.ts';
 export type {
   LiveLine,
+  LiveLineEvent,
   LiveLineRole,
   LiveLines,
+  LiveLineWork,
   RunSessionOptions,
   SignInGatePolicy,
 } from './engine/session/mod.ts';

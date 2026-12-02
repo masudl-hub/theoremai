@@ -241,8 +241,10 @@ export {
 } from './src/kernel/engine/live-ingress.ts';
 export type {
   LiveLine,
+  LiveLineEvent,
   LiveLineRole,
   LiveLines,
+  LiveLineWork,
   RunSessionOptions,
   SignInGatePolicy,
 } from './src/kernel/engine/session/mod.ts';

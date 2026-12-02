@@ -7,6 +7,7 @@ const React = await load(`${react}/react/index.js`);
 const { renderToStaticMarkup } = await load(`${react}/react-dom/server.node.js`);
 const { ChatTranscript } = await load('../../react/src/ui/ChatTranscript.tsx');
 const { TheoremLabelsProvider } = await load('../../react/src/ui/labels-provider.tsx');
+const { TheoremIconsProvider } = await load('../../react/src/ui/icons.ts');
 const { createElement } = React.default ?? React;
 // why: The .tsx under test transpiles to the classic JSX runtime, which reads this global.
 Object.assign(globalThis, { React: React.default ?? React });
@@ -75,10 +76,36 @@ Deno.test('a gate nobody answered is drawn settled, in the failed look, with its
   assertEquals(html.includes('Error: not answered'), true);
 });
 
-Deno.test('a call whose outcome no record holds is drawn with its own words', () => {
-  const html = drawn({ name: 'book_room', callId: 'c1', phase: 'unknown', at: 1 });
+const unknown = { name: 'book_room', callId: 'c1', phase: 'unknown', at: 1 };
+
+Deno.test('a call whose outcome no record holds is drawn still, with its own words', () => {
+  const html = drawn(unknown);
   assertEquals(html.includes('>outcome unknown<'), true);
   assertEquals(html.includes('Error:'), false);
+  assertEquals(html.includes('aria-label="Loading"'), false);
+  assertEquals(html.includes('tabler-icon-circle-dashed'), true);
+});
+
+Deno.test("a call whose outcome no record holds takes the host's toolUnknown glyph", () => {
+  const glyph = () => createElement('svg', { 'data-glyph': 'host-unknown' });
+  const html = renderToStaticMarkup(
+    createElement(TheoremIconsProvider, {
+      icons: { toolUnknown: glyph },
+      children: createElement(ChatTranscript, {
+        blocks: [prompt, callIn(unknown)],
+        streaming: false,
+        handle: 'Concierge',
+        stepLayout: 'inline',
+      }),
+    }),
+  );
+  assertEquals(html.includes('data-glyph="host-unknown"'), true);
+  assertEquals(html.includes('tabler-icon-circle-dashed'), false);
+});
+
+Deno.test('calls around one whose outcome no record holds keep their own rows, in order', () => {
+  const html = drawn(unknown, undefined, [callIn({ phase: 'running', at: 1 }, 'c0')]);
+  assertEquals(html.indexOf('aria-label="Loading"') < html.indexOf('outcome unknown'), true);
 });
 
 Deno.test("the gate's, the unanswered and the unknown words are the host's when it sets them", () => {

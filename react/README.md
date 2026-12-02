@@ -198,7 +198,7 @@ import { noIcon, TheoremIconsProvider } from '@theoremjs/react/ui';
 </TheoremIconsProvider>;
 ```
 
-An icon is a component. It takes the SVG attributes Theorem gives it and a `size`. `noIcon` draws nothing. `TheoremIconName` lists the names; `react/src/ui/icons.ts` gives each default. The tool access marks are `accessReadOnly`, `accessReadWrite` and `accessDestructive`. The `'row'` composer's are `composerWorking` and `composerBackgroundJob`, before a pill's words (default: Astryx's Spinner), and `composerStop`, in the working pill's stop button.
+An icon is a component. It takes the SVG attributes Theorem gives it and a `size`. `noIcon` draws nothing. `TheoremIconName` lists the names; `react/src/ui/icons.ts` gives each default. The tool access marks are `accessReadOnly`, `accessReadWrite` and `accessDestructive`. The `'row'` composer's are `composerWorking` and `composerBackgroundJob`, before a pill's words (default: Astryx's Spinner), and `composerStop`, in the working pill's stop button. `toolUnknown` marks a call whose outcome no record holds (default: a dashed circle, still); Theorem draws that one row itself, since Astryx's row spins for every unsettled call.
 
 A source under a reply has no icon of its own. `citationIcons` on `TheoremIconsProvider` is a hook you write: it gets the sites of a reply's sources and returns each site's icon URL, or undefined for none. Theorem asks no icon service itself. Keep the hook's identity stable, such as a function at module scope.
 

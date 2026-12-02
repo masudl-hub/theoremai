@@ -68,7 +68,7 @@ import {
 import { ComposerControls, ComposerSelector } from './ComposerControls.tsx';
 import { useEditorRefs } from './composer-refs.tsx';
 import { Icons, type TheoremIconGlyph } from './icons.ts';
-import { composerDrawerLabel, type LabelText } from './labels.ts';
+import { composerDrawerLabel, type LabelText, type ToolLabelCase } from './labels.ts';
 import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
 import { VoiceNote } from './VoiceNote.tsx';
 
@@ -106,6 +106,8 @@ export type ComposerInputComponent = ComponentType<ComponentProps<typeof ChatCom
 
 export type ChatComposerBarProps = {
   iface: ComposerProfileInterface;
+  /** How a background pill's tool label is cased; see `ChatTranscriptProps.toolLabelCase`. */
+  toolLabelCase?: ToolLabelCase;
   /** Default `stacked`. */
   layout?: ComposerLayout;
   /** The tool calls running in the background; the `row` layout shows each as a pill. */
@@ -860,7 +862,9 @@ function isLiveComposer(
  */
 export function ChatComposerBar(props: ChatComposerBarProps | LiveComposerBarProps) {
   return (
-    <TheoremLabelsProvider>
+    <TheoremLabelsProvider
+      toolLabelCase={'toolLabelCase' in props ? props.toolLabelCase : undefined}
+    >
       {isLiveComposer(props) ? (
         <LiveComposerBarBody {...props} />
       ) : (

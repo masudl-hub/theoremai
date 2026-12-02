@@ -308,6 +308,8 @@ export type TheoremChatComposerProps = {
   renderStatus?: (status: ChatComposerStatus) => ReactNode;
   /** Draws the words of the composer's pills; see `ChatComposerBarProps.renderPillWords`. */
   renderPillWords?: (said: ComposerPillWords) => ReactNode;
+  /** How a background pill's tool label is cased; see `TheoremChatProps.toolLabelCase`. */
+  toolLabelCase?: ToolLabelCase;
 };
 
 /**
@@ -329,6 +331,7 @@ export function TheoremChatComposer({
   emptyAction,
   renderStatus,
   renderPillWords,
+  toolLabelCase,
 }: TheoremChatComposerProps) {
   const { draftText, draftParts } = useChatDraft(chat.controller);
   return (
@@ -336,6 +339,7 @@ export function TheoremChatComposer({
       emptyAction={emptyAction}
       renderStatus={renderStatus}
       renderPillWords={renderPillWords}
+      toolLabelCase={toolLabelCase}
       iface={iface}
       layout={layout}
       pills={pills}

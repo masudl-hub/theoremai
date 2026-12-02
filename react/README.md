@@ -818,7 +818,7 @@ Pass `showToolDurations={false}` to leave out how long each call ran.
 
 A tool writes its label to read after a name ("wrote a note"). Where the label stands alone, as a call's row, a background pill, a host call's heading, or a live call's status, Theorem shows it as written. Pass `toolLabelCase="sentence"` to raise its first character ("Wrote a note"), or `toolLabelCase="lower"` to lowercase the whole label, titles filled into it included ("wrote a note called plan"). The stored label does not change. A tool with no label shows its name in words, and the case does not touch it.
 
-`toolLabelCase` is a prop of `TheoremChat`, `TheoremChatTranscript`, `ChatTranscript`, `TheoremHost`, `LiveRunner`, `LiveCallTile`, `TheoremSurface` and `TheoremLabelsProvider`. A provider that sets it governs everything inside it.
+`toolLabelCase` is a prop of `TheoremChat`, `TheoremChatTranscript`, `TheoremChatComposer` (its background pills), `ChatTranscript`, `ChatComposerBar`, `LiveCaptionsPanel`, `TheoremHost`, `LiveRunner`, `LiveCallTile`, `TheoremSurface` and `TheoremLabelsProvider`. A provider that sets it governs everything inside it.
 
 A failed call's row shows the call's failed label and then a sentence on why it failed. Pass `toolFailureReasonKinds` to keep that sentence only for the failure kinds you name, such as `['cancelled', 'declined']`; `[]` leaves it out of every row. The model still reads the failure, and the call's detail still holds it.
 

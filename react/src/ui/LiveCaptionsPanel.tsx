@@ -12,6 +12,7 @@ import {
 import { ChatComposerBar } from './ChatComposerBar.tsx';
 import { ChatTranscript } from './ChatTranscript.tsx';
 import { Icons } from './icons.ts';
+import type { ToolLabelCase } from './labels.ts';
 import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
 import { PanelScroll } from './SidePanel.tsx';
 
@@ -27,6 +28,8 @@ export type LiveCaptionsPanelProps = {
   isDisabled: boolean;
   /** Omit the text field when the profile takes no text. */
   showComposer?: boolean;
+  /** How a tool's activity label is cased in the captions; see `ChatTranscriptProps.toolLabelCase`. */
+  toolLabelCase?: ToolLabelCase;
   /** Drawn above the transcript. The live runner puts the camera here. */
   leading?: ReactNode;
   /** Drawn in place of the text composer; `null` draws none. Left out, Theorem's composer. */
@@ -41,7 +44,7 @@ export type LiveCaptionsPanelProps = {
  */
 export function LiveCaptionsPanel(props: LiveCaptionsPanelProps) {
   return (
-    <TheoremLabelsProvider>
+    <TheoremLabelsProvider toolLabelCase={props.toolLabelCase}>
       <LiveCaptionsBody {...props} />
     </TheoremLabelsProvider>
   );

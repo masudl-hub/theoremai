@@ -666,10 +666,14 @@ export type TheoremChatTranscriptProps<Host extends JsonObject = JsonObject> = O
   /** The name over each reply. Default: the profile's handle. */
   handle?: string;
   /**
-   * Blocks of your own, drawn after the chat's, such as a live call's lines your store does not
-   * hold yet. The chat never holds, sends, or saves them. Default: none.
+   * Places blocks of your own among the chat's, such as a live call's lines your store does not
+   * hold yet: called with the chat's blocks, it answers the blocks to draw. The chat never holds,
+   * sends, or saves yours. Keep it stable (`useCallback`) so the transcript draws again only when
+   * the chat or your blocks change. Default: the chat's blocks as they are.
    */
-  trailingBlocks?: ChatTranscriptProps<Host>['blocks'];
+  placeBlocks?: (
+    blocks: ChatTranscriptProps<Host>['blocks'],
+  ) => ChatTranscriptProps<Host>['blocks'];
 };
 
 /**
@@ -681,16 +685,13 @@ export function TheoremChatTranscript<Host extends JsonObject = JsonObject>({
   chat,
   iface,
   handle,
-  trailingBlocks,
+  placeBlocks,
   ...props
 }: TheoremChatTranscriptProps<Host>) {
   const t = useLabels();
   const blocks = useMemo(
-    () =>
-      trailingBlocks === undefined || trailingBlocks.length === 0
-        ? chat.shownBlocks
-        : [...chat.shownBlocks, ...trailingBlocks],
-    [chat.shownBlocks, trailingBlocks],
+    () => (placeBlocks === undefined ? chat.shownBlocks : placeBlocks(chat.shownBlocks)),
+    [chat.shownBlocks, placeBlocks],
   );
   return (
     <ChatTranscript<Host>

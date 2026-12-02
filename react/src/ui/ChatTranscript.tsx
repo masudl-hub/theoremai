@@ -1070,6 +1070,7 @@ function rowBase(t: LabelText, tool: ToolBlock['tool']) {
     key: tool.operationId ?? tool.callId,
     name: toolCallLabel(tool, (name) => toolNameLabel(t, name)),
     tool,
+    ...(tool.state ? { phase: tool.state.phase } : {}),
   };
 }
 
@@ -1128,7 +1129,7 @@ function toolCallItem(t: LabelText, tool: ToolBlock['tool'], shows: ToolRowShows
       };
     }
     // why: No look is chosen for a call whose outcome no record holds: it keeps the waiting look,
-    // with its own words.
+    // with its own words; `phase` lets a host that draws the rows give it its own mark.
     case 'unknown':
       return {
         ...base,

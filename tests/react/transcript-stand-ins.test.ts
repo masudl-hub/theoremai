@@ -136,3 +136,38 @@ Deno.test("a stand-in's call rows say how a background call stands", () => {
     ],
   );
 });
+
+Deno.test("a stand-in's call rows carry each call's phase, and none for a call with no state", () => {
+  const seen: (string | undefined)[] = [];
+  const at = (phase: string) => ({
+    name: 'book_room',
+    callId: phase,
+    at: 1,
+    phase: phase === 'card' ? 'gate' : phase,
+    ...(phase === 'gate' || phase === 'card'
+      ? { gate: { kind: 'confirmation', tool: 'book_room' } }
+      : {}),
+  });
+  renderToStaticMarkup(
+    createElement(ChatTranscript, {
+      // The turn's first gate is its card, so the row's gate is a second one.
+      blocks: [
+        ...['card', 'gate', 'cancel', 'unanswered', 'unknown'].map((phase) => ({
+          id: `a-${phase}`,
+          kind: 'tool',
+          tool: { name: 'book_room', callId: phase, arguments: {}, state: at(phase) },
+        })),
+        { id: 'a-none', kind: 'tool', tool: { name: 'book_room', callId: 'none', arguments: {} } },
+      ],
+      handle: 'Concierge',
+      stepLayout: 'inline',
+      slots: {
+        toolCalls: (given: { list: { calls: { phase?: string }[] } }) => {
+          seen.push(...given.list.calls.map((call) => call.phase));
+          return null;
+        },
+      },
+    }),
+  );
+  assertEquals(seen, ['gate', 'cancel', 'unanswered', 'unknown', undefined]);
+});

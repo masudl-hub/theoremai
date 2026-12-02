@@ -2225,11 +2225,13 @@ a call it holds settles later:
 session ends:    keep each open line; no note follows
                  a call still running amends its line when it settles
                  answerToolCall still takes a call's answer: it amends the line, the model reads nothing
+provider cancel: a run may still answer the call: its phases join the line, the model reads nothing
 ```
 
 - The session waits for `keep` before it delivers the model's next event. So a tool call reaches the host only after the line before it is kept. Resolve `keep` once the line is the host's (queued durably), not once it is stored far away.
 - The host gets a line's amends in order, each after the line's `keep`. The session waits for them before the model's next line or tool call reaches the host, and before the call that carried the phase answers its runner. Store each amend as the line's whole state; it is not a delta.
 - After the session closes, `answerToolCall` still takes the answer for a call a kept line holds. Its phases amend that line and the model reads nothing. A gate keeps the call open for the run that answers it, with no `gateTtlMs`. Wait on the result's `amended`: it settles once the host has the amend, and rejects when the amend fails. Nothing else reports that failure, since `close()` has already settled. Without `lines`, a closed session takes no answer.
+- A call the provider cancels, which another process may still run, stays the line's. `answerToolCall` takes its answer as it takes one after the close: the phases join the line that holds the call and the model reads nothing, so the line shows what the run did. A call no run answers stays `cancel` on its line. Without `lines`, a cancelled call takes no answer.
 - An id that gets no words stays with the next user line.
 - Each note goes to the model as background context: it opens no turn and draws no reply.
 - History holds one entry per line. A user line's note is a `system` entry before it. A model line's note is a `system` entry after it.

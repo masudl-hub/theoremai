@@ -568,3 +568,57 @@ Deno.test('a closed session that keeps no lines takes no answer', async () => {
     'Live session is closed',
   );
 });
+
+Deno.test('a call the model cancelled that another process ran anyway settles on its line, and the model reads nothing', async () => {
+  const host = lineHost();
+  const call = await callLeftRunning('lines_answer_after_cancel', host);
+  await call.deliver({ toolCallCancellation: { ids: ['c1'] } }, TURN_COMPLETE);
+  const callId = call.issued[0] ?? '';
+  const answered = call.session.answerToolCall({ callId, events: ranElsewhere(call, FOUND) });
+  assertEquals(answered.outputRaw, { finding: 'ok' });
+  await answered.amended;
+  await call.end();
+  assertEquals(foldEachLine(host.held()), [['text', 'tool:complete']]);
+  assertEquals(toolResponses(call.mock), []);
+  assertThrows(
+    () => call.session.answerToolCall({ callId, events: ranElsewhere(call, FOUND) }),
+    TheoremError,
+    'not waiting for an answer',
+  );
+});
+
+Deno.test('a gate on a call the model cancelled stays open for the run that answers it, and the model reads nothing', async () => {
+  const host = lineHost();
+  const call = await callLeftRunning('lines_gate_after_cancel', host);
+  await call.deliver({ toolCallCancellation: { ids: ['c1'] } }, TURN_COMPLETE);
+  const callId = call.issued[0] ?? '';
+  const asked = call.session.answerToolCall({
+    callId,
+    events: ranElsewhere(call, {
+      phase: 'gate',
+      gate: { kind: 'confirmation', tool: 'live_lookup' },
+    }),
+  });
+  assertEquals(asked.gated?.kind, 'confirmation');
+  await asked.amended;
+  const denied = call.session.answerToolCall({
+    callId,
+    events: ranElsewhere(call, {
+      phase: 'error',
+      failure: { code: 'declined', kind: 'declined', message: 'declined' },
+      readBack: 'declined',
+    }),
+  });
+  await denied.amended;
+  await call.end();
+  assertEquals(foldEachLine(host.held()), [['text', 'tool:error']]);
+  assertEquals(toolResponses(call.mock), []);
+});
+
+Deno.test('a call the model cancelled that no run answers stays cancelled on its line', async () => {
+  const host = lineHost();
+  const call = await callLeftRunning('lines_cancel_unanswered', host);
+  await call.deliver({ toolCallCancellation: { ids: ['c1'] } }, TURN_COMPLETE);
+  await call.end();
+  assertEquals(foldEachLine(host.held()), [['text', 'tool:cancel']]);
+});

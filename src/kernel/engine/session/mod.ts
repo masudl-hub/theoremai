@@ -755,6 +755,11 @@ function buildLiveSession(args: {
   /** Where keys typed at sign-in gates go when a call brings no source of its own. */
   const sessionCredentials = args.credentials ?? memoryCredentialSource();
   const calls = new Map<string, HeldCall>();
+  /**
+   * Calls the provider cancelled that a run may still answer (another process ran them). The model
+   * reads nothing of them; an answer joins the call's line only, so the line shows what ran.
+   */
+  const cancelledCalls = new Map<string, { name: string; operationId: string }>();
 
   let closed = false;
   let withholdClose = false;
@@ -1130,7 +1135,8 @@ function buildLiveSession(args: {
   };
 
   /**
-   * Hold each call the model makes. A provider cancel lets go of a call that is not running.
+   * Hold each call the model makes. A provider cancel lets go of a call that is not running; with
+   * `lines`, a run may still answer it, for its line only (`cancelledCalls`).
    */
   const holdCalls = (events: readonly ModelEvent[]) => {
     for (const ev of events) {
@@ -1148,7 +1154,11 @@ function buildLiveSession(args: {
       const held = calls.get(tool.callId);
       if (!held) continue;
       if (tool.phase === 'cancel' && held.state !== 'running' && held.state !== 'uncertain') {
+        clearTimeout(held.lapse);
         calls.delete(tool.callId);
+        if (lines) {
+          cancelledCalls.set(tool.callId, { name: held.name, operationId: held.operationId });
+        }
       }
     }
   };
@@ -2013,10 +2023,11 @@ function buildLiveSession(args: {
       // why: A closed session with lines still takes an answer for the line that holds the call.
       if (!lines) assertOpen();
       const held = calls.get(callId);
-      if (!held || (held.state !== 'open' && !isReleased(held))) {
+      const owner = held ?? cancelledCalls.get(callId);
+      if (!owner || (held && held.state !== 'open' && !isReleased(held))) {
         throw new TheoremError('request', `call ${callId} is not waiting for an answer`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
       }
-      if (!closed && gateLapsed(held)) {
+      if (held && !closed && gateLapsed(held)) {
         lapseUnawaited(callId, held);
         throw gateExpiredError(callId);
       }
@@ -2029,7 +2040,7 @@ function buildLiveSession(args: {
             `the run answering call ${callId} carries a call of its own (${ev.tool.callId})`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
           );
         }
-        if (ev.tool.operationId !== held.operationId || ev.tool.name !== held.name) {
+        if (ev.tool.operationId !== owner.operationId || ev.tool.name !== owner.name) {
           throw new TheoremError('request', labelText('session.gate_expired', {}, profile.labels), {
             copy: { key: 'session.gate_expired' },
           });
@@ -2041,10 +2052,13 @@ function buildLiveSession(args: {
       }
       const forward = () =>
         answeredWrite(Promise.all(events.filter((ev) => ev.type !== 'done').map(enqueuePending)));
+      // why: The model is gone, or cancelled the call: the answer joins the call's line, the model reads nothing.
+      const toLineOnly = () =>
+        closed ? answeredWrite(amendClosedLine(callId, events)) : forward();
       if (settled.phase === 'gate') {
         const gated = { gated: settled.gate };
-        // why: The model is gone; the call stays open for the run that answers its gate, no lapse.
-        if (closed) return { ...gated, amended: answeredWrite(amendClosedLine(callId, events)) };
+        // why: The call stays open for the run that answers its gate, with no lapse.
+        if (closed || !held) return { ...gated, amended: toLineOnly() };
         const amended = forward();
         releaseGated(callId, held, isReleased(held), settled.gate, settled.readBack);
         return { ...gated, amended };
@@ -2059,9 +2073,10 @@ function buildLiveSession(args: {
           : settled.phase === 'complete'
             ? { outputRaw: settled.output, ...(settled.awaiting ? { awaiting: true } : {}) }
             : { failure: settled.failure };
-      if (closed) {
+      if (closed || !held) {
         calls.delete(callId);
-        return { ...result, amended: answeredWrite(amendClosedLine(callId, events)) };
+        cancelledCalls.delete(callId);
+        return { ...result, amended: toLineOnly() };
       }
       if (settled.phase === 'complete' && held.name === loader) {
         // why: The run that loaded the tools had its own snapshot, and may have run in a process

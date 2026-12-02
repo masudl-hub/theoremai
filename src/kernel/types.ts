@@ -1931,6 +1931,9 @@ export interface LiveSession {
    * kept line that holds the call, through `amended`, and the model reads
    * nothing. A gate leaves the call open for the run that answers it, with no
    * `gateTtlMs`. A closed session without `lines` is a `request` error.
+   *
+   * With `lines`, a call the provider cancelled is answered the same way:
+   * its phases join its line and the model reads nothing.
    */
   answerToolCall(args: LiveAnswerToolCallArgs): LiveAnswerToolCallResult;
   close(reason?: string): Promise<void>;

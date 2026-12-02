@@ -49,11 +49,14 @@ function phaseStateWithoutData(state: PhaseState): PhaseState {
   }
 }
 
-/** What a host found of a saved call: it keeps where the call stands, not what the model read. */
+/**
+ * What a host found of a saved call: it keeps where the call stands and its labels, not what the
+ * model read or what the call returned.
+ */
 function hostStateWithoutData(state: HostState): HostState {
-  if (state.phase !== 'background') return state;
+  if (state.phase === 'unanswered' || state.phase === 'unknown') return state;
   const { readBack: _readBack, ...rest } = state;
-  return rest;
+  return rest.phase === 'complete' ? { ...rest, output: null } : rest;
 }
 
 function stateWithoutData(state: ToolCallState): ToolCallState {

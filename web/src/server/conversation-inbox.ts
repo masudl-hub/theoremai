@@ -47,18 +47,32 @@ export function detachedEnd(
 ): ToolOperationOutcome | undefined {
   if (operation?.status === 'settled') return operation.outcome;
   if (operation !== undefined && operation.status !== 'uncertain') return undefined;
+  return uncertainEnd(
+    call,
+    operation
+      ? { code: operation.reason, at: operation.detectedAt }
+      : { code: 'outcome_not_retained', at: call.at },
+    labels,
+  );
+}
+
+/**
+ * The end of a detached call no record holds an outcome for: an `internal` failure in the words
+ * of `tool.execution_uncertain`, with effects unknown. `found.code` says why no outcome is held,
+ * `found.at` when that was found. For a host that keeps a call's record itself.
+ */
+export function uncertainEnd(
+  call: Omit<DetachedCall, 'at'>,
+  found: { code: string; at: number },
+  labels: Profile['labels'],
+): ToolOperationOutcome {
   const message = labelText('tool.execution_uncertain', {}, labels);
-  const failure = {
-    code: operation ? operation.reason : 'outcome_not_retained',
-    kind: 'internal',
-    message,
-  } as const;
+  const failure = { code: found.code, kind: 'internal', message } as const;
   const { operationId, callId, name } = call;
-  const at = operation ? operation.detectedAt : call.at;
   return {
     event: {
       type: 'tool',
-      tool: { name, callId, operationId, at, phase: 'error', failure, readBack: message },
+      tool: { name, callId, operationId, at: found.at, phase: 'error', failure, readBack: message },
     },
     effects: 'unknown',
     replay: { failure },
@@ -68,7 +82,7 @@ export function detachedEnd(
 /**
  * When a call detached, epoch ms: kept after its end is saved on its block, so the end is told
  * apart. A block saved before `detached` was kept has only its background phase. Undefined for a
- * call that never detached, and for a start a host set (`ToolCallHostStartState`).
+ * call that never detached, and for a start a host set (`ToolCallHostState`).
  */
 function detachedAt(tool: Extract<TranscriptBlock, { kind: 'tool' }>['tool']): number | undefined {
   const { state } = tool;

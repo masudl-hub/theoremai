@@ -57,3 +57,64 @@ Deno.test('without tool data, a host-started call keeps where it stands, not wha
     setBy: 'host',
   });
 });
+
+function ended(
+  state:
+    | { phase: 'complete'; output: unknown; activityPast?: string }
+    | { phase: 'error'; failure: { code: string; kind: 'failed'; message: string } },
+  readBack?: string,
+): Extract<TranscriptBlock, { kind: 'tool' }> {
+  return {
+    id: 'b2',
+    kind: 'tool',
+    tool: {
+      name: 'book_room',
+      callId: 'c2',
+      arguments: {},
+      state: {
+        ...CALL,
+        callId: 'c2',
+        setBy: 'host',
+        ...state,
+        ...(readBack === undefined ? {} : { readBack }),
+      },
+    },
+  };
+}
+
+const DONE = { phase: 'complete', output: { room: 4 }, activityPast: 'Booked room 4' } as const;
+const FAILED = {
+  phase: 'error',
+  failure: { code: 'full', kind: 'failed', message: 'No room is free.' },
+} as const;
+
+Deno.test("a host's end of a call its run left running reads back, with or without what the model read", () => {
+  for (const block of [ended(DONE), ended(FAILED), ended(DONE, 'Room 4.')]) {
+    assertEquals(transcriptBlockSchema.parse(block), block);
+  }
+  const noFailure = { ...CALL, phase: 'error', setBy: 'host' };
+  assertEquals(
+    transcriptBlockSchema.safeParse({
+      ...ended(FAILED),
+      tool: { ...ended(FAILED).tool, state: noFailure },
+    }).success,
+    false,
+  );
+});
+
+Deno.test("history leaves out a host's end the model read nothing of, and replays one it read", () => {
+  assertEquals(toolContents([ended(DONE), ended(FAILED)]), []);
+  assertEquals(toolContents([ended(DONE, 'Room 4.')]), ['Room 4.']);
+});
+
+Deno.test("without tool data, a host's end keeps its label and where it stands, not what it returned", () => {
+  const shown = blockWithoutToolData(ended(DONE, 'Room 4.'));
+  assertEquals(shown?.kind === 'tool' ? shown.tool.state : undefined, {
+    ...CALL,
+    callId: 'c2',
+    setBy: 'host',
+    phase: 'complete',
+    output: null,
+    activityPast: 'Booked room 4',
+  });
+});

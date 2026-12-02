@@ -9,6 +9,7 @@ import {
   MEDIA_INPUT_KIND_VALUES,
   reasoningPartSchema,
   TOOL_ACCESS,
+  type ToolFailure,
   TURN_STOP_KINDS,
   type TurnEvent,
   type TurnStop,
@@ -44,20 +45,37 @@ const toolCallLeftState = z.object({
   phase: z.enum(['unanswered', 'unknown']),
 });
 true satisfies Equals<z.infer<typeof toolCallLeftState>, ToolCallLeftState>;
-type ToolCallHostStartState = Extract<ToolCallState, { setBy: 'host' }>;
-/** A host's start of a call that went on as a job: no kernel event either. */
-const toolCallHostStartState = z.object({
+type ToolCallHostState = Extract<ToolCallState, { setBy: 'host' }>;
+const hostSet = {
   name: z.string(),
   callId: z.string(),
   at: z.number(),
-  phase: z.literal('background'),
   setBy: z.literal('host'),
   readBack: z.string().optional(),
-});
-true satisfies Equals<z.infer<typeof toolCallHostStartState>, ToolCallHostStartState>;
+};
+/** What a host found of a saved call from its own records: no kernel event either. */
+const toolCallHostState = z.discriminatedUnion('phase', [
+  z.object({ ...hostSet, phase: z.literal('background') }),
+  z.object({
+    ...hostSet,
+    phase: z.literal('complete'),
+    output: z.unknown(),
+    activityPast: z.string().optional(),
+  }),
+  z.object({
+    ...hostSet,
+    phase: z.literal('error'),
+    failure: eventPart<ToolFailure>((failure) => ({
+      type: 'tool',
+      tool: { name: '', callId: '', at: 0, phase: 'error', failure },
+    })),
+    activityPast: z.string().optional(),
+  }),
+]);
+true satisfies Equals<z.infer<typeof toolCallHostState>, ToolCallHostState>;
 const toolCallState = z.custom<ToolCallState>((value) => {
   if (toolCallLeftState.safeParse(value).success) return true;
-  if (toolCallHostStartState.safeParse(value).success) return true;
+  if (toolCallHostState.safeParse(value).success) return true;
   const parsed = turnEventSchema.safeParse({ type: 'tool', tool: value });
   if (!parsed.success || parsed.data.type !== 'tool' || !('phase' in parsed.data.tool)) {
     return false;

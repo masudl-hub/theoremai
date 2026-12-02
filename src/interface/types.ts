@@ -6,7 +6,7 @@ import type { ResolvedGuardrailPolicy } from '../guardrails/types.ts';
 import type { JsonObject } from '../kernel/json.ts';
 import type { MediaInputKind, ToolAccess } from '../kernel/schema.ts';
 import type { ProfileToolsSpec, ToolCallEdit, ToolPhaseEvent } from '../kernel/tools/types.ts';
-import type { ReasoningPart } from '../kernel/turn-events.ts';
+import type { ReasoningPart, ToolFailure } from '../kernel/turn-events.ts';
 import type {
   AttachmentValidationIssue,
   CompactionSpec,
@@ -258,16 +258,20 @@ export type ToolCallLeftState = Pick<ToolPhaseEvent, 'name' | 'callId' | 'at'> &
   ({ phase: 'unanswered' } | { phase: 'unknown' });
 
 /**
- * A saved call a host found went on as a job after its run ended, set from the host's own records:
- * `ToolCall.operationId` names the job, and the job's end follows as a `tool-end` block. The kernel
- * never emits it. `readBack`: what the model read of the call before it went on, when it read
- * anything; a call the model read nothing of has none.
+ * A saved call as a host found it from its own records after its run ended; the kernel never emits
+ * it. `background`: the call went on as a job, `ToolCall.operationId` names it, and the job's end
+ * follows as a `tool-end` block. `complete` and `error`: the call ended where its run left it
+ * running, as the host's record of it holds. `readBack`: what the model read of the call, when the
+ * host holds those words; history leaves a call with none out.
  */
-export type ToolCallHostStartState = Pick<ToolPhaseEvent, 'name' | 'callId' | 'at'> & {
-  phase: 'background';
+export type ToolCallHostState = Pick<ToolPhaseEvent, 'name' | 'callId' | 'at'> & {
   setBy: 'host';
   readBack?: string;
-};
+} & (
+    | { phase: 'background' }
+    | { phase: 'complete'; output: unknown; activityPast?: string }
+    | { phase: 'error'; failure: ToolFailure; activityPast?: string }
+  );
 
 /** Where a call stands: the latest phase that changes its status, or what a host found of it. */
 export type ToolCallState =
@@ -276,7 +280,7 @@ export type ToolCallState =
       { phase: 'running' | 'gate' | 'background' | 'complete' | 'error' | 'cancel' }
     >
   | ToolCallLeftState
-  | ToolCallHostStartState;
+  | ToolCallHostState;
 
 /** invariant: An issued operation joins its request and phases; historical calls use callId. */
 /** A call that went on in the background: `ToolCall.detached`. */

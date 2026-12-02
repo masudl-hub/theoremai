@@ -12,6 +12,7 @@ import {
   detachedEnding,
   type SessionOwnInbox,
   sessionConversationInbox,
+  uncertainEnd,
 } from '../../web/src/server/conversation-inbox.ts';
 import {
   createMemoryConversationStore,
@@ -338,4 +339,34 @@ Deno.test("detached ending: a failed end carries the failure in the profile's wo
     tool?.phase === 'error' ? tool.failure.message : undefined,
     'the upstream model took 61s',
   );
+});
+
+Deno.test("a host's uncertain end reads as the session's own: the profile's words, why, and when it was found", () => {
+  const labels = { 'tool.execution_uncertain': 'Nobody knows how this ended.' };
+  const outcome = uncertainEnd(
+    { operationId: 'op', callId: 'c1', name: 'book_room' },
+    { code: 'worker_lost', at: 7 },
+    labels,
+  );
+  const failure = {
+    code: 'worker_lost',
+    kind: 'internal',
+    message: 'Nobody knows how this ended.',
+  } as const;
+  assertEquals(outcome, {
+    event: {
+      type: 'tool',
+      tool: {
+        name: 'book_room',
+        callId: 'c1',
+        operationId: 'op',
+        at: 7,
+        phase: 'error',
+        failure,
+        readBack: 'Nobody knows how this ended.',
+      },
+    },
+    effects: 'unknown',
+    replay: { failure },
+  });
 });

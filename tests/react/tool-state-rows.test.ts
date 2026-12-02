@@ -116,3 +116,27 @@ Deno.test("a host's start of a call that went on as a job is drawn started once 
   assertEquals(html.includes('>started Book room<'), true);
   assertEquals(html.includes('running in the background'), false);
 });
+
+Deno.test("a host's end of a call its run left running is drawn as the call's own end", () => {
+  const done = {
+    name: 'book_room',
+    callId: 'c1',
+    phase: 'complete',
+    setBy: 'host',
+    at: 2,
+    output: 'Booked.',
+  };
+  assertEquals(drawn(done).includes('running'), false);
+  const failed = {
+    name: 'book_room',
+    callId: 'c1',
+    phase: 'error',
+    setBy: 'host',
+    at: 2,
+    failure: { code: 'full', kind: 'failed', message: 'No room is free.' },
+  };
+  const { setBy: _failedBy, ...kernelFailed } = failed;
+  const { setBy: _doneBy, ...kernelDone } = done;
+  assertEquals(drawn(failed), drawn(kernelFailed));
+  assertEquals(drawn(done), drawn(kernelDone));
+});

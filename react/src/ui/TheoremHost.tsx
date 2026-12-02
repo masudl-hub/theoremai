@@ -254,7 +254,7 @@ function CallSettled({ call, activity }: { call: TheoremHostCall; activity: Reac
           </Arrive>
         ) : null}
         {state?.phase === 'complete' ? (
-          <ToolResult output={state.output} parts={state.parts} />
+          <ToolResult output={state.output} parts={'parts' in state ? state.parts : undefined} />
         ) : null}
         {call.isRunning ? null : <Arrive>{activity}</Arrive>}
       </VStack>

@@ -1007,7 +1007,9 @@ type SettledTool = Extract<
 
 /** What the agent an agent tool ran used, after the call's name. Only agent tools report it. */
 function toolUsageStats(state: SettledTool, shows: ToolRowShows): { stats?: ReactNode } {
-  return shows.usage && state.tokens ? { stats: <Usage tokens={state.tokens} /> } : {};
+  // why: A state a host set from its records carries no usage.
+  if (!shows.usage || !('tokens' in state) || !state.tokens) return {};
+  return { stats: <Usage tokens={state.tokens} /> };
 }
 
 // why: The row reads the person's wording of the failure; the model's message, and the rest of the

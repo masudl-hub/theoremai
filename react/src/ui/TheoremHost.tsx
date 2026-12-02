@@ -75,8 +75,8 @@ export type TheoremHostProps = {
   labels?: TheoremLabels;
   /**
    * How a tool's activity label is cased where it stands alone, as a call's heading and its
-   * status. Default `'as-written'`: the label as the profile wrote it.
-   * `'sentence'` raises its first character.
+   * status. Default `'sentence'`: the first character in capitals, like Theorem's own lines.
+   * `'as-written'` keeps the label as the profile wrote it.
    */
   toolLabelCase?: ToolLabelCase;
   /**

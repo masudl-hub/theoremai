@@ -163,9 +163,9 @@ export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
   /** Whether a finished tool call's row shows how long it ran. Default: true. */
   showToolDurations?: boolean;
   /**
-   * How a tool call's activity label is cased as its row's name. Default `'as-written'`: the label
-   * as the profile wrote it. `'sentence'` raises its first character. The stored label never
-   * changes.
+   * How a tool call's activity label is cased as its row's name. Default `'sentence'`: the first
+   * character in capitals, like Theorem's own lines ("Worked for 3.2s"). `'as-written'` keeps the
+   * label as the profile wrote it. The stored label never changes.
    */
   toolLabelCase?: ToolLabelCase;
   /**

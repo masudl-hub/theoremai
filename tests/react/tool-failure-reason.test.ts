@@ -39,14 +39,14 @@ function drawn(props: Record<string, unknown> = {}): string {
 
 Deno.test('by default a failed call says what failed and why', () => {
   const html = drawn();
-  assertEquals(html.includes('could not book the room'), true);
+  assertEquals(html.includes('Could not book the room'), true);
   assertEquals(html.includes(reason), true);
 });
 
 Deno.test('a failure kind the host leaves out says only what failed', () => {
   for (const kinds of [[], ['cancelled', 'declined']]) {
     const html = drawn({ toolFailureReasonKinds: kinds });
-    assertEquals(html.includes('could not book the room'), true);
+    assertEquals(html.includes('Could not book the room'), true);
     assertEquals(html.includes(reason), false);
   }
 });

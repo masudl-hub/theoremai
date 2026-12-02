@@ -1089,6 +1089,13 @@ export type TurnEvent =
     }
   | { type: 'text'; text: string }
   | { type: 'thought'; text: string }
+  /**
+   * A live call's next line opens: sent right before the line's first event, under the id the
+   * host keeps the line by (`LiveLines`). The user's words that follow, until the next user
+   * `line`, are that user line; the model's words and work, until the next model `line`, are that
+   * model line. Sent only when the session has `lines`.
+   */
+  | { type: 'line'; line: { id: string; role: 'user' | 'assistant' } }
   /** Content a protocol emits with no common shape; `kind` is `<protocol>.<kind>`. */
   | { type: 'custom'; kind: string; data: JsonObject }
   /** The profile's structured-output schema validates `structured`. */
@@ -1334,6 +1341,10 @@ const TURN_EVENTS = {
   }),
   text: z.object({ type: z.literal('text'), text: z.string() }),
   thought: z.object({ type: z.literal('thought'), text: z.string() }),
+  line: z.object({
+    type: z.literal('line'),
+    line: z.object({ id: z.string().min(1), role: z.enum(['user', 'assistant']) }),
+  }),
   custom: z.object({
     type: z.literal('custom'),
     kind: z.string().min(1),
@@ -1471,6 +1482,7 @@ const turnEvent = z.union([
     TURN_EVENTS.provider_checkpoint,
     TURN_EVENTS.text,
     TURN_EVENTS.thought,
+    TURN_EVENTS.line,
     TURN_EVENTS.custom,
     TURN_EVENTS.structured,
     TURN_EVENTS.structured_draft,

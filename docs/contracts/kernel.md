@@ -2206,7 +2206,7 @@ A turn in which the model worked and said nothing is a model line with empty `te
 
 | Function | What the session does with it |
 | --- | --- |
-| `reserve()` | Gets the id for a line still to come. The first id is reserved before setup. A failure there fails the open. |
+| `reserve()` | Gets the id for a line still to come, ahead of the line. The first user id is reserved before setup, and a failure there fails the open. The first model id is reserved at the open, and each next one as a model line closes. Resolve at once from ids held ahead: a `line` event waits for its id. |
 | `note({ id, role })` | Gets the text that tells the model a line's id. The host owns the words. |
 | `keep(line)` | Hands over a finished line. A failure ends the session with that error. |
 | `amend(line)` | Hands over a kept model line again, with a later phase of a call it holds: the same `id`, all of its events so far, the later ones last. A failure ends the session with that error, and fails the call that carried the phase. |
@@ -2218,7 +2218,8 @@ open:            reserve -> note in the opening seed
 user line ends:  keep -> then the model's event (a tool call) reaches the host
                  reserve -> note for the next user line, ahead of input sent after it
 turn ends:       keep the user line, if it got no reply
-                 reserve -> keep the model line -> note the model line
+                 keep the model line (its id was reserved ahead) -> note the model line
+                 reserve the next model line's id
 a call it holds settles later:
                  amend the model line, each phase as it comes
 session ends:    keep each open line; no note follows
@@ -2231,7 +2232,8 @@ provider cancel: a run may still answer the call: its phases join the line, the 
 - The host gets a line's amends in order, each after the line's `keep`. The session waits for them before the model's next line or tool call reaches the host, and before the call that carried the phase answers its runner. Store each amend as the line's whole state; it is not a delta.
 - After the session closes, `answerToolCall` still takes the answer for a call a kept line holds. Its phases amend that line and the model reads nothing. A gate keeps the call open for the run that answers it, with no `gateTtlMs`. Wait on the result's `amended`: it settles once the host has the amend, and rejects when the amend fails. Nothing else reports that failure, since `close()` has already settled. Without `lines`, a closed session takes no answer.
 - A call the provider cancels, which another process may still run, stays the line's. `answerToolCall` takes its answer as it takes one after the close: the phases join the line that holds the call and the model reads nothing, so the line shows what the run did. A call no run answers stays `cancel` on its line. Without `lines`, a cancelled call takes no answer.
-- An id that gets no words stays with the next user line.
+- An id that gets no words stays with the next user line. A model id whose turn keeps no line stays with the next model line.
+- Each line's id reaches the host in `events()` too, as a `line` event (`{ type: 'line', line: { id, role } }`) right before the line's first event: a user line's first transcription, or a model line's first words or work. Until the next `line` of that role, the user's transcriptions, and the model's words and work that no closed line holds, are that line's. A page draws a line as it is said under the id the host keeps it by. A later phase of a call joins the line that holds the call, which already had its `line`. Without `lines`, no `line` event is sent.
 - Each note goes to the model as background context: it opens no turn and draws no reply.
 - History holds one entry per line. A user line's note is a `system` entry before it. A model line's note is a `system` entry after it.
 - `close()` rejects when a line open at the end cannot be kept. The failure is reported once, to `close()` or to `events()`.

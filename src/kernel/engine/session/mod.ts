@@ -854,11 +854,26 @@ function buildLiveSession(args: {
     noteGiven(text);
   };
 
-  /** The user's line being heard: the id its note gave the model, and the words so far. */
-  let userLine: { id: Promise<string> | undefined; text: string } = {
+  /**
+   * The user's line being heard: the id its note gave the model, the words so far, and whether
+   * its `line` event went to the host.
+   */
+  let userLine: { id: Promise<string> | undefined; text: string; announced: boolean } = {
     id: args.firstLineId === undefined ? undefined : Promise.resolve(args.firstLineId),
     text: '',
+    announced: false,
   };
+  /** A new line id from the host, reserved ahead of the line that takes it. */
+  const reserveAhead = (host: LiveLines): Promise<string> => {
+    const reserved = host.reserve();
+    // why: A failure is reported where the id is needed; a line never opened needs no id.
+    reserved.catch(() => undefined);
+    return reserved;
+  };
+  /** The id of the model's next line, reserved ahead so its `line` event never waits on the host. */
+  let assistantLineId: Promise<string> | undefined = lines ? reserveAhead(lines) : undefined;
+  /** The model's line this turn has had its `line` event. */
+  let assistantAnnounced = false;
   /** What the model has said this turn: one line, kept when the turn ends. */
   let assistantLine = '';
   /** What the model has said and done this turn, in order, as the host received it. */
@@ -1301,7 +1316,11 @@ function buildLiveSession(args: {
     const text = said.trim();
     if (!text) return;
     openLineNote = undefined;
-    userLine = { id: lines && !ending ? reserveUserLine(lines) : undefined, text: '' };
+    userLine = {
+      id: lines && !ending ? reserveUserLine(lines) : undefined,
+      text: '',
+      announced: false,
+    };
     if (!lines || !lineId) {
       history.push({ role: 'user', content: text });
       return;
@@ -1321,13 +1340,16 @@ function buildLiveSession(args: {
     assistantLine = '';
     assistantEvents = [];
     if (!lines || (!text && !events.some((event) => event.type !== 'text'))) return;
+    const lineId = assistantLineId;
+    assistantLineId = ending ? undefined : reserveAhead(lines);
+    assistantAnnounced = false;
     const line: ModelLine = { text, events, sent: 0 };
     // why: A phase of a call this line holds may arrive from here on, while the line is being kept.
     for (const event of events) {
       if (event.type === 'tool') lineOfCall.set(event.tool.callId, line);
     }
     await writeLine(async () => {
-      const id = await lines.reserve();
+      const id = await (lineId ?? lines.reserve());
       line.id = id;
       const kept = [...line.events];
       line.sent = kept.length;
@@ -1345,15 +1367,42 @@ function buildLiveSession(args: {
     });
   };
 
+  /** The model's line an event opens or joins: its words, or work that no closed line holds. */
+  const joinsModelLine = (event: TurnEvent): boolean => {
+    if (event.type === 'text' || event.type === 'thought') return true;
+    if (event.type === 'evidence') return event.evidence.kind === 'output_transcription';
+    if (event.type === 'tool') return event.tool.phase === undefined;
+    if (event.type !== 'citation') return false;
+    return event.callId === undefined || !lineOfCall.has(event.callId);
+  };
+
+  /** The `line` event an event needs before it: the first of its line's events to reach the host. */
+  const lineOpenedBy = async (event: TurnEvent): Promise<TurnEvent | undefined> => {
+    if (!lines) return;
+    if (event.type === 'evidence' && event.evidence.kind === 'input_transcription') {
+      if (userLine.announced || !userLine.id) return;
+      userLine.announced = true;
+      return { type: 'line', line: { id: await userLine.id, role: 'user' } };
+    }
+    if (assistantAnnounced || !assistantLineId || !joinsModelLine(event)) return;
+    assistantAnnounced = true;
+    return { type: 'line', line: { id: await assistantLineId, role: 'assistant' } };
+  };
+
   /**
-   * Record a batch in order. The user's line closes when the model acts on it, so a tool call
-   * reaches the host only once the line before it is kept.
+   * Record a batch in order, and hand it back with each line's `line` event before the line's
+   * first event. The user's line closes when the model acts on it, so a tool call reaches the
+   * host only once the line before it is kept.
    */
-  const recordLines = async (events: readonly TurnEvent[]) => {
+  const recordLines = async (events: readonly TurnEvent[]): Promise<TurnEvent[]> => {
     await lineWrites;
     const writes = events.some((event) => event.type === 'text');
+    const withLines: TurnEvent[] = [];
     for (const event of events) {
       if (isModelAction(event)) await closeUserLine(false);
+      const opened = await lineOpenedBy(event);
+      if (opened) withLines.push(opened);
+      withLines.push(event);
       const heard = finalTranscript(event, 'input_transcription');
       if (heard) hearUser(heard, false);
       const said =
@@ -1369,6 +1418,7 @@ function buildLiveSession(args: {
       }
       void noteLineWork(projectGuardrailTurnEvent(event, includeMatch));
     }
+    return withLines;
   };
 
   /** The turn ended: what the user said that drew no reply, then what the model said. */
@@ -1825,9 +1875,9 @@ function buildLiveSession(args: {
     }
 
     if (gated.some(isModelAction)) responding = true;
-    await recordLines(gated);
+    const lined = await recordLines(gated);
     const sealed = await sealLiveCheckpoints(
-      closesCutOff ? checkpointOfClose(gated) : gated,
+      closesCutOff ? checkpointOfClose(lined) : lined,
       history,
       calls,
       profile.providerContinuation?.history !== 'stateless',

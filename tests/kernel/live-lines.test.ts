@@ -110,8 +110,11 @@ async function openLines(
   const issued: string[] = [];
   /** The operation id of each call the model made, in the same order. */
   const operations: string[] = [];
+  /** Every event the session surfaced, in order. */
+  const events: TurnEvent[] = [];
   const drain = (async () => {
     for await (const event of session.events()) {
+      events.push(event);
       if (event.type === 'tool' && event.tool.phase === undefined) {
         log.push('tool');
         issued.push(event.tool.callId);
@@ -149,6 +152,7 @@ async function openLines(
     clientTexts,
     issued,
     operations,
+    events,
     history: () => history,
   };
 }
@@ -163,7 +167,8 @@ Deno.test('a user line is kept under the id its note gave, before the tool call 
   });
   assertEquals(host.kept, [{ id: 'msg.1', role: 'user', text: 'My name is Ada.' }]);
   assertEquals(host.log, ['keep msg.1', 'tool']);
-  assertEquals(call.clientTexts(false), ['[note] user msg.2']);
+  // msg.2 is the model's first line, reserved at the open.
+  assertEquals(call.clientTexts(false), ['[note] user msg.3']);
   await call.end();
 });
 
@@ -175,18 +180,18 @@ Deno.test("the model's turn is one line, kept and then noted", async () => {
   assertEquals(host.kept, [
     { id: 'msg.1', role: 'user', text: 'Hi' },
     {
-      id: 'msg.3',
+      id: 'msg.2',
       role: 'assistant',
       text: 'Hello there.',
       events: [{ type: 'text', text: 'Hello there.' }],
     },
   ]);
-  assertEquals(call.clientTexts(false), ['[note] user msg.2', '[note] assistant msg.3']);
+  assertEquals(call.clientTexts(false), ['[note] user msg.3', '[note] assistant msg.2']);
   assertEquals(call.history(), [
     { role: 'system', content: '[note] user msg.1' },
     { role: 'user', content: 'Hi' },
     { role: 'assistant', content: 'Hello there.' },
-    { role: 'system', content: '[note] assistant msg.3' },
+    { role: 'system', content: '[note] assistant msg.2' },
   ]);
   await call.end();
 });
@@ -264,6 +269,54 @@ Deno.test('a typed line takes the id the model was given, as a spoken one does',
   await call.end();
 });
 
+Deno.test('each line reaches the host as a line event before its first event, under its kept id', async () => {
+  const host = lineHost();
+  const call = await openLines('lines_line_events', host.lines);
+  await call.session.sendAudio(AUDIO);
+  await call.deliver(heard('Look'), heard(' it up.'), said('Let me look.'), TURN_COMPLETE);
+  await call.deliver(heard('Thanks.'), {
+    toolCall: { functionCalls: [{ id: 'c1', name: 'live_lookup', args: {} }] },
+  });
+  await call.end();
+  const seen = call.events.flatMap((event): string[] => {
+    if (event.type === 'line') return [`line ${event.line.role} ${event.line.id}`];
+    if (event.type === 'evidence') return [event.evidence.kind];
+    if (event.type === 'tool' && event.tool.phase === undefined) return ['tool'];
+    return [];
+  });
+  assertEquals(seen, [
+    'line user msg.1',
+    'input_transcription',
+    'input_transcription',
+    'line assistant msg.2',
+    'output_transcription',
+    'line user msg.3',
+    'input_transcription',
+    'line assistant msg.4',
+    'tool',
+  ]);
+  assertEquals(
+    host.held().map((line) => [line.role, line.id]),
+    [
+      ['user', 'msg.1'],
+      ['assistant', 'msg.2'],
+      ['user', 'msg.3'],
+      ['assistant', 'msg.4'],
+    ],
+  );
+});
+
+Deno.test('without lines, no line event is sent', async () => {
+  const call = await openLines('lines_no_line_events');
+  await call.session.sendAudio(AUDIO);
+  await call.deliver(heard('Hi'), said('Hello.'), TURN_COMPLETE);
+  await call.end();
+  assertEquals(
+    call.events.some((event) => event.type === 'line'),
+    false,
+  );
+});
+
 Deno.test('the greeting is not a line: the first line is the first thing the user says', async () => {
   const host = lineHost();
   const call = await openLines('lines_greeting', host.lines, [], 'Greet the visitor.');
@@ -274,7 +327,7 @@ Deno.test('the greeting is not a line: the first line is the first thing the use
     { id: 'msg.2', role: 'assistant', text: 'Hello!', events: [{ type: 'text', text: 'Hello!' }] },
     { id: 'msg.1', role: 'user', text: 'Hi.' },
     {
-      id: 'msg.4',
+      id: 'msg.3',
       role: 'assistant',
       text: 'How can I help?',
       events: [{ type: 'text', text: 'How can I help?' }],

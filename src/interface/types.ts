@@ -249,11 +249,21 @@ export interface TextBlock extends TranscriptBlockBase {
   text: string;
 }
 
-/** Where a call stands: the latest phase that changes its status. */
-export type ToolCallState = Extract<
-  ToolPhaseEvent,
-  { phase: 'running' | 'gate' | 'background' | 'complete' | 'error' | 'cancel' }
->;
+/**
+ * A saved call whose run ended before it settled, as the host found it afterwards: `unanswered`, a
+ * gate nobody answered before it lapsed; `unknown`, a call no record of the host holds an outcome
+ * for. The kernel emits neither: only a host sets it on a saved call, from its own records.
+ */
+export type ToolCallLeftState = Pick<ToolPhaseEvent, 'name' | 'callId' | 'at'> &
+  ({ phase: 'unanswered' } | { phase: 'unknown' });
+
+/** Where a call stands: the latest phase that changes its status, or what a host found it left as. */
+export type ToolCallState =
+  | Extract<
+      ToolPhaseEvent,
+      { phase: 'running' | 'gate' | 'background' | 'complete' | 'error' | 'cancel' }
+    >
+  | ToolCallLeftState;
 
 /** invariant: An issued operation joins its request and phases; historical calls use callId. */
 /** A call that went on in the background: `ToolCall.detached`. */

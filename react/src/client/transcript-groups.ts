@@ -492,7 +492,7 @@ export function toolCallLabel(
 
 function activityOf(tool: Extract<TranscriptBlock, { kind: 'tool' }>['tool']): string | undefined {
   const phase = tool.state?.phase;
-  if (phase === 'cancel') return undefined;
+  if (phase === 'cancel' || phase === 'unanswered' || phase === 'unknown') return undefined;
   const settled = phase === 'complete' || phase === 'error';
   return settled ? tool.activityPast : tool.activity;
 }

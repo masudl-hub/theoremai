@@ -8,11 +8,14 @@ import type {
   TranscriptBlock,
 } from './types.ts';
 
+/** A call's state that a kernel phase set. */
+type PhaseState = Exclude<ToolCallState, { phase: 'unanswered' | 'unknown' }>;
+
 /**
  * A call's state as a person may have it when the profile sets `tools.showData: false`: its labels
  * and where it stands stay, what it ran with and what it returned go.
  */
-function stateWithoutData(state: ToolCallState): ToolCallState {
+function phaseStateWithoutData(state: PhaseState): PhaseState {
   switch (state.phase) {
     case 'running': {
       const { edited: _edited, ...rest } = state;
@@ -39,8 +42,15 @@ function stateWithoutData(state: ToolCallState): ToolCallState {
   }
 }
 
+/** What a host found a saved call left as holds no data: it is kept as it is. */
+function stateWithoutData(state: ToolCallState): ToolCallState {
+  return state.phase === 'unanswered' || state.phase === 'unknown'
+    ? state
+    : phaseStateWithoutData(state);
+}
+
 /**
- * A tool call's phase by `stateWithoutData`'s rule, or `undefined` for a phase that is only data
+ * A tool call's phase by `phaseStateWithoutData`'s rule, or `undefined` for a phase that is only data
  * (`progress`, `trace`, `draft`): the person is sent nothing for it.
  *
  * invariant: `dispatch` keeps its arguments: the page runs that call, and cannot run it without them.
@@ -55,7 +65,7 @@ function phaseWithoutData(phase: ToolPhaseEvent): ToolPhaseEvent | undefined {
     case 'warning':
       return phase;
     default:
-      return stateWithoutData(phase);
+      return phaseStateWithoutData(phase);
   }
 }
 

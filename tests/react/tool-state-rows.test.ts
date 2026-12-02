@@ -13,20 +13,21 @@ Object.assign(globalThis, { React: React.default ?? React });
 
 const prompt = { id: 'u1', kind: 'user-text', text: 'Hi' };
 
-function callIn(state: Record<string, unknown> | undefined) {
+function callIn(state: Record<string, unknown> | undefined, callId = 'c1') {
   return {
-    id: 'a1',
+    id: `a-${callId}`,
     kind: 'tool',
-    tool: { name: 'book_room', callId: 'c1', arguments: {}, ...(state ? { state } : {}) },
+    tool: { name: 'book_room', callId, arguments: {}, ...(state ? { state } : {}) },
   };
 }
 
 function drawn(
   state: Record<string, unknown> | undefined,
   labels?: Record<string, string>,
+  before: readonly Record<string, unknown>[] = [],
 ): string {
   const transcript = createElement(ChatTranscript, {
-    blocks: [prompt, callIn(state)],
+    blocks: [prompt, ...before, callIn(state)],
     streaming: false,
     handle: 'Concierge',
     stepLayout: 'inline',
@@ -56,4 +57,38 @@ Deno.test("a cancelled call's words are the host's when it sets them", () => {
   );
   assertEquals(html.includes('>stopped<'), true);
   assertEquals(html.includes('cancelled'), false);
+});
+
+const gate = { phase: 'gate', at: 1, gate: { kind: 'confirmation', tool: 'book_room' } };
+
+// why: The turn's first gate is its card; a later gate is a row.
+Deno.test('a gate still waiting is drawn waiting, with its own words', () => {
+  const html = drawn(gate, undefined, [callIn(gate, 'c0')]);
+  assertEquals(html.includes('>waiting<'), true);
+  assertEquals(html.includes('Error:'), false);
+});
+
+Deno.test('a gate nobody answered is drawn settled, in the failed look, with its own words', () => {
+  const html = drawn({ name: 'book_room', callId: 'c1', phase: 'unanswered', at: 1 });
+  assertEquals(html.includes('aria-label="Loading"'), false);
+  assertEquals(html.includes('>not answered<'), true);
+  assertEquals(html.includes('Error: not answered'), true);
+});
+
+Deno.test('a call whose outcome no record holds is drawn with its own words', () => {
+  const html = drawn({ name: 'book_room', callId: 'c1', phase: 'unknown', at: 1 });
+  assertEquals(html.includes('>outcome unknown<'), true);
+  assertEquals(html.includes('Error:'), false);
+});
+
+Deno.test("the gate's, the unanswered and the unknown words are the host's when it sets them", () => {
+  const labels = {
+    '@theorem.transcript.tool_gated': 'on hold',
+    '@theorem.transcript.tool_unanswered': 'no answer came',
+    '@theorem.transcript.tool_unknown': 'result lost',
+  };
+  assertEquals(drawn(gate, labels, [callIn(gate, 'c0')]).includes('>on hold<'), true);
+  const left = (phase: string) => drawn({ name: 'book_room', callId: 'c1', phase, at: 1 }, labels);
+  assertEquals(left('unanswered').includes('>no answer came<'), true);
+  assertEquals(left('unknown').includes('>result lost<'), true);
 });

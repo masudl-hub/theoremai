@@ -291,6 +291,21 @@ export const THEOREM_UI_CATALOG = {
     defaultMessage: 'cancelled',
     description: "The words after a tool call's name, on its row, once the call was cancelled.",
   },
+  '@theorem.transcript.tool_gated': {
+    defaultMessage: 'waiting',
+    description:
+      "The words after a tool call's name, on its row, while the call waits on the person's answer.",
+  },
+  '@theorem.transcript.tool_unanswered': {
+    defaultMessage: 'not answered',
+    description:
+      "The words after a tool call's name, on its row, once the person's answer it waited for lapsed.",
+  },
+  '@theorem.transcript.tool_unknown': {
+    defaultMessage: 'outcome unknown',
+    description:
+      "The words after a tool call's name, on its row, when the call's run ended before it settled and no record holds its outcome.",
+  },
   '@theorem.transcript.tool_started': {
     defaultMessage: 'started {name}',
     description:

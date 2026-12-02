@@ -1106,6 +1106,34 @@ function toolCallItem(t: LabelText, tool: ToolBlock['tool'], shows: ToolRowShows
         ...rowDetail(t, tool, shows),
       };
     }
+    // why: A gate waits on the person: the row says what it waits for while it waits.
+    case 'gate':
+      return {
+        ...base,
+        status: 'pending',
+        target: t('@theorem.transcript.tool_gated'),
+        ...rowDetail(t, tool, shows),
+      };
+    // why: A gate nobody answered never ends; it takes the failed look, with its own words.
+    case 'unanswered': {
+      const said = t('@theorem.transcript.tool_unanswered');
+      return {
+        ...base,
+        status: 'error',
+        target: said,
+        errorMessage: said,
+        ...rowDetail(t, tool, shows),
+      };
+    }
+    // why: No look is chosen for a call whose outcome no record holds: it keeps the waiting look,
+    // with its own words.
+    case 'unknown':
+      return {
+        ...base,
+        status: 'pending',
+        target: t('@theorem.transcript.tool_unknown'),
+        ...rowDetail(t, tool, shows),
+      };
     // why: The reply ended and the call goes on; the row says so until the transcript has its end,
     // then that it started, since the end has a row where it happened.
     case 'background':

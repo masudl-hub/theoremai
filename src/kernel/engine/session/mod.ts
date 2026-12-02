@@ -279,6 +279,45 @@ function isSettledPhase(tool: ToolPhaseEvent): tool is SettledPhase {
 }
 
 /**
+ * The end a run answering `callId` settles: every tool event it carries is that call's, under the
+ * call's own operation and name, and the last settled phase among them is the end.
+ */
+function answeringRunSettles(
+  callId: string,
+  events: LiveAnswerToolCallArgs['events'],
+  owner: Pick<HeldCall, 'operationId' | 'name'>,
+  labels: LabelOverrides | undefined,
+): SettledPhase {
+  let settled: SettledPhase | undefined;
+  for (const ev of events) {
+    if (ev.type !== 'tool') continue;
+    if (ev.tool.phase === undefined || ev.tool.callId !== callId) {
+      throw new TheoremError(
+        'request',
+        `the run answering call ${callId} carries a call of its own (${ev.tool.callId})`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+      );
+    }
+    if (ev.tool.operationId !== owner.operationId || ev.tool.name !== owner.name) {
+      throw new TheoremError('request', labelText('session.gate_expired', {}, labels), {
+        copy: { key: 'session.gate_expired' },
+      });
+    }
+    if (isSettledPhase(ev.tool)) settled = ev.tool;
+  }
+  if (!settled) {
+    throw new TheoremError('request', `the run answering call ${callId} settled nothing`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+  }
+  return settled;
+}
+
+/** What a call's settled end gives its host, as running the call would have. */
+function settledResult(settled: Exclude<SettledPhase, { phase: 'gate' }>): LiveExecuteToolResult {
+  if (settled.phase === 'background') return {};
+  if (settled.phase === 'error') return { failure: settled.failure };
+  return { outputRaw: settled.output, ...(settled.awaiting ? { awaiting: true } : {}) };
+}
+
+/**
  * The provider's close after it warned of it (`goAway`): the session's last
  * event, not a failure. Every close fact rides along for the builder; the raw
  * close text is `errorInternal`, which `forClient` strips.
@@ -2031,25 +2070,7 @@ function buildLiveSession(args: {
         lapseUnawaited(callId, held);
         throw gateExpiredError(callId);
       }
-      let settled: SettledPhase | undefined;
-      for (const ev of events) {
-        if (ev.type !== 'tool') continue;
-        if (ev.tool.phase === undefined || ev.tool.callId !== callId) {
-          throw new TheoremError(
-            'request',
-            `the run answering call ${callId} carries a call of its own (${ev.tool.callId})`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-          );
-        }
-        if (ev.tool.operationId !== owner.operationId || ev.tool.name !== owner.name) {
-          throw new TheoremError('request', labelText('session.gate_expired', {}, profile.labels), {
-            copy: { key: 'session.gate_expired' },
-          });
-        }
-        if (isSettledPhase(ev.tool)) settled = ev.tool;
-      }
-      if (!settled) {
-        throw new TheoremError('request', `the run answering call ${callId} settled nothing`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-      }
+      const settled = answeringRunSettles(callId, events, owner, profile.labels);
       const forward = () =>
         answeredWrite(Promise.all(events.filter((ev) => ev.type !== 'done').map(enqueuePending)));
       // why: The model is gone, or cancelled the call: the answer joins the call's line, the model reads nothing.
@@ -2067,12 +2088,7 @@ function buildLiveSession(args: {
       if (readBack === undefined) {
         throw new TheoremError('request', `the run answering call ${callId} carries no readBack`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
       }
-      const result: LiveExecuteToolResult =
-        settled.phase === 'background'
-          ? {}
-          : settled.phase === 'complete'
-            ? { outputRaw: settled.output, ...(settled.awaiting ? { awaiting: true } : {}) }
-            : { failure: settled.failure };
+      const result = settledResult(settled);
       if (closed || !held) {
         calls.delete(callId);
         cancelledCalls.delete(callId);

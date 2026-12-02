@@ -2037,3 +2037,97 @@ Deno.test('the audio output closes once however the call ends: it fails, or the 
     live.restore();
   }
 });
+
+Deno.test('afterDelivered runs once the relay has the page answer, and never goes to the relay', async () => {
+  const order: string[] = [];
+  const sent: unknown[] = [];
+  await runLiveToolCall({
+    executeToolOnRelay: (args) => {
+      sent.push(args);
+      order.push(args.grantId ? 'relay has the answer' : 'relay checks');
+      return Promise.resolve(
+        sent.length === 1
+          ? { status: 'dispatched', grantId: 'grant', arguments: {} }
+          : { status: 'settled' },
+      );
+    },
+    pageTools: {
+      hang_up: () => ({
+        output: { ended: true },
+        afterDelivered: () => void order.push('after delivered'),
+      }),
+    },
+    name: 'hang_up',
+    toolArgs: {},
+    callId: 'c',
+    operationId: 'o',
+  });
+  assertEquals(order, ['relay checks', 'relay has the answer', 'after delivered']);
+  assertEquals(sent.at(-1), { callId: 'c', operationId: 'o', grantId: 'grant', output: { ended: true } });
+});
+
+Deno.test('afterDelivered does not run when the answer never reaches the relay', async () => {
+  let ran = 0;
+  let request = 0;
+  const done = runLiveToolCall({
+    executeToolOnRelay: () => {
+      request++;
+      return request === 1
+        ? Promise.resolve({ status: 'dispatched', grantId: 'grant', arguments: {} })
+        : Promise.reject(new TheoremError('network', 'lost'));
+    },
+    pageTools: { hang_up: () => ({ output: {}, afterDelivered: () => void ran++ }) },
+    name: 'hang_up',
+    toolArgs: {},
+    callId: 'c',
+    operationId: 'o',
+  });
+  await done.catch(() => undefined);
+  assertEquals(ran, 0);
+});
+
+Deno.test("the host's own disconnect cancels a step still waiting on the relay, with no onError", async () => {
+  const live = liveHarness();
+  const errors: string[] = [];
+  const client = new LiveSessionClient({
+    createSocket: live.createSocket,
+    voiceIngress: false,
+    onError: (err) => void errors.push(err.message),
+  });
+  try {
+    await client.connect();
+    const socket = live.sockets[0];
+    await live.ready(socket, [callEvent('server', 'search')]);
+    assertEquals(
+      socket.sent.filter((m) => (m as { type: string }).type === 'executeTool').length,
+      1,
+    );
+    client.disconnect();
+    await live.say(socket, { type: 'events', events: [] });
+    assertEquals(errors, []);
+  } finally {
+    client.disconnect();
+    live.restore();
+  }
+});
+
+Deno.test('a lost socket still fails a step waiting on the relay as network', async () => {
+  const live = liveHarness();
+  const kinds: string[] = [];
+  const client = new LiveSessionClient({
+    createSocket: live.createSocket,
+    voiceIngress: false,
+    onError: (err) => void kinds.push(err instanceof TheoremError ? err.kind : 'other'),
+  });
+  try {
+    await client.connect();
+    const socket = live.sockets[0];
+    await live.ready(socket, [callEvent('server', 'search')]);
+    live.drop(socket);
+    await live.say(socket, { type: 'events', events: [] });
+    assertEquals(kinds.includes('network'), true);
+  } finally {
+    client.disconnect();
+    live.restore();
+  }
+});

@@ -19,6 +19,7 @@ export type {
   LiveCallOptions,
   PageTool,
   PageToolAnswer,
+  PageToolResult,
   PageTools,
 } from '@theoremjs/web/client';
 export type { InkWaveStatus } from '../client/ink-waveform.ts';

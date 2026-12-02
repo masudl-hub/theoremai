@@ -207,3 +207,45 @@ Deno.test('a page tool that fails with its own code settles the call as failed',
     details: { tries: 1 },
   });
 });
+
+Deno.test('afterDelivered runs once the host has the page answer, which goes without it', async () => {
+  const name = 'host_transport_after_delivered';
+  registerTool({
+    type: 'function',
+    name,
+    description: 'Act on the page',
+    category: 'test',
+    access: 'read-write',
+    paths: ['*'],
+    loadTier: 'T0',
+    permission: 'auto',
+    answeredBy: 'page',
+    input: z.object({ id: z.string() }),
+    output: z.object({ ok: z.boolean() }),
+  });
+  const handler = createTheoremHostHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
+    profile: { type: 'host', id: name, tools: { allow: [name] } },
+    session: () => 'host-transport-after-delivered',
+    sessionStore: createMemorySessionStore(),
+  });
+  const order: string[] = [];
+  const transport = withPageToolDispatch(
+    createHostTransport({
+      endpoint: 'https://page.test/host',
+      fetch: async (url, init) => {
+        if (String(url).endsWith('/page-result')) {
+          const body = JSON.parse(String(init?.body)) as { page: Record<string, unknown> };
+          order.push(`host gets ${Object.keys(body.page).join(',')}`);
+        }
+        return await handler(new Request(url, init));
+      },
+    }),
+    {
+      [name]: () => ({ output: { ok: true }, afterDelivered: () => void order.push('after') }),
+    },
+  );
+  await transport.call({ name, input: { id: 'x' } }, () => {});
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assertEquals(order, ['host gets output', 'after']);
+});

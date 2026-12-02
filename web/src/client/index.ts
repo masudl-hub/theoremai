@@ -109,6 +109,7 @@ export type {
   LiveCallOptions,
   PageTool,
   PageToolAnswer,
+  PageToolResult,
   PageTools,
 } from './live/live-page-tool.ts';
 export { pageToolMismatch, warnPageToolMismatch } from './live/live-page-tool.ts';

@@ -17,6 +17,7 @@ export type {
   LiveConnection,
   PageTool,
   PageToolAnswer,
+  PageToolResult,
   PageTools,
 } from '@theoremjs/web/client';
 export { prepareLiveAudio } from '@theoremjs/web/client';

@@ -1,6 +1,6 @@
 import { errorKind, publicError } from '@theoremjs/agents';
 import type { HostTransport } from './host-transport.ts';
-import type { PageTools } from './live/live-page-tool.ts';
+import { type PageTools, pageToolAnswer } from './live/live-page-tool.ts';
 import type { PagePart } from './tool-resume.ts';
 import type { ChatLineSink, TheoremTransport, TurnEventSink } from './transport.ts';
 
@@ -39,12 +39,14 @@ export function withPageToolDispatch(
       void Promise.resolve()
         .then(async () => {
           if (signal?.aborted) return;
-          const page = callback
+          const result = callback
             ? await Promise.resolve()
                 .then(() => callback(tool.arguments, reference))
-                .catch(() => ({ unanswered: true }) as const)
-            : ({ unanswered: true } as const);
+                .catch(() => undefined)
+            : undefined;
+          const page = result ? pageToolAnswer(result) : ({ unanswered: true } as const);
           await transport.pageResult?.({ ...reference, page }, signal);
+          result?.afterDelivered?.();
         })
         .catch((error: unknown) => {
           if (!signal?.aborted)

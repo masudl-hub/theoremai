@@ -1,5 +1,5 @@
 import type { ExecuteToolOnRelay, LiveToolStep } from '../live-messages.ts';
-import type { PageTools } from './live-page-tool.ts';
+import { type PageTools, pageToolAnswer } from './live-page-tool.ts';
 import type { LiveGateReply, LiveToolGatePrompt } from './live-tool.ts';
 
 /** Page tools already said to have no handler, so the console says it once for each name. */
@@ -42,7 +42,7 @@ export async function runLiveToolCall(args: {
           `Theorem: page tool '${name}' has no handler in pageTools; the agent gets no answer.`,
         );
       }
-      const answer = pageTool
+      const result = pageTool
         ? await Promise.resolve()
             .then(() => pageTool(input, { callId, operationId }))
             .catch(() => undefined)
@@ -51,12 +51,9 @@ export async function runLiveToolCall(args: {
         callId,
         operationId,
         grantId,
-        ...(!answer
-          ? { unanswered: true as const }
-          : 'failed' in answer
-            ? { failed: answer.failed }
-            : { output: answer.output }),
+        ...(result ? pageToolAnswer(result) : { unanswered: true as const }),
       });
+      result?.afterDelivered?.();
       continue;
     }
     const { gate } = step;

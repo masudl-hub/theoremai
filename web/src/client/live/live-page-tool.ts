@@ -10,11 +10,23 @@ import type { LiveCallEnd } from './live-state.ts';
  */
 export type PageToolAnswer = { output: unknown } | { failed: PageFailure };
 
+/**
+ * What a page tool returns: its answer, and `afterDelivered`, which runs once the relay has that
+ * answer. Use it for what would cut the answer off, such as hanging up the call that carries it.
+ * It does not run when the answer never reaches the relay.
+ */
+export type PageToolResult = PageToolAnswer & { afterDelivered?: () => void };
+
 /** One page tool: what the page does for a call the model made, and what it tells the model. */
 export type PageTool = (
   args: Record<string, unknown>,
   call: { callId: string; operationId: string },
-) => PageToolAnswer | Promise<PageToolAnswer>;
+) => PageToolResult | Promise<PageToolResult>;
+
+/** The answer alone, as it goes to the relay: `afterDelivered` stays on the page. */
+export function pageToolAnswer(result: PageToolResult): PageToolAnswer {
+  return 'failed' in result ? { failed: result.failed } : { output: result.output };
+}
 
 /**
  * The page's tools, by name: each answers a tool the profile declares with

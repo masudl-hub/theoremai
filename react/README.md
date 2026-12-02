@@ -568,7 +568,7 @@ Three more values for `useLiveCall` come from the page. The profile declares eac
 | --- | --- | --- |
 | `options` | `inputs.options` | The value chosen for each option. It is read when the call starts. A value that changes during a call takes the call up again with it when the profile has resumption on; otherwise the next call has it. |
 | `context` | `inputs.context` with `from: ['client']` | Any JSON the agent should know, such as the page the person is on. |
-| `pageTools` | A function tool with `answeredBy: 'page'` | A function for each page tool, by name. It returns `{ output }`, or `{ failed: { code, message?, details? } }` when it cannot do the call. |
+| `pageTools` | A function tool with `answeredBy: 'page'` | A function for each page tool, by name. It returns `{ output }`, or `{ failed: { code, message?, details? } }` when it cannot do the call. Add `afterDelivered` to act once the relay has the answer, such as to hang up. |
 
 `stated` is a fourth value, for a page you trust as yourself. It says the `path` and the `options` from `identity.options` that choose the call's prompt lines, and the server reads it only with `pageStatesTurn` set. A change during a call takes the call up again, as an option does. `TheoremChat` takes the same prop, on each turn.
 

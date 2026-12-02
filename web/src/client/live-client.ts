@@ -165,6 +165,9 @@ export interface LiveClientOptions extends LiveClientTuning {
   onVolumeLevel?: (level: number, isUser: boolean) => void;
 }
 
+/** Why the client lets its socket go: the host hung up, or the socket is lost or replaced. */
+type SocketCut = 'hang-up' | 'drop';
+
 /** A caught value as an `Error`; one that is not keeps its text as `internal` detail. */
 function asError(err: unknown): Error {
   return err instanceof Error
@@ -367,11 +370,18 @@ export class LiveSessionClient {
     }
   }
 
-  private detachWebSocket(): void {
+  /**
+   * Lets the socket go. A step still waiting on the relay fails as `network` when the socket is
+   * lost, or as `cancelled` when the host hung up: its own `disconnect()` is no failure.
+   */
+  private detachWebSocket(cut: SocketCut): void {
     for (const [callId, pending] of this.pendingExecuteResults) {
-      // labels-exempt: internal diagnostic; the user reads error.network
       pending.reject(
-        new TheoremError('network', `live session closed before call ${callId} settled`),
+        cut === 'hang-up'
+          ? // labels-exempt: internal diagnostic; a cancelled step reaches no onError
+            new TheoremError('cancelled', `the call ended before call ${callId} settled`)
+          : // labels-exempt: internal diagnostic; the user reads error.network
+            new TheoremError('network', `live session closed before call ${callId} settled`),
       );
     }
     this.pendingExecuteResults.clear();
@@ -397,12 +407,12 @@ export class LiveSessionClient {
     this.lastOpenError = undefined;
   }
 
-  private teardownConnection(): void {
+  private teardownConnection(cut: SocketCut): void {
     this.openGeneration += 1;
     this.clearConnectTimeout();
     this.micActivating = false;
     this.setConnectPhase(null);
-    this.detachWebSocket();
+    this.detachWebSocket(cut);
     this.cleanupAudio();
   }
 
@@ -410,7 +420,7 @@ export class LiveSessionClient {
   private failSession(error: Error): void {
     if (this.status === 'error' || this.status === 'disconnected') return;
     this.clearReconnect();
-    this.teardownConnection();
+    this.teardownConnection('drop');
     this.options.onError?.(error);
     this.setStatus('error');
     this.endCall({ cause: 'failed', error });
@@ -484,13 +494,13 @@ export class LiveSessionClient {
   /** The socket closed while the call was open: take it up again if the provider gave a handle, else end. */
   private handleDrop(close?: CloseEvent): void {
     if (!this.providerState || this.sessionOver) {
-      this.teardownConnection();
+      this.teardownConnection('drop');
       this.setStatus('disconnected');
       this.endCall(this.sessionEnd ?? farSideEnd(close));
       return;
     }
     this.droppedAt ??= Date.now();
-    this.teardownConnection();
+    this.teardownConnection('drop');
     this.setStatus('reconnecting');
     this.scheduleReconnect();
   }
@@ -521,12 +531,12 @@ export class LiveSessionClient {
       if (!this.startOver()) this.failSession(error);
       return;
     }
-    this.teardownConnection();
+    this.teardownConnection('drop');
     this.scheduleReconnect();
   }
 
   private async open(as: 'connecting' | 'reconnecting'): Promise<void> {
-    this.teardownConnection();
+    this.teardownConnection('drop');
     const generation = this.openGeneration;
     this.sessionOver = false;
     this.setStatus(as);
@@ -772,6 +782,8 @@ export class LiveSessionClient {
     const settle = (ran: Promise<void>) =>
       ran
         .catch((err: unknown) => {
+          // why: A step cut off by the host's own hang-up is no failure (`detachWebSocket`).
+          if (err instanceof TheoremError && err.kind === 'cancelled') return;
           this.options.onError?.(asError(err));
         })
         .finally(() => {
@@ -1195,7 +1207,7 @@ export class LiveSessionClient {
     this.clearReconnect();
     this.lostAt = undefined;
     this.providerState = undefined;
-    this.teardownConnection();
+    this.teardownConnection('hang-up');
     closeAudio(this.takePreparedAudio());
     this.setStatus('disconnected');
     this.endCall(end);

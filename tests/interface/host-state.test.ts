@@ -5,6 +5,7 @@ import {
   type TranscriptBlock,
 } from '../../src/interface/mod.ts';
 import { transcriptBlockSchema } from '../../web/src/client/transcript-schema.ts';
+import { toolEndBlocks } from '../../web/src/server/conversation-store.ts';
 
 const CALL = { name: 'book_room', callId: 'c1', at: 1 } as const;
 
@@ -47,6 +48,14 @@ Deno.test("a host's start of a call that went on as a job reads back with or wit
 Deno.test('history replays what the model read of a host-started call, and leaves out one it read nothing of', () => {
   assertEquals(toolContents([started('Waiting for sign-in.')]), ['Waiting for sign-in.']);
   assertEquals(toolContents([started()]), []);
+});
+
+Deno.test('history leaves out a host-started call the model read nothing of, and its end, with no result left alone', () => {
+  const end = toolEndBlocks(started(), {
+    operationId: 'job-1',
+    tool: { ...CALL, operationId: 'job-1', phase: 'complete', at: 9, output: 'Booked.' },
+  });
+  assertEquals(historyFromTranscriptBlocks([started(), ...end]), []);
 });
 
 Deno.test('without tool data, a host-started call keeps where it stands, not what the model read', () => {

@@ -669,7 +669,7 @@ Use `slots` when your call view needs other parts than Theorem's. Each slot exce
 | Component | Slots |
 | --- | --- |
 | `LiveRunner` | `landing`, `header`, `notices`, `waveform`, `pin`, `controls`, `captions`, `gate` |
-| `LiveCallTile` | `media`, `time`, `controls`, `gate` |
+| `LiveCallTile` | `media`, `time`, `controls`, `notices`, `gate` |
 
 `controls` is a `LiveControlsSlot`. Its function gets the call and Theorem's controls as `{ id, node }`, in order, so you can reorder, remove, or add one. `captions: null` also removes the captions panel and its toggle. `LiveRunner` also takes `captionsDefaultOpen`. Default: `true`.
 

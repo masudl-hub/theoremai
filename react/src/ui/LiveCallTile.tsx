@@ -13,6 +13,7 @@ import type { LiveCall } from '../components/live/use-live-call.ts';
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
 import { Icons } from './icons.ts';
 import { LiveMicToggle } from './LiveMicToggle.tsx';
+import { LiveNotices } from './LiveNotices.tsx';
 import { LiveToolGateDialog } from './LiveToolGateDialog.tsx';
 import { LiveVideoPreview } from './LiveVideoPreview.tsx';
 import {
@@ -41,6 +42,8 @@ export type LiveCallTileSlots = {
   media?: LiveSlot;
   /** The call time, or its state. */
   time?: LiveSlot;
+  /** The failure and session-ended banners, under the time and controls, as on `LiveRunner`. */
+  notices?: LiveSlot;
   controls?: LiveControlsSlot;
   /** The tool gate dialog. */
   gate?: LiveSlot;
@@ -74,7 +77,8 @@ export type LiveCallTileProps = {
 
 /**
  * A small view of a running call: the camera preview, or the ink waveform
- * when the camera is off, then the call time, mute, end, and expand. While a
+ * when the camera is off, then the call time, mute, end, and expand, and under them the call's
+ * failure or session-ended banner, as `LiveRunner` shows them. While a
  * tool runs, its name takes the time's place (unless `steps` is `false`), and a tool gate opens the same
  * dialog `LiveRunner` shows. It fills the box the host gives it; the host
  * places it.
@@ -114,12 +118,16 @@ function LiveCallTileBody({
       >
         <VStack>
           {renderLiveSlot(slots.media, call, <TileMedia call={call} video={video} />)}
-          <HStack gap={1} vAlign="center" padding={2}>
-            <StackItem size="fill">
-              {renderLiveSlot(slots.time, call, <TileTime call={call} steps={steps} />)}
-            </StackItem>
-            <TileControls call={call} onExpand={onExpand} slot={slots.controls} />
-          </HStack>
+          {/* why: A gap, not padding of their own, keeps the notices off the row: with none, no node. */}
+          <VStack gap={2} padding={2}>
+            <HStack gap={1} vAlign="center">
+              <StackItem size="fill">
+                {renderLiveSlot(slots.time, call, <TileTime call={call} steps={steps} />)}
+              </StackItem>
+              <TileControls call={call} onExpand={onExpand} slot={slots.controls} />
+            </HStack>
+            {renderLiveSlot(slots.notices, call, <LiveNotices call={call} />)}
+          </VStack>
         </VStack>
       </ClickableCard>
       {renderLiveSlot(slots.gate, call, <LiveToolGateDialog call={call} />)}

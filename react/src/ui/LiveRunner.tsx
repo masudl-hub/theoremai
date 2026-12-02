@@ -1,4 +1,3 @@
-import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Center } from '@astryxdesign/core/Center';
 import { HStack } from '@astryxdesign/core/HStack';
@@ -17,6 +16,7 @@ import type { LiveCall } from '../components/live/use-live-call.ts';
 import { Icons } from './icons.ts';
 import { LiveCaptionsPanel } from './LiveCaptionsPanel.tsx';
 import { LiveMicToggle } from './LiveMicToggle.tsx';
+import { LiveNotices } from './LiveNotices.tsx';
 import { LiveToolGateDialog } from './LiveToolGateDialog.tsx';
 import { LiveVideoPreview } from './LiveVideoPreview.tsx';
 import { liveStateLabel, liveStepLabel, type TheoremLabels, type ToolLabelCase } from './labels.ts';
@@ -345,15 +345,6 @@ function LiveStage({
 }
 
 /** The failure and session-ended banners. */
-function LiveNotices({ call }: { call: LiveCall }) {
-  return (
-    <>
-      {call.failure ? <Banner status="error" role="alert" title={call.failure.error} /> : null}
-      {call.sessionEnded ? <Banner status="info" role="status" title={call.sessionEnded} /> : null}
-    </>
-  );
-}
-
 /**
  * Eases the call view in from the landing: Astryx has no enter-transition
  * helper, so this animates with its `--duration-medium` / `--ease-standard`.

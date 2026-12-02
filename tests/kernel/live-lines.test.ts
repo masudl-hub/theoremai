@@ -1,5 +1,6 @@
 import { assertEquals, assertRejects, assertStringIncludes } from '@std/assert';
 import { z } from 'zod';
+import { foldTurnEvents } from '../../src/interface/blocks.ts';
 import {
   clearProfiles,
   registerProfile,
@@ -10,7 +11,6 @@ import {
 import type { LiveLine, LiveLines } from '../../src/kernel/engine/session/mod.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import type { TurnHistoryMessage } from '../../src/kernel/types.ts';
-import { foldTurnEvents } from '../../src/interface/blocks.ts';
 import { MockLiveWebSocket } from '../fixtures/live-socket.ts';
 import { HOST_BINDINGS } from '../fixtures/models.ts';
 
@@ -46,8 +46,7 @@ function lineHost(failKeep = false) {
     },
   };
   /** Each line as the host holds it now: as kept, or as last amended. */
-  const held = () =>
-    kept.map((line) => amended.findLast((later) => later.id === line.id) ?? line);
+  const held = () => kept.map((line) => amended.findLast((later) => later.id === line.id) ?? line);
   return { lines, kept, amended, held, log };
 }
 

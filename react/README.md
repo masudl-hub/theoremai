@@ -717,6 +717,8 @@ The relay is server code. To authenticate the conversation and resume a call in 
 
 To build your own call view, draw the call that `useLiveCall` returns. It holds the state of the call, its captions, and its controls. `LiveCaptionsPanel` from `@theoremjs/react/ui` draws the captions.
 
+To draw the call's lines in a chat of your own, take `liveCaptionLines(call.captions)` from `@theoremjs/react/live`. It gives each line the session named (see [Lines of a live call](../docs/contracts/kernel.md#lines-of-a-live-call)) once, in the order the lines opened, as `{ id, role, blocks }`, with the words still being heard. When your store holds a line with the same `id`, draw yours and drop the live one. Lines that no `line` event named are left out.
+
 ### A custom browser transport
 
 Use `withPageToolDispatch` when your screen reads turn events through a custom transport. See [A custom browser transport](https://github.com/masudl-hub/theoremai/blob/main/web/README.md#a-custom-browser-transport).

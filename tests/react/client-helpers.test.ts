@@ -16,6 +16,7 @@ import {
   clearLiveCaptionInterim,
   emptyLiveCaptionState,
   latestLiveCaptionTurnId,
+  liveCaptionLines,
   liveCaptionStreaming,
   liveCaptionTranscript,
 } from '../../react/src/client/live/live-captions.ts';
@@ -215,9 +216,12 @@ Deno.test('applyLiveTranscript merges interim and final text correctly', () => {
   assertEquals(typeof latestLiveCaptionTurnId(state), 'string');
 });
 
+/** A caption no `line` event named. */
+const UNNAMED = { kind: 'unnamed' } as const;
+
 /** Work that is one thought, as a live call's captions hold it. */
 function thought(id: string, text: string) {
-  return { id, role: 'work' as const, events: [{ type: 'thought' as const, text }] };
+  return { id, line: UNNAMED, role: 'work' as const, events: [{ type: 'thought' as const, text }] };
 }
 
 Deno.test('applyLiveTurnEvent keeps a thought on its own line, before the speech that follows', () => {
@@ -337,17 +341,18 @@ Deno.test('a live tool call shows the media it returned where the chat shows it'
 });
 
 Deno.test('liveCaptionTranscript turns captions into the transcript blocks the chat draws', () => {
-  const past = [[{ id: 'a', role: 'user' as const, text: 'Earlier' }], []];
+  const past = [[{ id: 'a', line: UNNAMED, role: 'user' as const, text: 'Earlier' }], []];
   const captions = {
     turns: [
-      { id: 'a', role: 'user' as const, text: 'Hi' },
+      { id: 'a', line: UNNAMED, role: 'user' as const, text: 'Hi' },
       thought('b', '**Greeting**'),
-      { id: 'c', role: 'agent' as const, text: 'Hello.' },
+      { id: 'c', line: UNNAMED, role: 'agent' as const, text: 'Hello.' },
     ],
     interimUser: 'And',
     interimAgent: '',
     working: false,
     lastFinished: null,
+    openLines: { user: UNNAMED, agent: UNNAMED },
   };
   assertEquals(liveCaptionTranscript(past, captions), {
     blocks: [
@@ -376,23 +381,24 @@ Deno.test('liveCaptionTranscript drops speech the agent broke off and began agai
       interimAgent,
       working: false,
       lastFinished: null,
+      openLines: { user: UNNAMED, agent: UNNAMED },
     }).blocks.map(
       (block) => block.id,
     );
   const start = [
-    { id: 'q', role: 'user' as const, text: 'Plan a trip' },
+    { id: 'q', line: UNNAMED, role: 'user' as const, text: 'Plan a trip' },
     thought('t1', 'Plan'),
-    { id: 'a1', role: 'agent' as const, text: cutOff },
+    { id: 'a1', line: UNNAMED, role: 'agent' as const, text: cutOff },
     thought('t2', 'Searched'),
   ];
-  assertEquals(ids([...start, { id: 'a2', role: 'agent', text: again }]), [
+  assertEquals(ids([...start, { id: 'a2', line: UNNAMED, role: 'agent', text: again }]), [
     'q',
     't1-1',
     't2-1',
     'a2',
   ]);
   // The first line stays until the second has repeated enough of it, heard or still arriving.
-  assertEquals(ids([...start, { id: 'a2', role: 'agent', text: 'Lisbon in' }]), [
+  assertEquals(ids([...start, { id: 'a2', line: UNNAMED, role: 'agent', text: 'Lisbon in' }]), [
     'q',
     't1-1',
     'a1',
@@ -401,7 +407,7 @@ Deno.test('liveCaptionTranscript drops speech the agent broke off and began agai
   ]);
   assertEquals(ids(start, again), ['q', 't1-1', 't2-1', 'interim-agent']);
   // Different words after a thought are a second line, and a later reply never replaces an earlier one.
-  assertEquals(ids([...start, { id: 'a2', role: 'agent', text: 'Here is the plan.' }]), [
+  assertEquals(ids([...start, { id: 'a2', line: UNNAMED, role: 'agent', text: 'Here is the plan.' }]), [
     'q',
     't1-1',
     'a1',
@@ -411,18 +417,18 @@ Deno.test('liveCaptionTranscript drops speech the agent broke off and began agai
   assertEquals(
     ids([
       ...start,
-      { id: 'q2', role: 'user', text: 'Again?' },
-      { id: 'a2', role: 'agent', text: again },
+      { id: 'q2', line: UNNAMED, role: 'user', text: 'Again?' },
+      { id: 'a2', line: UNNAMED, role: 'agent', text: again },
     ]),
     ['q', 't1-1', 'a1', 't2-1', 'q2', 'a2'],
   );
   // A short line is restarted only by one that opens with all of it.
-  const short = [{ id: 'a1', role: 'agent' as const, text: 'Okay.' }, thought('t', 'x')];
-  assertEquals(ids([...short, { id: 'a2', role: 'agent', text: 'Okay. Here it is.' }]), [
+  const short = [{ id: 'a1', line: UNNAMED, role: 'agent' as const, text: 'Okay.' }, thought('t', 'x')];
+  assertEquals(ids([...short, { id: 'a2', line: UNNAMED, role: 'agent', text: 'Okay. Here it is.' }]), [
     't-1',
     'a2',
   ]);
-  assertEquals(ids([...short, { id: 'a2', role: 'agent', text: 'Okra is cheap.' }]), [
+  assertEquals(ids([...short, { id: 'a2', line: UNNAMED, role: 'agent', text: 'Okra is cheap.' }]), [
     'a1',
     't-1',
     'a2',
@@ -1258,4 +1264,52 @@ Deno.test("a live call's step line is the running step, else the held one as the
   assertEquals(liveStepLabel(t, 'listening', null, held, 'sentence'), 'Wrote a note');
   assertEquals(liveStepLabel(t, 'listening', null, { callId: 'c1', name: 'write_note' }), 'Write note');
   assertEquals(liveStepLabel(t, 'listening', null, null), null);
+});
+
+Deno.test('a named line folds its words and its work under the id the session sent', () => {
+  const call = { callId: 'c1', name: 'weather', args: {} };
+  let state = applyLiveTurnEvent(emptyLiveCaptionState(), {
+    type: 'line',
+    line: { id: 'msg.1', role: 'user' },
+  });
+  state = applyLiveTranscript(state, 'Weather', true, true);
+  state = applyLiveTranscript(state, 'Weather in Lisbon?', true, false);
+  state = applyLiveTurnEvent(state, { type: 'line', line: { id: 'msg.2', role: 'assistant' } });
+  state = applyLiveTurnEvent(state, { type: 'tool', tool: call });
+  state = applyLiveTranscript(state, 'Sunny.', false, false);
+  // why: The keeper speaks over the reply; the reply's late words still go to its own line.
+  state = applyLiveTurnEvent(state, { type: 'line', line: { id: 'msg.3', role: 'user' } });
+  state = applyLiveTranscript(state, 'Thanks', true, false);
+  state = applyLiveTranscript(state, 'And warm.', false, false);
+  state = applyLiveTranscript(state, 'and', true, true);
+
+  assertEquals(
+    liveCaptionLines(state).map((line) => [
+      line.id,
+      line.role,
+      line.blocks.map((block) =>
+        block.kind === 'text' || block.kind === 'user-text' ? block.text : block.kind,
+      ),
+    ]),
+    [
+      ['msg.1', 'user', ['Weather in Lisbon?']],
+      ['msg.2', 'agent', ['tool', 'Sunny. And warm.']],
+      ['msg.3', 'user', ['Thanks', 'and']],
+    ],
+  );
+});
+
+Deno.test('without a line event the fold splits lines on a side switch, and names none', () => {
+  let state = applyLiveTranscript(emptyLiveCaptionState(), 'Hi', true, false);
+  state = applyLiveTranscript(state, 'Hello.', false, false);
+  state = applyLiveTranscript(state, 'Typed', true, false, { forceNew: true });
+  assertEquals(
+    state.turns.map((turn) => [turn.role, turn.line.kind]),
+    [
+      ['user', 'unnamed'],
+      ['agent', 'unnamed'],
+      ['user', 'unnamed'],
+    ],
+  );
+  assertEquals(liveCaptionLines(state), []);
 });

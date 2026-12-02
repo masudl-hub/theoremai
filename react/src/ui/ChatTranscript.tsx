@@ -836,7 +836,10 @@ function sourceTitle(title: string) {
   );
 }
 
-/** One chip; the rest open in a scrollable DropdownMenu with favicons. */
+/**
+ * As many chips as fit on the row, then one more chip that closes the row and opens the rest in a
+ * scrollable DropdownMenu with favicons.
+ */
 function Sources({ citations }: { citations: readonly SourceCitation[] }) {
   const t = useLabels();
   const iconOf = useCitationIcons(citations.flatMap(({ site }) => (site ? [site] : [])));
@@ -845,7 +848,6 @@ function Sources({ citations }: { citations: readonly SourceCitation[] }) {
   return (
     <OverflowList
       gap={1}
-      maxVisibleItems={1}
       aria-label={t('@theorem.transcript.sources')}
       overflowRenderer={(hidden) => {
         const more = hidden.flatMap(({ index }) => {

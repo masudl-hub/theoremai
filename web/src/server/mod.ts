@@ -64,7 +64,7 @@ export type {
   WakeArgs,
 } from './conversation-core.ts';
 export { followedUp, type NamedHold, namedRun } from './conversation-core.ts';
-export { type ChatReader, detachedEnding, uncertainEnd } from './conversation-inbox.ts';
+export { type ChatReader, detachedEnding, readerOf, uncertainEnd } from './conversation-inbox.ts';
 export {
   type ConversationSnapshot,
   type ConversationWriteResult,

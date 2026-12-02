@@ -38,11 +38,16 @@ const REST_HEIGHT = 0.06;
 /** A frozen bar this close to its target no longer visibly moves. */
 const SETTLED_HEIGHT = 0.002;
 
+/**
+ * Each variant's drawing space. `strokeWidth` is in screen pixels for a wave that stretches to its
+ * box (`preserveAspect: 'none'`): its lines keep their weight at any size, and its tallest bar
+ * stops inside the box. Only `default` keeps its shape, and scales its lines with it.
+ */
 const WAVE_CONFIG = {
   hero: {
     viewWidth: 960,
     viewHeight: 720,
-    preserveAspect: 'xMidYMax slice',
+    preserveAspect: 'none',
     strokeWidth: 2,
     barCount: INK_WAVE_HERO_BAR_COUNT,
   },
@@ -50,7 +55,7 @@ const WAVE_CONFIG = {
     viewWidth: 480,
     viewHeight: 120,
     preserveAspect: 'none',
-    strokeWidth: 3,
+    strokeWidth: 2,
     barCount: INK_WAVE_BAR_COUNT,
   },
   strip: {
@@ -186,6 +191,8 @@ export function InkWaveform({
     .filter(Boolean)
     .join(' ');
   const restY = viewHeight - REST_HEIGHT * (viewHeight - 4);
+  // why: A stretched wave would stretch its lines too: as thick as the box is wide.
+  const stretches = preserveAspect === 'none';
 
   return (
     <svg
@@ -211,7 +218,9 @@ export function InkWaveform({
           y2={restY}
           strokeWidth={strokeWidth}
           stroke="currentColor"
-          strokeLinecap="square"
+          // why: A butt end stops at y2, inside the box; a square one reaches past the top.
+          strokeLinecap="butt"
+          vectorEffect={stretches ? 'non-scaling-stroke' : undefined}
         />
       ))}
     </svg>

@@ -97,3 +97,35 @@ Deno.test('a frozen wave stops asking for frames once its bars settle, and a tha
     root.unmount();
   });
 });
+
+Deno.test('a stretched wave keeps its line weight and its bars inside the box, at any size', async () => {
+  for (const [variant, stretches] of [
+    ['hero', true],
+    ['pill', true],
+    ['strip', true],
+    ['default', false],
+  ] as const) {
+    const host = document.createElement('div') as unknown as HTMLElement;
+    document.body.appendChild(host as unknown as Node);
+    const root = createRoot(host);
+    await act(() => {
+      root.render(h(InkWaveform, { status: 'connected', variant }));
+    });
+    const svg = host.querySelector('svg');
+    assert(svg);
+    // why: 'slice' crops the tallest bars off the top of a box wider than the drawing.
+    assertEquals(svg.getAttribute('preserveAspectRatio') === 'none', stretches, variant);
+    for (const line of host.querySelectorAll('line')) {
+      assertEquals(line.getAttribute('stroke-linecap'), 'butt');
+      assertEquals(
+        line.getAttribute('vector-effect'),
+        stretches ? 'non-scaling-stroke' : null,
+        variant,
+      );
+      assert(Number(line.getAttribute('y2')) > 0, 'a bar stops below the top of the box');
+    }
+    await act(() => {
+      root.unmount();
+    });
+  }
+});

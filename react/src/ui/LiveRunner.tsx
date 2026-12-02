@@ -19,7 +19,7 @@ import { LiveCaptionsPanel } from './LiveCaptionsPanel.tsx';
 import { LiveMicToggle } from './LiveMicToggle.tsx';
 import { LiveToolGateDialog } from './LiveToolGateDialog.tsx';
 import { LiveVideoPreview } from './LiveVideoPreview.tsx';
-import { liveStateLabel, type TheoremLabels, type ToolLabelCase } from './labels.ts';
+import { liveStateLabel, liveStepLabel, type TheoremLabels, type ToolLabelCase } from './labels.ts';
 import { useLabels, useToolLabelCase } from './labels-provider.tsx';
 import {
   type LiveControl,
@@ -302,7 +302,8 @@ function LiveStage({
               {t('@theorem.agent.handle', { handle: call.handle })}
             </Text>
             <Text size="sm" color="secondary">
-              {liveStateLabel(t, call.liveState, call.activeTool, labelCase)}
+              {liveStepLabel(t, call.liveState, call.activeTool, call.heldStep, labelCase) ??
+                liveStateLabel(t, call.liveState, call.activeTool, labelCase)}
             </Text>
           </VStack>,
         )}

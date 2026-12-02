@@ -552,6 +552,8 @@ Give `LiveRunner` an `onMinimize` to show a minimize control in the call. Theore
 
 `LiveCallTile` draws the same call small: the camera preview, or the ink waveform when the camera is off, then the call time, mute, end, and expand. While a tool runs, its name shows in place of the time, and a tool gate opens the same dialog `LiveRunner` shows, so the person can answer it on any page. It fills the box you give it, so your code places it and sizes it. A press on the tile or its expand control calls `onExpand`.
 
+A tool step shows on the tile and on `LiveRunner`'s status line while it runs. To keep a step there after it ends, give `useLiveCall` a `finishedStepHoldMs`. The ended step then shows as the chat words a done step, until a newer step replaces it or the time ends. Without it, a step goes as soon as it ends. Your own call view reads `call.heldStep`, which is `null` when no step is held.
+
 ```tsx
 import { LiveCallTile } from '@theoremjs/react/live';
 

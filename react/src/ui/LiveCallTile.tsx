@@ -15,7 +15,13 @@ import { Icons } from './icons.ts';
 import { LiveMicToggle } from './LiveMicToggle.tsx';
 import { LiveToolGateDialog } from './LiveToolGateDialog.tsx';
 import { LiveVideoPreview } from './LiveVideoPreview.tsx';
-import { liveDuration, liveStateLabel, type TheoremLabels, type ToolLabelCase } from './labels.ts';
+import {
+  liveDuration,
+  liveStateLabel,
+  liveStepLabel,
+  type TheoremLabels,
+  type ToolLabelCase,
+} from './labels.ts';
 import { TheoremLabelsProvider, useLabels, useToolLabelCase } from './labels-provider.tsx';
 import {
   type LiveControl,
@@ -143,17 +149,19 @@ function TileMedia({
   );
 }
 
-/** How long the call has run, or its state: before it connects, after it ends, and while a tool runs. */
+/** How long the call has run, or its state before it connects and after it ends, or its step while one runs or is held. */
 function TileTime({ call }: { call: LiveCall }) {
   const t = useLabels();
   const labelCase = useToolLabelCase();
-  const since = call.sessionActive && call.liveState !== 'calling_tool' ? call.connectedAt : null;
+  const step = liveStepLabel(t, call.liveState, call.activeTool, call.heldStep, labelCase);
+  const since = call.sessionActive && step === null ? call.connectedAt : null;
   const now = useSecondTicker(since !== null);
   return (
     <Text type="supporting" hasTabularNumbers maxLines={1}>
-      {since === null
-        ? liveStateLabel(t, call.liveState, call.activeTool, labelCase)
-        : liveDuration(t, now - since)}
+      {step ??
+        (since === null
+          ? liveStateLabel(t, call.liveState, call.activeTool, labelCase)
+          : liveDuration(t, now - since))}
     </Text>
   );
 }

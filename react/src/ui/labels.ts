@@ -11,6 +11,7 @@
 import { type ComposerDrawerSummary, humanize, type LiveState } from '@theoremjs/web/client';
 import { IntlMessageFormat } from 'intl-messageformat';
 import type { LiveActiveTool } from '../client/live/apply-live-turn-tool-event.ts';
+import type { LiveFinishedStep } from '../client/live/live-captions.ts';
 import type { TurnUsage, WorkStatus } from '../client/transcript-groups.ts';
 
 type LabelEntry = { defaultMessage: string; description: string; params?: readonly string[] };
@@ -1678,6 +1679,24 @@ export function liveStateLabel(
     );
   }
   return t(`@theorem.live.state.${state}`);
+}
+
+/**
+ * A live call's step line: the running step's label, else the held step's as the chat words a
+ * done step (its done-tense activity, else its name in words); `null` with neither.
+ */
+export function liveStepLabel(
+  t: LabelText,
+  state: LiveState,
+  tool: LiveActiveTool | null,
+  held: LiveFinishedStep | null,
+  labelCase: ToolLabelCase = DEFAULT_TOOL_LABEL_CASE,
+): string | null {
+  if (state === 'calling_tool') return liveStateLabel(t, state, tool, labelCase);
+  if (held === null) return null;
+  return held.activityPast === undefined
+    ? toolNameLabel(t, held.name)
+    : toolLabelText(held.activityPast, labelCase);
 }
 
 /** A voice note's name from its audio format; the unnamed line when the format is unknown. */

@@ -9,12 +9,17 @@ export type LiveCaptionTurn =
   | { id: string; role: 'user' | 'agent'; text: string }
   | { id: string; role: 'work'; events: LiveWorkEvent[] };
 
+/** A tool step that has ended: its call, its name, and its done-tense activity label when it has one. */
+export type LiveFinishedStep = { callId: string; name: string; activityPast?: string };
+
 export type LiveCaptionState = {
   turns: LiveCaptionTurn[];
   interimUser: string;
   interimAgent: string;
   /** The agent has worked and its reply has not ended. */
   working: boolean;
+  /** The step that ended last in this call, by when it ended; `null` before one has. */
+  lastFinished: LiveFinishedStep | null;
 };
 
 export type ApplyLiveTranscriptOptions = {
@@ -23,7 +28,7 @@ export type ApplyLiveTranscriptOptions = {
 };
 
 export function emptyLiveCaptionState(): LiveCaptionState {
-  return { turns: [], interimUser: '', interimAgent: '', working: false };
+  return { turns: [], interimUser: '', interimAgent: '', working: false, lastFinished: null };
 }
 
 /** Keep this call's lines so the next call starts below a divider. A call with no lines adds nothing. */
@@ -128,23 +133,34 @@ function workIndex(turns: readonly LiveCaptionTurn[], event: LiveWorkEvent): num
   return open ? turns.length - 1 : turns.length;
 }
 
+/** The step `event` ends, or null when it ends none. A step ends complete, failed or cancelled. */
+function finishedStep(event: LiveWorkEvent): LiveFinishedStep | null {
+  if (event.type !== 'tool') return null;
+  const { tool } = event;
+  if (tool.phase === 'cancel') return { callId: tool.callId, name: tool.name };
+  if (tool.phase !== 'complete' && tool.phase !== 'error') return null;
+  const step = { callId: tool.callId, name: tool.name };
+  return tool.activityPast === undefined ? step : { ...step, activityPast: tool.activityPast };
+}
+
 /**
  * Fold a live turn event into the captions. A thought, a tool call, or a citation joins the open
  * work, else starts it; a tool call's later events go to the work that made the call. `done` ends
- * the reply.
+ * the reply. A step that ends becomes `lastFinished`.
  */
 export function applyLiveTurnEvent(state: LiveCaptionState, event: TurnEvent): LiveCaptionState {
   if (event.type === 'done') return state.working ? { ...state, working: false } : state;
   if (!isWorkEvent(event)) return state;
+  const lastFinished = finishedStep(event) ?? state.lastFinished;
   const at = workIndex(state.turns, event);
-  if (at === -1) return state;
+  if (at === -1) return lastFinished === state.lastFinished ? state : { ...state, lastFinished };
   const turns = [...state.turns];
   const work = turns[at];
   turns[at] =
     work?.role === 'work'
       ? { ...work, events: [...work.events, event] }
       : { id: nextTurnId(state), role: 'work', events: [event] };
-  return { ...state, turns, working: true };
+  return { ...state, turns, working: true, lastFinished };
 }
 
 /** A line as the chat's blocks: speech is one, work is what the chat folds its events into. */

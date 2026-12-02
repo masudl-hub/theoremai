@@ -21,6 +21,7 @@ export type {
   PageTools,
 } from '@theoremjs/web/client';
 export { prepareLiveAudio } from '@theoremjs/web/client';
+export type { LiveFinishedStep } from './client/live/live-captions.ts';
 export type {
   LiveFacingMode,
   LiveVideoFrame,

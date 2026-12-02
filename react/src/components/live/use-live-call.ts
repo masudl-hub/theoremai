@@ -15,6 +15,7 @@ import {
 } from '../../client/live/live-video.ts';
 import { usePageToolWarnings } from '../../hooks/use-page-tool-warnings.ts';
 import { useLiveRunnerControls } from './use-live-runner-controls.ts';
+import { useHeldStep } from './use-held-step.ts';
 import { useLiveRunnerGate, useLiveRunnerUiState } from './use-live-runner-ui.ts';
 import { useLiveSessionClient } from './use-live-session-client.ts';
 
@@ -118,6 +119,11 @@ export type LiveCallInput = {
    * and sends nothing for it: the host sends the session what it chooses.
    */
   onSnapshot?: (frame: LiveVideoFrame | null) => void;
+  /**
+   * How long a tool step that has ended stays on the call's status line, unless a newer step
+   * replaces it. Left out, a step shows only while it runs.
+   */
+  finishedStepHoldMs?: number;
 } & LiveCallOptions;
 
 /** One live call: its state, captions, and controls. `LiveRunner` draws it. */
@@ -128,7 +134,13 @@ export type LiveCall = ReturnType<typeof useLiveCall>;
  * long as the component that calls this hook, so a host that calls it above its
  * routes keeps the call while the person moves between pages.
  */
-export function useLiveCall({ iface, connection, video, ...options }: LiveCallInput) {
+export function useLiveCall({
+  iface,
+  connection,
+  video,
+  finishedStepHoldMs,
+  ...options
+}: LiveCallInput) {
   const ui = useLiveRunnerUiState(iface.labels);
   const gate = useLiveRunnerGate({
     setCaptions: ui.setCaptions,
@@ -155,6 +167,10 @@ export function useLiveCall({ iface, connection, video, ...options }: LiveCallIn
       }),
     [ui.activeTool, ui.connectPhase, ui.isMuted, ui.status, voiceAvailable],
   );
+
+  const held = useHeldStep(ui.captions.lastFinished, finishedStepHoldMs);
+  // why: A held step belongs to the call that is on; an ended call shows how it ended.
+  const heldStep = ui.sessionActive ? held : null;
 
   const onCallEndedRef = useRef(options.onCallEnded);
   onCallEndedRef.current = options.onCallEnded;
@@ -304,6 +320,8 @@ export function useLiveCall({ iface, connection, video, ...options }: LiveCallIn
     sessionActive: ui.sessionActive,
     liveState: state,
     activeTool: ui.activeTool,
+    /** The step that ended last, while the host's `finishedStepHoldMs` holds it; else `null`. */
+    heldStep,
     status: ui.status,
     textAvailable,
     textDraft: ui.textDraft,

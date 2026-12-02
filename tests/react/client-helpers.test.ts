@@ -36,6 +36,7 @@ import { voiceFormatFromMime } from '../../react/src/client/voice-label.ts';
 import {
   composerDrawerLabel,
   liveStateLabel,
+  liveStepLabel,
   toolLabelText,
   voiceNoteName,
   workStatusLabel,
@@ -346,6 +347,7 @@ Deno.test('liveCaptionTranscript turns captions into the transcript blocks the c
     interimUser: 'And',
     interimAgent: '',
     working: false,
+    lastFinished: null,
   };
   assertEquals(liveCaptionTranscript(past, captions), {
     blocks: [
@@ -368,7 +370,13 @@ Deno.test('liveCaptionTranscript drops speech the agent broke off and began agai
   const again =
     'Lisbon in November is a fantastic choice for a tight budget. You get lower prices.';
   const ids = (turns: Parameters<typeof liveCaptionTranscript>[1]['turns'], interimAgent = '') =>
-    liveCaptionTranscript([], { turns, interimUser: '', interimAgent, working: false }).blocks.map(
+    liveCaptionTranscript([], {
+      turns,
+      interimUser: '',
+      interimAgent,
+      working: false,
+      lastFinished: null,
+    }).blocks.map(
       (block) => block.id,
     );
   const start = [
@@ -1213,4 +1221,41 @@ Deno.test('a tool row reads as its filled activity label, else the tool name in 
     state: { phase: 'cancel' as const, name: call.name, callId: 'c1', at: 1 },
   };
   assertEquals(toolCallLabel(cancelled), 'Save to collection');
+});
+
+Deno.test('applyLiveTurnEvent keeps the step that ended last, by when it ended', () => {
+  const search = { name: 'search_shops', callId: 'c1', arguments: {} };
+  const note = { name: 'write_note', callId: 'c2', arguments: {} };
+  let state = applyLiveTurnEvent(emptyLiveCaptionState(), { type: 'tool', tool: search });
+  assertEquals(state.lastFinished, null);
+  state = applyLiveTurnEvent(state, { type: 'tool', tool: note });
+  state = applyLiveTurnEvent(state, {
+    type: 'tool',
+    tool: { ...note, phase: 'complete', at: 2, output: {}, activityPast: 'Wrote a note' },
+  });
+  assertEquals(state.lastFinished, { callId: 'c2', name: 'write_note', activityPast: 'Wrote a note' });
+  // The earlier call ends later, in the work that made it: it is the one that ended last.
+  state = applyLiveTurnEvent(state, {
+    type: 'tool',
+    tool: { ...search, phase: 'error', at: 3, failure: { code: 'offline', kind: 'failed', message: 'offline' } },
+  });
+  assertEquals(state.lastFinished, { callId: 'c1', name: 'search_shops' });
+  state = applyLiveTurnEvent(state, { type: 'tool', tool: { ...note, phase: 'cancel', at: 4 } });
+  assertEquals(state.lastFinished, { callId: 'c2', name: 'write_note' });
+  // A gate is no ending, and a new call's captions start with none.
+  const gated = applyLiveTurnEvent(state, {
+    type: 'tool',
+    tool: { ...search, phase: 'gate', at: 5, gate: { kind: 'confirmation', tool: 'search_shops' } },
+  });
+  assertEquals(gated.lastFinished, state.lastFinished);
+  assertEquals(emptyLiveCaptionState().lastFinished, null);
+});
+
+Deno.test("a live call's step line is the running step, else the held one as the chat words it", () => {
+  const running = { name: 'search_web', activity: 'Searching the web' };
+  const held = { callId: 'c1', name: 'write_note', activityPast: 'wrote a note' };
+  assertEquals(liveStepLabel(t, 'calling_tool', running, held), 'Searching the web');
+  assertEquals(liveStepLabel(t, 'listening', null, held, 'sentence'), 'Wrote a note');
+  assertEquals(liveStepLabel(t, 'listening', null, { callId: 'c1', name: 'write_note' }), 'Write note');
+  assertEquals(liveStepLabel(t, 'listening', null, null), null);
 });

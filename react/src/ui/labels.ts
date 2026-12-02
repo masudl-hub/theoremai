@@ -287,6 +287,10 @@ export const THEOREM_UI_CATALOG = {
     description:
       "The words after a tool call's name, on its row, while it runs on in the background.",
   },
+  '@theorem.transcript.tool_cancelled': {
+    defaultMessage: 'cancelled',
+    description: "The words after a tool call's name, on its row, once the call was cancelled.",
+  },
   '@theorem.transcript.tool_started': {
     defaultMessage: 'started {name}',
     description:

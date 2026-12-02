@@ -1094,6 +1094,18 @@ function toolCallItem(t: LabelText, tool: ToolBlock['tool'], shows: ToolRowShows
       };
     case 'running':
       return { ...base, status: 'running', ...rowDetail(t, tool, shows) };
+    // why: A cancelled call never ends; drawn as waiting, it would wait forever. It takes the failed
+    // look, which has no spinner, with its own words.
+    case 'cancel': {
+      const said = t('@theorem.transcript.tool_cancelled');
+      return {
+        ...base,
+        status: 'error',
+        target: said,
+        errorMessage: said,
+        ...rowDetail(t, tool, shows),
+      };
+    }
     // why: The reply ended and the call goes on; the row says so until the transcript has its end,
     // then that it started, since the end has a row where it happened.
     case 'background':

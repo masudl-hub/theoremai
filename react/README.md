@@ -793,6 +793,8 @@ The composer bar has a selector for the model, its effort, and each option. When
 
 A tool call that runs on in the background after its reply ends shows as running, with "⋅ running in the background" after its name (`@theorem.transcript.tool_background`). When the call's end reaches the transcript, the row where the call was made reads "started …" with its running words (`@theorem.transcript.tool_started`), and the end is a row of its own where the call ended: its done label, or its failed label. A later reply follows that row; with none, the row stands alone.
 
+A cancelled call never ends, so its row does not wait. It has the failed look, with "cancelled" after its name (`@theorem.transcript.tool_cancelled`).
+
 A failed tool call in `ChatTranscript` shows its failure in the person's wording: the row shows the failure's `error`, which the server words in the profile's labels. The message the model read shows only in the call's details, with its `code`, `kind`, and `details`.
 
 `ChatTranscript` places `citation` blocks after the answer text by default (the Sources strip under the prose). Pass `bodyKindPlacement={{}}` when citations must stay in stream order between text segments (inline citations).

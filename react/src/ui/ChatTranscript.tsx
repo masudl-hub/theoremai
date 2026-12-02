@@ -1034,7 +1034,7 @@ function rowDetail(
 /** A failed call's row: the person's wording of its failure, and the rest in its detail. */
 function failedToolItem(
   t: LabelText,
-  base: { key: string; name: string },
+  base: ReturnType<typeof rowBase>,
   tool: ToolBlock['tool'],
   state: Extract<NonNullable<ToolBlock['tool']['state']>, { phase: 'error' }>,
   shows: ToolRowShows,
@@ -1067,7 +1067,7 @@ function rowBase(t: LabelText, tool: ToolBlock['tool']) {
   return {
     key: tool.operationId ?? tool.callId,
     name: toolCallLabel(tool, (name) => toolNameLabel(t, name)),
-    ...(tool.access ? { access: tool.access } : {}),
+    tool,
   };
 }
 

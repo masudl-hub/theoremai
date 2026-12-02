@@ -64,7 +64,7 @@ Deno.test("a host's stand-ins draw the name, the calls and the words", () => {
   assertEquals(seen[1], ['calls', ['call-1'], true]);
 });
 
-Deno.test("a stand-in's call rows carry the tool's access", () => {
+Deno.test("a stand-in's call rows carry their whole call", () => {
   const seen: unknown[] = [];
   renderToStaticMarkup(
     createElement(ChatTranscript, {
@@ -79,14 +79,17 @@ Deno.test("a stand-in's call rows carry the tool's access", () => {
       handle: 'Concierge',
       stepLayout: 'inline',
       slots: {
-        toolCalls: (given: { list: { calls: { access?: string }[] } }) => {
-          seen.push(...given.list.calls.map((call) => call.access));
+        toolCalls: (given: { list: { calls: { tool: { name: string; access?: string } }[] } }) => {
+          seen.push(...given.list.calls.map(({ tool }) => [tool.name, tool.access]));
           return null;
         },
       },
     }),
   );
-  assertEquals(seen, ['destructive', undefined]);
+  assertEquals(seen, [
+    ['book_room', 'destructive'],
+    ['old_call', undefined],
+  ]);
 });
 
 Deno.test("a stand-in's call rows say how a background call stands", () => {

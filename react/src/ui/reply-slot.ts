@@ -1,8 +1,8 @@
 import type { ChatToolCallItem, ChatToolCallsProps } from '@astryxdesign/core/Chat';
 import type { MarkdownProps } from '@astryxdesign/core/Markdown';
 import type { MarkdownPluginEntry } from '@astryxdesign/core/Markdown/plugins';
-import type { TranscriptBlock } from '@theoremjs/agents/interface';
-import type { JsonObject, ToolAccess } from '@theoremjs/agents/kernel';
+import type { ToolCall, TranscriptBlock } from '@theoremjs/agents/interface';
+import type { JsonObject } from '@theoremjs/agents/kernel';
 import type { ReactNode } from 'react';
 
 /** A reply as the transcript's `reply` slot is given it. `Host` is the type of the app's own values. */
@@ -54,8 +54,11 @@ export type ChatNameSlot = (name: ChatReplyName) => ReactNode;
 
 /** One call's row as the `toolCalls` slot is given it. */
 export type ChatToolCallRow = ChatToolCallItem & {
-  /** The call's access, as the call holds it. Absent: the call holds none. */
-  access?: ToolAccess;
+  /**
+   * The call the row draws, whole: its tool's name, its access, its arguments, its state and the
+   * rest, as the transcript holds it. Theorem reads none of it for you; draw from it what you want.
+   */
+  tool: ToolCall;
   /**
    * Set on a call that went on in the background after its reply. `running`: it has not ended, and
    * the row's `status` is `running`. `started`: it ended, and the end has a row of its own where it

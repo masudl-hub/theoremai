@@ -761,3 +761,73 @@ Deno.test('a `has` that cannot work is refused, with its line', () => {
   );
   assertEquals(problem(['when action.save has title: titling', 'saving']), undefined);
 });
+
+Deno.test('post_tool receives the filled request label for a call that ran, was declined, or was denied', async () => {
+  const base = {
+    type: 'function' as const,
+    description: 'Opens a window on the hall',
+    category: 'test',
+    access: 'read-write' as const,
+    paths: ['*'],
+    loadTier: 'T0' as const,
+    input: z.object({ room: z.string() }),
+    output: z.object({ opened: z.boolean() }),
+    handler: () => Promise.resolve({ opened: true }),
+  };
+  registerTool({
+    ...base,
+    name: 'open_window',
+    permission: 'always_confirm',
+    labels: { request: 'open the window in {room}' },
+  });
+  registerTool({ ...base, name: 'open_window_plain', permission: 'auto' });
+  registerTool({
+    ...base,
+    name: 'open_window_breaks',
+    permission: 'auto',
+    labels: { request: 'open the window in {room}' },
+    handler: () => Promise.reject(new Error('The latch is stuck.')),
+  });
+  registerProfile(
+    defineProfile({
+      type: 'host',
+      id: 'request_label_host',
+      tools: { allow: ['open_window', 'open_window_plain', 'open_window_breaks'] },
+      observability: { writeTo: false },
+    }),
+  );
+  const requestAfter = async (
+    name: string,
+    extra: { resume?: { granted: boolean; cause?: 'declined' }; deny?: boolean },
+  ) => {
+    const seen: { request: string | undefined; kind: string | undefined }[] = [];
+    await invokeRegisteredTool({
+      profile: 'request_label_host',
+      name,
+      input: { room: 'the hall' },
+      ...(extra.resume ? { resume: extra.resume } : {}),
+      onStage: (ctx) => {
+        if (ctx.stage === 'post_tool') seen.push({ request: ctx.request, kind: ctx.failure?.kind });
+        if (ctx.stage === 'pre_tool' && extra.deny) return { deny: { code: 'held_back' } };
+        return undefined;
+      },
+    });
+    return seen;
+  };
+  assertEquals(await requestAfter('open_window', { resume: { granted: true } }), [
+    { request: 'open the window in the hall', kind: undefined },
+  ]);
+  assertEquals(
+    await requestAfter('open_window', { resume: { granted: false, cause: 'declined' } }),
+    [{ request: 'open the window in the hall', kind: 'declined' }],
+  );
+  assertEquals(await requestAfter('open_window', { resume: { granted: true }, deny: true }), [
+    { request: 'open the window in the hall', kind: 'blocked' },
+  ]);
+  assertEquals(await requestAfter('open_window_plain', {}), [
+    { request: undefined, kind: undefined },
+  ]);
+  assertEquals(await requestAfter('open_window_breaks', {}), [
+    { request: 'open the window in the hall', kind: 'failed' },
+  ]);
+});

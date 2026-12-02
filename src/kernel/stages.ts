@@ -127,6 +127,12 @@ export type StageCallBag = {
   activityPast?: string;
   /** `post_tool`: the tool's failed activity label, filled from the input. */
   activityFailed?: string;
+  /**
+   * `post_tool`: what the approval card says the call wants to do (the tool's `labels.request`,
+   * filled from the input). Absent when the tool has no `request` label or a placeholder has no
+   * value. It is there for a declined or refused call as much as for one that ran.
+   */
+  request?: string;
   failure?: ToolFailure;
   awaiting?: boolean;
   stop?: TurnStop;

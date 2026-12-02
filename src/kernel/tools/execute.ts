@@ -54,6 +54,8 @@ import {
   networkBlocked,
   networkBlockedEvent,
   requestChecks,
+  requestField,
+  requestOf,
   sourceEvents,
   startToolExecution,
   type ToolCallBase,
@@ -601,6 +603,7 @@ async function* postToolOf(
     outputModel: now.modelResult,
     ...(activityPast ? { activityPast } : {}),
     activityFailed: failedActivityOf(base),
+    ...requestField(base.request),
     failure,
     awaiting: now.awaiting || undefined,
     mutates: failure ? 'details' : reproject ? 'output' : undefined,
@@ -1149,6 +1152,7 @@ export async function* settleEarlyFailure(
       reached: 'early_failure',
       outputModel: formatToolFailureForModel(failure),
       activityFailed: failedActivityOf(base),
+      ...requestField(base.request),
       failure,
       mutates: 'details',
     });
@@ -1686,6 +1690,7 @@ function callShape(
     callId,
     operationId,
     activityFailed: failedActivity(name, profile.labels, tool?.labels, safeInput),
+    ...requestField(requestOf(tool?.labels, safeInput)),
   };
   return { safeInput, operationId, base };
 }

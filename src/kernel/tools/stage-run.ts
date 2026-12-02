@@ -452,6 +452,7 @@ export async function* runPostToolStages(args: {
   outputModel?: ModelToolResult;
   activityPast?: string;
   activityFailed?: string;
+  request?: string;
   failure?: ToolFailure;
   awaiting?: boolean;
   /** What `mutate` rewrites at this fire; absent when there is nothing it may rewrite. */

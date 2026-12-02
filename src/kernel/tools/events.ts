@@ -31,6 +31,11 @@ export type ToolCallBase = Pick<ToolPhaseEvent, 'name' | 'callId'> & {
   operationId?: string;
   /** The call's failed label, from {@linkcode failedActivity}; absent, a failure names the tool. */
   activityFailed?: string;
+  /**
+   * What the approval card says the call wants to do, from the tool's `labels.request` filled from
+   * the input; absent when the tool has no `request` label or a placeholder has no value.
+   */
+  request?: string;
 };
 
 export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -64,6 +69,16 @@ export function failedActivity(
     fillActivityLabel(labels?.activityFailed, { input }) ??
     labelText('tool.activity_failed', { tool: toolNameInWords(name) }, profileLabels)
   );
+}
+
+/** The tool's `request` label filled from the input the model sent; undefined when it has none. */
+export function requestOf(labels: ToolLabels | undefined, input: unknown): string | undefined {
+  return fillActivityLabel(labels?.request, { input });
+}
+
+/** `request` as a spreadable field: nothing when the call has none. */
+export function requestField(request: string | undefined): { request?: string } {
+  return request === undefined ? {} : { request };
 }
 
 /** The failed label of the call `base` names. */

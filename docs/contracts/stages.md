@@ -118,6 +118,8 @@ interface StageContext {
   activityPast?: string;
   /** post_tool: the tool's failed activity label, filled from the input. */
   activityFailed?: string;
+  /** post_tool: what the approval card says the call wants to do (the tool's `labels.request`, filled from the input). Absent when the tool has no `request` label or a placeholder has no value. */
+  request?: string;
   failure?: ToolFailure;
   /** True when outputRaw/status is awaiting_user_input completion. */
   awaiting?: boolean;
@@ -449,7 +451,10 @@ Some calls do not settle in this turn:
     call failed, the tool has no label, or a placeholder has no value.
     `activityFailed` is the tool's failed label, filled from the input as the
     model sent it; when the tool has none or a placeholder has no value, it is
-    the labels' `tool.activity_failed` line naming the tool in words. Apply
+    the labels' `tool.activity_failed` line naming the tool in words. `request`
+    is the tool's `labels.request` filled the same way, on every call whether it
+    ran, was declined or was refused; it is absent when the tool has no such
+    label or a placeholder has no value. Apply
     `labelFailed` → the call stays `complete` with its result, and the terminal
     event's `activityPast` carries `activityFailed`: the host's way to say a
     call that ran did not do what was asked. Apply `deny` → the model gets that

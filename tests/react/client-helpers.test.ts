@@ -1276,7 +1276,7 @@ Deno.test("a live call's step line is the running step, else the held one as the
 });
 
 Deno.test('a named line folds its words and its work under the id the session sent', () => {
-  const call = { callId: 'c1', name: 'weather', args: {} };
+  const call = { callId: 'c1', name: 'weather', arguments: {} };
   let state = applyLiveTurnEvent(emptyLiveCaptionState(), {
     type: 'line',
     line: { id: 'msg.1', role: 'user' },

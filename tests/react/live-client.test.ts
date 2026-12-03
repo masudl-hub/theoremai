@@ -67,7 +67,7 @@ function assertBadEnvelope(raw: unknown): void {
 }
 
 Deno.test('parseLiveServerEnvelope reads a line event as a line, and a line without an id as malformed', () => {
-  const line = { type: 'line', line: { id: 'msg.1', role: 'assistant' } };
+  const line = { type: 'line', line: { id: 'msg.1', role: 'assistant' } } as const;
   assertEquals(readEnvelope({ type: 'events', events: [line] }), {
     type: 'events',
     events: [line],

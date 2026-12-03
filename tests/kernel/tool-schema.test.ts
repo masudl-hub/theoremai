@@ -41,6 +41,25 @@ Deno.test('jsonSchemaFromZod preserves tool parameter shape for Zod 4 schemas', 
   });
 });
 
+Deno.test('jsonSchemaFromZod leaves out the safe-integer range zod writes on every int', () => {
+  const wire = jsonSchemaFromZod(
+    z.object({
+      any: z.number().int(),
+      positive: z.number().int().positive(),
+      capped: z.number().int().min(1).max(60),
+      maybe: z.number().int().nullable(),
+    }),
+    'input',
+  );
+
+  assertEquals(wire.properties, {
+    any: { type: 'integer' },
+    positive: { type: 'integer', exclusiveMinimum: 0 },
+    capped: { type: 'integer', minimum: 1, maximum: 60 },
+    maybe: { type: ['integer', 'null'] },
+  });
+});
+
 Deno.test('jsonSchemaFromZod keeps JSON Schema no single provider subset allows', () => {
   const node: z.ZodType<unknown> = z.lazy(() =>
     z.object({ name: z.string(), children: z.array(node).optional() }),

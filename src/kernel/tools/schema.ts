@@ -75,8 +75,23 @@ function validateToolSchema(schema: JsonSchema, label: 'input' | 'output'): void
 /** The root `type` a union's schema is given, which the union itself never states. */
 const UNION_ROOT_TYPE = 'object';
 
+/**
+ * Zod writes every `.int()` with JavaScript's safe-integer range as its `minimum` and `maximum`.
+ * Those bounds say nothing a model or client can use, so they are left out; a bound the schema
+ * sets itself stays. Zod still refuses an unsafe integer when the call is validated.
+ */
+function withoutSafeIntegerBounds(ctx: { jsonSchema: JsonSchema }): void {
+  const json = ctx.jsonSchema;
+  if (json.minimum === Number.MIN_SAFE_INTEGER) delete json.minimum;
+  if (json.maximum === Number.MAX_SAFE_INTEGER) delete json.maximum;
+}
+
 function jsonSchemaFromZod(schema: ZodType, io: 'input' | 'output' = 'output'): JsonSchema {
-  const json = z.toJSONSchema(schema, { target: 'draft-7', io }) as JsonSchema;
+  const json = z.toJSONSchema(schema, {
+    target: 'draft-7',
+    io,
+    override: withoutSafeIntegerBounds,
+  }) as JsonSchema;
   delete json.$schema;
   if (!json.type) {
     json.type = UNION_ROOT_TYPE;

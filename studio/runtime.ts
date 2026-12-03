@@ -505,7 +505,10 @@ export async function studioConversation(
 ): Promise<ConversationView> {
   const { host } = await studioChat(draft, conversations);
   if (!host) throw statelessRefusal('read');
-  const opened = await openConversation(host, request.conversation, { kind: 'read' });
+  const opened = await openConversation(host, request.conversation, {
+    kind: 'read',
+    window: { kind: 'newest' },
+  });
   return conversationView(host, opened.conversation);
 }
 
@@ -520,7 +523,7 @@ export async function rewindStudio(
   if (!host) throw statelessRefusal('rewind');
   const opened = await openConversation(host, request.conversation, {
     kind: 'rewind',
-    at: request.at,
+    after: request.after,
   });
   const walkAway = waitingCalls(opened.conversation).map((reference) => {
     const invoke = answerPaused(
@@ -533,7 +536,7 @@ export async function rewindStudio(
     );
     return { ...reference, events: scope.invokeTool({ ...invoke, signal }) };
   });
-  const next = await rewindConversation({ host, opened, at: request.at, walkAway });
+  const next = await rewindConversation({ host, opened, after: request.after, walkAway });
   if (next.ref === null) throw new TheoremError('internal', labelText('error.internal'));
   return { conversation: next.ref, view: conversationView(host, next.conversation) };
 }

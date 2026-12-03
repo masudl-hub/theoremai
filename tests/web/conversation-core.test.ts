@@ -213,7 +213,7 @@ function countingStore(): { store: TheoremConversationStore; writes: () => numbe
   let writes = 0;
   return {
     store: {
-      read: (sessionId, ref) => inner.read(sessionId, ref),
+      read: (sessionId, ref) => inner.read(sessionId, ref, { kind: 'whole' }),
       end: (sessionId, ending) => inner.end(sessionId, ending),
       write(sessionId, ref, expectedRevision, next) {
         writes++;
@@ -479,7 +479,7 @@ function contextStore() {
   const inner = createMemoryConversationStore();
   const writes: { context: WriteContext | undefined; written: boolean }[] = [];
   const store: TheoremConversationStore = {
-    read: (sessionId, ref) => inner.read(sessionId, ref),
+    read: (sessionId, ref) => inner.read(sessionId, ref, { kind: 'whole' }),
     end: (sessionId, ending) => inner.end(sessionId, ending),
     async write(sessionId, ref, expectedRevision, next, context) {
       const result = await inner.write(sessionId, ref, expectedRevision, next, context);

@@ -369,7 +369,7 @@ function runningStore(live: { running?: RunningReply }): TheoremConversationStor
   return {
     ...memory,
     read: async (sessionId, ref) => {
-      const snapshot = await memory.read(sessionId, ref);
+      const snapshot = await memory.read(sessionId, ref, { kind: 'whole' });
       return snapshot && live.running ? { ...snapshot, running: live.running } : snapshot;
     },
     write: async (sessionId, ref, expected, next, context) => {

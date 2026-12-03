@@ -170,7 +170,7 @@ async function paused(gateTtlMs: number | undefined, calls = 1, answeredReply?: 
   saves.length = 0;
   const due = () => inbox.arrive(PERSON, { id: 'note-1', kind: 'note', handovers: [] });
   const waits = async () =>
-    (await conversations.read(PERSON, ref))?.conversation.paused !== undefined;
+    (await conversations.read(PERSON, ref, { kind: 'whole' }))?.conversation.paused !== undefined;
   return {
     core,
     seen,

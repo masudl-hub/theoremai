@@ -41,9 +41,12 @@ for (const [name, make] of stores) {
   Deno.test(`a ${name} store reads back what it wrote, only in the session that wrote it`, async () => {
     const store = make();
     const { ref, revision } = await created(store, 'session-a', 'hello');
-    assertEquals(await store.read('session-a', ref), { revision, conversation: saying('hello') });
-    assertEquals(await store.read('session-b', ref), undefined);
-    assertEquals(await store.read('session-a', 'not-a-ref'), undefined);
+    assertEquals(await store.read('session-a', ref, { kind: 'whole' }), {
+      revision,
+      conversation: saying('hello'),
+    });
+    assertEquals(await store.read('session-b', ref, { kind: 'whole' }), undefined);
+    assertEquals(await store.read('session-a', 'not-a-ref', { kind: 'whole' }), undefined);
   });
 
   Deno.test(`a ${name} store refuses a write from a revision it no longer holds`, async () => {
@@ -57,9 +60,12 @@ for (const [name, make] of stores) {
     // Another session's write against the ref lands nowhere it can read.
     const crossed = await store.write('session-b', next.ref, next.revision, saying('crossed'));
     if (crossed.written) {
-      assertEquals(await store.read('session-a', crossed.ref), undefined);
+      assertEquals(await store.read('session-a', crossed.ref, { kind: 'whole' }), undefined);
     }
-    assertEquals((await store.read('session-a', next.ref))?.conversation, saying('again'));
+    assertEquals(
+      (await store.read('session-a', next.ref, { kind: 'whole' }))?.conversation,
+      saying('again'),
+    );
   });
 
   Deno.test(`a ${name} store refuses a write to a ref this session cannot read`, async () => {
@@ -69,16 +75,21 @@ for (const [name, make] of stores) {
     assertEquals(await store.write('session-a', 'not-a-ref', null, saying('new')), {
       written: false,
     });
-    assertEquals((await store.read('session-a', ref))?.conversation, saying('hello'));
+    assertEquals(
+      (await store.read('session-a', ref, { kind: 'whole' }))?.conversation,
+      saying('hello'),
+    );
   });
 
   Deno.test(`a ${name} store refuses a conversation that is not one`, async () => {
     const store = make();
-    const broken = JSON.parse(JSON.stringify({ version: 2, transcript: [], history: [] }));
+    const broken = JSON.parse(JSON.stringify({ version: 3, transcript: [], history: [] }));
     await assertRejects(() => store.write('session-a', null, null, broken));
-    // why: a conversation stored before it had an id is not read; it starts over.
-    const older = JSON.parse(JSON.stringify({ version: 1, transcript: [], history: [] }));
-    await assertRejects(() => store.write('session-a', null, null, older));
+    // why: a conversation stored before each block id was its own is not read; it starts over.
+    for (const version of [1, 2]) {
+      const older = JSON.parse(JSON.stringify({ ...saying('hello'), version }));
+      await assertRejects(() => store.write('session-a', null, null, older));
+    }
   });
 }
 
@@ -137,10 +148,13 @@ Deno.test("a memory store saves a call's end as its own block, and a stale write
   const written = await store.write('session-a', null, null, detaching());
   if (!written.written) throw new Error('expected the conversation to be written');
   await store.end('session-b', ENDING);
-  assertEquals(phaseOf((await store.read('session-a', written.ref))?.conversation), ['background']);
+  assertEquals(
+    phaseOf((await store.read('session-a', written.ref, { kind: 'whole' }))?.conversation),
+    ['background'],
+  );
   await store.end('session-a', ENDING);
   await store.end('session-a', ENDING);
-  const ended = await store.read('session-a', written.ref);
+  const ended = await store.read('session-a', written.ref, { kind: 'whole' });
   // why: the end changes no revision, so a reply that read the conversation before it still saves
   assertEquals(ended?.revision, written.revision);
   // why: the call's own block stays as it detached, and a second end of it adds nothing
@@ -150,7 +164,7 @@ Deno.test("a memory store saves a call's end as its own block, and a stale write
   next.transcript.push({ id: 'text-1', kind: 'text', text: 'Still looking.' });
   const later = await store.write('session-a', written.ref, written.revision, next);
   if (!later.written) throw new Error('expected the write from the current revision to land');
-  const kept = await store.read('session-a', later.ref);
+  const kept = await store.read('session-a', later.ref, { kind: 'whole' });
   assertEquals(kindsOf(kept?.conversation), ['user-text', 'tool', 'text', 'tool-end']);
 });
 
@@ -165,7 +179,7 @@ Deno.test('what a call cited is kept right after its end, once, through a stale 
   next.transcript.push({ id: 'text-1', kind: 'text', text: 'Still looking.' });
   const later = await store.write('session-a', written.ref, written.revision, next);
   if (!later.written) throw new Error('expected the write from the current revision to land');
-  const kept = (await store.read('session-a', later.ref))?.conversation;
+  const kept = (await store.read('session-a', later.ref, { kind: 'whole' }))?.conversation;
   assertEquals(kindsOf(kept), ['user-text', 'tool', 'text', 'tool-end', 'citation']);
   assertEquals(kept?.transcript.at(-1), {
     id: 'end-op_1-sources',
@@ -239,22 +253,28 @@ Deno.test('a sealed store keeps no end: the conversation stays as written', asyn
   const written = await store.write('session-a', null, null, detaching());
   if (!written.written) throw new Error('expected the conversation to be written');
   await store.end('session-a', ENDING);
-  assertEquals(phaseOf((await store.read('session-a', written.ref))?.conversation), ['background']);
+  assertEquals(
+    phaseOf((await store.read('session-a', written.ref, { kind: 'whole' }))?.conversation),
+    ['background'],
+  );
 });
 
 Deno.test('a memory store hands out copies, so a caller cannot change what it holds', async () => {
   const store = createMemoryConversationStore();
   const { ref } = await created(store, 'session-a', 'hello');
-  const read = await store.read('session-a', ref);
+  const read = await store.read('session-a', ref, { kind: 'whole' });
   read?.conversation.transcript.push({ id: 'user-2', kind: 'user-text', text: 'forged' });
-  assertEquals((await store.read('session-a', ref))?.conversation, saying('hello'));
+  assertEquals(
+    (await store.read('session-a', ref, { kind: 'whole' }))?.conversation,
+    saying('hello'),
+  );
 });
 
 Deno.test('a memory store forgets a conversation left idle past its time', async () => {
   const store = createMemoryConversationStore({ ttlMs: 1 });
   const { ref } = await created(store, 'session-a', 'hello');
   await new Promise((resolve) => setTimeout(resolve, 10));
-  assertEquals(await store.read('session-a', ref), undefined);
+  assertEquals(await store.read('session-a', ref, { kind: 'whole' }), undefined);
 });
 
 Deno.test('a sealed ref carries nothing readable, and a changed one opens nothing', async () => {
@@ -262,16 +282,19 @@ Deno.test('a sealed ref carries nothing readable, and a changed one opens nothin
   const { ref } = await created(store, 'session-a', 'a private message');
   assertEquals(ref.includes('private'), false);
   const flipped = `${ref.slice(0, -2)}${ref.endsWith('AA') ? 'BB' : 'AA'}`;
-  assertEquals(await store.read('session-a', flipped), undefined);
+  assertEquals(await store.read('session-a', flipped, { kind: 'whole' }), undefined);
 });
 
 Deno.test('a sealed store opens refs sealed with an older key it still holds', async () => {
   const old = createSealedConversationStore({ keys: { 1: KEY_1 }, keyVersion: 1 });
   const { ref } = await created(old, 'session-a', 'hello');
   const rotated = createSealedConversationStore({ keys: { 1: KEY_1, 2: KEY_2 }, keyVersion: 2 });
-  assertEquals((await rotated.read('session-a', ref))?.conversation, saying('hello'));
+  assertEquals(
+    (await rotated.read('session-a', ref, { kind: 'whole' }))?.conversation,
+    saying('hello'),
+  );
   const retired = createSealedConversationStore({ keys: { 2: KEY_2 }, keyVersion: 2 });
-  assertEquals(await retired.read('session-a', ref), undefined);
+  assertEquals(await retired.read('session-a', ref, { kind: 'whole' }), undefined);
 });
 
 Deno.test('a sealed store opens an older ref of the same conversation, as a rewind would', async () => {
@@ -279,7 +302,10 @@ Deno.test('a sealed store opens an older ref of the same conversation, as a rewi
   const first = await created(store, 'session-a', 'hello');
   const next = await store.write('session-a', first.ref, first.revision, saying('again'));
   if (!next.written) throw new Error('expected the write to land');
-  assertEquals((await store.read('session-a', first.ref))?.conversation, saying('hello'));
+  assertEquals(
+    (await store.read('session-a', first.ref, { kind: 'whole' }))?.conversation,
+    saying('hello'),
+  );
 });
 
 Deno.test('a sealed store without the key it seals with is refused at creation', () => {

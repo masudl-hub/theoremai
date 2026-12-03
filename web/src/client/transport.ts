@@ -366,7 +366,13 @@ true satisfies Equals<z.infer<typeof runningReply>, RunningReply>;
 
 /** What the browser draws: the transcript, the reply that waits on gates, and one that runs elsewhere. */
 export type ConversationView = {
+  /** The newest page of the transcript, as the host's store pages it. */
   transcript: TranscriptBlock[];
+  /**
+   * The cursor of the blocks before `transcript`, for `transport.earlier`. Absent when `transcript`
+   * starts the conversation.
+   */
+  earlier?: string;
   /** The reply that waits on gates: its events, and its blocks as the transcript will keep them. */
   paused?: { events: TurnEvent[]; blocks: TranscriptBlock[] };
   /** A reply that runs now, away from this page. The page shows it working, and can stop and steer it. */
@@ -380,6 +386,7 @@ export type ConversationView = {
 };
 const conversationView = z.object({
   transcript: z.array(transcriptBlockSchema),
+  earlier: z.string().min(1).optional(),
   paused: z
     .object({ events: z.array(turnEventSchema), blocks: z.array(transcriptBlockSchema) })
     .optional(),
@@ -390,13 +397,32 @@ const conversationView = z.object({
 });
 true satisfies Equals<z.infer<typeof conversationView>, ConversationView>;
 
-/** Read a conversation: a `/conversation` body. */
-export type TheoremConversationRequest = { conversation: string };
-const theoremConversationRequest = z.object({ conversation: z.string().min(1) });
+/**
+ * Read a conversation: a `/conversation` body. With no `before`, the host answers its view, with
+ * the newest page of its transcript. With `before`, a cursor a view or an earlier page gave, it
+ * answers the page before it (`TheoremEarlierPage`).
+ */
+export type TheoremConversationRequest = { conversation: string; before?: string };
+const theoremConversationRequest = z.object({
+  conversation: z.string().min(1),
+  before: z.string().min(1).optional(),
+});
 true satisfies Equals<z.infer<typeof theoremConversationRequest>, TheoremConversationRequest>;
 /** A `/conversation` body as `createTheoremHandler` reads it. */
 export const theoremConversationRequestSchema: z.ZodType<TheoremConversationRequest> =
   theoremConversationRequest;
+
+/** A page of the transcript before a cursor: what `/conversation` answers a body with `before`. */
+export type TheoremEarlierPage = {
+  transcript: TranscriptBlock[];
+  /** The cursor of the blocks before this page. Absent when this page starts the conversation. */
+  earlier?: string;
+};
+const theoremEarlierPage = z.object({
+  transcript: z.array(transcriptBlockSchema),
+  earlier: z.string().min(1).optional(),
+});
+true satisfies Equals<z.infer<typeof theoremEarlierPage>, TheoremEarlierPage>;
 
 /** Follow the reply that runs on a conversation now: a `/follow` body. */
 export type TheoremFollowRequest = { conversation: string };
@@ -441,13 +467,13 @@ export type NotifyLine = { type: 'changed' };
 const NOTIFY_LINES: WireLines<NotifyLine> = { changed: z.object({ type: z.literal('changed') }) };
 
 /**
- * Cut the conversation after transcript block `at` (-1 empties it): a
+ * Cut the conversation after the transcript block with id `after` (null empties it): a
  * `/rewind` body. A reply waiting on gates is walked away from first.
  */
-export type TheoremRewindRequest = { conversation: string; at: number };
+export type TheoremRewindRequest = { conversation: string; after: string | null };
 const theoremRewindRequest = z.object({
   conversation: z.string().min(1),
-  at: z.number().int().min(-1),
+  after: z.string().min(1).nullable(),
 });
 true satisfies Equals<z.infer<typeof theoremRewindRequest>, TheoremRewindRequest>;
 /** A `/rewind` body as `createTheoremHandler` reads it. */
@@ -484,11 +510,16 @@ export interface TheoremTransport {
   steer(request: TheoremSteerRequest): Promise<TheoremSteerReply>;
   /** Stops the reply; refused (`session.turn_ended`) when this host is not running it. */
   stop(request: TheoremStopRequest): Promise<void>;
-  /** The conversation under `ref`, as the host shows it. */
+  /** The conversation under `ref`, as the host shows it: the newest page of its transcript. */
   conversation(
-    request: TheoremConversationRequest,
+    request: Omit<TheoremConversationRequest, 'before'>,
     signal?: AbortSignal,
   ): Promise<ConversationView>;
+  /** The page of the transcript before `before`, a cursor the view or an earlier page gave. */
+  earlier?(
+    request: Required<TheoremConversationRequest>,
+    signal?: AbortSignal,
+  ): Promise<TheoremEarlierPage>;
   /** Calls `changed` for each line of the host's push, and settles when the push ends. */
   notify?(changed: () => void, signal: AbortSignal): Promise<void>;
   /**
@@ -781,6 +812,21 @@ export async function fetchConversation(
   );
 }
 
+/** POST a read of the page before a cursor to `url`, and check the page the host answers. */
+export async function fetchEarlierPage(
+  url: string,
+  body: unknown,
+  options: HttpOptions & { signal?: AbortSignal } = {},
+): Promise<TheoremEarlierPage> {
+  const { signal, ...http } = options;
+  // labels-exempt: internal diagnostic; the user reads error.bad_response
+  return checkWire(
+    theoremEarlierPage,
+    await fetchJson(url, { body, signal }, http),
+    'the earlier page',
+  );
+}
+
 async function fetchConversationRef(
   url: string,
   body: unknown,
@@ -846,6 +892,8 @@ export function createHttpTransport(options: HttpTransportOptions = {}): Theorem
       postNdjson(`${base}/invoke`, body, CHAT_LINES, onEvent, { ...options, signal }),
     conversation: (body, signal) =>
       fetchConversation(`${base}/conversation`, body, { ...options, signal }),
+    earlier: (body, signal) =>
+      fetchEarlierPage(`${base}/conversation`, body, { ...options, signal }),
     wake: (body, onLine, signal) =>
       postNdjson(`${base}/wake`, body, CHAT_LINES, onLine, { ...options, signal }),
     follow: (body, onLine, signal) =>

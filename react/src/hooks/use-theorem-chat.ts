@@ -78,6 +78,7 @@ export function useTheoremChat(options: UseTheoremChatOptions): TheoremChatState
     setIssues: chat.setIssues,
     handleAuthenticated,
     handleBranch: chat.branch,
+    handleLoadEarlier: chat.loadEarlier,
     handleSubmit: chat.submit,
     handleStop: chat.stop,
     handleMenuAction: chat.menuAction,
@@ -154,6 +155,8 @@ export type TheoremChatState = Omit<ChatState, keyof ChatDraft> & {
   /** Answers the sign-in gate; the index is the gate's place in the transcript. */
   handleAuthenticated: (index: number, secret?: string) => Promise<void>;
   handleBranch: ChatController['branch'];
+  /** Loads the page of the transcript before `blocks`; see `ChatState.earlier`. */
+  handleLoadEarlier: ChatController['loadEarlier'];
   handleSubmit: ChatController['submit'];
   handleStop: ChatController['stop'];
   handleMenuAction: ChatController['menuAction'];

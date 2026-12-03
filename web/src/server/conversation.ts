@@ -68,6 +68,7 @@ import {
   type ReplyEnd,
   type StoredConversation,
   type TheoremConversationStore,
+  type TranscriptWindow,
   type UncompactedBase,
   unknownConversation,
   type WriteContext,
@@ -146,18 +147,26 @@ export type OpenedConversation = {
 
 /**
  * What a request opens a conversation for, checked as it opens, before the host starts any run:
- * - `read`: to draw it (`conversationView`).
+ * - `read`: to read the part of its transcript `window` names; `none` for its history and paused
+ *   reply alone, `newest` to draw it (`conversationView`).
  * - `message`: to post a message (`messageReply`). A reply that waits on gates must be walked
- *   away from: `abandon` names exactly the calls it waits on.
- * - `answer`: to answer `call`, one the reply waits on (`answerReply`).
- * - `rewind`: to cut it after transcript block `at`, which it must hold; -1 empties it
- *   (`rewindConversation`).
+ *   away from: `abandon` names exactly the calls it waits on. A reply only appends to the
+ *   transcript, so it reads none of it.
+ * - `answer`: to answer `call`, one the reply waits on (`answerReply`). It reads no transcript.
+ * - `rewind`: to cut it after the transcript block with id `after`, which it must hold; null
+ *   empties it (`rewindConversation`). It reads the whole transcript: the history is rebuilt from it.
  */
 export type ConversationUse =
-  | { kind: 'read' }
+  | { kind: 'read'; window: TranscriptWindow }
   | { kind: 'message'; abandon?: readonly GateReference[] }
   | { kind: 'answer'; call: GateReference }
-  | { kind: 'rewind'; at: number };
+  | { kind: 'rewind'; after: string | null };
+
+/** The part of the transcript a use reads. */
+function windowOf(use: ConversationUse): TranscriptWindow {
+  if (use.kind === 'read') return use.window;
+  return use.kind === 'rewind' ? { kind: 'whole' } : { kind: 'none' };
+}
 
 /**
  * The conversation under `ref`, or a new one when the browser has none, refused when it does not
@@ -169,16 +178,17 @@ export async function openConversation(
   use: ConversationUse,
   restore?: ConversationRestore,
 ): Promise<OpenedConversation> {
-  const opened = await openedAt(host, ref, restore);
+  const opened = await openedAt(host, ref, windowOf(use), restore);
   if (use.kind === 'message') requireWalkAway(opened.conversation, use.abandon);
   if (use.kind === 'answer') requireWaitingOn(opened.conversation, use.call);
-  if (use.kind === 'rewind') requireRewindPoint(opened.conversation, use.at);
+  if (use.kind === 'rewind') rewindPoint(opened.conversation, use.after);
   return opened;
 }
 
 async function openedAt(
   host: ConversationHost,
   ref: string | undefined,
+  window: TranscriptWindow,
   restore: ConversationRestore | undefined,
 ): Promise<OpenedConversation> {
   if (ref === undefined) {
@@ -190,7 +200,7 @@ async function openedAt(
       );
     return { ref: null, revision: null, conversation: emptyConversation() };
   }
-  const snapshot = await host.store.read(host.sessionId, ref);
+  const snapshot = await host.store.read(host.sessionId, ref, window);
   if (snapshot) {
     const { revision, conversation, running } = snapshot;
     return { ref, revision, conversation, ...(running ? { running } : {}) };
@@ -217,6 +227,19 @@ export type ConversationRestore = { profile: Profile; blocks: readonly Transcrip
  * `history` boundary, as every turn's history is. A match set to `block` refuses them. Returns it
  * with the guardrail events for what matched.
  */
+/**
+ * `blocks` with each id its own: a block whose id an earlier one holds takes a new one. Blocks a
+ * host folded turn by turn repeat ids, since each fold numbers from one.
+ */
+function withOwnIds(blocks: readonly TranscriptBlock[]): TranscriptBlock[] {
+  const seen = new Set<string>();
+  return blocks.map((block) => {
+    const own = seen.has(block.id) ? { ...block, id: crypto.randomUUID() } : block;
+    seen.add(own.id);
+    return own;
+  });
+}
+
 function conversationFromBlocks(
   profile: Profile,
   blocks: readonly TranscriptBlock[],
@@ -229,7 +252,7 @@ function conversationFromBlocks(
   return {
     conversation: {
       ...emptyConversation(),
-      transcript: [...blocks],
+      transcript: withOwnIds(blocks),
       history: request.input?.history ?? [],
     },
     events,
@@ -258,13 +281,21 @@ export async function startConversation(
     );
   }
   // why: A new conversation has no paused reply, so its view is the transcript alone.
-  return { ref: result.ref, view: { transcript: [...blocks] }, events };
+  return { ref: result.ref, view: { transcript: [...conversation.transcript] }, events };
 }
 
-function foldedFor(host: ConversationHost, events: readonly TurnEvent[]): TranscriptBlock[] {
+/**
+ * A reply's `events` folded into blocks as the host's reader reads them. A fold numbers its blocks
+ * from one, so each reply folds under its own `idPrefix`: every block id stays its own.
+ */
+function foldedFor(
+  host: ConversationHost,
+  events: readonly TurnEvent[],
+  idPrefix: string,
+): TranscriptBlock[] {
   return foldTurnEvents(
     events.map((event) => host.forReader(event)),
-    { showThoughts: host.showThoughts },
+    { showThoughts: host.showThoughts, idPrefix },
   );
 }
 
@@ -290,11 +321,12 @@ export function conversationView(
   const { paused } = conversation;
   return {
     transcript: conversation.transcript.map((block) => readerBlock(host, block)),
+    ...(conversation.earlier === undefined ? {} : { earlier: conversation.earlier }),
     ...(paused
       ? {
           paused: {
             events: paused.events.map((event) => host.forReader(event)),
-            blocks: stampWorked(foldedFor(host, paused.events), {
+            blocks: stampWorked(foldedFor(host, paused.events, paused.idPrefix), {
               workedMs: paused.workedMs,
               endedAt: paused.endedAt,
             }),
@@ -588,7 +620,14 @@ type Reply = {
   /** The base before the first compaction that folded in late results this reply read. */
   uncompacted?: UncompactedBase;
   workedMs: number;
+  /** What its blocks' ids start with: its own in the conversation, as it pauses and commits. */
+  idPrefix: string;
 };
+
+/** A reply that starts from `base`, with nothing done yet. */
+function newReply(base: TurnHistoryMessage[]): Reply {
+  return { base, events: [], baseEvents: 0, workedMs: 0, idPrefix: `turn-${crypto.randomUUID()}` };
+}
 
 /** The model's history once the reply's events enter it. */
 function replyHistory(reply: Reply): TurnHistoryMessage[] {
@@ -626,7 +665,7 @@ function committed(
     ...metered(conversation, reply.events),
     transcript: [
       ...conversation.transcript,
-      ...stampWorked(closing(foldedFor(host, reply.events)), {
+      ...stampWorked(closing(foldedFor(host, reply.events, reply.idPrefix)), {
         workedMs: reply.workedMs,
         endedAt: Date.now(),
       }),
@@ -648,6 +687,7 @@ function pausedOn(
     ...(reply.uncompacted ? { uncompacted: reply.uncompacted } : {}),
     workedMs: reply.workedMs,
     endedAt: Date.now(),
+    idPrefix: reply.idPrefix,
     ...(runner.model ? { model: runner.model } : {}),
     ...(runner.effort ? { effort: runner.effort } : {}),
     ...(runner.stated ? { stated: runner.stated } : {}),
@@ -681,6 +721,7 @@ function failed(
     events,
     baseEvents: unread(reply.events.slice(0, from.baseEvents)).length,
     workedMs: reply.workedMs,
+    idPrefix: reply.idPrefix,
   });
   // why: An app that shapes the save words the failure itself, from `failure`.
   if (worded === 'app') return next;
@@ -991,6 +1032,7 @@ function pausedReply(paused: PausedReply): Reply {
     baseEvents: paused.baseEvents,
     ...(paused.uncompacted ? { uncompacted: paused.uncompacted } : {}),
     workedMs: paused.workedMs,
+    idPrefix: paused.idPrefix,
   };
 }
 
@@ -1096,12 +1138,7 @@ export async function* messageReply(args: {
     };
   }
   yield* refLine(opened, 'posted');
-  const reply: Reply = {
-    base: withMessage(conversation.history),
-    events: [],
-    baseEvents: 0,
-    workedMs: 0,
-  };
+  const reply = newReply(withMessage(conversation.history));
   yield* runReply(
     host,
     opened,
@@ -1127,7 +1164,7 @@ async function savedSince(
   err: unknown,
 ): Promise<OpenedConversation | undefined> {
   if (!runner.held || !(await runner.held())) return undefined;
-  return newerSave(host, opened, err);
+  return newerSave(host, opened, err, { kind: 'none' });
 }
 
 /**
@@ -1138,10 +1175,11 @@ async function newerSave(
   host: ConversationHost,
   opened: OpenedConversation,
   err: unknown,
+  window: TranscriptWindow,
 ): Promise<OpenedConversation | undefined> {
   if (!(err instanceof TheoremError && err.cause === CONFLICT) || opened.ref === null)
     return undefined;
-  const snapshot = await host.store.read(host.sessionId, opened.ref);
+  const snapshot = await host.store.read(host.sessionId, opened.ref, window);
   if (!snapshot || snapshot.revision === opened.revision) return undefined;
   return { ref: opened.ref, revision: snapshot.revision, conversation: snapshot.conversation };
 }
@@ -1176,7 +1214,7 @@ export async function* wakeReply(args: {
   const opened = yield* walkAwayFrom(host, args.opened, runner, args.walkAway);
   if (!opened) return;
   const { conversation } = opened;
-  const reply: Reply = { base: conversation.history, events: [], baseEvents: 0, workedMs: 0 };
+  const reply = newReply(conversation.history);
   try {
     yield* runReply(
       host,
@@ -1260,28 +1298,33 @@ export async function* answerReply(args: {
   );
 }
 
-/** Refuses a rewind to a block the transcript does not hold; -1 empties it. */
-function requireRewindPoint(conversation: StoredConversation, at: number): void {
-  if (Number.isSafeInteger(at) && at >= -1 && at < conversation.transcript.length) return;
+/**
+ * How many blocks a rewind after the block with id `after` keeps (null keeps none), refused when
+ * the transcript does not hold that block.
+ */
+function rewindPoint(conversation: StoredConversation, after: string | null): number {
+  if (after === null) return 0;
+  const at = conversation.transcript.findIndex((block) => block.id === after);
   // labels-exempt: internal diagnostic; the user reads error.request
-  throw new TheoremError('request', `no transcript block ${at} to rewind to`);
+  if (at < 0) throw new TheoremError('request', `no transcript block ${after} to rewind to`);
+  return at + 1;
 }
 
 /**
- * The conversation cut after transcript block `at` (-1 empties it): the
+ * The conversation cut after the transcript block with id `after` (null empties it): the
  * history is rebuilt from what is kept, and the model's checkpoint and meters
  * start over. A paused reply is walked away from first, and commits before the cut.
  */
 export async function rewindConversation(args: {
   host: ConversationHost;
   opened: OpenedConversation;
-  at: number;
+  after: string | null;
   walkAway?: readonly IssuedWalkAway[];
 }): Promise<OpenedConversation> {
-  const { host, at } = args;
+  const { host } = args;
   let { opened } = args;
   let { conversation } = opened;
-  requireRewindPoint(conversation, at);
+  const kept = rewindPoint(conversation, args.after);
   requireWalkAway(conversation, args.walkAway);
   const { paused } = conversation;
   if (paused) {
@@ -1293,16 +1336,16 @@ export async function rewindConversation(args: {
     conversation = committed(host, conversation, walked);
   }
   for (;;) {
-    const transcript = conversation.transcript.slice(0, at + 1);
+    const transcript = conversation.transcript.slice(0, kept);
     try {
       return await save(host, opened, {
-        version: 2,
+        version: 3,
         id: conversation.id,
         transcript,
         history: historyFromTranscriptBlocks(transcript),
       });
     } catch (err) {
-      const moved = paused ? undefined : await newerSave(host, opened, err);
+      const moved = paused ? undefined : await newerSave(host, opened, err, { kind: 'whole' });
       if (!moved || !keepsThrough(moved.conversation, transcript)) throw err;
       requireWalkAway(moved.conversation, undefined);
       opened = moved;

@@ -110,6 +110,7 @@ export type {
   ChatAfterPartSlot,
   ChatDetailsSlot,
   ChatDrawnPart,
+  ChatLoadingEarlierSlot,
   ChatMarkdownSlot,
   ChatMessageDetails,
   ChatNameSlot,

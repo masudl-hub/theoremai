@@ -1,5 +1,5 @@
 import { assert, assertEquals } from '@std/assert';
-import type { ComposerProfileInterface } from '../../src/interface/mod.ts';
+import type { ComposerProfileInterface, TranscriptBlock } from '../../src/interface/mod.ts';
 import { createComposerPendingMessage, interfaceFromProfile } from '../../src/interface/mod.ts';
 import { registerTools } from '../../src/kernel/default-scope.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
@@ -10,7 +10,9 @@ import { GOOGLE_BUILTIN_TOOLS } from '../../studio/cookbooks/providers.ts';
 import { createChatController } from '../../web/src/client/chat.ts';
 import {
   type ChatLineSink,
+  type ConversationView,
   type TheoremInvokeRequest,
+  type TheoremRewindRequest,
   type TheoremSteerRequest,
   type TheoremStopRequest,
   TheoremStreamError,
@@ -527,6 +529,141 @@ Deno.test('a resumed conversation is drawn from the view the page already has', 
   assertEquals(host.turns[0].request.conversation, 'ref-9');
   host.turns[0].end();
   await sent;
+});
+
+/** Blocks `user-<n>`, `text-<n>` for replies `from` up to `to`. */
+function hostReplies(from: number, to: number): TranscriptBlock[] {
+  return Array.from({ length: to - from }, (_, k) => from + k).flatMap((n): TranscriptBlock[] => [
+    { id: `user-${n}`, kind: 'user-text', text: `message ${n}` },
+    { id: `text-${n}`, kind: 'text', text: `answer ${n}` },
+  ]);
+}
+
+Deno.test('a chat loads older pages in front of the newest, then knows the start', async () => {
+  const host = heldHost();
+  const asked: string[] = [];
+  const pages: Record<string, { transcript: TranscriptBlock[]; earlier?: string }> = {
+    'text-3': { transcript: hostReplies(2, 4), earlier: 'text-1' },
+    'text-1': { transcript: hostReplies(0, 2) },
+  };
+  let release: () => void = () => {};
+  const transport: TheoremTransport = {
+    ...host.transport,
+    earlier: async ({ before }) => {
+      asked.push(before);
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const page = pages[before];
+      if (!page) throw new Error(`no page before ${before}`);
+      return page;
+    },
+  };
+  const chat = createChatController({
+    transport,
+    iface: hostedInterface(),
+    conversation: 'ref-1',
+    conversationView: { transcript: hostReplies(4, 6), earlier: 'text-3' },
+  });
+  assertEquals(chat.getState().earlier, 'more');
+  const first = chat.loadEarlier();
+  assertEquals(chat.getState().earlier, 'loading');
+  // invariant: A second ask while a page is on its way waits on the same page.
+  assertEquals(chat.loadEarlier(), first);
+  release();
+  await first;
+  assertEquals(chat.getState().earlier, 'more');
+  const second = chat.loadEarlier();
+  await settle();
+  release();
+  await second;
+  assertEquals(asked, ['text-3', 'text-1']);
+  assertEquals(chat.getState().earlier, 'none');
+  assertEquals(
+    chat.getState().blocks.map((b) => b.id),
+    hostReplies(0, 6).map((b) => b.id),
+  );
+  await chat.loadEarlier();
+  assertEquals(asked.length, 2, 'a chat at the start asked for more');
+});
+
+Deno.test('a page that fails leaves the older blocks to load again, with no error', async () => {
+  const host = heldHost();
+  let fail = true;
+  const transport: TheoremTransport = {
+    ...host.transport,
+    earlier: () =>
+      fail
+        ? Promise.reject(new Error('offline'))
+        : Promise.resolve({ transcript: hostReplies(0, 1) }),
+  };
+  const chat = createChatController({
+    transport,
+    iface: hostedInterface(),
+    conversation: 'ref-1',
+    conversationView: { transcript: hostReplies(1, 2), earlier: 'text-0' },
+  });
+  await chat.loadEarlier();
+  assertEquals(chat.getState().earlier, 'more');
+  assertEquals(chat.getState().failure, null);
+  fail = false;
+  await chat.loadEarlier();
+  assertEquals(chat.getState().earlier, 'none');
+  assertEquals(chat.getState().blocks.length, 4);
+});
+
+Deno.test('a newer page drawn over loaded older ones keeps them and their ids', async () => {
+  const host = heldHost();
+  let view: ConversationView = { transcript: hostReplies(2, 4), earlier: 'text-1' };
+  const transport: TheoremTransport = {
+    ...host.transport,
+    earlier: () => Promise.resolve({ transcript: hostReplies(0, 2) }),
+    conversation: () => Promise.resolve(view),
+  };
+  const chat = createChatController({
+    transport,
+    iface: hostedInterface(),
+    conversation: 'ref-1',
+    conversationView: view,
+  });
+  await chat.loadEarlier();
+  const shown = chat.getState().blocks.map((b) => b.id);
+  // why: The host's newest page moved on by a reply; it starts on a block the chat already holds.
+  view = { transcript: hostReplies(3, 5), earlier: 'text-2' };
+  await chat.refresh();
+  assertEquals(
+    chat.getState().blocks.map((b) => b.id),
+    [...shown, 'user-4', 'text-4'],
+  );
+  assertEquals(chat.getState().earlier, 'none');
+});
+
+Deno.test('a branch names the cut by the host block it keeps last, in a loaded older page', async () => {
+  const host = heldHost();
+  const rewinds: TheoremRewindRequest[] = [];
+  const transport: TheoremTransport = {
+    ...host.transport,
+    earlier: () => Promise.resolve({ transcript: hostReplies(0, 2) }),
+    rewind: (request) => {
+      rewinds.push(request);
+      return Promise.resolve({
+        conversation: 'ref-2',
+        view: { transcript: hostReplies(0, 1) },
+      });
+    },
+  };
+  const chat = createChatController({
+    transport,
+    iface: hostedInterface(),
+    conversation: 'ref-1',
+    conversationView: { transcript: hostReplies(2, 3), earlier: 'text-1' },
+  });
+  await chat.loadEarlier();
+  await chat.branch(1);
+  assertEquals(rewinds, [{ conversation: 'ref-1', after: 'text-0' }]);
+  assertEquals(chat.getState().earlier, 'none');
+  await chat.branch(-1);
+  assertEquals(rewinds.at(-1)?.after, null);
 });
 
 Deno.test('a resumed conversation is read from the host once someone follows the chat', async () => {

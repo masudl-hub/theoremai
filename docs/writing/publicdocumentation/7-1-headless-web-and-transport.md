@@ -47,10 +47,10 @@ A single mounted endpoint handles six sub-routes:
 | **`POST <base>/turn`** | NDJSON Stream | Streams turn execution events (`text_delta`, `tool`, `gate`, `done`). If a new turn arrives while an earlier reply is awaiting a gate, the handler cleanly walks away from the pending call first. |
 | **`POST <base>/invoke`** | NDJSON Stream | Processes the user's decision or credentials for a paused tool gate (`approve`, `deny`, or `modify`). |
 | **`POST <base>/steer`** | JSON Status | Injects mid-turn instructions into an active running tool loop without terminating execution. |
-| **`POST <base>/conversation`** | Returns `{ transcript, reply }` | Retrieves the rendered transcript and any paused reply state for a conversation reference. |
+| **`POST <base>/conversation`** | Returns `{ transcript, reply, earlier }`, or `{ transcript, earlier }` with `before` | Retrieves the newest page of the rendered transcript and any paused reply state for a conversation reference. `earlier` is the cursor of the page before it. With `before` set to a cursor, it returns that page. |
 | **`POST <base>/notify`** | Streams NDJSON `changed` lines | Stays open while a background call runs, or always with `inbox`, when the host sets `notifier`, or a `core` that has one. The page reads the conversation on each line. |
 | **`POST <base>/follow`** | Streams the `/turn` lines | Streams a running reply's lines from its first, whoever started it, when the host sets `replyFeed` and `notifier`, or a `core` that has them. Ends with the reply. |
-| **`POST <base>/rewind`** | Returns `{ conversation, view }` | Truncates a conversation after a designated block, returning a new conversation ref for branching. |
+| **`POST <base>/rewind`** | Returns `{ conversation, view }` | Truncates a conversation after the block whose id is `after` (`null` empties it), returning a new conversation ref for branching. |
 
 ---
 

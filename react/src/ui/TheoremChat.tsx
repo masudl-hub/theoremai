@@ -665,6 +665,8 @@ export type TheoremChatTranscriptProps<Host extends JsonObject = JsonObject> = O
   | 'imageOutput'
   | 'labels'
   | 'showToolData'
+  | 'earlier'
+  | 'onLoadEarlier'
 > & {
   /** The chat it shows (`useTheoremChat`). */
   chat: TheoremChatState;
@@ -709,6 +711,8 @@ export function TheoremChatTranscript<Host extends JsonObject = JsonObject>({
       delivery={chat.delivery}
       answering={chat.answering}
       clock={chat.turnClock}
+      earlier={chat.earlier}
+      onLoadEarlier={chat.handleLoadEarlier}
       labels={iface.labels}
       showToolData={interfaceShowsToolData(iface)}
       imageOutput={

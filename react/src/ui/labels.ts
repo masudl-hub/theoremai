@@ -234,6 +234,10 @@ export const THEOREM_UI_CATALOG = {
   },
 
   '@theorem.transcript.copy': { defaultMessage: 'Copy', description: 'Copy a message.' },
+  '@theorem.transcript.loading_earlier': {
+    defaultMessage: 'Loading earlier messages…',
+    description: "At the transcript's top while its older messages load.",
+  },
   '@theorem.transcript.copied': {
     defaultMessage: 'Copied',
     description: 'Right after copying a message.',

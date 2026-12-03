@@ -29,7 +29,7 @@ import type { ErrorKind, LabelOverrides, ToolFailure } from '@theoremjs/agents';
 import type { UserPart, UserRef } from '@theoremjs/agents/interface';
 import { stopText, type TranscriptBlock } from '@theoremjs/agents/interface';
 import type { JsonObject } from '@theoremjs/agents/kernel';
-import type { AnsweringGate } from '@theoremjs/web/client';
+import type { AnsweringGate, ChatState } from '@theoremjs/web/client';
 import { citationsFromBlock, type SourceCitation } from '@theoremjs/web/client';
 import {
   type CSSProperties,
@@ -67,6 +67,7 @@ import {
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
 import { type TurnClock, useTurnClock } from '../hooks/use-turn-clock.ts';
 import { useDisclosureMotion } from './disclosure-motion.ts';
+import { useEarlierPages } from './earlier-pages.ts';
 import { Icons, useCitationIcons } from './icons.ts';
 import {
   type LabelText,
@@ -190,6 +191,20 @@ export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
   /** The profile's labels (`iface.labels`): a stopped turn says why in its words. */
   labels?: LabelOverrides;
   /**
+   * Whether the chat holds blocks older than `blocks` (`useTheoremChat().earlier`). `more`: the
+   * transcript loads them with `onLoadEarlier` as the person nears its top, and keeps what they
+   * read still while each page lands above it. `loading`: a page is on its way, and the top shows
+   * `slots.loadingEarlier`. Default `none`: `blocks` start the conversation.
+   */
+  earlier?: ChatState['earlier'];
+  /** Loads the page before `blocks` (`useTheoremChat().handleLoadEarlier`). */
+  onLoadEarlier?: () => void;
+  /**
+   * How near its top, in heights of the view that scrolls the transcript, the page before
+   * `blocks` loads. Default `0`: once the first message comes into view.
+   */
+  loadEarlierWithin?: number;
+  /**
    * Keeps neighbouring messages apart by the app's own values: given a block's `host`, return a key.
    * Neighbouring blocks from one side share a message only when their keys are equal, and a block
    * with no `host` has no key, so it shares a message only with another that has none. Theorem
@@ -234,7 +249,10 @@ const NameTiming = createContext<NameAppears>('at-start');
 
 /** The app's stand-ins for what the transcript draws (`ChatTranscriptProps.slots`). */
 const AppSlots = createContext<
-  Pick<ChatTranscriptSlots, 'afterPart' | 'name' | 'toolCalls' | 'markdown' | 'status'>
+  Pick<
+    ChatTranscriptSlots,
+    'afterPart' | 'name' | 'toolCalls' | 'markdown' | 'status' | 'loadingEarlier'
+  >
 >({});
 /** Whether the reply being drawn is on its way. */
 const ReplyStreaming = createContext(false);
@@ -1823,6 +1841,9 @@ function ChatTranscriptBody({
   clock,
   turnKeyOf,
   turnTimeOf,
+  earlier = 'none',
+  onLoadEarlier,
+  loadEarlierWithin = 0,
 }: Omit<ChatTranscriptProps, 'slots'>) {
   const groups = useMemo(
     () => groupTranscriptBlocks(blocks, dividers && new Set(Object.keys(dividers)), turnKeyOf),
@@ -1833,6 +1854,11 @@ function ChatTranscriptBody({
   const pendingPrompt = streaming ? pendingPromptOf(groups) : undefined;
   const listRef = useRef<HTMLDivElement>(null);
   useDisclosureMotion(listRef);
+  useEarlierPages(listRef, `${groups[0]?.key ?? ''}:${earlier}`, {
+    earlier,
+    onLoadEarlier,
+    within: loadEarlierWithin,
+  });
   const handlers = useBlockHandlers(blocks, onToolDecision, onAuthenticated);
   const turn = { handle, handlers, imageOutput, bodyKindPlacement, stepLayout };
 
@@ -1918,9 +1944,18 @@ function ChatTranscriptBody({
 
   return (
     <EndedCalls.Provider value={ended}>
+      {earlier === 'loading' ? <LoadingEarlier /> : null}
       <ChatMessageList ref={listRef} isStreaming={streaming} emptyState={emptyState}>
         {turns}
       </ChatMessageList>
     </EndedCalls.Provider>
   );
+}
+
+/** The line at the transcript's top while older messages load: the app's, or Theorem's. */
+function LoadingEarlier() {
+  const t = useLabels();
+  const { loadingEarlier } = useContext(AppSlots);
+  if (loadingEarlier) return loadingEarlier();
+  return <ChatSystemMessage>{t('@theorem.transcript.loading_earlier')}</ChatSystemMessage>;
 }

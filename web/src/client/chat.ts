@@ -145,8 +145,13 @@ export type ChatOptionPicks = {
 /** Everything a chat shows. A new object on each change, the same one between changes. */
 export type ChatState = {
   iface: ComposerProfileInterface | null;
-  /** The transcript. */
+  /** The transcript, as far back as the chat has loaded it. */
   blocks: TranscriptBlock[];
+  /**
+   * The blocks before `blocks`: `none` when `blocks` starts the conversation, `more` while the host
+   * holds older ones (`loadEarlier`), `loading` while a page of them is on its way.
+   */
+  earlier: 'none' | 'more' | 'loading';
   /** The reply as it streams, or the reply that waits on a gate. */
   streamBlocks: TranscriptBlock[];
   chatStarted: boolean;
@@ -250,6 +255,11 @@ export type ChatController = {
    * cuts it (walking away from a reply that waits on gates); a stateless chat cuts its own.
    */
   branch(index: number): Promise<void>;
+  /**
+   * Loads the page of the transcript before `blocks` and puts it in front of them. Does nothing
+   * unless `earlier` is `more`. A page that fails leaves `earlier` at `more`, to load again.
+   */
+  loadEarlier(): Promise<void>;
   /** The model, and its effort (its default when left out), for the next turn. */
   setGeneration(next: { modelId: string; effort?: string }): void;
   pickOption(name: string, value: string): void;
@@ -275,7 +285,12 @@ export type SendTextOptions = {
 type ComposerFields = ComposerDraftFields;
 
 /** Where the chat stood when a run began. */
-type RunStart = { blocks: TranscriptBlock[]; streamBlocks: TranscriptBlock[] };
+type RunStart = {
+  blocks: TranscriptBlock[];
+  streamBlocks: TranscriptBlock[];
+  /** The host's id of the last of `blocks`: what the host's transcript held when the run started. */
+  lastHosted: string | undefined;
+};
 
 /** What a run is handed when it starts. */
 type RunContext = {
@@ -341,6 +356,30 @@ function keepIds(
     const named = was.id === block.id ? block : { ...block, id: was.id };
     return sameData(was, named) ? was : named;
   });
+}
+
+/**
+ * The host's blocks a chat holds, with `page`, the newest page of the transcript, drawn over the
+ * ones it covers. The older blocks stay when the page starts on one of them: they are the host's
+ * own blocks before it. `keptOlder` says whether any stayed.
+ */
+function withNewestPage(
+  held: readonly TranscriptBlock[],
+  page: readonly TranscriptBlock[],
+): { blocks: TranscriptBlock[]; keptOlder: boolean } {
+  const first = page[0]?.id;
+  const at = first === undefined ? -1 : held.findIndex((block) => block.id === first);
+  if (at <= 0) return { blocks: [...page], keptOlder: false };
+  return { blocks: [...held.slice(0, at), ...page], keptOlder: true };
+}
+
+/** The blocks after the one with id `last`; all of them when `last` is unset or not among them. */
+function blocksAfter(
+  blocks: readonly TranscriptBlock[],
+  last: string | undefined,
+): TranscriptBlock[] {
+  const at = last === undefined ? -1 : blocks.findIndex((block) => block.id === last);
+  return blocks.slice(at + 1);
 }
 
 /** Whether two values read the same: arrays and plain objects by content, anything else by identity. */
@@ -488,6 +527,16 @@ class Chat implements ChatController {
   #streamed = false;
   #reading: Promise<void> | null = null;
   #readAgain = false;
+  /**
+   * The host's transcript as this chat holds it, with the host's ids: the older pages it loaded,
+   * then the newest page. `blocks` shows the same blocks in the same places, under the ids the
+   * chat gave them (`keepIds`).
+   */
+  #hosted: TranscriptBlock[] = [];
+  /** The cursor of the host's blocks before `#hosted`; unset when `#hosted` starts the conversation. */
+  #earlierCursor: string | undefined;
+  /** The page of older blocks on its way. */
+  #loadingEarlier: Promise<void> | null = null;
   /** Reads the conversation again once the hold of the reply that runs elsewhere lapses. */
   #holdTimer: ReturnType<typeof setTimeout> | null = null;
   /** The `heldUntil` of the last read made when a hold lapsed. */
@@ -499,6 +548,7 @@ class Chat implements ChatController {
     this.#state = {
       iface: options.iface,
       blocks: [],
+      earlier: 'none',
       streamBlocks: [],
       chatStarted: false,
       draftText: options.initialText ?? '',
@@ -998,7 +1048,9 @@ class Chat implements ChatController {
     try {
       // why: The paused reply is not in the host's transcript; a cut inside it keeps the transcript whole.
       const at = Math.min(index, this.#state.blocks.length - 1);
-      const rewound = await this.#options.transport.rewind({ conversation: ref, at });
+      // why: The host names its blocks by its own ids; `#hosted` holds them in the places `blocks` shows.
+      const after = at < 0 ? null : (this.#hosted[at]?.id ?? null);
+      const rewound = await this.#options.transport.rewind({ conversation: ref, after });
       this.#adopt(rewound.conversation);
       this.#draw(rewound.view, this.#state.session, []);
       this.#setDelivery(null);
@@ -1006,6 +1058,46 @@ class Chat implements ChatController {
       this.#showFailure(turnFailure(err, iface.labels));
     }
   };
+
+  loadEarlier = (): Promise<void> => {
+    if (this.#loadingEarlier) return this.#loadingEarlier;
+    const ref = this.#conversation;
+    const before = this.#earlierCursor;
+    const { earlier } = this.#options.transport;
+    if (ref === undefined || before === undefined || !earlier) return Promise.resolve();
+    this.#set({ earlier: 'loading' });
+    this.#loadingEarlier = earlier({ conversation: ref, before })
+      .then(
+        (page) => {
+          // why: A draw since the request started over from another page; this one no longer joins it.
+          if (this.#earlierCursor !== before || this.#conversation !== ref) return;
+          this.#hosted = [...page.transcript, ...this.#hosted];
+          this.#earlierCursor = page.earlier;
+          this.#set({ blocks: [...page.transcript, ...this.#state.blocks] });
+        },
+        () => {
+          // why: Nobody waits on an older page; the next scroll back asks again.
+        },
+      )
+      .finally(() => {
+        this.#loadingEarlier = null;
+        this.#set({ earlier: this.#earlierState() });
+      });
+    return this.#loadingEarlier;
+  };
+
+  /** What `state.earlier` says of the blocks before `#hosted`. */
+  #earlierState(): ChatState['earlier'] {
+    if (this.#loadingEarlier) return 'loading';
+    return this.#earlierCursor === undefined ? 'none' : 'more';
+  }
+
+  /** Takes `view`'s newest page into `#hosted`, keeping the older pages it starts on. */
+  #holdNewest(view: ConversationView): void {
+    const page = view.earlier === undefined ? null : withNewestPage(this.#hosted, view.transcript);
+    this.#hosted = page?.blocks ?? [...view.transcript];
+    if (!page?.keptOlder) this.#earlierCursor = view.earlier;
+  }
 
   setGeneration = (next: { modelId: string; effort?: string }): void => {
     const { iface } = this.#options;
@@ -1147,7 +1239,8 @@ class Chat implements ChatController {
 
   #draw(view: ConversationView, session: InterfaceTurnSession, events: readonly TurnEvent[]): void {
     const shown = [...this.#state.blocks, ...this.#state.streamBlocks];
-    const blocks = keepIds(shown, view.transcript);
+    this.#holdNewest(view);
+    const blocks = keepIds(shown, this.#hosted);
     const after = view.paused?.blocks ?? view.running?.prompt ?? [];
     const drawn = [...view.transcript, ...after].map((block) => block.id);
     const ended = this.#state.runningElsewhere !== null && view.running === undefined;
@@ -1158,6 +1251,7 @@ class Chat implements ChatController {
       // why: A saved message the conversation now shows is no longer waiting.
       pendingMessages: takeSavedComposerPending(this.#state.pendingMessages, drawn).remaining,
       blocks,
+      earlier: this.#earlierState(),
       // why: A reply this page follows draws from the host's lines, over the prompt as the read now shows it.
       streamBlocks:
         this.#following && view.running?.since === this.#following.since
@@ -1607,7 +1701,11 @@ class Chat implements ChatController {
     // why: A message streams once it posts, so the previous reply never shows as streaming before it.
     // A wake shows only once the host's reply begins; one with nothing to wake for shows nothing.
     if (!options.wake) this.#set({ failure: null, ...(message ? {} : { streaming: true }) });
-    const start: RunStart = { blocks: this.#state.blocks, streamBlocks: this.#state.streamBlocks };
+    const start: RunStart = {
+      blocks: this.#state.blocks,
+      streamBlocks: this.#state.streamBlocks,
+      lastHosted: this.#hosted[this.#state.blocks.length - 1]?.id,
+    };
     // why: A run that answers a gate continues its reply; any other starts one.
     if (!this.#state.session.gatedTool) this.#replyWorkedMs = 0;
     const startedAt = Date.now();
@@ -1716,7 +1814,8 @@ class Chat implements ChatController {
     this.#draw(view, outcome.session, outcome.events);
     // why: The page does not repeat a run that failed or was stopped, or a wake the host ran nothing for (another reply holds the conversation). The next read can wake.
     if (failure || (wake && !this.#streamed)) this.#wakeDue = false;
-    if (!view.transcript.slice(start.blocks.length).some((b) => b.kind === 'error')) {
+    const since = blocksAfter(this.#hosted, start.lastHosted);
+    if (!since.some((b) => b.kind === 'error')) {
       this.#showFailure(failure);
     }
     return view.paused !== undefined;

@@ -450,11 +450,17 @@ function shownLine(ctx: HandlerContext, line: ReplyLine): ReplyLine | undefined 
   return profileShowsToolData(ctx.profile) ? event : eventWithoutToolData(event);
 }
 
+/** Blocks as the page may have them, by `shownLine`'s rule. */
+function shownBlocks(ctx: HandlerContext, list: readonly TranscriptBlock[]): TranscriptBlock[] {
+  return profileShowsToolData(ctx.profile)
+    ? [...list]
+    : list.flatMap((block) => blockWithoutToolData(block) ?? []);
+}
+
 /** The conversation as the page may have it, by `shownLine`'s rule. */
 function shownView(ctx: HandlerContext, view: ConversationView): ConversationView {
   if (profileShowsToolData(ctx.profile)) return view;
-  const blocks = (list: readonly TranscriptBlock[]) =>
-    list.flatMap((block) => blockWithoutToolData(block) ?? []);
+  const blocks = (list: readonly TranscriptBlock[]) => shownBlocks(ctx, list);
   const { paused, running, ...rest } = view;
   return {
     ...rest,
@@ -771,9 +777,13 @@ async function conversation(
     theoremConversationRequestSchema,
     ctx.options.maxRequestBytes,
   );
-  const view = await coreOf(ctx, chat, request).read(contextOf(ctx, request, session.id), {
-    ref: body.conversation,
-  });
+  const core = coreOf(ctx, chat, request);
+  const at = contextOf(ctx, request, session.id);
+  if (body.before !== undefined) {
+    const page = await core.earlier(at, { ref: body.conversation, before: body.before });
+    return jsonResponse(200, { ...page, transcript: shownBlocks(ctx, page.transcript) });
+  }
+  const view = await core.read(at, { ref: body.conversation });
   return jsonResponse(200, shownView(ctx, view));
 }
 
@@ -864,7 +874,7 @@ async function rewind(
   const body = await readBody(request, theoremRewindRequestSchema, ctx.options.maxRequestBytes);
   const rewound = await coreOf(ctx, chat, request).rewind(contextOf(ctx, request, session.id), {
     ref: body.conversation,
-    at: body.at,
+    after: body.after,
   });
   return jsonResponse(200, { ...rewound, view: shownView(ctx, rewound.view) });
 }

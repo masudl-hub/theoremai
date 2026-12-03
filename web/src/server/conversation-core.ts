@@ -46,6 +46,7 @@ import {
 import type {
   ConversationView,
   StatedTurn,
+  TheoremEarlierPage,
   TheoremInvokeRequest,
   TheoremRewound,
   TheoremSteerRequest,
@@ -412,7 +413,8 @@ function chatInbox<Item extends InboxItem>(
       const conversation =
         current === null
           ? opened.conversation
-          : (await host.store.read(at.sessionId, current))?.conversation;
+          : // why: Theorem's own inbox finds untold calls anywhere in the transcript, so it reads it whole.
+            (await host.store.read(at.sessionId, current, { kind: 'whole' }))?.conversation;
       return conversation?.id === key ? conversation : undefined;
     },
     readable: (operation) => replayAllowed(ctx, at, operation),
@@ -813,7 +815,7 @@ async function follow<Item extends InboxItem>(
   if (!feed) throw new TheoremError('not_found', 'following a reply needs `replyFeed`');
   const host = conversationHost(ctx, at);
   if (!host) throw statelessRefusal('follow');
-  const opened = await openConversation(host, args.ref, { kind: 'read' });
+  const opened = await openForReply(host, args.ref);
   const queue: ReplyLine[] = [];
   let over = false;
   let wake = () => {};
@@ -894,7 +896,9 @@ async function isPaused(
   fallback: StoredConversation,
 ): Promise<boolean> {
   const conversation =
-    ref === null ? fallback : (await host.store.read(host.sessionId, ref))?.conversation;
+    ref === null
+      ? fallback
+      : (await host.store.read(host.sessionId, ref, { kind: 'none' }))?.conversation;
   return conversation?.paused !== undefined;
 }
 
@@ -1088,7 +1092,7 @@ async function wakeLines<Item extends InboxItem>(
   generation: { model?: string; effort?: string; turnId?: string },
   input?: Pick<TurnInput, 'options' | 'context'>,
 ): Promise<Reply> {
-  const opened = await openConversation(host, ref, { kind: 'read' });
+  const opened = await openForReply(host, ref);
   const waits = await pausedWaits(ctx, at, opened.conversation);
   if (waits) return waiting(waits);
   return heldLines(ctx, at, host, opened, { opening: 'wake' }, (held, current) =>
@@ -1124,7 +1128,7 @@ async function* wakeReplyLines<Item extends InboxItem>(
   input?: Pick<TurnInput, 'options' | 'context'>,
 ): AsyncGenerator<ReplyLine> {
   if (ref === null) return;
-  const opened = await openConversation(host, ref, { kind: 'read' });
+  const opened = await openForReply(host, ref);
   const walkAway = opened.conversation.paused
     ? await takeLapsed(ctx, at, opened.conversation)
     : undefined;
@@ -1158,30 +1162,59 @@ async function currentView<Item extends InboxItem>(
   const following = replyFeed ? { follow: true as const } : {};
   // why: a person's message can wait in any chat, so every view asks whether the chat wakes
   const wake = (await wakeDue(ctx, at, host, ref, conversation)) ? { wake: true as const } : {};
-  const awaiting = (transcript: readonly TranscriptBlock[]) =>
-    transcript.filter((block) => awaitsEnd(block, transcript));
-  const awaited = awaiting(view.transcript);
-  if (awaited.length === 0) {
-    return {
-      ...view,
-      ...(inbox || replyFeed ? notifyOffer(ctx) : {}),
-      ...following,
-      ...wake,
-    };
-  }
-  const { operations } = await ctx.sessions.read(at.sessionId);
-  const ends = await Promise.all(awaited.map((block) => lateEnd(ctx, at, block, operations, host)));
-  let transcript: readonly TranscriptBlock[] = view.transcript;
-  for (const end of ends) if (end) transcript = withToolEnd(transcript, end);
+  const transcript = await withLateEnds(ctx, at, host, view.transcript);
   // why: an app's inbox saves replies the page did not ask for, so its page always listens
-  const listens = inbox !== undefined || replyFeed !== undefined || awaiting(transcript).length > 0;
+  const listens =
+    inbox !== undefined ||
+    replyFeed !== undefined ||
+    awaiting(transcript).length > 0 ||
+    // why: a call that detached before the newest page holds no block in it, and still ends into the chat
+    (view.earlier !== undefined && (await detachedRunning(ctx, at)));
   return {
     ...view,
-    transcript: [...transcript],
+    transcript,
     ...(listens ? notifyOffer(ctx) : {}),
     ...following,
     ...wake,
   };
+}
+
+/** The conversation as a reply reads it: the history and the state, and none of the transcript. */
+function openForReply(host: ConversationHost, ref: string): Promise<OpenedConversation> {
+  return openConversation(host, ref, { kind: 'read', window: { kind: 'none' } });
+}
+
+/** Whether a call of the session runs detached now. */
+async function detachedRunning<Item extends InboxItem>(
+  ctx: CoreState<Item>,
+  at: CoreContext,
+): Promise<boolean> {
+  const { operations } = await ctx.sessions.read(at.sessionId);
+  return Object.values(operations).some((operation) => operation.status === 'background');
+}
+
+/** The detached calls in `transcript` that have no end in it. */
+function awaiting(transcript: readonly TranscriptBlock[]): ToolBlock[] {
+  return transcript.filter((block) => awaitsEnd(block, transcript));
+}
+
+/**
+ * `transcript`, a page of the conversation, with the end the session holds for each detached call
+ * in it that has none. A call's saved end stands after it, so it is on the call's page or a newer one.
+ */
+async function withLateEnds<Item extends InboxItem>(
+  ctx: CoreState<Item>,
+  at: CoreContext,
+  host: ConversationHost,
+  transcript: TranscriptBlock[],
+): Promise<TranscriptBlock[]> {
+  const awaited = awaiting(transcript);
+  if (awaited.length === 0) return transcript;
+  const { operations } = await ctx.sessions.read(at.sessionId);
+  const ends = await Promise.all(awaited.map((block) => lateEnd(ctx, at, block, operations, host)));
+  let ended: readonly TranscriptBlock[] = transcript;
+  for (const end of ends) if (end) ended = withToolEnd(ended, end);
+  return [...ended];
 }
 
 /** The view's offer to listen on `/notify`: none without a notifier. */
@@ -1563,13 +1596,11 @@ async function followUp<Item extends InboxItem>(
 ): Promise<Reply> {
   const host = conversationHost(ctx, at);
   if (!host) throw statelessRefusal('wake');
-  const opened = await openConversation(host, args.ref, { kind: 'read' }).catch(
-    async (err: unknown) => {
-      // why: a follow-up that cannot open its chat runs nothing, so the hold is let go at once
-      await appHolding(ctx, at, args.ref)?.letGo(args.hold);
-      throw err;
-    },
-  );
+  const opened = await openForReply(host, args.ref).catch(async (err: unknown) => {
+    // why: a follow-up that cannot open its chat runs nothing, so the hold is let go at once
+    await appHolding(ctx, at, args.ref)?.letGo(args.hold);
+    throw err;
+  });
   if (await pausedWaits(ctx, at, opened.conversation)) {
     await holdingOf(ctx, at, host, opened).letGo(args.hold);
     return unheld(noLines());
@@ -1593,11 +1624,11 @@ async function release<Item extends InboxItem>(
   if (app) return app.letGo(args.hold);
   const host = conversationHost(ctx, at);
   if (!host) throw statelessRefusal('wake');
-  const opened = await openConversation(host, args.ref, { kind: 'read' });
+  const opened = await openForReply(host, args.ref);
   await holdingOf(ctx, at, host, opened).letGo(args.hold);
 }
 
-/** The conversation as a page draws it. */
+/** The conversation as a page draws it: the newest page of its transcript. */
 async function read<Item extends InboxItem>(
   ctx: CoreState<Item>,
   at: CoreContext,
@@ -1605,19 +1636,41 @@ async function read<Item extends InboxItem>(
 ): Promise<ConversationView> {
   const host = conversationHost(ctx, at);
   if (!host) throw statelessRefusal('read');
-  const opened = await openConversation(host, args.ref, { kind: 'read' });
+  const opened = await openConversation(host, args.ref, {
+    kind: 'read',
+    window: { kind: 'newest' },
+  });
   return currentView(ctx, at, host, args.ref, opened);
+}
+
+/** The page of the transcript before `before`, a cursor a view or an earlier page gave. */
+async function earlier<Item extends InboxItem>(
+  ctx: CoreState<Item>,
+  at: CoreContext,
+  args: { ref: string; before: string },
+): Promise<TheoremEarlierPage> {
+  const host = conversationHost(ctx, at);
+  if (!host) throw statelessRefusal('read');
+  const { conversation } = await openConversation(host, args.ref, {
+    kind: 'read',
+    window: { kind: 'before', cursor: args.before },
+  });
+  const { transcript, earlier } = conversationView(host, conversation);
+  return {
+    transcript: await withLateEnds(ctx, at, host, transcript),
+    ...(earlier === undefined ? {} : { earlier }),
+  };
 }
 
 /** The conversation cut after one block; a reply that waits on gates is walked away from first. */
 async function rewind<Item extends InboxItem>(
   ctx: CoreState<Item>,
   at: CoreContext,
-  args: { ref: string; at: number },
+  args: { ref: string; after: string | null },
 ): Promise<TheoremRewound> {
   const host = conversationHost(ctx, at);
   if (!host) throw statelessRefusal('rewind');
-  const opened = await openConversation(host, args.ref, { kind: 'rewind', at: args.at });
+  const opened = await openConversation(host, args.ref, { kind: 'rewind', after: args.after });
   const waiting = waitingCalls(opened.conversation);
   const walkAway = waiting.length
     ? await takeWalkedAway(ctx, at, waiting, opened.conversation)
@@ -1625,13 +1678,18 @@ async function rewind<Item extends InboxItem>(
   const next = await rewindConversation({
     host,
     opened,
-    at: args.at,
+    after: args.after,
     ...(walkAway ? { walkAway } : {}),
   });
   if (next.ref === null) throw new TheoremError('internal', labelText('error.internal'));
+  // why: The rewind read the whole transcript; the page draws its newest page, as any view.
+  const newest = await openConversation(host, next.ref, {
+    kind: 'read',
+    window: { kind: 'newest' },
+  });
   return {
     conversation: next.ref,
-    view: await currentView(ctx, at, host, next.ref, next),
+    view: await currentView(ctx, at, host, next.ref, newest),
   };
 }
 
@@ -1691,10 +1749,15 @@ export type ConversationCore = {
   followUp(at: CoreContext, args: FollowUpArgs): Promise<Reply>;
   /** Lets the conversation go under `hold`, with no reply: after a run that ended `continue`, or a hold the app took itself. */
   release(at: CoreContext, args: { ref: string; hold: string }): Promise<void>;
-  /** The conversation as a page draws it. */
+  /** The conversation as a page draws it: the newest page of its transcript. */
   read(at: CoreContext, args: { ref: string }): Promise<ConversationView>;
-  /** The conversation cut after block `at`; a reply that waits on gates is walked away from first. */
-  rewind(at: CoreContext, args: { ref: string; at: number }): Promise<TheoremRewound>;
+  /** The page of the transcript before `before`, a cursor a view or an earlier page gave. */
+  earlier(at: CoreContext, args: { ref: string; before: string }): Promise<TheoremEarlierPage>;
+  /**
+   * The conversation cut after the block with id `after` (null empties it); a reply that waits on
+   * gates is walked away from first.
+   */
+  rewind(at: CoreContext, args: { ref: string; after: string | null }): Promise<TheoremRewound>;
   /**
    * The lines of the reply that runs on the conversation now, whoever started it: from its first
    * line, then each as it comes, until it ends or `at.signal` aborts. Ends at once when no reply
@@ -1741,6 +1804,7 @@ export function createConversationCore<Item extends InboxItem = InboxItem>(
     followUp: (at, args) => followUp(state, at, args),
     release: (at, args) => release(state, at, args),
     read: (at, args) => read(state, at, args),
+    earlier: (at, args) => earlier(state, at, args),
     rewind: (at, args) => rewind(state, at, args),
     follow: (at, args) => follow(state, at, args),
     subscribe: async (at, changed) => {
@@ -1776,7 +1840,7 @@ export function createConversationCore<Item extends InboxItem = InboxItem>(
       }
       const host = conversationHost(state, at);
       if (!host) throw statelessRefusal('steer');
-      const { conversation, running } = await openConversation(host, args.ref, { kind: 'read' });
+      const { conversation, running } = await openForReply(host, args.ref);
       if (await arrive(conversation.id)) return true;
       if (running) throw replyUnreachable();
       return false;
@@ -1789,7 +1853,7 @@ export function createConversationCore<Item extends InboxItem = InboxItem>(
         if (app.stop || 'turnId' in args) return false;
         const host = conversationHost(state, at);
         if (!host) return false;
-        const { running } = await openConversation(host, args.conversation, { kind: 'read' });
+        const { running } = await openForReply(host, args.conversation);
         if (running) throw replyUnreachable();
         return false;
       }
@@ -1798,9 +1862,7 @@ export function createConversationCore<Item extends InboxItem = InboxItem>(
       }
       const host = conversationHost(state, at);
       if (!host) throw statelessRefusal('stop');
-      const { conversation, running } = await openConversation(host, args.conversation, {
-        kind: 'read',
-      });
+      const { conversation, running } = await openForReply(host, args.conversation);
       if (await own.ask(conversation.id)) return true;
       if (running) throw replyUnreachable();
       return false;

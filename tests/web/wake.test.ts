@@ -529,7 +529,7 @@ async function messageOverSavingWake(pauses: boolean) {
   const conversationStore: typeof store = {
     ...store,
     async read(sessionId, ref) {
-      const snapshot = await store.read(sessionId, ref);
+      const snapshot = await store.read(sessionId, ref, { kind: 'whole' });
       const hook = afterRead;
       afterRead = undefined;
       if (hook) await hook();
@@ -662,8 +662,9 @@ Deno.test("a rewind that reads the chat as a wake saves cuts after the wake's re
   /** The last block of the first reply, as the page shows it before the wake. */
   let cutAt = -1;
   const { acted } = await overHeldWakeSave(false, async (t, ref) => {
-    cutAt = (await t.conversation({ conversation: ref })).transcript.length - 1;
-    return t.rewind({ conversation: ref, at: cutAt });
+    const { transcript } = await t.conversation({ conversation: ref });
+    cutAt = transcript.length - 1;
+    return t.rewind({ conversation: ref, after: transcript.at(-1)?.id ?? null });
   });
   assert('done' in acted, 'the rewind failed because the wake saved first');
   const kinds = acted.done.view.transcript.map((b) => b.kind);
@@ -672,8 +673,11 @@ Deno.test("a rewind that reads the chat as a wake saves cuts after the wake's re
 });
 
 Deno.test('a rewind that reads the chat as a wake pauses on an approval is refused; the approval waits', async () => {
-  const { acted, transport, ref } = await overHeldWakeSave(true, (t, chat) =>
-    t.rewind({ conversation: chat, at: 0 }),
+  const { acted, transport, ref } = await overHeldWakeSave(true, async (t, chat) =>
+    t.rewind({
+      conversation: chat,
+      after: (await t.conversation({ conversation: chat })).transcript[0]?.id ?? null,
+    }),
   );
   assert('failure' in acted, 'the rewind cut away an approval the person never saw');
   assert(isTheoremStreamError(acted.failure));

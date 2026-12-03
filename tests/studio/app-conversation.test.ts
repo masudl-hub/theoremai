@@ -265,7 +265,7 @@ function appSide(until?: Promise<void>, refuse = false) {
     };
   };
   const transcript = async () =>
-    ref ? ((await store.read(session, ref))?.conversation.transcript ?? []) : [];
+    ref ? ((await store.read(session, ref, { kind: 'whole' }))?.conversation.transcript ?? []) : [];
   return { core, intake, runs, calls, transcript, texts, refOf: () => ref ?? '' };
 }
 

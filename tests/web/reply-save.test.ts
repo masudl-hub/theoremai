@@ -45,7 +45,7 @@ function recordingStore() {
   const inner = createMemoryConversationStore();
   const writes: Write[] = [];
   const store: TheoremConversationStore = {
-    read: (sessionId, ref) => inner.read(sessionId, ref),
+    read: (sessionId, ref) => inner.read(sessionId, ref, { kind: 'whole' }),
     end: (sessionId, ending) => inner.end(sessionId, ending),
     async write(sessionId, ref, expectedRevision, next, context) {
       const result = await inner.write(sessionId, ref, expectedRevision, next, context);
@@ -227,7 +227,7 @@ Deno.test('the app shapes a reply before its save, and the store is told what it
   assertEquals(app.after, [{ ended: 'committed', told: ['item-1'], landed: ['steer-1'] }]);
   const ref = lines.findLast((line) => line.type === 'conversation');
   assert(ref?.type === 'conversation');
-  const kept = await store.read(PERSON, ref.ref);
+  const kept = await store.read(PERSON, ref.ref, { kind: 'whole' });
   assertEquals(kept?.conversation.transcript, shapedBlocks, 'the store keeps each block host');
 });
 
@@ -694,7 +694,7 @@ Deno.test('a store that keeps holds takes a lost reply, and the run names no sav
   const inner = createMemoryConversationStore();
   const lost: { next: StoredConversation; context: WriteContext }[] = [];
   const store: TheoremConversationStore = {
-    read: (sessionId, ref) => inner.read(sessionId, ref),
+    read: (sessionId, ref) => inner.read(sessionId, ref, { kind: 'whole' }),
     end: (sessionId, ending) => inner.end(sessionId, ending),
     write(sessionId, ref, expectedRevision, next, context) {
       if (context?.ended !== 'lost') return inner.write(sessionId, ref, expectedRevision, next);

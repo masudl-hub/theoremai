@@ -168,7 +168,7 @@ function app(
     },
   });
   const transcript = async (ref: string) =>
-    (await conversations.read(PERSON, ref))?.conversation.transcript ?? [];
+    (await conversations.read(PERSON, ref, { kind: 'whole' }))?.conversation.transcript ?? [];
   return { core, seen, refusing, inbox, saves, after, transcript };
 }
 

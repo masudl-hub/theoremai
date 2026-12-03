@@ -126,6 +126,9 @@ export type ChatTurnStatus = {
  */
 export type ChatStatusSlot = (status: ChatTurnStatus) => ReactNode;
 
+/** Draws the line at the transcript's top while older messages load. Unset draws Theorem's. */
+export type ChatLoadingEarlierSlot = () => ReactNode;
+
 /** What the app draws in the transcript's slots. */
 export type ChatTranscriptSlots<Host extends JsonObject = JsonObject> = {
   /** Under each reply, inside its message. */
@@ -147,4 +150,9 @@ export type ChatTranscriptSlots<Host extends JsonObject = JsonObject> = {
    * In place of the words of a reply's work status. With a trace, they are the trigger that opens it.
    */
   status?: ChatStatusSlot;
+  /**
+   * In place of the line at the transcript's top while older messages load (`earlier` is
+   * `loading`). Return `null` to show nothing there.
+   */
+  loadingEarlier?: ChatLoadingEarlierSlot;
 };

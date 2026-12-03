@@ -121,7 +121,7 @@ for (const scenario of conversationScenarios<LateResultItem>({
     assert(first.written);
     const ref = first.ref;
     const load = async () => {
-      const snapshot = await conversations.read(SESSION, ref);
+      const snapshot = await conversations.read(SESSION, ref, { kind: 'whole' });
       assert(snapshot);
       return snapshot;
     };
@@ -207,6 +207,7 @@ for (const scenario of conversationScenarios<LateResultItem>({
             workedMs: 0,
             endedAt: clock,
             reply,
+            idPrefix: `turn-${reply}`,
           },
         }));
         return true;
@@ -238,7 +239,7 @@ async function oneEndedCall() {
   const first = await conversations.write(SESSION, null, null, emptyConversation());
   assert(first.written);
   const block = await arrived(sessions, 'op');
-  const snapshot = await conversations.read(SESSION, first.ref);
+  const snapshot = await conversations.read(SESSION, first.ref, { kind: 'whole' });
   assert(snapshot);
   const stored = { ...snapshot.conversation, transcript: [block] };
   assert((await conversations.write(SESSION, first.ref, snapshot.revision, stored)).written);

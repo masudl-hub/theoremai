@@ -185,7 +185,7 @@ To draw your own figures like the trace panel does, `@theoremjs/react/ui` also e
 | `media` | Which media from tools the chat shows. `'sent'` shows only what a tool sent to the person. `'all'` also shows what only the model read, for an evaluation view. Default: `'sent'`. See [Tool media](#tool-media). |
 | `resolveMedia` | Turns a tool's reference into an address the page can load. See [Tool media](#tool-media). |
 | `mediaViewer` | The viewer every picture and video opens in. Default: Astryx's Lightbox, with zoom. See [Your own media viewer](#your-own-media-viewer). |
-| `transcript` | The options of `TheoremChatTranscript` that the chat does not set itself, given to its transcript as they are: `slots`, `turnKeyOf`, `turnTimeOf`, `dividers`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `toolFailureReasonKinds`, `showWorkStatus`, `showResumedNotice`, `nameAppears`, and `placeBlocks`. Its type is `TheoremChatTranscriptOptions`. See [Draw under a reply](#draw-under-a-reply) and [Draw beside a message's time](#draw-beside-a-messages-time). |
+| `transcript` | The options of `TheoremChatTranscript` that the chat does not set itself, given to its transcript as they are: `slots`, `turnKeyOf`, `turnTimeOf`, `dividers`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `toolFailureReasonKinds`, `showWorkStatus`, `showResumedNotice`, `nameAppears`, `placeBlocks`, and `loadEarlierWithin`. Its type is `TheoremChatTranscriptOptions`. See [Draw under a reply](#draw-under-a-reply) and [Draw beside a message's time](#draw-beside-a-messages-time). |
 
 ### Icons
 
@@ -788,7 +788,7 @@ function Dock({ chat, iface }) {
 }
 ```
 
-`TheoremChatComposer` takes `layout`, `icons`, `pills`, `trayChevron`, `placeholder`, `inputRef`, `inputComponent`, `triggers`, `refText`, `renderRef`, `emptyAction`, `renderStatus`, and `renderPillWords`. Pass it the `refText` you gave `useTheoremChat`. `TheoremChatTranscript` takes the props of `ChatTranscript` that the chat does not give: `handle`, `emptyState`, `dividers`, `usage`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `toolFailureReasonKinds`, `showWorkStatus`, `showResumedNotice`, `nameAppears`, `renderRef`, `turnKeyOf`, `turnTimeOf`, and `slots`. Its `handle` is the handle of the profile when you leave it out. `placeBlocks` places blocks of your own among the chat's, such as a live call's lines that your store does not hold yet (see `liveCaptionLines`): it gets the chat's blocks and answers the blocks to draw. Keep it stable with `useCallback`. The chat never holds, sends, or saves your blocks. Put both pieces inside one `TheoremSurface`. It takes what `TheoremChat` takes for the look and the media: `theme`, `mode`, `labels`, `detectCodeLanguage`, `media`, `resolveMedia`, and `mediaViewer`.
+`TheoremChatComposer` takes `layout`, `icons`, `pills`, `trayChevron`, `placeholder`, `inputRef`, `inputComponent`, `triggers`, `refText`, `renderRef`, `emptyAction`, `renderStatus`, and `renderPillWords`. Pass it the `refText` you gave `useTheoremChat`. `TheoremChatTranscript` takes the props of `ChatTranscript` that the chat does not give: `handle`, `emptyState`, `dividers`, `usage`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `toolFailureReasonKinds`, `showWorkStatus`, `showResumedNotice`, `nameAppears`, `renderRef`, `turnKeyOf`, `turnTimeOf`, `loadEarlierWithin`, and `slots`. Its `handle` is the handle of the profile when you leave it out. `placeBlocks` places blocks of your own among the chat's, such as a live call's lines that your store does not hold yet (see `liveCaptionLines`): it gets the chat's blocks and answers the blocks to draw. Keep it stable with `useCallback`. The chat never holds, sends, or saves your blocks. Put both pieces inside one `TheoremSurface`. It takes what `TheoremChat` takes for the look and the media: `theme`, `mode`, `labels`, `detectCodeLanguage`, `media`, `resolveMedia`, and `mediaViewer`.
 
 Use `pills` to show your own notice in the pill row of the `row` layout, for example "New from your agent" while the chat is closed. Each pill is `{ id, label, icon?, onSelect? }`. It comes after the working pill and the background calls, and looks like them. The icon goes before the words. A click calls `onSelect`. A pill without `onSelect` only shows.
 
@@ -980,6 +980,19 @@ What `status` returns stays mounted from "Working" to "Worked", so you can anima
   }}
 />;
 ```
+
+### Load older messages as the person scrolls back
+
+A long conversation opens on its newest messages when your store pages its transcript (`pageBlocks`, see the [web README](../web/README.md#keep-the-conversation)). `TheoremChat` and `TheoremChatTranscript` then load the page before the first message as the person scrolls up to it. The message the person reads stays where it is while each page lands above it. At the start of the conversation, nothing more loads and nothing shows above it.
+
+Set `loadEarlierWithin` to load a page before the person reaches the top: the distance from the top, in heights of the view that scrolls the transcript. Default `0`: the page loads once the first message comes into view.
+
+```tsx
+<TheoremChat endpoint="/api/theorem" transcript={{ loadEarlierWithin: 1 }} />
+```
+
+- While a page loads, the top shows "Loading earlier messages…" (`@theorem.transcript.loading_earlier`). Pass `slots.loadingEarlier` to draw your own line there, or return `null` from it to show nothing.
+- `ChatTranscript` takes `earlier` and `onLoadEarlier`. Pass it `useTheoremChat().earlier` and `useTheoremChat().handleLoadEarlier`.
 
 ### Date messages by your own record
 

@@ -39,13 +39,13 @@ Deno.test('a conversation started from blocks opens on them, with the history th
   const { ref, view, events } = await startConversation(conversations, profile(), blocks);
   assertEquals(events, []);
   assertEquals(view, { transcript: blocks });
-  const snapshot = await conversations.store.read('session-a', ref);
+  const snapshot = await conversations.store.read('session-a', ref, { kind: 'whole' });
   assertEquals(snapshot?.conversation.transcript, blocks);
   assertEquals(snapshot?.conversation.history, [
     { role: 'user', content: 'Two days in Lisbon. Where should I stay?' },
     { role: 'assistant', content: 'Stay in Chiado.' },
   ]);
-  assertEquals(await conversations.store.read('session-b', ref), undefined);
+  assertEquals(await conversations.store.read('session-b', ref, { kind: 'whole' }), undefined);
 });
 
 Deno.test("the profile's guardrails read the history a conversation starts from", async () => {
@@ -56,7 +56,8 @@ Deno.test("the profile's guardrails read the history a conversation starts from"
     exchange(`Use ${GITHUB_TOKEN} to sign in.`),
   );
   assertEquals(events.length, 1);
-  const history = (await conversations.store.read('session-a', ref))?.conversation.history;
+  const history = (await conversations.store.read('session-a', ref, { kind: 'whole' }))
+    ?.conversation.history;
   assertEquals(history?.[1]?.content?.includes(GITHUB_TOKEN), false);
 });
 

@@ -110,12 +110,14 @@ function app(
   const inbox = createMemoryInbox<Sent>({ leaseMs: LEASE_MS });
   const memory = createMemoryConversationStore();
   const sessions = new Set<string>();
+  /** The rows the app saved, by id. */
+  const rows = new Set<string>();
   /** A store that marks told what the reply told, in its write, as an app's store does. */
   const store: TheoremConversationStore = {
     ...memory,
     read: async (sessionId, at) => {
       sessions.add(sessionId);
-      const snapshot = await memory.read(sessionId, at);
+      const snapshot = await memory.read(sessionId, at, { kind: 'whole' });
       const running = elsewhere?.running;
       return snapshot && running ? { ...snapshot, running } : snapshot;
     },
@@ -156,6 +158,7 @@ function app(
       if ((await inbox.open(PERSON, hold)).outcome === 'held')
         return { outcome: 'saved', ...names };
       const text = sent.message.text ?? '';
+      rows.add(rowId(sent.id));
       return {
         outcome: 'opened',
         ...names,
@@ -169,12 +172,16 @@ function app(
         ...reply.landed.filter((id) => id.startsWith('message:')),
       ];
       const shown = new Set(reply.blocks.map((block) => block.id));
-      // The messages the reply read join the transcript before it, as the app's rows would.
+      // The messages the reply read join the transcript before it, as the app's rows would: an
+      // item that arrives again under an id already saved is a row of its own.
       const read = told.flatMap((id) => {
         const sentId = id.slice('message:'.length);
-        return shown.has(rowId(sentId)) || reply.landed.includes(id)
-          ? []
-          : [{ id: rowId(sentId), kind: 'user-text' as const, text: texts.get(sentId) ?? '' }];
+        if (shown.has(rowId(sentId)) || reply.landed.includes(id)) return [];
+        const row = rows.has(rowId(sentId))
+          ? `${rowId(sentId)}:${String(rows.size)}`
+          : rowId(sentId);
+        rows.add(row);
+        return [{ id: row, kind: 'user-text' as const, text: texts.get(sentId) ?? '' }];
       });
       return Promise.resolve({ blocks: [...read, ...reply.blocks], told });
     },
@@ -223,7 +230,7 @@ async function runningElsewhere(
 /** The reply elsewhere ends as the app's own reply would: its message and answer saved, the hold let go. */
 async function endElsewhere(made: ReturnType<typeof app>, elsewhere: { running?: RunningReply }) {
   const [sessionId] = made.sessions;
-  const snapshot = await made.memory.read(sessionId, made.refOf());
+  const snapshot = await made.memory.read(sessionId, made.refOf(), { kind: 'whole' });
   assert(snapshot, 'the conversation is gone');
   const { conversation } = snapshot;
   const answered = [

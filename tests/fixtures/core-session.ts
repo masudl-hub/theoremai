@@ -17,6 +17,7 @@ export function underSession(core: ConversationCore, sessionId: string): Convers
     followUp: (at, args) => core.followUp(on(at), args),
     release: (at, args) => core.release(on(at), args),
     read: (at, args) => core.read(on(at), args),
+    earlier: (at, args) => core.earlier(on(at), args),
     rewind: (at, args) => core.rewind(on(at), args),
     follow: (at, args) => core.follow(on(at), args),
     subscribe: (at, changed) => core.subscribe(on(at), changed),

@@ -347,6 +347,7 @@ The methods for the composer depend on the phase:
 | `stop()` | Stops the streaming reply with `transport.stop`. What the reply said before the stop stays in the transcript and the history, closed as cancelled. A queued message stays queued. When the host refuses the stop, the controller drops the stream instead, and a host that keeps the conversation keeps the stopped reply where the page can't read it. |
 | `decide(action)`, `authenticate(secret?)` | Answer the gate that the reply waits on. |
 | `branch(index)` | Cuts the conversation after transcript block `index`. |
+| `loadEarlier()` | Loads the page of the transcript before `blocks`, and puts it in front of them. `state.earlier` is `'more'` while the host holds older blocks, `'loading'` while a page loads, and `'none'` when `blocks` starts the conversation. A page that fails leaves it at `'more'`, to load again. Calls made while a page loads share it. |
 | `sendText(text, options?)` | Sends a message from your code. `options` can add `files`, `voice`, a `model` and its `effort`. The model becomes the chat's pick, as if chosen in the composer. An `effort` without a `model` applies to the chat's current model. A model the profile does not have is refused by the turn, not replaced by the default. It resolves with the blocks the turn added, or `null` when the chat cannot take a message now. |
 
 ### Name your app's objects in a message
@@ -497,6 +498,12 @@ The session store keeps gates, permissions, and operations. The two stores are s
 | `createSealedConversationStore({ keys, keyVersion })` | Nowhere on the server. The ref is the conversation itself, encrypted and signed with your key, and bound to the session. The browser cannot read it or change it. |
 | Your own `TheoremConversationStore` | Your database. |
 
+**Pages of the transcript.** A long conversation opens on its newest messages, and the page loads older ones as the person scrolls back. Set `pageBlocks` on either store to the fewest blocks one page holds. A page grows back to the start of the reply it would split. Unset, a page holds the whole transcript.
+
+```ts
+const conversationStore = createMemoryConversationStore({ pageBlocks: 40 });
+```
+
 A ref that the store cannot open fails with `session.conversation_unknown`, kind `not_found` (HTTP 404). This includes a ref from another session. A route or method the handler does not serve also answers 404 with kind `not_found`.
 
 The sealed store:
@@ -515,10 +522,15 @@ import type {
   ConversationWriteResult,
   DetachedEnding,
   StoredConversation,
+  TranscriptWindow,
 } from '@theoremjs/web/server';
 
 interface ConversationDatabase {
-  read(sessionId: string, ref: string): Promise<ConversationSnapshot | undefined>;
+  read(
+    sessionId: string,
+    ref: string,
+    window: TranscriptWindow,
+  ): Promise<ConversationSnapshot | undefined>;
   write(
     sessionId: string,
     ref: string | null,
@@ -529,6 +541,11 @@ interface ConversationDatabase {
 }
 ```
 
+- `window` says which blocks of the transcript to read. `whole` is every block. `newest` is the newest page. `before` is the page before `cursor`. `none` is no blocks: a reply reads the history, and only adds blocks. Read only the blocks it asks for, so a long conversation costs one page.
+- A page starts at the start of the conversation or after a `turn-done` block, so it never splits a reply. `transcriptWindow(conversation, window, pageBlocks)` cuts a whole conversation the same way as the stores do.
+- When a read leaves blocks out before the page, set `earlier` on the conversation to a cursor of your own that names where the page starts. Theorem gives it back to your `before` read as it is, and reads nothing in it. Theorem's stores and `transcriptWindow` use the id of the last block left out. `transcriptWindow` refuses a cursor the conversation no longer holds with a `request` error whose code is `transcript_cursor_unknown`.
+- A write of a copy that has `earlier` keeps the stored blocks up to and including the cursor, and puts the copy's `transcript` after them.
+- Each block id is its own in the whole conversation. A rewind names a block by its id. The stores refuse a write that repeats an id, with an `internal` error whose code is `transcript_id_repeats`.
 - Every read and write names the session. For a ref that this session did not write, `read` returns `undefined` and `write` returns `{ written: false }`.
 - A null `ref` creates a conversation. Return a new opaque `ref` and `revision`.
 - Otherwise, write only while the stored revision is still `expectedRevision`, as one atomic operation. Return `{ written: false }` on a conflict.
@@ -702,8 +719,9 @@ async function received(sessionId: string, text: string, ref: string | undefined
 | `wake(at, { ref })` | Runs a reply to no message, for items that arrived since the model last ran. |
 | `followUp(at, { ref, hold })` | Runs the next reply to no message, under the hold of a run that ended `continue`. |
 | `release(at, { ref, hold })` | Lets the conversation go under that hold, with no follow-up. |
-| `read(at, { ref })` | Returns the conversation as a page draws it. |
-| `rewind(at, { ref, at })` | Cuts the conversation after transcript block `at`. |
+| `read(at, { ref })` | Returns the conversation as a page draws it: its newest page. |
+| `earlier(at, { ref, before })` | Returns the page of the transcript before the cursor `before`, which a view or an earlier page gave. |
+| `rewind(at, { ref, after })` | Cuts the conversation after the transcript block whose id is `after`. `null` empties it. |
 | `steer(at, { ref, id, input } \| { turnId, id, input })` | Puts `input` into the inbox of the running reply: the one that holds the conversation `ref` names, or the run `turnId` names. Returns `false` when no reply runs there. Throws `session.reply_unreachable` when the store says a reply runs that this process does not hold, and what `message` throws for an `input` the profile does not take, such as text over `inputs.maxTextChars`. Throws a `config` error when you set `inbox`: use `intake`, which saves the message in your inbox. |
 | `stop(at, { turnId } \| { conversation })` | Stops a running reply: the turn `turnId` names, or the reply that holds `conversation`. Returns `false` when it is not running. When your `inbox` has a `stop`, it stops the reply that holds the conversation, and reads neither. Without one, Theorem's own stop reaches a reply that this process runs. For a reply the store says runs elsewhere, `{ conversation }` throws `session.reply_unreachable`. |
 | `follow(at, { ref })` | Returns the lines of the reply that runs on the conversation now, whoever started it, from its first line until it ends. Throws `not_found` without `replyFeed`. |

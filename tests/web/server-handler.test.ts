@@ -1872,7 +1872,8 @@ Deno.test('a checkpoint survives approval and a recreated handler without execut
     let handler = createTheoremHandler(options);
     const direct = transportFor((request) => handler(request));
     const checkpoint = async () =>
-      (await conversations.read('same-session', refOf(direct)))?.conversation.providerState?.data;
+      (await conversations.read('same-session', refOf(direct), { kind: 'whole' }))?.conversation
+        .providerState?.data;
     const transport = {
       ...direct,
       invoke: (
@@ -2016,6 +2017,31 @@ Deno.test('operation identity keeps two pending actions distinct when the wire r
   assertEquals(ran, ['first-pending', 'second-pending']);
 });
 
+Deno.test('a reply that waits on a gate shows its blocks under the ids the transcript keeps once it ends', async () => {
+  ran.length = 0;
+  const handler = handlerFor({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
+    profile: profile('handler-paused-block-ids', ['handler_delete']),
+    provider: () => fixtureHostOptions(toolCallingProvider('handler_delete', 'kept')),
+  });
+  const chat = transportFor(handler);
+  const gate = pausedGate(await collect((sink) => chat.turn({ input: { text: 'first' } }, sink)));
+  const waiting = await chat.conversation({ conversation: refOf(chat) });
+  const shown = waiting.paused?.blocks.map((block) => block.id) ?? [];
+  assertEquals(shown.length > 0, true, 'the paused reply shows no blocks');
+  await collect((sink) =>
+    chat.invoke({ gateId: gate.callId, operationId: gate.operationId, decision: 'approve' }, sink),
+  );
+  const ended = await chat.conversation({ conversation: refOf(chat) });
+  const kept = new Set(ended.transcript.map((block) => block.id));
+  assertEquals(
+    shown.filter((id) => !kept.has(id)),
+    [],
+    'a block the paused reply showed changed its id when the reply ended',
+  );
+  assertEquals(kept.size, ended.transcript.length, 'a block id repeats in the transcript');
+});
+
 /** Model that answers each message with `reply:<its text>`; `seen` keeps each request's history. */
 function echoProvider(seen: (TurnHistoryMessage[] | undefined)[]): TurnModel {
   return {
@@ -2071,7 +2097,7 @@ function heldReply(held: Promise<void>): TurnModel {
 function savedWith(store: TheoremConversationStore, text: string) {
   const saved = Promise.withResolvers<void>();
   const watched: TheoremConversationStore = {
-    read: (sessionId, ref) => store.read(sessionId, ref),
+    read: (sessionId, ref) => store.read(sessionId, ref, { kind: 'whole' }),
     end: (sessionId, ending) => store.end(sessionId, ending),
     write: async (sessionId, ref, revision, conversation) => {
       const written = await store.write(sessionId, ref, revision, conversation);
@@ -2165,7 +2191,10 @@ Deno.test('a rewind cuts the conversation and the next message goes on from the 
   await collect((onLine) => chat.turn({ input: { text: 'two' } }, onLine));
   const kept = await chat.conversation({ conversation: refOf(chat) });
   const firstReplyEnd = kept.transcript.findIndex((block) => block.kind === 'turn-done');
-  const rewound = await chat.rewind({ conversation: refOf(chat), at: firstReplyEnd });
+  const rewound = await chat.rewind({
+    conversation: refOf(chat),
+    after: kept.transcript[firstReplyEnd]?.id ?? null,
+  });
   assertEquals(rewound.view.transcript, kept.transcript.slice(0, firstReplyEnd + 1));
   await collect((onLine) =>
     chat.turn({ input: { text: 'three' }, conversation: rewound.conversation }, onLine),
@@ -2174,7 +2203,56 @@ Deno.test('a rewind cuts the conversation and the next message goes on from the 
     seen.at(-1)?.map((message) => message.role),
     ['user', 'assistant', 'user'],
   );
-  await assertRefused(() => chat.rewind({ conversation: refOf(chat), at: 99 }), 'error.request');
+  await assertRefused(
+    () => chat.rewind({ conversation: refOf(chat), after: 'no-such-block' }),
+    'error.request',
+  );
+});
+/** The page of the conversation before `before`, as the browser reads it. */
+function olderPage(chat: Chat, request: { conversation: string; before: string }) {
+  if (!chat.earlier) throw new Error('expected the browser to read older pages');
+  return chat.earlier(request);
+}
+Deno.test('the page reads the newest page, then older pages before a cursor, while the model reads it all', async () => {
+  const seen: (TurnHistoryMessage[] | undefined)[] = [];
+  const handler = createTheoremHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
+    profile: profile('handler-paged'),
+    provider: () => fixtureHostOptions(echoProvider(seen)),
+    conversationStore: createMemoryConversationStore({ pageBlocks: 4 }),
+  });
+  const chat = transportFor(handler);
+  for (const text of ['one', 'two', 'three', 'four']) {
+    await collect((onLine) => chat.turn({ input: { text }, conversation: chat.ref() }, onLine));
+  }
+  // invariant: The page is for the page; the model reads every message the conversation holds.
+  assertEquals(seen.at(-1)?.length, 7);
+  const ref = refOf(chat);
+  const newest = await chat.conversation({ conversation: ref });
+  assertEquals(newest.earlier !== undefined, true, 'the newest page held the whole conversation');
+  const pages = [newest.transcript];
+  for (let before = newest.earlier; before !== undefined; ) {
+    const page = await olderPage(chat, { conversation: ref, before });
+    pages.unshift(page.transcript);
+    before = page.earlier;
+  }
+  const whole = pages.flat();
+  assertEquals(
+    whole.flatMap((block) => (block.kind === 'user-text' ? [block.text] : [])),
+    ['one', 'two', 'three', 'four'],
+  );
+  // A rewind names its cut by a block in an older page.
+  const firstEnd = whole.find((block) => block.kind === 'turn-done');
+  const rewound = await chat.rewind({ conversation: ref, after: firstEnd?.id ?? null });
+  assertEquals(rewound.view.earlier, undefined);
+  assertEquals(
+    rewound.view.transcript.flatMap((block) => (block.kind === 'user-text' ? [block.text] : [])),
+    ['one'],
+  );
+  await assertRefused(
+    () => olderPage(chat, { conversation: ref, before: 'no-such-block' }),
+    'error.request',
+  );
 });
 Deno.test('a sealed store hands the browser a new ref each write, and a stolen one opens nothing', async () => {
   const seen: (TurnHistoryMessage[] | undefined)[] = [];

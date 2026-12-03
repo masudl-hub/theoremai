@@ -54,17 +54,22 @@ export type PausedReply = {
   stated?: StatedTurn;
   /** The reply's id under its chat's hold, so the reply that goes on after its gates resumes what it read. */
   reply?: string;
+  /** What the reply's blocks' ids start with, the same while it waits and once it commits. */
+  idPrefix: string;
 };
 
 /** One conversation as the host stores it. */
 export type StoredConversation = {
-  version: 2;
+  version: 3;
   /**
    * The conversation's own id, kept through its rewinds. Each turn carries it as
    * `conversationId`, which its trace records as `gen_ai.conversation.id`.
    */
   id: string;
-  /** What the person reads, without the paused reply. */
+  /**
+   * What the person reads, without the paused reply. Each block's id is its own in the whole
+   * conversation: a page's cursor and a rewind name a block by it.
+   */
   transcript: TranscriptBlock[];
   /** What the model reads on the next turn, compacted when the profile compacts. */
   history: TurnHistoryMessage[];
@@ -74,7 +79,28 @@ export type StoredConversation = {
   /** The history's size in tokens as the last compaction measured it. */
   historyTokens?: number;
   paused?: PausedReply;
+  /**
+   * The cursor of the blocks this copy leaves out before `transcript`, as the store's read issued
+   * it (`TranscriptWindow`). Absent when `transcript` starts the conversation. A write of this copy
+   * keeps the blocks the cursor names and puts `transcript` after them.
+   */
+  earlier?: string;
 };
+
+/**
+ * What part of the transcript a read takes. The store pages it; Theorem never counts blocks.
+ * - `whole`: every block. A rewind, which rebuilds the history from the blocks it keeps.
+ * - `newest`: the newest page, as the store sizes it. What a page draws first.
+ * - `before`: the page before `cursor`, a cursor this store issued as `earlier`.
+ * - `none`: no blocks. A reply reads the history, not the transcript, and only appends to it.
+ *
+ * A page never splits one reply: it starts at the conversation's start or after a `turn-done`.
+ */
+export type TranscriptWindow =
+  | { kind: 'whole' }
+  | { kind: 'newest' }
+  | { kind: 'before'; cursor: string }
+  | { kind: 'none' };
 
 const pausedReply = z.object({
   events: z.array(turnEventSchema),
@@ -92,11 +118,32 @@ const pausedReply = z.object({
   effort: z.string().optional(),
   stated: statedTurnSchema.optional(),
   reply: z.string().min(1).optional(),
+  idPrefix: z.string().min(1),
 });
 true satisfies Equals<z.infer<typeof pausedReply>, PausedReply>;
 
+/** `conversation`, refused when a block id repeats in its transcript. */
+function ownIds(conversation: StoredConversation): StoredConversation {
+  const repeated = repeatedId(conversation.transcript);
+  if (repeated === undefined) return conversation;
+  // labels-exempt: internal diagnostic; the user reads error.internal
+  throw new TheoremError('internal', 'a write repeats a block id the conversation holds', {
+    cause: { code: 'transcript_id_repeats', id: repeated },
+  });
+}
+
+/** The first block id `transcript` holds twice; undefined when each block's id is its own. */
+function repeatedId(transcript: readonly TranscriptBlock[]): string | undefined {
+  const seen = new Set<string>();
+  for (const { id } of transcript) {
+    if (seen.has(id)) return id;
+    seen.add(id);
+  }
+  return undefined;
+}
+
 const storedConversation = z.object({
-  version: z.literal(2),
+  version: z.literal(3),
   id: z.string().min(1),
   transcript: z.array(transcriptBlockSchema),
   history: z.array(turnHistoryMessageSchema),
@@ -104,6 +151,7 @@ const storedConversation = z.object({
   inputTokens: z.number().optional(),
   historyTokens: z.number().optional(),
   paused: pausedReply.optional(),
+  earlier: z.string().min(1).optional(),
 });
 true satisfies Equals<z.infer<typeof storedConversation>, StoredConversation>;
 /** A stored conversation as a host's own store reads it back. */
@@ -111,7 +159,7 @@ export const storedConversationSchema: z.ZodType<StoredConversation> = storedCon
 
 /** An empty conversation: what a chat with no ref starts from. */
 export function emptyConversation(): StoredConversation {
-  return { version: 2, id: crypto.randomUUID(), transcript: [], history: [] };
+  return { version: 3, id: crypto.randomUUID(), transcript: [], history: [] };
 }
 
 export interface ConversationSnapshot {
@@ -279,12 +327,21 @@ export type ConversationWriteResult =
  * session, so a ref from another session opens nothing.
  */
 export interface TheoremConversationStore {
-  /** The conversation, or undefined when this session has none under `ref`. */
-  read(sessionId: string, ref: string): Promise<ConversationSnapshot | undefined>;
+  /**
+   * The conversation with the part of its transcript `window` names, or undefined when this
+   * session has none under `ref`. A store that does not page returns the whole transcript, with
+   * no `earlier`.
+   */
+  read(
+    sessionId: string,
+    ref: string,
+    window: TranscriptWindow,
+  ): Promise<ConversationSnapshot | undefined>;
   /**
    * Compare and replace. A null `ref` creates a conversation; otherwise the
    * write lands only on a conversation this session can read, while its
-   * stored revision is still `expectedRevision`.
+   * stored revision is still `expectedRevision`. When `next.earlier` is set, the
+   * blocks that cursor leaves out stay before `next.transcript`.
    */
   write(
     sessionId: string,
@@ -313,11 +370,98 @@ export function unknownConversation(cause?: unknown): TheoremError {
   });
 }
 
+/** How a store that keeps the whole transcript pages it for a read. */
+export type TranscriptPaging = {
+  /**
+   * The fewest blocks a page holds. A page grows back to the start of the reply it would split.
+   * Unset, every read but `none` takes the whole transcript.
+   */
+  pageBlocks?: number;
+};
+
+function checkedPaging({ pageBlocks }: TranscriptPaging): number | undefined {
+  if (pageBlocks === undefined || (Number.isSafeInteger(pageBlocks) && pageBlocks > 0))
+    return pageBlocks;
+  throw new TheoremError('config', labelText('error.config'), {
+    cause: { code: 'transcript_paging_options', pageBlocks },
+  });
+}
+
+/** Whether a page may start at `index`: the transcript's start, or just after a reply ended. */
+function startsReply(transcript: readonly TranscriptBlock[], index: number): boolean {
+  return index === 0 || transcript[index - 1]?.kind === 'turn-done';
+}
+
+/** Where the page that ends before `end` starts: the latest reply start that leaves it `size` blocks or more. */
+function pageStart(transcript: readonly TranscriptBlock[], end: number, size: number): number {
+  for (let at = end - size; at > 0; at -= 1) if (startsReply(transcript, at)) return at;
+  return 0;
+}
+
+/** Refuses a `before` cursor the conversation does not hold: a rewind cut it away. */
+function unknownCursor(cursor: string): TheoremError {
+  // labels-exempt: internal diagnostic; the user reads error.request
+  return new TheoremError('request', 'no transcript page before this cursor', {
+    cause: { code: 'transcript_cursor_unknown', cursor },
+  });
+}
+
+/**
+ * `conversation`, stored whole, with the part of its transcript `window` names. Its cursor is the
+ * id of the last block it leaves out before the page. With no `pageBlocks`, a page is everything
+ * before where it ends.
+ */
+export function transcriptWindow(
+  conversation: StoredConversation,
+  window: TranscriptWindow,
+  pageBlocks: number | undefined,
+): StoredConversation {
+  const { earlier: _earlier, ...whole } = conversation;
+  const { transcript } = whole;
+  const page = (end: number, start: number) => ({
+    ...whole,
+    transcript: transcript.slice(start, end),
+    ...(start > 0 ? { earlier: transcript[start - 1]?.id ?? '' } : {}),
+  });
+  const sized = (end: number) =>
+    page(end, pageBlocks === undefined ? 0 : pageStart(transcript, end, pageBlocks));
+  switch (window.kind) {
+    case 'whole':
+      return whole;
+    case 'none':
+      return page(transcript.length, transcript.length);
+    case 'newest':
+      return sized(transcript.length);
+    case 'before': {
+      const through = transcript.findIndex((block) => block.id === window.cursor);
+      if (through < 0) throw unknownCursor(window.cursor);
+      return sized(through + 1);
+    }
+  }
+}
+
+/**
+ * `next` as the whole conversation: the blocks `stored` holds through `next.earlier`, then
+ * `next.transcript`. Undefined when `stored` no longer holds that cursor.
+ */
+function wholeOf(
+  next: StoredConversation,
+  stored: StoredConversation | undefined,
+): StoredConversation | undefined {
+  const { earlier, ...rest } = next;
+  if (earlier === undefined) return ownIds(rest);
+  const held = stored?.transcript ?? [];
+  const through = held.findIndex((block) => block.id === earlier);
+  if (through < 0) return undefined;
+  return ownIds({ ...rest, transcript: [...held.slice(0, through + 1), ...rest.transcript] });
+}
+
 /** Conversations in process memory, until the limits it is given. For one instance. */
 export function createMemoryConversationStore(
-  options: Omit<MemorySessionStoreOptions, 'sessionLimits'> = {},
+  options: Omit<MemorySessionStoreOptions, 'sessionLimits'> & TranscriptPaging = {},
 ): TheoremConversationStore {
   const { ttlMs, maxSessions } = memoryStoreLimits(options);
+  const pageBlocks = checkedPaging(options);
   const conversations = new Map<
     string,
     { sessionId: string; snapshot: ConversationSnapshot; touched: number }
@@ -342,7 +486,9 @@ export function createMemoryConversationStore(
     // invariant: A ref this session cannot read takes no write, so no session overwrites another's conversation.
     if (ref !== null && snapshot === undefined) return { written: false };
     if ((snapshot?.revision ?? null) !== expectedRevision) return { written: false };
-    const conversation = keptEnds(storedConversation.parse(next), snapshot?.conversation);
+    const whole = wholeOf(storedConversation.parse(next), snapshot?.conversation);
+    if (!whole) return { written: false };
+    const conversation = keptEnds(whole, snapshot?.conversation);
     const key = ref ?? crypto.randomUUID();
     const revision = crypto.randomUUID();
     conversations.delete(key);
@@ -359,7 +505,18 @@ export function createMemoryConversationStore(
     return { written: true, ref: key, revision };
   };
   return {
-    read: (sessionId, ref) => Promise.resolve(structuredClone(current(sessionId, ref))),
+    read: (sessionId, ref, window) =>
+      new Promise((resolve) => {
+        const snapshot = current(sessionId, ref);
+        resolve(
+          snapshot && {
+            ...structuredClone(snapshot),
+            conversation: structuredClone(
+              transcriptWindow(snapshot.conversation, window, pageBlocks),
+            ),
+          },
+        );
+      }),
     // why: A write that fails its check rejects, as any store's does, rather than throwing at the call.
     write: (...args) => new Promise((resolve) => resolve(written(...args))),
     end: (sessionId, ending) =>
@@ -404,7 +561,7 @@ function keptEnds(
   return transcript === next.transcript ? next : { ...next, transcript: [...transcript] };
 }
 
-export type SealedConversationStoreOptions = {
+export type SealedConversationStoreOptions = TranscriptPaging & {
   /** Every sealing key still in use, by version: each at least 32 bytes, kept off the browser. */
   keys: Readonly<Record<number, string>>;
   /** The key that seals new writes. */
@@ -428,14 +585,21 @@ export function createSealedConversationStore(
       cause: { code: 'conversation_seal_key_missing', keyVersion: options.keyVersion },
     });
   }
+  const pageBlocks = checkedPaging(options);
+  const opened = async (sessionId: string, sealed: string) => {
+    const plaintext = await openSecret({ sealed, keys: options.keys, binding: [sessionId] })
+      // why: A seal that does not open is a ref this session does not own; the caller refuses it.
+      .catch(() => undefined);
+    if (plaintext === undefined) return undefined;
+    // why: A seal of an older shape is a conversation this store no longer opens, as when its key
+    // changed: the page's restore goes on from its own copy.
+    return storedConversation.safeParse(JSON.parse(plaintext)).data;
+  };
   return {
-    async read(sessionId, ref) {
-      const plaintext = await openSecret({ sealed: ref, keys: options.keys, binding: [sessionId] })
-        // why: A seal that does not open is a ref this session does not own; the caller refuses it.
-        .catch(() => undefined);
-      if (plaintext === undefined) return undefined;
-      const conversation = storedConversation.parse(JSON.parse(plaintext));
-      return { revision: ref, conversation };
+    async read(sessionId, ref, window) {
+      const conversation = await opened(sessionId, ref);
+      if (conversation === undefined) return undefined;
+      return { revision: ref, conversation: transcriptWindow(conversation, window, pageBlocks) };
     },
     // why: The browser carries the conversation, so the server holds nothing to put an end on.
     end: () => Promise.resolve(),
@@ -443,7 +607,12 @@ export function createSealedConversationStore(
       // invariant: This store keeps no holds, so a reply whose hold lost the conversation writes nothing here.
       if (context?.ended === 'lost') return { written: false };
       if (ref !== expectedRevision) return { written: false };
-      const conversation = storedConversation.parse(next);
+      const parsed = storedConversation.parse(next);
+      // why: A copy that leaves blocks out keeps them from the seal it was read from.
+      const stored =
+        parsed.earlier === undefined || ref === null ? undefined : await opened(sessionId, ref);
+      const conversation = wholeOf(parsed, stored);
+      if (!conversation) return { written: false };
       const sealed = await sealSecret({
         plaintext: JSON.stringify(conversation),
         key: sealKey,

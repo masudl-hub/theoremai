@@ -356,7 +356,7 @@ Deno.test('a reply that goes on, compacts, and fails leaves no result it read in
     held.free();
     await handles[0].done;
     const paused = await say(transport, 'check first', ref);
-    const snapshot = await conversationStore.read('one-person', paused);
+    const snapshot = await conversationStore.read('one-person', paused, { kind: 'whole' });
     assert(snapshot?.conversation.paused, 'expected the reply to pause on a gate');
     const { events } = snapshot.conversation.paused;
     assert(
@@ -422,7 +422,7 @@ Deno.test('a reply that goes on, compacts, and fails leaves no result it read in
     })();
     assert(failed instanceof Error, 'the failed reply did not throw');
     assertEquals(failed.message, 'the-model-broke');
-    const after = await conversationStore.read('one-person', next);
+    const after = await conversationStore.read('one-person', next, { kind: 'whole' });
     assert(after, 'the failed reply saved nothing');
     assertEquals(after.conversation.paused, undefined);
     assertEquals(

@@ -1388,7 +1388,12 @@ function buildLiveSession(args: {
     assistantAnnounced = false;
     // why: words that ended in a tool call or a finished generation were said whole, even when
     // the session ends before the turn does (the model hung up, or the user did while it worked).
-    const line: ModelLine = { text, events, sent: 0, end: ending && speaking ? 'cut_off' : 'finished' };
+    const line: ModelLine = {
+      text,
+      events,
+      sent: 0,
+      end: ending && speaking ? 'cut_off' : 'finished',
+    };
     // why: A phase of a call this line holds may arrive from here on, while the line is being kept.
     for (const event of events) {
       if (event.type === 'tool') lineOfCall.set(event.tool.callId, line);

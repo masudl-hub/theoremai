@@ -382,9 +382,7 @@ Deno.test('liveCaptionTranscript drops speech the agent broke off and began agai
       working: false,
       lastFinished: null,
       openLines: { user: UNNAMED, agent: UNNAMED },
-    }).blocks.map(
-      (block) => block.id,
-    );
+    }).blocks.map((block) => block.id);
   const start = [
     { id: 'q', line: UNNAMED, role: 'user' as const, text: 'Plan a trip' },
     thought('t1', 'Plan'),
@@ -407,13 +405,10 @@ Deno.test('liveCaptionTranscript drops speech the agent broke off and began agai
   ]);
   assertEquals(ids(start, again), ['q', 't1-1', 't2-1', 'interim-agent']);
   // Different words after a thought are a second line, and a later reply never replaces an earlier one.
-  assertEquals(ids([...start, { id: 'a2', line: UNNAMED, role: 'agent', text: 'Here is the plan.' }]), [
-    'q',
-    't1-1',
-    'a1',
-    't2-1',
-    'a2',
-  ]);
+  assertEquals(
+    ids([...start, { id: 'a2', line: UNNAMED, role: 'agent', text: 'Here is the plan.' }]),
+    ['q', 't1-1', 'a1', 't2-1', 'a2'],
+  );
   assertEquals(
     ids([
       ...start,
@@ -423,16 +418,18 @@ Deno.test('liveCaptionTranscript drops speech the agent broke off and began agai
     ['q', 't1-1', 'a1', 't2-1', 'q2', 'a2'],
   );
   // A short line is restarted only by one that opens with all of it.
-  const short = [{ id: 'a1', line: UNNAMED, role: 'agent' as const, text: 'Okay.' }, thought('t', 'x')];
-  assertEquals(ids([...short, { id: 'a2', line: UNNAMED, role: 'agent', text: 'Okay. Here it is.' }]), [
-    't-1',
-    'a2',
-  ]);
-  assertEquals(ids([...short, { id: 'a2', line: UNNAMED, role: 'agent', text: 'Okra is cheap.' }]), [
-    'a1',
-    't-1',
-    'a2',
-  ]);
+  const short = [
+    { id: 'a1', line: UNNAMED, role: 'agent' as const, text: 'Okay.' },
+    thought('t', 'x'),
+  ];
+  assertEquals(
+    ids([...short, { id: 'a2', line: UNNAMED, role: 'agent', text: 'Okay. Here it is.' }]),
+    ['t-1', 'a2'],
+  );
+  assertEquals(
+    ids([...short, { id: 'a2', line: UNNAMED, role: 'agent', text: 'Okra is cheap.' }]),
+    ['a1', 't-1', 'a2'],
+  );
 });
 
 Deno.test('groupTranscriptBlocks starts a new turn at a break', () => {
@@ -1239,11 +1236,20 @@ Deno.test('applyLiveTurnEvent keeps the step that ended last, by when it ended',
     type: 'tool',
     tool: { ...note, phase: 'complete', at: 2, output: {}, activityPast: 'Wrote a note' },
   });
-  assertEquals(state.lastFinished, { callId: 'c2', name: 'write_note', activityPast: 'Wrote a note' });
+  assertEquals(state.lastFinished, {
+    callId: 'c2',
+    name: 'write_note',
+    activityPast: 'Wrote a note',
+  });
   // The earlier call ends later, in the work that made it: it is the one that ended last.
   state = applyLiveTurnEvent(state, {
     type: 'tool',
-    tool: { ...search, phase: 'error', at: 3, failure: { code: 'offline', kind: 'failed', message: 'offline' } },
+    tool: {
+      ...search,
+      phase: 'error',
+      at: 3,
+      failure: { code: 'offline', kind: 'failed', message: 'offline' },
+    },
   });
   assertEquals(state.lastFinished, { callId: 'c1', name: 'search_shops' });
   state = applyLiveTurnEvent(state, { type: 'tool', tool: { ...note, phase: 'cancel', at: 4 } });
@@ -1262,7 +1268,10 @@ Deno.test("a live call's step line is the running step, else the held one as the
   const held = { callId: 'c1', name: 'write_note', activityPast: 'wrote a note' };
   assertEquals(liveStepLabel(t, 'calling_tool', running, held), 'Searching the web');
   assertEquals(liveStepLabel(t, 'listening', null, held, 'sentence'), 'Wrote a note');
-  assertEquals(liveStepLabel(t, 'listening', null, { callId: 'c1', name: 'write_note' }), 'Write note');
+  assertEquals(
+    liveStepLabel(t, 'listening', null, { callId: 'c1', name: 'write_note' }),
+    'Write note',
+  );
   assertEquals(liveStepLabel(t, 'listening', null, null), null);
 });
 

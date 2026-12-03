@@ -165,7 +165,9 @@ Deno.test('a user line is kept under the id its note gave, before the tool call 
   await call.deliver(heard('My name'), heard(' is Ada.'), {
     toolCall: { functionCalls: [{ id: 'c1', name: 'live_lookup', args: {} }] },
   });
-  assertEquals(host.kept, [{ id: 'msg.1', role: 'user', text: 'My name is Ada.', end: 'finished' }]);
+  assertEquals(host.kept, [
+    { id: 'msg.1', role: 'user', text: 'My name is Ada.', end: 'finished' },
+  ]);
   assertEquals(host.log, ['keep msg.1', 'tool']);
   // msg.2 is the model's first line, reserved at the open.
   assertEquals(call.clientTexts(false), ['[note] user msg.3']);
@@ -266,7 +268,12 @@ Deno.test('a typed line takes the id the model was given, as a spoken one does',
   const call = await openLines('lines_typed', host.lines);
   await call.session.sendText('What is this leaf?');
   await call.deliver(said('A fig.'), TURN_COMPLETE);
-  assertEquals(host.kept[0], { id: 'msg.1', role: 'user', text: 'What is this leaf?', end: 'finished' });
+  assertEquals(host.kept[0], {
+    id: 'msg.1',
+    role: 'user',
+    text: 'What is this leaf?',
+    end: 'finished',
+  });
   await call.end();
 });
 

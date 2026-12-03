@@ -140,7 +140,7 @@ Deno.test('geminiLive signs in with the key in the query, waits for setup, and s
   assertEquals(live.closeInfo?.(), { code: 1000, reason: 'bye' });
 });
 
-Deno.test('a binding\'s proactivity goes into setup as given; without one, setup has none', async () => {
+Deno.test("a binding's proactivity goes into setup as given; without one, setup has none", async () => {
   const proactive = open(script, {}, undefined, undefined, undefined, {
     proactivity: { proactiveVideo: true },
   });
@@ -150,7 +150,8 @@ Deno.test('a binding\'s proactivity goes into setup as given; without one, setup
 
   const plain = open(script);
   await Array.fromAsync((await plain.session()).events());
-  assertEquals('proactivity' in (plain.sockets[0]?.sent[0]?.setup as JsonObject), false);
+  const plainSetup = plain.sockets[0]?.sent[0]?.setup as JsonObject;
+  assertEquals('proactivity' in plainSetup, false);
 });
 
 Deno.test('a quota close at setup reopens on the fallback key', async () => {

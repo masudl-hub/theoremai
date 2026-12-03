@@ -68,8 +68,14 @@ function assertBadEnvelope(raw: unknown): void {
 
 Deno.test('parseLiveServerEnvelope reads a line event as a line, and a line without an id as malformed', () => {
   const line = { type: 'line', line: { id: 'msg.1', role: 'assistant' } };
-  assertEquals(readEnvelope({ type: 'events', events: [line] }), { type: 'events', events: [line] });
-  const read = readEnvelope({ type: 'events', events: [{ type: 'line', line: { id: '', role: 'user' } }] });
+  assertEquals(readEnvelope({ type: 'events', events: [line] }), {
+    type: 'events',
+    events: [line],
+  });
+  const read = readEnvelope({
+    type: 'events',
+    events: [{ type: 'line', line: { id: '', role: 'user' } }],
+  });
   assertEquals(read.type === 'events' ? read.events.map((event) => event.type) : read.type, [
     'malformed',
   ]);
@@ -2140,7 +2146,12 @@ Deno.test('afterDelivered runs once the relay has the page answer, and never goe
     operationId: 'o',
   });
   assertEquals(order, ['relay checks', 'relay has the answer', 'after delivered']);
-  assertEquals(sent.at(-1), { callId: 'c', operationId: 'o', grantId: 'grant', output: { ended: true } });
+  assertEquals(sent.at(-1), {
+    callId: 'c',
+    operationId: 'o',
+    grantId: 'grant',
+    output: { ended: true },
+  });
 });
 
 Deno.test('afterDelivered does not run when the answer never reaches the relay', async () => {

@@ -41,7 +41,7 @@ const options: z.ZodType<GeminiLiveOptions> = z.strictObject({
   proactivity: z
     .strictObject({
       proactiveAudio: z.boolean().optional().describe(
-        'Let the model stay silent when the input asks nothing of it. Unset: the model\'s default.', // labels-exempt: builder field description, read by the studio and docs
+        "Let the model stay silent when the input asks nothing of it. Unset: the model's default.", // labels-exempt: builder field description, read by the studio and docs
       ),
       proactiveVideo: z.boolean().optional().describe(
         'Let the model speak unprompted when the camera or screen shows something worth saying. Unset: off.', // labels-exempt: builder field description, read by the studio and docs

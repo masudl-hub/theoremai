@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 
-import { assertEquals, assertThrows } from '@std/assert';
+import { assertEquals, assertInstanceOf, assertThrows } from '@std/assert';
 import { labelText, TheoremError, type ToolGate, type TurnEvent } from '../../mod.ts';
 import {
   applyLiveTurnToolEvent,
@@ -1453,20 +1453,27 @@ Deno.test('a hang-up with no reason from the host still closes with code 1000', 
   }
 });
 
-Deno.test('a reason no close frame can carry is refused before the call hangs up', async () => {
+Deno.test('a reason no close frame can carry still hangs up, with no reason, and is reported after', async () => {
   const live = liveHarness();
+  const errors: Error[] = [];
   const client = new LiveSessionClient({
     createSocket: live.createSocket,
     voiceIngress: false,
     hangUpReason: () => 'x'.repeat(124),
+    onError: (error) => void errors.push(error),
   });
   try {
     await client.connect();
     const [socket] = live.sockets;
     if (socket === undefined) throw new Error('no socket');
+    const closes: unknown[][] = [];
+    socket.close = (...args: unknown[]) => void closes.push(args);
     await live.ready(socket);
-    assertThrows(() => client.disconnect(), TheoremError);
-    assertEquals(client.sendVideo('frame'), true);
+    client.disconnect();
+    assertEquals(closes, [[1000, undefined]]);
+    assertEquals(client.sendVideo('frame'), false);
+    assertEquals(errors.length, 1);
+    assertInstanceOf(errors[0], TheoremError);
   } finally {
     live.restore();
   }

@@ -151,8 +151,8 @@ export interface LiveClientOptions extends LiveClientTuning {
   pageTools?: PageTools;
   /**
    * The reason a hang-up's close frame carries, read as the call hangs up: a relay that reads it
-   * tells a hang-up, and the host's own why, from a lost connection. At most 123 bytes of UTF-8;
-   * `undefined` gives none. A hang-up closes the socket with code 1000 either way; a socket the
+   * tells a hang-up, and the host's own why, from a lost connection. At most 123 bytes of UTF-8:
+   * a longer one hangs up with no reason and goes to `onError` after; `undefined` gives none. A hang-up closes the socket with code 1000 either way; a socket the
    * client lets go for a reconnect closes with no code.
    */
   hangUpReason?: () => string | undefined;
@@ -1220,20 +1220,24 @@ export class LiveSessionClient {
   }
 
   public disconnect(): void {
-    const reason = this.options.hangUpReason?.();
-    const reasonBytes = reason === undefined ? 0 : new TextEncoder().encode(reason).length;
-    if (reasonBytes > CLOSE_REASON_MAX_BYTES) {
-      // labels-exempt: internal diagnostic; a host's reason that no socket can carry
-      throw new TheoremError('request', `hangUpReason is over ${CLOSE_REASON_MAX_BYTES} bytes`);
-    }
+    const asked = this.options.hangUpReason?.();
+    const fits =
+      asked === undefined || new TextEncoder().encode(asked).length <= CLOSE_REASON_MAX_BYTES;
     const end: LiveCallEnd = this.callConnected ? { cause: 'user' } : { cause: 'cancelled' };
     this.clearReconnect();
     this.lostAt = undefined;
     this.providerState = undefined;
-    this.teardownConnection({ kind: 'hang-up', reason });
+    // why: a reason no close frame can carry must not keep the call up; it is reported after.
+    this.teardownConnection({ kind: 'hang-up', reason: fits ? asked : undefined });
     closeAudio(this.takePreparedAudio());
     this.setStatus('disconnected');
     this.endCall(end);
+    if (!fits) {
+      this.options.onError?.(
+        // labels-exempt: internal diagnostic; a host's reason that no socket can carry
+        new TheoremError('request', `hangUpReason is over ${CLOSE_REASON_MAX_BYTES} bytes`),
+      );
+    }
   }
 
   /** The page's prepared audio output, once, while it is still open. */

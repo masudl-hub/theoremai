@@ -50,7 +50,6 @@ const options: z.ZodType<GeminiLiveOptions> = z.strictObject({
     .optional()
     .describe('When the model may speak, or stay silent, without being asked.'), // labels-exempt: builder field description, read by the studio and docs
 });
-type Options = z.infer<typeof options>;
 type Frames = AsyncIterator<JsonObject>;
 
 const NORMAL_CLOSE = 1000;
@@ -97,7 +96,7 @@ async function setupComplete(frames: Frames, context: ProtocolContext): Promise<
   }
 }
 
-function wireRequest(context: ProtocolContext<Options>, request: ProtocolRequest<State>) {
+function wireRequest(context: ProtocolContext<GeminiLiveOptions>, request: ProtocolRequest<State>) {
   const handle = request.state?.liveHandle;
   const history = request.history ?? [];
   const builtins = googleBuiltins(request.builtins);
@@ -221,7 +220,7 @@ function session(
 }
 
 /** Gemini Live: a spoken session over one WebSocket. */
-export const geminiLive: Protocol<Options> = defineProtocol({
+export const geminiLive: Protocol<GeminiLiveOptions> = defineProtocol({
   id: 'geminiLive',
   name: 'Gemini Live',
   description: "Google's Live API for Gemini: a spoken session over one WebSocket.", // labels-exempt: builder field description, read by the studio and docs

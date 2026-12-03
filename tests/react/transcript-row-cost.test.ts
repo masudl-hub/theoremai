@@ -1,0 +1,191 @@
+/// <reference lib="dom" />
+/// <reference lib="deno.ns" />
+import { assert, assertEquals } from '@std/assert';
+import { Window } from 'happy-dom';
+
+const win = new Window({ url: 'http://localhost/' });
+for (const key of [
+  'window',
+  'document',
+  'navigator',
+  'Node',
+  'Element',
+  'HTMLElement',
+  'HTMLDivElement',
+  'HTMLButtonElement',
+  'Text',
+  'Range',
+  'Selection',
+  'MutationObserver',
+  'getComputedStyle',
+  'matchMedia',
+  'requestAnimationFrame',
+  'cancelAnimationFrame',
+  'ResizeObserver',
+  'IntersectionObserver',
+  'NodeFilter',
+  'DocumentFragment',
+  'Event',
+  'FocusEvent',
+  'PointerEvent',
+  'KeyboardEvent',
+  'InputEvent',
+]) {
+  const value = key === 'window' ? win : (win as unknown as Record<string, unknown>)[key];
+  const bound = /^(get|request|cancel|match)/.test(key)
+    ? (value as (...args: unknown[]) => unknown).bind(win)
+    : value;
+  Object.defineProperty(globalThis, key, { value: bound, configurable: true, writable: true });
+}
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+// why: Specifiers held in values keep the type check off the React tree, which has its own.
+const load = (path: string) => import(path);
+const react = '../../react/node_modules';
+const React = await load(`${react}/react/index.js`);
+const { createRoot } = await load(`${react}/react-dom/client.js`);
+const { ChatTranscript } = await load('../../react/src/ui/ChatTranscript.tsx');
+const { act, createElement: h } = React.default ?? React;
+// why: `deno coverage` loses files when deno.json sets a JSX runtime, so the .tsx under test
+// transpiles to the classic one, which reads this global.
+Object.assign(globalThis, { React: React.default ?? React });
+
+const HOUR_MS = 3_600_000;
+// why: Times an hour old draw Astryx's relative time, not the first minute's "now".
+const clock = { timeOf: () => Date.now() - HOUR_MS, replyStart: () => undefined };
+
+/** `count` exchanges, each a prompt and its reply. */
+function exchanges(count: number): unknown[] {
+  return Array.from({ length: count }, (_, index) => [
+    { id: `u${String(index)}`, kind: 'user-text', text: `Question ${String(index)}` },
+    { id: `a${String(index)}`, kind: 'text', text: `Answer ${String(index)}` },
+  ]).flat();
+}
+
+/** Intervals started and not yet cleared, counted from here on. */
+function countIntervals(): { live: () => number; restore: () => void } {
+  const live = new Set<unknown>();
+  const { setInterval: start, clearInterval: clear } = globalThis;
+  globalThis.setInterval = ((...args: Parameters<typeof start>) => {
+    const id = start(...args);
+    live.add(id);
+    return id;
+  }) as typeof start;
+  globalThis.clearInterval = ((id: Parameters<typeof clear>[0]) => {
+    live.delete(id);
+    clear(id);
+  }) as typeof clear;
+  return {
+    live: () => live.size,
+    restore: () => {
+      globalThis.setInterval = start;
+      globalThis.clearInterval = clear;
+    },
+  };
+}
+
+type Drawn = {
+  host: HTMLElement;
+  tooltips: () => number;
+  times: () => number;
+  intervals: () => number;
+  copyButtons: () => HTMLButtonElement[];
+  done: () => Promise<void>;
+};
+
+async function draw(count: number): Promise<Drawn> {
+  const intervals = countIntervals();
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  await act(() =>
+    root.render(h(ChatTranscript, { blocks: exchanges(count), streaming: false, clock })),
+  );
+  return {
+    host,
+    tooltips: () => host.querySelectorAll('[role="tooltip"]').length,
+    times: () => host.querySelectorAll('time').length,
+    intervals: intervals.live,
+    copyButtons: () => [...host.querySelectorAll<HTMLButtonElement>('button[aria-label="Copy"]')],
+    done: async () => {
+      await act(() => root.unmount());
+      host.remove();
+      intervals.restore();
+    },
+  };
+}
+
+/** Draws `count` exchanges, runs `check` on them, and always takes them down again. */
+async function withDrawn(
+  count: number,
+  check: (drawn: Drawn) => void | Promise<void>,
+): Promise<void> {
+  const drawn = await draw(count);
+  try {
+    await check(drawn);
+  } finally {
+    await drawn.done();
+  }
+}
+
+const pointer = (type: string) =>
+  new PointerEvent(type, { bubbles: true, pointerType: 'mouse', relatedTarget: null });
+
+Deno.test('a message nobody shows holds no tooltip and runs no clock', async () => {
+  let fewCost: { tooltips: number; intervals: number } | undefined;
+  await withDrawn(5, (few) => {
+    assertEquals(few.times(), 10);
+    fewCost = { tooltips: few.tooltips(), intervals: few.intervals() };
+  });
+  await withDrawn(40, (many) => {
+    assertEquals(many.times(), 80);
+    // why: Only the newest message shows its details as it lands; the other 79 cost nothing more.
+    assertEquals({ tooltips: many.tooltips(), intervals: many.intervals() }, fewCost);
+  });
+});
+
+Deno.test('hovering a message mounts its tooltips and live time; leaving it lets them go', async () => {
+  await withDrawn(20, async (drawn) => {
+    const before = { tooltips: drawn.tooltips(), intervals: drawn.intervals() };
+    const button = drawn.copyButtons()[0];
+    assert(button);
+    await act(() => button.dispatchEvent(pointer('pointerover')));
+    assert(drawn.tooltips() > before.tooltips);
+    assertEquals(drawn.intervals(), before.intervals + 1);
+    assertEquals(drawn.copyButtons()[0], button);
+    await act(() => button.dispatchEvent(pointer('pointerout')));
+    assertEquals({ tooltips: drawn.tooltips(), intervals: drawn.intervals() }, before);
+  });
+});
+
+Deno.test('focus that shows a message stays on its copy button', async () => {
+  await withDrawn(20, async (drawn) => {
+    const button = drawn.copyButtons()[0];
+    assert(button);
+    const before = drawn.tooltips();
+    await act(() => button.focus());
+    assertEquals(document.activeElement, button);
+    assertEquals(drawn.copyButtons()[0], button);
+    assert(drawn.tooltips() > before);
+    assertEquals(button.getAttribute('aria-describedby') !== null, true);
+  });
+});
+
+Deno.test('a tap on a shown time keeps the details and its hover card', async () => {
+  await withDrawn(20, async (drawn) => {
+    const time = drawn.host.querySelector('time');
+    assert(time);
+    const tap = (target: Element) =>
+      act(() =>
+        target.dispatchEvent(
+          new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }),
+        ),
+      );
+    await tap(time.parentElement ?? time);
+    const shown = drawn.host.querySelector('time[tabindex]');
+    assert(shown, 'a tap shows the details');
+    const intervals = drawn.intervals();
+    await tap(shown);
+    assertEquals(drawn.host.querySelector('time[tabindex]'), shown);
+    assertEquals(drawn.intervals(), intervals);
+  });
+});

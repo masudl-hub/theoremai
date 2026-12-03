@@ -39,6 +39,7 @@ import {
   memo,
   type PointerEvent,
   type ReactNode,
+  type RefObject,
   useCallback,
   useContext,
   useEffect,
@@ -304,36 +305,82 @@ type BlockHandlers = {
   authenticate: (block: TranscriptBlock, secret?: string) => void;
 };
 
+/**
+ * Whether the message's copy button, time and status show (`useChromeReveal`). Their tooltips,
+ * the time's hover card and its live count mount only while they show: a long transcript keeps
+ * none of them for the messages nobody is looking at.
+ */
+const ChromeShown = createContext(false);
+
+/** A tooltip on `anchor`, there only while its message's details show. */
+function ShownTip({ anchor, content }: { anchor: RefObject<HTMLElement | null>; content: string }) {
+  // why: The tooltip attaches beside its anchor, so the anchor stays the same node and keeps focus.
+  return useContext(ChromeShown) ? <AnchoredTip anchor={anchor} content={content} /> : null;
+}
+
+function AnchoredTip({
+  anchor,
+  content,
+}: {
+  anchor: RefObject<HTMLElement | null>;
+  content: string;
+}) {
+  // why: The pointer or focus that shows the message can land on the anchor in the same event, before
+  // the tooltip listens; it opens as it mounts then, as it would have on that event.
+  const [isOn] = useState(() => anchor.current?.matches(':hover, :focus-visible') === true);
+  return <HoverTip anchorRef={anchor} content={content} isDefaultOpen={isOn} />;
+}
+
 function CopyButton({ text }: { text: string }) {
   const t = useLabels();
   const [copied, setCopied] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
   if (!text.trim()) return null;
   const label = t(copied ? '@theorem.transcript.copied' : '@theorem.transcript.copy');
   return (
-    <IconButton
-      label={label}
-      tooltip={label}
-      size="sm"
-      variant="ghost"
-      icon={<Icon icon={copied ? Icons.copied : Icons.copy} size="xsm" color="secondary" />}
-      onClick={() => {
-        void navigator.clipboard.writeText(text).then(() => {
-          setCopied(true);
-          globalThis.setTimeout(() => setCopied(false), 1500);
-        });
-      }}
-    />
+    <>
+      <IconButton
+        ref={button}
+        label={label}
+        size="sm"
+        variant="ghost"
+        icon={<Icon icon={copied ? Icons.copied : Icons.copy} size="xsm" color="secondary" />}
+        onClick={() => {
+          void navigator.clipboard.writeText(text).then(() => {
+            setCopied(true);
+            globalThis.setTimeout(() => setCopied(false), 1500);
+          });
+        }}
+      />
+      <ShownTip anchor={button} content={label} />
+    </>
   );
 }
 
 const MINUTE_MS = 60_000;
 
+/** How many times `shown` has turned true. */
+function useShowings(shown: boolean): number {
+  const [showings, setShowings] = useState(shown ? 1 : 0);
+  const [wasShown, setWasShown] = useState(shown);
+  if (shown !== wasShown) {
+    setWasShown(shown);
+    if (shown) setShowings((count) => count + 1);
+  }
+  return showings;
+}
+
 /**
  * Astryx's relative time, counted in minutes: "now" for the first minute, then
- * "1m ago", "5m ago", … (its own formatter shows "15s ago" in between).
+ * "1m ago", "5m ago", … (its own formatter shows "15s ago" in between). A hidden time runs no
+ * clock: each showing draws it from the current time, and it counts on only while it shows.
  */
 function MessageTime({ at }: { at: number }) {
   const t = useLabels();
+  const shown = useContext(ChromeShown);
+  // why: Astryx's Timestamp reads the clock as it mounts, so a new showing mounts a new one. A
+  // hidden time has no hover card and takes no focus, so nothing the person holds goes with it.
+  const showings = useShowings(shown);
   const [isFresh, setIsFresh] = useState(() => Date.now() - at < MINUTE_MS);
   useEffect(() => {
     if (!isFresh) return;
@@ -350,7 +397,15 @@ function MessageTime({ at }: { at: number }) {
       </Text>
     );
   }
-  return <Timestamp value={at} format="relative_short" isLive />;
+  return (
+    <Timestamp
+      key={showings}
+      value={at}
+      format="relative_short"
+      isLive={shown}
+      hasTooltip={shown}
+    />
+  );
 }
 
 /** What a reply or a called agent used, in the viewer's locale. */
@@ -381,13 +436,15 @@ function Stopped({ label }: { label: string }) {
 /** A failed message's status, drawn as Astryx draws its error status; the reason shows on hover. */
 function Failed({ reason }: { reason: string }) {
   const label = useLabels()('@theorem.transcript.failed');
+  const status = useRef<HTMLElement>(null);
   return (
-    <HoverTip content={reason}>
-      <HStack gap={1} vAlign="center" style={{ color: 'var(--color-error)' }}>
+    <>
+      <HStack ref={status} gap={1} vAlign="center" style={{ color: 'var(--color-error)' }}>
         <Icon icon="error" size="xsm" color="inherit" />
         <span>{label}</span>
       </HStack>
-    </HoverTip>
+      <ShownTip anchor={status} content={reason} />
+    </>
   );
 }
 
@@ -419,9 +476,11 @@ const CHROME_FADE = 'var(--theorem-chrome-transition, opacity 160ms ease)';
 
 /** A press on a control inside the message, which does its own thing rather than show the details. */
 function isControl(target: EventTarget): boolean {
+  // why: A shown time takes focus and opens its hover card (`time[tabindex]`); a press on it opens
+  // the card, so it must not hide the details, and the card with them.
   return (
     target instanceof Element &&
-    target.closest('a, button, input, textarea, [role="button"]') !== null
+    target.closest('a, button, input, textarea, [role="button"], time[tabindex]') !== null
   );
 }
 
@@ -501,22 +560,24 @@ function MessageChrome(props: {
 }) {
   const notice = turnNotice(props.error, props.stopped, props.resumed);
   return (
-    <ChatMessageMetadata
-      style={{ opacity: props.revealed ? 1 : 0, transition: CHROME_FADE }}
-      // why: The row's first slot is the one nearest the margin.
-      timestamp={
-        <CopyAndTime
-          sender={props.sender}
-          blocks={props.blocks}
-          host={props.host}
-          at={props.at}
-          copyText={props.copyText}
-        />
-      }
-      // why: Astryx's statuses are a closed set, so these ride the footer.
-      footer={notice ?? (props.usage ? <Usage tokens={props.usage} /> : undefined)}
-      status={notice === undefined ? props.status : undefined}
-    />
+    <ChromeShown.Provider value={props.revealed}>
+      <ChatMessageMetadata
+        style={{ opacity: props.revealed ? 1 : 0, transition: CHROME_FADE }}
+        // why: The row's first slot is the one nearest the margin.
+        timestamp={
+          <CopyAndTime
+            sender={props.sender}
+            blocks={props.blocks}
+            host={props.host}
+            at={props.at}
+            copyText={props.copyText}
+          />
+        }
+        // why: Astryx's statuses are a closed set, so these ride the footer.
+        footer={notice ?? (props.usage ? <Usage tokens={props.usage} /> : undefined)}
+        status={notice === undefined ? props.status : undefined}
+      />
+    </ChromeShown.Provider>
   );
 }
 

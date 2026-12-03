@@ -1411,6 +1411,67 @@ Deno.test('a socket that arrives after its open was given up is closed, never us
   }
 });
 
+Deno.test("a hang-up closes the socket with code 1000 and the host's reason, read as it hangs up", async () => {
+  const live = liveHarness();
+  let reason = 'first';
+  const client = new LiveSessionClient({
+    createSocket: live.createSocket,
+    voiceIngress: false,
+    hangUpReason: () => reason,
+  });
+  try {
+    await client.connect();
+    const [socket] = live.sockets;
+    if (socket === undefined) throw new Error('no socket');
+    const closes: unknown[][] = [];
+    socket.close = (...args: unknown[]) => void closes.push(args);
+    await live.ready(socket);
+    reason = 'the host hung up';
+    client.disconnect();
+    assertEquals(closes, [[1000, 'the host hung up']]);
+  } finally {
+    client.disconnect();
+    live.restore();
+  }
+});
+
+Deno.test('a hang-up with no reason from the host still closes with code 1000', async () => {
+  const live = liveHarness();
+  const client = new LiveSessionClient({ createSocket: live.createSocket, voiceIngress: false });
+  try {
+    await client.connect();
+    const [socket] = live.sockets;
+    if (socket === undefined) throw new Error('no socket');
+    const closes: unknown[][] = [];
+    socket.close = (...args: unknown[]) => void closes.push(args);
+    await live.ready(socket);
+    client.disconnect();
+    assertEquals(closes, [[1000, undefined]]);
+  } finally {
+    client.disconnect();
+    live.restore();
+  }
+});
+
+Deno.test('a reason no close frame can carry is refused before the call hangs up', async () => {
+  const live = liveHarness();
+  const client = new LiveSessionClient({
+    createSocket: live.createSocket,
+    voiceIngress: false,
+    hangUpReason: () => 'x'.repeat(124),
+  });
+  try {
+    await client.connect();
+    const [socket] = live.sockets;
+    if (socket === undefined) throw new Error('no socket');
+    await live.ready(socket);
+    assertThrows(() => client.disconnect(), TheoremError);
+    assertEquals(client.sendVideo('frame'), true);
+  } finally {
+    live.restore();
+  }
+});
+
 Deno.test('a createSocket that hangs times out; one that refuses keeps its kind, as the cause once the retries run out', async () => {
   const live = liveHarness();
   const errors: Error[] = [];

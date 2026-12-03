@@ -175,6 +175,8 @@ export function useLiveSessionClient(bindings: LiveClientBindings) {
       onSessionEnded: (session) => {
         bindingsRef.current.reportSessionEnded(session);
       },
+      // why: Read as the call hangs up, so the host's reason is the one it holds then.
+      hangUpReason: () => bindingsRef.current.hangUpReason?.(),
       // why: Read at each call, so a handler the host renders anew is the one that answers.
       get pageTools() {
         return bindingsRef.current.pageTools;

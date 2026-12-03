@@ -150,6 +150,13 @@ export interface LiveClientOptions extends LiveClientTuning {
    */
   pageTools?: PageTools;
   /**
+   * The reason a hang-up's close frame carries, read as the call hangs up: a relay that reads it
+   * tells a hang-up, and the host's own why, from a lost connection. At most 123 bytes of UTF-8;
+   * `undefined` gives none. A hang-up closes the socket with code 1000 either way; a socket the
+   * client lets go for a reconnect closes with no code.
+   */
+  hangUpReason?: () => string | undefined;
+  /**
    * The host's answer to a gate on a call: ask the user, then send what
    * `continueGatedToolInvocation` makes of their answer. Without it, every gate is refused.
    */
@@ -165,8 +172,17 @@ export interface LiveClientOptions extends LiveClientTuning {
   onVolumeLevel?: (level: number, isUser: boolean) => void;
 }
 
-/** Why the client lets its socket go: the host hung up, or the socket is lost or replaced. */
-type SocketCut = 'hang-up' | 'drop';
+/**
+ * Why the client lets its socket go: the person or the host hung up, with the reason its close
+ * frame carries, or the socket is lost or replaced.
+ */
+type SocketCut = { kind: 'hang-up'; reason: string | undefined } | { kind: 'drop' };
+
+/** invariant: A WebSocket close frame's reason holds at most 123 bytes of UTF-8 (RFC 6455 5.5). */
+const CLOSE_REASON_MAX_BYTES = 123;
+
+/** The close frame's code for a socket closed on purpose (RFC 6455 7.4.1). */
+const NORMAL_CLOSURE = 1000;
 
 /** A caught value as an `Error`; one that is not keeps its text as `internal` detail. */
 function asError(err: unknown): Error {
@@ -377,7 +393,7 @@ export class LiveSessionClient {
   private detachWebSocket(cut: SocketCut): void {
     for (const [callId, pending] of this.pendingExecuteResults) {
       pending.reject(
-        cut === 'hang-up'
+        cut.kind === 'hang-up'
           ? // labels-exempt: internal diagnostic; a cancelled step reaches no onError
             new TheoremError('cancelled', `the call ended before call ${callId} settled`)
           : // labels-exempt: internal diagnostic; the user reads error.network
@@ -392,7 +408,8 @@ export class LiveSessionClient {
     this.ws.onclose = null;
     this.ws.onerror = null;
     try {
-      this.ws.close();
+      if (cut.kind === 'hang-up') this.ws.close(NORMAL_CLOSURE, cut.reason);
+      else this.ws.close();
     } catch {
       // why: closing a socket that already closed throws; the connection is over either way.
     }
@@ -420,7 +437,7 @@ export class LiveSessionClient {
   private failSession(error: Error): void {
     if (this.status === 'error' || this.status === 'disconnected') return;
     this.clearReconnect();
-    this.teardownConnection('drop');
+    this.teardownConnection({ kind: 'drop' });
     this.options.onError?.(error);
     this.setStatus('error');
     this.endCall({ cause: 'failed', error });
@@ -494,13 +511,13 @@ export class LiveSessionClient {
   /** The socket closed while the call was open: take it up again if the provider gave a handle, else end. */
   private handleDrop(close?: CloseEvent): void {
     if (!this.providerState || this.sessionOver) {
-      this.teardownConnection('drop');
+      this.teardownConnection({ kind: 'drop' });
       this.setStatus('disconnected');
       this.endCall(this.sessionEnd ?? farSideEnd(close));
       return;
     }
     this.droppedAt ??= Date.now();
-    this.teardownConnection('drop');
+    this.teardownConnection({ kind: 'drop' });
     this.setStatus('reconnecting');
     this.scheduleReconnect();
   }
@@ -531,12 +548,12 @@ export class LiveSessionClient {
       if (!this.startOver()) this.failSession(error);
       return;
     }
-    this.teardownConnection('drop');
+    this.teardownConnection({ kind: 'drop' });
     this.scheduleReconnect();
   }
 
   private async open(as: 'connecting' | 'reconnecting'): Promise<void> {
-    this.teardownConnection('drop');
+    this.teardownConnection({ kind: 'drop' });
     const generation = this.openGeneration;
     this.sessionOver = false;
     this.setStatus(as);
@@ -1203,11 +1220,17 @@ export class LiveSessionClient {
   }
 
   public disconnect(): void {
+    const reason = this.options.hangUpReason?.();
+    const reasonBytes = reason === undefined ? 0 : new TextEncoder().encode(reason).length;
+    if (reasonBytes > CLOSE_REASON_MAX_BYTES) {
+      // labels-exempt: internal diagnostic; a host's reason that no socket can carry
+      throw new TheoremError('request', `hangUpReason is over ${CLOSE_REASON_MAX_BYTES} bytes`);
+    }
     const end: LiveCallEnd = this.callConnected ? { cause: 'user' } : { cause: 'cancelled' };
     this.clearReconnect();
     this.lostAt = undefined;
     this.providerState = undefined;
-    this.teardownConnection('hang-up');
+    this.teardownConnection({ kind: 'hang-up', reason });
     closeAudio(this.takePreparedAudio());
     this.setStatus('disconnected');
     this.endCall(end);

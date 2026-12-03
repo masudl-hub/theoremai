@@ -193,6 +193,7 @@ export function useLiveCall({
     onSessionClosing: options.onSessionClosing,
     onSessionReady: options.onSessionReady,
     onCallEnded: options.onCallEnded,
+    hangUpReason: options.hangUpReason,
     onHostMessage: options.onHostMessage,
     voiceAvailable,
     traces,

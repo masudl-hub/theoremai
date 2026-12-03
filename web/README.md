@@ -207,6 +207,8 @@ Give the client `onCallEnded` to drop what your page keeps for a call, such as t
 
 `onSessionEnded` tells only that the provider closed the session. `onCallEnded` tells that the call is over, for every cause.
 
+A hang-up closes the socket with code 1000. To tell your relay why the call was hung up, give the client `hangUpReason`, a function it calls as the call hangs up. What it returns, or `undefined` for none, goes in the close frame's reason, so your relay can tell a hang-up, and your own why, from a lost connection. The reason holds at most 123 bytes of UTF-8; a longer one throws before the call hangs up. A socket the client lets go to reconnect closes with no code.
+
 #### Tune the call
 
 Set these options when your app needs a different retry plan, microphone, or relay address. Each one you leave out keeps Theorem's value. The client reads them when you make it. A value that a timer or the audio cannot use throws a `config` error.

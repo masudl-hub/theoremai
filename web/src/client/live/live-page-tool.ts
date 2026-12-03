@@ -63,6 +63,8 @@ export type LiveCallOptions = LiveClientTuning & {
    * starts. A call whose component unmounts ends as the person ending it.
    */
   onCallEnded?: (end: LiveCallEnd) => void;
+  /** The reason a hang-up's close frame carries, read as the call hangs up, as `LiveClientOptions.hangUpReason`. */
+  hangUpReason?: () => string | undefined;
 };
 
 /**

@@ -339,3 +339,111 @@ function AuthAction(props: {
     </HStack>
   );
 }
+
+export type SignInAskProps = {
+  gate: AuthGate;
+  /** Signed in: as `AuthChallengeCardProps.onAuthenticated`. */
+  onAuthenticated: (secret?: string) => void;
+  /** "Not now": the call goes on without the sign-in. */
+  onDecline: () => void;
+  /** The answer on its way: `auth` after Continue, `deny` after Not now. */
+  answering?: 'auth' | 'deny' | null;
+};
+
+/**
+ * A sign-in the reply asks for, with no card: the reason, then Continue and Not now, drawn under
+ * the reply's words. Continue opens an OAuth sign-in, or sends the key typed above it.
+ */
+export function SignInAsk(props: SignInAskProps) {
+  return (
+    <TheoremLabelsProvider>
+      <SignInAskBody {...props} />
+    </TheoremLabelsProvider>
+  );
+}
+
+function SignInAskBody({ gate, onAuthenticated, onDecline, answering = null }: SignInAskProps) {
+  const t = useLabels();
+  const challenge = gate.authChallenge;
+  const { authType, slot, authorizationUrl } = challenge;
+  const [secret, setSecret] = useState('');
+  const onOAuthComplete = useCallback(() => onAuthenticated(), [onAuthenticated]);
+  const openSignIn = useOAuthPopup(slot, onOAuthComplete);
+  const takesKey = authType !== 'oauth2';
+  const canContinue = takesKey ? secret.trim() !== '' : authorizationUrl !== undefined;
+
+  function proceed() {
+    if (!takesKey) {
+      if (authorizationUrl) openSignIn(authorizationUrl);
+      return;
+    }
+    const value = secret.trim();
+    if (!value) return;
+    // why: The key goes to the server once; the browser keeps no copy.
+    setSecret('');
+    onAuthenticated(value);
+  }
+
+  const note = t('@theorem.gate.auth.secret_note').trim();
+  return (
+    <VStack gap={2}>
+      <AuthChallengeDetails challenge={challenge} />
+      {!takesKey && authorizationUrl === undefined ? (
+        <Text color="secondary">{t('@theorem.gate.auth.no_oauth')}</Text>
+      ) : null}
+      {takesKey ? (
+        <TextInput
+          type="password"
+          label={t(
+            authType === 'api_key' ? '@theorem.gate.auth.api_key' : '@theorem.gate.auth.bearer',
+          )}
+          {...(note ? { description: note } : {})}
+          value={secret}
+          placeholder={t('@theorem.gate.auth.secret_placeholder', { slot })}
+          autoComplete="off"
+          onChange={setSecret}
+          onEnter={proceed}
+          isDisabled={answering !== null}
+          width="100%"
+        />
+      ) : null}
+      <HStack gap={2}>
+        <Button
+          label={t('@theorem.gate.auth.continue')}
+          variant="primary"
+          isDisabled={!canContinue || answering === 'deny'}
+          isLoading={answering === 'auth'}
+          onClick={proceed}
+        />
+        <Button
+          label={t('@theorem.gate.auth.not_now')}
+          variant="secondary"
+          isDisabled={answering === 'auth'}
+          isLoading={answering === 'deny'}
+          onClick={onDecline}
+        />
+      </HStack>
+    </VStack>
+  );
+}
+
+/** Where a reply asked to sign in, once the person did and the call went on. */
+export function SignedInLine({ service }: { service: string }) {
+  return (
+    <TheoremLabelsProvider>
+      <SignedInWords service={service} />
+    </TheoremLabelsProvider>
+  );
+}
+
+function SignedInWords({ service }: { service: string }) {
+  const t = useLabels();
+  return (
+    <HStack gap={2} align="center">
+      <Icon icon={Icons.signedIn} size="sm" color="secondary" />
+      <Text type="supporting" color="secondary">
+        {t('@theorem.gate.auth.signed_in', { service })}
+      </Text>
+    </HStack>
+  );
+}

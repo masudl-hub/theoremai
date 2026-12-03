@@ -49,6 +49,7 @@ function applyToolEvent(call: ToolCall | undefined, tool: ToolCallEvent): ToolCa
         ...(tool.edited ? { edited: tool.edited } : {}),
         ...(tool.activity ? { activity: tool.activity } : {}),
         ...(tool.access ? { access: tool.access } : {}),
+        ...signedInAt(call, tool.at),
       };
     }
     case 'complete':
@@ -70,8 +71,16 @@ function applyToolEvent(call: ToolCall | undefined, tool: ToolCallEvent): ToolCa
         },
       };
     case 'cancel':
-    case 'gate':
       return { ...settled(call), state: tool, endedAt: tool.at };
+    case 'gate': {
+      // why: A sign-in asked again did not take: the call waits on it, so it has not passed one.
+      const { signedIn: _passed, ...held } = settled(call);
+      return {
+        ...(tool.gate.kind === 'auth' ? held : settled(call)),
+        state: tool,
+        endedAt: tool.at,
+      };
+    }
     case 'draft':
       return { ...call, outputDraft: (call.outputDraft ?? '') + tool.text };
     case 'progress':
@@ -81,6 +90,16 @@ function applyToolEvent(call: ToolCall | undefined, tool: ToolCallEvent): ToolCa
     case 'warning':
       return call;
   }
+}
+
+/**
+ * why: A call that runs again from its sign-in gate went on because the person signed in; the
+ * gate itself is gone from `state` once it runs, so the call keeps what it passed.
+ */
+function signedInAt(call: ToolCall, at: number): Pick<ToolCall, 'signedIn'> {
+  if (call.state?.phase !== 'gate' || call.state.gate.kind !== 'auth') return {};
+  const { service, slot } = call.state.gate.authChallenge;
+  return { signedIn: { service, slot, at } };
 }
 
 /** `call` without the preview of its output: it settled, and its output is whole. */

@@ -334,6 +334,18 @@ export interface ToolCall {
   detached?: ToolCallDetached;
   /** An agent tool's: the calls its agent made, in order, from the call's `progress` phases. */
   steps?: ToolCall[];
+  /**
+   * Set once the call ran again after its sign-in gate (`auth`), and kept after it ends: the
+   * service and slot the person signed in to, and when the call went on (epoch ms).
+   */
+  signedIn?: ToolCallSignedIn;
+}
+
+/** A sign-in the call passed: `ToolCall.signedIn`. */
+export interface ToolCallSignedIn {
+  service: string;
+  slot: string;
+  at: number;
 }
 
 export interface ToolBlock extends TranscriptBlockBase {

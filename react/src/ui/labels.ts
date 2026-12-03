@@ -518,6 +518,21 @@ export const THEOREM_UI_CATALOG = {
     defaultMessage: 'Submit & continue',
     description: 'Sends the credential.',
   },
+  '@theorem.gate.auth.continue': {
+    defaultMessage: 'Continue',
+    description:
+      'Under a reply that asks to sign in: opens the sign-in, or sends the key typed above it.',
+  },
+  '@theorem.gate.auth.not_now': {
+    defaultMessage: 'Not now',
+    description: 'Under a reply that asks to sign in: the call goes on without the sign-in.',
+  },
+  '@theorem.gate.auth.signed_in': {
+    defaultMessage: 'Signed in to {service}',
+    description:
+      'Where a reply asked to sign in, once the person signed in and the call went on. {service} is the service.',
+    params: ['service'],
+  },
 
   '@theorem.voice_note.name': {
     defaultMessage: 'voice.{format}',

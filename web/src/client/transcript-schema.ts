@@ -105,6 +105,7 @@ const toolCall = z.object({
   get steps() {
     return z.array(toolCall).optional();
   },
+  signedIn: z.object({ service: z.string(), slot: z.string(), at: z.number() }).optional(),
 });
 true satisfies Equals<z.infer<typeof toolCall>, ToolCall>;
 

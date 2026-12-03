@@ -392,7 +392,9 @@ A **gate** is a point where a tool call stops and waits for a person. There are 
 - An approval gate asks the person to allow the call.
 - A sign-in gate asks the person for a credential.
 
-The chat shows each gate as a card in the transcript. When the person answers, the server settles the call and the turn continues.
+The transcript shows an approval gate as a card above the reply's words. It shows a sign-in gate with no card, under the reply's words: why it asks (`@theorem.gate.auth.detail`), then **Continue** and **Not now**. Continue opens an OAuth sign-in in a popup, or sends the key typed above it. Not now denies the call, which goes on without the sign-in. When the person answers, the server settles the call and the turn continues.
+
+After the person signs in and the call runs again, the call keeps `signedIn` (`{ service, slot, at }`, on `ToolCall` from `@theoremjs/agents/interface`). The transcript then shows one line where the call is: "Signed in to {service}" (`@theorem.gate.auth.signed_in`, icon `signedIn`). The saved reply keeps it. To draw your own ask or line, use `slots.signIn` (see [Draw the name, the calls, and the words yourself](#draw-the-name-the-calls-and-the-words-yourself)).
 
 The server saves a typed key. The browser does not keep it. For OAuth and typed keys, see [Tool credentials](https://github.com/masudl-hub/theoremai/blob/main/react/docs/credentials.md). For the data that each answer sends, see [The wire](https://github.com/masudl-hub/theoremai/blob/main/react/docs/wire.md).
 
@@ -958,7 +960,7 @@ These rules apply:
 
 ### Draw the name, the calls, and the words yourself
 
-Four more `slots` stand in for parts the transcript draws. Use them to change how a part looks or moves. Each one you leave out keeps the transcript's own.
+Five more `slots` stand in for parts the transcript draws. Use them to change how a part looks or moves. Each one you leave out keeps the transcript's own.
 
 | Slot | Stands in for | Receives |
 | --- | --- | --- |
@@ -966,6 +968,7 @@ Four more `slots` stand in for parts the transcript draws. Use them to change ho
 | `toolCalls` | Each list of tool calls: in a reply, in its trace, and in an agent call's detail. | `{ list, streaming }`. `list` is what the transcript gives Astryx's `ChatToolCalls`; each call also has `tool`, the whole call the row draws (`ToolCall` from `@theoremjs/agents/interface`): its tool's `name`, its `access`, its `arguments`, its `state` and the rest. Astryx's list draws none of it; to mark a call by its tool or its access, draw the rows in this slot. A call that went on in the background has `background`: `running` until it ends, then `started`, on the row that only says it started. A `started` row has `status: 'pending'` and no outcome, and nothing is still to come on it, so draw it as settled. |
 | `markdown` | The Markdown of a reply's words and thoughts. | What the transcript gives Astryx's `Markdown`, its `children` and `isStreaming` among them. |
 | `status` | The words of a reply's work status ("Working for 12s", then "Worked for 22s"). With a trace, they are the trigger that opens it. | `{ words, streaming }`. Its type is `ChatTurnStatus`. |
+| `signIn` | A sign-in the reply asks for: the ask while the call waits, then the line once the person signed in. | The sign-in (`ChatSignIn`), then Theorem's part, to keep, wrap, or replace. `state: 'asking'` has `tool`, `gate`, `answering` (`'auth'`, `'deny'` or `null`), `authenticate(secret?)` and `decline()`. `state: 'signed-in'` has `tool` and `signedIn`. Return `null` from it, or pass `signIn: null`, to show nothing. |
 
 `streaming` is `true` while the reply is on its way. A call's `key` is its operation id, or its call id. It stays the same from the live reply to the saved one.
 
@@ -1091,7 +1094,7 @@ labels={{
 - `@theorem.tool.name` words a tool where it has no activity label. `{words}` is the name in words.
 - `@theorem.data.field` words a key of a value that has no schema `title`: in tool results, data views, request forms, and the list of missing fields.
 - In a `select` case, write `_` for each character of the name that is not a letter, a digit, or `_`. A tool named `search-web` is the case `search_web`.
-- The sign-in card says why it asks with `@theorem.gate.auth.detail`. It does not show the challenge's `message`, which is for your logs.
+- The sign-in card, and the sign-in ask under a reply, say why they ask with `@theorem.gate.auth.detail`. They do not show the challenge's `message`, which is for your logs.
 
 ## More documentation
 

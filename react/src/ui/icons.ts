@@ -154,6 +154,7 @@ const DEFAULT_ICONS = {
   send: IconSend,
   sendNow: IconArrowBigRightLines,
   sendOptions: IconStack2,
+  signedIn: IconCheck,
   spanError: IconAlertTriangle,
   spanHost: IconServer,
   spanMessage: IconMessageCircle,

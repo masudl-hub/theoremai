@@ -85,13 +85,14 @@ import { type MediaViewerItem, useMediaViewer } from './media-viewer.tsx';
 import type {
   ChatMessageDetails,
   ChatReply,
+  ChatSignIn,
   ChatToolCallRow,
   ChatTranscriptSlots,
 } from './reply-slot.ts';
 import { keyedByContent } from './row-keys.ts';
 import { ShapedData } from './ShapedData.tsx';
 import { sameShape, useStable } from './stable.ts';
-import { ApprovalCard, AuthChallengeCard, type ToolDecision } from './ToolGateCard.tsx';
+import { ApprovalCard, SignedInLine, SignInAsk, type ToolDecision } from './ToolGateCard.tsx';
 import {
   MediaFileToken,
   type MediaReference,
@@ -252,7 +253,7 @@ const NameTiming = createContext<NameAppears>('at-start');
 const AppSlots = createContext<
   Pick<
     ChatTranscriptSlots,
-    'afterPart' | 'name' | 'toolCalls' | 'markdown' | 'status' | 'loadingEarlier'
+    'afterPart' | 'name' | 'toolCalls' | 'markdown' | 'status' | 'loadingEarlier' | 'signIn'
   >
 >({});
 /** Whether the reply being drawn is on its way. */
@@ -1457,13 +1458,23 @@ function GateCard({
   if (!gate) return null;
   const answer = answerSent(answering, tool);
   if (gate.kind === 'auth') {
+    const signIn: ChatSignIn = {
+      state: 'asking',
+      tool,
+      gate,
+      answering: answer === 'auth' || answer === 'deny' ? answer : null,
+      authenticate: (secret) => handlers.authenticate(block, secret),
+      decline: () => handlers.decide(block, 'deny'),
+    };
     return (
-      <AuthChallengeCard
-        gate={gate}
-        toolName={tool.name}
-        submitted={answer === 'auth'}
-        onAuthenticated={(secret) => handlers.authenticate(block, secret)}
-      />
+      <SignInPart signIn={signIn}>
+        <SignInAsk
+          gate={gate}
+          answering={signIn.answering}
+          onAuthenticated={signIn.authenticate}
+          onDecline={signIn.decline}
+        />
+      </SignInPart>
     );
   }
   return (
@@ -1477,6 +1488,33 @@ function GateCard({
       onDecision={(action) => handlers.decide(block, action)}
     />
   );
+}
+
+/** A sign-in as the app's `signIn` slot draws it: Theorem's own when left out, nothing for `null`. */
+function SignInPart({ signIn, children }: { signIn: ChatSignIn; children: ReactNode }) {
+  const slot = useContext(AppSlots).signIn;
+  if (slot === undefined) return <>{children}</>;
+  if (slot === null) return null;
+  return <>{slot(signIn, children)}</>;
+}
+
+/** One line for each of `blocks`' calls that went on after the person signed in. */
+function SignedInLines({ blocks }: { blocks: readonly TranscriptBlock[] }) {
+  return blocks.map((block) =>
+    block.kind === 'tool' && block.tool.signedIn ? (
+      <SignInPart
+        key={block.id}
+        signIn={{ state: 'signed-in', tool: block.tool, signedIn: block.tool.signedIn }}
+      >
+        <SignedInLine service={block.tool.signedIn.service} />
+      </SignInPart>
+    ) : null,
+  );
+}
+
+/** Whether a gated call waits on a sign-in, drawn under the reply's words, not above them. */
+function asksSignIn(block: ToolBlock): boolean {
+  return personGate(block.tool)?.kind === 'auth';
 }
 
 /** Live elapsed time while the turn streams; its final duration once it ends. */
@@ -1687,15 +1725,20 @@ const AssistantTurn = memo(function AssistantTurn(props: AssistantTurnProps) {
             hasTrace={hasTrace}
             streaming={props.streaming}
           />
-          {gatedTools.map((block) => (
-            <GateCard
-              key={block.id}
-              block={block}
-              handle={props.handle}
-              handlers={props.handlers}
-              answering={props.answering ?? null}
-            />
-          ))}
+          <SignedInLines
+            blocks={trace.flatMap((item) => (item.kind === 'tool' ? [item.block] : []))}
+          />
+          {gatedTools
+            .filter((block) => !asksSignIn(block))
+            .map((block) => (
+              <GateCard
+                key={block.id}
+                block={block}
+                handle={props.handle}
+                handlers={props.handlers}
+                answering={props.answering ?? null}
+              />
+            ))}
           {keyedByContent(rows, (row) =>
             row.kind === 'gallery' || row.kind === 'sources' || row.kind === 'tools'
               ? row.kind
@@ -1709,6 +1752,7 @@ const AssistantTurn = memo(function AssistantTurn(props: AssistantTurnProps) {
                 streaming={props.streaming && i === rows.length - 1}
                 imageOutput={props.imageOutput}
               />
+              <SignedInLines blocks={rowBlocks(row)} />
               {afterPart?.({
                 sender: 'assistant',
                 blocks: rowBlocks(row),
@@ -1716,6 +1760,15 @@ const AssistantTurn = memo(function AssistantTurn(props: AssistantTurnProps) {
                 streaming: props.streaming,
               })}
             </Fragment>
+          ))}
+          {gatedTools.filter(asksSignIn).map((block) => (
+            <GateCard
+              key={block.id}
+              block={block}
+              handle={props.handle}
+              handlers={props.handlers}
+              answering={props.answering ?? null}
+            />
           ))}
           <PendingImage imageOutput={props.imageOutput} streaming={props.streaming} rows={rows} />
           {replySlot?.({

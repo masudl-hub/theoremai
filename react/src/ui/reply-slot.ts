@@ -2,7 +2,7 @@ import type { ChatToolCallItem, ChatToolCallsProps } from '@astryxdesign/core/Ch
 import type { MarkdownProps } from '@astryxdesign/core/Markdown';
 import type { MarkdownPluginEntry } from '@astryxdesign/core/Markdown/plugins';
 import type { ToolCall, TranscriptBlock } from '@theoremjs/agents/interface';
-import type { JsonObject } from '@theoremjs/agents/kernel';
+import type { JsonObject, ToolGate } from '@theoremjs/agents/kernel';
 import type { ReactNode } from 'react';
 
 /** A reply as the transcript's `reply` slot is given it. `Host` is the type of the app's own values. */
@@ -129,6 +129,32 @@ export type ChatStatusSlot = (status: ChatTurnStatus) => ReactNode;
 /** Draws the line at the transcript's top while older messages load. Unset draws Theorem's. */
 export type ChatLoadingEarlierSlot = () => ReactNode;
 
+/**
+ * A sign-in a reply asks for, as the transcript's `signIn` slot is given it. `asking`: the call
+ * waits on the person, under the reply's words. `signed-in`: the person signed in and the call went
+ * on; it stays where the call is.
+ */
+export type ChatSignIn =
+  | {
+      state: 'asking';
+      tool: ToolCall;
+      gate: Extract<ToolGate, { kind: 'auth' }>;
+      /** The answer on its way: `auth` after a sign-in, `deny` after Not now; `null` before one is sent. */
+      answering: 'auth' | 'deny' | null;
+      /** Answers the gate as signed in: `secret` is a key the person typed, for the server to save. */
+      authenticate: (secret?: string) => void;
+      /** Answers the gate with Not now: the call goes on without the sign-in. */
+      decline: () => void;
+    }
+  | { state: 'signed-in'; tool: ToolCall; signedIn: NonNullable<ToolCall['signedIn']> };
+
+/**
+ * Draws a sign-in a reply asks for. Left out, Theorem draws its own: the reason with Continue and
+ * Not now, then one line once signed in. `null` draws nothing. A function gets the sign-in and
+ * Theorem's part, to keep, wrap, or replace.
+ */
+export type ChatSignInSlot = null | ((signIn: ChatSignIn, standard: ReactNode) => ReactNode);
+
 /** What the app draws in the transcript's slots. */
 export type ChatTranscriptSlots<Host extends JsonObject = JsonObject> = {
   /** Under each reply, inside its message. */
@@ -144,6 +170,8 @@ export type ChatTranscriptSlots<Host extends JsonObject = JsonObject> = {
   name?: ChatNameSlot;
   /** In place of each list of tool calls: in a reply, in its trace, and in an agent call's detail. */
   toolCalls?: ChatToolCallsSlot;
+  /** In place of a sign-in a reply asks for, waiting and once signed in; see {@link ChatSignInSlot}. */
+  signIn?: ChatSignInSlot;
   /** In place of the Markdown of a reply's words and thoughts. */
   markdown?: ChatMarkdownSlot;
   /**

@@ -181,7 +181,8 @@ Deno.test("a page listens on the app's notifier with no call running, and not wi
     view.transcript.filter((block) => block.kind === 'tool'),
     [],
   );
-  assertEquals(view.notify, { retryMs: 25 });
+  assertEquals(view.notify?.retryMs, 25);
+  assertEquals(typeof view.notify?.since, 'string');
   const off = app();
   const quiet = await off.run((onLine) => off.transport.turn({ input: { text: 'hello' } }, onLine));
   assertEquals(

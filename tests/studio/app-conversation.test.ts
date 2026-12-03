@@ -102,9 +102,13 @@ function jobCaller(): TurnModel {
 function listen(transport: TheoremTransport) {
   const heard = { count: 0 };
   const stop = new AbortController();
-  const open = transport.notify?.(() => {
-    heard.count += 1;
-  }, stop.signal);
+  const open = transport.notify?.(
+    {},
+    () => {
+      heard.count += 1;
+    },
+    stop.signal,
+  );
   return {
     heard,
     close: async () => {

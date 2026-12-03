@@ -123,11 +123,11 @@ async function run(seed: number): Promise<void> {
   const open = new Set<AbortController>();
   const notify = transport.notify?.bind(transport);
   assert(notify);
-  transport.notify = async (changed, signal) => {
+  transport.notify = async (body, changed, signal) => {
     const cut = new AbortController();
     open.add(cut);
     try {
-      await notify(changed, AbortSignal.any([signal, cut.signal]));
+      await notify(body, changed, AbortSignal.any([signal, cut.signal]));
     } finally {
       open.delete(cut);
     }

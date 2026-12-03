@@ -207,6 +207,7 @@ function listenedNotifier(): TheoremNotifier & { sessions: string[] } {
       return base.subscribe(sessionId, changed);
     },
     publish: (sessionId) => base.publish(sessionId),
+    mark: (sessionId) => base.mark(sessionId),
   };
 }
 

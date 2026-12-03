@@ -752,7 +752,13 @@ class Chat implements ChatController {
     const { signal } = listening;
     while (!signal.aborted) {
       try {
-        await this.#options.transport.notify?.(() => void this.refresh(), signal);
+        // why: The mark of the latest read, so a reopened push hears what it missed and nothing it read.
+        const since = this.#notify?.since;
+        await this.#options.transport.notify?.(
+          since === undefined ? {} : { since },
+          () => void this.refresh(),
+          signal,
+        );
       } catch {
         // why: The push is a convenience; the page still reads on its next turn or reload.
       }

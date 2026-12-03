@@ -826,9 +826,10 @@ async function follow(
 const CHANGED_LINE = new TextEncoder().encode('{"type":"changed"}\n');
 
 /**
- * One line now, then one for each background call that ends. The stream names no conversation,
- * because a store's ref can change with each write; the page reads under the ref it holds.
- * invariant: The first line follows the subscribe, so a call that ends before the page's first
+ * One line now when the session changed since the mark the page read under (or it names none),
+ * then one for each background call that ends. The stream names no conversation, because a store's
+ * ref can change with each write; the page reads under the ref it holds.
+ * invariant: The core compares the mark after it subscribes, so a call that ends after the page's
  * read is never missed.
  */
 async function notify(
@@ -837,30 +838,38 @@ async function notify(
   request: Request,
   session: Session,
 ): Promise<Response> {
-  await readBody(request, theoremNotifyRequestSchema, ctx.options.maxRequestBytes);
-  let send = () => {};
-  const at = contextOf(ctx, request, session.id);
-  const unsubscribe = await coreOf(ctx, chat, request).subscribe(at, () => send());
+  const body = await readBody(request, theoremNotifyRequestSchema, ctx.options.maxRequestBytes);
   let open = true;
+  let unsubscribe = () => {};
   const end = () => {
     if (open) unsubscribe();
     open = false;
   };
+  let lines!: ReadableStreamDefaultController<Uint8Array>;
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      send = () => {
-        if (open) controller.enqueue(CHANGED_LINE);
-      };
-      send();
-      const leave = () => {
-        if (open) controller.close();
-        end();
-      };
-      if (request.signal.aborted) leave();
-      else request.signal.addEventListener('abort', leave, { once: true });
+      lines = controller;
     },
     cancel: end,
   });
+  // why: The stream exists before the subscribe, so the line the subscribe sends at once has somewhere to go.
+  const send = () => {
+    if (open) lines.enqueue(CHANGED_LINE);
+  };
+  const subscribed = await coreOf(ctx, chat, request).subscribe(
+    contextOf(ctx, request, session.id),
+    send,
+    body.since,
+  );
+  // why: A stream cancelled while the subscribe ran leaves no subscriber behind.
+  if (open) unsubscribe = subscribed;
+  else subscribed();
+  const leave = () => {
+    if (open) lines.close();
+    end();
+  };
+  if (request.signal.aborted) leave();
+  else request.signal.addEventListener('abort', leave, { once: true });
   return new Response(stream, { headers: NDJSON_HEADERS });
 }
 

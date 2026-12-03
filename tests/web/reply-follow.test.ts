@@ -149,6 +149,7 @@ function countingNotifier(): TheoremNotifier & { published: string[] } {
   return {
     published,
     subscribe: (sessionId, changed) => base.subscribe(sessionId, changed),
+    mark: (sessionId) => base.mark(sessionId),
     publish: (sessionId) => {
       published.push(sessionId);
       return base.publish(sessionId);
@@ -605,7 +606,7 @@ function fakeHost(view: ConversationView, features: { follow?: boolean } = {}): 
         return Promise.resolve(host.view);
       },
       rewind: () => Promise.reject(new Error('unused')),
-      notify: (changed, signal) =>
+      notify: (_request, changed, signal) =>
         new Promise<void>((resolve) => {
           pings.push(changed);
           signal.addEventListener('abort', () => resolve());

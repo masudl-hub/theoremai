@@ -27,6 +27,14 @@ import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
 
 const TOOL = 'web_notify_job';
 
+/** The view's push offer without its mark, once the mark is checked to be there. */
+function offered(notify: { retryMs?: number; since?: string } | undefined) {
+  if (!notify) return notify;
+  const { since, ...rest } = notify;
+  assert(typeof since === 'string' && since.length > 0, 'the offer names no mark');
+  return rest;
+}
+
 const PROFILE: ProfileDefinition = {
   type: 'text',
   id: 'web-notify',
@@ -146,9 +154,13 @@ Deno.test('the push says changed at once and again when a background call ends',
     const ref = await startTurn(transport);
     let lines = 0;
     const stop = new AbortController();
-    const push = transport.notify?.(() => {
-      lines += 1;
-    }, stop.signal);
+    const push = transport.notify?.(
+      {},
+      () => {
+        lines += 1;
+      },
+      stop.signal,
+    );
     await waitFor(() => lines === 1);
     release();
     await handles[0].done;
@@ -159,6 +171,141 @@ Deno.test('the push says changed at once and again when a background call ends',
     ]);
     stop.abort();
     await push?.catch(() => {});
+  } finally {
+    held.free();
+  }
+});
+
+Deno.test('a push under the mark of a read says nothing at once while nothing was published since', async () => {
+  const notifier = createMemoryNotifier();
+  const { transport, release } = harness({ notifier });
+  try {
+    const ref = await startTurn(transport);
+    const { since } = (await transport.conversation({ conversation: ref })).notify ?? {};
+    assert(since);
+    let lines = 0;
+    const stop = new AbortController();
+    const push = transport.notify?.(
+      { since },
+      () => {
+        lines += 1;
+      },
+      stop.signal,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assertEquals(lines, 0, 'the push asked for a read the page already made');
+    await notifier.publish('one-person');
+    await waitFor(() => lines === 1);
+    stop.abort();
+    await push?.catch(() => {});
+  } finally {
+    release();
+  }
+});
+
+Deno.test('a publish after the read and before the push opens is heard as the push opens', async () => {
+  const notifier = createMemoryNotifier();
+  const { transport, release } = harness({ notifier });
+  try {
+    const ref = await startTurn(transport);
+    const { since } = (await transport.conversation({ conversation: ref })).notify ?? {};
+    assert(since);
+    await notifier.publish('one-person');
+    let lines = 0;
+    const stop = new AbortController();
+    const push = transport.notify?.(
+      { since },
+      () => {
+        lines += 1;
+      },
+      stop.signal,
+    );
+    await waitFor(() => lines === 1);
+    stop.abort();
+    await push?.catch(() => {});
+  } finally {
+    release();
+  }
+});
+
+Deno.test('a publish while the push subscribes is heard', async () => {
+  const memory = createMemoryNotifier();
+  // why: The publish lands after the subscribe and before the mark is compared.
+  const notifier: TheoremNotifier = {
+    publish: (id) => memory.publish(id),
+    mark: (id) => memory.mark(id),
+    async subscribe(id, changed) {
+      const off = await memory.subscribe(id, changed);
+      await memory.publish(id);
+      return off;
+    },
+  };
+  const { transport, release } = harness({ notifier });
+  try {
+    const ref = await startTurn(transport);
+    const { since } = (await transport.conversation({ conversation: ref })).notify ?? {};
+    assert(since);
+    let lines = 0;
+    const stop = new AbortController();
+    const push = transport.notify?.(
+      { since },
+      () => {
+        lines += 1;
+      },
+      stop.signal,
+    );
+    await waitFor(() => lines >= 1);
+    stop.abort();
+    await push?.catch(() => {});
+  } finally {
+    release();
+  }
+});
+
+Deno.test('a memory mark moves with each publish to its session only, and never matches another process', async () => {
+  const one = createMemoryNotifier();
+  const before = await one.mark('a');
+  assertEquals(await one.mark('a'), before);
+  await one.publish('b');
+  assertEquals(await one.mark('a'), before, "another session's publish moved the mark");
+  await one.publish('a');
+  const after = await one.mark('a');
+  assert(after !== before);
+  const restarted = createMemoryNotifier();
+  assert((await restarted.mark('a')) !== before, 'a new process named an old mark');
+  await restarted.publish('a');
+  assert((await restarted.mark('a')) !== after, 'a new process named an old mark');
+});
+
+Deno.test('a page that opens on a running call reads the conversation once', async () => {
+  const h = harness({ notifier: createMemoryNotifier() });
+  try {
+    const ref = await startTurn(h.transport);
+    let reads = 0;
+    const read = h.transport.conversation.bind(h.transport);
+    h.transport.conversation = (request, signal) => {
+      reads += 1;
+      return read(request, signal);
+    };
+    let pushes = 0;
+    const listen = h.transport.notify?.bind(h.transport);
+    assert(listen);
+    h.transport.notify = async (body, changed, signal) => {
+      pushes += 1;
+      await listen(body, changed, signal);
+    };
+    const iface = await h.transport.describe();
+    assert(iface.type === 'text');
+    const chat = createChatController({ iface, transport: h.transport, conversation: ref });
+    const leave = chat.subscribe(() => {});
+    await waitFor(() => pushes === 1 && toolPhase(chat) === 'background');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assertEquals(reads, 1);
+    h.release();
+    await h.handles[0].done;
+    await waitFor(() => toolPhase(chat) === 'complete');
+    assertEquals(reads, 2);
+    leave();
   } finally {
     held.free();
   }
@@ -192,14 +339,18 @@ Deno.test('the page learns of the end only after the store holds it', async () =
     const read: string[] = [];
     const stop = new AbortController();
     let lines = 0;
-    const push = transport.notify?.(() => {
-      lines += 1;
-      if (lines === 2) {
-        void transport
-          .conversation({ conversation: ref })
-          .then((view) => read.push(...phases(view).map(String)));
-      }
-    }, stop.signal);
+    const push = transport.notify?.(
+      {},
+      () => {
+        lines += 1;
+        if (lines === 2) {
+          void transport
+            .conversation({ conversation: ref })
+            .then((view) => read.push(...phases(view).map(String)));
+        }
+      },
+      stop.signal,
+    );
     release();
     await handles[0].done;
     await waitFor(() => read.length > 0);
@@ -228,7 +379,7 @@ Deno.test("a view on an app's inbox asks for the push after its call ends too", 
     await on.handles[0].done;
     const view = await on.transport.conversation({ conversation: ref });
     assertEquals(phases(view), ['background', 'complete']);
-    assertEquals(view.notify, {});
+    assertEquals(offered(view.notify), {});
   } finally {
     held.free();
   }
@@ -238,7 +389,9 @@ Deno.test('a view asks for the push only while a call runs and a notifier is set
   const on = harness({ notifier: createMemoryNotifier(), notifyRetryMs: 25 });
   try {
     const ref = await startTurn(on.transport);
-    assertEquals((await on.transport.conversation({ conversation: ref })).notify, { retryMs: 25 });
+    assertEquals(offered((await on.transport.conversation({ conversation: ref })).notify), {
+      retryMs: 25,
+    });
     on.release();
     await on.handles[0].done;
     assertEquals((await on.transport.conversation({ conversation: ref })).notify, undefined);
@@ -262,6 +415,7 @@ Deno.test('with no notifier the route is refused and the turn runs as before', a
     await startTurn(transport);
     await assertRejects(() =>
       (transport.notify as NonNullable<typeof transport.notify>)(
+        {},
         () => {},
         new AbortController().signal,
       ),
@@ -321,12 +475,16 @@ Deno.test("a page on an app's core hears the core's session, not its own", async
   });
   try {
     const ref = await startTurn(transport);
-    assertEquals((await transport.conversation({ conversation: ref })).notify, {});
+    assertEquals(offered((await transport.conversation({ conversation: ref })).notify), {});
     let lines = 0;
     const stop = new AbortController();
-    const push = transport.notify?.(() => {
-      lines += 1;
-    }, stop.signal);
+    const push = transport.notify?.(
+      {},
+      () => {
+        lines += 1;
+      },
+      stop.signal,
+    );
     await waitFor(() => lines === 1);
     await notifier.publish('one-person');
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -378,9 +536,13 @@ Deno.test('a push reaches its own session only', async () => {
     who = 'two';
     let other = 0;
     const stop = new AbortController();
-    const push = transport.notify?.(() => {
-      other += 1;
-    }, stop.signal);
+    const push = transport.notify?.(
+      {},
+      () => {
+        other += 1;
+      },
+      stop.signal,
+    );
     await waitFor(() => other === 1);
     release();
     await handles[0].done;
@@ -399,6 +561,7 @@ Deno.test('a stream that ends leaves no subscriber behind', async () => {
   const memory = createMemoryNotifier();
   const notifier: TheoremNotifier = {
     publish: (id) => memory.publish(id),
+    mark: (id) => memory.mark(id),
     async subscribe(id, changed) {
       live += 1;
       const off = await memory.subscribe(id, changed);
@@ -413,9 +576,13 @@ Deno.test('a stream that ends leaves no subscriber behind', async () => {
     await startTurn(transport);
     const stop = new AbortController();
     let lines = 0;
-    const push = transport.notify?.(() => {
-      lines += 1;
-    }, stop.signal);
+    const push = transport.notify?.(
+      {},
+      () => {
+        lines += 1;
+      },
+      stop.signal,
+    );
     await waitFor(() => lines === 1);
     assertEquals(live, 1);
     stop.abort();
@@ -434,6 +601,7 @@ Deno.test('a publish that fails reaches onError and the call still ends', async 
   const notifier: TheoremNotifier = {
     subscribe: () => () => {},
     publish: () => Promise.reject(failure),
+    mark: () => 'never published',
   };
   const { transport, handles, release } = harness({
     notifier,
@@ -517,11 +685,11 @@ Deno.test('the page drops the stream when nobody is listening or nothing runs', 
   const h = harness({ notifier: createMemoryNotifier() });
   const inner = h.transport.notify?.bind(h.transport);
   assert(inner);
-  h.transport.notify = async (changed, signal) => {
+  h.transport.notify = async (body, changed, signal) => {
     opened += 1;
     open += 1;
     try {
-      await inner(changed, signal);
+      await inner(body, changed, signal);
     } finally {
       open -= 1;
     }
@@ -550,12 +718,12 @@ Deno.test('a page with a retry reopens a cut stream and catches an end it missed
   const inner = h.transport.notify?.bind(h.transport);
   assert(inner);
   let opens = 0;
-  h.transport.notify = async (changed, signal) => {
+  h.transport.notify = async (body, changed, signal) => {
     opens += 1;
     if (opens === 1) {
       throw new Error('cut');
     }
-    await inner(changed, signal);
+    await inner(body, changed, signal);
   };
   try {
     const chat = await chatOn(h);

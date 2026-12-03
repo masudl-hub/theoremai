@@ -377,8 +377,12 @@ export type ConversationView = {
   paused?: { events: TurnEvent[]; blocks: TranscriptBlock[] };
   /** A reply that runs now, away from this page. The page shows it working, and can stop and steer it. */
   running?: RunningReply;
-  /** The host pushes the end of a call that still runs. `retryMs` is its wait to reopen the push. */
-  notify?: { retryMs?: number };
+  /**
+   * The host pushes the end of a call that still runs. `retryMs` is its wait to reopen the push.
+   * `since` is the session's notifier mark this read was taken under, for the page's `/notify`.
+   * Unset (a host before 0.3.5), the push says `changed` as it opens.
+   */
+  notify?: { retryMs?: number; since?: string };
   /** The host streams the lines of a reply that runs elsewhere (`transport.follow`). */
   follow?: true;
   /** Results wait that no reply has read: the page wakes the conversation (`transport.wake`). */
@@ -391,7 +395,9 @@ const conversationView = z.object({
     .object({ events: z.array(turnEventSchema), blocks: z.array(transcriptBlockSchema) })
     .optional(),
   running: runningReply.optional(),
-  notify: z.object({ retryMs: z.number().optional() }).optional(),
+  notify: z
+    .object({ retryMs: z.number().optional(), since: z.string().min(1).optional() })
+    .optional(),
   follow: z.literal(true).optional(),
   wake: z.literal(true).optional(),
 });
@@ -456,9 +462,13 @@ true satisfies Equals<z.infer<typeof theoremWakeRequest>, TheoremWakeRequest>;
 /** A `/wake` body as `createTheoremHandler` reads it. */
 export const theoremWakeRequestSchema: z.ZodType<TheoremWakeRequest> = theoremWakeRequest;
 
-/** Listen for changes to this session: a background call ended, or the app saved a reply. A `/notify` body. */
-export type TheoremNotifyRequest = Record<string, never>;
-const theoremNotifyRequest = z.strictObject({});
+/**
+ * Listen for changes to this session: a background call ended, or the app saved a reply. A
+ * `/notify` body. `since`, the mark of the page's last read (`ConversationView.notify.since`): the
+ * push says `changed` as it opens only when something was published after it. Unset, it always does.
+ */
+export type TheoremNotifyRequest = { since?: string };
+const theoremNotifyRequest = z.strictObject({ since: z.string().min(1).optional() });
 /** A `/notify` body as `createTheoremHandler` reads it. */
 export const theoremNotifyRequestSchema: z.ZodType<TheoremNotifyRequest> = theoremNotifyRequest;
 
@@ -520,8 +530,11 @@ export interface TheoremTransport {
     request: Required<TheoremConversationRequest>,
     signal?: AbortSignal,
   ): Promise<TheoremEarlierPage>;
-  /** Calls `changed` for each line of the host's push, and settles when the push ends. */
-  notify?(changed: () => void, signal: AbortSignal): Promise<void>;
+  /**
+   * Calls `changed` for each line of the host's push, and settles when the push ends. The push
+   * says `changed` as it opens only when the session changed after `request.since`.
+   */
+  notify?(request: TheoremNotifyRequest, changed: () => void, signal: AbortSignal): Promise<void>;
   /**
    * Streams the lines of the reply that runs on the conversation now, whoever started it, from its
    * first line until it ends. No line at all when none runs.
@@ -898,10 +911,10 @@ export function createHttpTransport(options: HttpTransportOptions = {}): Theorem
       postNdjson(`${base}/wake`, body, CHAT_LINES, onLine, { ...options, signal }),
     follow: (body, onLine, signal) =>
       postNdjson(`${base}/follow`, body, CHAT_LINES, onLine, { ...options, signal }),
-    notify: (changed, signal) =>
+    notify: (body, changed, signal) =>
       postNdjson(
         `${base}/notify`,
-        {},
+        body,
         NOTIFY_LINES,
         (line) => {
           if (line.type === 'changed') changed();

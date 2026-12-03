@@ -1155,6 +1155,7 @@ async function currentView<Item extends InboxItem>(
   host: ConversationHost,
   ref: string,
   opened: Pick<OpenedConversation, 'conversation' | 'running'>,
+  since: string | undefined,
 ): Promise<ConversationView> {
   const { conversation, running } = opened;
   const view = { ...conversationView(host, conversation), ...(running ? { running } : {}) };
@@ -1173,7 +1174,7 @@ async function currentView<Item extends InboxItem>(
   return {
     ...view,
     transcript,
-    ...(listens ? notifyOffer(ctx) : {}),
+    ...(listens ? notifyOffer(ctx, since) : {}),
     ...following,
     ...wake,
   };
@@ -1217,13 +1218,22 @@ async function withLateEnds<Item extends InboxItem>(
   return [...ended];
 }
 
-/** The view's offer to listen on `/notify`: none without a notifier. */
+/** The view's offer to listen on `/notify`, under the mark taken before its read: none without a notifier. */
 function notifyOffer<Item extends InboxItem>(
   ctx: CoreState<Item>,
+  since: string | undefined,
 ): Pick<ConversationView, 'notify'> {
-  const { notifier, notifyRetryMs } = ctx.options;
-  if (!notifier) return {};
-  return { notify: notifyRetryMs === undefined ? {} : { retryMs: notifyRetryMs } };
+  const { notifyRetryMs } = ctx.options;
+  if (since === undefined) return {};
+  return { notify: { ...(notifyRetryMs === undefined ? {} : { retryMs: notifyRetryMs }), since } };
+}
+
+/** The session's notifier mark, taken before a read so a publish after it is heard: none without a notifier. */
+async function markOf<Item extends InboxItem>(
+  ctx: CoreState<Item>,
+  at: CoreContext,
+): Promise<string | undefined> {
+  return await ctx.options.notifier?.mark(at.sessionId);
 }
 
 /**
@@ -1636,11 +1646,12 @@ async function read<Item extends InboxItem>(
 ): Promise<ConversationView> {
   const host = conversationHost(ctx, at);
   if (!host) throw statelessRefusal('read');
+  const since = await markOf(ctx, at);
   const opened = await openConversation(host, args.ref, {
     kind: 'read',
     window: { kind: 'newest' },
   });
-  return currentView(ctx, at, host, args.ref, opened);
+  return currentView(ctx, at, host, args.ref, opened, since);
 }
 
 /** The page of the transcript before `before`, a cursor a view or an earlier page gave. */
@@ -1683,13 +1694,14 @@ async function rewind<Item extends InboxItem>(
   });
   if (next.ref === null) throw new TheoremError('internal', labelText('error.internal'));
   // why: The rewind read the whole transcript; the page draws its newest page, as any view.
+  const since = await markOf(ctx, at);
   const newest = await openConversation(host, next.ref, {
     kind: 'read',
     window: { kind: 'newest' },
   });
   return {
     conversation: next.ref,
-    view: await currentView(ctx, at, host, next.ref, newest),
+    view: await currentView(ctx, at, host, next.ref, newest, since),
   };
 }
 
@@ -1766,10 +1778,11 @@ export type ConversationCore = {
   follow(at: CoreContext, args: { ref: string }): Promise<AsyncGenerator<ReplyLine>>;
   /**
    * `TheoremNotifier.subscribe` under the session this core publishes under for `at`, so a page
-   * hears a core that keeps its chats under another session than the page's. Throws `not_found`
-   * without `notifier`.
+   * hears a core that keeps its chats under another session than the page's. Calls `changed` once
+   * at once unless `since`, the mark of the page's last read (`ConversationView.notify.since`), is
+   * still the session's mark. Throws `not_found` without `notifier`.
    */
-  subscribe(at: CoreContext, changed: () => void): Promise<() => void>;
+  subscribe(at: CoreContext, changed: () => void, since?: string): Promise<() => void>;
   /**
    * Puts a person's message into the reply that is running, as the one user message the model
    * reads: the reply takes it at its next step, or at its end. `ref` names a chat that keeps a
@@ -1807,11 +1820,15 @@ export function createConversationCore<Item extends InboxItem = InboxItem>(
     earlier: (at, args) => earlier(state, at, args),
     rewind: (at, args) => rewind(state, at, args),
     follow: (at, args) => follow(state, at, args),
-    subscribe: async (at, changed) => {
+    subscribe: async (at, changed, since) => {
+      const { notifier } = state.options;
       // labels-exempt: internal diagnostic; the user reads error.not_found
-      if (!state.options.notifier)
-        throw new TheoremError('not_found', 'listening needs `notifier`');
-      return await state.options.notifier.subscribe(at.sessionId, changed);
+      if (!notifier) throw new TheoremError('not_found', 'listening needs `notifier`');
+      const unsubscribe = await notifier.subscribe(at.sessionId, changed);
+      // why: The mark is compared after the subscribe, so a publish between the page's read and
+      // this moment is heard, here or by the subscription.
+      if (since === undefined || (await notifier.mark(at.sessionId)) !== since) changed();
+      return unsubscribe;
     },
     steer: async (at, args) => {
       if (state.options.inbox) {

@@ -391,6 +391,7 @@ async function shaped(
   const before = runner.saving?.before;
   const reply = before
     ? await before({
+        ...(runner.reply ? { reply: runner.reply } : {}),
         ended: saving.ended,
         blocks: appended,
         ...(saving.failure ? { failure: saving.failure } : {}),
@@ -571,6 +572,8 @@ export type ReplyRunner = {
 
 /** A reply as the app's `before` step reads it. */
 export type ReplyToSave = {
+  /** The reply this save writes: the run's own, or the paused reply a walk-away saves again. */
+  reply?: string;
   ended: ReplyEnd;
   /** The blocks the save adds to the transcript the store holds. */
   blocks: readonly TranscriptBlock[];

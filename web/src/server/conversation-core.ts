@@ -246,7 +246,8 @@ export type SaveHooks<Item extends InboxItem = InboxItem> = {
   /**
    * Shapes a reply before each save: the blocks to save in place of the reply's, the ids of the
    * inbox items it told, and the app's own values for its store's write. `held` is the reply's
-   * hold of the app's `inbox`. With it set, a reply that failed gets no error block from the
+   * hold of the app's `inbox`, on each save of the run's own reply: a walk-away whose call did not
+   * settle saves the paused reply again as it waits, with none. With it set, a reply that failed gets no error block from the
    * core: the app words the failure. A throw on a reply that failed or was stopped is reported
    * to `onError` and saves nothing; any other throw fails the reply.
    */
@@ -477,7 +478,7 @@ async function* sent<T, R>(
  * whose items the app reads itself.
  */
 type HeldRun<Item extends InboxItem> = {
-  run: Pick<ReplyRun, 'hold' | 'reply' | 'signal' | 'resume'>;
+  run: Pick<ReplyRun, 'hold' | 'reply' | 'signal'>;
   renew: () => Promise<boolean>;
   reads:
     | {
@@ -1046,7 +1047,9 @@ function replySaving<Item extends InboxItem>(
           before: (reply) =>
             beforeSave(at, {
               ...reply,
-              ...(held.reads.from === 'app' ? { held: held.reads.run } : {}),
+              ...(held.reads.from === 'app' && reply.reply === held.run.reply
+                ? { held: held.reads.run }
+                : {}),
             }),
         }
       : {}),
@@ -1095,9 +1098,21 @@ async function wakeLines<Item extends InboxItem>(
   const opened = await openForReply(host, ref);
   const waits = await pausedWaits(ctx, at, opened.conversation);
   if (waits) return waiting(waits);
-  return heldLines(ctx, at, host, opened, { opening: 'wake' }, (held, current) =>
+  return heldLines(ctx, at, host, opened, goesOn(opened, { opening: 'wake' }), (held, current) =>
     wakeReplyLines(ctx, at, host, current(), generation, held, input),
   );
+}
+
+/**
+ * A start that goes on from the paused reply whose gates have all lapsed: the reply walks away
+ * from it, so it is handed what that reply read, and runs for them with nothing else waiting.
+ */
+function goesOn<Start extends Extract<ReplyStart, { opening: 'wake' | 'follow_up' }>>(
+  opened: Pick<OpenedConversation, 'conversation'>,
+  start: Start,
+): Start {
+  const paused = opened.conversation.paused?.reply;
+  return paused === undefined ? start : { ...start, resumes: paused };
 }
 
 /** No reply lines. */
@@ -1300,16 +1315,6 @@ async function lateEnd<Item extends InboxItem>(
   return ending && toolEndBlocks(block, ending);
 }
 
-/** The answer's reply, handed first what the paused reply read, so it tells them as it goes on. */
-async function* answered<Item extends InboxItem>(
-  held: HeldRun<Item>,
-  paused: string | undefined,
-  reply: () => AsyncIterable<ReplyLine>,
-): AsyncGenerator<ReplyLine> {
-  if (paused) await held.run.resume(paused);
-  yield* reply();
-}
-
 /**
  * The message as the profile accepts it, and the conversation it posts to, when the host keeps
  * one. Refuses a message the profile does not take, a conversation the host does not have, and a
@@ -1484,9 +1489,13 @@ async function message<Item extends InboxItem>(
   const walkAway = args.abandon
     ? await takeWalkedAway(ctx, at, args.abandon, opened.conversation)
     : undefined;
-  const start: ReplyStart = saved
-    ? { opening: 'message', hold: saved.hold }
-    : { opening: 'message', takeOver: true };
+  // why: A message that walks away from a paused reply goes on from it, so it tells what that reply read.
+  const resumes = walkAway ? opened.conversation.paused?.reply : undefined;
+  const start: ReplyStart = {
+    opening: 'message',
+    ...(saved ? { hold: saved.hold } : { takeOver: true }),
+    ...(resumes === undefined ? {} : { resumes }),
+  };
   const lines = heldLines(ctx, at, host, opened, start, (held) =>
     messageReply({
       host,
@@ -1549,19 +1558,21 @@ async function answer<Item extends InboxItem>(
   const settling = await settlingOf(ctx, at, body);
   const paused = opened.conversation.paused?.reply;
   const asPaused = paused !== undefined && ctx.options.answeredReply === 'paused';
-  const start: ReplyStart = asPaused
-    ? { opening: 'message', takeOver: true, reply: paused }
-    : { opening: 'message', takeOver: true };
+  // why: The reply that goes on is handed first what the paused reply read, so it tells them.
+  const start: ReplyStart = {
+    opening: 'message',
+    takeOver: true,
+    ...(paused === undefined ? {} : { resumes: paused }),
+    ...(asPaused ? { reply: paused } : {}),
+  };
   return heldLines(ctx, at, host, opened, start, (held) =>
-    answered(held, paused, () =>
-      answerReply({
-        host,
-        opened,
-        call,
-        settling: settling(inPausedReply(ctx.options.prepare, asPaused, held)),
-        runner: chatRunner(ctx, at, body, held),
-      }),
-    ),
+    answerReply({
+      host,
+      opened,
+      call,
+      settling: settling(inPausedReply(ctx.options.prepare, asPaused, held)),
+      runner: chatRunner(ctx, at, body, held),
+    }),
   );
 }
 
@@ -1615,7 +1626,7 @@ async function followUp<Item extends InboxItem>(
     await holdingOf(ctx, at, host, opened).letGo(args.hold);
     return unheld(noLines());
   }
-  const start: ReplyStart = { opening: 'follow_up', hold: args.hold };
+  const start = goesOn(opened, { opening: 'follow_up', hold: args.hold });
   return heldLines(ctx, at, host, opened, start, (held, current) =>
     wakeReplyLines(ctx, at, host, current(), args.generation ?? {}, held, args.input),
   );

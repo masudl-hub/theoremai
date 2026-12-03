@@ -120,13 +120,20 @@ async function runReply<Item extends InboxItem>(
     if (tell.length === 0) return [];
     return kept(await inbox.hand(conversation, hold, { reply, ...at }, tell));
   };
-  const resume = async (paused: string): Promise<readonly Item[]> =>
-    kept(await inbox.resume(conversation, hold, paused, { reply, stage: 'pre_turn', step: 0 }));
+  const paused = start.resumes;
 
   try {
+    const resumed =
+      paused === undefined
+        ? []
+        : kept(
+            await inbox.resume(conversation, hold, paused, { reply, stage: 'pre_turn', step: 0 }),
+          );
     const opened = await take({ stage: 'pre_turn', step: 0 });
-    if (start.opening !== 'message' && opened.length === 0) return undefined;
-    await options.reply({ hold, reply, opening: start.opening, opened, take, resume, signal });
+    if (start.opening !== 'message' && opened.length === 0 && resumed.length === 0) {
+      return undefined;
+    }
+    await options.reply({ hold, reply, opening: start.opening, opened, resumed, take, signal });
     return undefined;
   } catch (thrown) {
     return { thrown };

@@ -18,6 +18,8 @@ import {
 } from '../guardrails/event-schemas.ts';
 import type { ErrorKind } from '../guardrails/theorem-error.ts';
 import { type JsonObject, type JsonValue, jsonObjectSchema, jsonValueSchema } from './json.ts';
+import { type UserPart, userPartSchema } from './user-parts.ts';
+import type { Equals } from './util/exact-type.ts';
 import {
   AWAITING_USER_INPUT_STATUS,
   COMPACTION_METERS,
@@ -40,9 +42,7 @@ import {
   type TurnInjectStage,
   type TurnStage,
   type TurnStopKind,
-} from './schema.ts';
-import { type UserPart, userPartSchema } from './user-parts.ts';
-import type { Equals } from './util/exact-type.ts';
+} from './vocabulary.ts';
 
 export type { ErrorCopies, ErrorKind, GuardrailEvent };
 

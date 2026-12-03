@@ -9,7 +9,6 @@ import type { SpanHandle } from '../observability/trace-span.ts';
 import { guardrailAttributes } from './engine/turn-trace.ts';
 import { hookFailed } from './hook-failure.ts';
 import { type JsonObject, jsonObjectSchema, jsonValueSchema } from './json.ts';
-import type { StageApplyWarningCode, TurnStage } from './schema.ts';
 import type { TurnStop } from './stop.ts';
 import type { ModelToolResult, ToolFailure, ToolGate } from './tools/types.ts';
 import type {
@@ -21,6 +20,7 @@ import type {
 import type { Profile, ToolId, TurnEvent, TurnHistoryMessage } from './types.ts';
 import { type UserPart, userPartSchema } from './user-parts.ts';
 import { isRecord } from './util/record.ts';
+import type { StageApplyWarningCode, TurnStage } from './vocabulary.ts';
 
 export type { AwaitingUserInput, ToolGate };
 

@@ -8,7 +8,6 @@ import type { SpanHandle } from '../../observability/trace-span.ts';
 import { recordToolCheck } from '../engine/tool-trace.ts';
 import { hookCrashFailure, hookFailed } from '../hook-failure.ts';
 import { jsonObjectSchema } from '../json.ts';
-import type { ToolAccess } from '../schema.ts';
 import {
   type InjectUnit,
   type PostToolReached,
@@ -19,6 +18,7 @@ import {
   stageEventFields,
 } from '../stages.ts';
 import type { Profile, TurnEvent, TurnHistoryMessage, TurnTokens } from '../types.ts';
+import type { ToolAccess } from '../vocabulary.ts';
 import { decidedAccess, isStrongerAccess } from './access.ts';
 import { splitCallOrder, stepCallIds } from './call-order.ts';
 import { type ToolCallBase, toolEvent } from './events.ts';

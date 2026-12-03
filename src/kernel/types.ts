@@ -1,28 +1,6 @@
 import type { ProviderCheckpoint, ProviderContinuationPolicy } from './checkpoint.ts';
 import type { JsonObject } from './json.ts';
-import type {
-  CompactionMeter,
-  CompactionOutcome,
-  CompactionTiming,
-  ContextSender,
-  ContinueStopKind,
-  FieldMeta,
-  KeySlot,
-  KeyVault,
-  LiveActivityHandling,
-  LiveEndSensitivity,
-  LiveStartSensitivity,
-  MediaInputKind,
-  ProfileType,
-  SpeechAudioFormat,
-  StreamMode,
-  SummaryMode,
-  ThinkingLevel,
-  ToolLoadTier,
-  TurnInjectStage,
-  TurnStage,
-  TurnStopKind,
-} from './schema.ts';
+import type { FieldMeta, KeyVault } from './schema.ts';
 import type { StageHandler } from './stages.ts';
 import type { ToolBackgroundService } from './tools/background.ts';
 import type { GateDecision } from './tools/gate-answer.ts';
@@ -95,6 +73,27 @@ import type {
   TurnTokens,
 } from './turn-events.ts';
 import type { UserPart } from './user-parts.ts';
+import type {
+  CompactionMeter,
+  CompactionOutcome,
+  CompactionTiming,
+  ContextSender,
+  ContinueStopKind,
+  KeySlot,
+  LiveActivityHandling,
+  LiveEndSensitivity,
+  LiveStartSensitivity,
+  MediaInputKind,
+  ProfileType,
+  SpeechAudioFormat,
+  StreamMode,
+  SummaryMode,
+  ThinkingLevel,
+  ToolLoadTier,
+  TurnInjectStage,
+  TurnStage,
+  TurnStopKind,
+} from './vocabulary.ts';
 
 export type {
   AgentCall,

@@ -7,10 +7,10 @@ import {
   traceJson,
 } from '../../observability/trace-span.ts';
 import { authScopeRefusedSchema } from '../auth/scope-refusal.ts';
-import type { ToolPermission } from '../schema.ts';
 import type { ToolSpanCost } from '../tools/cost.ts';
 import type { ToolFailure, ToolGate } from '../tools/types.ts';
 import type { InteractionPart, TurnEvent } from '../types.ts';
+import type { ToolPermission } from '../vocabulary.ts';
 import {
   type GuardrailCheck,
   guardrailAttributes,

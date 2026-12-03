@@ -1,6 +1,5 @@
 import { sha256 } from '../kernel/engine/hash.ts';
 import { mapStrings } from '../kernel/engine/tree.ts';
-import type { ContextSender } from '../kernel/schema.ts';
 import {
   type ModelEvent,
   type TurnEvent,
@@ -8,6 +7,7 @@ import {
   turnEventSchema,
 } from '../kernel/turn-events.ts';
 import type { ModelRequest, SystemPiece } from '../kernel/types.ts';
+import type { ContextSender } from '../kernel/vocabulary.ts';
 import { OMIT_CANARY } from '../observability/spans.ts';
 import { TheoremError } from './error.ts';
 import { type LabelOverrides, labelText } from './labels.ts';

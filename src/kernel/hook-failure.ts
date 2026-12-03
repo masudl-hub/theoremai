@@ -2,8 +2,8 @@ import { describeError, errorKind } from '../guardrails/error.ts';
 import { type LabelOverrides, labelText } from '../guardrails/labels.ts';
 import type { TraceSpan, TraceSpanEvent } from '../observability/trace-schema.ts';
 import type { SpanHandle } from '../observability/trace-span.ts';
-import type { TurnStage } from './schema.ts';
 import type { HookName, ToolFailure, TurnEventOf } from './turn-events.ts';
+import type { TurnStage } from './vocabulary.ts';
 
 /** The report of a host hook that threw: the one the host reads, with its copy on the span. */
 export function hookFailed(

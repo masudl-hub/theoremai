@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import { TheoremError } from '../../guardrails/error.ts';
 import { isTextFile, isTextFileData } from '../registry/attachments.ts';
-import { MEDIA_INPUT_KIND_VALUES } from '../schema.ts';
 import { type ToolOutputPart, toolOutputPartRecord } from '../turn-events.ts';
 import type { Equals } from '../util/exact-type.ts';
 import { isRecord } from '../util/record.ts';
+import { MEDIA_INPUT_KIND_VALUES } from '../vocabulary.ts';
 import type { SchemaIssue } from './schema-issues.ts';
 
 const mimeType = z.string().regex(/\S/);

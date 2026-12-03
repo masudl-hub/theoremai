@@ -1,8 +1,8 @@
 import { TheoremError } from '../../guardrails/error.ts';
 import { credentialForSignInGate } from '../auth/typed-secret.ts';
 import type { ApiKeyCredential, BearerCredential } from '../auth/types.ts';
-import type { ToolPermission } from '../schema.ts';
 import type { ToolAuthChallenge } from '../turn-events.ts';
+import type { ToolPermission } from '../vocabulary.ts';
 import type { InvokeToolResume, PageAnswer } from './types.ts';
 
 /** What a sign-in gate asks for, minus the challenge's OAuth details. */

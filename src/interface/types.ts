@@ -4,7 +4,6 @@ import type { GuardrailEvent } from '../guardrails/event-schemas.ts';
 import type { LabelOverrides } from '../guardrails/labels.ts';
 import type { ResolvedGuardrailPolicy } from '../guardrails/types.ts';
 import type { JsonObject } from '../kernel/json.ts';
-import type { MediaInputKind, ToolAccess } from '../kernel/schema.ts';
 import type { ProfileToolsSpec, ToolCallEdit, ToolPhaseEvent } from '../kernel/tools/types.ts';
 import type { ReasoningPart, ToolFailure } from '../kernel/turn-events.ts';
 import type {
@@ -27,6 +26,7 @@ import type {
   TurnTokens,
 } from '../kernel/types.ts';
 import type { UserPart } from '../kernel/user-parts.ts';
+import type { MediaInputKind, ToolAccess } from '../kernel/vocabulary.ts';
 import type { ResolvedObservabilityPolicy } from '../observability/types.ts';
 
 /** What a URL detector lets through besides the given URLs, with its defaults applied. */

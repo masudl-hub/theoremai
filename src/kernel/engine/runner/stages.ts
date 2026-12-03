@@ -6,7 +6,6 @@ import { resolveGuardrailPolicy } from '../../../guardrails/policy.ts';
 import { requestRefused, sanitizeContext } from '../../../guardrails/sanitize.ts';
 import { hookFailed } from '../../hook-failure.ts';
 import { turnContextProblem } from '../../registry/ingress.ts';
-import type { TurnInjectStage } from '../../schema.ts';
 import {
   type InjectUnit,
   injectedStageEvent,
@@ -32,6 +31,7 @@ import type {
   TurnStage,
   TurnToolSnapshot,
 } from '../../types.ts';
+import type { TurnInjectStage } from '../../vocabulary.ts';
 import { guardrailAttributes } from '../turn-trace.ts';
 import { landLateResults, type StepExecutionState, unreadLateResults } from './state.ts';
 

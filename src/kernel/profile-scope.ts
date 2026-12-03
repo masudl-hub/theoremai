@@ -1,7 +1,7 @@
 // invariant: Leaf module: `schema.ts` and `profile-graph.ts` read it at load time.
 /** labels-exempt-file: authoring field-meta scope reasons — not runtime user or model copy (P2) */
 import { HOST_GUARDRAIL_FIELDS } from '../guardrails/types.ts';
-import type { ProfileType } from './schema.ts';
+import type { ProfileType } from './vocabulary.ts';
 /**
  * Mirrors `PROFILE_TYPES` — a value import would cycle through `schema.ts`.
  * Drift is gated by tests/kernel/profile-scope.test.ts.

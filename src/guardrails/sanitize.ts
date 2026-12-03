@@ -1,5 +1,4 @@
 import { assertTurnText, sanitizeTurnBlobs } from '../kernel/registry/attachments.ts';
-import { CONTEXT_SENDERS, type ContextSender } from '../kernel/schema.ts';
 import { mapSystemPrompt } from '../kernel/system-parts.ts';
 import type {
   NormalizedTurnRequest,
@@ -10,6 +9,7 @@ import type {
   TurnRepairRequest,
   TurnRequest,
 } from '../kernel/types.ts';
+import { CONTEXT_SENDERS, type ContextSender } from '../kernel/vocabulary.ts';
 import { type Boundary, recordOf } from './boundaries.ts';
 import { type BoundaryReader, boundaryReader, detectEvent } from './detect-at.ts';
 import { guardrailTurnEvent } from './events.ts';

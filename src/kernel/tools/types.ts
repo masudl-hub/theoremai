@@ -5,16 +5,6 @@ import type { GuardrailHit, Provenance, TurnTaint } from '../../guardrails/types
 import type { CredentialSource } from '../auth/credential-source.ts';
 import type { OAuthEndpoints } from '../auth/types.ts';
 import type {
-  AuthUnauthenticatedPolicy,
-  HttpMethod,
-  ToolAccess,
-  ToolAuthType,
-  ToolGateKind,
-  ToolLoadTier,
-  ToolPermission,
-  ToolResumeCause,
-} from '../schema.ts';
-import type {
   RemovedItem,
   Source,
   ToolCallEdit,
@@ -41,6 +31,16 @@ import type {
   TurnRequest,
   TurnSpeech,
 } from '../types.ts';
+import type {
+  AuthUnauthenticatedPolicy,
+  HttpMethod,
+  ToolAccess,
+  ToolAuthType,
+  ToolGateKind,
+  ToolLoadTier,
+  ToolPermission,
+  ToolResumeCause,
+} from '../vocabulary.ts';
 import type { LabelTemplate } from './activity-label.ts';
 import type { ToolBackground, ToolBackgroundService } from './background.ts';
 import type { ToolCallCost } from './cost.ts';

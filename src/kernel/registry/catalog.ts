@@ -1,5 +1,4 @@
 import { TheoremError } from '../../guardrails/error.ts';
-import { MEDIA_INPUT_KINDS } from '../schema.ts';
 import type {
   MediaInputKind,
   ModelBinding,
@@ -10,6 +9,7 @@ import type {
   ThinkingLevel,
 } from '../types.ts';
 import { mimeEssence } from '../util/mime.ts';
+import { MEDIA_INPUT_KINDS } from '../vocabulary.ts';
 
 /** Where a media input arrives: as an attachment or as voice. */
 type MediaInputChannel = 'attachments' | 'voice';

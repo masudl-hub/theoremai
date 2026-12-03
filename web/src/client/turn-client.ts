@@ -1,18 +1,13 @@
 import { labelText, TheoremError, type TurnEvent } from '@theoremjs/agents';
-import type { RefText, UserPart } from '@theoremjs/agents/interface';
 import {
-  type AttachmentValidationIssue,
   type ComposerProfileInterface,
   defaultInterfaceEffort,
   foldTurnEvents,
   type GatedToolContext,
   type InterfaceTurnSession,
-  prepareUserTurn,
   streamThoughtsEnabled,
   type TranscriptBlock,
-  type UserTurnDraft,
 } from '@theoremjs/agents/interface';
-import { filesToPending } from './encode-files.ts';
 import { defaultModel } from './generation-selection.ts';
 import type { PagePart } from './tool-resume.ts';
 import type {
@@ -163,32 +158,6 @@ export function buildInvokeRequest(
         (session.gatedTool?.callId === args.gateId ? session.gatedTool.gateKind : undefined),
     }),
   };
-}
-
-export function projectUserTurn(
-  iface: ComposerProfileInterface,
-  draft: UserTurnDraft,
-  refText?: RefText,
-):
-  | { ok: true; blocks: TranscriptBlock[]; draft: UserTurnDraft }
-  | { ok: false; issues: AttachmentValidationIssue[] } {
-  return prepareUserTurn(iface.inputs, draft, iface.guardrails, refText);
-}
-
-export function prepareComposerTurn(
-  iface: ComposerProfileInterface,
-  text: string,
-  pendingFiles: readonly File[],
-  pendingVoice: readonly File[] = [],
-  message: { parts?: UserPart[]; refText?: RefText } = {},
-): ReturnType<typeof projectUserTurn> {
-  const draft: UserTurnDraft = {
-    ...(text.trim() ? { text } : {}),
-    ...(message.parts ? { parts: message.parts } : {}),
-    ...(pendingFiles.length ? { attachments: filesToPending(pendingFiles) } : {}),
-    ...(pendingVoice.length ? { voice: filesToPending(pendingVoice) } : {}),
-  };
-  return projectUserTurn(iface, draft, message.refText);
 }
 
 export function foldAssistantTurn(

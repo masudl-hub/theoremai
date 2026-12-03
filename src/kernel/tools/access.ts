@@ -1,4 +1,4 @@
-import { TOOL_ACCESS, type ToolAccess } from '../schema.ts';
+import { TOOL_ACCESS, type ToolAccess } from '../vocabulary.ts';
 import type { RegisteredTool, ToolAccessByInput } from './types.ts';
 
 /** A tool's access as declared: one value for every call, or a value per call from its input. */

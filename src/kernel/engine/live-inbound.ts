@@ -4,9 +4,9 @@ import { guardrailTurnEvent, projectGuardrailTurnEvent } from '../../guardrails/
 import { resolveGuardrailPolicy } from '../../guardrails/policy.ts';
 import { sanitizeContext } from '../../guardrails/sanitize.ts';
 import { resolveObservabilityPolicy } from '../../observability/resolve-policy.ts';
-import { CONTEXT_SENDERS } from '../schema.ts';
 import type { TurnEventOf } from '../turn-events.ts';
 import type { Profile, TurnContext } from '../types.ts';
+import { CONTEXT_SENDERS } from '../vocabulary.ts';
 
 export interface LiveInboundPrepareResult {
   /** The message to send, wrapped as user data. Absent when a match blocks: it does not reach the model. */

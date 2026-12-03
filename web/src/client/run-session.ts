@@ -26,8 +26,6 @@ import {
   buildWakeRequest,
   foldAssistantTurn,
   issuedOperationId,
-  prepareComposerTurn,
-  projectUserTurn,
   type RunScope,
 } from './turn-client.ts';
 
@@ -258,6 +256,7 @@ export async function streamInterfaceTurn(args: StreamInterfaceTurnArgs): Promis
   return await runPreparedTurnStream({
     ...args,
     prepare: async () => {
+      const { prepareComposerTurn } = await import('./prepare-turn.ts');
       const prepared = prepareComposerTurn(
         args.iface,
         args.text,
@@ -284,7 +283,8 @@ export async function streamInterfaceDraftTurn(
 ): Promise<RunOutcome> {
   return await runPreparedTurnStream({
     ...args,
-    prepare: () => {
+    prepare: async () => {
+      const { projectUserTurn } = await import('./prepare-turn.ts');
       const prepared = projectUserTurn(args.iface, args.draft, args.refText);
       if (!prepared.ok) return prepared;
       return {

@@ -3,7 +3,6 @@ import { TheoremError } from '../../guardrails/error.ts';
 import { labelText } from '../../guardrails/labels.ts';
 import { contextText } from '../../guardrails/sanitize.ts';
 import { type RepairSteps, synthesizeRepairPrompt } from '../engine/repair.ts';
-import { CONTEXT_SENDERS } from '../schema.ts';
 import { CONTINUE_INSTRUCTION_TYPES } from '../stop.ts';
 import type {
   ImageResponseFormat,
@@ -17,6 +16,7 @@ import type {
   TurnRequest,
   TurnSpeech,
 } from '../types.ts';
+import { CONTEXT_SENDERS } from '../vocabulary.ts';
 import { isTurnMediaRef } from './attachments.ts';
 import { mediaKindForMime, mimeEssence, profileInputs } from './catalog.ts';
 

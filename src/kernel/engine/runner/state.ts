@@ -19,7 +19,6 @@ import type { OwnTools } from '../../../guardrails/tool-leak.ts';
 import { isRemoteOrigin, recordTaint, wrapToolData } from '../../../guardrails/tool-result.ts';
 import type { GuardrailHit, TurnTaint } from '../../../guardrails/types.ts';
 import type { SpanHandle } from '../../../observability/trace-span.ts';
-import type { TurnInjectStage } from '../../schema.ts';
 import type { AgentCaller } from '../../tools/agent.ts';
 import type { ToolBackgroundSupport } from '../../tools/background.ts';
 import { originOfTool } from '../../tools/execute.ts';
@@ -42,6 +41,7 @@ import type {
   TurnStop,
   TurnToolResult,
 } from '../../types.ts';
+import type { TurnInjectStage } from '../../vocabulary.ts';
 import type { RefusedMediaTry } from './refused-media.ts';
 import type { ItemFailure } from './schema-validation.ts';
 import type { CallUsage } from './usage.ts';

@@ -67,7 +67,6 @@ import type { KernelRegistry } from '../../registry/kernel-registry.ts';
 import { fillOptions, turnFacts } from '../../registry/options.ts';
 import { providerCompleteRequest } from '../../registry/provider-request.ts';
 import { resolveTurnInRegistry } from '../../registry/resolve.ts';
-import { DEFAULT_RESUMED_AFTER_MS, type TurnStage } from '../../schema.ts';
 import {
   type InjectUnit,
   injectedStageEvent,
@@ -141,6 +140,7 @@ import type {
   TurnHistoryMessage,
   TurnRequest,
 } from '../../types.ts';
+import { DEFAULT_RESUMED_AFTER_MS, type TurnStage } from '../../vocabulary.ts';
 import {
   type LiveInjectMessage,
   liveInjectText,

@@ -12,9 +12,9 @@ import { mapStrings } from '../engine/tree.ts';
 import { hookCrashFailure, hookFailed } from '../hook-failure.ts';
 import { isTextFile, modelTextFile } from '../registry/attachments.ts';
 import { mediaKindForMime } from '../registry/catalog.ts';
-import type { AuthUnauthenticatedPolicy, ToolAccess } from '../schema.ts';
 import type { InteractionPart, ToolOutputPart, ToolWarning } from '../turn-events.ts';
 import type { TurnEvent } from '../types.ts';
+import type { AuthUnauthenticatedPolicy, ToolAccess } from '../vocabulary.ts';
 import { decidedAccess } from './access.ts';
 import {
   credentialId,

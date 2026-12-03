@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { registerTool } from '../default-scope.ts';
-import { AWAITING_USER_INPUT_STATUS } from '../schema.ts';
+import { AWAITING_USER_INPUT_STATUS } from '../vocabulary.ts';
 import type { ToolDefinitionInput } from './types.ts';
 
 type AskKind = 'confirm' | 'choice' | 'text';

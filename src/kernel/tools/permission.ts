@@ -1,5 +1,5 @@
-import type { ToolAccess } from '../schema.ts';
 import type { ToolGateBase } from '../turn-events.ts';
+import type { ToolAccess } from '../vocabulary.ts';
 import { decidedAccess } from './access.ts';
 import { fillActivityLabel } from './activity-label.ts';
 import type {

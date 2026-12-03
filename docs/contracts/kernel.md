@@ -90,11 +90,13 @@ A `Profile` binds:
 | `guardrails` | Quota, detect, blockedReply, network, taint — on `host` narrowed to `HostGuardrailsSpec` (`detect`, `network`); on `decision`, only pre-dispatch `disclosure` is active. A guarded `live` profile (a detector above `ignore` at `live_reply`) always requests its output transcript: `resolveTurn` sets `live.transcription.output` |
 | `observability` | Trace destination, scrub, include, sampling (`writeTo`, `sampleRate`, …) |
 
-`inputs.maxTextChars` caps the text of one message. It counts `.length`, like an HTML `maxlength`. It counts the text as the agent receives it, after the page's redaction. The page redacts first (`prepareUserTurn`) and then checks, so the page, the web server and the kernel count one string. A longer message is refused with `text.too_long` before the model runs. A message of exactly that length passes. The kernel runs the check when a turn starts, with files or without, and in `resolveTurn`. The web conversation core runs it on a steer inside `steer`, because a steer does not start a turn. Unset, there is no limit. The limit does not bound `transcript` or `stated`.
+`inputs.maxTextChars` caps the text of one message. It counts `.length`, like an HTML `maxlength`. It counts the text as the agent receives it, after the page's redaction. The page redacts first (`prepareUserTurn`) and then checks, so the page, the web server and the kernel count one string. `@theoremjs/web/client` loads that step, with Theorem's patterns, when the page sends, not when it opens; a page that cannot load it sends nothing. A longer message is refused with `text.too_long` before the model runs. A message of exactly that length passes. The kernel runs the check when a turn starts, with files or without, and in `resolveTurn`. The web conversation core runs it on a steer inside `steer`, because a steer does not start a turn. Unset, there is no limit. The limit does not bound `transcript` or `stated`.
 
 Closed unions (`thinking`, stop kinds, turn stages,
-MIME maps, …) live as `as const` arrays in `src/kernel/schema.ts`. Types are
-derived from those arrays. `TURN_STAGES` / `TOOL_GATE_KINDS` /
+MIME maps, …) live as `as const` arrays in `src/kernel/vocabulary.ts`. Types are
+derived from those arrays. `src/kernel/schema.ts` holds the field catalog and
+exports the same arrays, so the `./schema` subpath still has them. A page imports
+the arrays without the catalog and its docs. `TURN_STAGES` / `TOOL_GATE_KINDS` /
 `AWAITING_USER_INPUT_*` are foundation for the stages cutover
 ([`stages.md`](stages.md)); text `runTurn` mid-turn inject uses `TURN_STAGES` /
 `onStage`. `TOOL_RESUME_CAUSES` names why a refused gate settles: `declined`,
@@ -2063,7 +2065,7 @@ report the provider's cache reads and writes when it reports them.
 
 ## Stop and resume
 
-`TurnStopKind` values are the `TURN_STOP_KINDS` array in `src/kernel/schema.ts`.
+`TurnStopKind` values are the `TURN_STOP_KINDS` array in `src/kernel/vocabulary.ts`.
 Providers map native finish reasons into `TurnStop` on terminal `done` events.
 Its shape is `turnStop` in `src/kernel/turn-events.ts`; `src/kernel/stop.ts`
 re-exports the type and owns only the resume policy below.
@@ -2527,6 +2529,7 @@ Live barrel: `src/kernel/mod.ts`. Type surface: `export type *` from
         { "kind": "source", "path": "src/kernel/registry/profiles.ts" },
         { "kind": "source", "path": "src/kernel/types.ts" },
         { "kind": "source", "path": "src/kernel/schema.ts" },
+        { "kind": "source", "path": "src/kernel/vocabulary.ts" },
         { "kind": "contract_test", "path": "tests/kernel/profiles.test.ts" },
         { "kind": "contract_test", "path": "tests/kernel/schema.test.ts" }
       ]
@@ -2574,6 +2577,7 @@ Live barrel: `src/kernel/mod.ts`. Type surface: `export type *` from
         { "kind": "source", "path": "src/kernel/tools/resolve.ts" },
         { "kind": "source", "path": "src/kernel/engine/runner/steps.ts" },
         { "kind": "source", "path": "src/kernel/schema.ts" },
+        { "kind": "source", "path": "src/kernel/vocabulary.ts" },
         { "kind": "source", "path": "src/guardrails/network.ts" },
         { "kind": "contract_test", "path": "tests/kernel/tools.test.ts" },
         { "kind": "contract_test", "path": "tests/kernel/theorem.test.ts" },

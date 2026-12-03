@@ -29,7 +29,6 @@ import { mapStrings } from '../engine/tree.ts';
 import { sumTurnTokens } from '../engine/usage.ts';
 import { jsonObjectSchema } from '../json.ts';
 import { isTextFile, rewriteTextFile, textFileText } from '../registry/attachments.ts';
-import type { ToolAccess } from '../schema.ts';
 import type { InjectUnit } from '../stages.ts';
 import {
   isAwaitingUserInput,
@@ -39,6 +38,7 @@ import {
 } from '../turn-events.ts';
 import type { Profile, ToolId, TurnEvent, TurnTokens } from '../types.ts';
 import { isRecord } from '../util/record.ts';
+import type { ToolAccess } from '../vocabulary.ts';
 import { fillActivityLabel } from './activity-label.ts';
 import { type AgentCaller, agentToolOrigin } from './agent.ts';
 import { planDetach, splitBackground, type ToolBackgroundSupport } from './background.ts';

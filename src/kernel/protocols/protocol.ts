@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { TheoremError } from '../../guardrails/error.ts';
 import { labelText } from '../../guardrails/labels.ts';
 import type { JsonObject, JsonValue } from '../json.ts';
-import type { ProfileType } from '../schema.ts';
 import type { ReasoningOrigin, ToolCallRequest } from '../turn-events.ts';
 import type {
   DecisionRequest,
@@ -18,6 +17,7 @@ import type {
   TurnResponse,
   TurnStop,
 } from '../types.ts';
+import type { ProfileType } from '../vocabulary.ts';
 import type { ProviderLimits } from './limits.ts';
 
 /** The kinds of profile a protocol can serve, each at its own endpoint: every type but `host`. */

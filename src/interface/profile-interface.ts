@@ -3,6 +3,7 @@ import { BOUNDARIES, recordOf } from '../guardrails/boundaries.ts';
 import { DETECT_ACTIONS, DETECTORS } from '../guardrails/detectors.ts';
 import { LABEL_KEYS } from '../guardrails/labels.ts';
 import { BLOCKED_REPLY_ON_BLOCK } from '../guardrails/types.ts';
+import type { Equals } from '../kernel/util/exact-type.ts';
 import {
   COMPACTION_METERS,
   COMPACTION_TIMINGS,
@@ -16,8 +17,7 @@ import {
   STEP_LIMIT_MODES,
   STREAM_MODES,
   THINKING_LEVELS,
-} from '../kernel/schema.ts';
-import type { Equals } from '../kernel/util/exact-type.ts';
+} from '../kernel/vocabulary.ts';
 import { traceAttributesSchema } from '../observability/trace-schema.ts';
 import type { ProfileInterface } from './types.ts';
 

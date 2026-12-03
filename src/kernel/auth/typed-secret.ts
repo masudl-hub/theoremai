@@ -1,6 +1,6 @@
 import { TheoremError } from '../../guardrails/error.ts';
-import type { ToolAuthType } from '../schema.ts';
 import type { ToolGateAuth } from '../tools/gate-answer.ts';
+import type { ToolAuthType } from '../vocabulary.ts';
 import type { ApiKeyCredential, BearerCredential } from './types.ts';
 
 /**

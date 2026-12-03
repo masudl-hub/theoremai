@@ -1,8 +1,8 @@
 import { assertEquals, assertThrows } from '@std/assert';
 import { TheoremError } from '../../src/guardrails/error.ts';
+import { LABEL_NOTES } from '../../src/guardrails/label-notes.ts';
 import {
   LABEL_KEYS,
-  LABEL_NOTES,
   type LabelKey,
   labelDefault,
   labelPlaceholders,

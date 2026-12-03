@@ -22,7 +22,6 @@ import {
   type InterfaceTurnSession,
   moveComposerPendingWithinKind,
   orderComposerPendingMessages,
-  prepareUserTurn,
   promoteComposerPendingKind,
   type RefText,
   removeComposerPendingMessage,
@@ -893,7 +892,7 @@ class Chat implements ChatController {
       const { iface } = this.#options;
       const checked =
         kind !== 'stash' && iface
-          ? prepareUserTurn(iface.inputs, draft, iface.guardrails, this.#options.refText)
+          ? (await import('./prepare-turn.ts')).projectUserTurn(iface, draft, this.#options.refText)
           : null;
       if (checked && !checked.ok) {
         // why: A message the profile refuses is never queued or steered; it stays in the composer as typed.

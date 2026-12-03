@@ -6,7 +6,7 @@
  * @module
  */
 
-import type { TurnInjectStage } from '../kernel/schema.ts';
+import type { TurnInjectStage } from '../kernel/vocabulary.ts';
 
 /** A reply an item was handed to, which did not tell it. */
 export interface Handover {

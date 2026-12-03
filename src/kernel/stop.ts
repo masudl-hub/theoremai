@@ -1,11 +1,11 @@
+import type { TurnStop } from './turn-events.ts';
 import {
   CONTINUE_STOP_KINDS,
   type ContinueStopKind,
   type PartialReplyMode,
   type ProfileType,
   type StepLimitMode,
-} from './schema.ts';
-import type { TurnStop } from './turn-events.ts';
+} from './vocabulary.ts';
 
 export type { TurnStop };
 

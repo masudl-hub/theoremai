@@ -1,8 +1,9 @@
 import type { z } from 'zod';
 import { TheoremError } from '../../guardrails/error.ts';
 import { profileInputs } from '../registry/catalog.ts';
-import { TOOL_ACCESS, toolFieldProblems } from '../schema.ts';
+import { toolFieldProblems } from '../schema.ts';
 import type { Profile, ProfileId } from '../types.ts';
+import { TOOL_ACCESS } from '../vocabulary.ts';
 import { activityLabelProblem } from './activity-label.ts';
 import { agentToolInputFor, agentToolOutput, agentToolProfile, normalizeAgent } from './agent.ts';
 import { assertBackgroundSetting, backgroundField, type ToolBackground } from './background.ts';

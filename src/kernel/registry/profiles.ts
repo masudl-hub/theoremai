@@ -29,19 +29,7 @@ import {
   modelBindingSchema,
 } from '../protocols/binding.ts';
 import type { ProviderRegistry } from '../protocols/provider.ts';
-import {
-  CONTEXT_SENDERS,
-  CONTINUE_STOP_KINDS,
-  IMAGE_ATTACHMENT_ACCEPT_MIMES,
-  PARTIAL_REPLY_MODES,
-  PROFILE_FIELDS,
-  PROFILE_HANDLE_MAX_CHARS,
-  PROFILE_ID_MAX_CHARS,
-  PROFILE_TYPES,
-  type ProfileType,
-  profileFieldProblems,
-  THINKING_LEVELS,
-} from '../schema.ts';
+import { PROFILE_FIELDS, profileFieldProblems } from '../schema.ts';
 import { isContinueStopKind, type ProfileTurnResumptionSpec, resendsFailedCalls } from '../stop.ts';
 import { assertSystemLines, systemLinesProblem } from '../system-lines.ts';
 import type { ToolRegistry } from '../tools/registry.ts';
@@ -78,6 +66,17 @@ import type {
   TranscriptionInputsSpec,
   TranscriptionProfile,
 } from '../types.ts';
+import {
+  CONTEXT_SENDERS,
+  CONTINUE_STOP_KINDS,
+  IMAGE_ATTACHMENT_ACCEPT_MIMES,
+  PARTIAL_REPLY_MODES,
+  PROFILE_HANDLE_MAX_CHARS,
+  PROFILE_ID_MAX_CHARS,
+  PROFILE_TYPES,
+  type ProfileType,
+  THINKING_LEVELS,
+} from '../vocabulary.ts';
 import { isTurnMediaRef } from './attachments.ts';
 import { mediaKindForMime, mimeAllowed, profileInputs } from './catalog.ts';
 import { optionValues, profileOption } from './options.ts';

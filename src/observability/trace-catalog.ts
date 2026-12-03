@@ -11,6 +11,8 @@ import type {
 } from '../guardrails/types.ts';
 import type { GuardrailCheck } from '../kernel/engine/turn-trace.ts';
 import { OPTION_DOCS } from '../kernel/field-docs.ts';
+import type { StageAffordance } from '../kernel/stages.ts';
+import type { EmbeddingTask, SessionEventKind } from '../kernel/types.ts';
 import type {
   CompactionMeter,
   CompactionOutcome,
@@ -19,9 +21,7 @@ import type {
   ToolPermission,
   TurnStage,
   TurnStopKind,
-} from '../kernel/schema.ts';
-import type { StageAffordance } from '../kernel/stages.ts';
-import type { EmbeddingTask, SessionEventKind } from '../kernel/types.ts';
+} from '../kernel/vocabulary.ts';
 import { BUILT_IN_PROVIDERS } from '../providers/built-in.ts';
 import type { TraceSpan } from './trace-span.ts';
 

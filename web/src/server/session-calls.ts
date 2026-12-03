@@ -21,6 +21,7 @@ import {
   type ToolOperationOutcome,
   type TurnEvent,
   type TurnInput,
+  type TurnRequest,
   type TurnWiring,
   toolInvocationHash,
 } from '@theoremjs/agents';
@@ -561,6 +562,22 @@ async function* settleAnswered(
   yield* invokeAnswered(ctx, at, answered, prepare);
 }
 
+/**
+ * Where the held call's trace record goes, as its turn's: the application's metadata (its owner,
+ * say) and the trace it joins. The record of a call answered later is the turn's record too.
+ */
+function turnTrace(
+  turn: TurnRequest,
+): Pick<TurnRequest, 'metadata' | 'traceparent' | 'projectId' | 'conversationId' | 'links'> {
+  return {
+    ...(turn.metadata ? { metadata: turn.metadata } : {}),
+    ...(turn.traceparent ? { traceparent: turn.traceparent } : {}),
+    ...(turn.projectId ? { projectId: turn.projectId } : {}),
+    ...(turn.conversationId ? { conversationId: turn.conversationId } : {}),
+    ...(turn.links ? { links: turn.links } : {}),
+  };
+}
+
 async function* invokeAnswered(
   ctx: CallsContext,
   at: CoreContext,
@@ -631,6 +648,7 @@ async function* invokeAnswered(
     promoted: pending.promoted,
     model: pending.model,
     signal: at.signal,
+    ...turnTrace(prepared),
     host: prepared.host,
   });
 }

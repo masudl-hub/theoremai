@@ -7,8 +7,10 @@ import {
   type ProfileDefinition,
   type ProfileIdentity,
   registerTool,
+  registerTraceDestination,
   type TextProfileDefinition,
   TheoremError,
+  type TraceRecord,
   type TurnEvent,
   type TurnHistoryMessage,
   type TurnModel,
@@ -2390,6 +2392,75 @@ Deno.test("a held call runs on, once answered, with the context the application'
     ),
   );
   assertEquals(hostsSeen, [{ user: 'u1', loading: 'from prepare' }]);
+});
+
+const heldCallRecords: TraceRecord[] = [];
+registerTraceDestination('held-call-records', {
+  write: (record) => {
+    heldCallRecords.push(record);
+    return Promise.resolve();
+  },
+});
+
+/** The handler for a profile whose records go to `held-call-records`, its turns owned by `owner`. */
+function ownedHandler(id: string) {
+  return handlerFor({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
+    profile: {
+      ...profile(id, ['handler_reads_host']),
+      observability: { writeTo: 'held-call-records' },
+    },
+    provider: () => fixtureHostOptions(toolCallingProvider('handler_reads_host', 'a')),
+    host: () => ({ user: 'u1' }),
+    prepare: (turn) => ({ ...turn, metadata: { owner: 'u1' } }),
+  });
+}
+
+/** Every record written since `from` that holds the held call's run carries the turn's owner. */
+function assertOwnedSince(from: number): void {
+  const held = heldCallRecords
+    .slice(from)
+    .filter((record) =>
+      record.spans.some((span) => span.name === 'execute_tool handler_reads_host'),
+    );
+  assertEquals(held.length > 0, true);
+  assertEquals(
+    held.map((record) => record.metadata),
+    held.map(() => ({ owner: 'u1' })),
+  );
+}
+
+Deno.test("a held call answered no keeps its turn's metadata on its trace record", async () => {
+  heldCallRecords.length = 0;
+  const transport = transportFor(ownedHandler('handler-held-owner-deny'));
+  const turn = await collect((onEvent) => transport.turn({ input: { text: 'read' } }, onEvent));
+  const gate = pausedGate(turn);
+  const paused = heldCallRecords.length;
+  await collect((onEvent) =>
+    transport.invoke(
+      { gateId: gate.callId, operationId: gate.operationId, decision: 'deny' },
+      onEvent,
+    ),
+  );
+  assertOwnedSince(paused);
+});
+
+Deno.test("a held call a message walks away from keeps its turn's metadata on its trace record", async () => {
+  heldCallRecords.length = 0;
+  const transport = transportFor(ownedHandler('handler-held-owner-walk'));
+  const turn = await collect((onEvent) => transport.turn({ input: { text: 'read' } }, onEvent));
+  const gate = pausedGate(turn);
+  const paused = heldCallRecords.length;
+  await collect((onEvent) =>
+    transport.turn(
+      {
+        input: { text: 'something else' },
+        abandon: [{ callId: gate.callId, operationId: gate.operationId }],
+      },
+      onEvent,
+    ),
+  );
+  assertOwnedSince(paused);
 });
 
 Deno.test("a turn's prepare sees a held call going on, and only a run's events reach onEvent", async () => {

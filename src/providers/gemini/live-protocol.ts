@@ -30,6 +30,27 @@ import type { LiveTurnPhase } from '../types.ts';
 
 const state = z.strictObject({ liveHandle: z.string().min(1) });
 type State = z.infer<typeof state>;
+
+/** What a `geminiLive` binding sets in `options`. */
+export interface GeminiLiveOptions {
+  proactivity?: { proactiveAudio?: boolean; proactiveVideo?: boolean };
+}
+
+// probed 2026-12-02: setup `proactivity` (aistudio.google.com/api-reference/live#ProactivityConfig) goes as given; gemini-4-live takes `proactiveVideo: true`, and Google closes 1007 on a model or value it refuses.
+const options: z.ZodType<GeminiLiveOptions> = z.strictObject({
+  proactivity: z
+    .strictObject({
+      proactiveAudio: z.boolean().optional().describe(
+        'Let the model stay silent when the input asks nothing of it. Unset: the model\'s default.', // labels-exempt: builder field description, read by the studio and docs
+      ),
+      proactiveVideo: z.boolean().optional().describe(
+        'Let the model speak unprompted when the camera or screen shows something worth saying. Unset: off.', // labels-exempt: builder field description, read by the studio and docs
+      ),
+    })
+    .optional()
+    .describe('When the model may speak, or stay silent, without being asked.'), // labels-exempt: builder field description, read by the studio and docs
+});
+type Options = z.infer<typeof options>;
 type Frames = AsyncIterator<JsonObject>;
 
 const NORMAL_CLOSE = 1000;
@@ -76,7 +97,7 @@ async function setupComplete(frames: Frames, context: ProtocolContext): Promise<
   }
 }
 
-function wireRequest(context: ProtocolContext, request: ProtocolRequest<State>) {
+function wireRequest(context: ProtocolContext<Options>, request: ProtocolRequest<State>) {
   const handle = request.state?.liveHandle;
   const history = request.history ?? [];
   const builtins = googleBuiltins(request.builtins);
@@ -87,6 +108,7 @@ function wireRequest(context: ProtocolContext, request: ProtocolRequest<State>) 
     state: undefined,
     tapUpstream: undefined,
     sessionResumptionHandle: handle,
+    proactivity: context.options.proactivity,
     // why: a resumed session already holds what came before its handle.
     history: handle ? history.slice(request.stateHistoryLength ?? 0) : history,
     live: {
@@ -199,13 +221,13 @@ function session(
 }
 
 /** Gemini Live: a spoken session over one WebSocket. */
-export const geminiLive: Protocol<Record<string, never>> = defineProtocol({
+export const geminiLive: Protocol<Options> = defineProtocol({
   id: 'geminiLive',
   name: 'Gemini Live',
   description: "Google's Live API for Gemini: a spoken session over one WebSocket.", // labels-exempt: builder field description, read by the studio and docs
   endpoints: { live: '/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent' },
   operationNames: { live: 'generate_content' },
-  options: z.strictObject({}),
+  options,
   continuation: { version: 1, schema: state },
   create(context) {
     return {

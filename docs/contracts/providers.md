@@ -510,6 +510,14 @@ Without `contextCompression`, Gemini ends audio sessions at 15 minutes and audio
 Left out, `triggerTokens` is Gemini's default, 80% of the model's context window, and `targetTokens` is half of `triggerTokens`.
 Sliding window is Gemini's only compression mechanism. `geminiLive` refuses a reference part with a `TheoremError`.
 
+Its options contain `proactivity`, Google's setup field, sent as given: `proactiveAudio` lets the model stay silent when the input asks nothing of it, and `proactiveVideo` lets it speak unprompted when the camera or screen shows something worth saying. Left out, setup has no `proactivity` and the model keeps its defaults. A model that does not take a value closes setup with Google's refusal, a `TheoremError` from the upstream.
+
+```ts
+const binding = gemini.model('geminiLive', 'model-id', {
+  options: { proactivity: { proactiveVideo: true } },
+});
+```
+
 The protocol requests input and output transcriptions for portable audio history.
 The kernel records final transcriptions only after the outbound gate releases them.
 Portable user text excludes the fences added to upstream input.

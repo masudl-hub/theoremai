@@ -71,6 +71,7 @@ function open(
   vault: Record<string, string> = { main: 'k-main' },
   fallbackKeySlot?: string,
   signal?: AbortSignal,
+  options?: JsonObject,
 ) {
   const sockets: FakeSocket[] = [];
   const registry = createProviderRegistry();
@@ -80,7 +81,12 @@ function open(
     provider,
     binding: checkBinding(
       provider,
-      { protocol: 'geminiLive', provider: 'google-test', apiId: 'gemini-live' },
+      {
+        protocol: 'geminiLive',
+        provider: 'google-test',
+        apiId: 'gemini-live',
+        ...(options ? { options } : {}),
+      },
       'live',
     ),
     profileType: 'live',
@@ -132,6 +138,19 @@ Deno.test('geminiLive signs in with the key in the query, waits for setup, and s
   const done = events.filter((event) => event.type === 'done');
   assertEquals(done, [{ type: 'done', stop: { kind: 'completed' }, state: { liveHandle: 'h-1' } }]);
   assertEquals(live.closeInfo?.(), { code: 1000, reason: 'bye' });
+});
+
+Deno.test('a binding\'s proactivity goes into setup as given; without one, setup has none', async () => {
+  const proactive = open(script, {}, undefined, undefined, undefined, {
+    proactivity: { proactiveVideo: true },
+  });
+  await Array.fromAsync((await proactive.session()).events());
+  const setup = proactive.sockets[0]?.sent[0]?.setup as JsonObject;
+  assertEquals(setup.proactivity, { proactiveVideo: true });
+
+  const plain = open(script);
+  await Array.fromAsync((await plain.session()).events());
+  assertEquals('proactivity' in (plain.sockets[0]?.sent[0]?.setup as JsonObject), false);
 });
 
 Deno.test('a quota close at setup reopens on the fallback key', async () => {

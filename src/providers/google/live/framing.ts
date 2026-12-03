@@ -53,8 +53,11 @@ export function wireFunctionDeclaration(decl: WireFunctionTool): Record<string, 
  * one `functionDeclarations` entry. Which builtins a model takes is the API's
  * answer (probe 23/09/2026: a model without one closes the socket with 1007).
  */
-/** A live session's setup as Gemini frames it: the request, plus the handle it resumes from. */
-export type LiveSetupRequest = ModelRequest & { sessionResumptionHandle?: string };
+/** A live session's setup as Gemini frames it: the request, the handle it resumes from, and the binding's `proactivity`. */
+export type LiveSetupRequest = ModelRequest & {
+  sessionResumptionHandle?: string;
+  proactivity?: { proactiveAudio?: boolean; proactiveVideo?: boolean };
+};
 
 function wireLiveTools(req: ModelRequest): Array<Record<string, unknown>> {
   const tools: Array<Record<string, unknown>> = [];
@@ -179,6 +182,7 @@ export function buildGeminiLiveSetupMessage(req: LiveSetupRequest): Record<strin
       : {}),
     ...(seedInitialHistory ? { historyConfig: { initialHistoryInClientContent: true } } : {}),
     ...(realtimeInputConfig ? { realtimeInputConfig } : {}),
+    ...(req.proactivity ? { proactivity: req.proactivity } : {}),
   };
 
   applyLiveOptionalFeatures(live, setup);

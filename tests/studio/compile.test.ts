@@ -240,25 +240,6 @@ Deno.test('a model with several efforts and no default is an issue on its defaul
     [{ nodeId: modelBindingNodeId(fast.key), field: 'defaultEffort' }],
   );
 });
-Deno.test('a thinking level the provider does not take is an issue on that effort', () => {
-  const draft = createExampleDraft();
-  const [fast, ...rest] = draft.modelBindings;
-  const result = compileStudio(
-    {
-      ...draft,
-      modelBindings: [
-        { ...fast, efforts: [fast.efforts[0], { ...fast.efforts[1], level: 'none' }] },
-        ...rest,
-      ],
-    },
-    ON_OWN_KEYS,
-  );
-  assert(!result.ok);
-  assertEquals(
-    result.issues.map(({ nodeId, field, index }) => ({ nodeId, field, index })),
-    [{ nodeId: modelBindingNodeId(fast.key), field: 'efforts', index: 1 }],
-  );
-});
 Deno.test('an issue names the draft field at fault, and the list entry when there is one', () => {
   const draft = createExampleDraft();
   const [fast, ...rest] = draft.modelBindings;

@@ -64,6 +64,7 @@ import {
   type ComposerPill,
   type ComposerPillWords,
   type ComposerTray,
+  type ComposerTrayChevron,
 } from './ChatComposerRow.tsx';
 import { ComposerControls, ComposerSelector } from './ComposerControls.tsx';
 import { useEditorRefs } from './composer-refs.tsx';
@@ -114,6 +115,12 @@ export type ChatComposerBarProps = {
   backgroundJobs?: readonly BackgroundJob[];
   /** The app's own pills; the `row` layout shows them after the background jobs. */
   pills?: readonly ComposerPill[];
+  /**
+   * How the `row` layout's tray chevron shows the tray open: `swap` (default) trades the
+   * `trayClosed` icon for `trayOpen` at once; `turn` turns `trayClosed` half round as the tray
+   * folds, on the fold's `--duration-medium` and `--ease-standard`.
+   */
+  trayChevron?: ComposerTrayChevron;
   /** When the reply in progress started, its approval waits skipped; the `row` layout's working pill counts from it. */
   workingSince?: number;
   draftText: string;
@@ -1089,6 +1096,7 @@ function RowComposerBar({
       onStop={props.onStop}
       hint={parts.hintNode}
       tray={parts.tray}
+      trayChevron={props.trayChevron}
       attach={parts.attach}
       input={parts.input}
       editorRef={parts.editorRef}

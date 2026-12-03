@@ -45,7 +45,7 @@ import {
 import { useTheoremInterface } from '../hooks/use-theorem-interface.ts';
 import type { ComposerInputComponent } from './ChatComposerBar.tsx';
 import { ChatComposerBar, type ComposerLayout } from './ChatComposerBar.tsx';
-import type { ComposerPill, ComposerPillWords } from './ChatComposerRow.tsx';
+import type { ComposerPill, ComposerPillWords, ComposerTrayChevron } from './ChatComposerRow.tsx';
 import { ChatTranscript, type ChatTranscriptProps } from './ChatTranscript.tsx';
 import { useGlide } from './glide.ts';
 import type { TheoremLabels, ToolLabelCase } from './labels.ts';
@@ -194,6 +194,8 @@ export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
    * reply in progress and the background jobs. See {@link ComposerLayout}.
    */
   composerLayout?: ComposerLayout;
+  /** How the `row` composer's tray chevron shows the tray open; see `ChatComposerBarProps.trayChevron`. */
+  composerTrayChevron?: ComposerTrayChevron;
   /** The composer's text field; Astryx's `ChatComposerInput` when absent. */
   composerInput?: ComposerInputComponent;
   /** The composer field's triggers, such as a list opened by a typed character. */
@@ -302,6 +304,8 @@ export type TheoremChatComposerProps = {
   renderRef?: (ref: UserRef) => ReactNode;
   /** The app's own pills, in the `row` layout's pill row after the background jobs. */
   pills?: readonly ComposerPill[];
+  /** How the tray chevron shows the tray open; see `ChatComposerBarProps.trayChevron`. */
+  trayChevron?: ComposerTrayChevron;
   /** Stands in for the send button while the composer is empty; see `ChatComposerBarProps.emptyAction`. */
   emptyAction?: ReactNode;
   /** Draws the composer's problem in place of Theorem's; see `ChatComposerBarProps.renderStatus`. */
@@ -324,6 +328,7 @@ export function TheoremChatComposer({
   inputRef,
   layout,
   pills,
+  trayChevron,
   inputComponent,
   triggers,
   refText,
@@ -343,6 +348,7 @@ export function TheoremChatComposer({
       iface={iface}
       layout={layout}
       pills={pills}
+      trayChevron={trayChevron}
       workingSince={chat.workingSince}
       backgroundJobs={chat.backgroundJobs}
       draftText={draftText}
@@ -435,6 +441,7 @@ function ChatBodyComposer({
         placeholder={body.placeholder}
         inputRef={inputRef}
         layout={body.composerLayout}
+        trayChevron={body.composerTrayChevron}
         inputComponent={body.composerInput}
         triggers={body.composerTriggers}
         refText={body.refText}

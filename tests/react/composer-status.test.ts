@@ -153,3 +153,34 @@ Deno.test("the working pill's end padding is a property the host sets, with Theo
   );
   await drawn.close();
 });
+
+/** The row composer with a file waiting, so its tray is drawn, and the tray's header and chevron. */
+async function withTray(extra: Record<string, unknown>) {
+  const file = new File(['x'], 'leaf.png', { type: 'image/png' });
+  const drawn = await row({ pendingFiles: [file], ...extra });
+  const header = drawn.host.querySelector<HTMLElement>('.theorem-composer-tray [aria-expanded]');
+  assert(header);
+  const turning = () => drawn.host.querySelector<HTMLElement>('.theorem-composer-tray-chevron');
+  return { ...drawn, header, turning };
+}
+
+Deno.test("the tray's chevron swaps icons by default, as it always has", async () => {
+  const drawn = await withTray({});
+  assertEquals(drawn.turning(), null);
+  await drawn.close();
+});
+
+Deno.test("a host's turning chevron turns half round as the tray folds and opens, on the fold's timing", async () => {
+  const drawn = await withTray({ trayChevron: 'turn' });
+  const chevron = drawn.turning();
+  assert(chevron);
+  assertEquals(drawn.header.getAttribute('aria-expanded'), 'true');
+  assertEquals(chevron.style.transform, 'rotate(180deg)');
+  assertEquals(chevron.style.transition, 'transform var(--duration-medium) var(--ease-standard)');
+  await act(() => drawn.header.click());
+  assertEquals(drawn.header.getAttribute('aria-expanded'), 'false');
+  assertEquals(drawn.turning()?.style.transform, 'none');
+  await act(() => drawn.header.click());
+  assertEquals(drawn.turning()?.style.transform, 'rotate(180deg)');
+  await drawn.close();
+});

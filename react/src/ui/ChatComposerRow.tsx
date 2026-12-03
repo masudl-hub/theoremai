@@ -63,6 +63,12 @@ export type ComposerPill = {
 /** What waits to send: the count and label for the tray's header, and the content it folds. */
 export type ComposerTray = { count: number; label: string; content: ReactNode };
 
+/**
+ * How the tray's chevron shows it open. `swap`: the `trayClosed` icon gives way to `trayOpen` at
+ * once. `turn`: the `trayClosed` icon turns half round as the tray folds, on the fold's timing.
+ */
+export type ComposerTrayChevron = 'swap' | 'turn';
+
 /** What the row composer draws; the bar works each piece out, so both layouts share it. */
 export type ComposerRowParts = {
   /** The pill row: the working pill while a reply runs, then the background jobs, then `pills`. */
@@ -79,6 +85,8 @@ export type ComposerRowParts = {
   hint?: ReactNode;
   /** What waits to send, in the tray above the surface. */
   tray?: ComposerTray;
+  /** How the tray's chevron shows it open; see `ChatComposerBarProps.trayChevron`. */
+  trayChevron?: ComposerTrayChevron;
   attach?: ReactNode;
   /** The text field; `false` when the profile takes no text. */
   input: ReactNode;
@@ -184,6 +192,15 @@ const trayBody = (open: boolean): CSSProperties => ({
   display: 'grid',
   gridTemplateRows: open ? '1fr' : '0fr',
   transition: 'grid-template-rows var(--duration-medium) var(--ease-standard)',
+});
+/**
+ * why: The chevron turns on the fold's duration and ease, so a page that retimes the fold retimes
+ * the turn with it.
+ */
+const trayChevronTurn = (open: boolean): CSSProperties => ({
+  display: 'inline-flex',
+  transform: open ? 'rotate(180deg)' : 'none',
+  transition: 'transform var(--duration-medium) var(--ease-standard)',
 });
 const TRAY_BODY_INNER: CSSProperties = { overflow: 'hidden', minHeight: 0 };
 const TRAY_CONTENT: CSSProperties = {
@@ -318,11 +335,10 @@ function PillRow(
  * What waits to send, on a card of its own above the surface: a header with the count, then the
  * content, which folds away under the header.
  */
-function RowTray({ tray }: { tray: ComposerTray }) {
+function RowTray({ tray, chevron }: { tray: ComposerTray; chevron: ComposerTrayChevron }) {
   const t = useLabels();
   const { isOpen, toggle } = useCollapsible({ isCollapsible: true });
   const contentId = useId();
-  const Chevron = isOpen ? Icons.trayOpen : Icons.trayClosed;
   return (
     <Card
       elevation="none"
@@ -357,7 +373,7 @@ function RowTray({ tray }: { tray: ComposerTray }) {
             {tray.label}
           </Text>
         </StackItem>
-        <Chevron size={16} aria-hidden />
+        <TrayChevron isOpen={isOpen} chevron={chevron} />
       </HStack>
       <div id={contentId} style={trayBody(isOpen)} inert={!isOpen}>
         <div style={TRAY_BODY_INNER}>
@@ -365,6 +381,19 @@ function RowTray({ tray }: { tray: ComposerTray }) {
         </div>
       </div>
     </Card>
+  );
+}
+
+/** The tray header's chevron: up while folded, down while open. */
+function TrayChevron({ isOpen, chevron }: { isOpen: boolean; chevron: ComposerTrayChevron }) {
+  if (chevron === 'swap') {
+    const Chevron = isOpen ? Icons.trayOpen : Icons.trayClosed;
+    return <Chevron size={16} aria-hidden />;
+  }
+  return (
+    <span className="theorem-composer-tray-chevron" style={trayChevronTurn(isOpen)} aria-hidden>
+      <Icons.trayClosed size={16} aria-hidden />
+    </span>
   );
 }
 
@@ -501,7 +530,7 @@ export function ChatComposerRow(props: ComposerRowParts) {
         onStop={props.onStop}
         hint={props.hint}
       />
-      {props.tray ? <RowTray tray={props.tray} /> : null}
+      {props.tray ? <RowTray tray={props.tray} chevron={props.trayChevron ?? 'swap'} /> : null}
       <RowStatus status={props.status} renderStatus={props.renderStatus} />
       <RowSurface
         stacked={stacked}

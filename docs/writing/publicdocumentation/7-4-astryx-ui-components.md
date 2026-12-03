@@ -64,7 +64,7 @@ export function VesselDispatchChat() {
 - **`pageTools`**: Handles tools declared with `answeredBy: 'page'`. The client executes the function and returns output over HTTP without displaying prompt dialogs to the user. A function returns `{ output }`, or `{ failed: { code, message?, details? } }` when the page cannot do the call. A failed answer fails the call as a server tool that throws `ToolFailed` does: you choose the `code`, and the model reads the `message`, or the `code` when there is no message.
 - **`trace`**: Renders an interactive trace inspector panel when the profile has observability enabled.
 - **`usage`**: Displays token counts and estimated costs under completed assistant turns.
-- **`transcript`**: Gives the transcript the options of `TheoremChatTranscript` that the chat does not set itself: `slots`, `turnKeyOf`, `dividers`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `showWorkStatus`, and `showResumedNotice`. See [Draw Under a Reply](#draw-under-a-reply) and [Draw Beside a Message's Time](#draw-beside-a-messages-time).
+- **`transcript`**: Gives the transcript the options of `TheoremChatTranscript` that the chat does not set itself: `slots`, `turnKeyOf`, `dividers`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `showWorkStatus`, and `showResumedNotice`. See [Draw Under a Reply](#draw-under-a-reply), [Draw Beside a Message's Time](#draw-beside-a-messages-time) and [Draw After Each Part of a Message](#draw-after-each-part-of-a-message).
 
 ---
 
@@ -239,6 +239,13 @@ type Berth = { desk: string };
 - A block with no `host` has no key. It joins only a block that also has none.
 - A message gets its `host` values once it is saved. Until then, its `host` is empty.
 - A reply on its way shows no details, so the slot draws when the reply ends.
+
+### Draw After Each Part of a Message
+
+Use the `afterPart` slot to draw your own part right after each part a message draws, such as a mark on one block when neighbouring blocks share a message. It receives a `ChatDrawnPart`: the `sender`, the part's `blocks` (one block's words or file, or a run the transcript draws as one), the `message`'s blocks, and `streaming`.
+
+- On the person's words, the part draws inside the bubble, under the words. On the person's file, and on a reply, it draws under the part.
+- A reply's gate cards, and the steps folded in its trace, are not parts.
 
 ---
 

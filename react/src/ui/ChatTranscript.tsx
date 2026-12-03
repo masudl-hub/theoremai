@@ -234,7 +234,7 @@ const NameTiming = createContext<NameAppears>('at-start');
 
 /** The app's stand-ins for what the transcript draws (`ChatTranscriptProps.slots`). */
 const AppSlots = createContext<
-  Pick<ChatTranscriptSlots, 'name' | 'toolCalls' | 'markdown' | 'status'>
+  Pick<ChatTranscriptSlots, 'afterPart' | 'name' | 'toolCalls' | 'markdown' | 'status'>
 >({});
 /** Whether the reply being drawn is on its way. */
 const ReplyStreaming = createContext(false);
@@ -549,8 +549,23 @@ function userParts(parts: readonly UserPart[], renderRef: (ref: UserRef) => Reac
 
 type UserFileBlock = Extract<TranscriptBlock, { kind: 'user-attachment' | 'user-voice' }>;
 
-function UserBlock({ block, metadata }: { block: TranscriptBlock; metadata?: ReactNode }) {
+function UserBlock({
+  block,
+  message,
+  metadata,
+}: {
+  block: TranscriptBlock;
+  /** The message's blocks, for the `afterPart` slot. */
+  message: readonly TranscriptBlock[];
+  metadata?: ReactNode;
+}) {
   const renderRef = useContext(RenderRef);
+  const after = useContext(AppSlots).afterPart?.({
+    sender: 'user',
+    blocks: [block],
+    message,
+    streaming: false,
+  });
   if (block.kind === 'user-text')
     return (
       <ChatMessageBubble metadata={metadata}>
@@ -558,10 +573,16 @@ function UserBlock({ block, metadata }: { block: TranscriptBlock; metadata?: Rea
         <div style={{ whiteSpace: 'pre-wrap' }}>
           {renderRef && block.parts ? userParts(block.parts, renderRef) : block.text}
         </div>
+        {after}
       </ChatMessageBubble>
     );
   if (block.kind !== 'user-attachment' && block.kind !== 'user-voice') return null;
-  return <UserFile block={block} />;
+  return (
+    <>
+      <UserFile block={block} />
+      {after}
+    </>
+  );
 }
 
 /** An attached image or voice note inline; any other file as a Token. */
@@ -765,8 +786,13 @@ export function ReferencedMedia({ reference }: { reference: MediaReference }) {
 type BodyRow =
   | { kind: 'block'; block: TranscriptBlock }
   | { kind: 'tools'; blocks: ToolRowBlock[] }
-  | { kind: 'gallery'; items: GalleryItem[] }
-  | { kind: 'sources'; citations: SourceCitation[] };
+  | { kind: 'gallery'; items: GalleryItem[]; blocks: TranscriptBlock[] }
+  | { kind: 'sources'; citations: SourceCitation[]; blocks: TranscriptBlock[] };
+
+/** The blocks a body row draws. */
+function rowBlocks(row: BodyRow): readonly TranscriptBlock[] {
+  return row.kind === 'block' ? [row.block] : row.blocks;
+}
 
 /**
  * Runs of images/videos become one gallery row; consecutive citation blocks
@@ -782,18 +808,20 @@ function bodyRows(
   for (const block of body) {
     if (block.kind === 'media' && !toolMediaShows(block, shown)) continue;
     const item = galleryItemOf(t, block);
-    if (item) addToGallery(rows, item);
-    else if (block.kind === 'citation') addToSources(rows, citationsFromBlock(block));
+    if (item) addToGallery(rows, item, block);
+    else if (block.kind === 'citation') addToSources(rows, citationsFromBlock(block), block);
     else if (block.kind === 'tool' || block.kind === 'tool-end') addToTools(rows, block);
     else rows.push({ kind: 'block', block });
   }
   return rows;
 }
 
-function addToGallery(rows: BodyRow[], item: GalleryItem): void {
+function addToGallery(rows: BodyRow[], item: GalleryItem, block: TranscriptBlock): void {
   const last = rows.at(-1);
-  if (last?.kind === 'gallery') last.items.push(item);
-  else rows.push({ kind: 'gallery', items: [item] });
+  if (last?.kind === 'gallery') {
+    last.items.push(item);
+    last.blocks.push(block);
+  } else rows.push({ kind: 'gallery', items: [item], blocks: [block] });
 }
 
 function addToTools(rows: BodyRow[], block: ToolRowBlock): void {
@@ -803,11 +831,17 @@ function addToTools(rows: BodyRow[], block: ToolRowBlock): void {
   else rows.push({ kind: 'tools', blocks: [block] });
 }
 
-function addToSources(rows: BodyRow[], citations: readonly SourceCitation[]): void {
+function addToSources(
+  rows: BodyRow[],
+  citations: readonly SourceCitation[],
+  block: TranscriptBlock,
+): void {
   if (citations.length === 0) return;
   const last = rows.at(-1);
-  if (last?.kind === 'sources') last.citations.push(...citations);
-  else rows.push({ kind: 'sources', citations: [...citations] });
+  if (last?.kind === 'sources') {
+    last.citations.push(...citations);
+    last.blocks.push(block);
+  } else rows.push({ kind: 'sources', citations: [...citations], blocks: [block] });
 }
 
 /** Keeps the overflow chip looking like a Citation, not a default button. */
@@ -1506,7 +1540,7 @@ function samePropsOfTurn(a: object, b: object): boolean {
 const AssistantTurn = memo(function AssistantTurn(props: AssistantTurnProps) {
   const t = useLabels();
   const replySlot = useContext(ReplySlot);
-  const drawName = useContext(AppSlots).name;
+  const { name: drawName, afterPart } = useContext(AppSlots);
   const chrome = useChromeReveal(props.isNewest === true);
   const showUsage = useContext(ShowUsage);
   const showResumed = useContext(ShowResumedNotice);
@@ -1588,14 +1622,21 @@ const AssistantTurn = memo(function AssistantTurn(props: AssistantTurnProps) {
               ? row.kind
               : row.block.kind,
           ).map(({ item: row, index: i, key }) => (
-            <BodyRowView
-              // why: Not the block id: the committed turn re-mints ids, and a
-              // remount would cut the text reveal short.
-              key={key}
-              row={row}
-              streaming={props.streaming && i === rows.length - 1}
-              imageOutput={props.imageOutput}
-            />
+            // why: Not the block id: the committed turn re-mints ids, and a
+            // remount would cut the text reveal short.
+            <Fragment key={key}>
+              <BodyRowView
+                row={row}
+                streaming={props.streaming && i === rows.length - 1}
+                imageOutput={props.imageOutput}
+              />
+              {afterPart?.({
+                sender: 'assistant',
+                blocks: rowBlocks(row),
+                message: props.blocks,
+                streaming: props.streaming,
+              })}
+            </Fragment>
           ))}
           <PendingImage imageOutput={props.imageOutput} streaming={props.streaming} rows={rows} />
           {replySlot?.({
@@ -1657,6 +1698,7 @@ const UserTurn = memo(function UserTurn(props: {
         <UserBlock
           key={block.id}
           block={block}
+          message={props.blocks}
           metadata={block === last && lastIsBubble ? chrome : undefined}
         />
       ))}

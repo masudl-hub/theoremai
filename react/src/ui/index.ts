@@ -107,7 +107,9 @@ export { PaneFailure, PaneLoading, PaneState } from './PaneState.tsx';
 export { RadialBars, Sunburst, type SunburstNode } from './RadialCharts.tsx';
 export { type RankedBar, RankedBars } from './RankedBars.tsx';
 export type {
+  ChatAfterPartSlot,
   ChatDetailsSlot,
+  ChatDrawnPart,
   ChatMarkdownSlot,
   ChatMessageDetails,
   ChatNameSlot,

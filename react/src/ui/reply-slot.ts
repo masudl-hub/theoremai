@@ -42,6 +42,28 @@ export type ChatDetailsSlot<Host extends JsonObject = JsonObject> =
   | null
   | ((message: ChatMessageDetails<Host>) => ReactNode);
 
+/** One part a message draws, as the transcript's `afterPart` slot is given it. */
+export type ChatDrawnPart = {
+  /** Whose message the part is in: the person's, or a reply. */
+  sender: 'user' | 'assistant';
+  /**
+   * The blocks the part draws: one block's words or file, or a run the transcript draws as one
+   * (tool calls side by side, images and videos side by side, neighbouring sources).
+   */
+  blocks: readonly TranscriptBlock[];
+  /** The message's blocks, in order, its `turn-done` blocks too. */
+  message: readonly TranscriptBlock[];
+  /** `true` while the reply the part is in is on its way; `false` on the person's messages. */
+  streaming: boolean;
+};
+
+/**
+ * Drawn right after each part a message draws: inside the bubble after the person's words, after
+ * the person's file, and after each part of a reply's body. A reply's gate cards and the steps
+ * folded in its trace are not parts. Unset or `null` draws nothing.
+ */
+export type ChatAfterPartSlot = null | ((part: ChatDrawnPart) => ReactNode);
+
 /** A reply's name as the transcript's `name` slot is given it. */
 export type ChatReplyName = {
   handle: string;
@@ -113,6 +135,8 @@ export type ChatTranscriptSlots<Host extends JsonObject = JsonObject> = {
    * details show with the message's time and copy button; a reply on its way has none yet.
    */
   details?: ChatDetailsSlot<Host>;
+  /** Right after each part a message draws; see {@link ChatAfterPartSlot}. */
+  afterPart?: ChatAfterPartSlot;
   /** In place of a reply's name, where the name shows (`nameAppears`). */
   name?: ChatNameSlot;
   /** In place of each list of tool calls: in a reply, in its trace, and in an agent call's detail. */

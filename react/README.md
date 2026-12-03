@@ -925,6 +925,36 @@ These rules apply:
 - A reply on its way has no details row yet.
 - Without `slots.details`, the row is unchanged. Without `turnKeyOf`, messages join as before.
 
+### Draw after each part of a message
+
+`slots.afterPart` draws your own part right after each part a message draws. Use it to mark one block of a message by its `host` value when neighbouring blocks share the message. It receives a `ChatDrawnPart`:
+
+| Field | Meaning |
+| --- | --- |
+| `sender` | `'user'` or `'assistant'`. |
+| `blocks` | The blocks the part draws: one block's words or file, or a run the transcript draws as one (tool calls, images and videos, or sources side by side). |
+| `message` | The message's blocks, in order, its `turn-done` blocks too. |
+| `streaming` | `true` while the reply is on its way. Always `false` on the person's messages. |
+
+```tsx
+type Said = { checked?: boolean };
+
+<ChatTranscript<Said>
+  blocks={blocks}
+  handle="Harbor"
+  slots={{
+    afterPart: ({ blocks }) =>
+      blocks.some((block) => (block.host as Said | undefined)?.checked) ? <Text>Checked</Text> : null,
+  }}
+/>;
+```
+
+These rules apply:
+
+- On the person's words, the part draws inside the bubble, under the words. On the person's file, and on a reply, it draws under the part.
+- A reply's gate cards, and the steps folded in its trace, are not parts.
+- Without `slots.afterPart`, nothing is drawn.
+
 ### Draw the name, the calls, and the words yourself
 
 Four more `slots` stand in for parts the transcript draws. Use them to change how a part looks or moves. Each one you leave out keeps the transcript's own.

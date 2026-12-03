@@ -424,19 +424,29 @@ Deno.test('words the user is still being heard saying are dropped with the capti
   );
 });
 
-Deno.test("a call that ends in the model's turn keeps what it said so far, cut off", async () => {
+Deno.test("a call that ends in the model's turn keeps what the host was given of it, cut off", async () => {
   const host = lineHost();
   const call = await openLines('lines_cut_off_model', host.lines);
   await call.session.sendAudio(AUDIO);
   await call.deliver(heard('Why?'), said('Because the soil'));
   await call.end();
+  // why: the outbound gate holds the reply's tail until its scan clears it, and a turn the call
+  // ended never clears it, so the host was given less than the model said. The line keeps that.
+  const shown = call.events
+    .flatMap((event) =>
+      event.type === 'evidence' && event.evidence.kind === 'output_transcription'
+        ? [event.text ?? '']
+        : [],
+    )
+    .join('');
+  assertEquals('Because the soil'.startsWith(shown) && shown.length > 0, true);
   assertEquals(host.kept, [
     { id: 'msg.1', role: 'user', text: 'Why?', end: 'finished' },
     {
       id: 'msg.2',
       role: 'assistant',
-      text: 'Because the soil',
-      events: [{ type: 'text', text: 'Because the soil' }],
+      text: shown,
+      events: [{ type: 'text', text: shown }],
       end: 'cut_off',
     },
   ]);

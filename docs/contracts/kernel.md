@@ -2202,6 +2202,13 @@ A phase that comes after the line is closed (the user spoke over the model, or t
 Fold them with `foldTurnEvents` to get the line's blocks, words and steps in place.
 A turn in which the model worked and said nothing is a model line with empty `text`. A turn with neither words nor work keeps no line.
 
+Every line carries `end` (`LiveLineEnd`), how it ended:
+
+- `cut_off`: the session ended while the line's words were still coming. For a model line: words arrived, and since them the model had neither called a tool nor finished generating (`generation_complete`). For a user line: the provider was still hearing its last words (interim). The line holds the words as far as they got: for a user line, its final words, then its last interim words. A `done` drops the interim words, as the captions do.
+- `finished`: any other line. A model line whose words ended in a tool call or a finished generation is finished, even when the session ends before its turn does, as when the model hangs up.
+
+A cut-off line is still a line the user saw. Store it under its id as you store any other, and keep its `end`, so a reader can tell half a sentence from a whole one.
+
 `LiveLines` has four functions:
 
 | Function | What the session does with it |
@@ -2222,7 +2229,7 @@ turn ends:       keep the user line, if it got no reply
                  reserve the next model line's id
 a call it holds settles later:
                  amend the model line, each phase as it comes
-session ends:    keep each open line; no note follows
+session ends:    keep each open line, with its end; no note follows
                  a call still running amends its line when it settles
                  answerToolCall still takes a call's answer: it amends the line, the model reads nothing
 provider cancel: a run may still answer the call: its phases join the line, the model reads nothing
@@ -2465,7 +2472,7 @@ Live barrel: `src/kernel/mod.ts`. Type surface: `export type *` from
 | --- | --- |
 | Compaction | `compactHistory`, `CompactionSplit`, `CompactionTokens`, `compactionMeter`, `compactionNeeded`, `resolveCompactionTokens`, `resolveHistoryTokens`, `shouldCompact`, `splitForCompaction` |
 | Token estimate | `loadTokenEstimator`, `TOKEN_TEXT_ENCODING`, `TokenCount`, `TokenEstimator`, `sumTokens` |
-| Runner | `registerProvider`, `getProvider`, `listProviders`, `ProviderHostOptions`, `providerCheckpointSchema`, `runTurn`, `runSession`, `runDecision`, `runEmbedding`, `validateDecisionRequest`, `RunSessionOptions`, `SignInGatePolicy`, `LiveLines`, `LiveLine`, `LiveLineEvent`, `LiveLineWork`, `LiveLineRole`, `RunDecisionOptions`, `RunEmbeddingOptions`, `DecisionError`, `prepareLiveInboundText`, `liveIngressEnabled`, `liveIngressEnabledFromSpec`, `liveIngressChannelDefault`, `hasAnyLiveIngress`, `assertLiveIngress`, `assertLiveIngressConfigured`, `LiveIngressChannel` |
+| Runner | `registerProvider`, `getProvider`, `listProviders`, `ProviderHostOptions`, `providerCheckpointSchema`, `runTurn`, `runSession`, `runDecision`, `runEmbedding`, `validateDecisionRequest`, `RunSessionOptions`, `SignInGatePolicy`, `LiveLines`, `LiveLine`, `LiveLineEnd`, `LiveLineEvent`, `LiveLineWork`, `LiveLineRole`, `RunDecisionOptions`, `RunEmbeddingOptions`, `DecisionError`, `prepareLiveInboundText`, `liveIngressEnabled`, `liveIngressEnabledFromSpec`, `liveIngressChannelDefault`, `hasAnyLiveIngress`, `assertLiveIngress`, `assertLiveIngressConfigured`, `LiveIngressChannel` |
 | Providers | `defineProvider`, `registerProvider`, `createProviderRegistry`, `getProvider`, `listProviders`, `listProtocols`, `Provider`, `ProviderDefinition`, `RegisteredProvider`, `Registration`, `ProviderRegistry`, `ProviderTransport`, `Serve`, `PriceTable`, `ModelPrice`, `Rates`, `costFromPrices` |
 | Provider sign-in | `Authorize`, `Signer`, `bearer`, `header`, `query`, `KeyCredential`, `ApiKeyCredential`, `BearerCredential`, `RuntimeAbilities`, `endpointUrlSchema` |
 | Protocols | `defineProtocol`, `extendProtocol`, `callProtocol`, `checkKey`, `KeyCheck`, `carriesTo`, `modelOptions`, `plainWebSocket`, `Protocol`, `ProtocolDefinition`, `ProtocolExtension`, `ExtensionBodyAt`, `ExtensionReader`, `Continuation` |

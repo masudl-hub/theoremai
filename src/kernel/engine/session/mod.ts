@@ -200,14 +200,23 @@ export type LiveLineWork = Extract<TurnEvent, { type: 'thought' | 'tool' | 'cita
 export type LiveLineEvent = { type: 'text'; text: string } | LiveLineWork;
 
 /**
- * One finished line of the call: all the user said before the model acted on it, or all the
- * model said and did in one turn. A model line's `events` are its words and its work in the
- * order they happened; its words are `text` before trimming, one event for each run of words between work. A turn in which the model
- * worked and said nothing is a line with empty `text`.
+ * How a line of the call ended. `cut_off`: the session ended while the line's words were still
+ * coming: the model was still generating them (it had neither called a tool nor finished
+ * generating since), or the provider was still hearing the user's last words (interim). A cut-off
+ * line holds the words as far as they got. `finished`: any other line.
+ */
+export type LiveLineEnd = 'finished' | 'cut_off';
+
+/**
+ * One line of the call: all the user said before the model acted on it, or all the model said
+ * and did in one turn, and how it ended (`end`). A model line's `events` are its words and its
+ * work in the order they happened; its words are `text` before trimming, one event for each run
+ * of words between work. A turn in which the model worked and said nothing is a line with empty
+ * `text`.
  */
 export type LiveLine =
-  | { id: string; role: 'user'; text: string }
-  | { id: string; role: 'assistant'; text: string; events: LiveLineEvent[] };
+  | { id: string; role: 'user'; text: string; end: LiveLineEnd }
+  | { id: string; role: 'assistant'; text: string; events: LiveLineEvent[]; end: LiveLineEnd };
 
 /**
  * The host's ids and store for the lines of a live call. The model reads a user line's note
@@ -658,6 +667,15 @@ function finalTranscript(
   return event.text || undefined;
 }
 
+/** An interim transcription chunk of `kind`: the words still being heard, or `undefined`. */
+function interimTranscript(
+  event: TurnEvent,
+  kind: 'input_transcription' | 'output_transcription',
+): string | undefined {
+  if (event.type !== 'evidence' || event.evidence.kind !== kind || !event.evidence.interim) return;
+  return event.text;
+}
+
 /**
  * Adds a live call to history in place. The words the model said just before
  * it are the same reply, so the call joins that message, as every API reads a
@@ -855,12 +873,19 @@ function buildLiveSession(args: {
   };
 
   /**
-   * The user's line being heard: the id its note gave the model, the words so far, and whether
-   * its `line` event went to the host.
+   * The user's line being heard: the id its note gave the model, the words so far, the words the
+   * provider is still hearing (its latest interim transcript, until a final one replaces it), and
+   * whether its `line` event went to the host.
    */
-  let userLine: { id: Promise<string> | undefined; text: string; announced: boolean } = {
+  let userLine: {
+    id: Promise<string> | undefined;
+    text: string;
+    interim: string;
+    announced: boolean;
+  } = {
     id: args.firstLineId === undefined ? undefined : Promise.resolve(args.firstLineId),
     text: '',
+    interim: '',
     announced: false,
   };
   /** A new line id from the host, reserved ahead of the line that takes it. */
@@ -878,6 +903,11 @@ function buildLiveSession(args: {
   let assistantLine = '';
   /** What the model has said and done this turn, in order, as the host received it. */
   let assistantEvents: LiveLineEvent[] = [];
+  /**
+   * The model's words for its line are still coming: words arrived, and since them the model has
+   * neither called a tool nor finished generating. A session ending now cuts those words off.
+   */
+  let assistantSpeaking = false;
   /** Words the model said, joined to the words before them when no work came between. */
   const sayInLine = (said: string) => {
     const last = assistantEvents.at(-1);
@@ -888,7 +918,13 @@ function buildLiveSession(args: {
    * A model line on its way to the host or kept there. `id` is set once the host reserved it;
    * `sent` counts the events the host has of it.
    */
-  type ModelLine = { id?: string; text: string; events: LiveLineEvent[]; sent: number };
+  type ModelLine = {
+    id?: string;
+    text: string;
+    events: LiveLineEvent[];
+    sent: number;
+    end: LiveLineEnd;
+  };
   /** The closed model line that holds each call, so a later phase of the call joins that line. */
   const lineOfCall = new Map<string, ModelLine>();
   /**
@@ -909,7 +945,7 @@ function buildLiveSession(args: {
       if (!lines || line.id === undefined || line.sent === line.events.length) return;
       const events = [...line.events];
       line.sent = events.length;
-      await lines.amend({ id: line.id, role: 'assistant', text: line.text, events });
+      await lines.amend({ id: line.id, role: 'assistant', text: line.text, events, end: line.end });
     });
   /** The call a piece of work belongs to, when it belongs to one. */
   const callOfWork = (work: LiveLineWork): string | undefined =>
@@ -1310,15 +1346,20 @@ function buildLiveSession(args: {
     return noted;
   };
 
-  /** Close the user's line: one history entry, kept under the id the model was given. */
+  /**
+   * Close the user's line: one history entry, kept under the id the model was given. A session
+   * ending while words are still interim keeps them too, as a cut-off line: the host showed them.
+   */
   const closeUserLine = async (ending: boolean) => {
-    const { id: lineId, text: said } = userLine;
-    const text = said.trim();
+    const { id: lineId, text: heard, interim } = userLine;
+    const end: LiveLineEnd = ending && interim.trim() ? 'cut_off' : 'finished';
+    const text = (end === 'cut_off' ? `${heard}${interim}` : heard).trim();
     if (!text) return;
     openLineNote = undefined;
     userLine = {
       id: lines && !ending ? reserveUserLine(lines) : undefined,
       text: '',
+      interim: '',
       announced: false,
     };
     if (!lines || !lineId) {
@@ -1330,20 +1371,24 @@ function buildLiveSession(args: {
       { role: 'system', content: lines.note({ id, role: 'user' }) },
       { role: 'user', content: text },
     );
-    await writeLine(() => lines.keep({ id, role: 'user', text }));
+    await writeLine(() => lines.keep({ id, role: 'user', text, end }));
   };
 
   /** Close the model's line at the end of its turn: kept, then its note goes to the model. */
   const closeAssistantLine = async (ending: boolean) => {
     const text = assistantLine.trim();
     const events = assistantEvents;
+    const speaking = assistantSpeaking;
     assistantLine = '';
     assistantEvents = [];
+    assistantSpeaking = false;
     if (!lines || (!text && !events.some((event) => event.type !== 'text'))) return;
     const lineId = assistantLineId;
     assistantLineId = ending ? undefined : reserveAhead(lines);
     assistantAnnounced = false;
-    const line: ModelLine = { text, events, sent: 0 };
+    // why: words that ended in a tool call or a finished generation were said whole, even when
+    // the session ends before the turn does (the model hung up, or the user did while it worked).
+    const line: ModelLine = { text, events, sent: 0, end: ending && speaking ? 'cut_off' : 'finished' };
     // why: A phase of a call this line holds may arrive from here on, while the line is being kept.
     for (const event of events) {
       if (event.type === 'tool') lineOfCall.set(event.tool.callId, line);
@@ -1353,7 +1398,7 @@ function buildLiveSession(args: {
       line.id = id;
       const kept = [...line.events];
       line.sent = kept.length;
-      await lines.keep({ id, role: 'assistant', text, events: kept });
+      await lines.keep({ id, role: 'assistant', text, events: kept, end: line.end });
     });
     await amendLine(line);
     const { id } = line;
@@ -1404,7 +1449,12 @@ function buildLiveSession(args: {
       if (opened) withLines.push(opened);
       withLines.push(event);
       const heard = finalTranscript(event, 'input_transcription');
-      if (heard) hearUser(heard, false);
+      if (heard) {
+        hearUser(heard, false);
+        userLine.interim = '';
+      }
+      const hearing = interimTranscript(event, 'input_transcription');
+      if (hearing !== undefined) userLine.interim = hearing;
       const said =
         event.type === 'text'
           ? event.text
@@ -1414,7 +1464,11 @@ function buildLiveSession(args: {
       if (said) {
         recordAssistantText(said);
         assistantLine += said;
+        assistantSpeaking = true;
         if (lines) sayInLine(said);
+      }
+      if ((event.type === 'tool' && event.tool.phase === undefined) || isGenerationDone(event)) {
+        assistantSpeaking = false;
       }
       void noteLineWork(projectGuardrailTurnEvent(event, includeMatch));
     }
@@ -1989,6 +2043,8 @@ function buildLiveSession(args: {
     async *events(): AsyncGenerator<TurnEvent> {
       for await (const raw of streamToHost()) {
         const event = withPublicLabels(raw, profile.labels);
+        // why: the host's captions drop the words still being heard on any `done`; so does the line.
+        if (event.type === 'done') userLine.interim = '';
         trace.delivered(event);
         yield event;
       }

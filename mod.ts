@@ -241,6 +241,7 @@ export {
 } from './src/kernel/engine/live-ingress.ts';
 export type {
   LiveLine,
+  LiveLineEnd,
   LiveLineEvent,
   LiveLineRole,
   LiveLines,

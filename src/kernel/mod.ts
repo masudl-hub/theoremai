@@ -71,6 +71,7 @@ export {
 } from './engine/live-ingress.ts';
 export type {
   LiveLine,
+  LiveLineEnd,
   LiveLineEvent,
   LiveLineRole,
   LiveLines,

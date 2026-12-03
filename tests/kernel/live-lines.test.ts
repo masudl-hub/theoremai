@@ -165,7 +165,7 @@ Deno.test('a user line is kept under the id its note gave, before the tool call 
   await call.deliver(heard('My name'), heard(' is Ada.'), {
     toolCall: { functionCalls: [{ id: 'c1', name: 'live_lookup', args: {} }] },
   });
-  assertEquals(host.kept, [{ id: 'msg.1', role: 'user', text: 'My name is Ada.' }]);
+  assertEquals(host.kept, [{ id: 'msg.1', role: 'user', text: 'My name is Ada.', end: 'finished' }]);
   assertEquals(host.log, ['keep msg.1', 'tool']);
   // msg.2 is the model's first line, reserved at the open.
   assertEquals(call.clientTexts(false), ['[note] user msg.3']);
@@ -178,12 +178,13 @@ Deno.test("the model's turn is one line, kept and then noted", async () => {
   await call.session.sendAudio(AUDIO);
   await call.deliver(heard('Hi'), said('Hello'), said(' there.'), TURN_COMPLETE);
   assertEquals(host.kept, [
-    { id: 'msg.1', role: 'user', text: 'Hi' },
+    { id: 'msg.1', role: 'user', text: 'Hi', end: 'finished' },
     {
       id: 'msg.2',
       role: 'assistant',
       text: 'Hello there.',
       events: [{ type: 'text', text: 'Hello there.' }],
+      end: 'finished',
     },
   ]);
   assertEquals(call.clientTexts(false), ['[note] user msg.3', '[note] assistant msg.2']);
@@ -265,7 +266,7 @@ Deno.test('a typed line takes the id the model was given, as a spoken one does',
   const call = await openLines('lines_typed', host.lines);
   await call.session.sendText('What is this leaf?');
   await call.deliver(said('A fig.'), TURN_COMPLETE);
-  assertEquals(host.kept[0], { id: 'msg.1', role: 'user', text: 'What is this leaf?' });
+  assertEquals(host.kept[0], { id: 'msg.1', role: 'user', text: 'What is this leaf?', end: 'finished' });
   await call.end();
 });
 
@@ -324,13 +325,20 @@ Deno.test('the greeting is not a line: the first line is the first thing the use
   await call.session.sendAudio(AUDIO);
   await call.deliver(heard('Hi.'), said('How can I help?'), TURN_COMPLETE);
   assertEquals(host.kept, [
-    { id: 'msg.2', role: 'assistant', text: 'Hello!', events: [{ type: 'text', text: 'Hello!' }] },
-    { id: 'msg.1', role: 'user', text: 'Hi.' },
+    {
+      id: 'msg.2',
+      role: 'assistant',
+      text: 'Hello!',
+      events: [{ type: 'text', text: 'Hello!' }],
+      end: 'finished',
+    },
+    { id: 'msg.1', role: 'user', text: 'Hi.', end: 'finished' },
     {
       id: 'msg.3',
       role: 'assistant',
       text: 'How can I help?',
       events: [{ type: 'text', text: 'How can I help?' }],
+      end: 'finished',
     },
   ]);
   await call.end();
@@ -343,7 +351,88 @@ Deno.test('closing keeps what the user said that the model never answered', asyn
   await call.deliver(heard('Goodbye.'));
   assertEquals(host.kept, []);
   await call.end();
-  assertEquals(host.kept, [{ id: 'msg.1', role: 'user', text: 'Goodbye.' }]);
+  assertEquals(host.kept, [{ id: 'msg.1', role: 'user', text: 'Goodbye.', end: 'finished' }]);
+});
+
+const hearing = (text: string) => ({ serverContent: { interimInputTranscription: { text } } });
+
+Deno.test('a call that ends while the user is still being heard keeps their words so far, cut off', async () => {
+  const host = lineHost();
+  const call = await openLines('lines_cut_off_user', host.lines);
+  await call.session.sendAudio(AUDIO);
+  await call.deliver(heard('My fern'), hearing(' is droop'), hearing(' is drooping and'));
+  await call.end();
+  assertEquals(host.kept, [
+    { id: 'msg.1', role: 'user', text: 'My fern is drooping and', end: 'cut_off' },
+  ]);
+});
+
+Deno.test('a call that ends while the user is heard only in part keeps that part, cut off', async () => {
+  const host = lineHost();
+  const call = await openLines('lines_cut_off_interim_only', host.lines);
+  await call.session.sendAudio(AUDIO);
+  await call.deliver(hearing('Wait, one'));
+  await call.end();
+  assertEquals(host.kept, [{ id: 'msg.1', role: 'user', text: 'Wait, one', end: 'cut_off' }]);
+});
+
+Deno.test('words heard in part and then in full are a finished line at the close', async () => {
+  const host = lineHost();
+  const call = await openLines('lines_interim_then_final', host.lines);
+  await call.session.sendAudio(AUDIO);
+  await call.deliver(hearing('Thank'), heard('Thank you.'));
+  await call.end();
+  assertEquals(host.kept, [{ id: 'msg.1', role: 'user', text: 'Thank you.', end: 'finished' }]);
+});
+
+const GENERATION_COMPLETE = { serverContent: { generationComplete: true } };
+
+Deno.test('words the model finished generating are a finished line when the call ends before its turn', async () => {
+  const host = lineHost();
+  const call = await openLines('lines_generated_then_end', host.lines);
+  await call.session.sendAudio(AUDIO);
+  await call.deliver(heard('Bye.'), said('Goodbye!'), GENERATION_COMPLETE);
+  await call.end();
+  assertEquals(
+    host.kept.map((line) => [line.role, line.text, line.end]),
+    [
+      ['user', 'Bye.', 'finished'],
+      ['assistant', 'Goodbye!', 'finished'],
+    ],
+  );
+});
+
+Deno.test('words the user is still being heard saying are dropped with the captions on a done', async () => {
+  const host = lineHost();
+  const call = await openLines('lines_interim_dropped_on_done', host.lines);
+  await call.session.sendAudio(AUDIO);
+  await call.deliver(heard('Hi.'), said('Hello.'), hearing(' And'), GENERATION_COMPLETE);
+  await call.end();
+  assertEquals(
+    host.kept.map((line) => [line.role, line.text, line.end]),
+    [
+      ['user', 'Hi.', 'finished'],
+      ['assistant', 'Hello.', 'finished'],
+    ],
+  );
+});
+
+Deno.test("a call that ends in the model's turn keeps what it said so far, cut off", async () => {
+  const host = lineHost();
+  const call = await openLines('lines_cut_off_model', host.lines);
+  await call.session.sendAudio(AUDIO);
+  await call.deliver(heard('Why?'), said('Because the soil'));
+  await call.end();
+  assertEquals(host.kept, [
+    { id: 'msg.1', role: 'user', text: 'Why?', end: 'finished' },
+    {
+      id: 'msg.2',
+      role: 'assistant',
+      text: 'Because the soil',
+      events: [{ type: 'text', text: 'Because the soil' }],
+      end: 'cut_off',
+    },
+  ]);
 });
 
 Deno.test('a line the host cannot keep at the close is reported once', async () => {
@@ -475,12 +564,19 @@ Deno.test('a call that settles after the call ended still settles on the line th
   await call.end();
   const made = host.kept.at(-1);
   assertEquals(lineEvents(made), ['text:Let me look.', 'tool:call', 'tool:running']);
+  // Its words ended in the call: nothing was cut off.
+  assertEquals(made?.end, 'finished');
   release();
   // A closed session answers the model nothing, so the call's runner hears that.
   await assertRejects(() => running, Error, 'Live session is closed');
   assertEquals(
     host.amended.map((line) => [line.id, lineEvents(line)]),
     [[made?.id, ['text:Let me look.', 'tool:call', 'tool:running', 'tool:complete']]],
+  );
+  // The amend keeps how the line ended.
+  assertEquals(
+    host.amended.map((line) => line.end),
+    ['finished'],
   );
   assertEquals(foldEachLine(host.held()), [['text', 'tool:complete']]);
 });

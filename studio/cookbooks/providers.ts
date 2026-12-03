@@ -5,11 +5,11 @@
  * @module
  */
 
-import {
-  type ModelBinding,
-  type ProfileImageSpec,
-  type ProfileLiveSpec,
-  type ProfileSpeechSpec,
+import type {
+  ModelBinding,
+  ProfileImageSpec,
+  ProfileLiveSpec,
+  ProfileSpeechSpec,
 } from '@theoremjs/agents';
 
 /** The Gemini API's model list, which a connection check reads with a key. */

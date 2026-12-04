@@ -774,6 +774,70 @@ Deno.test('a message sent now while the reply waits on a gate walks away from it
   assertEquals(chat.getState().waitingGate, null);
 });
 
+Deno.test('a message the app saved itself walks away from the gate: the cancelled call settles the paused reply, not a failure', async () => {
+  const host = heldHost();
+  const transport: TheoremTransport = {
+    ...host.transport,
+    conversation: () =>
+      Promise.resolve(
+        host.turns.length === 1
+          ? {
+              transcript: [{ id: 'u2', kind: 'user-text', text: 'Look it up' }],
+              paused: { events: gated('call-1', 'permission'), blocks: [] },
+            }
+          : {
+              transcript: [
+                { id: 'u2', kind: 'user-text', text: 'Look it up' },
+                { id: 'm-2', kind: 'user-text', text: 'Never mind' },
+                { id: 'r-2', kind: 'text', text: 'Sure.' },
+              ],
+            },
+      ),
+  };
+  const chat = createChatController({ transport, iface: hostedInterface() });
+  const asked = chat.sendText('Look it up');
+  await settle();
+  host.turns[0].line({ type: 'conversation', ref: 'ref-2', posted: true });
+  for (const line of gated('call-1', 'permission')) host.turns[0].line(line);
+  host.turns[0].end();
+  await asked;
+  chat.setDraftText('Never mind');
+  await chat.enqueue('queue');
+  const [queued] = chat.getState().pendingMessages;
+  const sent = chat.sendNow(queued);
+  await settle();
+  // The app saves the message first; the walk-away's settle comes after, then the reply's posted line.
+  const turn = host.turns[1];
+  turn.line({ type: 'conversation', ref: 'ref-2', posted: true, landsAs: ['m-2'] });
+  turn.line({
+    type: 'tool',
+    tool: {
+      name: 'lookup',
+      callId: 'call-1',
+      operationId: 'call-1',
+      at: 1,
+      phase: 'error',
+      failure: {
+        code: 'cancelled',
+        kind: 'cancelled',
+        message: 'Walked away.',
+        error: 'Cancelled.',
+      },
+    },
+  });
+  turn.line({ type: 'conversation', ref: 'ref-2', posted: true });
+  reply(turn, 'Sure.');
+  await sent;
+  const state = chat.getState();
+  // why: The cancelled call's settle once read as a call with no start, and the reply failed.
+  assertEquals(state.failure, null);
+  assertEquals(state.pendingMessages, []);
+  assertEquals(said(state.blocks).slice(-2), [
+    ['user-text', 'Never mind'],
+    ['text', 'Sure.'],
+  ]);
+});
+
 /** A gated reply whose stream and conversation read stay open until the test lets them go. */
 function gateHost(paused: boolean) {
   const host = heldHost();

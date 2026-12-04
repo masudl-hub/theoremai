@@ -421,30 +421,41 @@ function sameJson(a: unknown, b: unknown): boolean {
 }
 
 /**
- * The rewrite of each refused item of one list, by the item's index; `undefined` when `rewritten`
- * is neither shape. The whole list is as long as `list` and holds every kept item unchanged where
- * it was: it is read by index. The refused items alone are as many as were refused and hold no
- * kept item: they are read by position.
+ * The list with its refused items rewritten; `undefined` when `rewritten` is neither shape. The
+ * whole list is as long as `list` and holds every kept item unchanged where it was: each rewrite is
+ * read by index. The refused items alone hold no kept item and at least one rewrite for each
+ * refused item: they fill the refused places in order, and any more follow the last of them.
+ *
+ * why: A model may split one refused item in two. Fewer rewrites than refused items are unread:
+ * a dropped item and two merged ones look alike, and a dropped one would go unreported. A list
+ * as long as the original or longer, with kept items, is a whole list that changed them, never a
+ * split.
  */
-function rewritesByIndex(
+function rewrittenList(
   list: unknown[],
   refused: number[],
   rewritten: unknown[],
-): Map<number, unknown> | undefined {
+): unknown[] | undefined {
   const kept = [...list.keys()].filter((index) => !refused.includes(index));
   if (
     rewritten.length === list.length &&
     kept.every((index) => sameJson(rewritten[index], list[index]))
   ) {
-    return new Map(refused.map((index) => [index, rewritten[index]]));
+    return list.map((item, index) => (refused.includes(index) ? rewritten[index] : item));
   }
   if (
-    rewritten.length === refused.length &&
-    !rewritten.some((item) => kept.some((index) => sameJson(item, list[index])))
+    rewritten.length < refused.length ||
+    (kept.length > 0 && rewritten.length >= list.length) ||
+    rewritten.some((item) => kept.some((index) => sameJson(item, list[index])))
   ) {
-    return new Map(refused.map((index, position) => [index, rewritten[position]]));
+    return undefined;
   }
-  return undefined;
+  const last = Math.max(...refused);
+  return list.flatMap((item, index) => {
+    const place = refused.indexOf(index);
+    if (place === -1) return [item];
+    return index === last ? rewritten.slice(place) : [rewritten[place]];
+  });
 }
 
 /**
@@ -466,19 +477,15 @@ function withRewrittenItems(
     const rewritten = valueAt(rewrite, path);
     const here = fix.refused.filter((failure) => failure.path === path);
     const refused = here.map(({ index }) => index);
-    const rewrites =
+    const next =
       Array.isArray(list) && Array.isArray(rewritten)
-        ? rewritesByIndex(list, refused, rewritten)
+        ? rewrittenList(list, refused, rewritten)
         : undefined;
-    if (!Array.isArray(list) || !rewrites) {
+    if (!next) {
       unread.push(...here);
       continue;
     }
-    reply = withListAt(
-      reply,
-      path,
-      list.map((item, index) => (rewrites.has(index) ? rewrites.get(index) : item)),
-    );
+    reply = withListAt(reply, path, next);
   }
   return { reply, unread };
 }

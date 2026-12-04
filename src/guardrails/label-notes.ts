@@ -155,7 +155,7 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
   'repair.items_instructions':
     'The numbered steps at the end of the repair request that asks for rejected list items alone.',
   'repair.rewrite_unreadable':
-    'The `cause.message` on a removed list item whose rewrite could not be read: the returned list was neither the rejected items alone nor the whole list with every kept item unchanged. The host reads it on the removed item, and a model that called this agent reads it in the tool result.',
+    'The `cause.message` on a removed list item whose rewrite could not be read: the returned list was neither the rejected items alone, at least as many as were rejected, nor the whole list with every kept item unchanged. The host reads it on the removed item, and a model that called this agent reads it in the tool result.',
   'repair.cut_off_guidance':
     'Sent to the model when its answer was cut off at the output limit and it is asked to give it again, shorter.',
   'repair.reply_cut_off':

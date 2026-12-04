@@ -65,13 +65,17 @@ const FIRST = {
   claims: [{ claim: 'kept', source: 'a' }, { claim: 'bare' }, { claim: 'last', source: 'c' }],
 };
 
-/** Answers the first call with `FIRST` and each later call with the next of `rewrites`. */
-function provider(rewrites: unknown[], seen: ModelRequest[] = []): TurnModel {
+/** Answers the first call with `first` and each later call with the next of `rewrites`. */
+function provider(
+  rewrites: unknown[],
+  seen: ModelRequest[] = [],
+  first: unknown = FIRST,
+): TurnModel {
   return {
     async *complete(req) {
       await Promise.resolve();
       seen.push(req);
-      const reply = seen.length === 1 ? FIRST : rewrites[seen.length - 2];
+      const reply = seen.length === 1 ? first : rewrites[seen.length - 2];
       yield { type: 'text', text: JSON.stringify(reply) };
       yield { type: 'structured', structured: reply };
     },
@@ -191,6 +195,11 @@ const NEITHER_SHAPE = {
     { claim: 'kept', source: 'a' },
     { claim: 'last', source: 'c' },
   ],
+  'a whole list that changed every kept item': [
+    { claim: 'kept, reworded', source: 'a' },
+    { claim: 'bare', source: 'b' },
+    { claim: 'last, reworded', source: 'c' },
+  ],
 };
 
 for (const [name, claims] of Object.entries(NEITHER_SHAPE)) {
@@ -213,6 +222,90 @@ for (const [name, claims] of Object.entries(NEITHER_SHAPE)) {
     ]);
   });
 }
+
+Deno.test('a refused item split in two puts both pieces in its place, each checked again', async () => {
+  const event = await reply(
+    scopeWith('fix'),
+    provider([
+      {
+        summary: 'dim it',
+        claims: [{ claim: 'bare, first half', source: 'b' }, { claim: 'bare, second half' }],
+      },
+    ]),
+  );
+  assertEquals(event.structured, {
+    summary: 'dim it',
+    claims: [
+      { claim: 'kept', source: 'a' },
+      { claim: 'bare, first half', source: 'b' },
+      { claim: 'last', source: 'c' },
+    ],
+  });
+  assertEquals(event.removed, [
+    { path: 'claims', reason: 'a claim needs a source', item: { claim: 'bare, second half' } },
+  ]);
+});
+
+const TWO_BARE = {
+  summary: 'dim it',
+  claims: [
+    { claim: 'one' },
+    { claim: 'kept', source: 'a' },
+    { claim: 'two' },
+    { claim: 'last', source: 'c' },
+  ],
+};
+
+Deno.test('the refused items fill their places in order, and a split adds after the last', async () => {
+  const event = await reply(
+    scopeWith('fix'),
+    provider(
+      [
+        {
+          claims: [
+            { claim: 'one', source: 'x' },
+            { claim: 'two', source: 'y' },
+            { claim: 'two, more', source: 'z' },
+          ],
+        },
+      ],
+      [],
+      TWO_BARE,
+    ),
+  );
+  assertEquals(event.structured, {
+    summary: 'dim it',
+    claims: [
+      { claim: 'one', source: 'x' },
+      { claim: 'kept', source: 'a' },
+      { claim: 'two', source: 'y' },
+      { claim: 'two, more', source: 'z' },
+      { claim: 'last', source: 'c' },
+    ],
+  });
+  assertEquals(event.removed, undefined);
+});
+
+Deno.test('fewer rewrites than refused items give no rewrite', async () => {
+  const event = await reply(
+    scopeWith('fix'),
+    provider([{ claims: [{ claim: 'one and two', source: 'x' }] }], [], TWO_BARE),
+  );
+  assertEquals(event.structured, {
+    summary: 'dim it',
+    claims: [
+      { claim: 'kept', source: 'a' },
+      { claim: 'last', source: 'c' },
+    ],
+  });
+  assertEquals(
+    event.removed?.map(({ item, cause }) => [item, cause?.kind]),
+    [
+      [{ claim: 'one' }, 'rewrite_unreadable'],
+      [{ claim: 'two' }, 'rewrite_unreadable'],
+    ],
+  );
+});
 
 Deno.test("the rewrite's guidance is the profile's own line when it sets one", async () => {
   const seen: ModelRequest[] = [];

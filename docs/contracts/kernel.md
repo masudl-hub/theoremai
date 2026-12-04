@@ -2349,11 +2349,16 @@ items tell the two shapes apart:
 | The returned list | How it is read |
 | --- | --- |
 | As long as the original, with every kept item unchanged where it was | Each rewrite by its original index |
-| As many items as were refused, none of them equal to a kept item | The rewrites by position |
+| At least as many items as were refused, none of them equal to a kept item, and shorter than the original when it had kept items | The rewrites by position; any more follow the last refused place |
 | Anything else, or no list | No rewrite, so the refused items are removed as unreadable |
 
 Key order does not count when items are compared. Among the refused items the
-model's order is trusted, and each is checked again.
+model's order is trusted, and each is checked again. A model may split one
+refused item in two, so more rewrites than refused items are read. Fewer are
+not: a dropped item and two merged ones look alike. A list as long as the
+original or longer, with kept items, is read as a whole list that changed them,
+so a split that long is not read. A whole list with a split in it is not read
+either.
 Field validators run first; a reply they send back is rewritten whole.
 
 An item removed for want of a readable rewrite keeps the check's first error as

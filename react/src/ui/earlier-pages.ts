@@ -44,10 +44,10 @@ function firstRow(list: HTMLElement | null): HTMLElement | null {
 }
 
 /** Where a row of the transcript sits in the view, as last seen. */
-export type Anchor = { row: HTMLElement; top: number };
+type Anchor = { row: HTMLElement; top: number };
 
 /** Scrolls the row's view so the row sits where `anchor` last saw it. */
-export function holdStill({ row, top }: Anchor): void {
+function holdStill({ row, top }: Anchor): void {
   // why: A browser that anchors scrolling has already kept the row still; then it has not moved.
   const shift = row.isConnected ? row.getBoundingClientRect().top - top : 0;
   if (shift === 0) return;

@@ -1021,7 +1021,9 @@ Set `drawWithin` when a long conversation makes the page heavy. Every drawn mess
 ```
 
 - A message that is not drawn leaves empty room as tall as the message was when last drawn. The scroll position and the scrollbar do not move.
-- A message comes back when it is again within `drawWithin` views. If it comes back with a new height, the message the person reads stays where it is. This happens after the view changes width.
+- A message comes back when it is again within `drawWithin` views.
+- A message that gives way or comes back does not set the scroll position. A message can come back with a new height, for example after the view changes width. Then the browser's scroll anchoring keeps the message the person reads where it is. While the chat follows its newest message, the chat alone moves the view.
+- Tested in Chromium. In Playwright's WebKit, scrolling up with the wheel snaps back while messages give way and come back. Real Safari is not checked.
 - These messages are always drawn: the first, the last, the message that holds the focus, and a message that has not had a height yet. So a new page of older messages is drawn once, then gives way to room when it is far.
 - Older pages load as before (`loadEarlierWithin`). A reply that streams at the foot stays drawn.
 

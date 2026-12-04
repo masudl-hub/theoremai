@@ -213,7 +213,9 @@ export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
    * above it and below it. A message farther away is not mounted: empty room of the height it last
    * had holds its place, and it is drawn again from `blocks` as it comes back within reach. The
    * first and last messages, a message that holds the focus, and a message not yet drawn are always
-   * drawn. Default: every message is drawn.
+   * drawn. Default: every message is drawn. Tested in Chromium; in Playwright's WebKit, scrolling
+   * up with the wheel snaps back while messages give way and come back, and real Safari is not
+   * checked.
    */
   drawWithin?: number;
   /**

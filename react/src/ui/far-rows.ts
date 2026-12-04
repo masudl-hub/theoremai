@@ -6,43 +6,12 @@
  */
 
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
-import { holdStill, rowsOf, scrollerOf } from './earlier-pages.ts';
+import { rowsOf, scrollerOf } from './earlier-pages.ts';
 
 /** Messages drawn as room, by key, with the height each had when last drawn. */
 export type FarRows = ReadonlyMap<string, number>;
 
 const NONE: FarRows = new Map();
-
-/** Where a message sits in the view, by its key: its element may be drawn anew. */
-type Held = { key: string; top: number };
-
-/** The first of `rows` whose foot is below the top of the view: its place among them and its top. */
-function firstInView(
-  rows: readonly HTMLElement[],
-  top: number,
-): { at: number; top: number } | null {
-  // why: Rows lie top to bottom, so a halving search reads a few boxes, not one per message.
-  let low = 0;
-  let high = rows.length;
-  while (low < high) {
-    const mid = (low + high) >> 1;
-    const row = rows[mid];
-    if (row && row.getBoundingClientRect().bottom <= top) low = mid + 1;
-    else high = mid;
-  }
-  const row = rows[low];
-  return row ? { at: low, top: row.getBoundingClientRect().top } : null;
-}
-
-/** The message read now, by key, when the list's rows match `keys`. */
-function heldOf(list: HTMLElement | null, keys: readonly string[]): Held | null {
-  const rows = rowsOf(list);
-  if (rows.length !== keys.length) return null;
-  const scroller = list && scrollerOf(list);
-  const seen = firstInView(rows, scroller ? scroller.getBoundingClientRect().top : 0);
-  const key = seen ? keys[seen.at] : undefined;
-  return seen && key !== undefined ? { key, top: seen.top } : null;
-}
 
 /** What a report of the watcher is read against: the rows it names, and those always drawn. */
 type Reading = { keyOf: ReadonlyMap<Element, string>; pinned: ReadonlySet<string | undefined> };
@@ -116,7 +85,13 @@ function watchRows(
  * as room: those more than `within` heights of the view that scrolls the transcript above or below
  * it. With `within` undefined, none. The first and last messages are always drawn, as is a message
  * that holds the focus or has not yet been drawn with a height. A message that comes back mounts
- * again, and the message read stays where it was if its height changed while it was undrawn.
+ * again.
+ *
+ * It never writes the scroll position. Room is the height the message had, so giving way moves
+ * nothing. A message that comes back at another height, as after the view changed width, is left
+ * to the browser's scroll anchoring, which keeps the message read still. While the chat follows its
+ * newest message, the chat owns the position, and a write here would read as the person scrolling
+ * up.
  */
 export function useFarRows(
   list: RefObject<HTMLElement | null>,
@@ -129,7 +104,6 @@ export function useFarRows(
   const keysNow = useRef(keys);
   const watcher = useRef<IntersectionObserver | null>(null);
   const keyOf = useRef(new Map<Element, string>());
-  const anchor = useRef<Held | null>(null);
   const endsNow = useRef(new Set<string | undefined>());
 
   useLayoutEffect(() => {
@@ -148,24 +122,13 @@ export function useFarRows(
         const pinned = new Set([shown[0], shown.at(-1)]);
         const next = farAfter(farNow.current, entries, { keyOf: watched, pinned });
         if (!next) return;
-        // why: A message drawn again may not be as tall as the room it had, as after the view
-        // changed width; the message read is held where it is now.
-        anchor.current = heldOf(list.current, shown);
         farNow.current = next;
         setFar(next);
       },
       { root, rootMargin: `${String(within * 100)}% 0px` },
     );
     watcher.current = seen;
-    // why: The view may scroll between a report and the draw it asks for; the message held is the
-    // one read just before that draw.
-    const scroller = root ?? globalThis;
-    const scrolled = () => {
-      if (anchor.current) anchor.current = heldOf(list.current, keysNow.current);
-    };
-    scroller.addEventListener('scroll', scrolled, { passive: true });
     return () => {
-      scroller.removeEventListener('scroll', scrolled);
       seen.disconnect();
       watcher.current = null;
       watched.clear();
@@ -176,14 +139,10 @@ export function useFarRows(
     keysNow.current = keys;
     const seen = watcher.current;
     if (!seen) return;
-    const held = anchor.current;
-    anchor.current = null;
     const rows = rowsOf(list.current);
     // why: A list that draws anything else among its messages, such as its empty state, cannot be
     // matched to the keys, so nothing new is watched.
     if (rows.length !== keys.length) return;
-    const read = held && rows[keys.indexOf(held.key)];
-    if (held && read) holdStill({ row: read, top: held.top });
     // why: A watcher reports a row only when it crosses the edge of reach, so a row that was
     // first or last, and is no longer, is watched anew to be told where it is now.
     const ends = new Set([keys[0], keys.at(-1)]);

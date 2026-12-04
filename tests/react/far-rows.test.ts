@@ -106,12 +106,11 @@ const reads = (row: Element, text: string) => row.textContent?.includes(`${text}
 
 /**
  * A page with no layout of its own, laid out here: a view `VIEW` tall scrolls the transcript, each
- * message is `ROW` tall unless `tall` says otherwise, empty room is as tall as its style says, and
+ * message is `ROW` tall, empty room is as tall as its style says, and
  * the loading line is `LINE`, top to bottom in the order they are drawn.
  */
 function laidOut(scroller: HTMLElement) {
   let scrollTop = 0;
-  const tall = new Map<string, number>();
   Object.defineProperty(scroller, 'scrollTop', {
     get: () => scrollTop,
     set: (value: number) => {
@@ -126,7 +125,6 @@ function laidOut(scroller: HTMLElement) {
   };
   const heightOf = (row: HTMLElement) => {
     if (row.matches(FAR)) return Number.parseFloat(row.style.height);
-    for (const [text, height] of tall) if (reads(row, text)) return height;
     return ROW;
   };
   const loadingShown = () => scroller.textContent?.includes(LOADING) === true;
@@ -151,7 +149,6 @@ function laidOut(scroller: HTMLElement) {
     topOf,
     /** Where the row at `at` sits in the view, drawn or not. */
     topAt: (at: number) => rowsOf()[at]?.getBoundingClientRect().top,
-    tall,
     get scrollTop() {
       return scrollTop;
     },
@@ -256,22 +253,6 @@ Deno.test('messages coming back within reach are drawn again from the blocks hel
   await unmount();
 });
 
-Deno.test('a message that comes back taller than its room keeps the message read where it was', async () => {
-  const { layout, draw, report, unmount } = mounted();
-  await draw({ blocks: replies(0, 20), drawWithin: 1 });
-  layout.scrollTo(40 * ROW - VIEW);
-  await report(1);
-  // The view changed width while row 12 was undrawn: it is drawn 60 taller than its room.
-  layout.tall.set('message 6', ROW + 60);
-  layout.scrollTo(15 * ROW);
-  const read = layout.topAt(16);
-  const before = layout.scrollTop;
-  await report(1);
-  assertEquals(layout.topOf('message 8'), read, 'the taller message pushed the one read down');
-  assertEquals(layout.scrollTop, before + 60);
-  await unmount();
-});
-
 Deno.test('older pages still load and land above the message read while far messages are undrawn', async () => {
   const { scroller, layout, draw, report, unmount } = mounted();
   let asked = 0;
@@ -352,20 +333,6 @@ Deno.test('taking drawWithin away draws every message again', async () => {
   await draw({ blocks: replies(0, 20) });
   assertEquals(scroller.querySelectorAll(FAR).length, 0);
   assertEquals(drawing(), undefined);
-  await unmount();
-});
-
-Deno.test('a scroll between a report and the draw it asks for is kept', async () => {
-  const { layout, draw, tell, report, unmount } = mounted();
-  await draw({ blocks: replies(0, 20), drawWithin: 1 });
-  layout.scrollTo(40 * ROW - VIEW);
-  await report(1);
-  layout.scrollTo(15 * ROW);
-  await act(() => {
-    tell(1);
-    layout.scrollTo(15 * ROW - 50);
-  });
-  assertEquals(layout.scrollTop, 15 * ROW - 50, 'the draw pulled the view back');
   await unmount();
 });
 

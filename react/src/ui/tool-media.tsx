@@ -46,6 +46,22 @@ export function useToolMedia(): ToolMediaView {
   return use(ToolMediaContext);
 }
 
+// why: A message drawn again (`drawWithin`) shows the address its reference had, rather than ask
+// the resolver for it again. Only an address is kept; a reference with none is asked again.
+const resolvedBy = new WeakMap<ResolveMedia, Map<string, string>>();
+
+/** The address `resolve` gave the reference named by `key`, if it gave one. */
+function addressOf(resolve: ResolveMedia | undefined, key: string): string | undefined {
+  return resolve && resolvedBy.get(resolve)?.get(key);
+}
+
+/** Keeps the address `resolve` gave the reference named by `key`. */
+function keepAddress(resolve: ResolveMedia, key: string, src: string): void {
+  const kept = resolvedBy.get(resolve) ?? new Map<string, string>();
+  kept.set(key, src);
+  resolvedBy.set(resolve, kept);
+}
+
 /**
  * What the resolver makes of `reference`: `undefined` while it works, `null` when it gives no
  * address (or there is no resolver, or it throws).
@@ -57,7 +73,11 @@ export function useResolvedMedia(reference: MediaReference | undefined): string 
   const type = reference?.type;
   const mimeType = reference?.mimeType;
   const uri = reference?.uri;
-  const [resolved, setResolved] = useState<{ uri: string; src: string | null }>();
+  const key = `${String(type)}\n${String(mimeType)}\n${String(uri)}`;
+  const kept = addressOf(resolve, key);
+  const [resolved, setResolved] = useState<{ uri: string; src: string | null } | undefined>(
+    uri !== undefined && kept !== undefined ? { uri, src: kept } : undefined,
+  );
   useEffect(() => {
     const current = latest.current;
     if (current === undefined || type === undefined || mimeType === undefined || uri === undefined)
@@ -66,17 +86,25 @@ export function useResolvedMedia(reference: MediaReference | undefined): string 
       setResolved({ uri, src: null });
       return;
     }
+    const known = addressOf(resolve, key);
+    if (known !== undefined) {
+      setResolved({ uri, src: known });
+      return;
+    }
     let live = true;
     Promise.resolve()
       .then(() => resolve(current))
       .then(
-        (src) => live && setResolved({ uri, src: src ?? null }),
+        (src) => {
+          if (src) keepAddress(resolve, key, src);
+          if (live) setResolved({ uri, src: src ?? null });
+        },
         () => live && setResolved({ uri, src: null }),
       );
     return () => {
       live = false;
     };
-  }, [resolve, type, mimeType, uri]);
+  }, [resolve, key, type, mimeType, uri]);
   if (uri === undefined) return null;
   return resolved?.uri === uri ? resolved.src : undefined;
 }

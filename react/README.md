@@ -1030,7 +1030,8 @@ A message that is not drawn is not on the page. This has some effects:
 - The browser's find-in-page does not find its words until the message comes back within reach.
 - A selection or a copy of the whole page does not include its words.
 - A message drawn again starts fresh. A fold that the person opened, such as a tool call's detail, is closed again.
-- The transcript is a live region (`role="log"`). A screen reader can announce a message again when it comes back.
+- A message drawn again shows the address that `resolveMedia` gave its media before. The transcript does not ask the resolver again.
+- A message that held the focus, or had no height because its view was hidden, when it left reach stays drawn. It can give way to room after it comes back within reach and leaves again.
 
 ### Date messages by your own record
 

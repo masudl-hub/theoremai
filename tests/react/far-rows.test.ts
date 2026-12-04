@@ -80,6 +80,7 @@ const react = '../../react/node_modules';
 const React = await load(`${react}/react/index.js`);
 const { createRoot } = await load(`${react}/react-dom/client.js`);
 const { ChatTranscript } = await load('../../react/src/ui/ChatTranscript.tsx');
+const { ToolMediaProvider, useResolvedMedia } = await load('../../react/src/ui/tool-media.tsx');
 const { act, createElement: h } = React.default ?? React;
 // why: `deno coverage` loses files when deno.json sets a JSX runtime, so the .tsx under test
 // transpiles to the classic one, which reads this global.
@@ -182,27 +183,27 @@ function mounted() {
    * Tells the drawing watcher of its rows that crossed the edge of `within` views from the view, or
    * that it watches anew, as a browser would.
    */
-  const report = (within: number) =>
-    act(() => {
-      const watcher = drawing();
-      if (!watcher) return;
-      const margin = within * VIEW;
-      const entries = [...watcher.rows].flatMap((target) => {
-        const boundingClientRect = target.getBoundingClientRect();
-        const isIntersecting =
-          boundingClientRect.bottom > -margin && boundingClientRect.top < VIEW + margin;
-        if (watcher.known.get(target) === isIntersecting) return [];
-        watcher.known.set(target, isIntersecting);
-        return [{ target, isIntersecting, boundingClientRect }];
-      });
-      if (entries.length > 0) watcher.report(entries);
+  const tell = (within: number) => {
+    const watcher = drawing();
+    if (!watcher) return;
+    const margin = within * VIEW;
+    const entries = [...watcher.rows].flatMap((target) => {
+      const boundingClientRect = target.getBoundingClientRect();
+      const isIntersecting =
+        boundingClientRect.bottom > -margin && boundingClientRect.top < VIEW + margin;
+      if (watcher.known.get(target) === isIntersecting) return [];
+      watcher.known.set(target, isIntersecting);
+      return [{ target, isIntersecting, boundingClientRect }];
     });
+    if (entries.length > 0) watcher.report(entries);
+  };
+  const report = (within: number) => act(() => tell(within));
   const unmount = async () => {
     await act(() => root.unmount());
     layout.restore();
     scroller.remove();
   };
-  return { scroller, layout, draw, report, unmount };
+  return { scroller, layout, draw, tell, report, unmount };
 }
 
 /** Whether a message that reads `text` is drawn. */
@@ -352,4 +353,62 @@ Deno.test('taking drawWithin away draws every message again', async () => {
   assertEquals(scroller.querySelectorAll(FAR).length, 0);
   assertEquals(drawing(), undefined);
   await unmount();
+});
+
+Deno.test('a scroll between a report and the draw it asks for is kept', async () => {
+  const { layout, draw, tell, report, unmount } = mounted();
+  await draw({ blocks: replies(0, 20), drawWithin: 1 });
+  layout.scrollTo(40 * ROW - VIEW);
+  await report(1);
+  layout.scrollTo(15 * ROW);
+  await act(() => {
+    tell(1);
+    layout.scrollTo(15 * ROW - 50);
+  });
+  assertEquals(layout.scrollTop, 15 * ROW - 50, 'the draw pulled the view back');
+  await unmount();
+});
+
+Deno.test('dividers, a failure before any reply and a reply on its way still let far messages go', async () => {
+  const { scroller, layout, draw, report, unmount } = mounted();
+  const blocks = [
+    ...replies(0, 5),
+    { id: 'user-5', kind: 'user-text', text: 'message 5.' },
+    { id: 'error-5', kind: 'error', message: 'failed 5.' },
+    ...replies(6, 20),
+    { id: 'user-20', kind: 'user-text', text: 'message 20.' },
+  ];
+  await draw({ blocks, streaming: true, dividers: { 'user-10': 'Earlier today' }, drawWithin: 1 });
+  layout.scrollTo(layout.rows().length * ROW - VIEW);
+  await report(1);
+  assert(scroller.querySelectorAll(FAR).length > 20, 'far messages stayed drawn');
+  assertEquals(drawn(scroller, 'message 1'), false);
+  assertEquals(drawn(scroller, 'message 20'), true);
+  assertEquals(layout.rows().at(-1)?.matches(FAR), false, 'the reply on its way was undrawn');
+  await unmount();
+});
+
+Deno.test('a message drawn again shows the address its media had, without asking the resolver again', async () => {
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  let asked = 0;
+  const resolveMedia = (reference: { uri: string }) => {
+    asked += 1;
+    return `https://media.test/${reference.uri}`;
+  };
+  const reference = { type: 'image', mimeType: 'image/png', uri: 'plant.png' };
+  const Shown = () => h('span', null, useResolvedMedia(reference) ?? 'waiting');
+  const show = (drawnNow: boolean) =>
+    act(async () => {
+      root.render(h(ToolMediaProvider, { resolveMedia }, drawnNow ? h(Shown) : null));
+      await Promise.resolve();
+    });
+  await show(true);
+  assertEquals(host.textContent, 'https://media.test/plant.png');
+  await show(false);
+  await show(true);
+  assertEquals(host.textContent, 'https://media.test/plant.png');
+  assertEquals(asked, 1, 'the resolver was asked again');
+  await act(() => root.unmount());
+  host.remove();
 });

@@ -141,6 +141,7 @@ export function useFarRows(
       return;
     }
     const watched = keyOf.current;
+    const root = scrollerOf(list.current);
     const seen = new IntersectionObserver(
       (entries) => {
         const shown = keysNow.current;
@@ -153,10 +154,18 @@ export function useFarRows(
         farNow.current = next;
         setFar(next);
       },
-      { root: scrollerOf(list.current), rootMargin: `${String(within * 100)}% 0px` },
+      { root, rootMargin: `${String(within * 100)}% 0px` },
     );
     watcher.current = seen;
+    // why: The view may scroll between a report and the draw it asks for; the message held is the
+    // one read just before that draw.
+    const scroller = root ?? globalThis;
+    const scrolled = () => {
+      if (anchor.current) anchor.current = heldOf(list.current, keysNow.current);
+    };
+    scroller.addEventListener('scroll', scrolled, { passive: true });
     return () => {
+      scroller.removeEventListener('scroll', scrolled);
       seen.disconnect();
       watcher.current = null;
       watched.clear();

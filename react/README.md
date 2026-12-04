@@ -185,7 +185,7 @@ To draw your own figures like the trace panel does, `@theoremjs/react/ui` also e
 | `media` | Which media from tools the chat shows. `'sent'` shows only what a tool sent to the person. `'all'` also shows what only the model read, for an evaluation view. Default: `'sent'`. See [Tool media](#tool-media). |
 | `resolveMedia` | Turns a tool's reference into an address the page can load. See [Tool media](#tool-media). |
 | `mediaViewer` | The viewer every picture and video opens in. Default: Astryx's Lightbox, with zoom. See [Your own media viewer](#your-own-media-viewer). |
-| `transcript` | The options of `TheoremChatTranscript` that the chat does not set itself, given to its transcript as they are: `slots`, `turnKeyOf`, `turnTimeOf`, `dividers`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `toolFailureReasonKinds`, `showWorkStatus`, `showResumedNotice`, `nameAppears`, `placeBlocks`, and `loadEarlierWithin`. Its type is `TheoremChatTranscriptOptions`. See [Draw under a reply](#draw-under-a-reply) and [Draw beside a message's time](#draw-beside-a-messages-time). |
+| `transcript` | The options of `TheoremChatTranscript` that the chat does not set itself, given to its transcript as they are: `slots`, `turnKeyOf`, `turnTimeOf`, `dividers`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `toolFailureReasonKinds`, `showWorkStatus`, `showResumedNotice`, `nameAppears`, `placeBlocks`, `loadEarlierWithin`, and `drawWithin`. Its type is `TheoremChatTranscriptOptions`. See [Draw under a reply](#draw-under-a-reply) and [Draw beside a message's time](#draw-beside-a-messages-time). |
 
 ### Icons
 
@@ -790,7 +790,7 @@ function Dock({ chat, iface }) {
 }
 ```
 
-`TheoremChatComposer` takes `layout`, `icons`, `pills`, `trayChevron`, `placeholder`, `inputRef`, `inputComponent`, `triggers`, `refText`, `renderRef`, `emptyAction`, `renderStatus`, and `renderPillWords`. Pass it the `refText` you gave `useTheoremChat`. `TheoremChatTranscript` takes the props of `ChatTranscript` that the chat does not give: `handle`, `emptyState`, `dividers`, `usage`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `toolFailureReasonKinds`, `showWorkStatus`, `showResumedNotice`, `nameAppears`, `renderRef`, `turnKeyOf`, `turnTimeOf`, `loadEarlierWithin`, and `slots`. Its `handle` is the handle of the profile when you leave it out. `placeBlocks` places blocks of your own among the chat's, such as a live call's lines that your store does not hold yet (see `liveCaptionLines`): it gets the chat's blocks and answers the blocks to draw. Keep it stable with `useCallback`. The chat never holds, sends, or saves your blocks. Put both pieces inside one `TheoremSurface`. It takes what `TheoremChat` takes for the look and the media: `theme`, `mode`, `labels`, `detectCodeLanguage`, `media`, `resolveMedia`, and `mediaViewer`.
+`TheoremChatComposer` takes `layout`, `icons`, `pills`, `trayChevron`, `placeholder`, `inputRef`, `inputComponent`, `triggers`, `refText`, `renderRef`, `emptyAction`, `renderStatus`, and `renderPillWords`. Pass it the `refText` you gave `useTheoremChat`. `TheoremChatTranscript` takes the props of `ChatTranscript` that the chat does not give: `handle`, `emptyState`, `dividers`, `usage`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `toolFailureReasonKinds`, `showWorkStatus`, `showResumedNotice`, `nameAppears`, `renderRef`, `turnKeyOf`, `turnTimeOf`, `loadEarlierWithin`, `drawWithin`, and `slots`. Its `handle` is the handle of the profile when you leave it out. `placeBlocks` places blocks of your own among the chat's, such as a live call's lines that your store does not hold yet (see `liveCaptionLines`): it gets the chat's blocks and answers the blocks to draw. Keep it stable with `useCallback`. The chat never holds, sends, or saves your blocks. Put both pieces inside one `TheoremSurface`. It takes what `TheoremChat` takes for the look and the media: `theme`, `mode`, `labels`, `detectCodeLanguage`, `media`, `resolveMedia`, and `mediaViewer`.
 
 Use `pills` to show your own notice in the pill row of the `row` layout, for example "New from your agent" while the chat is closed. Each pill is `{ id, label, icon?, onSelect? }`. It comes after the working pill and the background calls, and looks like them. The icon goes before the words. A click calls `onSelect`. A pill without `onSelect` only shows.
 
@@ -996,6 +996,41 @@ Set `loadEarlierWithin` to load a page before the person reaches the top: the di
 
 - While a page loads, the top shows "Loading earlier messages…" (`@theorem.transcript.loading_earlier`). Pass `slots.loadingEarlier` to draw your own line there, or return `null` from it to show nothing.
 - `ChatTranscript` takes `earlier` and `onLoadEarlier`. Pass it `useTheoremChat().earlier` and `useTheoremChat().handleLoadEarlier`.
+
+### Draw only the messages near the view
+
+Set `drawWithin` when a long conversation makes the page heavy. Every drawn message costs memory for its components and its page elements, even when the person cannot see it. With `drawWithin`, the transcript draws only the messages near the view. The chat keeps every message it has loaded, so a message that comes back is drawn again from memory. The transcript asks the server for nothing.
+
+`drawWithin` is the distance above and below the view, in heights of the view that scrolls the transcript. Default: every message is drawn.
+
+```tsx
+<TheoremChat endpoint="/api/theorem" transcript={{ drawWithin: 3 }} />
+```
+
+```
+   message 1   drawn: always the first
+   (room)      not drawn: more than drawWithin views above
+   message 8   drawn  ┐
+   message 9   drawn  │ within drawWithin views
+ ┌───────────────────┐│
+ │ the view          ││
+ └───────────────────┘│
+   message 12  drawn  ┘
+   (room)      not drawn: more than drawWithin views below
+   message 20  drawn: always the last
+```
+
+- A message that is not drawn leaves empty room as tall as the message was when last drawn. The scroll position and the scrollbar do not move.
+- A message comes back when it is again within `drawWithin` views. If it comes back with a new height, the message the person reads stays where it is. This happens after the view changes width.
+- These messages are always drawn: the first, the last, the message that holds the focus, and a message that has not had a height yet. So a new page of older messages is drawn once, then gives way to room when it is far.
+- Older pages load as before (`loadEarlierWithin`). A reply that streams at the foot stays drawn.
+
+A message that is not drawn is not on the page. This has some effects:
+
+- The browser's find-in-page does not find its words until the message comes back within reach.
+- A selection or a copy of the whole page does not include its words.
+- A message drawn again starts fresh. A fold that the person opened, such as a tool call's detail, is closed again.
+- The transcript is a live region (`role="log"`). A screen reader can announce a message again when it comes back.
 
 ### Date messages by your own record
 

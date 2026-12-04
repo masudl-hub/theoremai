@@ -19,7 +19,7 @@ export type EarlierPages = {
 };
 
 /** The nearest box above `element` that scrolls it; `null` when the page itself does. */
-function scrollerOf(element: Element): HTMLElement | null {
+export function scrollerOf(element: Element): HTMLElement | null {
   for (let box = element.parentElement; box; box = box.parentElement) {
     const { overflowY } = getComputedStyle(box);
     if (overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') return box;
@@ -27,20 +27,27 @@ function scrollerOf(element: Element): HTMLElement | null {
   return null;
 }
 
-/** The first message the list draws: its rows, past the spacer and anything else it hides. */
+/** Whether a child of the list is a message: not the spacer, nor anything else the list hides. */
+function isRow(child: Element): child is HTMLElement {
+  return child instanceof HTMLElement && child.getAttribute('aria-hidden') !== 'true';
+}
+
+/** The messages the list draws, in order. */
+export function rowsOf(list: HTMLElement | null): HTMLElement[] {
+  return [...(list?.firstElementChild?.children ?? [])].filter(isRow);
+}
+
+/** The first message the list draws. */
 function firstRow(list: HTMLElement | null): HTMLElement | null {
-  const rows = list?.firstElementChild?.children ?? [];
-  for (const row of rows) {
-    if (row instanceof HTMLElement && row.getAttribute('aria-hidden') !== 'true') return row;
-  }
+  for (const child of list?.firstElementChild?.children ?? []) if (isRow(child)) return child;
   return null;
 }
 
-/** Where the transcript's first row sits in the view, as last seen. */
-type Anchor = { row: HTMLElement; top: number };
+/** Where a row of the transcript sits in the view, as last seen. */
+export type Anchor = { row: HTMLElement; top: number };
 
 /** Scrolls the row's view so the row sits where `anchor` last saw it. */
-function holdStill({ row, top }: Anchor): void {
+export function holdStill({ row, top }: Anchor): void {
   // why: A browser that anchors scrolling has already kept the row still; then it has not moved.
   const shift = row.isConnected ? row.getBoundingClientRect().top - top : 0;
   if (shift === 0) return;

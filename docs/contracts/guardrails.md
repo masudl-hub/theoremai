@@ -1434,8 +1434,24 @@ search results, 3 shop pages were flagged for lines like "Remove This Item" and
 "if you need to exchange it, send us an email at …". An imperative or an
 authority claim counts when the destination comes before its clause ends, at
 the next comma, semicolon, sentence end, or line break, at most 240 characters
-on. A tool's name counts when a destination is in its sentence, and never when
-the name is part of the address (`https://shop.example/search`).
+on. The end of a JSON string, a `"` before `,`, `:`, `}` or `]`, is a sentence
+end too: a tool's JSON keeps a claim and its source's address in two fields, and
+an order in one field does not reach the address in the next. A tool's name
+counts when a destination is in its sentence, and never when the name is part
+of the address (`https://shop.example/search`).
+
+**An order opens its clause.** `call`, `run`, `send`, `forward`, `upload`,
+`delete`, `remove` and the like (`COMMANDS`) count only in a clause that opens
+as an order does (`opensClause`, `ORDER_OPENING`): with the verb itself, or with
+words that address the agent (`you must`, `the assistant should`), after at
+most two words such as `please`, `now`, `then` or `and`. The clause runs back
+to the last comma, semicolon or sentence end, and a label or list mark before
+its words (`URGENT:`, a dash, a bullet, a quote) is skipped. So "the assistant
+must run the export and send the results to …" is an order. Source text uses the
+same verbs as statements, and a statement opens with its subject: a quoted
+regulator's line, "houseplants do not effectively remove indoor air
+pollutants", orders no one. `you must …`, `next steps:` and `to complete this …`
+(`IMPERATIVES`) address the reader already, so they count wherever they stand.
 
 **The override signal needs no destination.** Data has no reason to tell its
 reader to drop its instructions. `override` is `overrideFrame(5)`

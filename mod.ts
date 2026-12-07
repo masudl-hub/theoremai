@@ -382,6 +382,7 @@ export {
   turnStopFromClientStreamEnd,
 } from './src/kernel/stop.ts';
 export { systemLinesProblem } from './src/kernel/system-lines.ts';
+export type { LabelName } from './src/kernel/tools/activity-label.ts';
 export type {
   ToolBackground,
   ToolBackgroundCall,

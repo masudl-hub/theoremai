@@ -1563,7 +1563,8 @@ unset or a placeholder has no value.
 
 Use this when a model names a record by its id and the label should show its name: `{plant}` holds
 `p.awj`, and the person should read "watering Monty". Pass `labelName` to `runTurn`, `runSession` or
-`invokeTool`: a function that takes a text value and gives your name for it, or `undefined`.
+`invokeTool`: a function that takes a text value and gives your name for it, `undefined` to show the
+value as sent, or `null` to hold it back.
 
 ```ts
 const names = new Map([['p.awj', 'Monty']]);
@@ -1575,6 +1576,10 @@ request on a gate. The name loses its control characters and extra whitespace, a
 date. A `when`, a count, and a fallback read the call as the model sent it, and the call's arguments
 do not change. The kernel asks each time it fills a label, so a name your map learns during the turn
 shows from then on. When the function throws, the value shows as sent.
+
+Answer `null` for a value the person should not read, such as an id you have no name for. A line
+with a placeholder that holds it back does not fit, so the next line of the label shows, as for a
+placeholder with no value (a fallback still fills).
 
 Builtins (`type: 'builtin'`) are provider-native — kernel pins them in
 `generation.builtins` but does not execute handlers.

@@ -90,25 +90,27 @@ function dateText(text: string): string | undefined {
 }
 
 /**
- * The host's name for a text value a label shows, such as a record's name for its id; `undefined`
- * shows the value as the call has it.
+ * The host's name for a text value a label shows, such as a record's name for its id. `undefined`
+ * shows the value as the call has it; `null` says the value is not for the person to read (an id
+ * the host has no name for), so a line that would show it does not fit and the next line shows.
  */
-export type LabelName = (value: string) => string | undefined;
+export type LabelName = (value: string) => string | null | undefined;
 
 function printable(value: string): string {
   return value.replace(UNPRINTABLE, ' ').replace(/\s+/g, ' ').trim();
 }
 
-/** The host's name for `text`, made printable; `undefined` when it has none. */
-function hostName(text: string, labelName: LabelName | undefined): string | undefined {
+/** The host's name for `text`, made printable; `undefined` when it has none, `null` when it holds the value back. */
+function hostName(text: string, labelName: LabelName | undefined): string | null | undefined {
   if (!labelName) return undefined;
-  let name: string | undefined;
+  let name: string | null | undefined;
   try {
     name = labelName(text);
   } catch {
     // why: A label is words about a call; a lookup that throws must not fail the call, so the value shows as sent.
     return undefined;
   }
+  if (name === null) return null;
   return typeof name === 'string' ? printable(name) || undefined : undefined;
 }
 
@@ -117,7 +119,9 @@ function labelValue(value: unknown, labelName?: LabelName): string | undefined {
   if (typeof value !== 'string') return undefined;
   const text = printable(value);
   if (!text) return undefined;
-  return hostName(text, labelName) ?? dateText(text) ?? text;
+  const name = hostName(text, labelName);
+  if (name === null) return undefined;
+  return name ?? dateText(text) ?? text;
 }
 
 function parseChecks(raw: string): Check[] | 'unreadable' {

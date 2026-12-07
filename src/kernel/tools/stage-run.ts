@@ -177,7 +177,7 @@ export async function* runPreToolPipeline(args: {
     callId: base.callId,
     input,
     toolPreTool,
-    details: gateDetails(tool, input),
+    details: gateDetails(tool, input, ctx.labelName),
     confirmed,
     approved,
     taint: ctx.turn?.taint,
@@ -248,7 +248,7 @@ async function* stopAtGate(
     if (!parsed.success) return invalidAfterMutate(parsed.error, ctx);
     pre.gate = {
       ...pre.gate,
-      ...gateDetails(tool, parsed.data),
+      ...gateDetails(tool, parsed.data, ctx.labelName),
       // why: The model reads these back as its call; the host's pre_tool fills a marked field again when the call resumes.
       preparedArguments: jsonObjectSchema.parse(
         operationWireValue(inputForModel(tool.inputSchema ?? {}, plainToolInput(candidate))),
@@ -322,7 +322,7 @@ async function* taintAfterEdit(args: {
     kind: 'confirmation',
     tool: tool.name,
     summary: confirm,
-    ...gateDetails(tool, args.after, access),
+    ...gateDetails(tool, args.after, ctx.labelName, access),
   };
   yield* emitGateSettlement({ base, gate, callId: base.callId, toolName: tool.name, labels });
   return { ok: false, kind: 'gated', gate };

@@ -36,6 +36,72 @@ Deno.test('a date reads as a date, at the time the tool wrote', () => {
   assertEquals(fill('2026-02-31'), '2026-02-31');
 });
 
+Deno.test("a host's labelName names text values; a when, a count and a fallback read the call as sent", () => {
+  const names: Record<string, string> = { 'p.awj': 'Monty', 'p.x': '  Big\u202e  Monty ' };
+  const labelName = (value: string) => names[value];
+  const values = { input: { plant: 'p.awj', action: 'p.awj', count: 2 }, output: { ok: 'p.x' } };
+  assertEquals(
+    fillActivityLabel('when action is p.awj: watering {plant}', values, labelName),
+    'watering Monty',
+  );
+  assertEquals(fillActivityLabel('{output.ok}', values, labelName), 'Big Monty');
+  assertEquals(fillActivityLabel('{count plant|plants}', values, labelName), '2 plants');
+  assertEquals(fillActivityLabel('{missing|p.awj}', values, labelName), 'p.awj');
+  assertEquals(fillActivityLabel('{plant}', { input: { plant: 'p.new' } }, labelName), 'p.new');
+  const dated = fillActivityLabel('{d}', { input: { d: 'd.1' } }, () => '2026-09-30');
+  assertEquals(dated, '2026-09-30');
+  const thrown = fillActivityLabel('{plant}', values, () => {
+    throw new Error('lookup down');
+  });
+  assertEquals(thrown, 'p.awj');
+});
+
+Deno.test("invokeTool's labelName names the running, done, and failed labels", async () => {
+  const base = {
+    type: 'function' as const,
+    description: 'Water a plant',
+    category: 'test',
+    access: 'read-write' as const,
+    paths: ['*'],
+    loadTier: 'T0' as const,
+    permission: 'auto' as const,
+    labels: {
+      activity: 'watering {plant}',
+      activityPast: 'watered {plant}',
+      activityFailed: "couldn't water {plant}",
+    },
+    input: z.object({ plant: z.string() }),
+    output: z.object({ ok: z.boolean() }),
+  };
+  registerTool({ ...base, name: 'water_named', handler: () => Promise.resolve({ ok: true }) });
+  registerTool({
+    ...base,
+    name: 'water_named_broken',
+    handler: () => Promise.reject(new Error('can empty')),
+  });
+  registerProfile(
+    defineProfile({
+      type: 'host',
+      id: 'label_name_host',
+      tools: { allow: ['water_named', 'water_named_broken'] },
+      observability: { writeTo: false },
+    }),
+  );
+  const labelName = (value: string) => (value === 'p.awj' ? 'Monty' : undefined);
+  const call = (name: string) =>
+    invokeRegisteredTool({
+      profile: 'label_name_host',
+      name,
+      input: { plant: 'p.awj' },
+      labelName,
+    });
+  const done = await call('water_named');
+  assertEquals(toolEventsOf(done, 'running')[0]?.activity, 'watering Monty');
+  assertEquals(toolEventsOf(done, 'complete')[0]?.activityPast, 'watered Monty');
+  const failed = await call('water_named_broken');
+  assertEquals(toolEventsOf(failed, 'error')[0]?.activityPast, "couldn't water Monty");
+});
+
 Deno.test('a tool whose label reads a field it does not have is refused at registration', () => {
   const tool = (activityPast: string) => ({
     type: 'function' as const,

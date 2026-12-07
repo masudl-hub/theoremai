@@ -1,7 +1,7 @@
 import type { ToolGateBase } from '../turn-events.ts';
 import type { ToolAccess } from '../vocabulary.ts';
 import { decidedAccess } from './access.ts';
-import { fillActivityLabel } from './activity-label.ts';
+import { fillActivityLabel, type LabelName } from './activity-label.ts';
 import type {
   InvokeToolResume,
   ToolAccessByInput,
@@ -35,14 +35,15 @@ export type GateDetails = Pick<ToolGateBase, 'access' | 'request'>;
 /**
  * What an approval card says about a call: what it would do, and what it can change. `access` is
  * the access the call is decided by; left out, it is decided from `input`, which the tool's input
- * schema has checked.
+ * schema has checked. `labelName` is the run's, for the values the request label shows.
  */
 export function gateDetails(
   tool: { access: ToolAccess | ToolAccessByInput<unknown>; labels?: ToolLabels },
   input: unknown,
+  labelName: LabelName | undefined,
   access: ToolAccess = decidedAccess(tool, input),
 ): GateDetails {
-  const request = fillActivityLabel(tool.labels?.request, { input });
+  const request = fillActivityLabel(tool.labels?.request, { input }, labelName);
   return { access, ...(request ? { request } : {}) };
 }
 

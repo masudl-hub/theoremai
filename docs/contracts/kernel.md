@@ -1559,6 +1559,23 @@ the gate (`ToolGate.request`) of a permission or confirmation gate, beside the
 call's decided `access`; the approval card names the tool in words when the request is
 unset or a placeholder has no value.
 
+#### Names for ids
+
+Use this when a model names a record by its id and the label should show its name: `{plant}` holds
+`p.awj`, and the person should read "watering Monty". Pass `labelName` to `runTurn`, `runSession` or
+`invokeTool`: a function that takes a text value and gives your name for it, or `undefined`.
+
+```ts
+const names = new Map([['p.awj', 'Monty']]);
+runTurn({ profile: 'gardener', input, labelName: (value) => names.get(value) });
+```
+
+Every placeholder that fills with text asks it, in every label: running, done, failed, and the
+request on a gate. The name loses its control characters and extra whitespace, and is not read as a
+date. A `when`, a count, and a fallback read the call as the model sent it, and the call's arguments
+do not change. The kernel asks each time it fills a label, so a name your map learns during the turn
+shows from then on. When the function throws, the value shows as sent.
+
 Builtins (`type: 'builtin'`) are provider-native — kernel pins them in
 `generation.builtins` but does not execute handlers.
 Function tools (`type: 'function'`) run host TypeScript handlers.

@@ -89,11 +89,35 @@ function dateText(text: string): string | undefined {
   return (match[4] === undefined ? DAY : DAY_TIME).format(at);
 }
 
-function labelValue(value: unknown): string | undefined {
+/**
+ * The host's name for a text value a label shows, such as a record's name for its id; `undefined`
+ * shows the value as the call has it.
+ */
+export type LabelName = (value: string) => string | undefined;
+
+function printable(value: string): string {
+  return value.replace(UNPRINTABLE, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** The host's name for `text`, made printable; `undefined` when it has none. */
+function hostName(text: string, labelName: LabelName | undefined): string | undefined {
+  if (!labelName) return undefined;
+  let name: string | undefined;
+  try {
+    name = labelName(text);
+  } catch {
+    // why: A label is words about a call; a lookup that throws must not fail the call, so the value shows as sent.
+    return undefined;
+  }
+  return typeof name === 'string' ? printable(name) || undefined : undefined;
+}
+
+function labelValue(value: unknown, labelName?: LabelName): string | undefined {
   if (typeof value === 'number') return Number.isFinite(value) ? NUMBER.format(value) : undefined;
   if (typeof value !== 'string') return undefined;
-  const text = value.replace(UNPRINTABLE, ' ').replace(/\s+/g, ' ').trim();
-  return (dateText(text) ?? text) || undefined;
+  const text = printable(value);
+  if (!text) return undefined;
+  return hostName(text, labelName) ?? dateText(text) ?? text;
 }
 
 function parseChecks(raw: string): Check[] | 'unreadable' {
@@ -192,6 +216,7 @@ function fillText(
   template: string,
   values: { input: unknown; output?: unknown },
   sides: readonly Side[],
+  labelName: LabelName | undefined,
 ): string | undefined {
   let missing = false;
   const filled = template.replace(PLACEHOLDER, (_, raw: string) => {
@@ -199,7 +224,9 @@ function fillText(
     const found = path
       ? routes(path, sides).map((route) => valueAt(values[route.side], route.keys))
       : [];
-    const value = forms ? countText(found, forms) : found.map(labelValue).find(Boolean);
+    const value = forms
+      ? countText(found, forms)
+      : found.map((each) => labelValue(each, labelName)).find(Boolean);
     if (value === undefined && fallback === undefined) missing = true;
     return value ?? fallback ?? '';
   });
@@ -212,11 +239,13 @@ function fillText(
  * fill, and a count fills only from a number; a line fits when every placeholder has a value or a
  * fallback and its `when` holds. A list shows its first
  * line that fits, and a run of `+` lines shows every member that fits, joined in words. When no
- * line fits the label is `undefined`, and the transcript names the tool.
+ * line fits the label is `undefined`, and the transcript names the tool. `labelName` gives the
+ * host's name for each text value a placeholder shows; a `when` still reads the value as sent.
  */
 export function fillActivityLabel(
   template: LabelTemplate | undefined,
   values: { input: unknown; output?: unknown },
+  labelName?: LabelName,
 ): string | undefined {
   if (template === undefined) return undefined;
   const sides: Side[] = 'output' in values ? ['input', 'output'] : ['input'];
@@ -224,7 +253,7 @@ export function fillActivityLabel(
     const fitting = entry.lines.flatMap(({ line }) => {
       if (line.when === 'unreadable') return [];
       if (!line.when.every((check) => checkHolds(check, values.input))) return [];
-      const text = fillText(line.text, values, sides);
+      const text = fillText(line.text, values, sides, labelName);
       return text === undefined ? [] : [text];
     });
     if (fitting.length) return joinedInWords(fitting);

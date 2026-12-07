@@ -451,7 +451,7 @@ function remoteParseAndPermit(
     tool.permission,
     ctx.sessionPermissions,
     ctx.resume,
-    gateDetails(tool, started.data),
+    gateDetails(tool, started.data, ctx.labelName),
   );
   if (permissionGate) {
     return { ok: false, outcome: { kind: 'gated', gate: permissionGate } };

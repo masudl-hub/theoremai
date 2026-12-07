@@ -735,6 +735,7 @@ import type {
 import type { ProfileObservabilitySpec } from '../observability/types.ts';
 import type { CredentialSource } from './auth/credential-source.ts';
 import type { MediaTurnBehaviourSpec, ProfileTurnBehaviourSpec, TurnContinueFrom } from './stop.ts';
+import type { LabelName } from './tools/activity-label.ts';
 
 /** The model fields every model-running profile shares. */
 export interface ProfileModelFields {
@@ -1431,6 +1432,16 @@ export interface AgentRunRequest extends RunControls, ModelChoice {
    * a private address is refused (see `fetchGuarded`).
    */
   resolveHost?: ResolveHost;
+  /**
+   * Gives your name for a text value a tool label shows, such as a record's name for its id;
+   * `undefined` shows the value as the model sent it.
+   *
+   * @remarks Called with each text value a placeholder of a tool's labels fills with, in every
+   * label: running, done, failed and request. A `when` still compares the value as sent. Called
+   * when each label is filled, so a name the host learns during the turn shows from then on. A
+   * throw shows the value as sent.
+   */
+  labelName?: LabelName;
   /**
    * Sends each request a remote tool makes, once that request's network checks pass. A page whose
    * tools cannot reach a host directly sends them through its own server here.

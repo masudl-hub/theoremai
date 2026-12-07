@@ -650,6 +650,8 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'runTurn.input.text': "The user's message.",
   'runTurn.input.voice':
     "Recorded speech sent with the turn; each must pass the profile's inputs.voice.",
+  'runTurn.labelName':
+    "Gives your name for a text value a tool label shows, such as a record's name for its id; `undefined` shows the value as the model sent it.",
   'runTurn.lateResults':
     'Your function that gives the background tool calls that settled after their turn, as you stored them. A text turn asks it when it opens, after each step whose calls settled, and once the model has answered. The model reads each result as a tool result, and the turn counts it as a remote read when the call was remote. A result lands once: one the conversation already holds is not read again. Each landing is a late_results event, so a history built from events holds it, and the event names the moment it landed. Once the model has answered, a landing runs another step, so the model answers what it read.',
   'runTurn.links': 'Earlier traces this run follows: a resume, a continue, or a retry.',

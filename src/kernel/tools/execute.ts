@@ -39,7 +39,7 @@ import {
 import type { Profile, ToolId, TurnEvent, TurnTokens } from '../types.ts';
 import { isRecord } from '../util/record.ts';
 import type { ToolAccess } from '../vocabulary.ts';
-import { fillActivityLabel } from './activity-label.ts';
+import { fillActivityLabel, type LabelName } from './activity-label.ts';
 import { type AgentCaller, agentToolOrigin } from './agent.ts';
 import { planDetach, splitBackground, type ToolBackgroundSupport } from './background.ts';
 import { coordinateTool, type SettleFailedCallFacts } from './coordinate.ts';
@@ -448,8 +448,9 @@ function pastActivity(
   labels: ToolLabels | undefined,
   input: unknown,
   output: unknown,
+  labelName: LabelName | undefined,
 ): string | undefined {
-  return fillActivityLabel(labels?.activityPast, { input, output });
+  return fillActivityLabel(labels?.activityPast, { input, output }, labelName);
 }
 
 function completeEvent(
@@ -460,6 +461,7 @@ function completeEvent(
     modelResult: ModelToolResult;
     parts: readonly ToolOutputPart[];
     labels?: ToolLabels;
+    labelName?: LabelName;
     labelFailed?: true;
     loadedTools?: readonly WireFunctionTool[];
   },
@@ -467,7 +469,7 @@ function completeEvent(
   const { input, outputRaw, modelResult, parts, loadedTools } = settled;
   const activityPast = settled.labelFailed
     ? failedActivityOf(base)
-    : pastActivity(settled.labels, input, outputRaw);
+    : pastActivity(settled.labels, input, outputRaw, settled.labelName);
   return toolEvent(base, {
     phase: 'complete',
     output: outputRaw,
@@ -499,6 +501,8 @@ async function* settleToolCall(args: {
   /** Fetches the pictures the settled output names; runs only for a result the guard let through. */
   media?: (output: unknown) => ReturnType<typeof fetchToolMedia>;
   labels?: ToolLabels;
+  /** The run's names for the values `labels` show. */
+  labelName?: LabelName;
   /** A loader's call: the declarations of the tools it loaded, which its complete event carries. */
   loadedTools?: readonly WireFunctionTool[];
 }): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
@@ -556,6 +560,7 @@ async function* settleToolCall(args: {
         modelResult,
         parts: yield* guard.shownParts(modelResult.media ?? []),
         labels: args.labels,
+        labelName: args.labelName,
         ...(post?.labelFailed ? { labelFailed: true as const } : {}),
         ...(args.loadedTools ? { loadedTools: args.loadedTools } : {}),
       });
@@ -590,7 +595,9 @@ async function* postToolOf(
 ): AsyncGenerator<TurnEvent, { post: PostToolStageOutcome; revised: Revised | undefined }> {
   const { base, toolName, callId, input, guard, reproject, forModel } = args;
   const { outputRaw, failure } = now;
-  const activityPast = failure ? undefined : pastActivity(args.labels, input, outputRaw);
+  const activityPast = failure
+    ? undefined
+    : pastActivity(args.labels, input, outputRaw, args.labelName);
   const post = yield* runPostToolStages({
     stages,
     toolName,
@@ -939,7 +946,7 @@ export async function* executeFunction(
     tool.permission,
     ctx.sessionPermissions,
     ctx.resume,
-    gateDetails(tool, input),
+    gateDetails(tool, input, ctx.labelName),
   );
   if (permissionGate) {
     yield* emitGateSettlement({
@@ -977,7 +984,11 @@ export async function* executeFunction(
 
   if (waitsForPage(tool, ctx)) {
     // why: Last of the checks, so the page is asked only for a call every guardrail and gate let through.
-    const gate: ToolGate = { kind: 'page', tool: tool.name, ...gateDetails(tool, input) };
+    const gate: ToolGate = {
+      kind: 'page',
+      tool: tool.name,
+      ...gateDetails(tool, input, ctx.labelName),
+    };
     yield* emitGateSettlement({
       base,
       gate,
@@ -1098,6 +1109,7 @@ async function* settleFunctionOutput(args: {
     },
     sources: tool.sources,
     labels: tool.labels,
+    labelName: ctx.labelName,
     ...(promoted.loadedTools ? { loadedTools: promoted.loadedTools } : {}),
     ...forModelOf(tool),
     ...(ownsOutput
@@ -1366,6 +1378,7 @@ async function* settleBodyOutcome(args: {
         }
       : {}),
     labels: tool.labels,
+    labelName: ctx.labelName,
     reproject: makeReproject(
       (v) => parseToolOutput(tool.output, v),
       // why: A hook's edit replaces the value; the media the tool returned stays.
@@ -1689,8 +1702,14 @@ function callShape(
     name,
     callId,
     operationId,
-    activityFailed: failedActivity(name, profile.labels, tool?.labels, safeInput),
-    ...requestField(requestOf(tool?.labels, safeInput)),
+    activityFailed: failedActivity(
+      name,
+      profile.labels,
+      tool?.labels,
+      safeInput,
+      args.ctx.labelName,
+    ),
+    ...requestField(requestOf(tool?.labels, safeInput, args.ctx.labelName)),
   };
   return { safeInput, operationId, base };
 }
@@ -1890,7 +1909,7 @@ async function* settleTaint(args: {
     kind: 'confirmation',
     tool: tool.name,
     summary: asks.join(' '),
-    ...gateDetails(tool, input, args.access),
+    ...gateDetails(tool, input, args.ctx.labelName, args.access),
   };
   yield* emitGateSettlement({
     base,

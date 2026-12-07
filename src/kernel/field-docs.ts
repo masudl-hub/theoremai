@@ -476,11 +476,11 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'outputs.validation.items':
     'Your checks on the items of a list, each keyed by the dotted path of that list in the structured reply, such as claims; a path no structured schema reaches as a list is refused when the profile registers.',
   'outputs.validation.items.*':
-    'Your check on each item of this list. A refused item never fails the reply and the rest of the reply is kept.',
+    'Your check on each item of this list. A refused item never fails the reply, and the rest of the reply is kept unless a check refuses it once that item is gone.',
   'outputs.validation.items.*.check':
-    'Your check on one item, given what the tools of the turn returned (turn.toolResults); its error is the reason the model reads on a rewrite and the host reads on the removed item. A throw refuses the item, reported as hook_failed.',
+    'Your check on one item, given the whole reply (turn.reply), the items refused so far (turn.refused) and what the tools of the turn returned (turn.toolResults); it may run more than once on one item. Its error is the line the model reads on a rewrite and the host reads on the removed item. A throw refuses the item, reported as hook_failed.',
   'outputs.validation.items.*.onFail':
-    "drop removes a refused item. fix first asks the model to rewrite the refused items alone, once and while retries remain, then removes any refused again. The rewrite keeps the reply's schema. Removed items leave on the structured event as removed.",
+    "drop removes a refused item. fix first asks the model to rewrite the refused items alone, once and while retries remain, then removes any refused again. The rewrite keeps the reply's schema. After a removal the checks run again on what is left, and remove what they refuse, until they refuse nothing. Removed items leave on the structured event as removed.",
   'outputs.validation.maxRetries':
     "How many times the model may rewrite a reply that fails your checks or the schema's required keys before it goes out as it is; under sse, an attempt that gets rewritten has already streamed. A rewrite of a blocked reply (guardrails.blockedReply) counts against this too.",
   'profile.allowModelSelect':

@@ -9,6 +9,7 @@ import { assertEquals } from '../../src/kernel/engine/assert.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import type { KernelScope } from '../../src/kernel/scope.ts';
 import type {
+  ItemCheckTurn,
   ModelRequest,
   ProfileItemRule,
   TurnEvent,
@@ -164,6 +165,31 @@ Deno.test('a whole reply as the rewrite gives only its refused items, by index',
   assertEquals(event.removed, undefined);
 });
 
+Deno.test('a whole list that rewords its kept items gives only its refused items, by index', async () => {
+  const event = await reply(
+    scopeWith('fix'),
+    provider([
+      {
+        summary: 'dim it',
+        claims: [
+          { claim: 'kept, reworded', source: 'a' },
+          { claim: 'bare', source: 'b' },
+          { claim: 'another claim', source: 'z' },
+        ],
+      },
+    ]),
+  );
+  assertEquals(event.structured, {
+    summary: 'dim it',
+    claims: [
+      { claim: 'kept', source: 'a' },
+      { claim: 'bare', source: 'b' },
+      { claim: 'last', source: 'c' },
+    ],
+  });
+  assertEquals(event.removed, undefined);
+});
+
 Deno.test('the refused items beside other fields are read by position', async () => {
   const event = await reply(
     scopeWith('fix'),
@@ -180,11 +206,6 @@ Deno.test('the refused items beside other fields are read by position', async ()
 });
 
 const NEITHER_SHAPE = {
-  'a whole list that changed a kept item': [
-    { claim: 'changed', source: 'z' },
-    { claim: 'bare', source: 'b' },
-    { claim: 'last', source: 'c' },
-  ],
   'a whole list reordered': [
     { claim: 'bare', source: 'b' },
     { claim: 'kept', source: 'a' },
@@ -194,11 +215,6 @@ const NEITHER_SHAPE = {
   'a list of another length': [
     { claim: 'kept', source: 'a' },
     { claim: 'last', source: 'c' },
-  ],
-  'a whole list that changed every kept item': [
-    { claim: 'kept, reworded', source: 'a' },
-    { claim: 'bare', source: 'b' },
-    { claim: 'last, reworded', source: 'c' },
   ],
 };
 
@@ -281,6 +297,33 @@ Deno.test('the refused items fill their places in order, and a split adds after 
       { claim: 'two', source: 'y' },
       { claim: 'two, more', source: 'z' },
       { claim: 'last', source: 'c' },
+    ],
+  });
+  assertEquals(event.removed, undefined);
+});
+
+Deno.test('a refused item split in as many pieces as the list is long is read as a whole list', async () => {
+  const event = await reply(
+    scopeWith('fix'),
+    provider(
+      [
+        {
+          claims: [
+            { claim: 'bare, first half', source: 'b' },
+            { claim: 'bare, second half', source: 'b' },
+          ],
+        },
+      ],
+      [],
+      { summary: 'dim it', claims: [{ claim: 'kept', source: 'a' }, { claim: 'bare' }] },
+    ),
+  );
+  // The piece at the refused index is taken; the other piece is not read, and nothing reports it.
+  assertEquals(event.structured, {
+    summary: 'dim it',
+    claims: [
+      { claim: 'kept', source: 'a' },
+      { claim: 'bare, second half', source: 'b' },
     ],
   });
   assertEquals(event.removed, undefined);
@@ -504,4 +547,183 @@ Deno.test('a check reads what the tools of the turn returned', async () => {
     event.removed?.map(({ item }) => item),
     [{ claim: 'bare' }, { claim: 'last', source: 'c' }],
   );
+});
+
+const CITED_REPLY = {
+  type: 'object',
+  properties: {
+    claims: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          claim: { type: 'string' },
+          source: { type: 'string' },
+        },
+        required: ['id', 'claim'],
+      },
+    },
+    sentences: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          text: { type: 'string' },
+          cites: { type: 'array', items: { type: 'string' } },
+        },
+        required: ['text', 'cites'],
+      },
+    },
+  },
+  required: ['claims', 'sentences'],
+};
+
+/** The ids of the claims a sentence may cite: those in the reply that no check has refused. */
+function citable(turn: ItemCheckTurn): string[] {
+  const claims = (turn.reply as { claims?: { id: string }[] }).claims ?? [];
+  return claims
+    .filter((_, index) => !turn.refused.some((at) => at.path === 'claims' && at.index === index))
+    .map(({ id }) => id);
+}
+
+/** A sentence passes when every claim it cites is in the reply and not refused. */
+const grounded: ProfileItemRule['check'] = (item, turn) => {
+  const missing = (item as { cites: string[] }).cites.filter((id) => !citable(turn).includes(id));
+  return missing.length === 0
+    ? { isValid: true }
+    : { isValid: false, error: `cites ${missing.join(', ')}, which was refused or removed` };
+};
+
+/**
+ * A scope whose sentences cite its claims. The sentence rule is listed before the claim rule, so a
+ * sentence is refused for its claim whatever order the rules run in.
+ */
+function citedScope(
+  claims: ProfileItemRule['onFail'],
+  sentences: ProfileItemRule['check'] = grounded,
+): KernelScope {
+  const scope = createTestKernelScope();
+  scope.schemas.register('item_rules_reply', { jsonSchema: CITED_REPLY });
+  scope.profiles.register(
+    defineProfile({
+      type: 'text',
+      id: 'item_rules',
+      identity: { handle: 'item rules' },
+      ...geminiModels('gemini35FlashLite'),
+      maxSteps: 2,
+      tools: { allow: [] },
+      inputs: { text: true },
+      outputs: {
+        structured: 'item_rules_reply',
+        validation: {
+          items: {
+            sentences: { check: sentences, onFail: 'fix' },
+            claims: { check: cited, onFail: claims },
+          },
+          maxRetries: 1,
+        },
+      },
+    }),
+  );
+  return scope;
+}
+
+const CITED = {
+  claims: [
+    { id: 'c1', claim: 'kept', source: 'a' },
+    { id: 'c2', claim: 'bare' },
+  ],
+  sentences: [
+    { text: 'Kept says so.', cites: ['c1'] },
+    { text: 'Bare says so.', cites: ['c2'] },
+  ],
+};
+
+Deno.test('a sentence that cites a refused claim goes back in the same rewrite, as lines', async () => {
+  const seen: ModelRequest[] = [];
+  const event = await reply(
+    citedScope('fix'),
+    provider(
+      [
+        {
+          claims: [{ id: 'c2', claim: 'bare', source: 'b' }],
+          sentences: [{ text: 'Bare, now cited, says so.', cites: ['c2'] }],
+        },
+      ],
+      seen,
+      CITED,
+    ),
+  );
+  assertEquals(seen.length, 2);
+  const asked = String(seen[1]?.history?.at(-1)?.content);
+  assertEquals(asked.includes('sentences[0]: {"text":"Bare says so.","cites":["c2"]}'), true);
+  assertEquals(asked.includes('claims[0]: {"id":"c2","claim":"bare"}'), true);
+  assertEquals(asked.includes('sentences[0]: cites c2, which was refused or removed'), true);
+  assertEquals(asked.includes('claims[0]: a claim needs a source'), true);
+  assertEquals(asked.includes('```'), false);
+  assertEquals(asked.includes('"claim":"kept"'), false);
+  assertEquals(event.structured, {
+    claims: [
+      { id: 'c1', claim: 'kept', source: 'a' },
+      { id: 'c2', claim: 'bare', source: 'b' },
+    ],
+    sentences: [
+      { text: 'Kept says so.', cites: ['c1'] },
+      { text: 'Bare, now cited, says so.', cites: ['c2'] },
+    ],
+  });
+  assertEquals(event.removed, undefined);
+});
+
+Deno.test('a claim refused again after its rewrite takes the sentence that cites it', async () => {
+  const event = await reply(
+    citedScope('fix'),
+    provider(
+      [
+        {
+          claims: [{ id: 'c2', claim: 'still bare' }],
+          sentences: [{ text: 'Bare says so again.', cites: ['c2'] }],
+        },
+      ],
+      [],
+      CITED,
+    ),
+  );
+  assertEquals(event.structured, {
+    claims: [{ id: 'c1', claim: 'kept', source: 'a' }],
+    sentences: [{ text: 'Kept says so.', cites: ['c1'] }],
+  });
+  assertEquals(event.removed, [
+    {
+      path: 'sentences',
+      reason: 'cites c2, which was refused or removed',
+      item: { text: 'Bare says so again.', cites: ['c2'] },
+    },
+    { path: 'claims', reason: 'a claim needs a source', item: { id: 'c2', claim: 'still bare' } },
+  ]);
+});
+
+Deno.test('a removed claim takes the sentence that cites it, by a check that reads only the reply', async () => {
+  const inReply: ProfileItemRule['check'] = (item, turn) => {
+    const ids = ((turn.reply as { claims: { id: string }[] }).claims ?? []).map(({ id }) => id);
+    return (item as { cites: string[] }).cites.every((id) => ids.includes(id))
+      ? { isValid: true }
+      : { isValid: false, error: 'cites a claim that is gone' };
+  };
+  const seen: ModelRequest[] = [];
+  const event = await reply(citedScope('drop', inReply), provider([], seen, CITED));
+  assertEquals(seen.length, 1);
+  assertEquals(event.structured, {
+    claims: [{ id: 'c1', claim: 'kept', source: 'a' }],
+    sentences: [{ text: 'Kept says so.', cites: ['c1'] }],
+  });
+  assertEquals(event.removed, [
+    { path: 'claims', reason: 'a claim needs a source', item: { id: 'c2', claim: 'bare' } },
+    {
+      path: 'sentences',
+      reason: 'cites a claim that is gone',
+      item: { text: 'Bare says so.', cites: ['c2'] },
+    },
+  ]);
 });

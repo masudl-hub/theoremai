@@ -112,6 +112,7 @@ export const LABEL_KEYS = [
   'repair.default_guidance',
   'repair.items_guidance',
   'repair.items_instructions',
+  'repair.answer_tool',
   'repair.rewrite_unreadable',
   'repair.cut_off_guidance',
   'repair.reply_cut_off',
@@ -528,9 +529,11 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'repair.default_guidance':
     'Revise the previous output so it satisfies the validator rejection. Preserve the intended user-facing substance unless the guidance says otherwise.',
   'repair.items_guidance':
-    'The previous output holds only the items that were rejected; the rest of your reply is kept. Answer the same way as before, through the same tool if you used one. In each list that holds a rejected item, return only these items, corrected, in the same order. Anything else you write is ignored.',
+    'Each line of the previous output is one rejected item, after the list it is in and its place among the rejected items; the rest of your reply is kept. In each list that holds a rejected item, return only these items, corrected, in the same order. Anything else you write is ignored.',
   'repair.items_instructions':
     '1. Inspect the rejected items and why each was rejected.\n2. Apply the repair guidance without inventing unsupported facts.\n3. Answer as the repair guidance says.',
+  'repair.answer_tool':
+    'Give the corrected output by calling {tool}, as its input. Do not write it as text.',
   'repair.rewrite_unreadable': 'The rewrite of this item could not be read.',
   'repair.cut_off_guidance':
     'Your answer was cut off before it ended. Give the whole answer again, written shorter so it fits. Keep what matters most.',
@@ -742,6 +745,7 @@ const LABEL_PLACEHOLDERS: Partial<Record<LabelKey, readonly string[]>> = {
   'quota.exhausted': ['perDay'],
   'repair.history_heading': ['count'],
   'structured.answer_missing': TOOL,
+  'repair.answer_tool': TOOL,
   'repair.call_cut_off': TOOL,
   'repair.call_cut_off_guidance': TOOL,
   'compaction.tool_call': ['tool', 'arguments'],

@@ -95,7 +95,11 @@ Deno.test('the research scout rewrites a candidate whose quote no tool returned,
   const url = 'https://arxiv.org/abs/2401.01234';
   const refused = await check(
     { basis: 'page', url, evidence: [{ uri: url, quote: 'words no tool returned' }] },
-    { toolResults: [{ tool: 'search_papers', output: { id: '2401.01234', abstract: 'Recall.' } }] },
+    {
+      reply: {},
+      refused: [],
+      toolResults: [{ tool: 'search_papers', output: { id: '2401.01234', abstract: 'Recall.' } }],
+    },
   );
   assertEquals((refused as { isValid: boolean }).isValid, false);
 });

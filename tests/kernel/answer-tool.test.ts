@@ -278,6 +278,10 @@ Deno.test('a rewrite keeps the tools byte for byte, and merges a partial answer'
   assertEquals(JSON.stringify(requests[1]?.wireTools), JSON.stringify(requests[0]?.wireTools));
   assertEquals(requests[1]?.structured, null);
   assertEquals(requests[1]?.system, requests[0]?.system);
+  // The request is the runtime's, not the person's, and names the tool the answer goes through.
+  const asked = String(requests[1]?.history?.at(-1)?.content);
+  assertEquals(asked.includes('<user_data'), false);
+  assertEquals(asked.includes(labelText('repair.answer_tool', { tool: ANSWER_TOOL })), true);
   assertEquals(of(events, 'error'), []);
   assertEquals(
     of(keptReply(events), 'structured').map((e) => e.structured),
@@ -285,8 +289,9 @@ Deno.test('a rewrite keeps the tools byte for byte, and merges a partial answer'
   );
 });
 
-Deno.test('a rewrite that never calls the answer tool removes the refused items and keeps the reply', async () => {
-  registerStructured('claimedTurn', {
+/** Registers a profile whose `claims` items must be cited, fixed once by the model. */
+function registerClaimsFix(id: string): string {
+  registerStructured(`${id}_reply`, {
     jsonSchema: {
       type: 'object',
       properties: {
@@ -300,23 +305,27 @@ Deno.test('a rewrite that never calls the answer tool removes the refused items 
     typeof item === 'object' && item !== null && 'source' in item
       ? { isValid: true as const }
       : { isValid: false as const, error: 'a claim needs a source' };
-  const profile = 'answer_fix_missed';
   registerProfile(
     defineProfile({
       type: 'text',
       identity: { handle: 'test', system: 'test' },
-      id: profile,
+      id,
       ...geminiModels('gemini35FlashLite'),
       maxSteps: 3,
       tools: { allow: ['fetch_sensor'] },
       inputs: { text: true },
       outputs: {
-        structured: 'claimedTurn',
+        structured: `${id}_reply`,
         validation: { maxRetries: 1, items: { claims: { check: cited, onFail: 'fix' } } },
       },
       guardrails: { quota: { perDay: 100 } },
     }),
   );
+  return id;
+}
+
+Deno.test('a rewrite that never calls the answer tool, with no JSON in its text, removes the refused items and keeps the reply', async () => {
+  const profile = registerClaimsFix('answer_fix_missed');
   const { model } = scripted([
     answered({ message: 'Dry', claims: [{ claim: 'bare' }, { claim: 'cited', source: 'a' }] }),
     [
@@ -342,6 +351,40 @@ Deno.test('a rewrite that never calls the answer tool removes the refused items 
     },
   ]);
 });
+
+const TEXT_REWRITES = {
+  'a fenced JSON block after prose':
+    'The quote is now from the page I read.\n\n```json\n{"claims":[{"claim":"bare","source":"b"}]}\n```',
+  'bare JSON after prose': 'Both are now supported:\n\n{"claims":[{"claim":"bare","source":"b"}]}',
+};
+
+for (const [shape, text] of Object.entries(TEXT_REWRITES)) {
+  Deno.test(`a rewrite written as text, as ${shape}, with no answer tool call, is read`, async () => {
+    const profile = registerClaimsFix(
+      `answer_fix_text_${Object.keys(TEXT_REWRITES).indexOf(shape)}`,
+    );
+    const { model, requests } = scripted([
+      answered({ message: 'Dry', claims: [{ claim: 'bare' }, { claim: 'cited', source: 'a' }] }),
+      [
+        { type: 'text', text },
+        { type: 'done', stop: { kind: 'completed' } },
+      ],
+    ]);
+    const events = await collect(profile, model);
+    assertEquals(requests.length, 2);
+    assertEquals(of(events, 'error').length, 0);
+    const structured = of(keptReply(events), 'structured');
+    assertEquals(structured.length, 1);
+    assertEquals(structured[0]?.structured, {
+      message: 'Dry',
+      claims: [
+        { claim: 'bare', source: 'b' },
+        { claim: 'cited', source: 'a' },
+      ],
+    });
+    assertEquals(structured[0]?.removed, undefined);
+  });
+}
 
 for (const partialReply of PARTIAL_REPLY_MODES) {
   Deno.test(`a failed call's answer draft is taken back whole when it is sent again (${partialReply})`, async () => {

@@ -470,15 +470,28 @@ export interface TurnToolResult {
   output: unknown;
 }
 
+/** Where one item of a list sits in a structured reply: the list's dotted path and its index there. */
+export interface ItemPlace {
+  path: string;
+  index: number;
+}
+
 /** What an item check reads of the turn whose reply it is checking. */
 export interface ItemCheckTurn {
   /** The value of each option the turn set. */
   options?: Readonly<Record<string, string>>;
   /** Every tool call the turn completed, in order, across its attempts. */
   toolResults: readonly TurnToolResult[];
+  /** The whole structured reply the item is in, as it is being checked. */
+  reply: unknown;
+  /**
+   * The items of `reply` that a check has refused so far, by any rule: the checks run again until
+   * no item is newly refused, so an item can be refused because of another one.
+   */
+  refused: readonly ItemPlace[];
 }
 
-/** A host function that checks one item of a list against what the turn's tools returned. */
+/** A host function that checks one item of a list against the reply and what the turn's tools returned. */
 export type ProfileItemCheck = (
   item: unknown,
   turn: ItemCheckTurn,
@@ -491,15 +504,17 @@ export type ProfileItemCheck = (
  */
 export interface ProfileItemRule {
   /**
-   * Your check on one item, given what the tools of the turn returned (turn.toolResults); its error
-   * is the reason the model reads on a rewrite and the host reads on the removed item. A throw
-   * refuses the item, reported as hook_failed.
+   * Your check on one item, given the whole reply (turn.reply), the items refused so far
+   * (turn.refused) and what the tools of the turn returned (turn.toolResults); it may run more
+   * than once on one item. Its error is the line the model reads on a rewrite and the host reads on
+   * the removed item. A throw refuses the item, reported as hook_failed.
    */
   check: ProfileItemCheck;
   /**
    * drop removes a refused item. fix first asks the model to rewrite the refused items alone, once
    * and while retries remain, then removes any refused again. The rewrite keeps the reply's schema.
-   * Removed items leave on the structured event as removed.
+   * After a removal the checks run again on what is left, and remove what they refuse, until they
+   * refuse nothing. Removed items leave on the structured event as removed.
    */
   onFail: 'drop' | 'fix';
 }
@@ -525,7 +540,7 @@ export interface ProfileValidationSpec {
    * @remarks Host checks on list items, keyed by the dotted path of a list in the structured
    * output.
    *
-   * @catalog outputs.validation.items.* Your check on each item of this list. A refused item never fails the reply and the rest of the reply is kept.
+   * @catalog outputs.validation.items.* Your check on each item of this list. A refused item never fails the reply, and the rest of the reply is kept unless a check refuses it once that item is gone.
    */
   items?: Record<string, ProfileItemRule>;
   /**

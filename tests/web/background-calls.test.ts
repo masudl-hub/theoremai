@@ -88,17 +88,21 @@ const REPLY = toolOperationReplySchema.parse({
 
 async function detachedCall() {
   const store = createMemorySessionStore();
+  const empty = () => ({
+    version: 3 as const,
+    operations: {},
+    permissions: [],
+    gates: {},
+    providerCheckpoints: [],
+  });
   const stores = {
     capacity: undefined,
+    async read(id: string) {
+      return (await store.load(id))?.state ?? empty();
+    },
     async mutate<T>(id: string, change: (state: never) => T) {
       const saved = await store.load(id);
-      const state = (saved?.state ?? {
-        version: 3,
-        operations: {},
-        permissions: [],
-        gates: {},
-        providerCheckpoints: [],
-      }) as never;
+      const state = (saved?.state ?? empty()) as never;
       const value = await change(state);
       await store.compareAndSwap(id, saved?.revision ?? null, state);
       return value;

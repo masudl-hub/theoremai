@@ -1299,7 +1299,7 @@ External live execution must restore the held operation ID when it invokes a too
 
 The kernel retains no session database. React's server handler owns persisted approvals and checkpoint ownership.
 Its session store uses atomic revision checks before a pending call reaches `invokeTool`.
-Conflicting state transitions retry at most eight times. No tool executes inside that retry loop.
+Conflicting state transitions retry at most eight times, with a short random wait before each retry. In one process, changes to one session that share a session store object take turns, so they do not conflict. A tool operation lookup only reads, and a change that leaves the state as stored writes nothing. No tool executes inside that retry loop.
 The separate credential store retains its existing contract.
 The live client now checks held calls before page callbacks. It answers permission and auth gates before requesting page execution.
 A page gate cannot authorize a browser callback. A kernel-owned `dispatch` phase carries a host-issued grant.

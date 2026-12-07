@@ -118,17 +118,16 @@ function movedInbox(state: TheoremSessionState): void {
 export function sessionToolCoordinator(
   store: {
     readonly capacity?: { maxOutcomeBytes: number };
+    read(id: string): Promise<TheoremSessionState>;
     mutate<T>(id: string, change: (state: TheoremSessionState) => T): Promise<T>;
   },
   sessionId: string,
 ): ToolExecutionCoordinator {
   return {
     ...(store.capacity ? { maxOutcomeBytes: store.capacity.maxOutcomeBytes } : {}),
-    lookup(identity) {
-      return store.mutate(sessionId, (state) => {
-        const record = checkedRecord(state, identity);
-        return existingResult(record);
-      });
+    async lookup(identity) {
+      // why: A lookup changes nothing, so it reads and takes no revision from the writers.
+      return existingResult(checkedRecord(await store.read(sessionId), identity));
     },
     begin(identity) {
       const claimToken = crypto.randomUUID();

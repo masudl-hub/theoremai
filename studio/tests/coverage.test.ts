@@ -13,6 +13,7 @@ const NOT_IN_STUDIO: Record<string, string> = {
   'inputs.state': 'Set by the Decision profile type.',
   'outputs.validation.fields': 'Check functions, written in code.',
   'outputs.validation.items.*.check': 'A check function on each item of a list, written in code.',
+  'outputs.validation.items.*.key': 'A function that names each item of a list, written in code.',
   'guardrails.disclosure': 'A check function on decision state, written in code.',
   'guardrails.detect.ids.compiled': COMPILED,
   'guardrails.detect.financial.compiled': COMPILED,

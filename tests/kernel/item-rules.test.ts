@@ -727,3 +727,198 @@ Deno.test('a removed claim takes the sentence that cites it, by a check that rea
     },
   ]);
 });
+
+const KEYED_CLAIM = {
+  type: 'object',
+  properties: { id: { type: 'string' }, claim: { type: 'string' }, source: { type: 'string' } },
+  required: ['id', 'claim'],
+};
+const KEYED_REPLY = {
+  type: 'object',
+  properties: { claims: { type: 'array', items: KEYED_CLAIM } },
+  required: ['claims'],
+};
+
+const byId = (item: unknown) => (item as { id: string }).id;
+
+/** A scope whose `claims` items must be cited, each told apart by `key`, by default its `id`. */
+function keyedScope(key: (item: unknown) => string | number = byId): KernelScope {
+  const scope = createTestKernelScope();
+  scope.schemas.register('item_rules_reply', { jsonSchema: KEYED_REPLY });
+  scope.profiles.register(
+    defineProfile({
+      type: 'text',
+      id: 'item_rules',
+      identity: { handle: 'item rules' },
+      ...geminiModels('gemini35FlashLite'),
+      maxSteps: 2,
+      tools: { allow: [] },
+      inputs: { text: true },
+      outputs: {
+        structured: 'item_rules_reply',
+        validation: {
+          items: {
+            claims: { check: cited, onFail: 'fix', key },
+          },
+          maxRetries: 1,
+        },
+      },
+    }),
+  );
+  return scope;
+}
+
+const KEYED = {
+  claims: [
+    { id: 'c1', claim: 'one', source: 'a' },
+    { id: 'c2', claim: 'two' },
+    { id: 'c3', claim: 'three', source: 'c' },
+    { id: 'c4', claim: 'four' },
+  ],
+};
+
+async function keyedReply(rewrite: unknown): Promise<TurnEventOf<'structured'>> {
+  return await reply(keyedScope(), provider([rewrite], [], KEYED));
+}
+
+Deno.test('by key, a whole list with its fixes first puts each fix in its own place', async () => {
+  const event = await keyedReply({
+    claims: [
+      { id: 'c2', claim: 'two', source: 'b' },
+      { id: 'c4', claim: 'four', source: 'd' },
+      { id: 'c1', claim: 'one, retyped', source: 'a' },
+      { id: 'c3', claim: 'three, retyped', source: 'c' },
+    ],
+  });
+  assertEquals(event.structured, {
+    claims: [
+      { id: 'c1', claim: 'one', source: 'a' },
+      { id: 'c2', claim: 'two', source: 'b' },
+      { id: 'c3', claim: 'three', source: 'c' },
+      { id: 'c4', claim: 'four', source: 'd' },
+    ],
+  });
+  assertEquals(event.removed, undefined);
+});
+
+Deno.test('by key, a whole list of another length is read item by item', async () => {
+  const event = await keyedReply({
+    claims: [
+      { id: 'c4', claim: 'four', source: 'd' },
+      { id: 'c1', claim: 'one, retyped', source: 'a' },
+      { id: 'c2', claim: 'two', source: 'b' },
+    ],
+  });
+  assertEquals(event.structured, {
+    claims: [
+      { id: 'c1', claim: 'one', source: 'a' },
+      { id: 'c2', claim: 'two', source: 'b' },
+      { id: 'c3', claim: 'three', source: 'c' },
+      { id: 'c4', claim: 'four', source: 'd' },
+    ],
+  });
+});
+
+Deno.test('by key, an item with a new key is added at the end and checked', async () => {
+  const event = await keyedReply({
+    claims: [
+      { id: 'c2', claim: 'two', source: 'b' },
+      { id: 'c4', claim: 'four', source: 'd' },
+      { id: 'c5', claim: 'five, which two needs', source: 'e' },
+      { id: 'c6', claim: 'six, uncited' },
+    ],
+  });
+  assertEquals(event.structured, {
+    claims: [
+      { id: 'c1', claim: 'one', source: 'a' },
+      { id: 'c2', claim: 'two', source: 'b' },
+      { id: 'c3', claim: 'three', source: 'c' },
+      { id: 'c4', claim: 'four', source: 'd' },
+      { id: 'c5', claim: 'five, which two needs', source: 'e' },
+    ],
+  });
+  assertEquals(event.removed, [
+    { path: 'claims', reason: 'a claim needs a source', item: { id: 'c6', claim: 'six, uncited' } },
+  ]);
+});
+
+Deno.test('by key, a refused item with no rewrite of its key is removed as unreadable', async () => {
+  const event = await keyedReply({ claims: [{ id: 'c2', claim: 'two', source: 'b' }] });
+  assertEquals(event.structured, {
+    claims: [
+      { id: 'c1', claim: 'one', source: 'a' },
+      { id: 'c2', claim: 'two', source: 'b' },
+      { id: 'c3', claim: 'three', source: 'c' },
+    ],
+  });
+  assertEquals(event.removed, [
+    {
+      path: 'claims',
+      reason: 'a claim needs a source',
+      item: { id: 'c4', claim: 'four' },
+      cause: { kind: 'rewrite_unreadable', message: labelText('repair.rewrite_unreadable') },
+    },
+  ]);
+});
+
+Deno.test('by key, a key that throws is reported and its refused item is removed as unreadable', async () => {
+  const events: TurnEvent[] = [];
+  const key = (item: unknown) => {
+    if (byId(item) === 'c4') throw new Error('no key for c4');
+    return byId(item);
+  };
+  for await (const event of runScopedTurn(
+    keyedScope(key),
+    { profile: 'item_rules', input: { text: 'Help' } },
+    provider(
+      [
+        {
+          claims: [
+            { id: 'c2', claim: 'two', source: 'b' },
+            { id: 'c4', claim: 'four', source: 'd' },
+          ],
+        },
+      ],
+      [],
+      KEYED,
+    ),
+  )) {
+    events.push(event);
+  }
+  const failed = events.filter((e): e is TurnEventOf<'hook_failed'> => e.type === 'hook_failed');
+  assertEquals(failed.length > 0, true);
+  assertEquals(
+    failed.every((e) => e.hook === 'outputs.validation'),
+    true,
+  );
+  const event = events.find((e): e is TurnEventOf<'structured'> => e.type === 'structured');
+  assertEquals(event?.structured, {
+    claims: [
+      { id: 'c1', claim: 'one', source: 'a' },
+      { id: 'c2', claim: 'two', source: 'b' },
+      { id: 'c3', claim: 'three', source: 'c' },
+    ],
+  });
+  assertEquals(event?.removed?.[0]?.cause?.kind, 'rewrite_unreadable');
+});
+
+Deno.test('by key, a key two items of the list share names neither', async () => {
+  const shared = {
+    claims: [
+      { id: 'c1', claim: 'one', source: 'a' },
+      { id: 'c2', claim: 'two' },
+      { id: 'c2', claim: 'three', source: 'c' },
+    ],
+  };
+  const event = await reply(
+    keyedScope(),
+    provider([{ claims: [{ id: 'c2', claim: 'two', source: 'b' }] }], [], shared),
+  );
+  assertEquals(event.structured, {
+    claims: [
+      { id: 'c1', claim: 'one', source: 'a' },
+      { id: 'c2', claim: 'three', source: 'c' },
+    ],
+  });
+  assertEquals(event.removed?.[0]?.cause?.kind, 'rewrite_unreadable');
+});

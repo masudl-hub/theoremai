@@ -699,6 +699,7 @@ itself does. Each crash is reported once:
 | `tools.t1Policy` | No T2 tool loads up front | `hook_failed`, `hook: 'tools.t1Policy'` |
 | `credentials` (`get`, `set`, `clientSecret`, or a sealed source's `prepare`) as a tool signs in | Fails the call as not started, with `failure.code: 'hook_failed'` | `hook_failed`, `hook: 'credentials'`, with the call's `callId` |
 | `outputs.validation` field or item check | The value fails, or the item is refused | `hook_failed`, `hook: 'outputs.validation'` |
+| `outputs.validation` item `key` | The item has no key: a refused item is removed as unreadable, and an item of the rewrite is ignored | `hook_failed`, `hook: 'outputs.validation'`, for each item |
 | `compaction.trigger` | `compactAt` and `maxTokens` decide | `hook_failed`, `hook: 'compaction.trigger'` |
 | A store crash after the reply of a call that went on | The call goes on and settles | A `hook_failed` event with the call's `callId`, through `background` `event`, and a `theorem.hook_failed` event on the call's own trace |
 | `background` `event` itself | The call goes on and settles | A `theorem.hook_failed` event on the call's own trace only: no other channel is left |
@@ -2402,7 +2403,9 @@ takes is checked again. It never asks a second time.
    answer.
 2. **Which lists.** Only the lists that held a refused item are read. Other
    fields are ignored.
-3. **Which items.** The returned list's length tells the two shapes apart:
+3. **Which items.** A list whose rule has a `key` is read by key (see
+   **Reading by key** below). For any other list, the returned list's length
+   tells the two shapes apart:
 
 | The returned list | How it is read |
 | --- | --- |
@@ -2427,6 +2430,31 @@ rewrites than refused items are read. Fewer are not: a dropped item and two
 merged ones look alike. A list longer than the original, with kept items, is read
 as a whole list that added to them, so a split that long is not read.
 Field validators run first; a reply they send back is rewritten whole.
+
+**Reading by key.** A list rule can name each item with `key`, a host function
+that returns a string or a number, such as `(item) => item.id`. A rewrite of
+that list is then read item by item, by key, and its length and order do not
+count (`keyedList`):
+
+| An item of the rewrite | What happens |
+| --- | --- |
+| Has the key of a refused item | It takes the place of that item, wherever it sits in the rewrite |
+| Has the key of a kept item | It is ignored, and the kept item stays as it was |
+| Has a key the list does not hold | It is added at the end of the list |
+| Has no key, or the key of an item before it in the rewrite | It is ignored |
+
+A refused item that no item of the rewrite names is removed as unreadable, with
+the cause `rewrite_unreadable`. There is no fallback to the item at its place.
+A key that two items of the list share names neither of them, so a refused item
+with a shared key is removed as unreadable too. A fixed item must keep its key:
+with another key, it is a new item, and the refused item is removed.
+Every item that is taken or added is checked again, as for a list read by its
+shape. A `key` that throws is reported as `hook_failed`, and the item it was
+given has no key. A key that returns another type also gives no key.
+
+Why: a model asked for the refused items may write the whole list again in its
+own order. At the same length, a list read by its shape then takes the item at
+each refused place, which can be a kept item, and the fix is lost.
 
 **Settling.** When items are removed, the checks run again on what is left,
 and the items they refuse are removed too, until they refuse none

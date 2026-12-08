@@ -32,6 +32,8 @@ import type { BoundSystem } from '../../system-parts.ts';
 import type {
   AttemptReason,
   Profile,
+  ProfileItemKey,
+  ProfileItemRule,
   ProfileOutputsSpec,
   ResolvedGeneration,
   TurnEvent,
@@ -451,17 +453,77 @@ function rewrittenList(
   });
 }
 
+/** The key `key` gives `item`, or `undefined` when it gives no string or number; a throw goes into `crashes`. */
+function keyOf(
+  key: ProfileItemKey,
+  item: unknown,
+  crashes: unknown[],
+): string | number | undefined {
+  try {
+    const value = key(item);
+    return typeof value === 'string' || typeof value === 'number' ? value : undefined;
+  } catch (error) {
+    crashes.push(error);
+    return undefined;
+  }
+}
+
+/**
+ * The list with each refused item replaced by the item of `rewritten` with its key, wherever that
+ * sits, and each item with a key the list does not hold added at its end. An item of `rewritten`
+ * with a kept item's key is ignored, and so is any after the first with one key. A key that two
+ * items of the list share names neither. A refused item with no key, or none of `rewritten` with
+ * its key, stays and is returned in `unread`.
+ *
+ * why: A model asked for the refused items may answer with the whole list in its own order, and
+ * retype the kept items; a key says which item is which, where the length and order cannot.
+ */
+function keyedList(
+  list: unknown[],
+  refused: number[],
+  rewritten: unknown[],
+  key: ProfileItemKey,
+  crashes: unknown[],
+): { list: unknown[]; unread: number[] } {
+  const given = list.map((item) => keyOf(key, item, crashes));
+  const keys = given.map((itemKey) =>
+    given.indexOf(itemKey) === given.lastIndexOf(itemKey) ? itemKey : undefined,
+  );
+  const byKey = new Map<string | number, unknown>();
+  for (const item of rewritten) {
+    const itemKey = keyOf(key, item, crashes);
+    if (itemKey !== undefined && !byKey.has(itemKey)) byKey.set(itemKey, item);
+  }
+  const rewriteAt = (index: number) => {
+    const itemKey = keys[index];
+    return itemKey === undefined ? undefined : byKey.get(itemKey);
+  };
+  const next = list.map((item, index) =>
+    refused.includes(index) && rewriteAt(index) !== undefined ? rewriteAt(index) : item,
+  );
+  const listed = new Set(given);
+  const added = [...byKey].filter(([itemKey]) => !listed.has(itemKey)).map(([, item]) => item);
+  return {
+    list: [...next, ...added],
+    unread: refused.filter((index) => rewriteAt(index) === undefined),
+  };
+}
+
 /**
  * `fix.reply` with each refused item replaced by its rewrite. Only the refused lists are read from
- * `rewrite`; a missing list, or one of neither shape, is unread: its refused items stay as they
- * were and are returned in `unread`.
+ * `rewrite`. A list whose rule has a `key` is read by key (`keyedList`); any other by its shape
+ * (`rewrittenList`). A refused item left without a rewrite stays as it was and is returned in
+ * `unread`, as are all the refused items of a missing list, or of one of neither shape.
  *
  * why: The rewrite answers under the reply's whole schema, so a provider that enforces it may have
- * the model write the other fields, or a whole list, again; only the items tell the shapes apart.
+ * the model write the other fields, or a whole list, again; without a key, only the items tell the
+ * shapes apart.
  */
 function withRewrittenItems(
   fix: PendingItemFix,
   rewrite: unknown,
+  rules: Record<string, ProfileItemRule> | undefined,
+  crashes: unknown[],
 ): { reply: unknown; unread: ItemFailure[] } {
   let reply = fix.reply;
   const unread: ItemFailure[] = [];
@@ -470,10 +532,18 @@ function withRewrittenItems(
     const rewritten = valueAt(rewrite, path);
     const here = fix.refused.filter((failure) => failure.path === path);
     const refused = here.map(({ index }) => index);
-    const next =
-      Array.isArray(list) && Array.isArray(rewritten)
-        ? rewrittenList(list, refused, rewritten)
-        : undefined;
+    const key = rules?.[path]?.key;
+    if (!Array.isArray(list) || !Array.isArray(rewritten)) {
+      unread.push(...here);
+      continue;
+    }
+    if (key) {
+      const keyed = keyedList(list, refused, rewritten, key, crashes);
+      unread.push(...here.filter(({ index }) => keyed.unread.includes(index)));
+      reply = withListAt(reply, path, keyed.list);
+      continue;
+    }
+    const next = rewrittenList(list, refused, rewritten);
     if (!next) {
       unread.push(...here);
       continue;
@@ -741,6 +811,8 @@ async function handleValidationGate(
     ({ reply, unread } = withRewrittenItems(
       fix,
       rewriteOf(state, flow.currentGen, latestStructured),
+      validation.items,
+      crashes,
     ));
     holdReply(state, reply, []);
   }

@@ -479,6 +479,8 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
     'Your check on each item of this list. A refused item never fails the reply, and the rest of the reply is kept unless a check refuses it once that item is gone.',
   'outputs.validation.items.*.check':
     'Your check on one item, given the whole reply (turn.reply), the items refused so far (turn.refused) and what the tools of the turn returned (turn.toolResults); it may run more than once on one item. Its error is the line the model reads on a rewrite and the host reads on the removed item. A throw refuses the item, reported as hook_failed.',
+  'outputs.validation.items.*.key':
+    "What tells one item of this list from another, such as its id; it returns a string or a number. With it, a rewrite is read by key: a refused item takes the rewritten item with its key, wherever it sits; one with a kept item's key is ignored; one with a key the list does not hold is added at its end and checked. A refused item with no rewrite of its key is removed as unreadable, and so is one whose key another item of the list shares. Without it, the rewrite is read by its length and order. A throw is reported as hook_failed, and the item has no key.",
   'outputs.validation.items.*.onFail':
     "drop removes a refused item. fix first asks the model to rewrite the refused items alone, once and while retries remain, then removes any refused again. The rewrite keeps the reply's schema. After a removal the checks run again on what is left, and remove what they refuse, until they refuse nothing. Removed items leave on the structured event as removed.",
   'outputs.validation.maxRetries':

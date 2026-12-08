@@ -538,6 +538,7 @@ export const PROFILE_FIELDS: Record<string, FieldMeta> = withScopeAndPresence({
     '(item: unknown, turn: ItemCheckTurn) => ValidationResult | Promise<ValidationResult>',
   ),
   'outputs.validation.items.*.onFail': field("'drop' | 'fix'", ITEM_FAIL_ACTIONS),
+  'outputs.validation.items.*.key': field('(item: unknown) => string | number'),
   'outputs.validation.maxRetries': field('number'),
   'outputs.streaming': field('ProfileStreamingSpec'),
   'outputs.streaming.mode': field(unionType(STREAM_MODES), STREAM_MODES, OPTION_DOCS.STREAM_MODES),

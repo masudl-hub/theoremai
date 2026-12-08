@@ -62,6 +62,7 @@ const CODE = [
   'tools.t1Policy',
   'outputs.validation.fields.*',
   'outputs.validation.items.*.check',
+  'outputs.validation.items.*.key',
   'guardrails.disclosure.enforce',
   'guardrails.detect.*.find',
   'models.*.compaction.trigger',

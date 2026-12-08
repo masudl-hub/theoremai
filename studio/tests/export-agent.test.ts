@@ -237,7 +237,7 @@ Deno.test('on a project, an export imports the providers its files export and na
   assert(setup({ providers: [], origins: {} }).includes(written));
 });
 
-Deno.test('an export writes the check of an item rule as the files write it, and says so when it has none', () => {
+Deno.test('an export writes the check and key of an item rule as the files write them, and says so when it has no check', () => {
   const start = conciergeAndHelper();
   const [concierge] = start.agents;
   assert(concierge);
@@ -281,5 +281,10 @@ Deno.test('an export writes the check of an item rule as the files write it, and
   assertMatch(
     module(undefined),
     /check: undefined \/\* The check of each item of 'stops' is your own code: name it here\. \*\//,
+  );
+  const key = { ...origin, path: [...origin.path.slice(0, -1), 'key'], text: 'stopId', line: 41 };
+  assertMatch(
+    module({ providers: [], origins: { 'travel.concierge': [origin, key] } }),
+    /onFail: 'fix',\n\s+key: stopId \/\* server\/concierge\.ts:41 \*\//,
   );
 });

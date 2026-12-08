@@ -517,7 +517,19 @@ export interface ProfileItemRule {
    * refuse nothing. Removed items leave on the structured event as removed.
    */
   onFail: 'drop' | 'fix';
+  /**
+   * What tells one item of this list from another, such as its id; it returns a string or a number.
+   * With it, a rewrite is read by key: a refused item takes the rewritten item with its key,
+   * wherever it sits; one with a kept item's key is ignored; one with a key the list does not
+   * hold is added at its end and checked. A refused item with no rewrite of its key is removed as
+   * unreadable, and so is one whose key another item of the list shares. Without it, the rewrite is read by its length and order. A throw is reported as
+   * hook_failed, and the item has no key.
+   */
+  key?: ProfileItemKey;
 }
+
+/** A host function that names one item of a list, for reading a rewrite of its refused items. */
+export type ProfileItemKey = (item: unknown) => string | number;
 
 /** Host validators a profile runs on its structured output. */
 export interface ProfileValidationSpec {

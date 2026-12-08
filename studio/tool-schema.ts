@@ -41,7 +41,8 @@ export interface AgentInputSettings {
   hostFields?: Record<string, JsonSchema>;
 }
 
-type KernelAgentInputSettings = NonNullable<Parameters<typeof agentToolInputFor>[1]>;
+/** The settings the kernel reads an agent tool's input from. */
+export type KernelAgentInputSettings = NonNullable<Parameters<typeof agentToolInputFor>[1]>;
 
 /**
  * An agent tool's input settings as the kernel takes them, its host fields read by zod, so the

@@ -283,6 +283,7 @@ const PROFILES = [
       t2Loader: 'every_load',
       parallel: true,
       showData: false,
+      loopGuard: { sameCall: true, toolFailures: 3 },
     },
     inputs: {
       text: false,

@@ -714,6 +714,12 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
     'The registered tools this profile may use, and how they load. Built-in tools are set per model.',
   'tools.allow':
     "Your registered tools this agent may use; the provider's own tools go on the model's builtInTools instead.",
+  'tools.loopGuard':
+    'Stops a model that keeps sending calls that fail. Each refusal is a failed call the model reads, with code same_call or tool_failing, and the tool never runs it. Left out, nothing is refused.',
+  'tools.loopGuard.sameCall':
+    "true: a call that is the same tool with the same input as the model's call just before it is refused when that call failed.",
+  'tools.loopGuard.toolFailures':
+    'After a tool has failed this many times in a turn, its calls are refused for the rest of the turn. Only a call of that tool that succeeds sets its count back to 0.',
   'tools.parallel':
     'true: the calls of one step run side by side, and a call whose pre_tool answers waitFor starts its body once those calls settle. Left out or false: they run one at a time, in the order the model made them. A step is the calls the model makes together in a turn, or the calls a host runs through invokeToolStep.',
   'tools.showData':

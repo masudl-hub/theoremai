@@ -34,6 +34,7 @@ import {
   shownToolArguments,
   type ToolStageSupport,
 } from '../../tools/execute.ts';
+import { recordTurnCall } from '../../tools/loop-guard.ts';
 import { formatToolResult } from '../../tools/model-text.ts';
 import { profileToolsParallel } from '../../tools/resolve.ts';
 import type { ModelToolResult, ToolCallEvent, ToolCallRequest } from '../../tools/types.ts';
@@ -740,6 +741,11 @@ function* applyToolSettlement(
   if (settlement.gated) {
     return 'gated';
   }
+  state.calls = recordTurnCall(
+    state.calls,
+    { tool: call.name, input: call.arguments },
+    settlement.failure,
+  );
   if (settlement.modelResult?.provenance) {
     state.taint = recordTaint(
       state.taint,
@@ -869,6 +875,7 @@ async function* handleModelCalls(
     taint: state.taint,
     destinations: state.destinations,
     visible: [...generation.tools.visible],
+    calls: state.calls,
   };
   const execute = (call: (typeof calls)[number]) =>
     forwardToolEvents(

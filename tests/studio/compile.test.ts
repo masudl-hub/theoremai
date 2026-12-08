@@ -546,7 +546,7 @@ Deno.test('a draft compiles only the fields its type takes in the schema', () =>
   const live = setProfileType(image, 'live', TEST_KEYS);
   const liveProfile = compiled({
     ...live,
-    tools: { t2Loader: '', parallel: true, showData: true },
+    tools: { t2Loader: '', parallel: true, showData: true, sameCall: false, toolFailures: null },
   }).profile;
   assert(liveProfile.type === 'live');
   assertEquals(Object.keys(liveProfile.tools), ['allow', 'parallel']);
@@ -1530,7 +1530,7 @@ Deno.test('compaction compiles as the agent compacting itself, and registers', (
   const plain = {
     ...createExampleDraft(),
     toolSpecs: [],
-    tools: { t2Loader: '', parallel: false, showData: true },
+    tools: { t2Loader: '', parallel: false, showData: true, sameCall: false, toolFailures: null },
   };
   const draft = updateModelBinding(plain, plain.modelBindings[0].key, {
     ...COMPACTION_DRAFT_DEFAULTS,

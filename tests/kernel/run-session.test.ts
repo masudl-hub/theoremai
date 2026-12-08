@@ -22,6 +22,7 @@ import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import { createKernelScope, defaultKernelScope } from '../../src/kernel/scope.ts';
 import type { StageHandler } from '../../src/kernel/stages.ts';
 import type { ToolBackgroundHandle } from '../../src/kernel/tools/background.ts';
+import { ToolFailed } from '../../src/kernel/tools/failed.ts';
 import { createMemoryToolExecution } from '../../src/kernel/tools/memory-execution.ts';
 import { prepareTurnToolSnapshot, sealedCredentialHost } from '../../src/kernel/tools/mod.ts';
 import type { InvokeToolResume } from '../../src/kernel/tools/types.ts';
@@ -3261,4 +3262,76 @@ Deno.test("a live call carries its tool's activity from its first event", async 
     ['live_lookup_ssn', 'none'],
   ]);
   await h.close();
+});
+
+Deno.test("a live call's loop guard refuses the same failed call within a cycle", async () => {
+  clearProfiles();
+  resetTools();
+  let ran = 0;
+  registerTool({
+    type: 'function',
+    name: 'session_failing',
+    description: 'always fails',
+    category: 'test',
+    access: 'read-only',
+    paths: ['*'],
+    loadTier: 'T0',
+    permission: 'auto',
+    input: z.object({ item: z.string() }),
+    output: z.object({ found: z.boolean() }),
+    handler: () => {
+      ran += 1;
+      throw new ToolFailed({ code: 'no_item', kind: 'failed', message: 'No such item.' });
+    },
+  });
+  const profile = defineProfile({
+    type: 'live',
+    id: 'session_live_loop_guard',
+    identity: { handle: 'live', system: 'hi' },
+    models: { gemini31FlashLive: { ...HOST_BINDINGS.gemini31FlashLive, keySlot: 'main' } },
+    live: { voice: 'Aoede' },
+    tools: { allow: ['session_failing'], loopGuard: { sameCall: true } },
+  });
+  registerProfile(profile);
+  const sockets: MockLiveWebSocket[] = [];
+  const session = await runSession(
+    { profile: profile.id },
+    {
+      vault: { main: 'test-key' },
+      openWebSocket: () => {
+        const socket = new MockLiveWebSocket();
+        sockets.push(socket);
+        setTimeout(() => socket.open(), 0);
+        return Promise.resolve(socket as unknown as WebSocket);
+      },
+    },
+  );
+  const events: TurnEvent[] = [];
+  const drain = (async () => {
+    for await (const ev of session.events()) events.push(ev);
+  })();
+  const until = async (ready: () => boolean, what: string) => {
+    for (let i = 0; i < 200 && !ready(); i += 1) await new Promise((r) => setTimeout(r, 0));
+    if (!ready()) throw new Error(`never: ${what}`);
+  };
+  const [socket] = sockets;
+  if (!socket) throw new Error('no socket opened');
+  const codes: (string | undefined)[] = [];
+  const surfaced = () =>
+    events.flatMap((ev) => (ev.type === 'tool' && ev.tool.phase === undefined ? [ev.tool] : []));
+  for (const [index, id] of ['g1', 'g2'].entries()) {
+    socket.deliver({
+      toolCall: { functionCalls: [{ id, name: 'session_failing', args: { item: 'lamp' } }] },
+    });
+    await until(() => surfaced().length > index, `call ${id} surfaced`);
+    const call = surfaced()[index];
+    if (!call) throw new Error('no call');
+    const result = await session.executeTool({ callId: call.callId });
+    codes.push('failure' in result ? result.failure?.code : undefined);
+  }
+  assertEquals(ran, 1);
+  assertEquals(codes, ['no_item', 'same_call']);
+  socket.close();
+  await session.close();
+  await drain.catch(() => undefined);
 });

@@ -1066,6 +1066,15 @@ function compileTools(
   }
   const parallel = allows('tools.parallel') && draft.tools.parallel;
   const hidesData = allows('tools.showData') && !draft.tools.showData;
+  const sameCall = allows('tools.loopGuard.sameCall') && draft.tools.sameCall;
+  const toolFailures = allows('tools.loopGuard.toolFailures') ? draft.tools.toolFailures : null;
+  if (toolFailures !== null && !(Number.isInteger(toolFailures) && toolFailures >= 1)) {
+    report('tools', 'Tool failures must be a whole number, 1 or more.', 'toolFailures');
+  }
+  const loopGuard = {
+    ...(sameCall ? { sameCall } : {}),
+    ...(toolFailures !== null ? { toolFailures } : {}),
+  };
   return {
     customTools,
     tools: {
@@ -1073,6 +1082,7 @@ function compileTools(
       ...(t2Loader ? { t2Loader } : {}),
       ...(parallel ? { parallel } : {}),
       ...(hidesData ? { showData: false } : {}),
+      ...(Object.keys(loopGuard).length > 0 ? { loopGuard } : {}),
     },
   };
 }

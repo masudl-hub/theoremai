@@ -1448,6 +1448,8 @@ function draftFrom(
       t2Loader: text(tools.t2Loader),
       parallel: tools.parallel === true,
       showData: tools.showData !== false,
+      sameCall: record(tools.loopGuard)?.sameCall === true,
+      toolFailures: whole(record(tools.loopGuard)?.toolFailures),
     },
     toolSpecs: [],
     inputs: inputs && type !== 'decision' ? inputsOf(inputs) : current.inputs,

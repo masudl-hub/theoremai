@@ -22,6 +22,7 @@ import type { SpanHandle } from '../../../observability/trace-span.ts';
 import type { AgentCaller } from '../../tools/agent.ts';
 import type { ToolBackgroundSupport } from '../../tools/background.ts';
 import { originOfTool } from '../../tools/execute.ts';
+import { NO_TURN_CALLS, type TurnCalls } from '../../tools/loop-guard.ts';
 import { isFramedToolFailure } from '../../tools/model-text.ts';
 import type { ToolOperationOutcome } from '../../tools/operation.ts';
 import { ownToolsOf } from '../../tools/project.ts';
@@ -120,6 +121,8 @@ interface StepExecutionState {
   promptLeaks?: GuardrailHit[];
   /** Untrusted content read so far, so a later tool call is judged against all the turn ingested. */
   taint?: TurnTaint;
+  /** The model's calls so far this run, for the loop guard (`tools.loopGuard`). */
+  calls: TurnCalls;
   /** The destinations the turn has read, by who wrote them, so a tool call's own are judged against them. */
   destinations: TurnDestinations;
   /** Every URL the model has been given this turn (`GuardrailContext.givenUrls`). */
@@ -331,6 +334,7 @@ function openTurnState(args: {
     stepCount: 0,
     resumes: 0,
     toolResults: [],
+    calls: NO_TURN_CALLS,
     allEmittedEvents: args.allEmittedEvents ?? [],
     attemptEvents: [],
     released: '',

@@ -213,6 +213,8 @@ export const LABEL_KEYS = [
   'tool.execution_uncertain',
   'tool.input_invalid',
   'tool.input_host_fields',
+  'tool.same_call',
+  'tool.failing',
   'tool.hook_failed',
   'tool.input_invalid_after_mutate',
   'tool.output_invalid_after_mutate',
@@ -661,6 +663,10 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'tool.input_invalid': 'Tool input validation failed',
   'tool.input_host_fields':
     'Your call to {tool} sent {fields}, which {tool} does not take. Call it again without them.',
+  'tool.same_call':
+    '{tool} did not run: you sent the same call that just failed. Change what you send, or do something else.',
+  'tool.failing':
+    '{tool} did not run: it failed {count} times in this turn, so it does not run again until the turn ends.',
   'tool.hook_failed': 'This tool call did not run: the app hit an error before it could start.',
   'tool.did_not_run': "Tool '{tool}' did not run.",
   'tool.unreachable': "Sorry, a tool couldn't be reached. Please try again.",
@@ -780,6 +786,8 @@ const LABEL_PLACEHOLDERS: Partial<Record<LabelKey, readonly string[]>> = {
   'tool.provider_native': TOOL,
   'tool.not_registered': TOOL,
   'tool.input_host_fields': ['tool', 'fields'],
+  'tool.same_call': TOOL,
+  'tool.failing': ['tool', 'count'],
   'tool.builtin_needs_snapshot': TOOL,
   'tool.not_allowed': ['tool', 'profile'],
   'tool.not_eligible': TOOL,

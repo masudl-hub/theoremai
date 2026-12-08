@@ -1042,6 +1042,7 @@ function validatedProfile(input: ProfileDefinition): Profile {
           ...(input.tools.t1Policy ? { t1Policy: input.tools.t1Policy } : {}),
           ...(input.tools.t2Loader ? { t2Loader: input.tools.t2Loader } : {}),
           ...optionalParallel(input.tools.parallel),
+          ...(input.tools.loopGuard ? { loopGuard: input.tools.loopGuard } : {}),
         },
         turnBehaviour: input.turnBehaviour,
         guardrails,
@@ -1282,6 +1283,15 @@ function assertProfileToolLoader(tools: ToolRegistry, profile: Profile): void {
   }
 }
 
+function assertLoopGuard(profile: Profile): void {
+  const limit = profileToolsSpec(profile)?.loopGuard?.toolFailures;
+  if (limit === undefined || (Number.isInteger(limit) && limit >= 1)) return;
+  throw new TheoremError(
+    'config',
+    `Profile ${profile.id} tools.loopGuard.toolFailures must be a whole number, 1 or more`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+  );
+}
+
 function* modelBuiltinIds(profile: ModelProfile): Generator<{ modelId: string; id: string }> {
   for (const [modelId, binding] of Object.entries(profile.models)) {
     for (const id of binding.builtInTools ?? []) {
@@ -1471,6 +1481,7 @@ function createProfileRegistry(
         : defined;
     assertCustomToolsOnly(tools, profile);
     assertProfileToolLoader(tools, profile);
+    assertLoopGuard(profile);
     if (profile.type !== 'host' && profile.type !== 'decision' && profile.type !== 'embedding') {
       assertModelBuiltInTools(tools, profile);
       assertMediaLimits(profile.id, profileInputs(profile));

@@ -96,6 +96,7 @@ import {
   resolveGateTtlMs,
   resumeForAnswer,
 } from '../../tools/gate-answer.ts';
+import { NO_TURN_CALLS, recordTurnCall, type TurnCalls } from '../../tools/loop-guard.ts';
 import { formatToolFailureForModel, formatToolResult } from '../../tools/model-text.ts';
 import {
   heldOperation,
@@ -850,6 +851,8 @@ function buildLiveSession(args: {
   let cycleStep = 0;
   /** What this cycle's tool results read from outside the host; a cycle starts clean, as a turn does. */
   let cycleTaint: TurnTaint | undefined;
+  /** The model's calls this cycle, for the loop guard; a cycle starts clean, as a turn does. */
+  let cycleCalls: TurnCalls = NO_TURN_CALLS;
   const history: TurnHistoryMessage[] = args.historySeed?.length
     ? (structuredClone(args.historySeed) as TurnHistoryMessage[])
     : [];
@@ -1649,6 +1652,7 @@ function buildLiveSession(args: {
     ingressInCycle = false;
     cycleStep += 1;
     cycleTaint = undefined;
+    cycleCalls = NO_TURN_CALLS;
     destinations.remote.clear();
     return await openingMoment();
   };
@@ -1740,7 +1744,12 @@ function buildLiveSession(args: {
         // why: A call opens no second line to the page, so a call the page did not answer is not held for it.
         page: pageAnswerForLiveRequest(per.page, args.pageExecution),
         pageExecution: args.pageExecution,
-        turn: { step: Math.max(1, cycleStep), taint: cycleTaint, destinations },
+        turn: {
+          step: Math.max(1, cycleStep),
+          taint: cycleTaint,
+          destinations,
+          calls: cycleCalls,
+        },
       },
       snapshot,
       stages: {
@@ -1807,6 +1816,9 @@ function buildLiveSession(args: {
       };
     }
 
+    if (resume === undefined) {
+      cycleCalls = recordTurnCall(cycleCalls, { tool: held.name, input }, s.failure);
+    }
     if (s.modelResult?.provenance) {
       cycleTaint = recordTaint(cycleTaint, s.modelResult.provenance, s.modelResult.suspicious);
       addResultDestinations(destinations, s.modelResult, s.modelResult.provenance);

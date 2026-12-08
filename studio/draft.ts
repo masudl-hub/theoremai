@@ -200,6 +200,10 @@ export interface ToolsDraft {
   parallel: boolean;
   /** True omits it: the people in the chat read each call's input and output. False: its labelled row only. */
   showData: boolean;
+  /** True: a call the same as the one that just failed is refused. False omits it. */
+  sameCall: boolean;
+  /** How many counted failures of one tool in a turn close it; null omits it. */
+  toolFailures: number | null;
 }
 
 /** One custom tool: compiles to `registerTool` plus a `tools.allow` entry. */
@@ -825,7 +829,7 @@ export function createBlankDraft(): StudioDraft {
     models: { defaultModel: '', allowModelSelect: false, maxSteps: null, key: '' },
     modelBindings: [],
     providers: [...STUDIO_PROVIDERS],
-    tools: { t2Loader: '', parallel: false, showData: true },
+    tools: { t2Loader: '', parallel: false, showData: true, sameCall: false, toolFailures: null },
     toolSpecs: [],
     inputs: {
       text: true,

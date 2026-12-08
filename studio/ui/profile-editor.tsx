@@ -5679,6 +5679,35 @@ function ToolsEditor({
           />
         </InspectorSection>
       )}
+      {draftAllows(draft, 'tools.loopGuard.sameCall') && (
+        <InspectorSection path="tools.loopGuard.sameCall">
+          <SwitchRow
+            label="Refuse a failed call sent again"
+            path="tools.loopGuard.sameCall"
+            field="sameCall"
+            value={draft.tools.sameCall}
+            onChange={(sameCall) => {
+              set({ sameCall });
+            }}
+          />
+        </InspectorSection>
+      )}
+      {draftAllows(draft, 'tools.loopGuard.toolFailures') && (
+        <InspectorSection path="tools.loopGuard.toolFailures">
+          <NumberRow
+            label="Failures that close a tool"
+            path="tools.loopGuard.toolFailures"
+            units="failures"
+            field="toolFailures"
+            value={draft.tools.toolFailures}
+            min={1}
+            isIntegerOnly
+            onChange={(toolFailures) => {
+              set({ toolFailures });
+            }}
+          />
+        </InspectorSection>
+      )}
     </>,
   );
 }

@@ -82,7 +82,7 @@ A `Profile` binds:
 | `type` | Wire archetype discriminator: `'text'`, `'image'`, `'speech'`, `'live'`, `'host'`, `'decision'`, or `'embedding'` (`PROFILE_TYPES`) |
 | `identity` | `handle`, optional `options` and `system` — absent on `host`; `handle` only on `speech` and `decision`. `system` is a string or a list of lines. See [Prompt lines](#prompt-lines). |
 | `models` | Host-named `ModelBinding`s (each carries a `protocol`, a registered `provider` ID, and `apiId`), `defaultModel` (registration always sets it: the declared one, else the only key), optional `allowModelSelect`, and `maxSteps` except on `live` — absent on `host`; `decision` binds exactly one model and never selects |
-| `tools` | Allowlist ceiling (`allow: ToolId[]`) — present on `text`, `image`, `live`, `host`; absent on `speech` and `decision`. Tier loading (`t1Policy`, `t2Loader`) is declared on `text`, `image`, and `live`; `showData` only on `text` and `image`; `parallel` on every type that takes `tools` |
+| `tools` | Allowlist ceiling (`allow: ToolId[]`) — present on `text`, `image`, `live`, `host`; absent on `speech` and `decision`. Tier loading (`t1Policy`, `t2Loader`) is declared on `text`, `image`, and `live`; `showData` only on `text` and `image`; `parallel` on every type that takes `tools`; `loopGuard` on `text`, `image`, and `live` |
 | `inputs` | Text / `maxTextChars` / attachments / voice / options / context / per-mime limits — present on `text`, `image`; `live` takes `options` and `context` only, and may leave `inputs` out (its channels are `live.ingress`); absent on `speech`; `decision` carries its own `DecisionInputsSpec`, not turn inputs. Each `inputs.options` entry is `{ label?, choices: { value, description? }[] }`; optional `label` / `description` are UI-only. See [Prompt lines](#prompt-lines) |
 | `image` / `speech` / `live` | Modality-specific pins (top-level, not nested under `outputs`) |
 | `outputs` | Structured, streaming, validation — present on `text`, `image`, `speech`; absent on `live` |
@@ -1349,6 +1349,26 @@ An error after the claim keeps the kind of its cause and reads with the `tool.ex
 The executor saves settlement before it emits completion. An incomplete body or settlement failure retains a protected claim. A `stop` with a reason is the one exception ([Background tool calls](#background-tool-calls)).
 Live sessions also retain uncertain held calls after dispatch. They cannot execute again on the same connection.
 Recovery across connections requires a host-owned durable coordinator.
+
+### Loop guard
+
+Use `tools.loopGuard` when the model must not call a failing tool again and again. It has two settings, and each one is off when you leave it out:
+
+```ts
+tools: { allow: ['save_plan'], loopGuard: { sameCall: true, toolFailures: 3 } }
+```
+
+| Setting | Refuses | Code | Label |
+| --- | --- | --- | --- |
+| `sameCall: true` | A call to the same tool with the same input as the call that just failed. Key order does not make an input different | `same_call` | `@theorem.tool.same_call` |
+| `toolFailures: n` | A call to a tool that failed `n` times in this turn. Only a success of that tool resets its count | `tool_failing` | `@theorem.tool.failing` |
+
+- A refused call does not run. It fails with kind `blocked`, and the model reads the label.
+- A failure of kind `rate_limit`, `busy`, `unavailable`, `network`, `timeout` or `cancelled` does not count, and does not make the next same call a refusal.
+- The guard reads only the model's calls. A host profile does not take it, and a call through `invokeTool` is not refused.
+- The calls of one step are read against the calls before that step.
+- A text turn starts with no count, and so does each cycle of a live call. A turn that pauses and resumes starts again with no count.
+- `toolFailures` must be a whole number, 1 or more. Any other value is a `config` error when the profile is registered.
 
 ### Background tool calls
 

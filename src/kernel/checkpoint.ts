@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { type JsonValue, jsonValueSchema } from './json.ts';
+import { type JsonValue, jsonValueSchema, keySorted } from './json.ts';
 import type { TurnHistoryMessage } from './turn-events.ts';
 
 /**
@@ -78,21 +78,11 @@ export const providerContinuationSchema: z.ZodType<ProviderContinuationPolicy> =
 });
 
 export async function historyHash(history: readonly TurnHistoryMessage[]): Promise<string> {
-  const stable = (value: unknown): unknown => {
-    if (Array.isArray(value)) return value.map(stable);
-    if (value && typeof value === 'object') {
-      const ordered: Record<string, unknown> = {};
-      for (const key of Object.keys(value).sort())
-        ordered[key] = stable((value as Record<string, unknown>)[key]);
-      return ordered;
-    }
-    return value;
-  };
   const hash = await crypto.subtle.digest(
     'SHA-256',
     new TextEncoder().encode(
       JSON.stringify(
-        stable(
+        keySorted(
           history.map((message) => {
             const canonicalText = (text: string) =>
               message.role === 'user'

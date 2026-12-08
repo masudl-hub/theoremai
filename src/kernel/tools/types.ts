@@ -44,6 +44,7 @@ import type {
 import type { LabelName, LabelTemplate } from './activity-label.ts';
 import type { ToolBackground, ToolBackgroundService } from './background.ts';
 import type { ToolCallCost } from './cost.ts';
+import type { TurnCalls } from './loop-guard.ts';
 import type { PageToolExecution, ToolExecutionCoordinator } from './operation.ts';
 import type { UncheckedOutput } from './unchecked-output.ts';
 
@@ -195,6 +196,8 @@ export interface ToolContext {
     taint?: TurnTaint;
     destinations?: TurnDestinations;
     visible?: readonly ToolId[];
+    /** The model's calls this turn before this step, as the loop guard reads them (`tools.loopGuard`). */
+    calls?: TurnCalls;
   };
   resume?: InvokeToolResume;
   credentials?: CredentialSource;
@@ -996,6 +999,34 @@ export interface ProfileToolsSpec {
    * so (`tools.showData`). Media a call sends the person, and references, still reach them.
    */
   showData?: boolean;
+  /**
+   * Stops a model that keeps sending calls that fail. Each refusal is a failed call the model reads,
+   * with code same_call or tool_failing, and the tool never runs it. Left out, nothing is refused.
+   *
+   * @remarks Counts the model's calls in one turn; a host's own calls are never refused. A failure
+   * whose kind says the same call may work later (rate_limit, busy, unavailable, network, timeout,
+   * cancelled) never counts, and a refusal counts as a failure.
+   */
+  loopGuard?: ProfileLoopGuard;
+}
+
+/** What the loop guard refuses (`tools.loopGuard`). */
+export interface ProfileLoopGuard {
+  /**
+   * true: a call that is the same tool with the same input as the model's call just before it is
+   * refused when that call failed.
+   *
+   * @remarks Input is compared as JSON with its keys in order. Calls in one step are read against
+   * the calls before the step.
+   */
+  sameCall?: boolean;
+  /**
+   * After a tool has failed this many times in a turn, its calls are refused for the rest of the
+   * turn. Only a call of that tool that succeeds sets its count back to 0.
+   *
+   * @remarks A whole number, 1 or more.
+   */
+  toolFailures?: number;
 }
 
 /** With no t1Policy or t2Loader, every allowed tool is declared at setup, as if T0. */
@@ -1036,6 +1067,15 @@ export interface LiveProfileToolsSpec {
    * Left out or `false`: one at a time, in the order the model made them.
    */
   parallel?: boolean;
+  /**
+   * Stops a model that keeps sending calls that fail. Each refusal is a failed call the model reads,
+   * with code same_call or tool_failing, and the tool never runs it. Left out, nothing is refused.
+   *
+   * @remarks Counts the model's calls in one cycle of the call, as a turn counts them. A failure
+   * whose kind says the same call may work later (rate_limit, busy, unavailable, network, timeout,
+   * cancelled) never counts, and a refusal counts as a failure.
+   */
+  loopGuard?: ProfileLoopGuard;
 }
 
 /** Every id in `allow` is invokable with no visibility tiers and no path gating. */

@@ -65,6 +65,7 @@ import {
 import { ToolFailed } from './failed.ts';
 import { type HandlerEventChecks, HandlerEvents } from './handler-events.ts';
 import { fetchToolMedia } from './image-fetch.ts';
+import { loopGuardFailure } from './loop-guard.ts';
 import { formatToolFailureForModel, formatToolResult, frameToolFailure } from './model-text.ts';
 import { agentOutputSchema, markedFieldsIn, outputForModel } from './model-view.ts';
 import type {
@@ -1783,7 +1784,17 @@ async function* runRegisteredTool(
       resume: ctx.resume,
       snapshot,
       visible: ctx.turn?.visible,
-    }) ?? hostFieldsFailure(args, tool, safeInput);
+    }) ??
+    hostFieldsFailure(args, tool, safeInput) ??
+    (args.fromModel
+      ? loopGuardFailure({
+          guard: profileToolsSpec(profile)?.loopGuard,
+          calls: ctx.turn?.calls,
+          tool: name,
+          input: args.input,
+          labels: profile.labels,
+        })
+      : undefined);
   if (eligibility) {
     return yield* settleEarlyFailure(base, eligibility, stages, { input: safeInput });
   }

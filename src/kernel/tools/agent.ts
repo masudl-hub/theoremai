@@ -52,7 +52,8 @@ interface AgentCaller {
 const AGENT_TOOL_TYPES: ReadonlySet<Profile['type']> = new Set(['text', 'image', 'speech']);
 
 // why: Bytes that are not base64, or a text of only spaces, would be refused inside the called turn as the host's error and end the caller's turn; checked here, the model reads a failed call.
-const textInput = z.string().regex(/\S/);
+// why: The check is a refine, so the schema the model reads carries no pattern: an endpoint that decodes against the schema writes only what a pattern matches whole, and `\S` let it write one letter.
+const textInput = z.string().refine((text) => /\S/.test(text));
 
 const blobInput = z.strictObject({
   mimeType: z.string(),

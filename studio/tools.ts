@@ -10,7 +10,7 @@ import { GOOGLE_BUILTIN_TOOLS, OPENROUTER_BUILTIN_TOOLS } from './cookbooks/prov
 import { cookbookToolSources } from './cookbooks/sources.ts';
 import type { StructuredRegistration, ToolRegistration } from './registrations.ts';
 import { stubOutputFromSchema } from './stub.ts';
-import { zodFromJsonSchema } from './tool-schema.ts';
+import { kernelAgentInputSettings, zodFromJsonSchema } from './tool-schema.ts';
 
 /** Adds the cookbook `sources` hook when `name` cites what it returns. */
 function citing<T>(name: string, registration: T): T {
@@ -48,6 +48,7 @@ export function registerCustomTool(
       type: 'agent',
       profile: tool.profile,
       ...(tool.maxCallsPerTurn !== undefined ? { maxCallsPerTurn: tool.maxCallsPerTurn } : {}),
+      ...kernelAgentInputSettings(tool),
     });
     return;
   }

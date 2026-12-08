@@ -71,6 +71,12 @@ export type StudioToolSpecSeed = {
   stageAgentKey?: string;
   /** An agent tool's calls in one turn of its caller; `null` or absent: no cap but max steps. */
   maxCallsPerTurn?: number | null;
+  /** An agent tool's words for the model on each field of its agent's input, by field. */
+  fieldText?: Record<string, string>;
+  /** The fields of its agent's input that an agent tool keeps for the host: the model never fills them. */
+  hostOnly?: string[];
+  /** An agent tool's fields the model fills for the host, which its agent never reads, as JSON Schema by field. */
+  hostFields?: Record<string, Record<string, unknown>>;
   /**
    * The kind of credential the tool expects, or none.
    *

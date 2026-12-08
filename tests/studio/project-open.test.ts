@@ -1,5 +1,5 @@
 import { defineProvider, localProvider, openRouterProvider } from '../../mod.ts';
-import { defaultKernelScope } from '../../src/kernel/scope.ts';
+import { createKernelScope, defaultKernelScope } from '../../src/kernel/scope.ts';
 import { registerFixtureProviders } from '../fixtures/provider-scope.ts';
 
 registerFixtureProviders(defaultKernelScope);
@@ -20,6 +20,7 @@ import { newConversationKey } from '../../studio/conversation-key.ts';
 import { createBlankDraft, setProfileType } from '../../studio/draft.ts';
 import { ON_OWN_KEYS } from '../../studio/lent-keys.ts';
 import { createStudioHandler, type StudioDescription } from '../../studio/server/handler.ts';
+import { registerCustomTool } from '../../studio/tools.ts';
 import { TEST_KEYS } from '../fixtures/lent-keys.ts';
 
 const HOST = '127.0.0.1:4983';
@@ -92,7 +93,24 @@ registerTool({
   loadTier: 'T0',
   permission: 'auto',
 });
-registerProfile(defineProfile({ type: 'host', id: 'open-desk', tools: { allow: ['open_think'] } }));
+// An agent tool with a field only the host reads, which its labels name, and its own words on text.
+registerTool({
+  type: 'agent',
+  name: 'open_ponder',
+  description: 'Ponders a topic.',
+  profile: 'open-thinker',
+  access: 'read-only',
+  category: 'studio',
+  paths: ['*'],
+  loadTier: 'T0',
+  permission: 'auto',
+  labels: { activity: 'pondering {topic|it}' },
+  fieldText: { text: 'The question, whole.' },
+  hostFields: { topic: z.string().min(1).describe('What the keeper reads after "pondering".') },
+});
+registerProfile(
+  defineProfile({ type: 'host', id: 'open-desk', tools: { allow: ['open_think', 'open_ponder'] } }),
+);
 // A second tool, and a profile that allows the two in the other order than they were registered in.
 registerTool({
   type: 'http',
@@ -199,6 +217,41 @@ Deno.test('a tool that picks its access per call opens at its ceiling, and its a
   assertEquals([agent.tools.allow, tool.access], [[tool.key], 'destructive']);
   const compiled = compileWorkspace(workspace, ON_OWN_KEYS);
   assertEquals(compiled.ok ? [] : compiled.issues.map((issue) => issue.message), []);
+});
+
+Deno.test('an agent tool opens with its host fields and words, and its labels read its host fields', async () => {
+  const request = new Request(`http://${HOST}/api/studio`, { headers: { host: HOST } });
+  const { workspace, problems }: StudioDescription = await (await handler(request)).json();
+  assertEquals(problems, []);
+  const tool = workspace.toolSpecs.find((held) => held.toolName === 'open_ponder');
+  assert(tool);
+  assertEquals(
+    [tool.fieldText, Object.keys(tool.hostFields ?? {})],
+    [{ text: 'The question, whole.' }, ['topic']],
+  );
+  const compiled = compileWorkspace(workspace, ON_OWN_KEYS);
+  assertEquals(compiled.ok ? [] : compiled.issues.map((issue) => issue.message), []);
+  assert(compiled.ok);
+  const registration = compiled.agents
+    .flatMap((agent) => agent.customTools)
+    .find((held) => held.name === 'open_ponder');
+  assert(registration?.type === 'agent');
+  const properties = registration.inputSchema.properties as Record<
+    string,
+    { description?: string }
+  >;
+  assertEquals(
+    [properties.text?.description, Object.hasOwn(properties, 'topic')],
+    ['The question, whole.', true],
+  );
+  // The page registers what the studio compiled, and the kernel takes it: the label names a field the input has.
+  assert(thinker.ok && thinker.structured);
+  const scope = createKernelScope();
+  registerFixtureProviders(scope);
+  scope.schemas.register(thinker.structured.id, thinker.structured.spec);
+  scope.profiles.register(thinker.profile);
+  registerCustomTool(scope.tools, registration);
+  assertEquals(scope.tools.get('open_ponder')?.labels?.activity, 'pondering {topic|it}');
 });
 
 Deno.test('a project opens with each shape an option picks, not only the fallback', async () => {

@@ -1,3 +1,4 @@
+import type { agentToolInputFor } from '@theoremjs/agents/kernel';
 import { type JsonSchema, sampleFromSchema } from '@theoremjs/web/client';
 import { type ZodType, z } from 'zod';
 
@@ -30,6 +31,36 @@ export function zodFromJsonSchema(schema: JsonSchema): ZodType {
     zods.set(schema, read);
   }
   return read;
+}
+
+/** What shapes an agent tool's input beside its agent: Studio holds its host fields as JSON Schema. */
+export interface AgentInputSettings {
+  name: string;
+  fieldText?: Record<string, string>;
+  hostOnly?: string[];
+  hostFields?: Record<string, JsonSchema>;
+}
+
+type KernelAgentInputSettings = NonNullable<Parameters<typeof agentToolInputFor>[1]>;
+
+/**
+ * An agent tool's input settings as the kernel takes them, its host fields read by zod, so the
+ * input a studio compile checks labels against is the one the kernel registers.
+ */
+export function kernelAgentInputSettings(tool: AgentInputSettings): KernelAgentInputSettings {
+  const { name, fieldText, hostOnly, hostFields } = tool;
+  return {
+    name,
+    ...(fieldText ? { fieldText } : {}),
+    ...(hostOnly ? { hostOnly: hostOnly as KernelAgentInputSettings['hostOnly'] } : {}),
+    ...(hostFields
+      ? {
+          hostFields: Object.fromEntries(
+            Object.entries(hostFields).map(([field, schema]) => [field, zodFromJsonSchema(schema)]),
+          ),
+        }
+      : {}),
+  };
 }
 
 // why: A compile reads every tool's schemas for every agent that uses the tool, again on each edit that settles.

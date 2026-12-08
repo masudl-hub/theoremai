@@ -126,6 +126,12 @@ export type AgentToolRegistration = {
   /** The agent's profile id, registered before this tool. */
   profile: string;
   maxCallsPerTurn?: number;
+  /** The model's words on each field of the agent's input, by field. */
+  fieldText?: Record<string, string>;
+  /** The fields of the agent's input the host fills: the model never sees them. */
+  hostOnly?: string[];
+  /** The fields the model fills for the host and the agent never reads, as JSON Schema by field. */
+  hostFields?: Record<string, Record<string, unknown>>;
   inputSchema: Record<string, unknown>;
   outputSchema: Record<string, unknown>;
   labels?: StudioToolLabels;

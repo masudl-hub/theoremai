@@ -225,9 +225,9 @@ function compileAgents(
   agentIdOf: AgentIdOf,
   report: Report,
 ): { key: string; agent: CompiledStudio }[] {
-  const agentInputOf: AgentToolInputOf = (key) => {
+  const agentInputOf: AgentToolInputOf = (key, tool) => {
     const called = agentDraft(workspace, key);
-    return called && agentToolInputSchema(called);
+    return called && agentToolInputSchema(called, tool);
   };
   const compiled: { key: string; agent: CompiledStudio }[] = [];
   for (const agent of agents) {

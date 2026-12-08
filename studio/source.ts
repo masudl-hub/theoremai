@@ -172,11 +172,19 @@ function toolSource(tool: ToolRegistration, indent = 0): string {
       : '';
     return `${owed}${pad}registerTool(${literal(fields, indent)});\n`;
   };
-  // The kernel fixes an agent tool's schemas.
-  if (fields.type === 'agent') return call(fields);
   // The schema as it is, read by zod: hand-written zod would keep its shape and lose the rest.
-  const read = (schema: Record<string, unknown>) =>
-    new Expr(`z.fromJSONSchema(${literal(schema, indent + 1)})`);
+  const read = (schema: Record<string, unknown>, depth = indent + 1) =>
+    new Expr(`z.fromJSONSchema(${literal(schema, depth)})`);
+  // The kernel fixes an agent tool's schemas; its host fields are its own, read by zod too.
+  if (fields.type === 'agent') {
+    const { hostFields, ...agentFields } = fields;
+    if (!hostFields) return call(agentFields);
+    const held = Object.entries(hostFields).map(([field, schema]) => [
+      field,
+      read(schema, indent + 2),
+    ]);
+    return call({ ...agentFields, hostFields: Object.fromEntries(held) });
+  }
   const zod = { input: read(inputSchema), output: read(outputSchema) };
   if (fields.type !== 'function') return call({ ...fields, ...zod });
   const { stubResponse, ...functionFields } = fields;

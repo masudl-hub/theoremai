@@ -32,6 +32,7 @@ import { compileDetect } from '@theoremjs/agents/guardrails/compile';
 import {
   createProviderRegistry,
   declaredInputSchema,
+  jsonSchemaFromZod,
   toolAccessCeiling,
 } from '@theoremjs/agents/kernel';
 import type { TheoremRewound } from '@theoremjs/web/client';
@@ -210,10 +211,21 @@ function registeredTools(): ToolRegistration[] {
         // The input as the project declared it: the kernel adds `after` again when the studio registers it.
         // An access picked per call shows as its ceiling, what a reader with no call in view takes:
         // the function that picks is the file's, set in code there, and an edit keeps it.
+        // An agent tool's host fields are schemas, sent as JSON Schema like its input.
         const fields: Record<string, unknown> = {
           ...tool,
           access: toolAccessCeiling(tool),
           inputSchema: declaredInputSchema(tool),
+          ...(tool.type === 'agent' && tool.hostFields
+            ? {
+                hostFields: Object.fromEntries(
+                  Object.entries(tool.hostFields).map(([field, schema]) => [
+                    field,
+                    jsonSchemaFromZod(schema, 'input'),
+                  ]),
+                ),
+              }
+            : {}),
         };
         for (const own of ['handler', 'input', 'output']) delete fields[own];
         // What the file writes as code (a hook before the call, its sources) is left to the file.

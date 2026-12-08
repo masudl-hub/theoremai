@@ -1017,7 +1017,23 @@ function toolOf(
     ...toolRoute(spec),
     agentKey: agentId ? agentKeyOf?.(agentId) : undefined,
     maxCallsPerTurn: whole(spec.maxCallsPerTurn),
+    ...agentInputFields(spec),
     ...toolAuth(spec),
+  };
+}
+
+/** An agent tool's own input settings as its source writes them; each host field is JSON Schema. */
+function agentInputFields(
+  spec: Record<string, unknown>,
+): Pick<ToolSpecDraft, 'fieldText' | 'hostOnly' | 'hostFields'> {
+  const fieldText = record(spec.fieldText);
+  const hostFields = record(spec.hostFields);
+  return {
+    fieldText:
+      fieldText &&
+      Object.fromEntries(Object.entries(fieldText).map(([field, said]) => [field, text(said)])),
+    hostOnly: listed(spec.hostOnly),
+    hostFields: hostFields && (hostFields as ToolSpecDraft['hostFields']),
   };
 }
 

@@ -79,6 +79,13 @@ theorem-studio [setup] [--editor <command>] [--deno-config <file>] [--no-watch] 
 | `--offline` | Do not check the keys. Without it, the command sends each provider its models use one request, the `check` its definition declares, and prints whether the key works, is refused, is empty, or could not be checked. It never prints a key. |
 | `--verbose` | Also print a line for every run, as it answers. Without it, only a run that fails prints, with what it said. |
 
+### What the studio shows of your tools
+
+The studio shows each tool your project registers, read from its registration. What your files write as code stays in your files: the row shows the value, says where the file sets it, and Save does not change it.
+
+- **An access picked per call.** A tool with `access: { values, of }` shows the strongest of `values`, which is the access a tool has with no call in view. The `access` row says that the file sets it in code. A project run, and an edit to another setting of the tool, keep `of`, so each call still gets the access `of` picks.
+- **An agent tool's own input.** The studio holds an agent tool's `fieldText`, `hostOnly` and `hostFields`, with each host field as JSON Schema. It builds the tool's input from them as the kernel does, so a label can name a host field, such as `{topic}`. The `onAgentCall` hook that reads the host fields is your host's code: a run in the page has none.
+
 ### Reading an open studio
 
 Two more commands read a studio that is open on your project. They change nothing, so you, a script or a coding agent can run them at any time from another terminal:

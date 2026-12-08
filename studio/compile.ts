@@ -130,7 +130,11 @@ import {
   inputLimitsRequired,
 } from './requirements.ts';
 import { linesOf } from './system-markup.ts';
-import { parseJsonSchema } from './tool-schema.ts';
+import {
+  type AgentInputSettings,
+  kernelAgentInputSettings,
+  parseJsonSchema,
+} from './tool-schema.ts';
 import { modelBindingNodeId, toolSpecNodeId } from './tree.ts';
 import { STUDIO_TOOL_TYPE_MESSAGE, STUDIO_TOOL_TYPES } from './types.ts';
 
@@ -189,10 +193,14 @@ export type AgentIdOf = (key: string) => string | undefined;
 const NO_AGENTS: AgentIdOf = () => undefined;
 
 /**
- * What a tool that runs another agent of the workspace takes, by that agent's draft key;
- * `undefined` when none has that key or an agent tool can't run it.
+ * What a tool that runs another agent of the workspace takes, by that agent's draft key and the
+ * tool's own input settings; `undefined` when none has that key or an agent tool can't run it.
+ * Throws the kernel's error for settings the agent does not take.
  */
-export type AgentToolInputOf = (key: string) => Record<string, unknown> | undefined;
+export type AgentToolInputOf = (
+  key: string,
+  tool?: AgentInputSettings,
+) => Record<string, unknown> | undefined;
 
 const NO_AGENT_INPUTS: AgentToolInputOf = () => undefined;
 
@@ -699,7 +707,7 @@ function toolCommon(tool: ToolSpecDraft, fail: Fail, agentInputOf: AgentToolInpu
   const schemas =
     tool.toolType === 'agent'
       ? {
-          inputSchema: agentInputOf(tool.agentKey ?? '') ?? AGENT_TOOL_TEXT_INPUT,
+          inputSchema: agentToolInput(tool, name, fail, agentInputOf),
           outputSchema: AGENT_TOOL_OUTPUT,
         }
       : toolSchemas(tool, fail);
@@ -735,15 +743,67 @@ const AGENT_TOOL_TEXT_INPUT = jsonSchemaFromZod(agentToolInputFor({ type: 'text'
 /** An agent tool returns the agent's reply: the kernel fixes it. */
 const AGENT_TOOL_OUTPUT = jsonSchemaFromZod(agentToolOutput, 'output');
 
-/** What a tool that runs this draft's agent takes, as the kernel derives it from the agent's inputs. */
-export function agentToolInputSchema(draft: StudioDraft): Record<string, unknown> | undefined {
+/**
+ * What a tool that runs this draft's agent takes, as the kernel derives it from the agent's inputs
+ * and the tool's own input settings.
+ */
+export function agentToolInputSchema(
+  draft: StudioDraft,
+  tool?: AgentInputSettings,
+): Record<string, unknown> | undefined {
   const type = draft.identity.profileType;
   if (type !== 'text' && type !== 'image' && type !== 'speech') return undefined;
   const inputs =
     type !== 'speech' && draftFacets(draft).includes('inputs')
       ? compileInputs(draft.inputs, compilePrompt(draft, () => {}).person, type, () => {})
       : undefined;
-  return jsonSchemaFromZod(agentToolInputFor({ type, ...(inputs ? { inputs } : {}) }), 'input');
+  return jsonSchemaFromZod(
+    agentToolInputFor(
+      { type, ...(inputs ? { inputs } : {}) },
+      tool && kernelAgentInputSettings(tool),
+    ),
+    'input',
+  );
+}
+
+/** An agent tool's own input settings, or none when it sets none. */
+function agentInputSettingsOf(tool: ToolSpecDraft, name: string): AgentInputSettings | undefined {
+  const { fieldText, hostOnly, hostFields } = tool;
+  if (!fieldText && !hostOnly && !hostFields) return undefined;
+  return {
+    name,
+    ...(fieldText ? { fieldText } : {}),
+    ...(hostOnly ? { hostOnly } : {}),
+    ...(hostFields ? { hostFields } : {}),
+  };
+}
+
+/**
+ * What an agent tool takes: its agent's input, shaped by the tool's own settings as the kernel
+ * shapes it, so its labels are checked against the input the kernel registers.
+ */
+function agentToolInput(
+  tool: ToolSpecDraft,
+  name: string,
+  fail: Fail,
+  agentInputOf: AgentToolInputOf,
+): Record<string, unknown> {
+  const settings = agentInputSettingsOf(tool, name);
+  try {
+    return (
+      agentInputOf(tool.agentKey ?? '', settings) ??
+      (settings
+        ? jsonSchemaFromZod(
+            agentToolInputFor({ type: 'text' }, kernelAgentInputSettings(settings)),
+            'input',
+          )
+        : AGENT_TOOL_TEXT_INPUT)
+    );
+  } catch (error) {
+    if (!(error instanceof TheoremError)) throw error;
+    fail(error.message, 'agentKey');
+    return AGENT_TOOL_TEXT_INPUT;
+  }
 }
 
 type ToolCommon = ReturnType<typeof toolCommon>;
@@ -930,6 +990,9 @@ function agentTool(
     ...common,
     profile: profile ?? '',
     ...(max !== null ? { maxCallsPerTurn: max } : {}),
+    ...(tool.fieldText ? { fieldText: tool.fieldText } : {}),
+    ...(tool.hostOnly ? { hostOnly: tool.hostOnly } : {}),
+    ...(tool.hostFields ? { hostFields: tool.hostFields } : {}),
   };
 }
 

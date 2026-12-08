@@ -14,6 +14,8 @@ process.env.STUDIO_E2E_PROJECT ??= path.join(tmpdir(), 'theorem-studio-e2e');
 export default defineConfig({
   testDir: here,
   testMatch: '*.spec.ts',
+  // why: the transcript's specs run on their own page and server (`transcript/playwright.config.ts`).
+  testIgnore: 'transcript/**',
   fullyParallel: false,
   workers: 1,
   forbidOnly: true,

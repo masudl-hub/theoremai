@@ -476,11 +476,13 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'outputs.validation.items':
     'Your checks on the items of a list, each keyed by the dotted path of that list in the structured reply, such as claims; a path no structured schema reaches as a list is refused when the profile registers.',
   'outputs.validation.items.*':
-    'Your check on each item of this list. A refused item never fails the reply and the rest of the reply is kept.',
+    'Your check on each item of this list. A refused item never fails the reply, and the rest of the reply is kept unless a check refuses it once that item is gone.',
   'outputs.validation.items.*.check':
-    'Your check on one item, given what the tools of the turn returned (turn.toolResults); its error is the reason the model reads on a rewrite and the host reads on the removed item. A throw refuses the item, reported as hook_failed.',
+    'Your check on one item, given the whole reply (turn.reply), the items refused so far (turn.refused) and what the tools of the turn returned (turn.toolResults); it may run more than once on one item. Its error is the line the model reads on a rewrite and the host reads on the removed item. A throw refuses the item, reported as hook_failed.',
+  'outputs.validation.items.*.key':
+    "What tells one item of this list from another, such as its id; it returns a string or a number. With it, a rewrite is read by key: a refused item takes the rewritten item with its key, wherever it sits; one with a kept item's key is ignored; one with a key the list does not hold is added at its end and checked. A refused item with no rewrite of its key is removed as unreadable, and so is one whose key another item of the list shares. Without it, the rewrite is read by its length and order. A throw is reported as hook_failed, and the item has no key.",
   'outputs.validation.items.*.onFail':
-    "drop removes a refused item. fix first asks the model to rewrite the refused items alone, once and while retries remain, then removes any refused again. The rewrite keeps the reply's schema. Removed items leave on the structured event as removed.",
+    "drop removes a refused item. fix first asks the model to rewrite the refused items alone, once and while retries remain, then removes any refused again. The rewrite keeps the reply's schema. After a removal the checks run again on what is left, and remove what they refuse, until they refuse nothing. Removed items leave on the structured event as removed.",
   'outputs.validation.maxRetries':
     "How many times the model may rewrite a reply that fails your checks or the schema's required keys before it goes out as it is; under sse, an attempt that gets rewritten has already streamed. A rewrite of a blocked reply (guardrails.blockedReply) counts against this too.",
   'profile.allowModelSelect':
@@ -650,6 +652,8 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'runTurn.input.text': "The user's message.",
   'runTurn.input.voice':
     "Recorded speech sent with the turn; each must pass the profile's inputs.voice.",
+  'runTurn.labelName':
+    "Gives your name for a text value a tool label shows, such as a record's name for its id; `undefined` shows the value as the model sent it.",
   'runTurn.lateResults':
     'Your function that gives the background tool calls that settled after their turn, as you stored them. A text turn asks it when it opens, after each step whose calls settled, and once the model has answered. The model reads each result as a tool result, and the turn counts it as a remote read when the call was remote. A result lands once: one the conversation already holds is not read again. Each landing is a late_results event, so a history built from events holds it, and the event names the moment it landed. Once the model has answered, a landing runs another step, so the model answers what it read.',
   'runTurn.links': 'Earlier traces this run follows: a resume, a continue, or a retry.',

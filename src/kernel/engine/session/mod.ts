@@ -77,6 +77,7 @@ import {
 } from '../../stages.ts';
 import { profileAllowsInject, stageAbortStop } from '../../stop.ts';
 import { bindSystem } from '../../system-parts.ts';
+import type { LabelName } from '../../tools/activity-label.ts';
 import type { AgentCaller } from '../../tools/agent.ts';
 import {
   assertBackgroundCoordinator,
@@ -762,6 +763,7 @@ function buildLiveSession(args: {
   host?: unknown;
   credentials?: CredentialSource;
   resolveHost?: ResolveHost;
+  labelName?: LabelName;
   fetch?: typeof fetch;
   now?: () => number;
   sessionPermissions?: string[];
@@ -798,6 +800,7 @@ function buildLiveSession(args: {
     onStage,
     host: sessionHost,
     resolveHost,
+    labelName,
     fetch,
     now,
     path,
@@ -1727,6 +1730,7 @@ function buildLiveSession(args: {
         sessionPermissions,
         credentials: per.credentials ?? sessionCredentials,
         resolveHost,
+        labelName,
         fetch,
         now,
         path,
@@ -1889,7 +1893,11 @@ function buildLiveSession(args: {
     });
     return {
       ...event,
-      tool: { ...event.tool, arguments: shown, ...callFacts(args.tools.get(name), shown) },
+      tool: {
+        ...event.tool,
+        arguments: shown,
+        ...callFacts(args.tools.get(name), shown, labelName),
+      },
     };
   };
 
@@ -2380,6 +2388,7 @@ async function openTracedSession(
     host: req.host,
     credentials: req.credentials,
     resolveHost: req.resolveHost,
+    labelName: req.labelName,
     fetch: req.fetch,
     now: req.now,
     sessionPermissions: req.sessionPermissions,

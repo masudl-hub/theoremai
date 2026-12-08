@@ -53,7 +53,7 @@ The layer has no HTTP and no transcript. The app gives two things:
                                                               └─ lost     ──► { outcome: 'lost' }
 ```
 
-- A `wake` or a `follow_up` with nothing to tell as it opens runs no reply.
+- A `wake` or a `follow_up` with nothing to tell as it opens runs no reply, unless it goes on from a paused reply that kept items (`resumes`).
 - A `message` always runs its reply, with or without items.
 - The hold renews every `renewEveryMs`. A renewal that fails aborts `ReplyRun.signal`.
 - `failure` on the result is what the reply threw. The items were given back first. The caller reports it.
@@ -61,12 +61,14 @@ The layer has no HTTP and no transcript. The app gives two things:
 
 ## Paused replies
 
-A reply that stops on a gate keeps what it read. The pause save marks those items for that reply, past any lease. When the person answers, the reply that goes on calls `ReplyRun.resume(paused)` to take them back. If it fails, they go back to the paused reply, not to the inbox. The reply that goes on has a new id, unless the start names one: a `message` start with `reply` runs under that id. The conversation core passes the paused reply's id when the app sets `answeredReply: 'paused'`, and the answered call's own turn is then `prepare`d with that reply's run, as each model run of the reply is.
+A reply that stops on a gate keeps what it read. The pause save marks those items for that reply, past any lease. The reply that goes on from it names it in its start's `resumes`, and is handed those items as it opens, in `ReplyRun.resumed`. They are not in `opened`: the model already read them, before the pause. The reply's save tells them, or keeps them if it pauses too. If it fails, they go back to the paused reply, not to the inbox.
+
+The conversation core goes on from the paused reply on each way out of the pause: the person's answer, a message that walks away from the reply, and a wake or follow-up once every gate has lapsed. A walk-away whose call did not settle saves the paused reply again as it waits; that save is not the run's, so `beforeSave` gets no `held`. The reply that goes on has a new id, unless the start names one: a `message` start with `reply` runs under that id. The conversation core passes the paused reply's id when the app sets `answeredReply: 'paused'`, and the answered call's own turn is then `prepare`d with that reply's run, as each model run of the reply is.
 
 | What happens | Where the item goes |
 | --- | --- |
 | The reply pauses on a gate | Kept for the paused reply, past any lease. `read` does not return it |
-| The reply that goes on calls `resume` and is saved | Told |
+| The reply that goes on (`resumes`) is saved | Told |
 | The reply that goes on fails | Back to the paused reply |
 | The reply that goes on pauses again | Kept for the new pause |
 

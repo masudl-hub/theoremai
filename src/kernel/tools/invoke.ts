@@ -351,7 +351,7 @@ async function* invokeStepTraced(
       {
         stepId,
         stepCallCount: calls.length,
-        ...callFacts(registry.tools.get(invoke.name), args),
+        ...callFacts(registry.tools.get(invoke.name), args, request.labelName),
       },
     );
   }
@@ -422,7 +422,7 @@ async function* invokeTraced(
       { name: request.name, callId, operationId: request.operationId },
       args,
       {
-        ...callFacts(registry.tools.get(request.name), args),
+        ...callFacts(registry.tools.get(request.name), args, request.labelName),
       },
     );
   }
@@ -589,6 +589,7 @@ function invokeRegisteredCall(
       sessionPermissions: request.sessionPermissions,
       credentials: request.credentials,
       resolveHost: request.resolveHost,
+      labelName: request.labelName,
       fetch: request.fetch,
       now: request.now,
       limitWait: request.limitWait,

@@ -1,8 +1,8 @@
-import { wrapContext, wrapUserData } from '../../guardrails/canary.ts';
+import { stripUserFences, wrapContext, wrapUserData } from '../../guardrails/canary.ts';
 import { TheoremError } from '../../guardrails/error.ts';
 import { labelText } from '../../guardrails/labels.ts';
 import { contextText } from '../../guardrails/sanitize.ts';
-import { type RepairSteps, synthesizeRepairPrompt } from '../engine/repair.ts';
+import { type ItemFixForm, synthesizeRepairPrompt } from '../engine/repair.ts';
 import { CONTINUE_INSTRUCTION_TYPES } from '../stop.ts';
 import type {
   ImageResponseFormat,
@@ -143,7 +143,7 @@ function mediaParts(blobs: Array<TurnBlob | TurnMediaRef>): InteractionPart[] {
 function extractTextPart(
   profile: Profile,
   req: TurnRequest,
-  steps?: RepairSteps,
+  form?: ItemFixForm,
 ): InteractionPart | null {
   const { text, repair, history } = req.input ?? {};
   if (profile.type === 'speech' && !text?.trim()) {
@@ -154,16 +154,18 @@ function extractTextPart(
   }
   // why: A repair is the kernel's, not the user's, so it applies even when the profile takes no user text.
   const promptText = repair
-    ? synthesizeRepairPrompt({ profile, repair, history, steps })
+    ? synthesizeRepairPrompt({ profile, repair, history, form })
     : (continueText(profile, req) ?? text);
   // why: A speech model reads its input aloud, fence and all; it follows no instruction, so none needs fencing.
   if (profile.type === 'speech') {
     return promptText ? { type: 'text', text: promptText } : null;
   }
-  const blocks = [
-    ...contextBlocks(req),
-    ...(promptText ? [wrapUserData(promptText, req.input?.messageId)] : []),
-  ];
+  // why: The kernel's request for refused items is the runtime's, not the person's: fenced as user data, the model read it as data and answered in text.
+  const message =
+    repair && form?.kind === 'items'
+      ? stripUserFences(promptText ?? '')
+      : promptText && wrapUserData(promptText, req.input?.messageId);
+  const blocks = [...contextBlocks(req), ...(message ? [message] : [])];
   return blocks.length > 0 ? { type: 'text', text: blocks.join('\n\n') } : null;
 }
 
@@ -206,10 +208,10 @@ function extractMediaParts(profile: Profile, req: TurnRequest): InteractionPart[
 function resolveInputParts(
   profile: Profile,
   req: TurnRequest,
-  steps?: RepairSteps,
+  form?: ItemFixForm,
 ): InteractionPart[] {
   const parts: InteractionPart[] = [];
-  const textPart = extractTextPart(profile, req, steps);
+  const textPart = extractTextPart(profile, req, form);
   if (textPart) {
     parts.push(textPart);
   }

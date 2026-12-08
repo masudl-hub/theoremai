@@ -158,20 +158,23 @@ async function streamPreparedTurn(
       ...(walking ? { walkAway: { calls: gatedToolsFromEvents(paused) } } : {}),
     },
   );
-  // why: Walking away, the stream settles the paused reply first; once the message posts, the events are the new reply's.
+  // why: Walking away, the stream settles the paused reply first; once the reply posts the message, the events are the new reply's.
   const events: TurnEvent[] = walking ? [...paused] : [];
   let posted = !keeps;
+  let walked = !walking;
   if (!walking) args.onUserBlocks(userBlocks, userBlocks.length);
+  const walkOn = () => {
+    if (walked) return;
+    walked = true;
+    args.onUserBlocks([...foldAssistantTurn(args.iface, events), ...userBlocks], userBlocks.length);
+    events.length = 0;
+  };
   const onConversation = (line: ConversationLine) => {
     if (!line.posted) return;
     posted = true;
-    if (walking) {
-      args.onUserBlocks(
-        [...foldAssistantTurn(args.iface, events), ...userBlocks],
-        userBlocks.length,
-      );
-      events.length = 0;
-    }
+    // why: An app that saves the message itself says so first (`landsAs`), before the walk-away's
+    // settles; the reply's own posted line comes after them.
+    if (!line.landsAs) walkOn();
   };
   const send = (body: TheoremTurnRequest) =>
     streamFoldedTurn({
@@ -192,6 +195,8 @@ async function streamPreparedTurn(
       await send({ ...rest, transcript: [...args.transcript] });
     }
   } catch (err) {
+    // why: A message the app saved stays drawn after the reply it walked away from, with no reply of its own.
+    if (posted) walkOn();
     return {
       session: args.session,
       // why: A walk that failed before the message posted leaves no reply of its own; the host's view is the truth.
@@ -200,6 +205,8 @@ async function streamPreparedTurn(
       failure: turnFailure(err, args.iface.labels, args.signal),
     };
   }
+  // why: An app that saved the message for a reply that runs elsewhere sends no reply here.
+  if (posted) walkOn();
   if (!posted) {
     // why: A host that keeps the conversation posts the message or fails; a stream that ends without either is the host's fault.
     return unsent(

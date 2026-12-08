@@ -22,6 +22,7 @@ deno install
 | `npm run check:web` | Type-check for `@theoremjs/web`. |
 | `npm run check:react` | Type-check and theme check for `@theoremjs/react`. |
 | `npm --prefix studio run test:browser` | Every studio flow in a browser, against a fake model. It takes about 15 minutes here. The `Studio browser` workflow runs it in four shards when `studio/`, `web/` or `react/` changes, and nightly. No preview waits on it. |
+| `npm --prefix studio run test:browser:transcript` | The transcript alone in Astryx's `ChatLayout`, scrolled in Chromium: Scroll to bottom while far messages give way and come back. About 1 minute. The same workflow runs it. |
 | `deno publish --dry-run` | The JSR package. |
 | `npm run build:npm` | Builds the npm package into `npm/`. Run `cd npm && npm pack` to see the tarball. |
 | `deno task verify:provider-smoke` | One real OpenRouter turn. It reads `OPENROUTER_API_KEY` from the shell, or from the file that `THEOREM_ENV_FILE` names. |

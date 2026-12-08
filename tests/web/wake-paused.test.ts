@@ -123,8 +123,16 @@ function gatesOf(lines: readonly ReplyLine[]): { gateId: string; operationId: st
   );
 }
 
-/** A conversation whose reply waits on `calls` gates that lapse after `gateTtlMs`. */
-async function paused(gateTtlMs: number | undefined, calls = 1, answeredReply?: 'new' | 'paused') {
+/**
+ * A conversation whose reply waits on `calls` gates that lapse after `gateTtlMs`. With `keeps`, a
+ * note waits as the person's message opens: the reply reads it, and its paused save keeps it.
+ */
+async function paused(
+  gateTtlMs: number | undefined,
+  calls = 1,
+  answeredReply?: 'new' | 'paused',
+  keeps = false,
+) {
   ran.length = 0;
   running = Promise.resolve();
   const seen: (TurnHistoryMessage[] | undefined)[] = [];
@@ -136,6 +144,9 @@ async function paused(gateTtlMs: number | undefined, calls = 1, answeredReply?: 
   const replies: (string | undefined)[] = [];
   /** The reply each answered call's turn was given to `prepare`, in the order prepared. */
   const settledIn: (string | undefined)[] = [];
+  /** What each save's reply was handed from the paused reply, in the order saved. */
+  const resumed: string[][] = [];
+  if (keeps) inbox.arrive(PERSON, { id: 'note-0', kind: 'note', handovers: [] });
   const core = createTheoremConversationCore<Note>({
     operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: PROFILE,
@@ -152,14 +163,23 @@ async function paused(gateTtlMs: number | undefined, calls = 1, answeredReply?: 
       inbox,
       conversation: PERSON,
       policy: (items, moment) => ({
-        tell: moment.opening === 'wake' ? items.map((item) => item.id) : [],
+        tell: keeps || moment.opening === 'wake' ? items.map((item) => item.id) : [],
       }),
       leaseMs: LEASE_MS,
     }),
     beforeSave: (_at, reply) => {
       saves.push({ ended: reply.ended, blocks: reply.blocks.map((block) => block.kind) });
       replies.push(reply.held?.reply);
-      return Promise.resolve({ blocks: reply.blocks, told: [] });
+      const held = keeps ? reply.held : undefined;
+      if (!held) return Promise.resolve({ blocks: reply.blocks, told: [] });
+      resumed.push(held.resumed.map((item) => item.id));
+      const read = [...held.opened, ...held.resumed].map((item) => item.id);
+      if (reply.ended === 'paused') {
+        assert(inbox.pause(PERSON, held.hold, held.reply, read), 'the pause was turned away');
+        return Promise.resolve({ blocks: reply.blocks, told: [] });
+      }
+      assert(inbox.settle(PERSON, held.hold, held.reply, read), 'the save was turned away');
+      return Promise.resolve({ blocks: reply.blocks, told: read });
     },
   });
   const before = Date.now();
@@ -178,6 +198,8 @@ async function paused(gateTtlMs: number | undefined, calls = 1, answeredReply?: 
     saves,
     replies,
     settledIn,
+    resumed,
+    inbox,
     ref,
     gates,
     before,
@@ -338,3 +360,39 @@ for (const [answeredReply, keeps] of [
     assertEquals(settledIn, [keeps ? pausedReply : undefined]);
   });
 }
+
+Deno.test('a message that walks away from a paused reply is handed what it kept, and tells it', async () => {
+  const { core, ref, gates, resumed, inbox, waits } = await paused(undefined, 1, undefined, true);
+  assertEquals(inbox.states(PERSON).get('note-0'), 'paused');
+  const abandon = gates.map((gate) => ({ callId: gate.gateId, operationId: gate.operationId }));
+  const { end } = await drain(
+    await core.message(at(), { ref, input: { text: 'Never mind.' }, abandon }),
+  );
+  assertEquals(end, { outcome: 'released' });
+  assertEquals(resumed.at(-1), ['note-0']);
+  assertEquals(inbox.states(PERSON).get('note-0'), 'told');
+  assertEquals(ran, []);
+  assert(!(await waits()), 'the reply still waits');
+});
+
+Deno.test(
+  'a wake once every gate lapsed goes on from the paused reply with nothing else waiting',
+  onMovedClock(async () => {
+    const { core, seen, ref, resumed, inbox, waits } = await paused(SHORT_MS, 1, undefined, true);
+    lapse();
+    const { end } = await drain(await core.wake(at(), { ref }));
+    assertEquals(end, { outcome: 'released' });
+    assertEquals(seen.length, 2, 'the wake ran no reply');
+    assertEquals(resumed.at(-1), ['note-0']);
+    assertEquals(inbox.states(PERSON).get('note-0'), 'told');
+    assert(!(await waits()), 'the reply still waits');
+  }),
+);
+
+Deno.test('an answer to a paused reply is handed what it kept, and tells it', async () => {
+  const { core, ref, gates, resumed, inbox } = await paused(undefined, 1, undefined, true);
+  await drain(await core.answer(at(), { ...gates[0], conversation: ref, decision: 'approve' }));
+  assertEquals(resumed.at(-1), ['note-0']);
+  assertEquals(inbox.states(PERSON).get('note-0'), 'told');
+  assertEquals(ran, ['record-1']);
+});

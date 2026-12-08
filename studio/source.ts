@@ -118,8 +118,9 @@ export interface ProjectCode {
 }
 
 /**
- * The profile with the check of each list's item rule as the project's files write it. A check is
- * code, so the studio holds none: a rule the files do not place gets a line that says what is owed.
+ * The profile with the check of each list's item rule, and its key when the files write one, as
+ * the project's files write them. Both are code, so the studio holds neither: a rule whose check
+ * the files do not place gets a line that says what is owed.
  */
 function withItemChecks(
   profile: CompiledStudio['profile'],
@@ -129,20 +130,25 @@ function withItemChecks(
   const validation = profile.outputs?.validation;
   if (!validation?.items) return profile;
   const origins = checks[profile.id] ?? [];
+  const written = (list: string, field: 'check' | 'key') => {
+    const path = ['outputs', 'validation', 'items', list, field].join('\n');
+    const at = origins.find(
+      (origin) =>
+        origin.kind === 'code' && origin.text !== undefined && origin.path.join('\n') === path,
+    );
+    return at?.text !== undefined
+      ? new Expr(`${at.text} /* ${String(at.file)}:${String(at.line)} */`)
+      : undefined;
+  };
   const items = Object.fromEntries(
     Object.entries(validation.items).map(([list, rule]) => {
-      const path = ['outputs', 'validation', 'items', list, 'check'];
-      const at = origins.find(
-        (origin) =>
-          origin.kind === 'code' &&
-          origin.text !== undefined &&
-          origin.path.join('\n') === path.join('\n'),
-      );
       const check =
-        at?.text !== undefined
-          ? `${at.text} /* ${String(at.file)}:${String(at.line)} */`
-          : `undefined /* The check of each item of ${quoteSource(list)} is your own code: name it here. */`;
-      return [list, { check: new Expr(check), onFail: rule.onFail }];
+        written(list, 'check') ??
+        new Expr(
+          `undefined /* The check of each item of ${quoteSource(list)} is your own code: name it here. */`,
+        );
+      const key = written(list, 'key');
+      return [list, { check, onFail: rule.onFail, ...(key ? { key } : {}) }];
     }),
   );
   return { ...profile, outputs: { ...profile.outputs, validation: { ...validation, items } } };

@@ -41,7 +41,7 @@ import type {
   ToolPermission,
   ToolResumeCause,
 } from '../vocabulary.ts';
-import type { LabelTemplate } from './activity-label.ts';
+import type { LabelName, LabelTemplate } from './activity-label.ts';
 import type { ToolBackground, ToolBackgroundService } from './background.ts';
 import type { ToolCallCost } from './cost.ts';
 import type { PageToolExecution, ToolExecutionCoordinator } from './operation.ts';
@@ -199,6 +199,8 @@ export interface ToolContext {
   resume?: InvokeToolResume;
   credentials?: CredentialSource;
   resolveHost?: ResolveHost;
+  /** The run's `labelName`: the host's name for a text value this call's labels show. */
+  labelName?: LabelName;
   /** Sends this call's requests once their checks pass; the run's `fetch`. Default: the global `fetch`. */
   fetch?: typeof fetch;
   /** The run's `now`: the clock an HTTP tool's `timeoutMs` is read on. */
@@ -897,6 +899,8 @@ export interface InvokeToolRequest extends RunControls {
   sessionPermissions?: string[];
   credentials?: CredentialSource;
   resolveHost?: ResolveHost;
+  /** The host's name for a text value the call's labels show, as a run's `labelName`. */
+  labelName?: LabelName;
   /** Sends the call's requests once their checks pass. Default: the global `fetch`. */
   fetch?: typeof fetch;
   /** The clock an HTTP tool's `timeoutMs` is read on, as a run's `now`. Default: `performance.now`. */

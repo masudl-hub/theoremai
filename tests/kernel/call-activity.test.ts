@@ -117,6 +117,40 @@ Deno.test("a turn's call carries its activity from its first event", async () =>
   );
 });
 
+Deno.test("a turn's labelName names the values its calls' labels show, from the first event", async () => {
+  let step = 0;
+  const model: TurnModel = {
+    async *complete() {
+      step += 1;
+      if (step === 1) {
+        yield {
+          type: 'tool',
+          tool: { name: 'book_room', arguments: { room: 'r.7' }, callId: 'c1' },
+        };
+      } else yield { type: 'text', text: 'booked' };
+    },
+  };
+  const named: string[] = [];
+  const labelName = (value: string) => {
+    named.push(value);
+    return value === 'r.7' ? 'Kew' : undefined;
+  };
+  const events = await Array.fromAsync(
+    runScopedTurn(
+      scopeWithTools(),
+      { profile: PROFILE, input: { text: 'Book r.7' }, labelName },
+      model,
+    ),
+  );
+  assertEquals(worded(events), [
+    ['book_room', 'call', 'Booking Kew'],
+    ['book_room', 'running', 'Booking Kew'],
+  ]);
+  assertEquals(new Set(named), new Set(['r.7']));
+  const call = toolEvents(events).find((tool) => tool.phase === undefined);
+  assertEquals(call?.arguments, { room: 'r.7' });
+});
+
 Deno.test('a call refused for its arguments still carries its access', async () => {
   let step = 0;
   const model: TurnModel = {

@@ -282,18 +282,22 @@ for (const backend of ['memory', 'sqlite'] as const) {
 
 Deno.test('claims reject a stale worker and allow the original worker to settle uncertainty', async () => {
   const store = createMemorySessionStore();
+  const empty = () => ({
+    version: 3 as const,
+    operations: {},
+    permissions: [],
+    gates: {},
+    providerCheckpoints: [],
+  });
   const coordinator = sessionToolCoordinator(
     {
       capacity: store.capacity,
+      async read(id) {
+        return (await store.load(id))?.state ?? empty();
+      },
       async mutate(id, change) {
         const snapshot = await store.load(id);
-        const state = snapshot?.state ?? {
-          version: 3 as const,
-          operations: {},
-          permissions: [],
-          gates: {},
-          providerCheckpoints: [],
-        };
+        const state = snapshot?.state ?? empty();
         const result = change(state);
         const written = await store.compareAndSwap(id, snapshot?.revision ?? null, state);
         assert(written.written);

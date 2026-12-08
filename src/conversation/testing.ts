@@ -86,7 +86,7 @@ class Scene<Item extends InboxItem> {
 
   /** Saves the reply, telling what it opened with and `later`. */
   async tellRead(reply: ReplyRun<Item>, later: readonly Item[]): Promise<void> {
-    const read = idsOf([...reply.opened, ...later]);
+    const read = idsOf([...reply.opened, ...reply.resumed, ...later]);
     if (!(await this.h.settle(reply.hold, reply.reply, read))) fail('the save was turned away');
   }
 
@@ -123,9 +123,7 @@ async function answerPaused<Item extends InboxItem>(
   told: readonly string[],
   label: string,
 ): Promise<void> {
-  const answered = await s.run({ opening: 'message' }, async (reply) =>
-    s.tellRead(reply, await reply.resume(paused)),
-  );
+  const answered = await s.run({ opening: 'message', resumes: paused });
   expectOutcome(answered, 'released', label);
   await s.expectTold(told);
 }
@@ -294,9 +292,9 @@ export function conversationScenarios<Item extends InboxItem>(
     scenario('a resumed reply that fails leaves the item with the paused reply', async (s) => {
       await s.h.arrive('h');
       const paused = await pauseWith(s);
-      const failed = await s.run({ opening: 'message' }, async (reply) => {
-        await reply.resume(paused);
-        throw new Error('the model failed');
+      const failed = await s.run({ opening: 'message', resumes: paused }, (reply) => {
+        if (reply.resumed.length === 0) fail('the answer was not handed what the pause kept');
+        return Promise.reject(new Error('the model failed'));
       });
       expectOutcome(failed, 'released', 'the failed answer');
       expectOutcome(await s.run({ opening: 'wake' }), 'released', 'a wake after the failure');
@@ -308,19 +306,35 @@ export function conversationScenarios<Item extends InboxItem>(
       await s.h.arrive('i');
       const first = await pauseWith(s);
       let second: string | undefined;
-      await s.run({ opening: 'message' }, async (reply) => {
-        const resumed = await reply.resume(first);
+      await s.run({ opening: 'message', resumes: first }, async (reply) => {
         second = reply.reply;
-        if (!(await s.h.pause(reply.hold, reply.reply, idsOf(resumed)))) fail('pause turned away');
+        if (!(await s.h.pause(reply.hold, reply.reply, idsOf(reply.resumed)))) {
+          fail('pause turned away');
+        }
       });
       if (second === undefined) fail('the answer did not pause');
-      const again = second;
-      await s.run({ opening: 'message' }, async (reply) => {
-        if ((await reply.resume(first)).length > 0) fail('the first pause still had the item');
-        await s.tellRead(reply, await reply.resume(again));
-      });
-      await s.expectTold(['i']);
+      const stale = await s.run({ opening: 'wake', resumes: first }, () =>
+        fail('the first pause still had the item'),
+      );
+      expectOutcome(stale, 'released', 'a wake that goes on from the first pause');
+      await answerPaused(s, second, ['i'], 'the second answer');
     }),
+
+    scenario(
+      'a wake that goes on from a paused reply runs with nothing else waiting',
+      async (s) => {
+        await s.h.arrive('s');
+        const paused = await pauseWith(s);
+        let resumed: readonly string[] = [];
+        const ran = await s.run({ opening: 'wake', resumes: paused }, async (reply) => {
+          resumed = idsOf(reply.resumed);
+          await s.tellRead(reply, []);
+        });
+        expectOutcome(ran, 'released', 'the wake that goes on');
+        if (resumed.join() !== 's') fail(`the wake was handed ${resumed.join() || 'nothing'}`);
+        await s.expectTold(['s']);
+      },
+    ),
 
     scenario('a reply whose lease ran out cannot save what another hold told', async (s) => {
       await s.h.arrive('j');

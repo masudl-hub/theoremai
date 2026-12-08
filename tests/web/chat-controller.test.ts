@@ -48,6 +48,7 @@ type OpenTurn = {
   signal?: AbortSignal;
   line: ChatLineSink;
   end(): void;
+  fail(err: Error): void;
 };
 
 /** A host whose turns stay open until the test ends them. */
@@ -61,7 +62,7 @@ function heldHost() {
         signal?.addEventListener('abort', () =>
           reject(new DOMException('The run was stopped', 'AbortError')),
         );
-        turns.push({ request, signal, line: onLine, end: resolve });
+        turns.push({ request, signal, line: onLine, end: resolve, fail: reject });
       }),
     steer: (request) => {
       steers.push(request);
@@ -772,6 +773,96 @@ Deno.test('a message sent now while the reply waits on a gate walks away from it
   await sent;
   assertEquals(chat.getState().phase, 'idle');
   assertEquals(chat.getState().waitingGate, null);
+});
+
+/**
+ * A message the app saved itself while the reply waits on a gate, sent now: the stream says the
+ * app saved it (`landsAs`) and settles the cancelled call, and `finish` ends the stream.
+ */
+async function sentNowWhileGated(finish: (turn: OpenTurn) => void, replied: boolean) {
+  const host = heldHost();
+  const transport: TheoremTransport = {
+    ...host.transport,
+    conversation: () =>
+      Promise.resolve(
+        host.turns.length === 1
+          ? {
+              transcript: [{ id: 'u2', kind: 'user-text', text: 'Look it up' }],
+              paused: { events: gated('call-1', 'permission'), blocks: [] },
+            }
+          : {
+              transcript: [
+                { id: 'u2', kind: 'user-text', text: 'Look it up' },
+                { id: 'm-2', kind: 'user-text', text: 'Never mind' },
+                ...(replied ? [{ id: 'r-2', kind: 'text' as const, text: 'Sure.' }] : []),
+              ],
+            },
+      ),
+  };
+  const chat = createChatController({ transport, iface: hostedInterface() });
+  const asked = chat.sendText('Look it up');
+  await settle();
+  host.turns[0].line({ type: 'conversation', ref: 'ref-2', posted: true });
+  for (const line of gated('call-1', 'permission')) host.turns[0].line(line);
+  host.turns[0].end();
+  await asked;
+  chat.setDraftText('Never mind');
+  await chat.enqueue('queue');
+  const [queued] = chat.getState().pendingMessages;
+  const sent = chat.sendNow(queued);
+  await settle();
+  // The app saves the message first; the walk-away's settle comes after it.
+  const turn = host.turns[1];
+  turn.line({ type: 'conversation', ref: 'ref-2', posted: true, landsAs: ['m-2'] });
+  turn.line({
+    type: 'tool',
+    tool: {
+      name: 'lookup',
+      callId: 'call-1',
+      operationId: 'call-1',
+      at: 1,
+      phase: 'error',
+      failure: {
+        code: 'cancelled',
+        kind: 'cancelled',
+        message: 'Walked away.',
+        error: 'Cancelled.',
+      },
+    },
+  });
+  finish(turn);
+  await sent;
+  return chat.getState();
+}
+
+Deno.test('a message the app saved itself walks away from the gate: the cancelled call settles the paused reply, not a failure', async () => {
+  const state = await sentNowWhileGated((turn) => {
+    turn.line({ type: 'conversation', ref: 'ref-2', posted: true });
+    reply(turn, 'Sure.');
+  }, true);
+  // why: The cancelled call's settle once read as a call with no start, and the reply failed.
+  assertEquals(state.failure, null);
+  assertEquals(state.pendingMessages, []);
+  assertEquals(said(state.blocks).slice(-2), [
+    ['user-text', 'Never mind'],
+    ['text', 'Sure.'],
+  ]);
+});
+
+Deno.test('a message the app saved itself for a reply that runs elsewhere stays sent, with no reply here', async () => {
+  const state = await sentNowWhileGated((turn) => turn.end(), false);
+  assertEquals(state.failure, null);
+  assertEquals(state.pendingMessages, []);
+  assertEquals(said(state.blocks).at(-1), ['user-text', 'Never mind']);
+});
+
+Deno.test('a message the app saved itself stays sent when the reply after it fails', async () => {
+  const state = await sentNowWhileGated((turn) => turn.fail(new Error('lost')), false);
+  assertEquals(state.failure !== null, true);
+  // why: The app saved it, so it never goes back in the composer or the tray.
+  assertEquals(state.pendingMessages, []);
+  assertEquals(state.draftText, '');
+  assertEquals(said(state.blocks).at(-1), ['user-text', 'Never mind']);
 });
 
 /** A gated reply whose stream and conversation read stay open until the test lets them go. */

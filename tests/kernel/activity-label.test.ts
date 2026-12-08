@@ -10,7 +10,10 @@ import { toolEventsOf } from '../fixtures/events.ts';
 import { invokeRegisteredTool } from '../fixtures/test-tools.ts';
 
 Deno.test('a label takes {{x}}, a fallback, a chosen side, a list length, and its last item', () => {
-  const output = { amount: 18.4, results: [{ name: 'Lyon' }, { name: 'Paris' }] };
+  const output = {
+    amount: 18.4,
+    results: [{ name: 'Lyon' }, { name: 'Paris' }],
+  };
   const values = { input: { amount: 20, ok: true }, output };
   assertEquals(fillActivityLabel('Found {{ results.0.name }}', values), 'Found Lyon');
   assertEquals(fillActivityLabel('{amount} became {output.amount}', values), '20 became 18.4');
@@ -24,7 +27,10 @@ Deno.test('a label takes {{x}}, a fallback, a chosen side, a list length, and it
 });
 
 Deno.test('a date reads as a date, at the time the tool wrote', () => {
-  const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
+  const day = new Intl.DateTimeFormat(undefined, {
+    dateStyle: 'medium',
+    timeZone: 'UTC',
+  });
   const dayTime = new Intl.DateTimeFormat(undefined, {
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -34,6 +40,82 @@ Deno.test('a date reads as a date, at the time the tool wrote', () => {
   assertEquals(fill('2026-09-30'), day.format(Date.UTC(2026, 8, 30)));
   assertEquals(fill('2026-09-30T14:05+02:00'), dayTime.format(Date.UTC(2026, 8, 30, 14, 5)));
   assertEquals(fill('2026-02-31'), '2026-02-31');
+});
+
+Deno.test("a host's labelName names text values; a when, a count and a fallback read the call as sent", () => {
+  const names: Record<string, string> = {
+    'p.awj': 'Monty',
+    'p.x': '  Big\u202e  Monty ',
+  };
+  const labelName = (value: string) => names[value];
+  const values = {
+    input: { plant: 'p.awj', action: 'p.awj', count: 2 },
+    output: { ok: 'p.x' },
+  };
+  assertEquals(
+    fillActivityLabel('when action is p.awj: watering {plant}', values, labelName),
+    'watering Monty',
+  );
+  assertEquals(fillActivityLabel('{output.ok}', values, labelName), 'Big Monty');
+  assertEquals(fillActivityLabel('{count plant|plants}', values, labelName), '2 plants');
+  assertEquals(fillActivityLabel('{missing|p.awj}', values, labelName), 'p.awj');
+  assertEquals(fillActivityLabel('{plant}', { input: { plant: 'p.new' } }, labelName), 'p.new');
+  const dated = fillActivityLabel('{d}', { input: { d: 'd.1' } }, () => '2026-09-30');
+  assertEquals(dated, '2026-09-30');
+  const thrown = fillActivityLabel('{plant}', values, () => {
+    throw new Error('lookup down');
+  });
+  assertEquals(thrown, 'p.awj');
+});
+
+Deno.test("invokeTool's labelName names the running, done, and failed labels", async () => {
+  const base = {
+    type: 'function' as const,
+    description: 'Water a plant',
+    category: 'test',
+    access: 'read-write' as const,
+    paths: ['*'],
+    loadTier: 'T0' as const,
+    permission: 'auto' as const,
+    labels: {
+      activity: 'watering {plant}',
+      activityPast: 'watered {plant}',
+      activityFailed: "couldn't water {plant}",
+    },
+    input: z.object({ plant: z.string() }),
+    output: z.object({ ok: z.boolean() }),
+  };
+  registerTool({
+    ...base,
+    name: 'water_named',
+    handler: () => Promise.resolve({ ok: true }),
+  });
+  registerTool({
+    ...base,
+    name: 'water_named_broken',
+    handler: () => Promise.reject(new Error('can empty')),
+  });
+  registerProfile(
+    defineProfile({
+      type: 'host',
+      id: 'label_name_host',
+      tools: { allow: ['water_named', 'water_named_broken'] },
+      observability: { writeTo: false },
+    }),
+  );
+  const labelName = (value: string) => (value === 'p.awj' ? 'Monty' : undefined);
+  const call = (name: string) =>
+    invokeRegisteredTool({
+      profile: 'label_name_host',
+      name,
+      input: { plant: 'p.awj' },
+      labelName,
+    });
+  const done = await call('water_named');
+  assertEquals(toolEventsOf(done, 'running')[0]?.activity, 'watering Monty');
+  assertEquals(toolEventsOf(done, 'complete')[0]?.activityPast, 'watered Monty');
+  const failed = await call('water_named_broken');
+  assertEquals(toolEventsOf(failed, 'error')[0]?.activityPast, "couldn't water Monty");
 });
 
 Deno.test('a tool whose label reads a field it does not have is refused at registration', () => {
@@ -96,11 +178,15 @@ Deno.test('an activity label with a value it cannot show is not filled', () => {
 
 Deno.test('a long value is shown whole, and whitespace in it collapses', () => {
   assertEquals(
-    fillActivityLabel('Reading {title}', { input: { title: `${'x'.repeat(60)}😀` } }),
+    fillActivityLabel('Reading {title}', {
+      input: { title: `${'x'.repeat(60)}😀` },
+    }),
     `Reading ${'x'.repeat(60)}😀`,
   );
   assertEquals(
-    fillActivityLabel('Reading {title}', { input: { title: 'Paris\n  France' } }),
+    fillActivityLabel('Reading {title}', {
+      input: { title: 'Paris\n  France' },
+    }),
     'Reading Paris France',
   );
 });
@@ -156,7 +242,11 @@ Deno.test('post_tool receives the filled past label, and none when the call fail
     input: z.object({ title: z.string() }),
     output: z.object({ position: z.number() }),
   };
-  registerTool({ ...base, name: 'shelve_item', handler: () => Promise.resolve({ position: 3 }) });
+  registerTool({
+    ...base,
+    name: 'shelve_item',
+    handler: () => Promise.resolve({ position: 3 }),
+  });
   registerTool({
     ...base,
     name: 'shelve_item_broken',
@@ -199,7 +289,10 @@ Deno.test('a failed call shows its failed label, and a hook can ask for it on a 
     input: z.object({ title: z.string() }),
     output: z.object({ filed: z.boolean() }),
   };
-  const labels = { activityPast: 'Filed {title}', activityFailed: "Couldn't file {title}" };
+  const labels = {
+    activityPast: 'Filed {title}',
+    activityFailed: "Couldn't file {title}",
+  };
   const refuse = () => Promise.resolve({ filed: false });
   registerTool({ ...base, name: 'file_note', labels, handler: refuse });
   registerTool({ ...base, name: 'file_note_plain', handler: refuse });
@@ -232,7 +325,10 @@ Deno.test('a failed call shows its failed label, and a hook can ask for it on a 
     const [call] = toolCallsOf(events);
     return { phase: call?.state?.phase, label: call?.activityPast };
   };
-  assertEquals(await settle('file_note', false), { phase: 'complete', label: 'Filed Lamp' });
+  assertEquals(await settle('file_note', false), {
+    phase: 'complete',
+    label: 'Filed Lamp',
+  });
   assertEquals(await settle('file_note', true), {
     phase: 'complete',
     label: "Couldn't file Lamp",
@@ -364,7 +460,11 @@ Deno.test('a gate carries the tool access and its request filled from the call i
   );
   const gateOf = async (name: string, input: unknown) =>
     toolEventsOf(
-      await invokeRegisteredTool({ profile: 'request_label_host', name, input }),
+      await invokeRegisteredTool({
+        profile: 'request_label_host',
+        name,
+        input,
+      }),
       'gate',
     )[0]?.gate;
 
@@ -409,7 +509,12 @@ Deno.test('operation identity keeps distinct actions when a provider reuses its 
     ['first', 'second'].flatMap((operationId) => [
       {
         type: 'tool' as const,
-        tool: { name: 'lookup', callId: 'reused', operationId, arguments: { operationId } },
+        tool: {
+          name: 'lookup',
+          callId: 'reused',
+          operationId,
+          arguments: { operationId },
+        },
       },
       {
         type: 'tool' as const,
@@ -439,7 +544,12 @@ Deno.test('operation identity refuses a phase with different call correlation', 
       toolCallsOf([
         {
           type: 'tool',
-          tool: { name: 'lookup', callId: 'first', operationId: 'operation', arguments: {} },
+          tool: {
+            name: 'lookup',
+            callId: 'first',
+            operationId: 'operation',
+            arguments: {},
+          },
         },
         {
           type: 'tool',
@@ -499,7 +609,12 @@ Deno.test('neighbouring + lines that fit are joined in words', () => {
     'renaming Lamp to Lampy and moving Lamp to the hall',
   );
   assertEquals(
-    fill({ item_identifier: 'Lamp', nickname: 'Lampy', location: 'the hall', switched_on: true }),
+    fill({
+      item_identifier: 'Lamp',
+      nickname: 'Lampy',
+      location: 'the hall',
+      switched_on: true,
+    }),
     'renaming Lamp to Lampy, moving Lamp to the hall, and marking Lamp switched on',
   );
   assertEquals(fill({ item_identifier: 'Lamp', switched_on: false }), 'saving an item');
@@ -531,7 +646,10 @@ Deno.test('a when compares what the model sent: `is`, `is not`, `is null`, and `
   assertEquals(fits('place.room is the hall', { place: { room: 'the hall' } }), 'yes');
   assertEquals(fits('status is inactive and switched_on is false', { status: 'inactive' }), 'no');
   assertEquals(
-    fits('status is inactive and switched_on is false', { status: 'inactive', switched_on: false }),
+    fits('status is inactive and switched_on is false', {
+      status: 'inactive',
+      switched_on: false,
+    }),
     'yes',
   );
 });
@@ -539,7 +657,9 @@ Deno.test('a when compares what the model sent: `is`, `is not`, `is null`, and `
 Deno.test('a one-line label takes a when, and names the tool when it does not hold', () => {
   const label = 'when status is inactive: archiving {item_identifier}';
   assertEquals(
-    fillActivityLabel(label, { input: { status: 'inactive', item_identifier: 'Lamp' } }),
+    fillActivityLabel(label, {
+      input: { status: 'inactive', item_identifier: 'Lamp' },
+    }),
     'archiving Lamp',
   );
   assertEquals(fillActivityLabel(label, { input: { item_identifier: 'Lamp' } }), undefined);
@@ -612,7 +732,10 @@ Deno.test('a tool whose list label cannot work is refused at registration', () =
     loadTier: 'T0' as const,
     permission: 'auto' as const,
     labels: { activity },
-    input: z.object({ title: z.string().optional(), status: z.enum(['kept', 'archived']) }),
+    input: z.object({
+      title: z.string().optional(),
+      status: z.enum(['kept', 'archived']),
+    }),
     output: z.object({ saved: z.boolean() }),
     handler: () => Promise.resolve({ saved: true }),
   });
@@ -635,7 +758,10 @@ Deno.test('a mistyped list offers the list that is there, its length first when 
     properties: {
       result: {
         type: 'array',
-        items: { type: 'object', properties: { region_id: { type: 'string' } } },
+        items: {
+          type: 'object',
+          properties: { region_id: { type: 'string' } },
+        },
       },
     },
   };
@@ -650,11 +776,17 @@ Deno.test('a mistyped list offers the list that is there, its length first when 
 
 Deno.test('a count takes the word for one or for any other number', () => {
   const found = (hits: unknown[]) =>
-    fillActivityLabel('Found {length hit|hits} for {q}', { input: { q: 'memory' }, output: hits });
+    fillActivityLabel('Found {length hit|hits} for {q}', {
+      input: { q: 'memory' },
+      output: hits,
+    });
   assertEquals(found([{}]), 'Found 1 hit for memory');
   assertEquals(found([]), 'Found 0 hits for memory');
   assertEquals(found([{}, {}]), 'Found 2 hits for memory');
-  const values = { input: { total: 1234.5, name: 'x', words: 'a|b' }, output: {} };
+  const values = {
+    input: { total: 1234.5, name: 'x', words: 'a|b' },
+    output: {},
+  };
   assertEquals(fillActivityLabel('{total item|items}', values), '1,234.5 items');
   assertEquals(fillActivityLabel('{ total item|items }', values), '1,234.5 items');
   assertEquals(fillActivityLabel('{name item|items}', values), undefined);
@@ -689,11 +821,15 @@ const KEYED_INPUT = {
       anyOf: [
         {
           type: 'object',
-          properties: { save: { type: 'object', properties: { title: { type: 'string' } } } },
+          properties: {
+            save: { type: 'object', properties: { title: { type: 'string' } } },
+          },
         },
         {
           type: 'object',
-          properties: { erase: { type: 'object', properties: { id: { type: 'string' } } } },
+          properties: {
+            erase: { type: 'object', properties: { id: { type: 'string' } } },
+          },
         },
       ],
     },
@@ -720,7 +856,10 @@ Deno.test('a when asks which field a group has: `has`', () => {
 
 const FLAT_INPUT = {
   type: 'object',
-  properties: { location: { type: ['string', 'null'] }, name: { type: 'string' } },
+  properties: {
+    location: { type: ['string', 'null'] },
+    name: { type: 'string' },
+  },
 };
 
 Deno.test('`input has` asks whether a flat call sent a top-level field', () => {
@@ -736,7 +875,9 @@ Deno.test('`input has` asks whether a flat call sent a top-level field', () => {
   assertEquals(fill({ location: null }), 'clearing your location');
   assertEquals(fill({ name: 'Ana' }), 'changing your name to Ana');
   assertEquals(
-    activityLabelProblem(['when input has place: placing', 'saving'], { input: FLAT_INPUT }),
+    activityLabelProblem(['when input has place: placing', 'saving'], {
+      input: FLAT_INPUT,
+    }),
     'Line 1: "input" never has "place". It has "location" or "name".',
   );
 });
@@ -792,13 +933,18 @@ Deno.test('post_tool receives the filled request label for a call that ran, was 
     defineProfile({
       type: 'host',
       id: 'request_label_host',
-      tools: { allow: ['open_window', 'open_window_plain', 'open_window_breaks'] },
+      tools: {
+        allow: ['open_window', 'open_window_plain', 'open_window_breaks'],
+      },
       observability: { writeTo: false },
     }),
   );
   const requestAfter = async (
     name: string,
-    extra: { resume?: { granted: boolean; cause?: 'declined' }; deny?: boolean },
+    extra: {
+      resume?: { granted: boolean; cause?: 'declined' };
+      deny?: boolean;
+    },
   ) => {
     const seen: { request: string | undefined; kind: string | undefined }[] = [];
     await invokeRegisteredTool({
@@ -807,8 +953,12 @@ Deno.test('post_tool receives the filled request label for a call that ran, was 
       input: { room: 'the hall' },
       ...(extra.resume ? { resume: extra.resume } : {}),
       onStage: (ctx) => {
-        if (ctx.stage === 'post_tool') seen.push({ request: ctx.request, kind: ctx.failure?.kind });
-        if (ctx.stage === 'pre_tool' && extra.deny) return { deny: { code: 'held_back' } };
+        if (ctx.stage === 'post_tool') {
+          seen.push({ request: ctx.request, kind: ctx.failure?.kind });
+        }
+        if (ctx.stage === 'pre_tool' && extra.deny) {
+          return { deny: { code: 'held_back' } };
+        }
         return undefined;
       },
     });
@@ -818,16 +968,45 @@ Deno.test('post_tool receives the filled request label for a call that ran, was 
     { request: 'open the window in the hall', kind: undefined },
   ]);
   assertEquals(
-    await requestAfter('open_window', { resume: { granted: false, cause: 'declined' } }),
+    await requestAfter('open_window', {
+      resume: { granted: false, cause: 'declined' },
+    }),
     [{ request: 'open the window in the hall', kind: 'declined' }],
   );
-  assertEquals(await requestAfter('open_window', { resume: { granted: true }, deny: true }), [
-    { request: 'open the window in the hall', kind: 'blocked' },
-  ]);
+  assertEquals(
+    await requestAfter('open_window', {
+      resume: { granted: true },
+      deny: true,
+    }),
+    [{ request: 'open the window in the hall', kind: 'blocked' }],
+  );
   assertEquals(await requestAfter('open_window_plain', {}), [
     { request: undefined, kind: undefined },
   ]);
   assertEquals(await requestAfter('open_window_breaks', {}), [
     { request: 'open the window in the hall', kind: 'failed' },
   ]);
+});
+
+Deno.test('a labelName answer of null holds a value back: its line is skipped for the next, and a fallback fills', () => {
+  const labelName = (value: string) =>
+    value === 'p.awj' ? 'Monty' : /^[a-z]+\./.test(value) ? null : undefined;
+  const template = ['watering {plant}', 'watering a plant'];
+  assertEquals(
+    fillActivityLabel(template, { input: { plant: 'p.awj' } }, labelName),
+    'watering Monty',
+  );
+  assertEquals(
+    fillActivityLabel(template, { input: { plant: 'p.zzz' } }, labelName),
+    'watering a plant',
+  );
+  assertEquals(
+    fillActivityLabel('{plant|your plant}', { input: { plant: 'p.zzz' } }, labelName),
+    'your plant',
+  );
+  assertEquals(fillActivityLabel('{plant}', { input: { plant: 'p.zzz' } }, labelName), undefined);
+  assertEquals(
+    fillActivityLabel(template, { input: { plant: 'fern' } }, labelName),
+    'watering fern',
+  );
 });

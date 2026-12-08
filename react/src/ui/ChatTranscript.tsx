@@ -38,6 +38,7 @@ import {
   Fragment,
   memo,
   type PointerEvent,
+  type ReactElement,
   type ReactNode,
   type RefObject,
   useCallback,
@@ -69,6 +70,7 @@ import { useSecondTicker } from '../hooks/use-second-ticker.ts';
 import { type TurnClock, useTurnClock } from '../hooks/use-turn-clock.ts';
 import { useDisclosureMotion } from './disclosure-motion.ts';
 import { useEarlierPages } from './earlier-pages.ts';
+import { type FarRows, useFarRows } from './far-rows.ts';
 import { Icons, useCitationIcons } from './icons.ts';
 import {
   type LabelText,
@@ -206,6 +208,16 @@ export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
    * `blocks` loads. Default `0`: once the first message comes into view.
    */
   loadEarlierWithin?: number;
+  /**
+   * How far from the view, in heights of the view that scrolls the transcript, messages are drawn,
+   * above it and below it. A message farther away is not mounted: empty room of the height it last
+   * had holds its place, and it is drawn again from `blocks` as it comes back within reach. The
+   * first and last messages, a message that holds the focus, and a message not yet drawn are always
+   * drawn. Default: every message is drawn. Tested in Chromium; in Playwright's WebKit, scrolling
+   * up with the wheel snaps back while messages give way and come back, and real Safari is not
+   * checked.
+   */
+  drawWithin?: number;
   /**
    * Keeps neighbouring messages apart by the app's own values: given a block's `host`, return a key.
    * Neighbouring blocks from one side share a message only when their keys are equal, and a block
@@ -1958,6 +1970,7 @@ function ChatTranscriptBody({
   earlier = 'none',
   onLoadEarlier,
   loadEarlierWithin = 0,
+  drawWithin,
 }: Omit<ChatTranscriptProps, 'slots'>) {
   const groups = useMemo(
     () => groupTranscriptBlocks(blocks, dividers && new Set(Object.keys(dividers)), turnKeyOf),
@@ -1968,11 +1981,6 @@ function ChatTranscriptBody({
   const pendingPrompt = streaming ? pendingPromptOf(groups) : undefined;
   const listRef = useRef<HTMLDivElement>(null);
   useDisclosureMotion(listRef);
-  useEarlierPages(listRef, `${groups[0]?.key ?? ''}:${earlier}`, {
-    earlier,
-    onLoadEarlier,
-    within: loadEarlierWithin,
-  });
   const handlers = useBlockHandlers(blocks, onToolDecision, onAuthenticated);
   const turn = { handle, handlers, imageOutput, bodyKindPlacement, stepLayout };
 
@@ -2056,14 +2064,35 @@ function ChatTranscriptBody({
     );
   }
 
+  const far = useFarRows(
+    listRef,
+    turns.map((row) => String(row.key)),
+    drawWithin,
+  );
+  // why: It runs after the far rows' hold, so the row it holds is seen where that hold left it.
+  useEarlierPages(listRef, `${groups[0]?.key ?? ''}:${earlier}`, {
+    earlier,
+    onLoadEarlier,
+    within: loadEarlierWithin,
+  });
+  const rows = far.size === 0 ? turns : turns.map((row) => farRoom(row, far));
+
   return (
     <EndedCalls.Provider value={ended}>
       {earlier === 'loading' ? <LoadingEarlier /> : null}
       <ChatMessageList ref={listRef} isStreaming={streaming} emptyState={emptyState}>
-        {turns}
+        {rows}
       </ChatMessageList>
     </EndedCalls.Provider>
   );
+}
+
+/** The row as drawn: itself, or, far from the view, empty room as tall as it last was. */
+function farRoom(row: ReactElement, far: FarRows): ReactElement {
+  const height = far.get(String(row.key));
+  if (height === undefined) return row;
+  // why: The list is a flex column that may be shorter than its rows; empty room would shrink.
+  return <div key={row.key} data-theorem-far-row="" style={{ height, flex: 'none' }} />;
 }
 
 /** The line at the transcript's top while older messages load: the app's, or Theorem's. */

@@ -470,15 +470,28 @@ export interface TurnToolResult {
   output: unknown;
 }
 
+/** Where one item of a list sits in a structured reply: the list's dotted path and its index there. */
+export interface ItemPlace {
+  path: string;
+  index: number;
+}
+
 /** What an item check reads of the turn whose reply it is checking. */
 export interface ItemCheckTurn {
   /** The value of each option the turn set. */
   options?: Readonly<Record<string, string>>;
   /** Every tool call the turn completed, in order, across its attempts. */
   toolResults: readonly TurnToolResult[];
+  /** The whole structured reply the item is in, as it is being checked. */
+  reply: unknown;
+  /**
+   * The items of `reply` that a check has refused so far, by any rule: the checks run again until
+   * no item is newly refused, so an item can be refused because of another one.
+   */
+  refused: readonly ItemPlace[];
 }
 
-/** A host function that checks one item of a list against what the turn's tools returned. */
+/** A host function that checks one item of a list against the reply and what the turn's tools returned. */
 export type ProfileItemCheck = (
   item: unknown,
   turn: ItemCheckTurn,
@@ -491,18 +504,32 @@ export type ProfileItemCheck = (
  */
 export interface ProfileItemRule {
   /**
-   * Your check on one item, given what the tools of the turn returned (turn.toolResults); its error
-   * is the reason the model reads on a rewrite and the host reads on the removed item. A throw
-   * refuses the item, reported as hook_failed.
+   * Your check on one item, given the whole reply (turn.reply), the items refused so far
+   * (turn.refused) and what the tools of the turn returned (turn.toolResults); it may run more
+   * than once on one item. Its error is the line the model reads on a rewrite and the host reads on
+   * the removed item. A throw refuses the item, reported as hook_failed.
    */
   check: ProfileItemCheck;
   /**
    * drop removes a refused item. fix first asks the model to rewrite the refused items alone, once
    * and while retries remain, then removes any refused again. The rewrite keeps the reply's schema.
-   * Removed items leave on the structured event as removed.
+   * After a removal the checks run again on what is left, and remove what they refuse, until they
+   * refuse nothing. Removed items leave on the structured event as removed.
    */
   onFail: 'drop' | 'fix';
+  /**
+   * What tells one item of this list from another, such as its id; it returns a string or a number.
+   * With it, a rewrite is read by key: a refused item takes the rewritten item with its key,
+   * wherever it sits; one with a kept item's key is ignored; one with a key the list does not
+   * hold is added at its end and checked. A refused item with no rewrite of its key is removed as
+   * unreadable, and so is one whose key another item of the list shares. Without it, the rewrite is read by its length and order. A throw is reported as
+   * hook_failed, and the item has no key.
+   */
+  key?: ProfileItemKey;
 }
+
+/** A host function that names one item of a list, for reading a rewrite of its refused items. */
+export type ProfileItemKey = (item: unknown) => string | number;
 
 /** Host validators a profile runs on its structured output. */
 export interface ProfileValidationSpec {
@@ -525,7 +552,7 @@ export interface ProfileValidationSpec {
    * @remarks Host checks on list items, keyed by the dotted path of a list in the structured
    * output.
    *
-   * @catalog outputs.validation.items.* Your check on each item of this list. A refused item never fails the reply and the rest of the reply is kept.
+   * @catalog outputs.validation.items.* Your check on each item of this list. A refused item never fails the reply, and the rest of the reply is kept unless a check refuses it once that item is gone.
    */
   items?: Record<string, ProfileItemRule>;
   /**
@@ -735,6 +762,7 @@ import type {
 import type { ProfileObservabilitySpec } from '../observability/types.ts';
 import type { CredentialSource } from './auth/credential-source.ts';
 import type { MediaTurnBehaviourSpec, ProfileTurnBehaviourSpec, TurnContinueFrom } from './stop.ts';
+import type { LabelName } from './tools/activity-label.ts';
 
 /** The model fields every model-running profile shares. */
 export interface ProfileModelFields {
@@ -1431,6 +1459,16 @@ export interface AgentRunRequest extends RunControls, ModelChoice {
    * a private address is refused (see `fetchGuarded`).
    */
   resolveHost?: ResolveHost;
+  /**
+   * Gives your name for a text value a tool label shows, such as a record's name for its id;
+   * `undefined` shows the value as the model sent it.
+   *
+   * @remarks Called with each text value a placeholder of a tool's labels fills with, in every
+   * label: running, done, failed and request. A `when` still compares the value as sent. Called
+   * when each label is filled, so a name the host learns during the turn shows from then on. A
+   * throw shows the value as sent.
+   */
+  labelName?: LabelName;
   /**
    * Sends each request a remote tool makes, once that request's network checks pass. A page whose
    * tools cannot reach a host directly sends them through its own server here.

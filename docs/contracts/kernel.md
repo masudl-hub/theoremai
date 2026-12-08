@@ -699,6 +699,7 @@ itself does. Each crash is reported once:
 | `tools.t1Policy` | No T2 tool loads up front | `hook_failed`, `hook: 'tools.t1Policy'` |
 | `credentials` (`get`, `set`, `clientSecret`, or a sealed source's `prepare`) as a tool signs in | Fails the call as not started, with `failure.code: 'hook_failed'` | `hook_failed`, `hook: 'credentials'`, with the call's `callId` |
 | `outputs.validation` field or item check | The value fails, or the item is refused | `hook_failed`, `hook: 'outputs.validation'` |
+| `outputs.validation` item `key` | The item has no key: a refused item is removed as unreadable, and an item of the rewrite is ignored | `hook_failed`, `hook: 'outputs.validation'`, for each item |
 | `compaction.trigger` | `compactAt` and `maxTokens` decide | `hook_failed`, `hook: 'compaction.trigger'` |
 | A store crash after the reply of a call that went on | The call goes on and settles | A `hook_failed` event with the call's `callId`, through `background` `event`, and a `theorem.hook_failed` event on the call's own trace |
 | `background` `event` itself | The call goes on and settles | A `theorem.hook_failed` event on the call's own trace only: no other channel is left |
@@ -1299,7 +1300,7 @@ External live execution must restore the held operation ID when it invokes a too
 
 The kernel retains no session database. React's server handler owns persisted approvals and checkpoint ownership.
 Its session store uses atomic revision checks before a pending call reaches `invokeTool`.
-Conflicting state transitions retry at most eight times. No tool executes inside that retry loop.
+Conflicting state transitions retry at most eight times, with a short random wait before each retry. In one process, changes to one session that share a session store object take turns, so they do not conflict. A tool operation lookup only reads, and a change that leaves the state as stored writes nothing. No tool executes inside that retry loop.
 The separate credential store retains its existing contract.
 The live client now checks held calls before page callbacks. It answers permission and auth gates before requesting page execution.
 A page gate cannot authorize a browser callback. A kernel-owned `dispatch` phase carries a host-issued grant.
@@ -1558,6 +1559,28 @@ to …": `'check the weather in {city}'`. The kernel fills it from the input ont
 the gate (`ToolGate.request`) of a permission or confirmation gate, beside the
 call's decided `access`; the approval card names the tool in words when the request is
 unset or a placeholder has no value.
+
+#### Names for ids
+
+Use this when a model names a record by its id and the label should show its name: `{plant}` holds
+`p.awj`, and the person should read "watering Monty". Pass `labelName` to `runTurn`, `runSession` or
+`invokeTool`: a function that takes a text value and gives your name for it, `undefined` to show the
+value as sent, or `null` to hold it back.
+
+```ts
+const names = new Map([['p.awj', 'Monty']]);
+runTurn({ profile: 'gardener', input, labelName: (value) => names.get(value) });
+```
+
+Every placeholder that fills with text asks it, in every label: running, done, failed, and the
+request on a gate. The name loses its control characters and extra whitespace, and is not read as a
+date. A `when`, a count, and a fallback read the call as the model sent it, and the call's arguments
+do not change. The kernel asks each time it fills a label, so a name your map learns during the turn
+shows from then on. When the function throws, the value shows as sent.
+
+Answer `null` for a value the person should not read, such as an id you have no name for. A line
+with a placeholder that holds it back does not fit, so the next line of the label shows, as for a
+placeholder with no value (a fallback still fills).
 
 Builtins (`type: 'builtin'`) are provider-native — kernel pins them in
 `generation.builtins` but does not execute handlers.
@@ -2324,10 +2347,23 @@ paths; failures can trigger repair turns via `input.repair`.
 **Item rules.** `outputs.validation.items` holds a check for the items of one
 list, keyed by the list's dotted path (`claims`). `registerProfile` refuses a
 path no structured schema reaches as a list with an `items` schema. A refused
-item never fails the reply, and the rest of the reply is kept. A check reads the
-item and the turn: `turn.toolResults` is every tool call the turn completed
-(`{ tool, output }`, in order, across attempts), so a host can hold an item to
-what its tools returned, such as a quote to the page that was read.
+item never fails the reply. Theorem decides when the checks run and what a
+refusal does; the host's check decides which items are refused, and why.
+
+A check reads the item and the turn (`ItemCheckTurn`):
+
+| Field | What it holds |
+| --- | --- |
+| `toolResults` | Every tool call the turn completed (`{ tool, output }`, in order, across attempts), so a host can hold an item to what its tools returned, such as a quote to the page that was read |
+| `reply` | The whole structured reply the item is in, as it is being checked |
+| `refused` | The items of `reply` refused so far, by any rule, as `{ path, index }` (`ItemPlace`) |
+| `options` | The value of each option the turn set |
+
+The checks run again, each with the items refused so far, until a run refuses
+no new item (`collectItemFailures`). A refused item is not checked again. So
+one item can be refused because of another, such as a sentence that cites a
+refused claim, whatever order the rules are listed in. A check can run more
+than once on one item.
 
 | `onFail` | What happens to a refused item |
 | --- | --- |
@@ -2335,26 +2371,98 @@ what its tools returned, such as a quote to the page that was read.
 | `fix` | The model rewrites the refused items alone, once and while `maxRetries` has an attempt left; an item refused again is removed |
 
 The rewrite is one attempt: it reads only the refused items and each check's
-error (`claims[0]: …`, counted among the refused). It keeps the turn's tools,
+error. Each is one line that starts with the item's list and its place among
+the refused items of that list (`claims[0]: …`). The check's error is the host's
+own wording of what to fix, one line for each item; the labels word the rest. It keeps the turn's tools,
 this turn's history, and the reply's schema: the answer tool and the response
 format do not change, so the provider's prompt cache of them still applies. The
 labels' `repair.items_guidance` asks for only the refused items of each list that
 held one, and `repair.items_instructions` ends the request in place of
 `repair.prompt_instructions`.
 
-A model may still write other fields or a whole list, for example when a provider
-enforces the schema. Only the lists that held a refused item are read, and the
-items tell the two shapes apart:
+**The fix request.** The request for refused items is the runtime's message,
+not the person's. Unlike other repair requests, it is not fenced in
+`<user_data>`: in that fence a model read it as data and answered in text. A
+`<user_data>` or `<turn_context>` tag inside it is removed (`stripUserFences`).
+On a turn that answers by tool (`answersByTool`), the request ends with the label
+`repair.answer_tool`, which names `final_answer`. A host's own
+`repair.items_guidance` cannot remove that line. The refused items are lines
+under `repair.section_previous_output`, not a quoted block of JSON: a model
+copied such a block back as text in place of calling the tool. Only a text
+profile has `outputs.structured`, so the request never quotes the conversation.
+
+**How the rewrite is read.** The kernel reads one rewrite, and every item it
+takes is checked again. It never asks a second time.
+
+1. **Where the answer is.** The rewrite is the answer tool's input, or the
+   response format's JSON. If a turn that answers by tool ends without calling the
+   tool, its text is read instead (`rewriteOf`). The kernel tries the whole text,
+   then the last fenced block that parses, then the text from the first `{` to the
+   last `}`. The first that parses as a JSON object is the rewrite. The reply with
+   the rewrite in it then meets the schema and field checks, as with the tool's
+   answer.
+2. **Which lists.** Only the lists that held a refused item are read. Other
+   fields are ignored.
+3. **Which items.** A list whose rule has a `key` is read by key (see
+   **Reading by key** below). For any other list, the returned list's length
+   tells the two shapes apart:
 
 | The returned list | How it is read |
 | --- | --- |
-| As long as the original, with every kept item unchanged where it was | Each rewrite by its original index |
-| As many items as were refused, none of them equal to a kept item | The rewrites by position |
-| Anything else, or no list | No rewrite, so the refused items are removed as unreadable |
+| As long as the original | The whole list: the item at each refused index is its rewrite. Kept items stay as they were, whatever the model wrote in their places |
+| At least as many items as were refused, none of them equal to a kept item, and shorter than the original when it had kept items | The rewrites by position; any more follow the last refused place |
+| Anything else, no list, or no answer that parses | No rewrite, so the refused items are removed as unreadable |
+
+A whole list whose item at a refused index equals a kept item is a reorder, not a
+fix, so it is not read. The refused items split into as many pieces as the list
+is long also read as a whole list: only the piece at each refused index is taken,
+and the other pieces are lost without a `removed` entry. With kept items, the
+length alone cannot tell this split from a whole list.
+
+Why this rule: the fix is the last attempt when `maxRetries` is 1, so a second
+request could not be sent. Before, a model that wrote a correct fix as text, or
+rewrote the whole list and reworded kept items, lost the fix, and the refused
+items were removed.
 
 Key order does not count when items are compared. Among the refused items the
-model's order is trusted, and each is checked again.
+model's order is trusted. A model may split one refused item in two, so more
+rewrites than refused items are read. Fewer are not: a dropped item and two
+merged ones look alike. A list longer than the original, with kept items, is read
+as a whole list that added to them, so a split that long is not read.
 Field validators run first; a reply they send back is rewritten whole.
+
+**Reading by key.** A list rule can name each item with `key`, a host function
+that returns a string or a number, such as `(item) => item.id`. A rewrite of
+that list is then read item by item, by key, and its length and order do not
+count (`keyedList`):
+
+| An item of the rewrite | What happens |
+| --- | --- |
+| Has the key of a refused item | It takes the place of that item, wherever it sits in the rewrite |
+| Has the key of a kept item | It is ignored, and the kept item stays as it was |
+| Has a key the list does not hold | It is added at the end of the list |
+| Has no key, or the key of an item before it in the rewrite | It is ignored |
+
+A refused item that no item of the rewrite names is removed as unreadable, with
+the cause `rewrite_unreadable`. There is no fallback to the item at its place.
+A key that two items of the list share names neither of them, so a refused item
+with a shared key is removed as unreadable too. A fixed item must keep its key:
+with another key, it is a new item, and the refused item is removed.
+Every item that is taken or added is checked again, as for a list read by its
+shape. A `key` that throws is reported as `hook_failed`, and the item it was
+given has no key. A key that returns another type also gives no key.
+
+Why: a model asked for the refused items may write the whole list again in its
+own order. At the same length, a list read by its shape then takes the item at
+each refused place, which can be a kept item, and the fix is lost.
+
+**Settling.** When items are removed, the checks run again on what is left,
+and the items they refuse are removed too, until they refuse none
+(`settleItems`). No rewrite is asked for. This holds whether the items were
+dropped, refused again after their rewrite, or left without a readable
+rewrite. Each run removes at least one item, so it ends. The kept reply is one
+that the checks pass whole: a sentence whose cited claim was removed does not
+stay. Each removed item carries the error of the check that removed it.
 
 An item removed for want of a readable rewrite keeps the check's first error as
 its `reason`, and carries `cause: { kind: 'rewrite_unreadable', message }`. The

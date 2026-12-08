@@ -154,8 +154,10 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     'Sent to the model when an item rule rejects some items of a list in its structured reply and asks for those items alone to be rewritten.',
   'repair.items_instructions':
     'The numbered steps at the end of the repair request that asks for rejected list items alone.',
+  'repair.answer_tool':
+    'The last line of the request for rejected list items alone, on a turn that answers through the answer tool: it names the tool the corrected items go through. Takes {tool}.',
   'repair.rewrite_unreadable':
-    'The `cause.message` on a removed list item whose rewrite could not be read: the returned list was neither the rejected items alone nor the whole list with every kept item unchanged. The host reads it on the removed item, and a model that called this agent reads it in the tool result.',
+    'The `cause.message` on a removed list item whose rewrite could not be read: no answer or JSON in the text came back, or the returned list was neither the rejected items alone (at least as many as were rejected) nor the whole list. The host reads it on the removed item, and a model that called this agent reads it in the tool result.',
   'repair.cut_off_guidance':
     'Sent to the model when its answer was cut off at the output limit and it is asked to give it again, shorter.',
   'repair.reply_cut_off':
@@ -181,7 +183,7 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
   'repair.history_heading':
     'The heading over the recent conversation in the repair request. Takes {count}, the number of messages shown.',
   'repair.section_previous_output':
-    "The heading over the model's rejected output in the repair request.",
+    "The heading over the model's rejected output in the repair request; in the request for rejected list items alone, over one line for each item.",
   'repair.section_validator_rejection':
     "The heading over the validator's or egress check's reason in the repair request.",
   'repair.section_repair_guidance': 'The heading over the repair guidance in the repair request.',

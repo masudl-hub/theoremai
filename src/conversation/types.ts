@@ -124,16 +124,18 @@ export interface ConversationInbox<Item extends InboxItem = InboxItem> {
  * `hold` when the app names it; a message with `takeOver` takes it from any hold that has it. A
  * `follow_up` runs under the hold a run before it returned with `continue`. A message that goes
  * on a paused reply names that reply in `reply`, so the reply keeps its id; otherwise each reply
- * gets a new id.
+ * gets a new id. A reply that goes on from a paused reply names it in `resumes`: what that reply
+ * kept is handed to this one as it opens (`ReplyRun.resumed`), and a wake or follow-up with
+ * nothing else waiting still runs for it.
  *
  * @remarks Name the `hold` when the app takes the conversation itself, such as in the write that
  * saves the person's message. `open` with the hold that has the conversation keeps it, so the run
  * goes on under that hold.
  */
 export type ReplyStart =
-  | { opening: 'message'; takeOver?: boolean; hold?: string; reply?: string }
-  | { opening: 'wake'; hold?: string }
-  | { opening: 'follow_up'; hold: string };
+  | { opening: 'message'; takeOver?: boolean; hold?: string; reply?: string; resumes?: string }
+  | { opening: 'wake'; hold?: string; resumes?: string }
+  | { opening: 'follow_up'; hold: string; resumes?: string };
 
 /** When the policy is asked: the moment, and what opened the reply. */
 export interface PolicyMoment extends TakeAt {
@@ -173,10 +175,11 @@ export interface ReplyRun<Item extends InboxItem = InboxItem> {
   /** The items the reply reads at this later moment, handed to it as they are returned. */
   take(at: TakeAt): Promise<readonly Item[]>;
   /**
-   * What the paused reply kept, handed to this reply as it goes on. If this reply ends without
-   * telling them, they go back to the paused reply.
+   * What the paused reply that the start `resumes` kept, handed to this reply as it opened. That
+   * reply read them before it paused, so this one tells them, or keeps them if it pauses too. If
+   * it ends without either, they go back to the paused reply.
    */
-  resume(paused: string): Promise<readonly Item[]>;
+  resumed: readonly Item[];
   /** Aborts once the hold no longer has the conversation: the reply must not save. */
   signal: AbortSignal;
 }

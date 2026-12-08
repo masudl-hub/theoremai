@@ -594,6 +594,10 @@ The built-in clients copy this reference from the gate event. Custom clients mus
 Historical events can omit operation IDs for display. They cannot authorize a new action.
 
 The handler validates versioned state and retries a conflicting transition at most eight times.
+Before each retry it waits a short random time, from 5 ms at first up to 200 ms.
+In one process, writes to one session take turns when they go through the same session store object. Give every handler and session boundary in a process that one object. Then only another process can make a write conflict.
+A lookup of a tool operation only reads, and a change that leaves the state as stored calls no `compareAndSwap`. Neither one makes a new revision.
+When the session is still busy after eight tries, the change is not saved and the user reads `session.busy`.
 It does not run tools inside this retry loop. Invalid state fails; it does not become an empty session.
 The previous session `load`/`save` contract is not supported. Existing unversioned state and versions 1 or 2 require an explicit host migration.
 An older pending gate does not prove that its body never ran. Verify the destination before restoring execution authority.

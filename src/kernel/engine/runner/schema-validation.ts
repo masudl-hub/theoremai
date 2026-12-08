@@ -220,38 +220,71 @@ function withListAt(structured: unknown, path: string, list: unknown[]): unknown
 }
 
 /**
- * Each item an item rule refuses, in the reply's own order. A path with no list has no items. A
- * check that throws refuses its item, and its error goes into `crashes`.
+ * Each item an item rule refuses, in the reply's own order. The checks run again, each told what is
+ * refused so far (`turn.refused`), until a run refuses no new item; a refused item is not checked
+ * again. A path with no list has no items. A check that throws refuses its item, and its error
+ * goes into `crashes`.
+ *
+ * why: One item can be refused because of another, such as a sentence that cites a refused claim,
+ * whatever order the rules are listed in.
  */
 async function collectItemFailures(
   structured: unknown,
   items: Record<string, ProfileItemRule> | undefined,
-  turn: ItemCheckTurn,
+  turn: Omit<ItemCheckTurn, 'reply' | 'refused'>,
   crashes: unknown[] = [],
 ): Promise<ItemFailure[]> {
   const failures: ItemFailure[] = [];
-  for (const [path, rule] of Object.entries(items ?? {})) {
-    const list = valueAt(structured, path);
-    if (!Array.isArray(list)) continue;
-    for (const [index, item] of list.entries()) {
-      let check: ValidationResult;
-      try {
-        check = await rule.check(item, turn);
-      } catch (error) {
-        crashes.push(error);
-        check = { isValid: false };
+  const refusedHere = (path: string, index: number) =>
+    failures.some((failure) => failure.path === path && failure.index === index);
+  let refusedBefore = -1;
+  while (failures.length > refusedBefore) {
+    refusedBefore = failures.length;
+    const seen: ItemCheckTurn = {
+      ...turn,
+      reply: structured,
+      refused: failures.map(({ path, index }) => ({ path, index })),
+    };
+    for (const [path, rule] of Object.entries(items ?? {})) {
+      const list = valueAt(structured, path);
+      if (!Array.isArray(list)) continue;
+      for (const [index, item] of list.entries()) {
+        if (refusedHere(path, index)) continue;
+        const failure = await checkItem(rule, path, index, item, seen, crashes);
+        if (failure) failures.push(failure);
       }
-      if (check.isValid) continue;
-      failures.push({
-        path,
-        index,
-        item,
-        reason: check.error || check.finding || `Validation failed for '${path}'`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-        onFail: rule.onFail,
-      });
     }
   }
-  return failures;
+  const paths = Object.keys(items ?? {});
+  return failures.sort(
+    (a, b) => paths.indexOf(a.path) - paths.indexOf(b.path) || a.index - b.index,
+  );
+}
+
+/** The refusal of one item by its rule, or `undefined` when the check passes it. */
+async function checkItem(
+  rule: ProfileItemRule,
+  path: string,
+  index: number,
+  item: unknown,
+  turn: ItemCheckTurn,
+  crashes: unknown[],
+): Promise<ItemFailure | undefined> {
+  let check: ValidationResult;
+  try {
+    check = await rule.check(item, turn);
+  } catch (error) {
+    crashes.push(error);
+    check = { isValid: false };
+  }
+  if (check.isValid) return undefined;
+  return {
+    path,
+    index,
+    item,
+    reason: check.error || check.finding || `Validation failed for '${path}'`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    onFail: rule.onFail,
+  };
 }
 
 /** The schema of one item of the list at `path`, or `undefined` when the path reaches no list with one. */

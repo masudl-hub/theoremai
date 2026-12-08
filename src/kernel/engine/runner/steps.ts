@@ -26,6 +26,7 @@ import {
   stageAbortStop,
 } from '../../stop.ts';
 import type { BoundSystem } from '../../system-parts.ts';
+import type { LabelName } from '../../tools/activity-label.ts';
 import { callFacts, type ToolCallBase, toolCallRequestEvent } from '../../tools/events.ts';
 import type { ToolExecuteSettlement } from '../../tools/execute.ts';
 import {
@@ -781,8 +782,9 @@ function stepCallRequest(
   call: ToolCallBase & { shown: Record<string, unknown> },
   tools: StepExecutionState['tools'],
   step: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount'>,
+  labelName: LabelName | undefined,
 ): TurnEventOf<'tool'> {
-  const facts = callFacts(tools.get(call.name), call.shown);
+  const facts = callFacts(tools.get(call.name), call.shown, labelName);
   return toolCallRequestEvent(call, call.shown, { ...step, ...facts });
 }
 
@@ -806,7 +808,7 @@ async function* handleModelCalls(
   profile: Profile,
   state: StepExecutionState,
   system: BoundSystem,
-  { onStage, signal, credentials, resolveHost, fetch, now }: Partial<TurnRequest> = {},
+  { onStage, signal, credentials, resolveHost, labelName, fetch, now }: Partial<TurnRequest> = {},
 ): AsyncGenerator<TurnEvent, boolean> {
   const { calls: upstreamCalls, reasoning } = outcome;
   if (upstreamCalls.length > 0) recordReply(state, stepReply(outcome), outcome.replyAt);
@@ -829,11 +831,16 @@ async function* handleModelCalls(
     }),
   }));
   for (const [index, call] of calls.entries()) {
-    const request = stepCallRequest(call, state.tools, {
-      ...(index === 0 && reasoning.length ? { reasoning } : {}),
-      stepId,
-      stepCallCount: calls.length,
-    });
+    const request = stepCallRequest(
+      call,
+      state.tools,
+      {
+        ...(index === 0 && reasoning.length ? { reasoning } : {}),
+        stepId,
+        stepCallCount: calls.length,
+      },
+      labelName,
+    );
     state.allEmittedEvents.push(request);
     yield request;
   }
@@ -888,6 +895,7 @@ async function* handleModelCalls(
           turn,
           credentials,
           resolveHost,
+          labelName,
           fetch,
           now,
           host: generation.host,

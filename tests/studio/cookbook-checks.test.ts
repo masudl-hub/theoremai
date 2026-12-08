@@ -4,6 +4,8 @@ import { resolveDraftItemCheck } from '../../studio/cookbooks/checks.ts';
 const check = resolveDraftItemCheck('research.scout', 'candidates');
 const PAPER = 'https://arxiv.org/abs/2401.01234v2';
 const turn = {
+  reply: {},
+  refused: [],
   toolResults: [
     {
       tool: 'search_papers',
@@ -14,6 +16,8 @@ const turn = {
   ],
 };
 const LATEX_TURN = {
+  reply: {},
+  refused: [],
   toolResults: [
     {
       tool: 'list_arxiv',

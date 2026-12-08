@@ -12,7 +12,7 @@ import type { TurnEvent, TurnEventOf } from '../types.ts';
 import { isRecord } from '../util/record.ts';
 import type { ToolAccess } from '../vocabulary.ts';
 import { accessOfParsed, toolAccessForCall } from './access.ts';
-import { fillActivityLabel, toolNameInWords } from './activity-label.ts';
+import { fillActivityLabel, type LabelName, toolNameInWords } from './activity-label.ts';
 import { formatToolFailureForModel, formatToolResult } from './model-text.ts';
 import { inputForModel } from './model-view.ts';
 import type { ToolOperationClaim } from './operation.ts';
@@ -64,16 +64,21 @@ export function failedActivity(
   profileLabels?: LabelOverrides,
   labels?: ToolLabels,
   input?: unknown,
+  labelName?: LabelName,
 ): string {
   return (
-    fillActivityLabel(labels?.activityFailed, { input }) ??
+    fillActivityLabel(labels?.activityFailed, { input }, labelName) ??
     labelText('tool.activity_failed', { tool: toolNameInWords(name) }, profileLabels)
   );
 }
 
 /** The tool's `request` label filled from the input the model sent; undefined when it has none. */
-export function requestOf(labels: ToolLabels | undefined, input: unknown): string | undefined {
-  return fillActivityLabel(labels?.request, { input });
+export function requestOf(
+  labels: ToolLabels | undefined,
+  input: unknown,
+  labelName?: LabelName,
+): string | undefined {
+  return fillActivityLabel(labels?.request, { input }, labelName);
 }
 
 /** `request` as a spreadable field: nothing when the call has none. */
@@ -107,8 +112,9 @@ function factsOf(
   labels: ToolLabels | undefined,
   access: ToolAccess | undefined,
   input: unknown,
+  labelName: LabelName | undefined,
 ): CallFacts {
-  const activity = fillActivityLabel(labels?.activity, { input });
+  const activity = fillActivityLabel(labels?.activity, { input }, labelName);
   return { ...(activity ? { activity } : {}), ...(access ? { access } : {}) };
 }
 
@@ -116,8 +122,12 @@ function factsOf(
  * The tool's `activity` label filled from `input` as the model sent it, and the call's access: no
  * access when no tool has the call's name or the tool cannot pick one for this input.
  */
-export function callFacts(tool: RegisteredTool | undefined, input: unknown): CallFacts {
-  return factsOf(tool?.labels, tool && toolAccessForCall(tool, input), input);
+export function callFacts(
+  tool: RegisteredTool | undefined,
+  input: unknown,
+  labelName?: LabelName,
+): CallFacts {
+  return factsOf(tool?.labels, tool && toolAccessForCall(tool, input), input, labelName);
 }
 
 /** The first event of every call. */
@@ -224,7 +234,7 @@ function toolRunningEvent(
           },
         }
       : {}),
-    ...factsOf(tool.labels, accessOfParsed(tool, rawInput), rawInput),
+    ...factsOf(tool.labels, accessOfParsed(tool, rawInput), rawInput, ctx.labelName),
   });
 }
 

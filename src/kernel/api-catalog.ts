@@ -147,6 +147,10 @@ export const REQUEST_FIELDS: Record<RequestPath, FieldMeta> = withFieldDocs<Requ
   'runTurn.resolveHost': {
     type: 'ResolveHost',
   },
+  'runTurn.labelName': {
+    type: '(value: string) => string | undefined',
+    unset: 'Each value shows as the model sent it',
+  },
   'runTurn.fetch': {
     type: 'typeof fetch',
     unset: 'The global fetch',

@@ -64,3 +64,36 @@ jobs:
         with:
           name: studio-browser-failures-${{ matrix.shard }}
           path: studio/test-results/
+
+  # The transcript alone in Astryx's ChatLayout (`studio/e2e/transcript`): scrolling it, with no
+  # studio and no model.
+  transcript-browser:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - name: Install dependencies
+        run: |
+          npm ci
+          npm --prefix web ci
+          npm --prefix react ci
+          npm --prefix studio ci
+
+      - name: Install the browser
+        run: npx --prefix studio playwright install --with-deps chromium
+
+      - name: Scroll the transcript
+        run: npm --prefix studio run test:browser:transcript -- --project chromium
+
+      - name: Keep what the failed tests saw
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: transcript-browser-failures
+          path: studio/test-results/

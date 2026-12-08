@@ -32,6 +32,8 @@ import type { BoundSystem } from '../../system-parts.ts';
 import type {
   AttemptReason,
   Profile,
+  ProfileItemKey,
+  ProfileItemRule,
   ProfileOutputsSpec,
   ResolvedGeneration,
   TurnEvent,
@@ -41,7 +43,7 @@ import type {
   TurnStop,
 } from '../../types.ts';
 import { findLast } from '../../util/find-last.ts';
-import type { RepairSteps } from '../repair.ts';
+import type { ItemFixForm } from '../repair.ts';
 import { guardrailCheckAttributes } from '../turn-trace.ts';
 import {
   collectItemFailures,
@@ -286,7 +288,7 @@ function updateFlowForRetry(
   profile: Profile,
   nextReq: TurnRequest,
   reason: AttemptReason,
-  steps?: RepairSteps,
+  form?: ItemFixForm,
 ): TurnEventOf<'attempt'> {
   flow.currentAttempt++;
   state.trace.attempt = flow.currentAttempt;
@@ -299,12 +301,12 @@ function updateFlowForRetry(
     const before = state.currentHistory.length;
     appendUserInput(
       state,
-      resolveInputParts(profile, { ...safe, input: { repair: safe.input?.repair } }, steps),
+      resolveInputParts(profile, { ...safe, input: { repair: safe.input?.repair } }, form),
     );
     for (const message of state.currentHistory.slice(before)) quotesOwnReply(state, message);
   } else {
     // why: An image or speech call reads only its input: the repair replaces the prompt.
-    const input = resolveInputParts(profile, safe, steps);
+    const input = resolveInputParts(profile, safe, form);
     quotesOwnReply(state, input);
     flow.currentGen = { ...flow.currentGen, input };
   }
@@ -394,16 +396,6 @@ async function* handleEgressGate(
   return 'pass';
 }
 
-/** The refused items of each list, in the reply's own shape and order. */
-function refusedLists(refused: ItemFailure[]): unknown {
-  let lists: unknown = {};
-  for (const path of new Set(refused.map((failure) => failure.path))) {
-    const items = refused.filter((failure) => failure.path === path).map(({ item }) => item);
-    lists = withListAt(lists, path, items);
-  }
-  return lists;
-}
-
 /** Whether two JSON values are equal, whatever order their keys are in. */
 function sameJson(a: unknown, b: unknown): boolean {
   if (a === b) return true;
@@ -421,43 +413,117 @@ function sameJson(a: unknown, b: unknown): boolean {
 }
 
 /**
- * The rewrite of each refused item of one list, by the item's index; `undefined` when `rewritten`
- * is neither shape. The whole list is as long as `list` and holds every kept item unchanged where
- * it was: it is read by index. The refused items alone are as many as were refused and hold no
- * kept item: they are read by position.
+ * The list with its refused items rewritten; `undefined` when `rewritten` is neither shape. A list
+ * as long as `list` is the whole list: the item at each refused index is its rewrite, unless it
+ * is a copy of a kept item, and every kept item stays as it was, whatever the model wrote in its
+ * place. The refused items alone hold no kept item and at least one rewrite for each refused
+ * item: they fill the refused places in order, and any more follow the last of them.
+ *
+ * why: A model asked for the refused items may write the whole list again and reword the kept
+ * ones; the request was for the refused items alone, so only those places are read. A split of
+ * the refused items exactly as long as the list reads as a whole list too: only the piece at each
+ * refused index is taken. A model may split one refused item in two. Fewer rewrites than refused
+ * items are unread: a dropped item and two merged ones look alike, and a dropped one would go
+ * unreported. A list longer than the original, with kept items, is a whole list that added to
+ * them, never a split.
  */
-function rewritesByIndex(
+function rewrittenList(
   list: unknown[],
   refused: number[],
   rewritten: unknown[],
-): Map<number, unknown> | undefined {
+): unknown[] | undefined {
   const kept = [...list.keys()].filter((index) => !refused.includes(index));
-  if (
-    rewritten.length === list.length &&
-    kept.every((index) => sameJson(rewritten[index], list[index]))
-  ) {
-    return new Map(refused.map((index) => [index, rewritten[index]]));
+  const copiesKept = (item: unknown) => kept.some((index) => sameJson(item, list[index]));
+  if (rewritten.length === list.length) {
+    if (refused.some((index) => copiesKept(rewritten[index]))) return undefined;
+    return list.map((item, index) => (refused.includes(index) ? rewritten[index] : item));
   }
   if (
-    rewritten.length === refused.length &&
-    !rewritten.some((item) => kept.some((index) => sameJson(item, list[index])))
+    rewritten.length < refused.length ||
+    (kept.length > 0 && rewritten.length > list.length) ||
+    rewritten.some(copiesKept)
   ) {
-    return new Map(refused.map((index, position) => [index, rewritten[position]]));
+    return undefined;
   }
-  return undefined;
+  const last = Math.max(...refused);
+  return list.flatMap((item, index) => {
+    const place = refused.indexOf(index);
+    if (place === -1) return [item];
+    return index === last ? rewritten.slice(place) : [rewritten[place]];
+  });
+}
+
+/** The key `key` gives `item`, or `undefined` when it gives no string or number; a throw goes into `crashes`. */
+function keyOf(
+  key: ProfileItemKey,
+  item: unknown,
+  crashes: unknown[],
+): string | number | undefined {
+  try {
+    const value = key(item);
+    return typeof value === 'string' || typeof value === 'number' ? value : undefined;
+  } catch (error) {
+    crashes.push(error);
+    return undefined;
+  }
+}
+
+/**
+ * The list with each refused item replaced by the item of `rewritten` with its key, wherever that
+ * sits, and each item with a key the list does not hold added at its end. An item of `rewritten`
+ * with a kept item's key is ignored, and so is any after the first with one key. A key that two
+ * items of the list share names neither. A refused item with no key, or none of `rewritten` with
+ * its key, stays and is returned in `unread`.
+ *
+ * why: A model asked for the refused items may answer with the whole list in its own order, and
+ * retype the kept items; a key says which item is which, where the length and order cannot.
+ */
+function keyedList(
+  list: unknown[],
+  refused: number[],
+  rewritten: unknown[],
+  key: ProfileItemKey,
+  crashes: unknown[],
+): { list: unknown[]; unread: number[] } {
+  const given = list.map((item) => keyOf(key, item, crashes));
+  const keys = given.map((itemKey) =>
+    given.indexOf(itemKey) === given.lastIndexOf(itemKey) ? itemKey : undefined,
+  );
+  const byKey = new Map<string | number, unknown>();
+  for (const item of rewritten) {
+    const itemKey = keyOf(key, item, crashes);
+    if (itemKey !== undefined && !byKey.has(itemKey)) byKey.set(itemKey, item);
+  }
+  const rewriteAt = (index: number) => {
+    const itemKey = keys[index];
+    return itemKey === undefined ? undefined : byKey.get(itemKey);
+  };
+  const next = list.map((item, index) =>
+    refused.includes(index) && rewriteAt(index) !== undefined ? rewriteAt(index) : item,
+  );
+  const listed = new Set(given);
+  const added = [...byKey].filter(([itemKey]) => !listed.has(itemKey)).map(([, item]) => item);
+  return {
+    list: [...next, ...added],
+    unread: refused.filter((index) => rewriteAt(index) === undefined),
+  };
 }
 
 /**
  * `fix.reply` with each refused item replaced by its rewrite. Only the refused lists are read from
- * `rewrite`; a missing list, or one of neither shape, is unread: its refused items stay as they
- * were and are returned in `unread`.
+ * `rewrite`. A list whose rule has a `key` is read by key (`keyedList`); any other by its shape
+ * (`rewrittenList`). A refused item left without a rewrite stays as it was and is returned in
+ * `unread`, as are all the refused items of a missing list, or of one of neither shape.
  *
  * why: The rewrite answers under the reply's whole schema, so a provider that enforces it may have
- * the model write the other fields, or a whole list, again; only the items tell the shapes apart.
+ * the model write the other fields, or a whole list, again; without a key, only the items tell the
+ * shapes apart.
  */
 function withRewrittenItems(
   fix: PendingItemFix,
   rewrite: unknown,
+  rules: Record<string, ProfileItemRule> | undefined,
+  crashes: unknown[],
 ): { reply: unknown; unread: ItemFailure[] } {
   let reply = fix.reply;
   const unread: ItemFailure[] = [];
@@ -466,19 +532,23 @@ function withRewrittenItems(
     const rewritten = valueAt(rewrite, path);
     const here = fix.refused.filter((failure) => failure.path === path);
     const refused = here.map(({ index }) => index);
-    const rewrites =
-      Array.isArray(list) && Array.isArray(rewritten)
-        ? rewritesByIndex(list, refused, rewritten)
-        : undefined;
-    if (!Array.isArray(list) || !rewrites) {
+    const key = rules?.[path]?.key;
+    if (!Array.isArray(list) || !Array.isArray(rewritten)) {
       unread.push(...here);
       continue;
     }
-    reply = withListAt(
-      reply,
-      path,
-      list.map((item, index) => (rewrites.has(index) ? rewrites.get(index) : item)),
-    );
+    if (key) {
+      const keyed = keyedList(list, refused, rewritten, key, crashes);
+      unread.push(...here.filter(({ index }) => keyed.unread.includes(index)));
+      reply = withListAt(reply, path, keyed.list);
+      continue;
+    }
+    const next = rewrittenList(list, refused, rewritten);
+    if (!next) {
+      unread.push(...here);
+      continue;
+    }
+    reply = withListAt(reply, path, next);
   }
   return { reply, unread };
 }
@@ -516,6 +586,27 @@ function withoutItems(reply: unknown, refused: ItemFailure[]): unknown {
     );
   }
   return next;
+}
+
+/**
+ * `reply` without its refused items, then without each item the checks refuse in what is left,
+ * until they refuse none. Each removal holds its own reason.
+ *
+ * why: An item can rest on one that was removed, such as a sentence that cites a removed claim;
+ * the kept reply is one the checks pass whole. Each run removes at least one item, so it ends.
+ */
+async function settleItems(
+  reply: unknown,
+  refused: ItemFailure[],
+  check: (kept: unknown) => Promise<ItemFailure[]>,
+): Promise<{ reply: unknown; removed: ItemFailure[] }> {
+  let kept = reply;
+  const removed: ItemFailure[] = [];
+  for (let gone = refused; gone.length > 0; gone = await check(kept)) {
+    kept = withoutItems(kept, gone);
+    removed.push(...gone);
+  }
+  return { reply: kept, removed };
 }
 
 /**
@@ -566,28 +657,24 @@ function startItemFix(args: {
 }): TurnEventOf<'attempt'> {
   const { flow, state, profile, reply, refused } = args;
   const positions = new Map<string, number>();
-  const rejection = refused
-    .map(({ path, reason }) => {
-      const position = positions.get(path) ?? 0;
-      positions.set(path, position + 1);
-      return `${path}[${position}]: ${reason}`;
-    })
-    .join('\n');
+  const places = refused.map(({ path }) => {
+    const position = positions.get(path) ?? 0;
+    positions.set(path, position + 1);
+    return `${path}[${position}]`;
+  });
+  const lines = (line: (failure: ItemFailure) => string) =>
+    refused.map((failure, at) => `${places[at]}: ${line(failure)}`).join('\n');
   const nextRequest = buildRepairRequest(
     flow.currentReq,
-    refusedLists(refused),
-    rejection,
+    lines(({ item }) => JSON.stringify(item)),
+    lines(({ reason }) => reason),
     labelText('repair.items_guidance', {}, profile.labels),
   );
   flow.pendingItemFix = { reply, refused };
-  return updateFlowForRetry(
-    flow,
-    state,
-    profile,
-    nextRequest,
-    'validation',
-    'repair.items_instructions',
-  );
+  return updateFlowForRetry(flow, state, profile, nextRequest, 'validation', {
+    kind: 'items',
+    ...(answersByTool(flow.currentGen) ? { answerTool: ANSWER_TOOL } : {}),
+  });
 }
 
 /** What the repair of an attempt's reply sends back: the reply, why it failed, and how to fix it. */
@@ -670,6 +757,42 @@ function parsesAsJson(text: string): boolean {
   }
 }
 
+/**
+ * What a rewrite of refused items answered: its structured output, or, on a turn that answers by
+ * tool, the JSON its text holds when it never called the answer tool. The text is read whole,
+ * then from its last fenced block that parses, then from its first `{` to its last `}`.
+ *
+ * why: A model asked for the refused items may write them as text, often in a fenced JSON block,
+ * and end without the answer tool. The fix is the last attempt, so no repair can ask again. The
+ * reply with the rewrite in it meets the schema and field checks, then every item is checked
+ * again, as with the tool's answer.
+ */
+function rewriteOf(
+  state: StepExecutionState,
+  generation: ResolvedGeneration,
+  latestStructured: unknown,
+): unknown {
+  if (latestStructured !== undefined || !answersByTool(generation)) return latestStructured;
+  const text = collectAttemptText(state.attemptEvents).trim();
+  const fenced = [...text.matchAll(/```[^\n`]*\n([\s\S]*?)```/g)].map((match) => match[1] ?? '');
+  const braces = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
+  for (const candidate of [text, ...fenced.reverse(), braces]) {
+    const value = jsonObject(candidate);
+    if (value !== undefined) return value;
+  }
+  return undefined;
+}
+
+/** `text` parsed, when it is a JSON object. */
+function jsonObject(text: string): object | undefined {
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 async function handleValidationGate(
   validation: NonNullable<ProfileOutputsSpec['validation']>,
   flow: AttemptFlowState,
@@ -685,7 +808,12 @@ async function handleValidationGate(
   if (fix) {
     // why: The attempt that just ended rewrote the refused items; the reply is the one they were refused in, with the rewrites put back.
     flow.pendingItemFix = undefined;
-    ({ reply, unread } = withRewrittenItems(fix, latestStructured));
+    ({ reply, unread } = withRewrittenItems(
+      fix,
+      rewriteOf(state, flow.currentGen, latestStructured),
+      validation.items,
+      crashes,
+    ));
     holdReply(state, reply, []);
   }
   const unparsed =
@@ -709,24 +837,18 @@ async function handleValidationGate(
   }
   if (reply === undefined) return 'pass';
   if (outcome.failed) markFailed(state, outcome.failed);
-  const refused = await collectItemFailures(
-    reply,
-    validation.items,
-    { options: turnFacts(profile, flow.currentReq), toolResults: state.toolResults },
-    crashes,
-  );
+  const turn = { options: turnFacts(profile, flow.currentReq), toolResults: state.toolResults };
+  const refused = await collectItemFailures(reply, validation.items, turn, crashes);
   if (refused.length === 0) return 'pass';
   const fixable = refused.filter((failure) => failure.onFail === 'fix');
   // invariant: Refused items get one rewrite. Refused again, they are removed.
   if (fixable.length > 0 && canRetry && !fix) {
     return startItemFix({ flow, state, profile, reply, refused: fixable });
   }
-  holdReply(
-    state,
-    withoutItems(reply, refused),
-    markUnread(refused, unread, profile),
-    outcome.failed,
+  const settled = await settleItems(reply, markUnread(refused, unread, profile), (kept) =>
+    collectItemFailures(kept, validation.items, turn, crashes),
   );
+  holdReply(state, settled.reply, settled.removed, outcome.failed);
   return 'pass';
 }
 
@@ -744,7 +866,7 @@ function* handleMissingAnswer(
 ): Generator<TurnEvent, 'continue' | 'pass'> {
   if (latestStructured !== undefined || state.lastStop?.kind !== 'completed') return 'pass';
   if (!answersByTool(flow.currentGen)) return 'pass';
-  // why: A rewrite that gives no answer leaves the reply it was fixing; the validation gate removes the refused items.
+  // why: The validation gate reads a rewrite that gives no answer from its text (`rewriteOf`); one it cannot read leaves the reply it was fixing, without the refused items.
   if (flow.pendingItemFix) return 'pass';
   const validation = profileTurnOutputs(profile)?.validation;
   if (validation && flow.currentAttempt < (validation.maxRetries ?? 0)) {

@@ -173,6 +173,11 @@ class Reader {
   }
 
   private object(shape: ObjectShape, at: Located, path: string[]) {
+    // An access picked per call is one setting: the values and the function that picks among them.
+    if (this.kind === 'tool' && path.length === 1 && path[0] === 'access') {
+      this.note('code', path, at);
+      return;
+    }
     const { open } = shape;
     const region = this.regionOf(at);
     // The last one of a name is the one that counts.

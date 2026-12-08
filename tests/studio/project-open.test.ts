@@ -134,6 +134,24 @@ registerProfile(
     tools: { allow: ['open_lookup', 'open_fetch'] },
   }),
 );
+// A tool that picks its access per call, from its input.
+registerTool({
+  type: 'function',
+  name: 'open_lamp',
+  description: 'Turns a lamp on or off, or forgets it.',
+  input: z.object({ action: z.enum(['on', 'off', 'forget']) }),
+  output: z.object({ done: z.boolean() }),
+  handler: () => Promise.resolve({ done: true }),
+  access: {
+    values: ['read-write', 'destructive'],
+    of: ({ action }) => (action === 'forget' ? 'destructive' : 'read-write'),
+  },
+  category: 'studio',
+  paths: ['*'],
+  loadTier: 'T0',
+  permission: 'auto',
+});
+registerProfile(defineProfile({ type: 'host', id: 'open-lamps', tools: { allow: ['open_lamp'] } }));
 // A profile of a type that takes no tools.
 const speaker = compileStudio(
   {
@@ -167,6 +185,18 @@ Deno.test('a project opens with the schema its replies take and the agent each a
   assert(tool);
   assertEquals([tool.agentKey, workspace.starts.tools[tool.key]], [agent.key, tool]);
   // Nothing the files hold is missing: the project compiles as it opens, so it can be saved.
+  const compiled = compileWorkspace(workspace, ON_OWN_KEYS);
+  assertEquals(compiled.ok ? [] : compiled.issues.map((issue) => issue.message), []);
+});
+
+Deno.test('a tool that picks its access per call opens at its ceiling, and its agent with it', async () => {
+  const request = new Request(`http://${HOST}/api/studio`, { headers: { host: HOST } });
+  const { workspace, problems }: StudioDescription = await (await handler(request)).json();
+  assertEquals(problems, []);
+  const agent = workspace.agents.find((held) => held.identity.agentId === 'open-lamps');
+  const tool = workspace.toolSpecs.find((held) => held.toolName === 'open_lamp');
+  assert(agent && tool);
+  assertEquals([agent.tools.allow, tool.access], [[tool.key], 'destructive']);
   const compiled = compileWorkspace(workspace, ON_OWN_KEYS);
   assertEquals(compiled.ok ? [] : compiled.issues.map((issue) => issue.message), []);
 });

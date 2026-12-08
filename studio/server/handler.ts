@@ -29,7 +29,11 @@ import {
   type TurnWiring,
 } from '@theoremjs/agents';
 import { compileDetect } from '@theoremjs/agents/guardrails/compile';
-import { createProviderRegistry, declaredInputSchema } from '@theoremjs/agents/kernel';
+import {
+  createProviderRegistry,
+  declaredInputSchema,
+  toolAccessCeiling,
+} from '@theoremjs/agents/kernel';
 import type { TheoremRewound } from '@theoremjs/web/client';
 import {
   createMemoryNotifier,
@@ -204,7 +208,13 @@ function registeredTools(): ToolRegistration[] {
       .filter((tool) => tool.type !== 'builtin')
       .map((tool) => {
         // The input as the project declared it: the kernel adds `after` again when the studio registers it.
-        const fields: Record<string, unknown> = { ...tool, inputSchema: declaredInputSchema(tool) };
+        // An access picked per call shows as its ceiling, what a reader with no call in view takes:
+        // the function that picks is the file's, set in code there, and an edit keeps it.
+        const fields: Record<string, unknown> = {
+          ...tool,
+          access: toolAccessCeiling(tool),
+          inputSchema: declaredInputSchema(tool),
+        };
         for (const own of ['handler', 'input', 'output']) delete fields[own];
         // What the file writes as code (a hook before the call, its sources) is left to the file.
         // A credential in its URL or headers stays in this load: the page gets a mask.

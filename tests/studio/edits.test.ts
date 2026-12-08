@@ -5,6 +5,7 @@ import {
   localProvider,
   openRouterProvider,
 } from '../../mod.ts';
+import { toolAccessForCall } from '../../src/kernel/tools/access.ts';
 import { newConversationKey } from '../../studio/conversation-key.ts';
 import { defaultToolSpec } from '../../studio/draft.ts';
 import { registerStudioProvider } from '../../studio/providers.ts';
@@ -244,6 +245,41 @@ Deno.test('a tool that sets after registers again when the builder edits it', as
   assertEquals(
     Object.keys(properties ?? {}).filter((key) => key === 'after'),
     ['after'],
+  );
+  defaultKernelScope.tools.register(project);
+});
+
+Deno.test('a tool that picks its access per call keeps picking it when the builder edits the tool', async () => {
+  const project = defaultKernelScope.tools.get('log_loan');
+  if (project?.type !== 'function') throw new Error('The example changed.');
+  defaultKernelScope.tools.register({
+    ...project,
+    access: {
+      values: ['read-write', 'destructive'],
+      of: (input) => ((input as { days: number }).days > 30 ? 'destructive' : 'read-write'),
+    },
+  });
+  const { workspace } = await described();
+  const edited: StudioWorkspace = {
+    ...workspace,
+    toolSpecs: workspace.toolSpecs.map((tool) =>
+      tool.toolName === 'log_loan'
+        ? { ...tool, description: 'Notes a loan, short or long.' }
+        : tool,
+    ),
+  };
+  const subjects = saveSubjects(edited, projectNames(workspace));
+  if (!subjects.ok) throw new Error(subjects.issues.join(' '));
+  await registerEdits(defaultKernelScope, subjects);
+  const tool = defaultKernelScope.tools.get('log_loan');
+  if (tool?.type !== 'function') throw new Error('The edit was not registered.');
+  assertEquals(tool.description, 'Notes a loan, short or long.');
+  assertEquals(
+    [
+      { bookId: 'b1', days: 7 },
+      { bookId: 'b1', days: 45 },
+    ].map((input) => toolAccessForCall(tool, input)),
+    ['read-write', 'destructive'],
   );
   defaultKernelScope.tools.register(project);
 });

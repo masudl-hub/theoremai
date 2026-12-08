@@ -21,6 +21,7 @@ import { loadEgressAutomata } from '../../src/guardrails/egress-stream.ts';
 import { givenUrlSets } from '../../src/guardrails/egress-urls.ts';
 import { resolveGuardrailPolicy } from '../../src/guardrails/policy.ts';
 import { createOutboundProgressiveGate } from '../../src/guardrails/progressive-yield.ts';
+import { SPOKEN_ECHO_WORDS } from '../../src/guardrails/prompt-echo.ts';
 import { DETECT_RULES } from '../../src/guardrails/rules.ts';
 import { thoughtGuardFor } from '../../src/guardrails/thought-guard.ts';
 import type { GuardrailContext } from '../../src/guardrails/types.ts';
@@ -200,10 +201,16 @@ for (const detector of DETECTORS) {
             return;
           }
           // Stopped: only the text before the match was shown, but for a canary, whose hold keeps
-          // an opening of CANARY_OPENING_MIN (4) characters, so up to 3 of its characters.
+          // an opening of CANARY_OPENING_MIN (4) characters, so up to 3 of its characters, and for
+          // an echo in a spoken reply, which lets SPOKEN_ECHO_WORDS of it through.
           assertEquals(got.blocked, true);
-          const opening = detector === 'canary_leak' ? 3 : 0;
           assertEquals(text.startsWith(got.shown), true);
+          const heard = got.shown.slice(BEFORE.length);
+          if (detector === 'prompt_leak' && boundary === 'live_reply') {
+            assertEquals(heard.split(/\s+/).filter(Boolean).length <= SPOKEN_ECHO_WORDS, true);
+            return;
+          }
+          const opening = detector === 'canary_leak' ? 3 : 0;
           assertEquals(got.shown.length <= BEFORE.length + opening, true);
         });
       }

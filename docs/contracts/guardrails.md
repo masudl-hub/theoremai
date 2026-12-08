@@ -380,7 +380,11 @@ breaks it — the same verdict as a scan of the whole reply. The prompt echo
 check rereads its own short lookback (`promptEchoScanFrom`) and holds from the
 first word of the longest run of prompt words ending the text, or from a word
 still being written that could become a prompt word (`promptEchoHoldFrom`), so
-no word of an echo reaches the host. The check keeps the prompt's words, not a
+no word of an echo reaches the host. A spoken reply (`live_reply`) is the
+exception: there a hold is silence mid-sentence, so a run of up to
+`SPOKEN_ECHO_WORDS` (6, half an echo) is released as it comes, and the hold
+starts with the word that could make it 7. A run that grows into an echo is
+blocked with at most those 6 words of it heard. The check keeps the prompt's words, not a
 list of every run, and looks for a run when it reads one. Its reading lives as
 long as the array of private stretches it read, so a turn keeps its own and
 turns that overlap never rebuild each other's. Both holds read on from where a leak
@@ -489,7 +493,14 @@ released before a later hit is not recalled — as with text, the gate withholds
 from the hit onward, and an interruption drops only what is still held. Reply
 text before the first audio streams as it clears (canary-only, only a tail that
 could start a leak waits; for the detectors and a host's patterns, only what could still
-become a match; under a host's `find`, `HOST_FIND_HOLD_LIVE` characters).
+become a match; under a host's `find`, `HOST_FIND_HOLD_LIVE` characters). In
+speech, `marker_leak` holds a marker still being written only from a `<`, or
+from a word's start once it reaches the marker's second word ("Your c"): a
+"t" or "your" ending a transcript chunk is ordinary speech. A block lets at
+most the marker's first word be heard first, or all but its last letter when
+the model writes it onto the end of another word. The markers are not secret;
+the canary after them keeps its own hold, so as in text at most its first 3
+characters are released before a block.
 Audio in a cycle that produced no transcript is dropped with a
 `live.untranscribed-audio` guardrail event. So is audio that would take the
 cycle past what its transcript read so far could say: 300 ms a character

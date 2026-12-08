@@ -1,4 +1,5 @@
 import { AspectRatio } from '@astryxdesign/core/AspectRatio';
+import { Card } from '@astryxdesign/core/Card';
 import { ClickableCard } from '@astryxdesign/core/ClickableCard';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
@@ -55,9 +56,10 @@ export type LiveCallTileProps = {
   /**
    * Called when the person asks to open the call full size, from the tile or
    * its expand control. The host decides what that means, such as going back
-   * to the call's page.
+   * to the call's page. Left out, the call has no full size here: the tile is
+   * not pressable and shows no expand control.
    */
-  onExpand: () => void;
+  onExpand?: () => void;
   /** Astryx theme, as on `LiveRunner`. */
   theme?: DefinedTheme;
   mode?: 'system' | 'light' | 'dark';
@@ -77,7 +79,7 @@ export type LiveCallTileProps = {
 
 /**
  * A small view of a running call: the camera preview, or the ink waveform
- * when the camera is off, then the call time, mute, end, and expand, and under them the call's
+ * when the camera is off, then the call time, mute, end, and expand (when `onExpand` is given), and under them the call's
  * failure or session-ended banner, as `LiveRunner` shows them. While a
  * tool runs, its name takes the time's place (unless `steps` is `false`), and a tool gate opens the same
  * dialog `LiveRunner` shows. It fills the box the host gives it; the host
@@ -105,33 +107,50 @@ function LiveCallTileBody({
   slots = {},
   video,
 }: Omit<LiveCallTileProps, 'theme' | 'mode' | 'labels'>) {
-  const t = useLabels();
+  const body = (
+    <VStack>
+      {renderLiveSlot(slots.media, call, <TileMedia call={call} video={video} />)}
+      {/* why: A gap, not padding of their own, keeps the notices off the row: with none, no node. */}
+      <VStack gap={2} padding={2}>
+        <HStack gap={1} vAlign="center">
+          <StackItem size="fill">
+            {renderLiveSlot(slots.time, call, <TileTime call={call} steps={steps} />)}
+          </StackItem>
+          <TileControls call={call} onExpand={onExpand} slot={slots.controls} />
+        </HStack>
+        {renderLiveSlot(slots.notices, call, <LiveNotices call={call} />)}
+      </VStack>
+    </VStack>
+  );
   return (
     <>
-      <ClickableCard
-        label={t('@theorem.live.expand')}
-        onClick={onExpand}
-        padding={0}
-        elevation="high"
-        width="100%"
-        style={TILE_BORDERLESS}
-      >
-        <VStack>
-          {renderLiveSlot(slots.media, call, <TileMedia call={call} video={video} />)}
-          {/* why: A gap, not padding of their own, keeps the notices off the row: with none, no node. */}
-          <VStack gap={2} padding={2}>
-            <HStack gap={1} vAlign="center">
-              <StackItem size="fill">
-                {renderLiveSlot(slots.time, call, <TileTime call={call} steps={steps} />)}
-              </StackItem>
-              <TileControls call={call} onExpand={onExpand} slot={slots.controls} />
-            </HStack>
-            {renderLiveSlot(slots.notices, call, <LiveNotices call={call} />)}
-          </VStack>
-        </VStack>
-      </ClickableCard>
+      <TileCard onExpand={onExpand}>{body}</TileCard>
       {renderLiveSlot(slots.gate, call, <LiveToolGateDialog call={call} />)}
     </>
+  );
+}
+
+/** The tile's card: pressed, it expands the call; with no expand, it is not pressable. */
+function TileCard({ onExpand, children }: { onExpand?: () => void; children: ReactNode }) {
+  const t = useLabels();
+  if (onExpand === undefined) {
+    return (
+      <Card padding={0} elevation="high" width="100%" style={TILE_BORDERLESS}>
+        {children}
+      </Card>
+    );
+  }
+  return (
+    <ClickableCard
+      label={t('@theorem.live.expand')}
+      onClick={onExpand}
+      padding={0}
+      elevation="high"
+      width="100%"
+      style={TILE_BORDERLESS}
+    >
+      {children}
+    </ClickableCard>
   );
 }
 
@@ -188,7 +207,7 @@ function TileControls({
   slot,
 }: {
   call: LiveCall;
-  onExpand: () => void;
+  onExpand: (() => void) | undefined;
   slot: LiveControlsSlot | undefined;
 }) {
   const t = useLabels();
@@ -220,7 +239,7 @@ function TileControls({
   };
   const ids = liveControlIds(
     { voiceAvailable: call.voiceAvailable, videoAvailable: false },
-    { minimize: false, captions: false, expand: true },
+    { minimize: false, captions: false, expand: onExpand !== undefined },
   );
   const controls: LiveControl[] = ids.map((id) => ({ id, node: parts[id]?.() ?? null }));
   return <>{renderLiveControls(slot, call, controls)}</>;

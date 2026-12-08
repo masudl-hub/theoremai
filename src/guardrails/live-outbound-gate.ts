@@ -1,5 +1,6 @@
 import type { TurnEventOf } from '../kernel/turn-events.ts';
 import type { Profile, TurnEvent } from '../kernel/types.ts';
+import { audioDurationMs } from '../providers/shared/pcm.ts';
 import { isStreamedCanaryEvent, type StreamedReplyEvent } from './canary.ts';
 import { detectEvent, leakScopeOf, scopeOf } from './detect-at.ts';
 import { readReply, refusalAfter, replyAfter, standingBlock } from './detect-reply.ts';
@@ -44,6 +45,10 @@ export interface LiveOutboundGateSession {
   promptLeaks?: GuardrailHit[];
   /** Omits what in the session's thoughts leaks; carries from one cycle to the next. */
   thoughts?: ThoughtGuard;
+  /** Milliseconds of audio this cycle released, counting only audio whose length its MIME type tells. */
+  spokenMs: number;
+  /** This cycle dropped audio longer than its transcript could say, and reported it. */
+  unheard?: true;
 }
 
 /** What the gate does with a batch of a live model's events: `emit` what is released, `withhold` with an error, or stay `idle` when nothing is released yet. */
@@ -53,6 +58,14 @@ export type LiveOutboundBatchResult =
   | { action: 'idle' };
 
 const UNTRANSCRIBED_HIT: GuardrailHit = { rule: 'live.untranscribed-audio', severity: 'high' };
+
+// probed 2026-12-07: three live models took 49 to 69 ms of audio per transcript character in
+// prose and up to 210 ms counting with pauses; no whole transcript fell more than 1.2 s behind
+// 300 ms a character. One model also stopped transcribing mid-reply while its audio went on: a
+// count to 30 spoken over 41 s was transcribed "One. Two. Three. Four.", one to 25 over 68 s "One.Two.".
+/** The longest a transcript character takes to say, and the audio a cycle may run ahead of its transcript. */
+const MAX_MS_PER_CHAR = 300;
+const AUDIO_AHEAD_MS = 3000;
 
 /** The canary and the system instruction are read for only while their detectors read somewhere (`scopeOf`). */
 async function createLiveOutboundGateSession(
@@ -80,6 +93,7 @@ async function createLiveOutboundGateSession(
     held: [],
     releasedTo: 0,
     withholdVisible: false,
+    spokenMs: 0,
     ...(thoughts ? { thoughts } : {}),
   };
 }
@@ -91,6 +105,8 @@ function resetCycle(session: LiveOutboundGateSession): void {
   session.releasedTo = 0;
   session.withholdVisible = false;
   session.promptLeaks = undefined;
+  session.spokenMs = 0;
+  session.unheard = undefined;
 }
 
 function withholdResult(
@@ -139,10 +155,38 @@ function releaseHeld(
       return;
     }
     if (event.type === 'media') {
-      into.push(event);
+      speakIfTranscribed(session, gate, event, into);
     }
     session.held.shift();
   }
+}
+
+/**
+ * Release `event` unless it would take the cycle's audio past what its transcript read so far
+ * could say: then the provider stopped transcribing while it went on speaking, so the audio is
+ * dropped and the cycle reports `live.untranscribed-audio` once.
+ */
+function speakIfTranscribed(
+  session: LiveOutboundGateSession,
+  gate: ProgressiveYieldGate,
+  event: TurnEventOf<'media'>,
+  into: TurnEvent[],
+): void {
+  const ms = audioDurationMs(event.media);
+  if (ms === undefined) {
+    into.push(event);
+    return;
+  }
+  const said = gate.accumulated().length * MAX_MS_PER_CHAR + AUDIO_AHEAD_MS;
+  if (session.spokenMs + ms <= said) {
+    session.spokenMs += ms;
+    into.push(event);
+    return;
+  }
+  if (session.unheard) return;
+  session.unheard = true;
+  const guardrail = guardrailFromHits('live_outbound', 'untrusted', [UNTRANSCRIBED_HIT], 'block');
+  if (guardrail) into.push(guardrail);
 }
 
 /**

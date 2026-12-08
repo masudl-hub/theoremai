@@ -491,7 +491,14 @@ text before the first audio streams as it clears (canary-only, only a tail that
 could start a leak waits; for the detectors and a host's patterns, only what could still
 become a match; under a host's `find`, `HOST_FIND_HOLD_LIVE` characters).
 Audio in a cycle that produced no transcript is dropped with a
-`live.untranscribed-audio` guardrail event. A guarded profile (a detector
+`live.untranscribed-audio` guardrail event. So is audio that would take the
+cycle past what its transcript read so far could say: 300 ms a character
+(`MAX_MS_PER_CHAR`) plus 3 s (`AUDIO_AHEAD_MS`). A model can stop transcribing
+mid-reply and keep speaking, and those words were never read. The cycle reports
+it once. The gate measures raw PCM audio whose MIME type names its rate
+(`audio/pcm;rate=24000`) and `audio/wav` with a canonical 44-byte header, the form
+a live adapter that wraps PCM in WAV hands it. Other audio is not held to the
+transcript. A guarded profile (a detector
 above `ignore` at `live_reply`) always requests the output transcript:
 `resolveTurn` forces `live.transcription.output` on. Any
 other event (tool call, `turn_complete`, …) goes at once, after the reply held

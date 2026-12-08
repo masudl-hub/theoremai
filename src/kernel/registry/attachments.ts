@@ -14,13 +14,9 @@ import type {
   TurnBlob,
   TurnMediaRef,
 } from '../types.ts';
-import { base64ToBytes, bytesToBase64 } from '../util/base64.ts';
+import { base64DecodedLength, base64ToBytes, bytesToBase64 } from '../util/base64.ts';
 import { mimeEssence } from '../util/mime.ts';
 import { mediaKindForMime, mimeAllowed, profileAccept, profileInputs } from './catalog.ts';
-
-const B64_PAD = 2;
-const B64_WORD = 4;
-const B64_TRIPLET = 3;
 
 const CSV_FORMULA = /(^|,)(\s*)("?)(?:([=@])|([+-])(?![0-9."]))/gm;
 const B64_BODY = /^[A-Za-z0-9+/]*={0,2}$/;
@@ -79,16 +75,6 @@ function requireMediaLimits(profile: Profile): MediaLimits {
     );
   }
   return limits;
-}
-
-function b64DecodedLen(data: string): number {
-  let pad = 0;
-  if (data.endsWith('==')) {
-    pad = B64_PAD;
-  } else if (data.endsWith('=')) {
-    pad = 1;
-  }
-  return Math.floor((data.length * B64_TRIPLET) / B64_WORD) - pad;
 }
 
 /**
@@ -433,7 +419,7 @@ function base64Bytes(data: string): number {
     // labels-exempt: developer-facing wire-format diagnostic, not product copy
     throw new TheoremError('request', 'attachment data must be base64');
   }
-  return b64DecodedLen(data);
+  return base64DecodedLength(data);
 }
 
 function factsOf(item: TurnBlob | TurnMediaRef): AttachmentFacts {

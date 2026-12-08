@@ -16,9 +16,12 @@ import { getProfile, registerProfile } from '../../src/kernel/default-scope.ts';
 import { assertEquals } from '../../src/kernel/engine/assert.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import type { TurnEvent } from '../../src/kernel/types.ts';
+import { base64DecodedLength } from '../../src/kernel/util/base64.ts';
+import { pcmMediaAsWav } from '../../src/providers/shared/pcm.ts';
 import { CANARY_OPENING } from '../fixtures/canary.ts';
 import { eventsOf, firstOf } from '../fixtures/events.ts';
 import { STOP_LEAKS, TAKE_OUT_LEAKS } from '../fixtures/leaks.ts';
+import { PROSE, SLOW_COUNT, TRANSCRIPT_STOPS } from '../fixtures/live-replies.ts';
 import { geminiModels } from '../fixtures/models.ts';
 import { replyText } from '../fixtures/reply.ts';
 
@@ -999,4 +1002,86 @@ Deno.test('a thought is read on a session whose reply nothing reads', async () =
   assertEquals(thought.includes(TEST_OPENAI_KEY), false);
   assertEquals(thought.includes('The key is'), true);
   assertEquals(replyText(events), 'hi');
+});
+
+/** `bytes` of silent 24 kHz PCM as the Gemini Live adapter hands the gate speech: as WAV. */
+function pcm(bytes: number): TurnEvent {
+  const groups = 'AAAA'.repeat(Math.floor(bytes / 3));
+  const rest = ['', 'AA==', 'AAA='][bytes % 3];
+  return {
+    type: 'media',
+    media: pcmMediaAsWav({ mimeType: 'audio/pcm;rate=24000', data: groups + rest }),
+  };
+}
+
+/** Plays a recorded reply through a gate, one provider message at a time, then ends its cycle; returns everything released. */
+async function playReply(reply: readonly (string | number)[]): Promise<TurnEvent[]> {
+  const s = await session(FIXED_CANARY);
+  const out: TurnEvent[] = [];
+  const take = (result: Awaited<ReturnType<typeof processLiveOutboundBatch>>) => {
+    if (result.action === 'emit') out.push(...result.events);
+  };
+  for (const message of reply) {
+    take(
+      await processLiveOutboundBatch(s, [
+        typeof message === 'string' ? said(message) : pcm(message),
+      ]),
+    );
+  }
+  take(
+    await processLiveOutboundBatch(s, [{ type: 'done', stop: { kind: 'generation_complete' } }]),
+  );
+  take(await finalizeLiveOutboundTurn(s));
+  return out;
+}
+
+/** Bytes of the PCM audio in `events`. */
+function audioBytes(events: readonly (TurnEvent | string | number)[]): number {
+  return events.reduce<number>((sum, event) => {
+    if (typeof event === 'number') return sum + event;
+    if (typeof event === 'string' || event.type !== 'media') return sum;
+    return sum + base64DecodedLength(event.media.data) - 44;
+  }, 0);
+}
+
+/** The untranscribed-audio reports in `events`. */
+function unheardReports(events: readonly TurnEvent[]): number {
+  return events.filter(
+    (event) =>
+      event.type === 'guardrail' &&
+      event.guardrail.hits.some((hit) => hit.rule === 'live.untranscribed-audio'),
+  ).length;
+}
+
+Deno.test('audio a transcript stopped covering is dropped and reported once', async () => {
+  const out = await playReply(TRANSCRIPT_STOPS);
+  const transcript = TRANSCRIPT_STOPS.filter((m) => typeof m === 'string').join('');
+  // At most what the transcript could take to say, with the margin audio may run ahead.
+  const allowedBytes = (transcript.length * 300 + 3000) * 48;
+  const played = audioBytes(out);
+  assertEquals(played <= allowedBytes, true);
+  assertEquals(played < audioBytes(TRANSCRIPT_STOPS) / 3, true);
+  assertEquals(unheardReports(out), 1);
+  // The transcript itself still goes whole.
+  assertEquals(
+    out.flatMap((e) => (e.type === 'evidence' && e.text ? [e.text] : [])).join(''),
+    transcript,
+  );
+});
+
+Deno.test('every bit of audio a whole transcript covers plays, however slowly it is said', async () => {
+  for (const reply of [SLOW_COUNT, PROSE]) {
+    const out = await playReply(reply);
+    assertEquals(audioBytes(out), audioBytes(reply));
+    assertEquals(unheardReports(out), 0);
+  }
+});
+
+Deno.test('audio whose MIME type does not tell its length is not measured against the transcript', async () => {
+  const s = await session(FIXED_CANARY);
+  assertEquals(await processLiveOutboundBatch(s, [said('Hi.'), audio(1)]), {
+    action: 'emit',
+    events: [said('Hi.'), audio(1)],
+  });
+  assertEquals(s.spokenMs, 0);
 });

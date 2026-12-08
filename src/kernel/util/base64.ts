@@ -12,3 +12,13 @@ export function bytesToBase64(bytes: Uint8Array): string {
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
   return btoa(bin);
 }
+
+/** Bytes in one base64 group, and the characters that spell them. */
+const GROUP_BYTES = 3;
+const GROUP_CHARS = 4;
+
+/** The number of bytes base64 `data` decodes to, read from its length and padding without decoding it. */
+export function base64DecodedLength(data: string): number {
+  const pad = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0;
+  return Math.floor((data.length * GROUP_BYTES) / GROUP_CHARS) - pad;
+}

@@ -991,7 +991,7 @@ Deno.test('fieldText puts the host line on an input field, and refuses a field t
   const scope = scopeWith({ fieldText: { text: 'The question, whole.' } });
   const tool = scope.tools.get('ask_researcher');
   assertEquals(tool?.type === 'agent' ? tool.inputSchema.properties : undefined, {
-    text: { type: 'string', pattern: '\\S', description: 'The question, whole.' },
+    text: { type: 'string', description: 'The question, whole.' },
   });
   assertThrows(
     () => scopeWith({ fieldText: { voice: 'Speech.' } }),
@@ -1004,7 +1004,7 @@ Deno.test('a host field reaches the hook and never the called agent', async () =
   const scope = scopeWith({ hostFields: { media: z.string().describe('A stored file.') } });
   const tool = scope.tools.get('ask_researcher');
   assertEquals(tool?.type === 'agent' ? tool.inputSchema.properties : undefined, {
-    text: { type: 'string', pattern: '\\S' },
+    text: { type: 'string' },
     media: { type: 'string', description: 'A stored file.' },
   });
   const calls: AgentCall[] = [];

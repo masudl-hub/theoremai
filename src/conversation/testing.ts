@@ -56,7 +56,9 @@ function fail(message: string): never {
 }
 
 function expectOutcome(run: ConversationRun, outcome: ConversationRun['outcome'], when: string) {
-  if (run.outcome !== outcome) fail(`${when}: the run ended ${run.outcome}, not ${outcome}`);
+  if (run.outcome !== outcome) {
+    fail(`${when}: the run ended ${run.outcome}, not ${outcome}`);
+  }
 }
 
 /** A scenario's harness, with the runs it makes and what was given up. */
@@ -87,7 +89,9 @@ class Scene<Item extends InboxItem> {
   /** Saves the reply, telling what it opened with and `later`. */
   async tellRead(reply: ReplyRun<Item>, later: readonly Item[]): Promise<void> {
     const read = idsOf([...reply.opened, ...reply.resumed, ...later]);
-    if (!(await this.h.settle(reply.hold, reply.reply, read))) fail('the save was turned away');
+    if (!(await this.h.settle(reply.hold, reply.reply, read))) {
+      fail('the save was turned away');
+    }
   }
 
   /** Runs follow-ups until the conversation is let go. */
@@ -107,7 +111,9 @@ class Scene<Item extends InboxItem> {
       if (times !== 1) fail(`${id} was told ${times} times, not once`);
     }
     const extra = told.filter((id) => !expected.includes(id));
-    if (extra.length > 0) fail(`told what it should not have: ${extra.join(', ')}`);
+    if (extra.length > 0) {
+      fail(`told what it should not have: ${extra.join(', ')}`);
+    }
   }
 
   async expectUnread(): Promise<void> {
@@ -175,7 +181,9 @@ export function conversationScenarios<Item extends InboxItem>(
     scenario('a message under the hold the app already took runs, and lets go', async (s) => {
       await s.h.arrive('r');
       const opened = await s.h.inbox.open(s.h.conversation, 'app-hold');
-      if (opened.outcome !== 'opened') fail('the app did not take the conversation');
+      if (opened.outcome !== 'opened') {
+        fail('the app did not take the conversation');
+      }
       const ran = await s.run({ opening: 'message', hold: 'app-hold' });
       expectOutcome(ran, 'released', 'the message');
       await s.expectTold(['r']);
@@ -183,14 +191,18 @@ export function conversationScenarios<Item extends InboxItem>(
 
     scenario('a message under a hold the app does not have is held', async (s) => {
       const opened = await s.h.inbox.open(s.h.conversation, 'other-hold');
-      if (opened.outcome !== 'opened') fail('the other hold did not take the conversation');
+      if (opened.outcome !== 'opened') {
+        fail('the other hold did not take the conversation');
+      }
       let replied = false;
       const ran = await s.run({ opening: 'message', hold: 'app-hold' }, () => {
         replied = true;
         return Promise.resolve();
       });
       expectOutcome(ran, 'held', 'the message');
-      if (replied) fail('a message under a hold it does not have ran a reply');
+      if (replied) {
+        fail('a message under a hold it does not have ran a reply');
+      }
     }),
 
     scenario('an item that arrives during a step is read at the next moment', async (s) => {
@@ -205,7 +217,9 @@ export function conversationScenarios<Item extends InboxItem>(
     scenario('an item that arrives while the reply saves is told by a follow-up', async (s) => {
       const ran = await s.run({ opening: 'message' }, async (reply) => {
         await s.h.arrive('c');
-        if (await s.h.settle(reply.hold, reply.reply, ['c'])) fail('saved an item it never read');
+        if (await s.h.settle(reply.hold, reply.reply, ['c'])) {
+          fail('saved an item it never read');
+        }
         await s.tellRead(reply, []);
       });
       expectOutcome(ran, 'continue', 'the message');
@@ -293,7 +307,9 @@ export function conversationScenarios<Item extends InboxItem>(
       await s.h.arrive('h');
       const paused = await pauseWith(s);
       const failed = await s.run({ opening: 'message', resumes: paused }, (reply) => {
-        if (reply.resumed.length === 0) fail('the answer was not handed what the pause kept');
+        if (reply.resumed.length === 0) {
+          fail('the answer was not handed what the pause kept');
+        }
         return Promise.reject(new Error('the model failed'));
       });
       expectOutcome(failed, 'released', 'the failed answer');
@@ -331,7 +347,9 @@ export function conversationScenarios<Item extends InboxItem>(
           await s.tellRead(reply, []);
         });
         expectOutcome(ran, 'released', 'the wake that goes on');
-        if (resumed.join() !== 's') fail(`the wake was handed ${resumed.join() || 'nothing'}`);
+        if (resumed.join() !== 's') {
+          fail(`the wake was handed ${resumed.join() || 'nothing'}`);
+        }
         await s.expectTold(['s']);
       },
     ),
@@ -344,7 +362,9 @@ export function conversationScenarios<Item extends InboxItem>(
         expectOutcome(await s.run({ opening: 'wake' }), 'released', 'the second hold');
         late = await s.h.settle(reply.hold, reply.reply, idsOf(reply.opened));
       });
-      if (late !== false) fail('the first hold saved after its lease ran out');
+      if (late !== false) {
+        fail('the first hold saved after its lease ran out');
+      }
       expectOutcome(first, 'lost', 'the first hold');
       await s.expectTold(['j']);
     }),
@@ -365,11 +385,15 @@ export function conversationScenarios<Item extends InboxItem>(
             late = await s.h.settle(reply.hold, reply.reply, idsOf(reply.opened));
             second = await s.h.settle(own.hold, own.reply, []);
           },
-          (items, moment) => ({ tell: moment.opening === 'follow_up' ? idsOf(items) : [] }),
+          (items, moment) => ({
+            tell: moment.opening === 'follow_up' ? idsOf(items) : [],
+          }),
         );
         await s.drain(ran);
       });
-      if (late === undefined || second === undefined) fail('the replies did not save');
+      if (late === undefined || second === undefined) {
+        fail('the replies did not save');
+      }
       if (late && second) fail('both replies saved');
       expectOutcome(first, 'lost', 'the first hold');
       await s.expectTold(['k']);
@@ -385,57 +409,86 @@ export function conversationScenarios<Item extends InboxItem>(
           expectOutcome(message, 'released', 'the message');
           late = await s.h.settle(reply.hold, reply.reply, idsOf(reply.opened));
         });
-        if (late !== false) fail('the wake saved after a message took the conversation');
+        if (late !== false) {
+          fail('the wake saved after a message took the conversation');
+        }
         expectOutcome(woke, 'lost', 'the wake');
         await s.expectTold(['q']);
       },
     ),
 
     scenario(
-      'a hold that lost its lease ends lost, and the next hold tells what came',
+      'a hold whose lease ran out keeps the conversation while no other hold took it',
       async (s) => {
         const first = await s.run({ opening: 'message' }, async (reply) => {
           await s.h.lapse();
           await s.h.arrive('l');
-          // why: Whether a lapsed hold may still save depends on the store's fences; either way it ends lost.
-          await s.h.settle(reply.hold, reply.reply, []);
+          if (!(await s.h.settle(reply.hold, reply.reply, []))) {
+            fail('the hold could not save while no other hold had the conversation');
+          }
         });
-        if (first.outcome !== 'lost') fail(`the lapsed message ended ${first.outcome}, not lost`);
+        if (first.outcome !== 'continue') {
+          fail(`the lapsed message ended ${first.outcome}, not continue`);
+        }
         if (first.failure !== undefined) fail('the lapsed message failed');
-        expectOutcome(await s.run({ opening: 'wake' }), 'released', 'the next wake');
+        await s.drain(first);
         await s.expectTold(['l']);
       },
     ),
 
-    scenario('a follow-up under a hold that lapsed ends lost, and runs no reply', async (s) => {
-      const first = await s.run({ opening: 'message' }, async (reply) => {
-        await s.h.arrive('m');
-        await s.tellRead(reply, []);
-      });
-      if (first.outcome !== 'continue') fail(`the message ended ${first.outcome}, not continue`);
-      await s.h.lapse();
-      let replied = false;
-      const late = await s.run({ opening: 'follow_up', hold: first.hold }, () => {
-        replied = true;
-        return Promise.resolve();
-      });
-      expectOutcome(late, 'lost', 'the late follow-up');
-      if (replied) fail('a follow-up ran a reply under a hold it lost');
-      expectOutcome(await s.run({ opening: 'wake' }), 'released', 'the next wake');
-      await s.expectTold(['m']);
-    }),
+    scenario(
+      'a follow-up under a hold whose lease ran out runs while no other hold took it',
+      async (s) => {
+        const first = await s.run({ opening: 'message' }, async (reply) => {
+          await s.h.arrive('m');
+          await s.tellRead(reply, []);
+        });
+        expectOutcome(first, 'continue', 'the message');
+        await s.h.lapse();
+        await s.drain(first);
+        await s.expectTold(['m']);
+      },
+    ),
+
+    scenario(
+      'a follow-up under a hold another took once its lease ran out ends lost, and runs no reply',
+      async (s) => {
+        const first = await s.run({ opening: 'message' }, async (reply) => {
+          await s.h.arrive('t');
+          await s.tellRead(reply, []);
+        });
+        if (first.outcome !== 'continue') {
+          fail(`the message ended ${first.outcome}, not continue`);
+        }
+        await s.h.lapse();
+        expectOutcome(await s.run({ opening: 'wake' }), 'released', 'the wake that took it');
+        let replied = false;
+        const late = await s.run({ opening: 'follow_up', hold: first.hold }, () => {
+          replied = true;
+          return Promise.resolve();
+        });
+        expectOutcome(late, 'lost', 'the late follow-up');
+        if (replied) fail('a follow-up ran a reply under a hold it lost');
+        await s.expectTold(['t']);
+      },
+    ),
 
     scenario('a reply that throws gives back what it read, with its handover', async (s) => {
       await s.h.arrive('n');
       const thrown = new Error('the model failed');
       const ran = await s.run({ opening: 'wake' }, () => Promise.reject(thrown));
-      if (ran.outcome !== 'continue') fail(`the failed wake ended ${ran.outcome}, not continue`);
-      if (ran.failure !== thrown) fail('the failure was not returned');
+      if (ran.outcome !== 'continue') {
+        fail(`the failed wake ended ${ran.outcome}, not continue`);
+      }
+      if (ran.failure !== thrown) {
+        fail('the failure was not returned');
+      }
       const { items } = await s.h.inbox.read(s.h.conversation);
       const back = items.find((item) => item.id === 'n');
       if (back === undefined) fail('the item was not given back');
-      if (back.handovers.length !== 1)
+      if (back.handovers.length !== 1) {
         fail(`the item has ${back.handovers.length} handovers, not 1`);
+      }
       await s.drain(ran);
       await s.expectTold(['n']);
     }),
@@ -453,7 +506,9 @@ export function conversationScenarios<Item extends InboxItem>(
         last = await s.run({ opening: 'follow_up', hold: last.hold }, failing, twice);
       }
       expectOutcome(last, 'released', 'after giving up');
-      if (s.gaveUp.join() !== 'o') fail(`gave up ${s.gaveUp.join() || 'nothing'}, not o once`);
+      if (s.gaveUp.join() !== 'o') {
+        fail(`gave up ${s.gaveUp.join() || 'nothing'}, not o once`);
+      }
       await s.expectUnread();
       expectOutcome(await s.run({ opening: 'wake' }), 'released', 'a wake after giving up');
       await s.expectTold([]);

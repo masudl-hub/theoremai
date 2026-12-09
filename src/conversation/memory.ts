@@ -69,8 +69,9 @@ export function createMemoryInbox<Item extends InboxItem>(
     conversations.set(key, made);
     return made;
   };
-  const has = (c: Conversation<Item>, hold: string): boolean =>
-    c.hold === hold && c.leasedUntil > now();
+  // invariant: a hold has the conversation until another hold takes it. A lapsed lease only lets
+  // another hold open; until one does, the hold renews, hands and saves as before.
+  const has = (c: Conversation<Item>, hold: string): boolean => c.hold === hold;
   const heldLive = (c: Conversation<Item>, entry: Entry<Item>): boolean =>
     entry.state === 'handed' && entry.holder !== undefined && has(c, entry.holder.hold);
   /** Handed under a hold that lost the conversation. */

@@ -31,7 +31,7 @@ The layer has no HTTP and no transcript. The app gives two things:
 ## Rules that must stay true
 
 1. **Saved first.** An item is in the inbox before anything tells it. A wake is a nudge, not a delivery: it can come twice, late, or not at all.
-2. **One hold at a time.** `open` gives the conversation to one hold, on a lease. A person's message uses `takeOver`: the old hold can no longer renew, hand, or save. An app that takes the conversation itself, such as in the write that saves the person's message, names that hold in `ReplyStart.hold`. `open` with the hold that has the conversation keeps it.
+2. **One hold at a time.** `open` gives the conversation to one hold, on a lease. A lease that runs out lets another hold `open`; until one does, the hold keeps the conversation and renews, hands and saves as before, so a reply whose server paused past its lease is not lost. A person's message uses `takeOver`: the old hold can no longer renew, hand, or save. An app that takes the conversation itself, such as in the write that saves the person's message, names that hold in `ReplyStart.hold`. `open` with the hold that has the conversation keeps it.
 3. **Told means saved.** The reply's own save marks what it told, in the same write as the reply, and only while its hold still has the conversation. A reply that fails gives back what it read, with the handover kept, so a later reply can say what came of it.
 4. **The fence.** A reply checks its hold before each save. A reply whose hold lost the conversation saves nothing. A reply to a message that lost its hold ends with an `error` line, kind `conflict`, copy `session.reply_lost`. The page shows it as a failure. Theorem does not run the reply again.
 5. **Release has a version check.** `release` lets the conversation go only while the inbox version is the one the last read saw. An item that arrives between the policy's answer and the release moves the version, so the hold reads again.
@@ -81,7 +81,7 @@ The conversation core goes on from the paused reply on each way out of the pause
 | `arrive(id)` | Saves an item, and moves the inbox version |
 | `settle(hold, reply, ids)` | A reply's save: marks `ids` told, only while `hold` has the conversation and `reply` was given each id |
 | `pause(hold, reply, ids)` | A paused reply's save, with the same check |
-| `lapse()` | Moves the clock past every lease |
+| `lapse()` | Moves the clock past every lease. The hold keeps the conversation until another hold opens |
 | `told()` | The ids told so far, once for each time one was told |
 
 `tests/conversation/memory.test.ts` runs them against `createMemoryInbox`. `tests/web/conversation-inbox.test.ts` runs them against the web handler's session-store inbox.

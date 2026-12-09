@@ -228,11 +228,12 @@ export function sessionConversationInbox(
     if (!Object.hasOwn(conversations, key)) conversations[key] = { leasedUntil: 0, entries: {} };
     return conversations[key];
   };
-  const has = (inbox: SessionConversationInbox, hold: string, at: number): boolean =>
-    inbox.hold === hold && inbox.leasedUntil > at;
+  // invariant: a hold has the chat until another hold takes it. A lapsed lease only lets another
+  // hold open; until one does, the hold renews, hands and saves as before.
+  const has = (inbox: SessionConversationInbox, hold: string): boolean => inbox.hold === hold;
   /** Handed to a reply whose hold still has the chat. */
-  const heldLive = (inbox: SessionConversationInbox, entry: SessionInboxEntry, at: number) =>
-    entry.handed !== undefined && has(inbox, entry.handed.hold, at);
+  const heldLive = (inbox: SessionConversationInbox, entry: SessionInboxEntry) =>
+    entry.handed !== undefined && has(inbox, entry.handed.hold);
   const entryOf = (inbox: SessionConversationInbox, id: string): SessionInboxEntry => {
     if (!Object.hasOwn(inbox.entries, id)) inbox.entries[id] = { handovers: [] };
     return inbox.entries[id];
@@ -253,16 +254,12 @@ export function sessionConversationInbox(
   });
   const shelfKey = (key: string) => ownKey(sessionId, key);
   /** The person's messages that wait: not told, not given up, and no live hold has them. */
-  const waitingMessages = (
-    inbox: SessionConversationInbox,
-    key: string,
-    at: number,
-  ): PersonMessage[] =>
+  const waitingMessages = (inbox: SessionConversationInbox, key: string): PersonMessage[] =>
     [...(options.shelf.get(shelfKey(key))?.values() ?? [])].filter((message) => {
       const entry = Object.hasOwn(inbox.entries, message.id)
         ? inbox.entries[message.id]
         : undefined;
-      return !entry?.givenUp && !(entry && heldLive(inbox, entry, at));
+      return !entry?.givenUp && !(entry && heldLive(inbox, entry));
     });
   /** The call's end; undefined while it runs. */
   const endOf = (state: TheoremSessionState, call: DetachedCall) =>
@@ -288,11 +285,10 @@ export function sessionConversationInbox(
     inbox: SessionConversationInbox,
     state: TheoremSessionState,
     call: DetachedCall,
-    at: number,
   ): ToolOperationOutcome | undefined => {
     const id = call.operationId;
     const entry = Object.hasOwn(inbox.entries, id) ? inbox.entries[id] : undefined;
-    if (entry?.givenUp || (entry && heldLive(inbox, entry, at))) return undefined;
+    if (entry?.givenUp || (entry && heldLive(inbox, entry))) return undefined;
     return endOf(state, call);
   };
   /** Whether this request may read the end: a saved result only as the host allows; an unresolved end always. */
@@ -316,15 +312,15 @@ export function sessionConversationInbox(
     const { calls } = await untoldCalls(key);
     const wanted = calls.filter((call) => ids.includes(call.operationId));
     return change(key, (inbox, state, at): OwnItem[] => {
-      if (!has(inbox, hold, at)) return [];
+      if (!has(inbox, hold)) return [];
       const ended = wanted.flatMap((call): OwnItem[] => {
-        const outcome = waiting(inbox, state, call, at);
+        const outcome = waiting(inbox, state, call);
         if (!outcome) return [];
         const entry = entryOf(inbox, call.operationId);
         act(entry, at);
         return [item(call.operationId, outcome, entry)];
       });
-      const messages = waitingMessages(inbox, key, at)
+      const messages = waitingMessages(inbox, key)
         .filter((message) => ids.includes(message.id))
         .map((message) => {
           const entry = entryOf(inbox, message.id);
@@ -354,7 +350,7 @@ export function sessionConversationInbox(
     },
     renew(key, hold) {
       return change(key, (inbox, _state, at) => {
-        if (!has(inbox, hold, at)) return false;
+        if (!has(inbox, hold)) return false;
         lease(inbox, hold, at);
         return true;
       });
@@ -363,13 +359,12 @@ export function sessionConversationInbox(
       const { calls } = await untoldCalls(key);
       const state = await sessions.read(sessionId);
       const inbox = state.inbox?.conversations[key] ?? { leasedUntil: 0, entries: {} };
-      const at = now();
-      const items: OwnItem[] = waitingMessages(inbox, key, at).map((message) =>
+      const items: OwnItem[] = waitingMessages(inbox, key).map((message) =>
         messageItem(message, inbox.entries[message.id]),
       );
       for (const call of calls) {
         const id = call.operationId;
-        const outcome = waiting(inbox, state, call, at);
+        const outcome = waiting(inbox, state, call);
         if (outcome && (await readable(state, id)))
           items.push(item(id, outcome, inbox.entries[id]));
       }
@@ -401,11 +396,11 @@ export function sessionConversationInbox(
       const { chat } = await untoldCalls(key);
       if (chat.pausedReply !== paused) return [];
       return change(key, (inbox, state, at) => {
-        if (!has(inbox, hold, at)) return [];
+        if (!has(inbox, hold)) return [];
         return chat.kept.flatMap((call) => {
           const outcome = endOf(state, call);
           const entry = entryOf(inbox, call.operationId);
-          if (!outcome || heldLive(inbox, entry, at)) return [];
+          if (!outcome || heldLive(inbox, entry)) return [];
           handTo(entry, hold, handover, at);
           return [item(call.operationId, outcome, entry)];
         });

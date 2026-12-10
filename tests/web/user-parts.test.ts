@@ -101,6 +101,14 @@ function heldHost() {
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+/** Waits until the host holds `count` turns: a send's first turn loads its preparation on demand. */
+async function turnsSent(host: { turns: unknown[] }, count: number): Promise<void> {
+  for (let tries = 0; host.turns.length < count; tries += 1) {
+    if (tries > 2000) throw new Error('the wait ran out');
+    await new Promise((resolve) => setTimeout(resolve, 1));
+  }
+}
+
 type Held = ReturnType<typeof heldHost>['turns'][number];
 function reply(turn: Held): void {
   turn.line({ type: 'text', text: 'ok' });
@@ -130,7 +138,7 @@ Deno.test("a sent draft carries its parts, and its text is written by the host's
   const { chat, host, write, userBlocks } = chatFor();
   write(SENT, PARTS);
   void chat.submit();
-  await settle();
+  await turnsSent(host, 1);
   assertEquals(host.turns[0].request.input.parts, PARTS);
   assertEquals(host.turns[0].request.input.text, SENT);
   assertEquals(chat.getState().draftParts, undefined);
@@ -151,12 +159,12 @@ Deno.test('a queued draft keeps its parts until it is sent', async () => {
   const { chat, host, write } = chatFor();
   write('first');
   void chat.submit();
-  await settle();
+  await turnsSent(host, 1);
   write(SENT, PARTS);
   await chat.submit();
   assertEquals(chat.getState().pendingMessages[0].draft.parts, PARTS);
   reply(host.turns[0]);
-  await settle();
+  await turnsSent(host, 2);
   assertEquals(host.turns[1].request.input.parts, PARTS);
   reply(host.turns[1]);
 });
@@ -183,7 +191,7 @@ Deno.test('a steer carries its parts, and the landed message keeps them', async 
   const { chat, host, write, userBlocks } = chatFor();
   write('first');
   void chat.submit();
-  await settle();
+  await turnsSent(host, 1);
   write(SENT, PARTS);
   await chat.enqueue('steer');
   assertEquals(host.steers[0].input.parts, PARTS);

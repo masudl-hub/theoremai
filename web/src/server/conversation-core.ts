@@ -59,15 +59,20 @@ import {
   conversationView,
   messageReply,
   type OpenedConversation,
+  type OpenedState,
   openConversation,
+  openState,
   type PostedMessage,
   postedMessage,
   type ReplyLine,
+  type ReplyRead,
   type ReplyRunner,
   type ReplySaving,
   type ReplyToSave,
   type ReplyTurn,
   readerConversationHost,
+  readState,
+  requireWalkAway,
   rewindConversation,
   type ShapedReply,
   statelessRefusal,
@@ -83,8 +88,9 @@ import {
 } from './conversation-inbox.ts';
 import {
   awaitsEnd,
+  type ConversationState,
+  emptyConversation,
   type ReplyEnd,
-  type StoredConversation,
   type TheoremConversationStore,
   type ToolEndBlocks,
   toolEndBlocks,
@@ -229,13 +235,16 @@ export type HoldStop = {
  * The turn the app runs for one model run of a reply, as `TurnWiring.prepare` is. `run` is the
  * reply's hold of the app's `inbox`: the items it opened with, and `take` for those that arrive
  * as it runs. It is unset with no app inbox, and for the turn of an answered call unless the
- * call goes on as the reply that paused (`answeredReply: 'paused'`), whose hold it then is. A
+ * call goes on as the reply that paused (`answeredReply: 'paused'`), whose hold it then is.
+ * `read` is what the store's read said beside the history the run takes up (`ReplyRead`); the
+ * app takes from it what it would otherwise read of the chat again. A
  * `ReplyRefusal` in place of the turn makes the app's line the reply, saved as `refused`, with no
  * model run; the turn of an answered call cannot be refused.
  */
 export type ReplyPrepare<Item extends InboxItem = InboxItem> = (
   turn: NormalizedTurnRequest,
   run?: ReplyRun<Item>,
+  read?: ReplyRead,
 ) => TurnRequest | ReplyRefusal | Promise<TurnRequest | ReplyRefusal>;
 
 /**
@@ -401,7 +410,7 @@ function chatInbox<Item extends InboxItem>(
   ctx: CoreState<Item>,
   at: CoreContext,
   host: ConversationHost,
-  opened: Pick<OpenedConversation, 'conversation'>,
+  opened: { conversation: ConversationState },
   ref: () => string | null,
 ) {
   const leaseMs = ctx.options.conversationLeaseMs ?? DEFAULT_CONVERSATION_LEASE_MS;
@@ -415,7 +424,7 @@ function chatInbox<Item extends InboxItem>(
         current === null
           ? opened.conversation
           : // why: Theorem's own inbox finds untold calls anywhere in the transcript, so it reads it whole.
-            (await host.store.read(at.sessionId, current, { kind: 'whole' }))?.conversation;
+            (await readState(host, current, { kind: 'whole' }))?.conversation;
       return conversation?.id === key ? conversation : undefined;
     },
     readable: (operation) => replayAllowed(ctx, at, operation),
@@ -689,7 +698,7 @@ function holdingOf<Item extends InboxItem>(
   ctx: CoreState<Item>,
   at: CoreContext,
   host: ConversationHost,
-  opened: Pick<OpenedConversation, 'ref' | 'conversation'>,
+  opened: Pick<OpenedState | OpenedConversation, 'ref' | 'conversation'>,
 ): Holding<Item> {
   const app = appHolding(ctx, at, opened.ref);
   if (app) return app;
@@ -725,7 +734,7 @@ function heldLines<Item extends InboxItem>(
   ctx: CoreState<Item>,
   at: CoreContext,
   host: ConversationHost,
-  opened: Pick<OpenedConversation, 'ref' | 'conversation'>,
+  opened: Pick<OpenedState | OpenedConversation, 'ref' | 'conversation'>,
   start: ReplyStart,
   reply: (held: HeldRun<Item>, ref: () => string | null) => AsyncIterable<ReplyLine>,
 ): Reply {
@@ -816,7 +825,7 @@ async function follow<Item extends InboxItem>(
   if (!feed) throw new TheoremError('not_found', 'following a reply needs `replyFeed`');
   const host = conversationHost(ctx, at);
   if (!host) throw statelessRefusal('follow');
-  const opened = await openForReply(host, args.ref);
+  const opened = await openState(host, args.ref, { kind: 'none' });
   const queue: ReplyLine[] = [];
   let over = false;
   let wake = () => {};
@@ -894,12 +903,10 @@ export async function* followedUp(
 async function isPaused(
   host: ConversationHost,
   ref: string | null,
-  fallback: StoredConversation,
+  fallback: ConversationState,
 ): Promise<boolean> {
   const conversation =
-    ref === null
-      ? fallback
-      : (await host.store.read(host.sessionId, ref, { kind: 'none' }))?.conversation;
+    ref === null ? fallback : (await readState(host, ref, { kind: 'none' }))?.conversation;
   return conversation?.paused !== undefined;
 }
 
@@ -927,7 +934,7 @@ async function* chatTurn<Item extends InboxItem>(
     const { prepare } = ctx.options;
     const run = held.reads.from === 'app' ? held.reads.run : undefined;
     const prepared = await preparedTurn(
-      prepare && ((request) => prepare(request, run)),
+      prepare && ((request) => prepare(request, run, turn.read)),
       {
         profile: ctx.profile.id,
         execution: sessionToolCoordinator(ctx.sessions, at.sessionId),
@@ -1095,7 +1102,7 @@ async function wakeLines<Item extends InboxItem>(
   generation: { model?: string; effort?: string; turnId?: string },
   input?: Pick<TurnInput, 'options' | 'context'>,
 ): Promise<Reply> {
-  const opened = await openForReply(host, ref);
+  const opened = await openState(host, ref, { kind: 'none' });
   const waits = await pausedWaits(ctx, at, opened.conversation);
   if (waits) return waiting(waits);
   return heldLines(ctx, at, host, opened, goesOn(opened, { opening: 'wake' }), (held, current) =>
@@ -1108,7 +1115,7 @@ async function wakeLines<Item extends InboxItem>(
  * from it, so it is handed what that reply read, and runs for them with nothing else waiting.
  */
 function goesOn<Start extends Extract<ReplyStart, { opening: 'wake' | 'follow_up' }>>(
-  opened: Pick<OpenedConversation, 'conversation'>,
+  opened: { conversation: ConversationState },
   start: Start,
 ): Start {
   const paused = opened.conversation.paused?.reply;
@@ -1145,7 +1152,7 @@ async function* wakeReplyLines<Item extends InboxItem>(
   if (ref === null) return;
   const opened = await openForReply(host, ref);
   const walkAway = opened.conversation.paused
-    ? await takeLapsed(ctx, at, opened.conversation)
+    ? await takeLapsed(ctx, at, opened.conversation, openedBy(ctx.options.prepare, opened))
     : undefined;
   // why: an answer landed since the run was let in, so the reply still waits and the answer goes on
   if (opened.conversation.paused && !walkAway) return;
@@ -1169,7 +1176,7 @@ async function currentView<Item extends InboxItem>(
   at: CoreContext,
   host: ConversationHost,
   ref: string,
-  opened: Pick<OpenedConversation, 'conversation' | 'running'>,
+  opened: Pick<OpenedState, 'conversation' | 'running'>,
   since: string | undefined,
 ): Promise<ConversationView> {
   const { conversation, running } = opened;
@@ -1260,7 +1267,7 @@ async function wakeDue<Item extends InboxItem>(
   at: CoreContext,
   host: ConversationHost,
   ref: string,
-  conversation: StoredConversation,
+  conversation: ConversationState,
 ): Promise<boolean> {
   if (await pausedWaits(ctx, at, conversation)) return false;
   return holdingOf(ctx, at, host, { ref, conversation }).due();
@@ -1328,19 +1335,46 @@ async function messageOpened<Item extends InboxItem>(
   posted: PostedMessage;
   kept?: { host: ConversationHost; opened: OpenedConversation };
 }> {
-  const posted = postedMessage(chatInterface(ctx.chat), args.input, args.context, ctx.chat.refText);
-  const host = conversationHost(ctx, at);
-  if (!host) {
-    if (args.ref !== undefined) throw statelessRefusal('continue');
-    // labels-exempt: internal diagnostic; the user reads error.request
-    if (args.abandon) throw statelessRefusal('walk away from');
-    return { posted };
-  }
+  const { posted, host } = messageHost(ctx, at, args);
+  if (!host) return { posted };
   const opened = await openConversation(host, args.ref, {
     kind: 'message',
     ...(args.abandon ? { abandon: args.abandon } : {}),
   });
   return { posted, kept: { host, opened } };
+}
+
+/** The message as it posts, and the host of the conversation it posts on; none in a stateless chat. */
+function messageHost<Item extends InboxItem>(
+  ctx: CoreState<Item>,
+  at: CoreContext,
+  args: Pick<MessageArgs, 'ref' | 'input' | 'context' | 'abandon'>,
+): { posted: PostedMessage; host?: ConversationHost } {
+  const posted = postedMessage(chatInterface(ctx.chat), args.input, args.context, ctx.chat.refText);
+  const host = conversationHost(ctx, at);
+  if (host) return { posted, host };
+  if (args.ref !== undefined) throw statelessRefusal('continue');
+  // labels-exempt: internal diagnostic; the user reads error.request
+  if (args.abandon) throw statelessRefusal('walk away from');
+  return { posted };
+}
+
+/**
+ * Refuses the message `message` would refuse as it opens, before the app saves it. It reads the
+ * conversation without its history: the reply that runs reads it again.
+ */
+async function checkMessage<Item extends InboxItem>(
+  ctx: CoreState<Item>,
+  at: CoreContext,
+  args: Pick<MessageArgs, 'ref' | 'input' | 'context' | 'abandon'>,
+): Promise<void> {
+  const { host } = messageHost(ctx, at, args);
+  if (!host) return;
+  const conversation =
+    args.ref === undefined
+      ? emptyConversation()
+      : (await openState(host, args.ref, { kind: 'none' })).conversation;
+  requireWalkAway(conversation, args.abandon);
 }
 
 /** What a reply that runs under a hold of a run's own inbox reads. */
@@ -1487,7 +1521,13 @@ async function message<Item extends InboxItem>(
   const { host, opened } = kept;
   // why: Take the walked-away calls before streaming, so a stale one is a reply status, not a stream error.
   const walkAway = args.abandon
-    ? await takeWalkedAway(ctx, at, args.abandon, opened.conversation)
+    ? await takeWalkedAway(
+        ctx,
+        at,
+        args.abandon,
+        opened.conversation,
+        openedBy(ctx.options.prepare, opened),
+      )
     : undefined;
   // why: A message that walks away from a paused reply goes on from it, so it tells what that reply read.
   const resumes = walkAway ? opened.conversation.paused?.reply : undefined;
@@ -1570,25 +1610,33 @@ async function answer<Item extends InboxItem>(
       host,
       opened,
       call,
-      settling: settling(inPausedReply(ctx.options.prepare, asPaused, held)),
+      settling: settling(
+        openedBy(
+          ctx.options.prepare,
+          opened,
+          asPaused && held.reads.from === 'app' ? held.reads.run : undefined,
+        ),
+      ),
       runner: chatRunner(ctx, at, body, held),
     }),
   );
 }
 
 /**
- * The app's `prepare` for an answered call's turn. Going on as the reply that paused
- * (`answeredReply: 'paused'`), it is given that reply's hold of the app's inbox, as each model
- * run of the reply is; otherwise the call's turn has no reply of its own and is given none.
+ * The app's `prepare` for the turn of a held call that `opened`'s read settles: an answered call,
+ * or one walked away from. It is given what that read said, and `run`, the hold of the reply the
+ * call's turn runs in: an answer that goes on as the reply that paused (`answeredReply: 'paused'`)
+ * is given that reply's hold, as each model run of the reply is; any other call's turn has no
+ * reply of its own and is given none.
  */
-function inPausedReply<Item extends InboxItem>(
+function openedBy<Item extends InboxItem>(
   prepare: ReplyPrepare<Item> | undefined,
-  asPaused: boolean,
-  held: HeldRun<Item>,
+  opened: { host?: unknown },
+  run?: ReplyRun<Item>,
 ): ReplyPrepare<Item> | undefined {
-  if (prepare === undefined || !asPaused || held.reads.from !== 'app') return prepare;
-  const run = held.reads.run;
-  return (turn) => prepare(turn, run);
+  if (prepare === undefined) return undefined;
+  const read: ReplyRead = opened.host === undefined ? {} : { host: opened.host };
+  return (turn) => prepare(turn, run, read);
 }
 
 /**
@@ -1617,7 +1665,7 @@ async function followUp<Item extends InboxItem>(
 ): Promise<Reply> {
   const host = conversationHost(ctx, at);
   if (!host) throw statelessRefusal('wake');
-  const opened = await openForReply(host, args.ref).catch(async (err: unknown) => {
+  const opened = await openState(host, args.ref, { kind: 'none' }).catch(async (err: unknown) => {
     // why: a follow-up that cannot open its chat runs nothing, so the hold is let go at once
     await appHolding(ctx, at, args.ref)?.letGo(args.hold);
     throw err;
@@ -1645,7 +1693,7 @@ async function release<Item extends InboxItem>(
   if (app) return app.letGo(args.hold);
   const host = conversationHost(ctx, at);
   if (!host) throw statelessRefusal('wake');
-  const opened = await openForReply(host, args.ref);
+  const opened = await openState(host, args.ref, { kind: 'none' });
   await holdingOf(ctx, at, host, opened).letGo(args.hold);
 }
 
@@ -1658,10 +1706,7 @@ async function read<Item extends InboxItem>(
   const host = conversationHost(ctx, at);
   if (!host) throw statelessRefusal('read');
   const since = await markOf(ctx, at);
-  const opened = await openConversation(host, args.ref, {
-    kind: 'read',
-    window: { kind: 'newest' },
-  });
+  const opened = await openState(host, args.ref, { kind: 'newest' });
   return currentView(ctx, at, host, args.ref, opened, since);
 }
 
@@ -1673,9 +1718,9 @@ async function earlier<Item extends InboxItem>(
 ): Promise<TheoremEarlierPage> {
   const host = conversationHost(ctx, at);
   if (!host) throw statelessRefusal('read');
-  const { conversation } = await openConversation(host, args.ref, {
-    kind: 'read',
-    window: { kind: 'before', cursor: args.before },
+  const { conversation } = await openState(host, args.ref, {
+    kind: 'before',
+    cursor: args.before,
   });
   const { transcript, earlier } = conversationView(host, conversation);
   return {
@@ -1695,7 +1740,13 @@ async function rewind<Item extends InboxItem>(
   const opened = await openConversation(host, args.ref, { kind: 'rewind', after: args.after });
   const waiting = waitingCalls(opened.conversation);
   const walkAway = waiting.length
-    ? await takeWalkedAway(ctx, at, waiting, opened.conversation)
+    ? await takeWalkedAway(
+        ctx,
+        at,
+        waiting,
+        opened.conversation,
+        openedBy(ctx.options.prepare, opened),
+      )
     : undefined;
   const next = await rewindConversation({
     host,
@@ -1706,10 +1757,7 @@ async function rewind<Item extends InboxItem>(
   if (next.ref === null) throw new TheoremError('internal', labelText('error.internal'));
   // why: The rewind read the whole transcript; the page draws its newest page, as any view.
   const since = await markOf(ctx, at);
-  const newest = await openConversation(host, next.ref, {
-    kind: 'read',
-    window: { kind: 'newest' },
-  });
+  const newest = await openState(host, next.ref, { kind: 'newest' });
   return {
     conversation: next.ref,
     view: await currentView(ctx, at, host, next.ref, newest, since),
@@ -1820,9 +1868,7 @@ export function createConversationCore<Item extends InboxItem = InboxItem>(
   oneInbox(state.options);
   return {
     message: (at, args) => message(state, at, args),
-    checkMessage: async (at, args) => {
-      await messageOpened(state, at, args);
-    },
+    checkMessage: (at, args) => checkMessage(state, at, args),
     answer: (at, body) => answer(state, at, body),
     wake: (at, args) => wake(state, at, args),
     followUp: (at, args) => followUp(state, at, args),
@@ -1868,7 +1914,7 @@ export function createConversationCore<Item extends InboxItem = InboxItem>(
       }
       const host = conversationHost(state, at);
       if (!host) throw statelessRefusal('steer');
-      const { conversation, running } = await openForReply(host, args.ref);
+      const { conversation, running } = await openState(host, args.ref, { kind: 'none' });
       if (await arrive(conversation.id)) return true;
       if (running) throw replyUnreachable();
       return false;
@@ -1881,7 +1927,7 @@ export function createConversationCore<Item extends InboxItem = InboxItem>(
         if (app.stop || 'turnId' in args) return false;
         const host = conversationHost(state, at);
         if (!host) return false;
-        const { running } = await openForReply(host, args.conversation);
+        const { running } = await openState(host, args.conversation, { kind: 'none' });
         if (running) throw replyUnreachable();
         return false;
       }
@@ -1890,7 +1936,9 @@ export function createConversationCore<Item extends InboxItem = InboxItem>(
       }
       const host = conversationHost(state, at);
       if (!host) throw statelessRefusal('stop');
-      const { conversation, running } = await openForReply(host, args.conversation);
+      const { conversation, running } = await openState(host, args.conversation, {
+        kind: 'none',
+      });
       if (await own.ask(conversation.id)) return true;
       if (running) throw replyUnreachable();
       return false;

@@ -52,7 +52,7 @@ import {
 } from './conversation-inbox.ts';
 import {
   awaitsEnd,
-  type StoredConversation,
+  type ConversationState,
   type TheoremConversationStore,
 } from './conversation-store.ts';
 import {
@@ -488,7 +488,7 @@ function stillWaits(
 export async function pausedWaits(
   ctx: CallsContext,
   at: CoreContext,
-  conversation: StoredConversation,
+  conversation: ConversationState,
 ): Promise<{ until?: number } | undefined> {
   const calls = waitingCalls(conversation);
   if (!calls.length) return undefined;
@@ -502,7 +502,8 @@ export async function pausedWaits(
 export async function takeLapsed(
   ctx: CallsContext,
   at: CoreContext,
-  conversation: StoredConversation,
+  conversation: ConversationState,
+  prepare: AppPrepare | undefined,
 ): Promise<IssuedWalkAway[] | undefined> {
   const references = waitingCalls(conversation);
   const paused = conversation.paused?.events ?? [];
@@ -515,19 +516,22 @@ export async function takeLapsed(
           call: walkedCallOf(state, reference, ctx.profile.id, paused, 'expired'),
         })),
   );
-  return calls?.map((taken) => issuedWalkAway(ctx, at, taken));
+  return calls?.map((taken) => issuedWalkAway(ctx, at, taken, prepare));
 }
 
-/** A taken call with the run that settles it. */
+/** A taken call with the run that settles it, its turn the app's `prepare`. */
 function issuedWalkAway(
   ctx: CallsContext,
   at: CoreContext,
   { reference, call }: { reference: GateReference; call: WalkedCall },
+  prepare: AppPrepare | undefined,
 ): IssuedWalkAway {
   return {
     ...reference,
     events:
-      'settled' in call ? replayOperation(ctx, at, call.settled) : settleAnswered(ctx, at, call),
+      'settled' in call
+        ? replayOperation(ctx, at, call.settled)
+        : settleAnswered(ctx, at, call, prepare),
   };
 }
 
@@ -540,7 +544,8 @@ export async function takeWalkedAway(
   ctx: CallsContext,
   at: CoreContext,
   abandon: readonly GateReference[],
-  conversation: StoredConversation,
+  conversation: ConversationState,
+  prepare: AppPrepare | undefined,
 ): Promise<IssuedWalkAway[]> {
   const paused = conversation.paused?.events ?? [];
   // why: A throw leaves the session unsaved, so no call is taken unless all are.
@@ -550,7 +555,7 @@ export async function takeWalkedAway(
       call: walkedCallOf(state, reference, ctx.profile.id, paused),
     })),
   );
-  return calls.map((taken) => issuedWalkAway(ctx, at, taken));
+  return calls.map((taken) => issuedWalkAway(ctx, at, taken, prepare));
 }
 
 async function* settleAnswered(

@@ -139,6 +139,10 @@ async function paused(
   const inbox = createMemoryInbox<Note>({ leaseMs: LEASE_MS });
   const sessions = createMemorySessionStore();
   const conversations = createMemoryConversationStore();
+  /** How many reads that build the history the store has served: each hands that count as its value. */
+  let historyReads = 0;
+  /** The value of the read each turn was given to `prepare`, in the order prepared. */
+  const readValues: unknown[] = [];
   const saves: { ended: string; blocks: string[] }[] = [];
   /** The id of the reply each save is of, in the order saved. */
   const replies: (string | undefined)[] = [];
@@ -151,12 +155,20 @@ async function paused(
     operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: PROFILE,
     provider: () => fixtureHostOptions(gatedModel(seen, calls)),
-    conversationStore: conversations,
+    conversationStore: {
+      ...conversations,
+      read: async (sessionId, ref, window) => {
+        const snapshot = await conversations.read(sessionId, ref, window);
+        historyReads += 1;
+        return snapshot && { ...snapshot, host: historyReads };
+      },
+    },
     sessionStore: sessions,
     ...(gateTtlMs === undefined ? {} : { gateTtlMs }),
     ...(answeredReply === undefined ? {} : { answeredReply }),
-    prepare: (turn, run) => {
+    prepare: (turn, run, read) => {
       if (turn.answersHeldCall) settledIn.push(run?.reply);
+      readValues.push(read?.host);
       return turn;
     },
     inbox: () => ({
@@ -194,6 +206,8 @@ async function paused(
   return {
     core,
     seen,
+    readValues,
+    historyReads: () => historyReads,
     sessions,
     saves,
     replies,
@@ -396,3 +410,35 @@ Deno.test('an answer to a paused reply is handed what it kept, and tells it', as
   assertEquals(inbox.states(PERSON).get('note-0'), 'told');
   assertEquals(ran, ['record-1']);
 });
+
+Deno.test("every turn of an answer is given the value of the answer's own read", async () => {
+  const { core, ref, gates, readValues, historyReads } = await paused(undefined, 1, 'paused');
+  const mark = readValues.length;
+  await drain(await core.answer(at(), { ...gates[0], conversation: ref, decision: 'approve' }));
+  const opened = historyReads();
+  // why: The answered call's turn and the reply that goes on both run on what the answer read.
+  assertEquals(readValues.slice(mark), [opened, opened]);
+});
+
+Deno.test('a message that walks away is given the value of the read it posts on', async () => {
+  const { core, ref, gates, readValues, historyReads } = await paused(undefined, 1);
+  const abandon = gates.map((gate) => ({ callId: gate.gateId, operationId: gate.operationId }));
+  const mark = readValues.length;
+  await drain(await core.message(at(), { ref, input: { text: 'Never mind.' }, abandon }));
+  const opened = historyReads();
+  // why: The walked-away call's turn and the reply to the message both run on what the message read.
+  assertEquals(readValues.slice(mark), [opened, opened]);
+});
+
+Deno.test(
+  'a wake is given the value of the read whose history it runs on',
+  onMovedClock(async () => {
+    const { core, ref, readValues, historyReads } = await paused(SHORT_MS, 1, undefined, true);
+    lapse();
+    const mark = readValues.length;
+    await drain(await core.wake(at(), { ref }));
+    const opened = historyReads();
+    // why: The lapsed call's turn and the reply that goes on both run on what the wake read.
+    assertEquals(readValues.slice(mark), [opened, opened]);
+  }),
+);

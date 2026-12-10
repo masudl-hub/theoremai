@@ -554,7 +554,35 @@ interface ConversationDatabase {
 - A saved tool call keeps `access`, the access of that call. A call saved without it has none.
 - Keep `id` as the handler gives it. It names the conversation in each turn's trace as `gen_ai.conversation.id`, and stays the same through every save and rewind.
 - Set `running` on the snapshot while a reply runs on the conversation under a hold you keep. See [Show a reply that runs elsewhere](#show-a-reply-that-runs-elsewhere).
+- See [Read the history only for a reply](#read-the-history-only-for-a-reply) when your store builds the history on each read.
 - `end` saves how a background call ended, as a block of its own. The handler calls it when the call ends, and again after each save of a reply, for a call that ended before its reply was saved. Find the tool block whose `tool.operationId` is `ending.operationId`, in any of the session's conversations, and add `withToolEnd(transcript, toolEndBlocks(block, ending))`. This puts a `tool-end` block, and a `citation` block for what the call cited, where the call ended and leaves the call's own block as it detached; a second call for the same operation changes nothing. Change no revision, so a reply that runs meanwhile still saves. Keep both blocks when a later `write` lacks them. With no such tool block, change nothing. A call whose end is saved shows its end and its done label after the session has dropped its record. A store that keeps nothing, such as the sealed store, does nothing in `end`: the conversation read shows the end from the session's record while the session keeps it. With `authorizeToolReplay`, the handler does not call `end`, because every request reads a saved end and that check runs on each read.
+
+### Read the history only for a reply
+
+Use these when your store builds the history from your own records on each read, and your `prepare` reads some of the same records again. Only a reply needs the history. The page, a message check, a stop and a wake's check read only the transcript and the paused reply.
+
+- `readState(sessionId, ref, window)` is optional. It returns the snapshot as `read` does, without `history`. Theorem calls it for every read that runs no reply. Without it, Theorem calls `read`. Check what it reads back with `conversationStateSchema`.
+- A read that `readState` returns is never written back, because a write saves the history it lacks. The type `ConversationState` has no `history`, so a copy without it cannot reach `write`.
+- `read` can set `host` on the snapshot: your own value from the records it read to build the history. Theorem does not read it or save it. It gives it to `prepare` as `read.host`, on each turn of the reply that the read opens. An answer to a paused call and the reply that goes on run on the paused reply's history, and still get the `host` of the answer's own read. When a save meets a newer copy, the reply runs on the newer read, and `prepare` gets that read's `host`.
+- A reply on a new conversation runs on no read, so `prepare` gets no `read`.
+
+```ts
+const conversationStore: TheoremConversationStore = {
+  read: async (sessionId, ref, window) => {
+    const records = await loadChat(sessionId, ref);
+    return { ...snapshotOf(records, window), host: { toolsInUse: toolsIn(records) } };
+  },
+  readState: async (sessionId, ref, window) => stateOf(await loadTranscript(sessionId, ref, window)),
+  write,
+  end,
+};
+
+createTheoremConversationCore({
+  conversationStore,
+  prepare: (turn, run, read) => withTools(turn, read?.host),
+  // ...
+});
+```
 
 ### Share session authority
 
@@ -736,7 +764,7 @@ The core takes these options from [Server options](#server-options), with the sa
 | Option | Use |
 | --- | --- |
 | `provider` | Required. The host options for registered providers, or `(at, model?)` that returns them. |
-| `prepare(turn, run?)` | Your `TurnWiring.prepare`. With `inbox`, `run` is the reply's hold of your inbox. |
+| `prepare(turn, run?, read?)` | Your `TurnWiring.prepare`. With `inbox`, `run` is the reply's hold of your inbox. `read.host` is what your store's `read` said beside the history this run takes up ([Read the history only for a reply](#read-the-history-only-for-a-reply)). |
 | `background(at)` | The service for tools with a `background` setting. |
 | `authorizeToolReplay(at, operation)` | Checks access before the core discloses a saved tool result. |
 | `authorizationUrl(challenge, at)` | The sign-in URL for an OAuth gate. |

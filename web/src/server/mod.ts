@@ -35,6 +35,7 @@ export {
   type PostedMessage,
   postedMessage,
   type ReplyLine,
+  type ReplyRead,
   type ReplyRunner,
   type ReplySaving,
   type ReplyToSave,
@@ -67,7 +68,10 @@ export { followedUp, type NamedHold, namedRun } from './conversation-core.ts';
 export { type ChatReader, detachedEnding, readerOf, uncertainEnd } from './conversation-inbox.ts';
 export {
   type ConversationSnapshot,
+  type ConversationState,
+  type ConversationStateSnapshot,
   type ConversationWriteResult,
+  conversationStateSchema,
   createMemoryConversationStore,
   createSealedConversationStore,
   type DetachedEnding,

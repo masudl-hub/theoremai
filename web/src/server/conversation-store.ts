@@ -156,15 +156,41 @@ const storedConversation = z.object({
 true satisfies Equals<z.infer<typeof storedConversation>, StoredConversation>;
 /** A stored conversation as a host's own store reads it back. */
 export const storedConversationSchema: z.ZodType<StoredConversation> = storedConversation;
+/** A conversation without its history, as a host's own store reads it back in `readState`. */
+export const conversationStateSchema: z.ZodType<ConversationState> = storedConversation.omit({
+  history: true,
+});
 
 /** An empty conversation: what a chat with no ref starts from. */
 export function emptyConversation(): StoredConversation {
   return { version: 3, id: crypto.randomUUID(), transcript: [], history: [] };
 }
 
+/**
+ * A conversation without its history: what a read that runs no reply takes (the page, a check,
+ * a stop). It cannot be written back, since a write saves the history it lacks.
+ */
+export type ConversationState = Omit<StoredConversation, 'history'>;
+
+/** A conversation as a read that runs no reply takes it (`TheoremConversationStore.readState`). */
+export interface ConversationStateSnapshot {
+  revision: string;
+  conversation: ConversationState;
+  /** As {@link ConversationSnapshot.running}. */
+  running?: RunningReply;
+}
+
 export interface ConversationSnapshot {
   revision: string;
   conversation: StoredConversation;
+  /**
+   * The app's own value, worked out from the records the store read to build the history: what the
+   * app's `prepare` needs of the chat beside the history (`ReplyRead`). Theorem never reads it and
+   * never saves it. It hands it to the turns of the reply that this read opens: a reply that runs
+   * on this read's history, or the answer to a paused call and the reply that goes on, whose
+   * history is the paused reply's copy.
+   */
+  host?: unknown;
   /**
    * A reply that runs on the conversation now, as the app's own records say: one under a hold the
    * app keeps (`inbox`), whichever server, channel or wake runs it. Set only while that hold is
@@ -337,6 +363,16 @@ export interface TheoremConversationStore {
     ref: string,
     window: TranscriptWindow,
   ): Promise<ConversationSnapshot | undefined>;
+  /**
+   * The conversation as `read` returns it, without its history: what a read that runs no reply
+   * takes. A store that builds the history on each read offers it so that the page, a check or a
+   * stop does not build one. Without it, Theorem reads with `read`.
+   */
+  readState?(
+    sessionId: string,
+    ref: string,
+    window: TranscriptWindow,
+  ): Promise<ConversationStateSnapshot | undefined>;
   /**
    * Compare and replace. A null `ref` creates a conversation; otherwise the
    * write lands only on a conversation this session can read, while its

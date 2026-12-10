@@ -19,7 +19,7 @@ import type { ConversationInbox, Handover, InboxRead } from '@theoremjs/agents/c
 import { withPublicLabels } from '@theoremjs/agents/guardrails';
 import { type ClientTurnOptions, forClient } from '@theoremjs/agents/host';
 import type { TranscriptBlock } from '@theoremjs/agents/interface';
-import type { DetachedEnding, StoredConversation } from './conversation-store.ts';
+import type { ConversationState, DetachedEnding } from './conversation-store.ts';
 import { type MessageShelf, type OwnItem, ownKey, type PersonMessage } from './own-inbox.ts';
 import type { MutableStore } from './session-authority.ts';
 import type {
@@ -143,7 +143,7 @@ export type SessionConversationInboxOptions = {
   /** How long a hold has a chat after it opens or renews, in milliseconds. */
   leaseMs: number;
   /** The chat as its last save left it, by its id; undefined when the store no longer has it. */
-  conversation: (key: string) => Promise<StoredConversation | undefined>;
+  conversation: (key: string) => Promise<ConversationState | undefined>;
   /** Whether this request may read the call's result: the handler's `authorizeToolReplay`. */
   readable: (operation: SettledOperation) => Promise<boolean>;
   /** The profile's labels, for the words of an end the session does not hold. */
@@ -179,7 +179,7 @@ export async function arrivePersonMessage(
 }
 
 /** The operation ids a chat's saved replies told, those its paused reply holds, and its untold calls. */
-function transcriptState(conversation: StoredConversation | undefined) {
+function transcriptState(conversation: ConversationState | undefined) {
   const told = new Set<string>();
   const detached: DetachedCall[] = [];
   for (const block of conversation?.transcript ?? []) {

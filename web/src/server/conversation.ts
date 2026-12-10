@@ -63,6 +63,9 @@ import type {
 } from '../client/transport.ts';
 import { readerOf } from './conversation-inbox.ts';
 import {
+  type ConversationSnapshot,
+  type ConversationState,
+  type ConversationStateSnapshot,
   emptyConversation,
   type PausedReply,
   type ReplyEnd,
@@ -83,7 +86,7 @@ export type WalkedAwayCall = { callId: string; events: AsyncIterable<TurnEvent> 
 export type IssuedWalkAway = WalkedAwayCall & GateReference;
 
 /** The paused call a reference names, when its call id and its operation both match. */
-function waitingOn(conversation: StoredConversation, reference: GateReference): boolean {
+function waitingOn(conversation: ConversationState, reference: GateReference): boolean {
   return gatedToolsFromEvents(conversation.paused?.events ?? []).some(
     (call) => call.callId === reference.callId && call.operationId === reference.operationId,
   );
@@ -143,12 +146,57 @@ export type OpenedConversation = {
   events?: TurnEvent[];
   /** The reply the store says runs on the conversation now (`ConversationSnapshot.running`). */
   running?: RunningReply;
+  /**
+   * The app's own value from this read (`ConversationSnapshot.host`), for the turn of a reply that
+   * runs on it. A save does not carry it: the next copy is read again.
+   */
+  host?: unknown;
+};
+
+/** A conversation read for a request that runs no reply: it has no history, so it is never written. */
+export type OpenedState = {
+  ref: string;
+  revision: string;
+  conversation: ConversationState;
+  /** The reply the store says runs on the conversation now (`ConversationSnapshot.running`). */
+  running?: RunningReply;
 };
 
 /**
+ * The conversation under `ref` without its history, or undefined when the store has none: a store
+ * without `readState` is read with `read`.
+ */
+export function readState(
+  host: ConversationHost,
+  ref: string,
+  window: TranscriptWindow,
+): Promise<ConversationStateSnapshot | undefined> {
+  const { store, sessionId } = host;
+  return store.readState
+    ? store.readState(sessionId, ref, window)
+    : store.read(sessionId, ref, window);
+}
+
+/**
+ * The conversation under `ref` without its history, for a request that runs no reply: the page, a
+ * check, a stop.
+ */
+export async function openState(
+  host: ConversationHost,
+  ref: string,
+  window: TranscriptWindow,
+): Promise<OpenedState> {
+  const snapshot = await readState(host, ref, window);
+  if (!snapshot) throw unknownConversation();
+  const { revision, conversation, running } = snapshot;
+  return { ref, revision, conversation, ...(running ? { running } : {}) };
+}
+
+/**
  * What a request opens a conversation for, checked as it opens, before the host starts any run:
- * - `read`: to read the part of its transcript `window` names; `none` for its history and paused
- *   reply alone, `newest` to draw it (`conversationView`).
+ * - `read`: to read the part of its transcript `window` names with its history, for a reply that
+ *   runs on it; `none` for its history and paused reply alone. A read that runs no reply opens
+ *   with `openState`, without the history.
  * - `message`: to post a message (`messageReply`). A reply that waits on gates must be walked
  *   away from: `abandon` names exactly the calls it waits on. A reply only appends to the
  *   transcript, so it reads none of it.
@@ -201,10 +249,7 @@ async function openedAt(
     return { ref: null, revision: null, conversation: emptyConversation() };
   }
   const snapshot = await host.store.read(host.sessionId, ref, window);
-  if (snapshot) {
-    const { revision, conversation, running } = snapshot;
-    return { ref, revision, conversation, ...(running ? { running } : {}) };
-  }
+  if (snapshot) return openedFrom(ref, snapshot);
   if (!restore) throw unknownConversation();
   // why: A null ref makes the reply's write a new conversation, whose ref the `conversation` line hands the page.
   // invariant: A page cannot state a block's host values; only the app's own save sets them.
@@ -316,7 +361,7 @@ function readerBlock(host: ConversationHost, block: TranscriptBlock): Transcript
 /** The conversation as the browser draws it. */
 export function conversationView(
   host: ConversationHost,
-  conversation: StoredConversation,
+  conversation: ConversationState,
 ): ConversationView {
   const { paused } = conversation;
   return {
@@ -532,7 +577,16 @@ export type ReplyTurn = {
   stated?: StatedTurn;
   /** The tools and steps the reply had when it paused, for a reply that goes on. */
   carried?: ReplyCarried;
+  /** What the store's read said beside the history this run takes up (`ReplyRead`). */
+  read?: ReplyRead;
 };
+
+/**
+ * What the store's read that opened a reply said, for the app's `prepare`: `host` is
+ * `ConversationSnapshot.host` from that read. A run on a conversation the store has not read (a
+ * new one, a restored one, a stateless chat) has none.
+ */
+export type ReplyRead = { host?: unknown };
 
 /** What a reply's model run takes from the host. */
 export type ReplyRunner = {
@@ -795,6 +849,7 @@ async function* runReply(
       effort: runner.effort,
       ...(runner.stated ? { stated: runner.stated } : {}),
       ...(runner.carried ? { carried: runner.carried } : {}),
+      ...(opened.host === undefined ? {} : { read: { host: opened.host } }),
     });
     for await (const event of events) {
       reply.events.push(event);
@@ -969,8 +1024,8 @@ export function postedMessage(
  * Refuses a walk-away that does not name exactly the calls the paused reply
  * waits on, by call id and operation; a message to a paused reply must walk away.
  */
-function requireWalkAway(
-  conversation: StoredConversation,
+export function requireWalkAway(
+  conversation: ConversationState,
   abandon: readonly GateReference[] | undefined,
 ): void {
   const waiting = gatedToolsFromEvents(conversation.paused?.events ?? []);
@@ -1140,6 +1195,8 @@ export async function* messageReply(args: {
       },
     };
   }
+  // invariant: The reply runs on `base`'s history, so its turn takes what `base`'s read said beside it.
+  if (base.host !== undefined) opened = { ...opened, host: base.host };
   yield* refLine(opened, 'posted');
   const reply = newReply(withMessage(conversation.history));
   yield* runReply(
@@ -1184,7 +1241,19 @@ async function newerSave(
     return undefined;
   const snapshot = await host.store.read(host.sessionId, opened.ref, window);
   if (!snapshot || snapshot.revision === opened.revision) return undefined;
-  return { ref: opened.ref, revision: snapshot.revision, conversation: snapshot.conversation };
+  return openedFrom(opened.ref, snapshot);
+}
+
+/** A conversation opened from the store's read under `ref`, with what the read said beside it. */
+function openedFrom(ref: string, snapshot: ConversationSnapshot): OpenedConversation {
+  const { revision, conversation, running, host } = snapshot;
+  return {
+    ref,
+    revision,
+    conversation,
+    ...(running ? { running } : {}),
+    ...(host === undefined ? {} : { host }),
+  };
 }
 
 /** The conversation's history as a run reads it, with its meters. */
@@ -1374,7 +1443,7 @@ export function requiredOperationId(call: { operationId?: string }): string {
 }
 
 /** The calls a paused reply waits on: the ones a message or a rewind walks away from. */
-export function waitingCalls(conversation: StoredConversation): GateReference[] {
+export function waitingCalls(conversation: ConversationState): GateReference[] {
   return gatedToolsFromEvents(conversation.paused?.events ?? []).map((call) => ({
     callId: call.callId,
     operationId: requiredOperationId(call),

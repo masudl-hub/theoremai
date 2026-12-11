@@ -84,9 +84,8 @@ function applyToolEvent(call: ToolCall | undefined, tool: ToolCallEvent): ToolCa
     case 'draft':
       return { ...call, outputDraft: (call.outputDraft ?? '') + tool.text };
     case 'progress':
-      return withAgentStep(call, tool.data);
+      return withCallStep(call, tool.data);
     case 'dispatch':
-    case 'trace':
     case 'warning':
       return call;
   }
@@ -149,28 +148,28 @@ function toolCallsOf(events: readonly TurnEvent[]): ToolCall[] {
 }
 
 /**
- * A call event of the agent an agent tool ran, which the kernel carries as the call's progress
- * (`{ agent, event }`); any other progress is not a step.
+ * A step's own call event, which the kernel carries as the call's progress: a call of the agent an
+ * agent tool ran (`{ agent, event }`), or a step a function tool's handler reported
+ * (`{ tool, event }`). Any other progress is not a step.
  */
-function agentStep(data: unknown): ToolCallEventOf | undefined {
-  if (typeof data !== 'object' || data === null || !('agent' in data) || !('event' in data)) {
-    return undefined;
-  }
+function callStep(data: unknown): ToolCallEventOf | undefined {
+  if (typeof data !== 'object' || data === null || !('event' in data)) return undefined;
+  if (!('agent' in data) && !('tool' in data)) return undefined;
   const { event } = data as { event: { type?: unknown } | null };
   if (event?.type !== 'tool' && event?.type !== 'tool_draft') return undefined;
   const parsed = turnEventSchema.safeParse(event);
   return parsed.success ? (parsed.data as ToolCallEventOf) : undefined;
 }
 
-/** `call` with the agent step its progress carries, if it carries one that fits. */
-function withAgentStep(call: ToolCall, data: unknown): ToolCall {
-  const step = agentStep(data);
+/** `call` with the step its progress carries, if it carries one that fits. */
+function withCallStep(call: ToolCall, data: unknown): ToolCall {
+  const step = callStep(data);
   const steps = step && withStep(call.steps ?? [], step);
   return steps ? { ...call, steps } : call;
 }
 
 /**
- * `steps` with one more agent step folded in, or `undefined` when it does not fit.
+ * `steps` with one more step folded in, or `undefined` when it does not fit.
  * why: A step is progress, not the stream itself: one that does not fit its call is dropped, so it
  * never breaks the transcript of the call that carries it.
  */

@@ -196,15 +196,19 @@ async function* runHandler<TIn, TOut>(
     const gen = (
       handler as (input: TIn, ctx: ToolContext) => AsyncGenerator<ToolStreamEvent<TOut>>
     )(input, ctx);
-    for await (const event of gen) {
-      throwIfAborted(ctx.signal);
-      if (event.kind === 'complete') {
-        output = event.output;
-        continue;
+    try {
+      for await (const event of gen) {
+        throwIfAborted(ctx.signal);
+        if (event.kind === 'complete') {
+          output = event.output;
+          continue;
+        }
+        yield* shown.show(event);
       }
-      yield* shown.show(event);
+      yield* shown.end();
+    } finally {
+      yield* shown.closeSteps();
     }
-    yield* shown.end();
     return output;
   }
   const output = await handler(input, ctx);
@@ -1018,7 +1022,11 @@ export async function* executeFunction(
   let output: unknown;
   await handOff.claim();
   try {
-    const shown = new HandlerEvents(base, guard.handlerEvents(stages?.drafts === true));
+    const shown = new HandlerEvents(base, guard.handlerEvents(stages?.drafts === true), {
+      declared: tool.steps,
+      profileLabels: ctx.profile.labels,
+      labelName: ctx.labelName,
+    });
     output = yield* runHandler(tool.handler, input as never, handlerCtx, shown);
     checks.record();
   } catch (err) {

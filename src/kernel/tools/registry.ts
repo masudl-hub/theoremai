@@ -28,6 +28,7 @@ import type {
   ToolDefinitionInput,
   ToolHandler,
   ToolLabels,
+  ToolStepDef,
 } from './types.ts';
 
 /** Each zod pair's JSON Schemas, as converted and checked: a zod schema is never changed. */
@@ -55,6 +56,39 @@ function checkedSchemas(input: z.ZodType, output: z.ZodType) {
   return schemas;
 }
 
+/** Each label fills only from what its call has: the input, and the output once it completed. */
+function assertLabels(
+  owner: string,
+  labels: ToolLabels | undefined,
+  inputSchema: JsonSchema,
+  outputSchema: JsonSchema,
+): void {
+  const reads = {
+    activity: { input: inputSchema },
+    activityPast: { input: inputSchema, output: outputSchema },
+    activityFailed: { input: inputSchema },
+    request: { input: inputSchema },
+  };
+  for (const field of ['activity', 'activityPast', 'activityFailed', 'request'] as const) {
+    const template = labels?.[field];
+    const problem = template ? activityLabelProblem(template, reads[field]) : undefined;
+    if (problem) {
+      throw new TheoremError(
+        'config',
+        `${owner} ${field} label: ${problem}`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+      );
+    }
+  }
+}
+
+/** A function tool's steps are worded as its calls are, so their labels are checked the same way. */
+function assertSteps(name: string, steps: Record<string, ToolStepDef> | undefined): void {
+  for (const [step, def] of Object.entries(steps ?? {})) {
+    const { inputSchema, outputSchema } = checkedSchemas(def.input, def.output);
+    assertLabels(`Tool "${name}" step "${step}"`, def.labels, inputSchema, outputSchema);
+  }
+}
+
 function schemasFromZod<TIn, TOut>(def: {
   name: string;
   input: z.ZodType<TIn>;
@@ -65,22 +99,7 @@ function schemasFromZod<TIn, TOut>(def: {
   const { inputSchema, outputSchema } = checkedSchemas(def.input, def.output);
   assertModelMarks(inputSchema, `Tool "${def.name}" input`, 'input');
   assertModelMarks(outputSchema, `Tool "${def.name}" output`, 'output');
-  const labels = {
-    activity: { input: inputSchema },
-    activityPast: { input: inputSchema, output: outputSchema },
-    activityFailed: { input: inputSchema },
-    request: { input: inputSchema },
-  };
-  for (const field of ['activity', 'activityPast', 'activityFailed', 'request'] as const) {
-    const template = def.labels?.[field];
-    const problem = template ? activityLabelProblem(template, labels[field]) : undefined;
-    if (problem) {
-      throw new TheoremError(
-        'config',
-        `Tool "${def.name}" ${field} label: ${problem}`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-      );
-    }
-  }
+  assertLabels(`Tool "${def.name}"`, def.labels, inputSchema, outputSchema);
   // invariant: Each registration gets its own copy, so nothing a tool does to its schemas reaches another.
   return { inputSchema: structuredClone(inputSchema), outputSchema: structuredClone(outputSchema) };
 }
@@ -279,6 +298,7 @@ function normalizeFunction<TIn = unknown, TOut = unknown>(
       `Tool '${def.name}' needs a handler, or answeredBy: 'page'`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     );
   }
+  assertSteps(def.name, def.steps);
   return { ...def, handler, type: 'function', ...schemasFromZod(def) };
 }
 

@@ -297,7 +297,10 @@ Deno.test('leanToolResultData drops parts from records and returns anything else
 });
 
 Deno.test('a handler side event of an unknown kind is ignored', () => {
-  const bogus = { kind: 'bogus' } as unknown as Exclude<ToolStreamEvent, { kind: 'complete' }>;
+  const bogus = { kind: 'bogus' } as unknown as Exclude<
+    ToolStreamEvent,
+    { kind: 'complete' | 'step' }
+  >;
   check([...yieldHandlerSideEvent(base, bogus)], [], 'unknown kind yields nothing');
 });
 

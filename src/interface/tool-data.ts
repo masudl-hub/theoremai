@@ -65,14 +65,13 @@ function stateWithoutData(state: ToolCallState): ToolCallState {
 
 /**
  * A tool call's phase by `phaseStateWithoutData`'s rule, or `undefined` for a phase that is only data
- * (`progress`, `trace`, `draft`): the person is sent nothing for it.
+ * (`progress`, `draft`): the person is sent nothing for it.
  *
  * invariant: `dispatch` keeps its arguments: the page runs that call, and cannot run it without them.
  */
 function phaseWithoutData(phase: ToolPhaseEvent): ToolPhaseEvent | undefined {
   switch (phase.phase) {
     case 'progress':
-    case 'trace':
     case 'draft':
       return undefined;
     case 'dispatch':

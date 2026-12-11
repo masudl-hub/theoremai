@@ -133,19 +133,39 @@ Deno.test('a failed call’s error text is read at tool_shown', async () => {
   assertEquals(shownReports(events), ['redact']);
 });
 
-Deno.test('a trace step is read at tool_shown; a blocked one is not sent', async () => {
-  const streamed = tool(async function* () {
-    await Promise.resolve();
-    yield {
-      kind: 'trace',
-      step: { name: 'fetch', kind: 'http', status: 'ok', outputs: { body: KEY } },
-    };
-    yield { kind: 'complete', output: { body: 'done' } };
-  } as unknown as FunctionToolDef['handler']);
+Deno.test('a step is read at tool_shown; a blocked one is not sent', async () => {
+  const streamed = {
+    ...tool(async function* () {
+      await Promise.resolve();
+      yield { kind: 'step', id: 's1', step: 'fetch', status: 'running', input: { body: KEY } };
+      yield { kind: 'step', id: 's1', status: 'complete', output: {} };
+      yield { kind: 'complete', output: { body: 'done' } };
+    } as unknown as FunctionToolDef['handler']),
+    steps: { fetch: { input: Output, output: z.object({}), labels: {} } },
+  } as FunctionToolDef;
   const redacted = await run(streamed);
-  assertEquals(toolEventsOf(redacted.events, 'trace')[0]?.step.outputs, { body: PLACEHOLDER });
+  const [request] = toolEventsOf(redacted.events, 'progress');
+  const step = request?.data as { event: { tool: { arguments: unknown } } } | undefined;
+  assertEquals(step?.event.tool.arguments, { body: PLACEHOLDER });
 
   const blocked = await run(streamed, { credentials: { at: { tool_shown_function: 'block' } } });
-  assertEquals(toolEventsOf(blocked.events, 'trace'), []);
-  assertEquals(shownReports(blocked.events), ['block']);
+  assertEquals(toolEventsOf(blocked.events, 'progress'), []);
+  assertEquals(shownReports(blocked.events).includes('block'), true);
+});
+
+Deno.test('a step whose end a check blocks is cancelled, so it still settles', async () => {
+  const streamed = {
+    ...tool(async function* () {
+      await Promise.resolve();
+      yield { kind: 'step', id: 's1', step: 'fetch', status: 'running', input: { body: 'page' } };
+      yield { kind: 'step', id: 's1', status: 'complete', output: { body: KEY } };
+      yield { kind: 'complete', output: { body: 'done' } };
+    } as unknown as FunctionToolDef['handler']),
+    steps: { fetch: { input: Output, output: Output, labels: {} } },
+  } as FunctionToolDef;
+  const blocked = await run(streamed, { credentials: { at: { tool_shown_function: 'block' } } });
+  const phases = toolEventsOf(blocked.events, 'progress').map(
+    (event) => (event.data as { event: { tool: { phase?: string } } }).event.tool.phase,
+  );
+  assertEquals(phases, [undefined, 'running', 'cancel']);
 });

@@ -367,6 +367,8 @@ export type {
   ToolContext,
   ToolLabels,
   ToolMediaEntry,
+  ToolStepDef,
+  ToolStepEvent,
   ToolStreamEvent,
 } from './tools/types.ts';
 export {

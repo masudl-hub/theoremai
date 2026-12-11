@@ -15,7 +15,6 @@ import type {
   ToolOutputPart,
   ToolOutputRefPart,
   ToolPhaseEvent,
-  ToolTraceStep,
   ToolWarning,
   TurnToolSnapshot,
   WireFunctionTool,
@@ -44,6 +43,7 @@ import type {
 import type { LabelName, LabelTemplate } from './activity-label.ts';
 import type { ToolBackground, ToolBackgroundService } from './background.ts';
 import type { ToolCallCost } from './cost.ts';
+import type { StatedToolFailure } from './failed.ts';
 import type { TurnCalls } from './loop-guard.ts';
 import type { PageToolExecution, ToolExecutionCoordinator } from './operation.ts';
 import type { UncheckedOutput } from './unchecked-output.ts';
@@ -60,7 +60,6 @@ export type {
   ToolGate,
   ToolPermission,
   ToolPhaseEvent,
-  ToolTraceStep,
   ToolWarning,
   TurnToolSnapshot,
   WireFunctionTool,
@@ -240,9 +239,35 @@ export type ToolStreamEvent<TOut = unknown> =
    * tool's `tool_output` boundary first; the model never reads it, only `complete`'s output.
    */
   | { kind: 'draft'; text: string }
-  | { kind: 'trace'; step: ToolTraceStep }
+  /**
+   * A step of the tool's work, as it starts and as it ends. `step` names one of the tool's
+   * `steps`; `id` joins a step's start to its end, and is unique within the call.
+   */
+  | ToolStepEvent
   | { kind: 'warning'; warning: ToolWarning }
   | { kind: 'complete'; output: TOut };
+
+/**
+ * One step of a function tool's work, as its stream handler reports it: `running` with the step's
+ * input when it starts, then `complete` with its output, or `error` with what went wrong.
+ */
+export type ToolStepEvent =
+  | { kind: 'step'; id: string; step: string; status: 'running'; input: unknown }
+  | { kind: 'step'; id: string; status: 'complete'; output: unknown }
+  | { kind: 'step'; id: string; status: 'error'; failure: StatedToolFailure };
+
+/**
+ * A step a function tool's stream handler reports while it runs. Its labels word it as a tool's
+ * word its call: `activity` from the step's input, `activityPast` from its input and output,
+ * `activityFailed` from its input.
+ */
+export interface ToolStepDef {
+  /** The step's input, checked when the step starts. */
+  input: z.ZodType;
+  /** The step's output, checked when the step completes. */
+  output: z.ZodType;
+  labels: Pick<ToolLabels, 'activity' | 'activityPast' | 'activityFailed'>;
+}
 
 export type SyncToolHandler<TIn, TOut> = (
   input: TIn,
@@ -407,6 +432,15 @@ export interface FunctionToolDef<TIn = unknown, TOut = unknown>
    * handler. `output` checks what the page sent.
    */
   answeredBy?: 'page';
+  /**
+   * The steps its stream handler reports, by name.
+   *
+   * @remarks Each step a handler yields (`{ kind: 'step' }`) names one of these. The kernel checks
+   * the step's input and output against its schemas, words it with its labels, and sends it as the
+   * call's `progress` `{ tool, event }`, where `event` is the step's own call event, as an agent
+   * tool's steps are sent. `toolCallsOf` folds them into the call's `steps`.
+   */
+  steps?: Record<string, ToolStepDef>;
   /**
    * How the tool gets its credential.
    *

@@ -24,11 +24,6 @@ Deno.test("a call's data phases, its draft, and late results reach the person as
   const dataOnly: TurnEvent[] = [
     tool({ ...CALL, phase: 'progress', data: { rows: 3 } }),
     tool({ ...CALL, phase: 'draft', text: 'Deleting lamp' }),
-    tool({
-      ...CALL,
-      phase: 'trace',
-      step: { kind: 'http', name: 'storage', status: 'ok', inputs: { photo: 'lamp.jpg' } },
-    }),
     { type: 'tool_draft', callId: 'c1', name: 'delete_photo', text: '{"photo":' },
     {
       type: 'late_results',

@@ -130,7 +130,6 @@ Deno.test('tools mutation helpers classify resume, pauses, and permissions preci
 Deno.test('tools mutation helpers preserve side-event payloads', () => {
   const sideEvents = [
     { kind: 'progress' as const, data: { n: 1 } },
-    { kind: 'trace' as const, step: { name: 's', kind: 'test', status: 'ok' } },
     { kind: 'warning' as const, warning: { code: 'w', message: 'slow' } },
   ];
   const events = sideEvents.flatMap((event) =>
@@ -138,11 +137,10 @@ Deno.test('tools mutation helpers preserve side-event payloads', () => {
   );
   assertEquals(
     events.map((event) => event.tool.phase),
-    ['progress', 'trace', 'warning'],
+    ['progress', 'warning'],
   );
   assertEquals(events[0]?.tool.data, { n: 1 });
-  assertEquals(events[1]?.tool.step?.name, 's');
-  assertEquals(events[2]?.tool.warning?.code, 'w');
+  assertEquals(events[1]?.tool.warning?.code, 'w');
 });
 Deno.test('tools mutation helpers project and format model results exactly', () => {
   const visible = { exposeToModel: true } as FunctionToolDef;

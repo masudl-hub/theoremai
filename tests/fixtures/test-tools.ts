@@ -254,12 +254,13 @@ function registerTestTools(): void {
     permission: 'auto',
     input: StubInput,
     output: FindingOutput,
+    steps: {
+      look: { input: z.object({}), output: z.object({}), labels: { activity: 'looking' } },
+    },
     handler: async function* () {
       yield { kind: 'progress', data: { pct: 50 } };
-      yield {
-        kind: 'trace',
-        step: { name: 'step1', kind: 'test', status: 'ok' },
-      };
+      yield { kind: 'step', id: 's1', step: 'look', status: 'running', input: {} };
+      yield { kind: 'step', id: 's1', status: 'complete', output: {} };
       yield { kind: 'warning', warning: { code: 'slow', message: 'degraded' } };
       yield { kind: 'complete', output: { finding: 'streamed ok' } };
     },

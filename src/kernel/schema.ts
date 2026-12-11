@@ -673,6 +673,10 @@ export const EXTRA_FIELDS: Record<string, FieldMeta> = withFieldDocs({
     ...field("'page'", ['page']),
     unset: 'Its handler',
   },
+  'registerTool.steps': {
+    ...field('Record<string, ToolStepDef>'),
+    unset: 'No steps',
+  },
   'registerTool.maxResponseBytes': {
     ...field('number'),
     unset: 'No limit',

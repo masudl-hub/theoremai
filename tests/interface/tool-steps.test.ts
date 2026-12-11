@@ -57,3 +57,21 @@ Deno.test('progress that is not an agent step, or does not fit its call, leaves 
   ]);
   assertEquals(call?.steps, undefined);
 });
+
+Deno.test("a function tool's reported steps fold into its call as an agent's calls do", () => {
+  const shop = { name: 'search', callId: 'call_1/a' };
+  const reported = (event: TurnEvent, at = 1): TurnEvent => ({
+    type: 'tool',
+    tool: { ...think, phase: 'progress', data: { tool: think.name, event }, at },
+  });
+  const [call] = toolCallsOf([
+    { type: 'tool', tool: { ...think, arguments: {} } },
+    reported({
+      type: 'tool',
+      tool: { ...shop, arguments: { shop: 'Fern' }, activity: 'checking Fern' },
+    }),
+    reported({ type: 'tool', tool: { ...shop, phase: 'complete', output: {}, at: 2 } }),
+  ]);
+  assertEquals(call?.steps?.[0]?.activity, 'checking Fern');
+  assertEquals(call?.steps?.[0]?.state?.phase, 'complete');
+});

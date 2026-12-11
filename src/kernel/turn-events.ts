@@ -618,22 +618,6 @@ const toolWarning = z.object({
 });
 true satisfies Equals<z.infer<typeof toolWarning>, ToolWarning>;
 
-export interface ToolTraceStep {
-  name: string;
-  kind: string;
-  status: string;
-  inputs?: Record<string, unknown>;
-  outputs?: Record<string, unknown>;
-}
-const toolTraceStep = z.object({
-  name: z.string(),
-  kind: z.string(),
-  status: z.string(),
-  inputs: jsonObject.optional(),
-  outputs: jsonObject.optional(),
-});
-true satisfies Equals<z.infer<typeof toolTraceStep>, ToolTraceStep>;
-
 /**
  * A tool completed by asking the user something (`docs/contracts/stages.md`).
  * `prompt` and every option are trimmed and never blank; a `choice` offers at
@@ -789,8 +773,9 @@ export interface ToolCallEdit {
  *
  * - `running` — the body started; `edited` when the user changed the arguments;
  *   `activity` is the tool's activity label filled from the input the tool got.
- * - `progress` / `trace` / `warning` — streamed while it ran. A `progress` its
- *   output's check stops is not sent.
+ * - `progress` / `warning` — streamed while it ran. A `progress` its output's check stops is
+ *   not sent. A step of an agent tool's agent or of a function tool's handler is a `progress`
+ *   whose `data` carries the step's own call event (`{ agent, event }` or `{ tool, event }`).
  * - `draft` — the next piece of what the tool is writing, for a preview, each piece read at
  *   `tool_output_<kind>` first (an agent tool's: its agent's reply). Sent only under
  *   `outputs.streaming.mode` `sse`. The model never reads it: it reads `complete`'s output.
@@ -813,7 +798,6 @@ export type ToolPhaseEvent = ToolPhaseBase &
     | { phase: 'dispatch'; grantId: string; arguments: Record<string, unknown> }
     | { phase: 'progress'; data: unknown }
     | { phase: 'draft'; text: string }
-    | { phase: 'trace'; step: ToolTraceStep }
     | { phase: 'warning'; warning: ToolWarning }
     | {
         phase: 'complete';
@@ -862,7 +846,6 @@ const toolPhaseEvent = z.discriminatedUnion('phase', [
   }),
   z.object({ ...toolPhaseBase, phase: z.literal('progress'), data: z.unknown() }),
   z.object({ ...toolPhaseBase, phase: z.literal('draft'), text: z.string() }),
-  z.object({ ...toolPhaseBase, phase: z.literal('trace'), step: toolTraceStep }),
   z.object({ ...toolPhaseBase, phase: z.literal('warning'), warning: toolWarning }),
   z.object({
     ...toolPhaseBase,

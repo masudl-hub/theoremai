@@ -887,7 +887,7 @@ looks, and what it does: a detector, a boundary, an action.
 | `tool_arguments_<kind>` | What the model sends to a tool of that type |
 | `tool_output_<kind>` | What a tool of that type returns, its text `parts` and text files, and each `progress` and `draft` its handler sends before that (an HTTP tool's body, piece by piece, as drafts) |
 | `tool_failure_<kind>` | The error message and `details` of a tool of that type that failed |
-| `tool_shown_<kind>` | What a call to a tool of that type shows the person on the turn's events: the `complete` event's `output`, `activityPast`, and each of its `parts` (every field; a file's bytes only when it is a text file, in `output` and in `parts` alike), the `error` event's message and `details`, and each `trace` |
+| `tool_shown_<kind>` | What a call to a tool of that type shows the person on the turn's events: the `complete` event's `output`, `activityPast`, and each of its `parts` (every field; a file's bytes only when it is a text file, in `output` and in `parts` alike), the `error` event's message and `details`, and each event of a function tool's steps |
 | `reply` | The text the model says to the person |
 | `reply_structured` | The structured output the model returns |
 | `live_reply` | What the model says in a Live session |
@@ -1103,7 +1103,7 @@ detectors match one text, the strongest action is the one taken: `block`, then
 | `tool_arguments_<kind>` | The tool is not called; the model is told so (`arguments_blocked`, labels `detect.call_blocked`) |
 | `tool_output_<kind>` | The model does not read the output; the call settles as failed (`output_blocked`, labels `detect.output_blocked`) |
 | `tool_failure_<kind>` | In the message: the model reads labels `detect.output_blocked` in place of it. In the `details`: the call settles as failed (`output_blocked`, labels `detect.output_blocked`) |
-| `tool_shown_<kind>` | The person is shown labels `detect.shown_blocked` in place of the output or error message; a `trace` is not sent; a part is left out of `parts`, and the other parts stay. What the model reads is unchanged |
+| `tool_shown_<kind>` | The person is shown labels `detect.shown_blocked` in place of the output or error message; a step's event is not sent (a step whose start was sent is sent as `cancel`); a part is left out of `parts`, and the other parts stay. What the model reads is unchanged |
 
 | `reply` | The reply stops before the match. It then goes the way `blockedReply` sets: the model is asked again, the person reads the refusal, or the turn ends withheld |
 | `reply_structured` | The structured output is not sent on; the reply goes the same way |

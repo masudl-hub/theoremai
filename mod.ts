@@ -469,6 +469,8 @@ export type {
   ToolAccessByInput,
   ToolContext,
   ToolMediaEntry,
+  ToolStepDef,
+  ToolStepEvent,
   ToolStreamEvent,
 } from './src/kernel/tools/types.ts';
 export {

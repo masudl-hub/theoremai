@@ -927,3 +927,85 @@ Deno.test('a mark that fails after the turn reaches the host as its own report',
     ['execution', handle.callId, 'mark down'],
   ]);
 });
+
+/** A streaming body with one declared step, held open until `release`. */
+function steppedBody() {
+  const release = deferred();
+  const started = deferred();
+  const def: Partial<FunctionToolDef> = {
+    background: 'always',
+    steps: {
+      look: {
+        input: z.object({ shop: z.string() }),
+        output: z.object({ found: z.number() }),
+        labels: {
+          activity: 'checking {shop}',
+          activityPast: 'checked {shop}',
+          activityFailed: "couldn't check {shop}",
+        },
+      },
+    },
+    handler: async function* () {
+      yield {
+        kind: 'step',
+        id: 'a',
+        step: 'look',
+        status: 'running',
+        input: { shop: 'Fern & Co' },
+      };
+      started.resolve();
+      await release.promise;
+      yield { kind: 'step', id: 'a', status: 'complete', output: { found: 2 } };
+      yield { kind: 'complete', output: { done: 'ok' } };
+    },
+  };
+  return { release, started, def };
+}
+
+/** The steps a detached call reported to its service, as `[phase, words shown]`. */
+function steppedEvents(sink: TurnEvent[]) {
+  return sink.flatMap((e) => {
+    if (e.type !== 'tool' || e.tool.phase !== 'progress') return [];
+    const data = e.tool.data as {
+      tool?: string;
+      event?: { tool: { phase?: string; activity?: string; activityPast?: string } };
+    };
+    if (data.tool !== TOOL || !data.event) return [];
+    const { phase, activity, activityPast } = data.event.tool;
+    return [[phase, phase === 'complete' ? activityPast : activity]];
+  });
+}
+
+async function detachedStepped() {
+  const body = steppedBody();
+  const scope = scopeWith(body.def);
+  const host = recording();
+  await turn(scope, caller(callJob()), {
+    execution: createMemoryToolExecution(),
+    background: host.service,
+  });
+  const handle = host.handles[0];
+  assert(handle, 'not detached');
+  await body.started.promise;
+  return { ...body, ...host, handle };
+}
+
+Deno.test('a detached call reports its steps to the background service, worded', async () => {
+  const run = await detachedStepped();
+  run.release.resolve();
+  await run.handle.done;
+  assertEquals(steppedEvents(run.sink), [
+    [undefined, 'checking Fern & Co'],
+    ['running', 'checking Fern & Co'],
+    ['complete', 'checked Fern & Co'],
+  ]);
+  assertEquals(phases(run.sink).at(-1), 'complete');
+});
+
+Deno.test('a detached call stopped with a step open cancels the step', async () => {
+  const run = await detachedStepped();
+  run.handle.stop('timed_out');
+  run.release.resolve();
+  await run.handle.done;
+  assertEquals(steppedEvents(run.sink).at(-1)?.[0], 'cancel');
+});

@@ -896,6 +896,8 @@ Each step event is read at `tool_shown_<kind>`. A step whose start a check block
 
 A step the tool does not declare, a second start of one `id`, an end of an `id` that never started, or an input or output its schema refuses is a `config` error: the handler fails, and so does the call.
 
+A step is a call of its own, so `tools.showData: false` treats it as it treats a call: the person gets the step's labels and where it stands, not its input or output. `blockWithoutToolData` keeps a call's `steps` that way, and `eventWithoutToolData` keeps a step's progress, with its `event` reduced the same way. Any other progress is still not sent. In `@theoremjs/react`, each row the `toolCalls` slot gets carries its steps as rows in `steps`, whatever `showToolData` says.
+
 ### Tool sources
 
 A function, HTTP, or MCP tool may declare `sources: (output) => Source[]`. Once a

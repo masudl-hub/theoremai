@@ -88,6 +88,13 @@ export type ChatToolCallRow = ChatToolCallItem & {
    * outcome to show, and nothing is still to come on it. Draw it as settled.
    */
   background?: 'running' | 'started';
+  /**
+   * The call's steps, each a row built as this one is: the calls its agent made, or the steps its
+   * handler reported, in the order they started. Set whenever the call has steps, whether or not
+   * the transcript shows tool data: a step's row is its labels and where it stands. Theorem's own
+   * row lists them in its detail.
+   */
+  steps?: ChatToolCallRow[];
 };
 
 /** A list of tool calls as the transcript's `toolCalls` slot is given it. */

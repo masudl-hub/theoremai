@@ -98,7 +98,7 @@ Deno.test('a call the page runs keeps its arguments, which the page needs to run
   assertEquals(eventWithoutToolData(dispatch), dispatch);
 });
 
-Deno.test('a saved tool call loses its arguments, edits, steps and output', () => {
+Deno.test("a saved tool call loses its arguments, edits and output, and its steps' too", () => {
   const block: TranscriptBlock = {
     id: 'b1',
     kind: 'tool',
@@ -121,8 +121,47 @@ Deno.test('a saved tool call loses its arguments, edits, steps and output', () =
       arguments: {},
       activityPast: 'Deleted the photo',
       state: { ...CALL, phase: 'complete', output: null },
+      steps: [{ name: 'find_photo', callId: 'c0', arguments: {} }],
     },
   });
+});
+
+Deno.test("a step's progress reaches the person as the step's own call, without its data", () => {
+  const ran = tool({
+    name: 'find_photo',
+    callId: 'c1/1',
+    phase: 'complete',
+    at: 2,
+    output: { photo: 'lamp.jpg' },
+    activityPast: 'Found the photo',
+  });
+  for (const by of [{ tool: 'delete_photo' }, { agent: 'helper' }]) {
+    assertEquals(
+      eventWithoutToolData(tool({ ...CALL, phase: 'progress', data: { ...by, event: ran } })),
+      tool({
+        ...CALL,
+        phase: 'progress',
+        data: {
+          ...by,
+          event: tool({
+            name: 'find_photo',
+            callId: 'c1/1',
+            phase: 'complete',
+            at: 2,
+            output: null,
+            activityPast: 'Found the photo',
+          }),
+        },
+      }),
+    );
+  }
+  const drafted = { type: 'tool_draft', callId: 'c1/1', name: 'find_photo', text: '{' };
+  assertEquals(
+    eventWithoutToolData(
+      tool({ ...CALL, phase: 'progress', data: { tool: 'delete_photo', event: drafted } }),
+    ),
+    undefined,
+  );
 });
 
 Deno.test('late results leave the saved transcript; every other block stays as it is', () => {

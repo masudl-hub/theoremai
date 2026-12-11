@@ -136,3 +136,57 @@ Deno.test("a stand-in's call rows say how a background call stands", () => {
     ],
   );
 });
+
+Deno.test("a stand-in's call rows carry their steps as rows, with tool data off", () => {
+  const step = (id: string, words: Record<string, string>, state: Record<string, unknown>) => ({
+    name: 'stock',
+    callId: `c1/${id}`,
+    arguments: {},
+    ...words,
+    state: { name: 'stock', callId: `c1/${id}`, at: 2, ...state },
+  });
+  const seen: unknown[] = [];
+  renderToStaticMarkup(
+    createElement(ChatTranscript, {
+      blocks: [
+        {
+          id: 'a1',
+          kind: 'tool',
+          tool: {
+            name: 'find_stores',
+            callId: 'c1',
+            arguments: {},
+            state: { name: 'find_stores', callId: 'c1', phase: 'running', at: 1 },
+            steps: [
+              step(
+                '1',
+                { activity: 'checking Sprout Home', activityPast: 'checked Sprout Home' },
+                { phase: 'complete', output: null },
+              ),
+              step('2', { activity: 'checking Rooted' }, { phase: 'running' }),
+            ],
+          },
+        },
+      ],
+      handle: 'Concierge',
+      stepLayout: 'inline',
+      showToolData: false,
+      slots: {
+        toolCalls: (given: {
+          list: { calls: { steps?: { key: string; name: string; status?: string }[] }[] };
+        }) => {
+          for (const call of given.list.calls) {
+            seen.push(call.steps?.map(({ key, name, status }) => [key, name, status]));
+          }
+          return null;
+        },
+      },
+    }),
+  );
+  assertEquals(seen, [
+    [
+      ['c1/1', 'checked Sprout Home', 'complete'],
+      ['c1/2', 'checking Rooted', 'running'],
+    ],
+  ]);
+});

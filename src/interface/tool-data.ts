@@ -1,6 +1,7 @@
 import { profileToolsShowData } from '../kernel/tools/resolve.ts';
 import type { ToolCallEvent, ToolOutputPart, ToolPhaseEvent } from '../kernel/turn-events.ts';
 import type { Profile, TurnEvent } from '../kernel/types.ts';
+import { callStep } from './tool-calls.ts';
 import type {
   ComposerProfileInterface,
   ToolCall,
@@ -64,14 +65,30 @@ function stateWithoutData(state: ToolCallState): ToolCallState {
 }
 
 /**
- * A tool call's phase by `phaseStateWithoutData`'s rule, or `undefined` for a phase that is only data
- * (`progress`, `draft`): the person is sent nothing for it.
+ * A call's progress as a person reads it: a step's call event (`callStep`) by `eventWithoutToolData`'s
+ * rule, so the step keeps its row; `undefined` for any other progress, which is only data.
+ */
+function progressWithoutData(
+  phase: Extract<ToolPhaseEvent, { phase: 'progress' }>,
+): ToolPhaseEvent | undefined {
+  const step = callStep(phase.data);
+  const event = step && eventWithoutToolData(step);
+  if (!event) return undefined;
+  const { data } = phase as { data: { agent: string } | { tool: string } };
+  const by = 'agent' in data ? { agent: data.agent } : { tool: data.tool };
+  return { ...phase, data: { ...by, event } };
+}
+
+/**
+ * A tool call's phase by `phaseStateWithoutData`'s rule, `progressWithoutData`'s for progress, or
+ * `undefined` for a phase that is only data (`draft`): the person is sent nothing for it.
  *
  * invariant: `dispatch` keeps its arguments: the page runs that call, and cannot run it without them.
  */
 function phaseWithoutData(phase: ToolPhaseEvent): ToolPhaseEvent | undefined {
   switch (phase.phase) {
     case 'progress':
+      return progressWithoutData(phase);
     case 'draft':
       return undefined;
     case 'dispatch':
@@ -113,16 +130,18 @@ export function eventWithoutToolData(event: TurnEvent): TurnEvent | undefined {
   }
 }
 
+/**
+ * A call as a person reads it: its labels and where it stands, without what it ran with or returned.
+ * why: A step is a call of its own, so each keeps its row by the same rule; its data goes.
+ */
 function callWithoutData(call: ToolCall): ToolCall {
-  const {
-    draft: _draft,
-    edited: _edited,
-    outputDraft: _outputDraft,
-    steps: _steps,
-    state,
-    ...rest
-  } = call;
-  return { ...rest, arguments: {}, ...(state ? { state: stateWithoutData(state) } : {}) };
+  const { draft: _draft, edited: _edited, outputDraft: _outputDraft, steps, state, ...rest } = call;
+  return {
+    ...rest,
+    arguments: {},
+    ...(state ? { state: stateWithoutData(state) } : {}),
+    ...(steps ? { steps: steps.map(callWithoutData) } : {}),
+  };
 }
 
 /**

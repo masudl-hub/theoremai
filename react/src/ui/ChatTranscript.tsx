@@ -150,7 +150,8 @@ export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
   /**
    * The profile's `tools.showData` (`iface.tools.showData`): whether a tool call's row opens on its
    * detail, what it ran with, the calls its agent made, and what came back. On by default. Off, each
-   * call is its labelled row only, and an approval shows no input: the server sent none.
+   * call is its labelled row only, and an approval shows no input: the server sent none. A call's
+   * steps still reach the `toolCalls` slot as rows (`ChatToolCallRow.steps`), without their data.
    */
   showToolData?: boolean;
   /**
@@ -1267,7 +1268,15 @@ function rowBase(t: LabelText, tool: ToolBlock['tool'], labelCase: ToolLabelCase
   };
 }
 
+/** A call's row, with each of its steps as a row of its own (`ChatToolCallRow.steps`). */
 function toolCallItem(t: LabelText, tool: ToolBlock['tool'], shows: ToolRowShows): ChatToolCallRow {
+  const row = phaseItem(t, tool, shows);
+  if (!tool.steps?.length) return row;
+  return { ...row, steps: tool.steps.map((step) => toolCallItem(t, step, shows)) };
+}
+
+/** A call's row as where it stands draws it. */
+function phaseItem(t: LabelText, tool: ToolBlock['tool'], shows: ToolRowShows): ChatToolCallRow {
   const base = rowBase(t, tool, shows.labelCase);
   const { state } = tool;
   switch (state?.phase) {

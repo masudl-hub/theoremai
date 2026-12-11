@@ -225,6 +225,7 @@ export {
   applyToolDraft,
   applyToolEvent,
   argumentsSoFar,
+  callStep,
   settlesToolCall,
   toolCallRanWith,
   toolCallsOf,

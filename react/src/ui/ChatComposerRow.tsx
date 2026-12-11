@@ -24,11 +24,14 @@ import { liveDuration, toolLabelText, toolNameLabel } from './labels.ts';
 import { useLabels, useToolLabelCase } from './labels-provider.tsx';
 
 /** The words of one of Theorem's pills, as `renderPillWords` is given them. */
-export type ComposerPillWords = {
-  /** Whose words: the working pill's, or a background job's. */
-  pill: 'working' | 'background';
-  words: string;
-};
+export type ComposerPillWords =
+  | { pill: 'working'; words: string }
+  | {
+      pill: 'background';
+      words: string;
+      /** The name of the tool the background call runs, as `BackgroundJob.tool` gives it. */
+      tool: string;
+    };
 
 /** The words of a pill the app draws, and the pill's own label for screen readers. */
 function pillWords(
@@ -286,10 +289,12 @@ function PillRow(
         size="lg"
         className="theorem-composer-pill"
         data-pill="background"
+        data-tool={job.tool}
         style={PILL}
         {...pillWords(
           {
             pill: 'background',
+            tool: job.tool,
             words:
               job.unlabelledTool === undefined
                 ? toolLabelText(job.label, labelCase)

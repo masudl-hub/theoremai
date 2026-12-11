@@ -513,6 +513,8 @@ export function endedOperations(blocks: readonly TranscriptBlock[]): Set<string>
 export type BackgroundJob = {
   callId: string;
   label: string;
+  /** The name of the tool the call runs, so an app can draw each tool's pill its own way. */
+  tool: string;
   /** The tool's name, when no activity label words the call, so `label` is that name in words. */
   unlabelledTool?: string;
 };
@@ -534,6 +536,7 @@ export function backgroundJobs(blocks: readonly TranscriptBlock[]): BackgroundJo
     jobs.push({
       callId: block.tool.callId,
       label: toolCallLabel(block.tool),
+      tool: block.tool.name,
       ...(activityOf(block.tool) === undefined ? { unlabelledTool: block.tool.name } : {}),
     });
   }

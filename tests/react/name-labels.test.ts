@@ -61,7 +61,9 @@ Deno.test('a background call says whether its words are its tool name', () => {
       tool: { callId: 'a', name: 'render_page', state: { phase: 'background' } },
     },
   ] as unknown as Parameters<typeof backgroundJobs>[0]);
-  assertEquals(jobs, [{ callId: 'a', label: 'Render page', unlabelledTool: 'render_page' }]);
+  assertEquals(jobs, [
+    { callId: 'a', label: 'Render page', tool: 'render_page', unlabelledTool: 'render_page' },
+  ]);
 });
 
 Deno.test("the sign-in card words why in the host's labels, never in the challenge's detail", () => {

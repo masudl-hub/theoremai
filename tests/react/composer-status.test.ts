@@ -154,6 +154,27 @@ Deno.test("the working pill's end padding is a property the host sets, with Theo
   await drawn.close();
 });
 
+Deno.test("a background call's pill names its tool, to the host's words and on the pill", async () => {
+  const said: unknown[] = [];
+  const renderPillWords = (words: unknown) => {
+    said.push(words);
+    return h('span', { 'data-host-words': '' }, 'drawn');
+  };
+  const drawn = await row({
+    backgroundJobs: [{ callId: 'a', label: 'Working out an answer', tool: 'think_deeply' }],
+    renderPillWords,
+  });
+  const pill = drawn.host.querySelector<HTMLElement>('[data-pill="background"]');
+  assertEquals(pill?.dataset.tool, 'think_deeply');
+  assert(pill?.querySelector('[data-host-words]'));
+  assertEquals(said.at(-1), {
+    pill: 'background',
+    tool: 'think_deeply',
+    words: 'Working out an answer',
+  });
+  await drawn.close();
+});
+
 /** The row composer with a file waiting, so its tray is drawn, and the tray's header and chevron. */
 async function withTray(extra: Record<string, unknown>) {
   const file = new File(['x'], 'leaf.png', { type: 'image/png' });

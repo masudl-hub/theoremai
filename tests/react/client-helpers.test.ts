@@ -1182,14 +1182,16 @@ Deno.test('background jobs are the calls still running in the background, until 
     tool('c', 'op-c', 'complete'),
   ] as unknown as TranscriptBlock[];
   assertEquals(backgroundJobs(blocks), [
-    { callId: 'a', label: 'Rendering a' },
-    { callId: 'b', label: 'Rendering b' },
+    { callId: 'a', label: 'Rendering a', tool: 'render_video' },
+    { callId: 'b', label: 'Rendering b', tool: 'render_video' },
   ]);
   const landed = [
     ...blocks,
     { kind: 'late-results', text: '', operationIds: ['op-a'], inReply: false },
   ] as unknown as TranscriptBlock[];
-  assertEquals(backgroundJobs(landed), [{ callId: 'b', label: 'Rendering b' }]);
+  assertEquals(backgroundJobs(landed), [
+    { callId: 'b', label: 'Rendering b', tool: 'render_video' },
+  ]);
 });
 
 Deno.test('a tool row reads as its filled activity label, else the tool name in words', () => {

@@ -375,6 +375,7 @@ function pairJobs(sides: readonly SideChat[]): BackgroundJob[] {
   return sides.flatMap(({ side, state }) =>
     backgroundJobs([...state.blocks, ...state.streamBlocks]).map((job) => ({
       callId: `${side}:${job.callId}`,
+      tool: job.tool,
       label: sides.length > 1 ? `${job.label} (${SIDE_NAMES[side]})` : job.label,
     })),
   );

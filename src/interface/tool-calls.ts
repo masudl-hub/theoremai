@@ -121,7 +121,7 @@ function applyToolDraft(call: ToolCall | undefined, draft: TurnEventOf<'tool_dra
   };
 }
 
-type ToolCallEventOf = TurnEventOf<'tool'> | TurnEventOf<'tool_draft'>;
+export type ToolCallEventOf = TurnEventOf<'tool'> | TurnEventOf<'tool_draft'>;
 
 /** Adds one call event to `calls`, keyed as `toolCallsOf` keys them. */
 function foldToolCall(calls: Map<string, ToolCall>, event: ToolCallEventOf): void {

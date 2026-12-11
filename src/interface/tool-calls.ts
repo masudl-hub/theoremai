@@ -161,7 +161,11 @@ function callStep(data: unknown): ToolCallEventOf | undefined {
   return parsed.success ? (parsed.data as ToolCallEventOf) : undefined;
 }
 
-/** `call` with the step its progress carries, if it carries one that fits. */
+/**
+ * `call` with the step its progress `data` carries, if it carries one that fits; else `call`
+ * itself. For a host that holds one call and reads its later progress alone, such as a background
+ * call's service: `toolCallsOf` folds a whole turn's events the same way.
+ */
 function withCallStep(call: ToolCall, data: unknown): ToolCall {
   const step = callStep(data);
   const steps = step && withStep(call.steps ?? [], step);
@@ -224,4 +228,5 @@ export {
   settlesToolCall,
   toolCallRanWith,
   toolCallsOf,
+  withCallStep,
 };

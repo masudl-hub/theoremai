@@ -118,6 +118,7 @@ export {
   settlesToolCall,
   toolCallRanWith,
   toolCallsOf,
+  withCallStep,
 } from './tool-calls.ts';
 export {
   blockWithoutToolData,

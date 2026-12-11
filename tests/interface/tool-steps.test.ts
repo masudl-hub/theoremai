@@ -1,5 +1,6 @@
 import { assertEquals } from '@std/assert';
-import { toolCallsOf } from '../../src/interface/mod.ts';
+import { toolCallsOf, withCallStep } from '../../src/interface/mod.ts';
+import type { ToolCall } from '../../src/interface/types.ts';
 import type { TurnEvent } from '../../src/kernel/types.ts';
 
 const think = { name: 'think_deeply', callId: 'call_1' };
@@ -74,4 +75,20 @@ Deno.test("a function tool's reported steps fold into its call as an agent's cal
   ]);
   assertEquals(call?.steps?.[0]?.activity, 'checking Fern');
   assertEquals(call?.steps?.[0]?.state?.phase, 'complete');
+});
+
+Deno.test("withCallStep folds one call's progress alone, as toolCallsOf folds it in a turn", () => {
+  const held: ToolCall = { ...think, arguments: {} };
+  const events = [
+    { type: 'tool', tool: { ...search, arguments: { q: 'neem' } } },
+    { type: 'tool', tool: { ...search, phase: 'running', at: 2 } },
+    { type: 'tool', tool: { ...search, phase: 'complete', output: 'ok', at: 3 } },
+  ] as TurnEvent[];
+  const alone = events.reduce(
+    (call, event) => withCallStep(call, { agent: 'research', event }),
+    held,
+  );
+  const [inTurn] = toolCallsOf([{ type: 'tool', tool: held }, ...events.map((e, i) => step(e, i))]);
+  assertEquals(alone.steps, inTurn?.steps);
+  assertEquals(withCallStep(held, { kind: 'other' }), held);
 });

@@ -3,6 +3,7 @@ name: Publish npm preview
 # CI calls this after a push to a release branch (named for its version, like 0.3.4) passes,
 # and it publishes all four packages to npm under the `next` tag, so an app can take the change
 # without a release. `latest` moves only when publish-npm.yml publishes a version from main.
+# A run that failed part way can be rerun: it skips the packages already up at its version.
 on:
   workflow_call:
     secrets:

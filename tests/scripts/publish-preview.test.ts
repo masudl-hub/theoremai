@@ -47,10 +47,15 @@ function run(
       return await Promise.resolve(current);
     },
     name: (dir) => Promise.resolve(NAMES[dir]),
+    published: (name, at) => Promise.resolve(registry.versions.get(name)?.has(at) ?? false),
     npm: (args, dir) => {
       if (dir === failIn) return Promise.reject(new Error(`publish failed in ${dir}`));
-      if (args[0] === 'publish') registry.publish(NAMES[dir], version, args[args.length - 1]);
-      else {
+      if (args[0] === 'publish') {
+        if (registry.versions.get(NAMES[dir])?.has(version)) {
+          return Promise.reject(new Error(`cannot publish over ${NAMES[dir]}@${version}`));
+        }
+        registry.publish(NAMES[dir], version, args[args.length - 1]);
+      } else {
         const [name, at] = args[2].split(/@(?=[^@]+$)/);
         registry.tag(name, at, args[3]);
       }
@@ -101,4 +106,19 @@ Deno.test('a push during the publish leaves next for the newer run to move', asy
   );
   assertEquals(outcome, 'stale_after_publish');
   assertEquals(registry.next(), Array(4).fill(undefined));
+});
+
+Deno.test('a rerun after a part-way failure publishes only the rest, then moves next', async () => {
+  const registry = new Registry();
+  await publishPreview(run(registry, OLDER.sha, OLDER.version, [OLDER.sha]));
+  await assertRejects(
+    () => publishPreview(run(registry, NEWER.sha, NEWER.version, [NEWER.sha], 'studio/npm')),
+    Error,
+    'publish failed in studio/npm',
+  );
+  assertEquals(registry.next(), Array(4).fill(OLDER.version));
+  const outcome = await publishPreview(run(registry, NEWER.sha, NEWER.version, [NEWER.sha]));
+  assertEquals(outcome, 'tagged');
+  assertEquals(registry.next(), Array(4).fill(NEWER.version));
+  assertEquals(registry.tags.get(NAMES['studio/npm'])?.get(STAGING_TAG), NEWER.version);
 });

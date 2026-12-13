@@ -235,12 +235,26 @@ function turnContextProblem(profile: Profile, context: TurnContext): string | un
   return undefined;
 }
 
-/** Refuses context from a sender the profile's `inputs.context` does not list, and a package over its `maxChars`. */
+/**
+ * Whether the profile's `inputs.context` takes the host's context, so the host may mark a history
+ * message or an inject `from: 'server'`. `maxChars` caps the package a turn opens with, not these:
+ * history the host holds has its own budget.
+ */
+function profileTakesHostContext(profile: Profile): boolean {
+  return profileInputs(profile)?.context?.from.includes('server') === true;
+}
+
+/**
+ * Refuses context from a sender the profile's `inputs.context` does not list, a package over its
+ * `maxChars`, and a history message marked the host's context when the profile takes none.
+ */
 function assertTurnContext(profile: Profile, req: TurnRequest): void {
   const context = req.input?.context;
-  if (!context) return;
-  const problem = turnContextProblem(profile, context);
+  const problem = context ? turnContextProblem(profile, context) : undefined;
   if (problem) throw new TheoremError('request', problem);
+  if (req.input?.history?.some((m) => m.from !== undefined) && !profileTakesHostContext(profile)) {
+    throw new TheoremError('request', `Profile ${profile.id} takes no context from 'server'`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+  }
 }
 
 export {
@@ -248,6 +262,7 @@ export {
   assertSpeechRole,
   assertTranscriptionRole,
   assertTurnContext,
+  profileTakesHostContext,
   resolveImageFormat,
   resolveInputParts,
   resolveSpeech,

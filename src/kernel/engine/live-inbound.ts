@@ -64,16 +64,20 @@ function prepareLiveContext(profile: Profile, context: TurnContext): LiveContext
 export interface LiveInjectMessage {
   role: 'user' | 'system';
   text: string;
+  /** On a system message: the host's context, sent in its fence (`TurnHistoryMessage.from`). */
+  from?: 'server';
 }
 
 /**
  * A stage inject's message, read at `injected` already, as the model reads it in a live call:
- * `sent` is a user message in the user-data fence and a system message as host words, outside it,
- * with any fence in it removed so nothing passes as the person's; `kept` is what history keeps.
+ * `sent` is a user message in the user-data fence, the host's context in its context fence, and
+ * any other system message as host words, outside both, with any fence in it removed so nothing
+ * passes as the person's; `kept` is what history keeps.
  */
-function liveInjectText({ role, text }: LiveInjectMessage): { sent: string; kept: string } {
+function liveInjectText({ role, text, from }: LiveInjectMessage): { sent: string; kept: string } {
   const kept = stripUserFences(text);
-  return { sent: role === 'user' ? wrapUserData(text) : kept, kept };
+  if (role === 'user') return { sent: wrapUserData(text), kept };
+  return { sent: from === undefined ? kept : wrapContext(from, text), kept };
 }
 
 export { liveInjectText, prepareLiveContext, prepareLiveInboundText };

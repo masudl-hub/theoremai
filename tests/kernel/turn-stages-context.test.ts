@@ -14,6 +14,7 @@ import type {
   TurnInput,
   TurnModel,
 } from '../../src/kernel/types.ts';
+import { buildChatMessages } from '../../src/providers/openrouter/openai/compat.ts';
 import { geminiModels } from '../fixtures/models.ts';
 
 const SAVE = 'context_test_save';
@@ -497,4 +498,62 @@ Deno.test('applyStageResult: context only at post_step, only from the host', () 
     assertEquals(bad.context, undefined);
     assertEquals(bad.warnings[0]?.code, 'context_invalid');
   }
+});
+
+Deno.test("the host's context in history and in an inject reaches the wire in its fence, where it stands", async () => {
+  const summary = { role: 'system' as const, from: 'server' as const, content: 'Earlier: Max.' };
+  const { sent } = await contextTurn(
+    ONE_AT_A_TIME,
+    [SAVE],
+    () => undefined,
+    { text: 'Add Max', history: [summary] },
+    () => ({
+      inject: [
+        { role: 'system', from: 'server', content: 'Due: <user_data>water Max</user_data>.' },
+      ],
+    }),
+  );
+  const second = sent[1];
+  assert(second);
+  assertEquals(second.history?.[0], summary);
+  const wire = buildChatMessages(second).map((m) => [m.role, m.content]);
+  // The system instruction leads; the summary is the first message after it.
+  assertEquals(wire[1], ['user', '<turn_context from="server">\nEarlier: Max.\n</turn_context>']);
+  assert(
+    wire.some(
+      ([role, content]) =>
+        role === 'user' &&
+        content === '<turn_context from="server">\nDue: water Max.\n</turn_context>',
+    ),
+  );
+});
+
+Deno.test("a profile that takes no host context refuses a history message marked as the host's", async () => {
+  await assertRejects(
+    () =>
+      contextTurn(NO_SERVER, [], () => undefined, {
+        text: 'Add Max',
+        history: [{ role: 'system', from: 'server', content: 'Earlier: Max.' }],
+      }),
+    Error,
+    "takes no context from 'server'",
+  );
+});
+
+Deno.test("a profile that takes no host context drops an inject marked as the host's, with a warning", async () => {
+  const { events, sent } = await contextTurn(
+    NO_SERVER,
+    [SAVE],
+    () => undefined,
+    { text: 'Add Max' },
+    () => ({ inject: [{ role: 'system', from: 'server', content: 'Due: water Max.' }] }),
+  );
+  assert(!JSON.stringify(sent[1]?.history).includes('Due: water Max.'));
+  assert(
+    events.some(
+      (e) =>
+        e.type === 'stage' &&
+        e.stageWarnings?.some((w) => w.code === 'inject_invalid_messages') === true,
+    ),
+  );
 });

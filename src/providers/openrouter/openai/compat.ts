@@ -6,7 +6,11 @@ import {
   toErrorEvent,
 } from '../../../guardrails/error.ts';
 import { asRecord } from '../../../kernel/engine/record.ts';
-import { historyMessageParts, isMediaRefPart } from '../../../kernel/interaction-parts.ts';
+import {
+  historyMessageParts,
+  historyMessageRole,
+  isMediaRefPart,
+} from '../../../kernel/interaction-parts.ts';
 import type {
   InteractionMediaPart,
   InteractionMediaRefPart,
@@ -152,7 +156,7 @@ function wireHistoryMessage(msg: TurnHistoryMessage): Record<string, unknown> {
   }
 
   const wired: Record<string, unknown> = {
-    role: msg.role,
+    role: historyMessageRole(msg),
     content,
   };
 

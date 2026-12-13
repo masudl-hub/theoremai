@@ -5,7 +5,7 @@ import { guardrailTurnEvent } from '../../../guardrails/events.ts';
 import { resolveGuardrailPolicy } from '../../../guardrails/policy.ts';
 import { requestRefused, sanitizeContext } from '../../../guardrails/sanitize.ts';
 import { hookFailed } from '../../hook-failure.ts';
-import { turnContextProblem } from '../../registry/ingress.ts';
+import { profileTakesHostContext, turnContextProblem } from '../../registry/ingress.ts';
 import {
   type InjectUnit,
   injectedStageEvent,
@@ -341,6 +341,7 @@ export async function* applyTurnStage(
     handlers: onStage ? [onStage] : [],
     guardrails: profile.guardrails,
     injectAllowed: profileAllowsInject(profile),
+    hostContextAllowed: profileTakesHostContext(profile),
     host: host ?? generation.host,
     span: state.trace.root,
   });

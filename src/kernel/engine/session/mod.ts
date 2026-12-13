@@ -62,7 +62,7 @@ import { stepReplyMessages } from '../../interaction-parts.ts';
 import type { ProviderHostOptions } from '../../protocols/runtime.ts';
 import { openRegisteredLiveSession } from '../../provider-live.ts';
 import { assertHistoryKept } from '../../provider-runtime.ts';
-import { assertTurnContext } from '../../registry/ingress.ts';
+import { assertTurnContext, profileTakesHostContext } from '../../registry/ingress.ts';
 import type { KernelRegistry } from '../../registry/kernel-registry.ts';
 import { fillOptions, turnFacts } from '../../registry/options.ts';
 import { providerCompleteRequest } from '../../registry/provider-request.ts';
@@ -368,7 +368,7 @@ function liveInjectMessages(
     const role = msg.role === 'user' || msg.role === 'system' ? msg.role : undefined;
     const text = role && !msg.parts?.length ? msg.content?.trim() : undefined;
     if (!role || !text) return undefined;
-    read.push({ role, text });
+    read.push({ role, text, ...(msg.from ? { from: msg.from } : {}) });
   }
   return read;
 }
@@ -873,8 +873,8 @@ function buildLiveSession(args: {
   };
 
   /** A host's inject, kept in history as the system message it was. */
-  const recordSystemText = (text: string) => {
-    history.push({ role: 'system', content: text });
+  const recordSystemText = (text: string, from?: 'server') => {
+    history.push({ role: 'system', content: text, ...(from ? { from } : {}) });
     noteGiven(text);
   };
 
@@ -1285,6 +1285,7 @@ function buildLiveSession(args: {
       // why: A live call has no request to refuse; a blocked inject is not sent and the call goes on.
       injectBlock: 'drop',
       injectAllowed: profileAllowsInject(profile),
+      hostContextAllowed: profileTakesHostContext(profile),
       host: sessionHost,
       signal,
       span: trace.root,
@@ -1570,7 +1571,7 @@ function buildLiveSession(args: {
       for (const message of messages) {
         const { sent, kept } = liveInjectText(message);
         if (message.role === 'user') recordUserText(kept);
-        else recordSystemText(kept);
+        else recordSystemText(kept, message.from);
         sendInput({ type: 'text', text: sent });
       }
       landed.push(unit);

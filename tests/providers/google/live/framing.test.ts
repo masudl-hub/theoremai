@@ -292,6 +292,23 @@ Deno.test('buildGeminiLiveClientContent seeds the opening context as one user tu
   assertEquals(buildGeminiLiveClientContent([], []), null);
 });
 
+Deno.test("buildGeminiLiveClientContent seeds the host's context from history in its fence", () => {
+  assertEquals(
+    buildGeminiLiveClientContent([{ role: 'system', from: 'server', content: 'Earlier: Figgy.' }]),
+    {
+      clientContent: {
+        turns: [
+          {
+            role: 'user',
+            parts: [{ text: '<turn_context from="server">\nEarlier: Figgy.\n</turn_context>' }],
+          },
+        ],
+        turnComplete: true,
+      },
+    },
+  );
+});
+
 Deno.test('buildGeminiLiveSetupMessage waits for the seed when only context opens the call', () => {
   const setupMsg = buildGeminiLiveSetupMessage({
     model: 'gemini-3.1-flash-live-preview',

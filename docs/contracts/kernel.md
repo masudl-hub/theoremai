@@ -788,7 +788,24 @@ the raw reason instead ([host](host.md)). Pass a trace sink (`memorySink`, `json
 `theorem.wire.request` events; see [observability.md](./observability.md)).
 
 `TurnHistoryMessage` preserves `role`, `content`, `parts`, `tool_calls`,
-`tool_call_id`, and opaque `metadata` across turns.
+`tool_call_id`, `from`, and opaque `metadata` across turns.
+
+**The host's context in history.** A `system` message with `from: 'server'` is
+the host's context, not its instructions: a summary, an event line, or a note
+that holds words a person wrote. The model reads its `content` in the
+`<turn_context from="server">` fence, with any fence tag in it removed
+(`wrapContext`). `historyMessageParts` fences it, and `historyMessageRole` sends
+it on the user's side, so no provider lifts it into the system instruction. It
+keeps its place in history, and a stage inject that carries one stays the
+host's: it makes no `user-text` block. A live call sends an inject's `from`
+message in the same fence (`liveInjectText`). The guardrails read it where they
+read any other history or inject (`history`, `injected`); `from` on a `user`,
+`assistant` or `tool` message, or on a message with `parts`, refuses the request.
+The profile's `inputs.context` must list `server` (`profileTakesHostContext`): a
+history message with `from` is refused without it, and a stage inject that holds
+one is dropped with an `inject_invalid_messages` warning. `maxChars` caps the
+context a turn opens with, not these messages. The compactor and a repair read
+them in the same fence.
 
 `content` and `parts` are sent together, never one instead of the other:
 `historyMessageParts` (`src/kernel/interaction-parts.ts`) puts `content` first as a

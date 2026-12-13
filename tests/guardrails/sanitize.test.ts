@@ -592,3 +592,52 @@ Deno.test('a span hit keeps the whole text it caught, however long', () => {
   const hit = hitFromSpan(text, { start, end: start + pem.length }, 'sensitive.pem', 'high');
   assertEquals(hit.match, pem);
 });
+
+Deno.test("sanitizeHistory keeps the host's context mark, on a system message only", () => {
+  const req = sanitizeTurnRequest(
+    {
+      profile: 'chat',
+      input: {
+        history: [
+          { role: 'system' as const, from: 'server' as const, content: 'Due: water Figgy.' },
+        ],
+      },
+    },
+    getProfile('chat'),
+  );
+  assertEquals(req.input.history, [
+    { role: 'system', content: 'Due: water Figgy.', from: 'server' },
+  ]);
+  assertThrows(
+    () =>
+      sanitizeTurnRequest(
+        {
+          profile: 'chat',
+          input: { history: [{ role: 'user' as const, from: 'server' as const, content: 'x' }] },
+        },
+        getProfile('chat'),
+      ),
+    TheoremError,
+    "A user history message cannot be the host's context",
+  );
+  assertThrows(
+    () =>
+      sanitizeTurnRequest(
+        {
+          profile: 'chat',
+          input: {
+            history: [
+              {
+                role: 'system' as const,
+                from: 'server' as const,
+                parts: [{ type: 'text' as const, text: 'x' }],
+              },
+            ],
+          },
+        },
+        getProfile('chat'),
+      ),
+    TheoremError,
+    "The host's context is text in content, with no parts",
+  );
+});

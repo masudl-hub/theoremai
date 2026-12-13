@@ -273,6 +273,11 @@ export interface StageApplyInput {
   stage: TurnStage;
   result: unknown;
   injectAllowed: boolean;
+  /**
+   * The profile takes the host's context (`inputs.context` lists `server`). Without it, an inject
+   * holding a message marked `from: 'server'` is dropped with an `inject_invalid_messages` warning.
+   */
+  hostContextAllowed?: boolean;
   injectWouldExceedMaxSteps?: boolean;
   /**
    * What `mutate` rewrites at this fire. Absent when there is nothing to rewrite (a call whose
@@ -406,6 +411,18 @@ function coerceInjectMessage(
       return undefined;
     }
     msg.metadata = { ...item.metadata };
+  }
+  if (item.from !== undefined) {
+    if (item.from !== 'server') {
+      warn(
+        warnings,
+        'inject_invalid_messages',
+        'inject',
+        'inject from must be "server" when present', // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+      );
+      return undefined;
+    }
+    msg.from = item.from;
   }
   if (item.tool_call_id !== undefined) {
     warn(
@@ -626,12 +643,30 @@ function applyInjectField(
       'inject rejected: another model step would exceed maxSteps', // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     );
   } else if (named) {
-    const units = namedInjectUnits(result, out.warnings);
-    if (units) out.injects = units;
+    const units = namedInjectUnits(result, out.warnings)?.filter((unit) =>
+      hostContextTaken(unit, input, out.warnings),
+    );
+    if (units?.length) out.injects = units;
   } else {
     const unit = injectUnit(result, out.warnings);
-    if (unit) out.inject = unit;
+    if (unit && hostContextTaken(unit, input, out.warnings)) out.inject = unit;
   }
+}
+
+/** False, with a warning, when `unit` holds the host's context and the profile takes none. */
+function hostContextTaken(
+  unit: InjectUnit,
+  input: StageApplyInput,
+  warnings: StageApplyWarning[],
+): boolean {
+  if (input.hostContextAllowed || !unit.messages.some((m) => m.from !== undefined)) return true;
+  warn(
+    warnings,
+    'inject_invalid_messages',
+    'inject',
+    "inject from: 'server' needs a profile whose inputs.context takes server", // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+  );
+  return false;
 }
 
 function applyAbortField(
@@ -1008,6 +1043,8 @@ export interface RunStageArgs extends StageCallBag {
    */
   injectBlock?: 'refuse' | 'drop';
   injectAllowed: boolean;
+  /** {@linkcode StageApplyInput.hostContextAllowed}; absent, a marked inject is dropped. */
+  hostContextAllowed?: boolean;
   injectWouldExceedMaxSteps?: boolean;
   mutates?: StageMutateSubject;
   endAllowed?: boolean;
@@ -1094,6 +1131,7 @@ export async function* runStage(args: RunStageArgs): AsyncGenerator<TurnEvent, R
     guardrails,
     injectBlock,
     injectAllowed,
+    hostContextAllowed,
     injectWouldExceedMaxSteps,
     mutates,
     endAllowed,
@@ -1128,6 +1166,7 @@ export async function* runStage(args: RunStageArgs): AsyncGenerator<TurnEvent, R
     {
       stage,
       injectAllowed,
+      hostContextAllowed,
       injectWouldExceedMaxSteps,
       ...(mutates ? { mutates } : {}),
       endAllowed,

@@ -116,6 +116,15 @@ function sanitizeHistory(
   reader: BoundaryReader,
 ): TurnHistoryMessage[] {
   return history.map((m) => {
+    if (m.from !== undefined && m.role !== 'system') {
+      // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+      throw new TheoremError('request', `A ${m.role} history message cannot be the host's context`);
+    }
+    if (m.from !== undefined && m.parts?.length) {
+      // why: only `content` is fenced, so words in a part would reach the model outside the fence.
+      // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+      throw new TheoremError('request', "The host's context is text in content, with no parts");
+    }
     const content = m.content === undefined ? undefined : reader.read(m.content);
     const parts = m.parts?.map((p) =>
       p.type === 'text' ? { ...p, text: reader.read(p.text) } : p,
@@ -128,6 +137,7 @@ function sanitizeHistory(
       ...(m.tool_call_id ? { tool_call_id: m.tool_call_id } : {}),
       ...(m.name ? { name: m.name } : {}),
       ...(m.metadata ? { metadata: m.metadata } : {}),
+      ...(m.from ? { from: m.from } : {}),
       // why: a provider may refuse a call from the current turn replayed without its signed reasoning, so a reply resumed after a gate needs it.
       ...(m.reasoning ? { reasoning: m.reasoning } : {}),
     };

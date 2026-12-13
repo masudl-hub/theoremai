@@ -1496,7 +1496,9 @@ export interface AgentRunRequest extends RunControls, ModelChoice {
    * hook_failed, and the turn goes on without its answer.
    *
    * @remarks Text `runTurn` and `runSession` emit stages and apply the returned affordances. A
-   * session's is set once.
+   * session's is set once. A live session waits on it at most 2 seconds at pre_turn and
+   * before_end; a slower answer is not applied, so it cannot abort or inject that turn, and it is
+   * reported as hook_failed with errorKind `timeout`.
    */
   onStage?: StageHandler;
   /**
@@ -1840,7 +1842,10 @@ export interface SessionRequest extends AgentRunRequest {
    *
    * @remarks `step` is the call's turn count, the step its stages get. Asked at `post_tool` and
    * `before_end` only when the profile's `turnBehaviour.allowSteering` is not false. A throw is
-   * reported as hook_failed, and the call goes on without results.
+   * reported as hook_failed, and the call goes on without results. The person's input never waits
+   * on it: at `pre_turn` and `post_tool` it is read beside that input. The call waits at most
+   * 2 seconds at `before_end` and before the greeting; a slower read gives nothing that turn and
+   * is reported as hook_failed with errorKind `timeout`.
    */
   lateResults?: LateResultsSource;
   /**

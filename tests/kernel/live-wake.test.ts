@@ -97,7 +97,7 @@ async function openCall(id: string, setup: Open = {}) {
     models: { gemini31FlashLive: { ...HOST_BINDINGS.gemini31FlashLive, keySlot: 'main' } },
     live: {
       voice: 'Aoede',
-      ingress: { text: true },
+      ingress: { text: true, audio: true },
       ...(setup.greeting ? { greeting: setup.greeting } : {}),
     },
     tools: { allow: setup.tool ? ['live_wake_lookup'] : [] },
@@ -386,6 +386,28 @@ Deno.test('at the call\u2019s opening, what lands at pre_turn goes before the gr
   await call.end();
 });
 
+Deno.test('at the call\u2019s opening, late results go before the greeting, and a person is heard while they are read', async () => {
+  let release: (() => void) | undefined;
+  const call = await openCall('live_wake_greeting_late', {
+    greeting: 'Greet the caller briefly.',
+    lateResults: (moment) =>
+      moment.stage === 'pre_turn'
+        ? new Promise((resolve) => {
+            release = () => resolve([lateResult()]);
+          })
+        : [],
+  });
+  await call.settle();
+  await call.session.sendText('hello?');
+  assertEquals(call.spoken(), ['<user_data>\nhello?\n</user_data>']);
+  release?.();
+  await call.settle();
+  const [, late, greeting] = call.spoken();
+  assertEquals(late?.includes(FINDING), true);
+  assertEquals(greeting, 'Greet the caller briefly.');
+  await call.end();
+});
+
 Deno.test('a closed call takes no wake', async () => {
   const call = await openCall('live_wake_closed');
   await call.end();
@@ -414,5 +436,92 @@ Deno.test('a wake into input the model has not answered runs the opening of that
     call.spoken().some((text) => text.includes('A reminder is due.')),
     true,
   );
+  await call.end();
+});
+
+Deno.test('a before_end stage or late-results read past its 2 s cap is a timeout, and the reply still ends', async () => {
+  let ending = false;
+  const call = await openCall('live_wake_before_end_cap', {
+    onStage: ({ stage }) => (stage === 'before_end' ? new Promise(() => {}) : undefined),
+    lateResults: (moment) => {
+      if (moment.stage === 'before_end') ending = true;
+      return moment.stage === 'before_end' ? new Promise(() => {}) : [];
+    },
+  });
+  await call.session.sendText('hi');
+  call.socket.deliver({ serverContent: { modelTurn: { parts: [{ text: 'Hello' }] } } });
+  call.socket.deliver({ serverContent: { turnComplete: true } });
+  await call.settle();
+  assertEquals(eventsOf(call.events, 'done').length, 0);
+  await new Promise((r) => setTimeout(r, 4300));
+  await call.settle();
+  assertEquals(ending, true);
+  assertEquals(eventsOf(call.events, 'done').length, 1);
+  assertEquals(stagesOf(call.events).at(-1), ['post_turn', null]);
+  assertEquals(
+    eventsOf(call.events, 'hook_failed').map((e) => [e.hook, e.stage, e.errorKind]),
+    [
+      ['onStage', 'before_end', 'timeout'],
+      ['lateResults', 'before_end', 'timeout'],
+    ],
+  );
+  await call.end();
+});
+
+Deno.test("a person's line opens a turn while the late-results read is still out, and what it gives lands after", async () => {
+  let release: (() => void) | undefined;
+  const call = await openCall('live_wake_late_beside', {
+    lateResults: (moment) =>
+      moment.stage === 'pre_turn'
+        ? new Promise((resolve) => {
+            release = () => resolve([lateResult()]);
+          })
+        : [],
+  });
+  await call.session.sendText('hello');
+  assertEquals(call.spoken(), ['<user_data>\nhello\n</user_data>']);
+  release?.();
+  await call.settle();
+  assertEquals(
+    eventsOf(call.events, 'late_results').map((e) => [e.stage, e.inReply]),
+    [['pre_turn', false]],
+  );
+  assertEquals(call.spoken().at(-1)?.includes(FINDING), true);
+  await call.end();
+});
+
+Deno.test("a person's audio reaches the model while a late-results read never settles", async () => {
+  const call = await openCall('live_wake_audio_beside', {
+    lateResults: () => new Promise(() => {}),
+  });
+  await call.session.sendAudio({ data: 'AUDIO_ONE', mimeType: 'audio/pcm;rate=16000' });
+  await call.session.sendAudio({ data: 'AUDIO_TWO', mimeType: 'audio/pcm;rate=16000' });
+  await call.settle();
+  const heard = call.socket.sent.filter((sent) => sent.includes('AUDIO_'));
+  assertEquals(heard.length, 2);
+  await call.end();
+});
+
+Deno.test('a wake that opens a turn asks for late results with the step that turn gets', async () => {
+  const asked: number[] = [];
+  const staged: number[] = [];
+  const call = await openCall('live_wake_step', {
+    onStage: ({ stage, step }) => {
+      if (stage === 'pre_turn') staged.push(step);
+      return undefined;
+    },
+    lateResults: (moment) => {
+      if (moment.stage === 'pre_turn') asked.push(moment.step);
+      return [];
+    },
+  });
+  await call.session.sendText('hello');
+  call.socket.deliver({ serverContent: { modelTurn: { parts: [{ text: 'Hi' }] } } });
+  call.socket.deliver({ serverContent: { turnComplete: true } });
+  await call.settle();
+  await call.session.wake();
+  await call.settle();
+  assertEquals(staged, [1, 2]);
+  assertEquals(asked, staged);
   await call.end();
 });

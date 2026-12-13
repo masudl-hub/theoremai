@@ -561,18 +561,35 @@ Deno.test("a session's trace names its project, beside its conversation", async 
   assertEquals(root.attributes['gen_ai.conversation.id'], 'c1');
 });
 
-Deno.test('a host read that never settles holds the input, and the close names the read and what waits behind it', async () => {
+Deno.test('a late-results read that never settles holds no input: the ingress drains and waits on nothing', async () => {
   const harness = await open({ lateResults: () => new Promise(() => {}) });
-  void harness.session.sendText('first').catch(() => undefined);
-  void harness.session.sendText('second').catch(() => undefined);
-  await tick();
-  await tick();
+  await harness.session.sendText('first');
+  await harness.session.sendText('second');
   await finish(harness);
   const root = rootOf(sessionRecord(harness.records));
   assertEquals(root.attributes['theorem.ingress.accepted'], 2);
-  assertEquals(root.attributes['theorem.ingress.written'], 0);
-  assertEquals(root.attributes['theorem.ingress.depth'], 2);
-  assertEquals(root.attributes['theorem.ingress.awaiting'], ['lateResults:pre_turn']);
+  assertEquals(root.attributes['theorem.ingress.written'], 2);
+  assertEquals(root.attributes['theorem.ingress.depth'], 0);
+  assertEquals(root.attributes['theorem.ingress.awaiting'], []);
+});
+
+Deno.test('a pre_turn stage that never settles is a timeout after its cap, and the input goes on', async () => {
+  const harness = await open({
+    onStage: ({ stage }) => (stage === 'pre_turn' ? new Promise(() => {}) : undefined),
+  });
+  void harness.session.sendText('first').catch(() => undefined);
+  await new Promise((resolve) => setTimeout(resolve, 2100));
+  await finish(harness);
+  assertEquals(
+    harness.seen
+      .filter((e) => e.type === 'hook_failed')
+      .map((e) => (e.type === 'hook_failed' ? [e.hook, e.stage, e.errorKind] : [])),
+    [['onStage', 'pre_turn', 'timeout']],
+  );
+  const root = rootOf(sessionRecord(harness.records));
+  assertEquals(root.attributes['theorem.ingress.accepted'], 1);
+  assertEquals(root.attributes['theorem.ingress.written'], 1);
+  assertEquals(root.attributes['theorem.ingress.awaiting'], []);
 });
 
 Deno.test('input the session sent leaves no wait open, and the close counts it on the open socket', async () => {

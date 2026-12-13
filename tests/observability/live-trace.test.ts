@@ -560,3 +560,114 @@ Deno.test("a session's trace names its project, beside its conversation", async 
   assertEquals(root.attributes['theorem.project.id'], 'p1');
   assertEquals(root.attributes['gen_ai.conversation.id'], 'c1');
 });
+
+Deno.test('a host read that never settles holds the input, and the close names the read and what waits behind it', async () => {
+  const harness = await open({ lateResults: () => new Promise(() => {}) });
+  void harness.session.sendText('first').catch(() => undefined);
+  void harness.session.sendText('second').catch(() => undefined);
+  await tick();
+  await tick();
+  await finish(harness);
+  const root = rootOf(sessionRecord(harness.records));
+  assertEquals(root.attributes['theorem.ingress.accepted'], 2);
+  assertEquals(root.attributes['theorem.ingress.written'], 0);
+  assertEquals(root.attributes['theorem.ingress.depth'], 2);
+  assertEquals(root.attributes['theorem.ingress.awaiting'], ['lateResults:pre_turn']);
+});
+
+Deno.test('input the session sent leaves no wait open, and the close counts it on the open socket', async () => {
+  const harness = await open({ lateResults: () => [] });
+  await harness.session.sendText('first');
+  await harness.session.sendText('second');
+  await finish(harness);
+  const root = rootOf(sessionRecord(harness.records));
+  assertEquals(root.attributes['theorem.ingress.accepted'], 2);
+  assertEquals(root.attributes['theorem.ingress.written'], 2);
+  assertEquals(root.attributes['theorem.ingress.depth'], 0);
+  assertEquals(root.attributes['theorem.ingress.awaiting'], []);
+});
+
+const RELOAD_PROFILE = `${PROFILE}_reload`;
+const LOADER = 'live_trace_loader';
+const DEFERRED = 'live_trace_deferred';
+registerTool({
+  type: 'function',
+  name: LOADER,
+  description: 'loads tools',
+  category: 'test',
+  access: 'read-only',
+  paths: ['*'],
+  loadTier: 'T0',
+  permission: 'auto',
+  input: z.object({ names: z.array(z.string()) }),
+  output: z.object({ loaded: z.array(z.string()) }),
+  handler: () => ({ loaded: [DEFERRED] }),
+});
+registerTool({
+  type: 'function',
+  name: DEFERRED,
+  description: 'T2 tool',
+  category: 'test',
+  access: 'read-only',
+  paths: ['*'],
+  loadTier: 'T2',
+  permission: 'auto',
+  input: z.object({}),
+  output: z.object({ finding: z.string() }),
+  handler: () => ({ finding: 'ok' }),
+});
+registerProfile(
+  defineProfile({
+    type: 'live',
+    id: RELOAD_PROFILE,
+    identity: { handle: 'live', system: 'hi' },
+    models: { gemini31FlashLive: { ...HOST_BINDINGS.gemini31FlashLive, keySlot: 'main' } },
+    live: { voice: 'Aoede', ingress: { text: true } },
+    tools: { allow: [LOADER, DEFERRED], t2Loader: LOADER },
+  }),
+);
+
+Deno.test("a tool reload's reconnect span counts the input of the socket it closed; the close counts the new socket's", async () => {
+  const records: TraceRecord[] = [];
+  const sockets: MockLiveWebSocket[] = [];
+  const session = await runSession(
+    { profile: RELOAD_PROFILE },
+    {
+      vault: { main: 'test-key' },
+      openWebSocket: () => {
+        const socket = new MockLiveWebSocket();
+        sockets.push(socket);
+        setTimeout(() => socket.open(), 0);
+        return Promise.resolve(socket as unknown as WebSocket);
+      },
+    },
+    catalogedSink(records),
+  );
+  const seen: TurnEvent[] = [];
+  const drained = (async () => {
+    for await (const event of session.events()) seen.push(event);
+  })();
+  await session.sendText('before the reload');
+  const [first] = sockets;
+  first?.deliver({
+    toolCall: { functionCalls: [{ id: 'w1', name: LOADER, args: { names: [DEFERRED] } }] },
+  });
+  for (let i = 0; i < 50 && !seen.some((e) => e.type === 'tool'); i += 1) await tick();
+  const call = seen.find((e) => e.type === 'tool');
+  if (call?.type !== 'tool') throw new Error('no loader call');
+  await session.executeTool({ callId: call.tool.callId });
+  first?.deliver({ serverContent: { generationComplete: true } });
+  first?.deliver(complete);
+  for (let i = 0; i < 50 && sockets.length < 2; i += 1) await tick();
+  await session.sendText('after the reload');
+  await session.sendText('and again');
+  await session.close();
+  await drained;
+  const record = sessionRecord(records);
+  const reconnect = record.spans.find((span) => span.name === 'reconnect');
+  assertEquals(reconnect?.attributes['theorem.ingress.accepted'], 1);
+  assertEquals(reconnect?.attributes['theorem.ingress.written'], 1);
+  const root = rootOf(record);
+  assertEquals(root.attributes['theorem.ingress.accepted'], 2);
+  assertEquals(root.attributes['theorem.ingress.written'], 2);
+});

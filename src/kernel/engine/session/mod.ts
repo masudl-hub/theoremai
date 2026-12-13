@@ -1289,11 +1289,14 @@ function buildLiveSession(args: {
       signal,
       span: trace.root,
     });
-    let result = await gen.next();
-    while (!result.done) {
-      enqueuePending(result.value);
-      result = await gen.next();
-    }
+    const result = await trace.ingress.wait(`onStage:${stage}`, async () => {
+      let step = await gen.next();
+      while (!step.done) {
+        enqueuePending(step.value);
+        step = await gen.next();
+      }
+      return step;
+    });
     return {
       abort: result.value.abort,
       inject: result.value.inject,
@@ -1335,6 +1338,7 @@ function buildLiveSession(args: {
     if (safe === undefined) return;
     record(safe.slice(USER_OPEN.length + 1, -(USER_CLOSE.length + 1)));
     sendInput({ type: 'text', text: safe });
+    trace.ingress.write();
   };
 
   /** Reserve the next user line's id and tell the model, ahead of any input sent after it. */
@@ -1591,7 +1595,9 @@ function buildLiveSession(args: {
     const step = Math.max(1, cycleStep);
     let given: Awaited<ReturnType<LateResultsSource>>;
     try {
-      given = await source({ stage, step, host: sessionHost, ...(signal ? { signal } : {}) });
+      given = await trace.ingress.wait(`lateResults:${stage}`, async () =>
+        source({ stage, step, host: sessionHost, ...(signal ? { signal } : {}) }),
+      );
     } catch (err) {
       throwIfAborted(signal);
       enqueuePending(hookFailed('lateResults', err, { stage, span: trace.root }));
@@ -1689,13 +1695,11 @@ function buildLiveSession(args: {
   const withIngress = (fn: () => Promise<void>): Promise<void> => {
     const flush = async () => {
       await fn();
-      await connection.flush?.();
+      await trace.ingress.wait('flush', async () => connection.flush?.());
     };
+    const settled = trace.ingress.queue();
     const next = ingressChain.then(flush, flush);
-    ingressChain = next.then(
-      () => undefined,
-      () => undefined,
-    );
+    ingressChain = next.then(settled, settled);
     return next;
   };
 
@@ -2075,23 +2079,28 @@ function buildLiveSession(args: {
       }
     },
     sendAudio(audio: { data: string; mimeType: string }): Promise<void> {
+      if (audio.data) trace.ingress.accept();
       return withIngress(async () => {
         if (!audio.data) return;
         assertLiveIngress(profile, 'audio');
         const opened = await openCycleIfNeeded();
         if (opened.aborted) return;
         sendInput({ type: 'audio', mimeType: audio.mimeType, data: audio.data });
+        trace.ingress.write();
       });
     },
     sendVideo(video: { data: string; mimeType: string }): Promise<void> {
+      trace.ingress.accept();
       return withIngress(async () => {
         assertLiveIngress(profile, 'video');
         const opened = await openCycleIfNeeded();
         if (opened.aborted) return;
         sendInput({ type: 'video', mimeType: video.mimeType, data: video.data });
+        trace.ingress.write();
       });
     },
     sendText(text: string): Promise<void> {
+      trace.ingress.accept();
       return withIngress(async () => {
         assertLiveIngress(profile, 'text');
         const opened = await openCycleIfNeeded();

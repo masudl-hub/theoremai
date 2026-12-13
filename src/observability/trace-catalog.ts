@@ -1081,6 +1081,30 @@ const SPAN_ATTRIBUTES: Readonly<Record<string, TraceAttributeMeta>> = {
     'list',
     'The tools the loader loaded, which the reopened socket declares.',
   ),
+  'theorem.ingress.accepted': attr(
+    'agent',
+    'Input taken',
+    'number',
+    'Audio, video and text the host gave the live session on one upstream socket: on a `reconnect` span, the socket it closed; on the session root, the socket open at close.',
+  ),
+  'theorem.ingress.written': attr(
+    'agent',
+    'Input sent',
+    'number',
+    'Of that input, what the session handed to the connection on the same socket.',
+  ),
+  'theorem.ingress.depth': attr(
+    'agent',
+    'Ingress queue',
+    'number',
+    'Ingress tasks queued or running when the span was stamped, the one at the head included.',
+  ),
+  'theorem.ingress.awaiting': attr(
+    'agent',
+    'Ingress waits on',
+    'list',
+    'What the session waited on when the span was stamped: `onStage:{stage}`, `lateResults:{stage}` or `flush`.',
+  ),
   'theorem.tool.data': attr('tool', 'Raw output', 'json', "The tool's output before formatting."),
   'theorem.tool.outcome': attr('tool', 'Outcome', 'text', 'How the call settled.', TOOL_OUTCOMES),
   'theorem.tool.origin': attr(

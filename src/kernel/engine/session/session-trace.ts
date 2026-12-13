@@ -52,6 +52,7 @@ import {
   usageAttributes,
 } from '../turn-trace.ts';
 import { sumTokens } from '../usage.ts';
+import { IngressWatch } from './ingress-watch.ts';
 
 type LiveCloser = 'host' | 'provider' | 'theorem';
 
@@ -224,6 +225,8 @@ class LiveTrace {
   private closing?: Promise<void>;
   /** Canaries bound by the turns this session's agent tools ran: scrubbed from every record after. */
   readonly agentCanaries: string[] = [];
+  /** The session's ingress, stamped on each `reconnect` span and on the root at close. */
+  readonly ingress = new IngressWatch();
 
   constructor(
     private readonly tree: TraceTree,
@@ -285,7 +288,7 @@ class LiveTrace {
    */
   reconnect(loaded: readonly string[]): (failure?: unknown) => void {
     const span = this.root.child('reconnect', {
-      attributes: { 'theorem.tools.loaded': [...loaded] },
+      attributes: { 'theorem.tools.loaded': [...loaded], ...this.ingress.nextSocket() },
     });
     return (failure) => {
       if (failure === undefined) {
@@ -459,6 +462,7 @@ class LiveTrace {
     this.pendingFrames = [];
     const tokens = sumTokens(this.tokens);
     this.root.set({
+      ...this.ingress.stamp(),
       ...(tokens ? usageAttributes(tokens) : {}),
       'theorem.steps': this.responses,
       ...(aborted ? { 'theorem.stop.kind': 'cancelled' } : {}),

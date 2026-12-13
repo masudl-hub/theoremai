@@ -1770,6 +1770,17 @@ Everything the host sends after step 4 starts waits for the new socket and reach
 
 The model and the user are told nothing. The trace records a `reconnect` span under the session root, with `theorem.tools.loaded`. A reopen that fails sets `error.type` on the span and ends the call with code `1011` and reason `reopen-failed`.
 
+The trace also shows where the person's input stopped. Each `reconnect` span counts the input of the socket it closed. The session root counts the input of the socket that was open at close. The `reconnect` span records these attributes as the reopen starts. The root records them at close.
+
+| Attribute | What it holds |
+| --- | --- |
+| `theorem.ingress.accepted` | The audio, video and text calls the host made on that socket. |
+| `theorem.ingress.written` | Of those calls, how many the session handed to the connection. |
+| `theorem.ingress.depth` | The ingress tasks queued or running, the one at the head included. |
+| `theorem.ingress.awaiting` | What the session waited on: `onStage:{stage}` (a stage run, which calls `onStage`), `lateResults:{stage}` (the `lateResults` source), or `flush` (the connection's flush). |
+
+A call where `accepted` is larger than `written` holds input that the model never got. `awaiting` names the read that holds it.
+
 A **relay** is a process that opens the call from a `snapshot` and has another process run each call. Its registry may hold none of the tools. A load works there as follows:
 
 1. The owning process runs the loader with `invokeTool`. The loader's `complete` event carries `loadedTools`: the declarations of the tools it loaded, as the model is sent them.

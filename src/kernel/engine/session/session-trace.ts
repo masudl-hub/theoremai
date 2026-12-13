@@ -52,7 +52,7 @@ import {
   usageAttributes,
 } from '../turn-trace.ts';
 import { sumTokens } from '../usage.ts';
-import { IngressWatch } from './ingress-watch.ts';
+import { createIngressWatch, type IngressWatch } from './ingress-watch.ts';
 
 type LiveCloser = 'host' | 'provider' | 'theorem';
 
@@ -226,7 +226,7 @@ class LiveTrace {
   /** Canaries bound by the turns this session's agent tools ran: scrubbed from every record after. */
   readonly agentCanaries: string[] = [];
   /** The session's ingress, stamped on each `reconnect` span and on the root at close. */
-  readonly ingress = new IngressWatch();
+  readonly ingress: IngressWatch = createIngressWatch();
 
   constructor(
     private readonly tree: TraceTree,

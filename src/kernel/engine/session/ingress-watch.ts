@@ -8,63 +8,68 @@ type IngressWait = `onStage:${TurnStage}` | `lateResults:${TurnStage}` | 'lines.
  * What a live session's ingress took and sent on each upstream socket, and what it waits on now.
  * The trace reads it, so a call whose person goes unheard shows where the input stopped.
  */
-class IngressWatch {
-  private accepted = 0;
-  private written = 0;
-  private queued = 0;
-  private readonly waits = new Map<IngressWait, number>();
-
+interface IngressWatch {
   /** The host gave the session audio, video or text. */
-  accept(): void {
-    this.accepted += 1;
-  }
-
+  accept(): void;
   /** The session handed that input to the connection. */
-  write(): void {
-    this.written += 1;
-  }
-
+  write(): void;
   /** One more ingress task queued; the function it gives takes it off once it settles. */
-  queue(): () => void {
-    this.queued += 1;
-    let settled = false;
-    return () => {
-      if (settled) return;
-      settled = true;
-      this.queued -= 1;
-    };
-  }
-
+  queue(): () => void;
   /** Waits on `pending`, named `name` while it waits. */
-  async wait<T>(name: IngressWait, pending: () => T | Promise<T>): Promise<T> {
-    this.waits.set(name, (this.waits.get(name) ?? 0) + 1);
-    try {
-      return await pending();
-    } finally {
-      const left = (this.waits.get(name) ?? 1) - 1;
-      if (left > 0) this.waits.set(name, left);
-      else this.waits.delete(name);
-    }
-  }
-
+  wait<T>(name: IngressWait, pending: () => T | Promise<T>): Promise<T>;
   /** The counts of the socket that is open, then counts from zero for the socket that replaces it. */
-  nextSocket(): TraceAttributes {
-    const stamp = this.stamp();
-    this.accepted = 0;
-    this.written = 0;
-    return stamp;
-  }
-
+  nextSocket(): TraceAttributes;
   /** The open socket's counts, the queue's depth, and the host reads and writes open, sorted by name. */
-  stamp(): TraceAttributes {
-    return {
-      'theorem.ingress.accepted': this.accepted,
-      'theorem.ingress.written': this.written,
-      'theorem.ingress.depth': this.queued,
-      'theorem.ingress.awaiting': [...this.waits.keys()].sort(),
-    };
-  }
+  stamp(): TraceAttributes;
 }
 
-export type { IngressWait };
-export { IngressWatch };
+/** A watch with nothing counted and nothing open. */
+function createIngressWatch(): IngressWatch {
+  let accepted = 0;
+  let written = 0;
+  let queued = 0;
+  const waits = new Map<IngressWait, number>();
+  const stamp = (): TraceAttributes => ({
+    'theorem.ingress.accepted': accepted,
+    'theorem.ingress.written': written,
+    'theorem.ingress.depth': queued,
+    'theorem.ingress.awaiting': [...waits.keys()].sort(),
+  });
+  return {
+    accept: () => {
+      accepted += 1;
+    },
+    write: () => {
+      written += 1;
+    },
+    queue: () => {
+      queued += 1;
+      let settled = false;
+      return () => {
+        if (settled) return;
+        settled = true;
+        queued -= 1;
+      };
+    },
+    wait: async (name, pending) => {
+      waits.set(name, (waits.get(name) ?? 0) + 1);
+      try {
+        return await pending();
+      } finally {
+        const left = (waits.get(name) ?? 1) - 1;
+        if (left > 0) waits.set(name, left);
+        else waits.delete(name);
+      }
+    },
+    nextSocket: () => {
+      const counted = stamp();
+      accepted = 0;
+      written = 0;
+      return counted;
+    },
+    stamp,
+  };
+}
+
+export type { IngressWait, IngressWatch };
+export { createIngressWatch };

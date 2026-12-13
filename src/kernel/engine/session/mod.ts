@@ -2135,16 +2135,10 @@ function buildLiveSession(args: {
     return { events, ended };
   };
 
-  const deliverBatch = async function* (
-    batch: Extract<LiveQueueItem, { type: 'batch' }>,
-  ): AsyncGenerator<TurnEvent> {
-    const quiet = muted === 'off' ? undefined : muteBatch(batch);
-    // why: A stopped reply's end ends nothing here: its cycle was already cancelled.
-    const item = quiet
-      ? { ...batch, events: quiet.events, turnPhase: 'streaming' as const }
-      : batch;
+  /** The batch's events, each new call given its operation id. A call already held is refused. */
+  const identifyCalls = (events: readonly ModelEvent[]): ModelEvent[] => {
     const identities = new Map<string, string>();
-    const events = item.events.map((event): ModelEvent => {
+    return events.map((event): ModelEvent => {
       if (event.type !== 'tool') return event;
       const { tool } = event;
       if (tool.phase === undefined) {
@@ -2158,30 +2152,89 @@ function buildLiveSession(args: {
       const operationId = identities.get(tool.callId) ?? calls.get(tool.callId)?.operationId;
       return { ...event, tool: { ...tool, operationId } };
     });
-    holdCalls(events);
+  };
+
+  /**
+   * The batch's host events through the outbound gate. `closesCutOff`: this batch closes a reply
+   * an interrupt already ended. `dropHeld`: it ends a stopped reply, so what the gate held goes.
+   */
+  const gateBatch = async (
+    events: readonly ModelEvent[],
+    turnPhase: Extract<LiveQueueItem, { type: 'batch' }>['turnPhase'],
+    dropHeld: boolean,
+  ) => {
     // why: Usage is held per response and emitted once, reported or estimated, by `settle`.
     const hostEvents = hostEventsOf(
       events.filter((ev) => ev.type !== 'tokens'),
       snapshot,
     ).map(asToolGetsIt);
     const gateStart = performance.now();
-    // why: The end of a stopped reply drops what the gate still held of it.
-    const gatePhase = quiet?.ended ? 'abort' : item.turnPhase;
-    const gated = await applyOutbound(gate, hostEvents, gatePhase, () => {
+    const gated = await applyOutbound(gate, hostEvents, dropHeld ? 'abort' : turnPhase, () => {
       withholdClose = true;
     });
     // why: An abort only drops what the gate held; there is no check to time.
-    if (item.turnPhase !== 'abort') trace.outboundTime(performance.now() - gateStart);
+    if (turnPhase !== 'abort') trace.outboundTime(performance.now() - gateStart);
     // why: A close after a cut-off reply is not a finish, and the next cycle may already be open.
-    const closesCutOff = item.turnPhase === 'complete' && cutOff;
-    if (item.turnPhase === 'complete') cutOff = false;
-    if (item.turnPhase === 'abort') {
+    const closesCutOff = turnPhase === 'complete' && cutOff;
+    if (turnPhase === 'complete') cutOff = false;
+    if (turnPhase === 'abort') {
       cutOff = hostEvents.some((ev) => ev.type === 'done' && ev.interrupted);
     }
     for (const ev of gated) {
       if (ev.type === 'guardrail') trace.outbound(ev);
     }
+    return { gated, closesCutOff };
+  };
 
+  /** The batch's end: at a boundary the open cycle ends around its `done`; otherwise `done`s pass. */
+  const endBatch = async function* (
+    doneBatch: TurnEvent[],
+    turnPhase: Extract<LiveQueueItem, { type: 'batch' }>['turnPhase'],
+    closesCutOff: boolean,
+  ): AsyncGenerator<TurnEvent> {
+    // why: `generation_complete` is news, not the end: the verdict on the reply comes after it.
+    for (const ev of doneBatch.filter(isGenerationDone)) {
+      yield projectGuardrailTurnEvent(stampDone(ev), includeMatch);
+    }
+    const ending = doneBatch.filter((ev) => !isGenerationDone(ev));
+    const interrupted = ending.some((ev) => ev.type === 'done' && ev.interrupted);
+    const completeBoundary =
+      !closesCutOff &&
+      (turnPhase === 'complete' || turnPhase === 'abort' || withholdClose || ending.length > 0);
+
+    if (completeBoundary) responding = false;
+    // why: Boundary batches (`interactionStatus: IDLE`, or bare `turnComplete` when the
+    // provider sends no status) often have no folded `done` — still end the cycle.
+    if (!completeBoundary || cycle !== 'open') {
+      for (const ev of ending) {
+        yield projectGuardrailTurnEvent(stampDone(ev), includeMatch);
+      }
+      return;
+    }
+    await closeTurnLines();
+    const boundaryDone = boundaryDoneEvents(ending, turnPhase, interrupted, withholdClose);
+    for await (const ev of endCycleAroundDone(boundaryDone)) {
+      yield projectGuardrailTurnEvent(stampDone(ev), includeMatch);
+    }
+    // why: A barge-in reaches the model before its `interrupted` reaches us, so the reply
+    // to it comes with no ingress left to open the cycle it belongs to.
+    if (interrupted && ingressInCycle)
+      await withIngress(() => {
+        openCycleIfNeeded();
+      });
+    yield* drainPendingHostEvents(pendingHostEvents);
+  };
+
+  const deliverBatch = async function* (
+    batch: Extract<LiveQueueItem, { type: 'batch' }>,
+  ): AsyncGenerator<TurnEvent> {
+    const quiet = muted === 'off' ? undefined : muteBatch(batch);
+    // why: A stopped reply's end ends nothing here: its cycle was already cancelled.
+    const turnPhase = quiet ? 'streaming' : batch.turnPhase;
+    const events = identifyCalls(quiet ? quiet.events : batch.events);
+    holdCalls(events);
+    // why: The end of a stopped reply drops what the gate still held of it.
+    const { gated, closesCutOff } = await gateBatch(events, turnPhase, quiet?.ended === true);
     if (gated.some(isModelAction)) responding = true;
     const lined = await recordLines(gated);
     const sealed = await sealLiveCheckpoints(
@@ -2193,41 +2246,7 @@ function buildLiveSession(args: {
     const doneBatch = yield* yieldLiveNonDoneEvents(sealed, includeMatch);
     const tokens = await trace.settle();
     if (tokens) yield tokens;
-
-    // why: `generation_complete` is news, not the end: the verdict on the reply comes after it.
-    for (const ev of doneBatch.filter(isGenerationDone)) {
-      yield projectGuardrailTurnEvent(stampDone(ev), includeMatch);
-    }
-    const ending = doneBatch.filter((ev) => !isGenerationDone(ev));
-    const interrupted = ending.some((ev) => ev.type === 'done' && ev.interrupted);
-    const completeBoundary =
-      !closesCutOff &&
-      (item.turnPhase === 'complete' ||
-        item.turnPhase === 'abort' ||
-        withholdClose ||
-        ending.length > 0);
-
-    if (completeBoundary) responding = false;
-    // why: Boundary batches (`interactionStatus: IDLE`, or bare `turnComplete` when the
-    // provider sends no status) often have no folded `done` — still end the cycle.
-    if (completeBoundary && cycle === 'open') {
-      await closeTurnLines();
-      const boundaryDone = boundaryDoneEvents(ending, item.turnPhase, interrupted, withholdClose);
-      for await (const ev of endCycleAroundDone(boundaryDone)) {
-        yield projectGuardrailTurnEvent(stampDone(ev), includeMatch);
-      }
-      // why: A barge-in reaches the model before its `interrupted` reaches us, so the reply
-      // to it comes with no ingress left to open the cycle it belongs to.
-      if (interrupted && ingressInCycle)
-        await withIngress(() => {
-          openCycleIfNeeded();
-        });
-      yield* drainPendingHostEvents(pendingHostEvents);
-    } else {
-      for (const ev of ending) {
-        yield projectGuardrailTurnEvent(stampDone(ev), includeMatch);
-      }
-    }
+    yield* endBatch(doneBatch, turnPhase, closesCutOff);
     startReopen();
   };
 

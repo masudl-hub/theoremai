@@ -1,3 +1,4 @@
+import { wrapContext } from '../guardrails/canary.ts';
 import type { ToolCallRequest } from './turn-events.ts';
 import type { InteractionMediaRefPart, InteractionPart, TurnHistoryMessage } from './types.ts';
 
@@ -13,7 +14,17 @@ export function isMediaRefPart(part: InteractionPart): part is InteractionMediaR
  */
 export function historyMessageParts(msg: TurnHistoryMessage): InteractionPart[] {
   const parts = msg.parts ?? [];
-  return msg.content ? [{ type: 'text', text: msg.content }, ...parts] : [...parts];
+  if (!msg.content) return [...parts];
+  const text = msg.from === undefined ? msg.content : wrapContext(msg.from, msg.content);
+  return [{ type: 'text', text }, ...parts];
+}
+
+/**
+ * The role a history message is sent with: the host's context (`from`) goes on the user's side,
+ * where its fence opens a turn, so a provider never lifts it into the system instruction.
+ */
+export function historyMessageRole(msg: TurnHistoryMessage): TurnHistoryMessage['role'] {
+  return msg.from === undefined ? msg.role : 'user';
 }
 
 /**

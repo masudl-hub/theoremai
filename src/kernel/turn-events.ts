@@ -173,6 +173,12 @@ export interface TurnHistoryMessage {
   tool_call_id?: string;
   name?: string;
   metadata?: Record<string, unknown>;
+  /**
+   * On a `system` message: the host's context, not its instructions. The model reads its words in
+   * the `<turn_context from="server">` fence, on the user's side of the conversation, as it reads
+   * the context a turn opens with; the message keeps its place, and its blocks stay the host's.
+   */
+  from?: 'server';
 }
 const turnHistoryMessage = z.object({
   role: z.enum(['system', 'user', 'assistant', 'tool']),
@@ -191,6 +197,7 @@ const turnHistoryMessage = z.object({
   tool_call_id: z.string().optional(),
   name: z.string().optional(),
   metadata: jsonObject.optional(),
+  from: z.literal('server').optional(),
 });
 true satisfies Equals<z.infer<typeof turnHistoryMessage>, TurnHistoryMessage>;
 /** The schema a history message parses against. */

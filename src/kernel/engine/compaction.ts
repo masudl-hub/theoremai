@@ -237,6 +237,8 @@ export function compactorHistory(
       ...(message.content ? { content: message.content } : {}),
       ...(all.length > 0 ? { parts: all } : {}),
       ...(message.name ? { name: message.name } : {}),
+      // why: the compactor reads the host's context in its fence too, never as the host's words.
+      ...(message.from ? { from: message.from } : {}),
     });
   }
   return { history, droppedMedia };

@@ -242,7 +242,11 @@ ran; `warnings` lists warning codes. See
    (live already refuses media refs). Other modalities out of scope for inject.
    An inject with any message live cannot send as plain text (`parts`, or no
    text) is refused whole with an `inject_invalid_messages` stage warning;
-   none of it is written.
+   none of it is written. A `system` message may carry `from: 'server'` to
+   come to the model as the host's context, not its instructions, on text and
+   live alike; a profile whose `inputs.context` does not list `server` drops
+   that inject with the same warning. See
+   [kernel.md](./kernel.md#host-client-boundary).
 6. `before_end` on text: `StageContext.reply` is the answer the model just wrote, so a host can
    tell a turn about to end with no answer (no text in it) and inject to ask for one. A draft a
    detector goes on to stop is in it: the egress gate, not the host, answers that draft.

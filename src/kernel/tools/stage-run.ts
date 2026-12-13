@@ -8,6 +8,7 @@ import type { SpanHandle } from '../../observability/trace-span.ts';
 import { recordToolCheck } from '../engine/tool-trace.ts';
 import { hookCrashFailure, hookFailed } from '../hook-failure.ts';
 import { jsonObjectSchema } from '../json.ts';
+import { profileTakesHostContext } from '../registry/ingress.ts';
 import {
   type InjectUnit,
   type PostToolReached,
@@ -354,6 +355,7 @@ async function* runPreToolStages(args: {
     handlers: [...(toolPreTool !== undefined ? [() => toolPreTool] : []), ...stages.handlers],
     guardrails: stages.profile.guardrails,
     injectAllowed: false,
+    hostContextAllowed: false,
     mutates: 'input',
     host: stages.host,
     signal: stages.signal,
@@ -468,6 +470,7 @@ export async function* runPostToolStages(args: {
     handlers: stages.handlers,
     guardrails: stages.profile.guardrails,
     injectAllowed: stages.injectAllowed,
+    hostContextAllowed: profileTakesHostContext(stages.profile),
     injectWouldExceedMaxSteps: stages.injectWouldExceedMaxSteps,
     ...(mutates ? { mutates } : {}),
     ...(stages.endAllowed ? { endAllowed: true } : {}),

@@ -1,3 +1,4 @@
+import { wrapContext } from '../../guardrails/canary.ts';
 import { type LabelOverrides, labelText } from '../../guardrails/labels.ts';
 import type { Profile, TurnHistoryMessage, TurnRepairRequest } from '../types.ts';
 
@@ -29,7 +30,11 @@ function formatHistoryBlock(
   if (messages.length === 0) {
     return '';
   }
-  const lines = messages.map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${m.content}`);
+  const lines = messages.map((m) => {
+    // why: the host's context reads in its fence here too, never as the host's words.
+    const text = m.from && m.content ? wrapContext(m.from, m.content) : m.content;
+    return `${m.role === 'user' ? 'User' : 'Assistant'}: ${text}`;
+  });
   const heading = labelText('repair.history_heading', { count: messages.length }, labels);
   return `${heading}\n${lines.join('\n')}\n\n`;
 }

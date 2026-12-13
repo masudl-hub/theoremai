@@ -1498,8 +1498,9 @@ export interface AgentRunRequest extends RunControls, ModelChoice {
    * @remarks Text `runTurn` and `runSession` emit stages and apply the returned affordances. A
    * session's is set once. A live session runs it beside the person's input and never waits on it:
    * an answer lands when it settles, at the next moment the call allows, and its `injected` names
-   * the stage where it landed. An abort that comes after the model began answering is reported as
-   * `abort_too_late`, and the turn goes on.
+   * the stage where it landed. A `pre_turn` abort can come while the model speaks: it ends the turn
+   * and cuts the reply off. An abort that comes after its turn ended is reported as
+   * `abort_too_late`, and the call goes on.
    */
   onStage?: StageHandler;
   /**

@@ -846,6 +846,11 @@ function buildLiveSession(args: {
   let cycleWake: string | undefined;
   /** An interrupt ended the reply; its `turnComplete` is still to come. */
   let cutOff = false;
+  /**
+   * A stage stopped the reply, and the provider cannot: its output is dropped until the provider
+   * ends it. `armed`: the model had not answered yet, so its next reply is the one dropped.
+   */
+  let muted: 'off' | 'armed' | 'on' = 'off';
   /** Input landed while this cycle was already open: if an interrupt ends it, that input opens the next. */
   let ingressInCycle = false;
   let cycleStep = 0;
@@ -1579,8 +1584,14 @@ function buildLiveSession(args: {
    * then record the named ones that landed. An inject live cannot write as
    * text is refused whole with a stage warning, never written in part.
    */
-  /** The `injectId`s that landed in this call. */
+  /** The `injectId`s that landed in this call, and those of them that landed in the open cycle. */
   const landedInjectIds = new Set<string>();
+  let cycleInjectIds: string[] = [];
+  /** A cycle that ended interrupted or cancelled was not heard whole: its injects may land again. */
+  const forgetCycleInjects = () => {
+    for (const id of cycleInjectIds) landedInjectIds.delete(id);
+    cycleInjectIds = [];
+  };
   const landInject = (
     stage: TurnStage,
     units: readonly InjectUnit[],
@@ -1615,7 +1626,10 @@ function buildLiveSession(args: {
         sendInput({ type: 'text', text: sent });
       }
       landed.push(unit);
-      if (unit.id !== undefined) landedInjectIds.add(unit.id);
+      if (unit.id !== undefined) {
+        landedInjectIds.add(unit.id);
+        cycleInjectIds.push(unit.id);
+      }
     }
     const event = injectedStageEvent(stage, landed, extra);
     if (event) enqueuePending(event);
@@ -1743,7 +1757,7 @@ function buildLiveSession(args: {
     return landing.catch(() => false);
   };
 
-  /** A stage answered `abort` after the moment it could stop: reported, and the call goes on. */
+  /** A stage answered `abort` after its turn ended: reported, and the call goes on. */
   const abortTooLate = (stage: TurnStage) =>
     enqueuePending({
       ...stageEventFields(stage),
@@ -1751,7 +1765,7 @@ function buildLiveSession(args: {
         {
           code: 'abort_too_late',
           field: 'abort',
-          message: 'abort came after the model began answering; the turn went on', // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+          message: 'abort came after its turn ended; the call went on', // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
         },
       ],
     });
@@ -1759,6 +1773,9 @@ function buildLiveSession(args: {
   /** A stage's `abort` ends the open cycle: a cancelled `done`, then `post_turn`, beside the ingress. */
   const cancelCycle = (abort: true | { reason?: string }) => {
     const stop = stageAbortStop(abort);
+    // why: The provider has no way to stop a reply, so the session stops passing it on.
+    muted = responding ? 'on' : 'armed';
+    forgetCycleInjects();
     // why: Idle first, so a boundary the provider sends meanwhile does not end the cycle again.
     cycle = 'idle';
     responding = false;
@@ -1780,8 +1797,9 @@ function buildLiveSession(args: {
     let opened: Opened = { aborted: false, landed: false };
     await withIngress(() => {
       if (pre.abort) {
-        // why: The input already went; an abort can still stop the turn until the model answers.
-        if (cycle === 'open' && cycleStep === step && !responding) {
+        // why: The input already went; an abort still stops the turn while it is open, and a reply
+        // already under way is cut off. A turn that already ended cannot be stopped.
+        if (cycle === 'open' && cycleStep === step) {
           cancelCycle(pre.abort);
           opened = { aborted: true, landed: false };
         } else {
@@ -1811,6 +1829,7 @@ function buildLiveSession(args: {
     cycleTaint = undefined;
     cycleCalls = NO_TURN_CALLS;
     destinations.remote.clear();
+    cycleInjectIds = [];
     const waited = landDeferred('pre_turn');
     const opening = openingMoment(given).then((opened) =>
       waited > 0 ? { ...opened, landed: true } : opened,
@@ -1824,8 +1843,12 @@ function buildLiveSession(args: {
       for (const ev of doneEvents) yield ev;
       return;
     }
-    const stop = doneEvents.find((e) => e.type === 'done')?.stop;
+    const done = doneEvents.find((e) => e.type === 'done');
+    const stop = done?.stop;
     const step = cycleStep;
+    if (done?.interrupted || stop?.kind === 'interrupted' || stop?.kind === 'cancelled') {
+      forgetCycleInjects();
+    }
     // why: The reply's end waits on no host read: before_end answers when it settles, and what it
     // gives lands at the next moment the call allows, which opens the next turn when none is open.
     const before = await startCycleStage('before_end', { stop });
@@ -2071,9 +2094,55 @@ function buildLiveSession(args: {
     };
   };
 
-  const deliverBatch = async function* (
+  /**
+   * The batch less what a stopped reply says: its words, audio, thoughts and end. Each call it makes
+   * is refused, so the model does not wait on it. `ended`: this batch ends the stopped reply.
+   */
+  const muteBatch = (
     item: Extract<LiveQueueItem, { type: 'batch' }>,
+  ): { events: ModelEvent[]; ended: boolean } => {
+    const acts = item.events.some(
+      (event) =>
+        event.type === 'text' ||
+        event.type === 'media' ||
+        (event.type === 'tool' && event.tool.phase === undefined) ||
+        (event.type === 'evidence' && event.evidence.kind === 'output_transcription'),
+    );
+    if (muted === 'armed' && acts) muted = 'on';
+    const ended = item.turnPhase === 'complete' || item.turnPhase === 'abort';
+    if (muted !== 'on') {
+      // invariant: An armed mute waits for the model's next reply; a boundary with none keeps it.
+      return { events: item.events, ended: false };
+    }
+    const events = item.events.filter((event) => {
+      if (event.type === 'tool') {
+        if (event.tool.phase === undefined) {
+          const { callId, name } = event.tool;
+          const readBack = formatToolResult(
+            formatToolFailureForModel({
+              code: 'cancelled',
+              message: labelText('session.tool_aborted', { tool: name }, profile.labels),
+            }),
+          );
+          connection.sendToolResponse(callId, name, readBack);
+        }
+        return false;
+      }
+      if (event.type === 'evidence') return event.evidence.kind !== 'output_transcription';
+      return !['text', 'media', 'thought', 'reasoning', 'done'].includes(event.type);
+    });
+    if (ended) muted = 'off';
+    return { events, ended };
+  };
+
+  const deliverBatch = async function* (
+    batch: Extract<LiveQueueItem, { type: 'batch' }>,
   ): AsyncGenerator<TurnEvent> {
+    const quiet = muted === 'off' ? undefined : muteBatch(batch);
+    // why: A stopped reply's end ends nothing here: its cycle was already cancelled.
+    const item = quiet
+      ? { ...batch, events: quiet.events, turnPhase: 'streaming' as const }
+      : batch;
     const identities = new Map<string, string>();
     const events = item.events.map((event): ModelEvent => {
       if (event.type !== 'tool') return event;
@@ -2096,7 +2165,9 @@ function buildLiveSession(args: {
       snapshot,
     ).map(asToolGetsIt);
     const gateStart = performance.now();
-    const gated = await applyOutbound(gate, hostEvents, item.turnPhase, () => {
+    // why: The end of a stopped reply drops what the gate still held of it.
+    const gatePhase = quiet?.ended ? 'abort' : item.turnPhase;
+    const gated = await applyOutbound(gate, hostEvents, gatePhase, () => {
       withholdClose = true;
     });
     // why: An abort only drops what the gate held; there is no check to time.

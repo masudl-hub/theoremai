@@ -525,11 +525,79 @@ Deno.test('a wake that opens a turn asks for late results with the step that tur
   await call.end();
 });
 
-Deno.test('a pre_turn abort that comes after the model began answering is reported, and the turn goes on', async () => {
+Deno.test('a pre_turn abort that comes while the model speaks cuts the reply off, and the person is heard after', async () => {
   let answer: ((value: { abort: true }) => void) | undefined;
   const call = await openCall('live_wake_abort_late', {
-    onStage: ({ stage }) =>
-      stage === 'pre_turn'
+    onStage: ({ stage, step }) =>
+      stage === 'pre_turn' && step === 1
+        ? new Promise((resolve) => {
+            answer = resolve;
+          })
+        : undefined,
+  });
+  const AUDIO = { data: 'AAAA', mimeType: 'audio/pcm;rate=16000' };
+  await call.session.sendAudio(AUDIO);
+  call.socket.deliver({ serverContent: { modelTurn: { parts: [{ text: 'Hello' }] } } });
+  await call.settle();
+  answer?.({ abort: true });
+  await call.settle();
+  const [done] = eventsOf(call.events, 'done');
+  assertEquals(done?.stop.kind, 'cancelled');
+  // The mic keeps streaming, so a new turn opens while the stopped reply still comes in.
+  await call.session.sendAudio(AUDIO);
+  call.socket.deliver({ serverContent: { modelTurn: { parts: [{ text: ' and more' }] } } });
+  call.socket.deliver({ serverContent: { turnComplete: true } });
+  await call.settle();
+  const texts = () => eventsOf(call.events, 'text').map((e) => e.text);
+  assertEquals(texts().includes(' and more'), false);
+  assertEquals(eventsOf(call.events, 'done').length, 1);
+  call.socket.deliver({ serverContent: { modelTurn: { parts: [{ text: 'Next answer' }] } } });
+  call.socket.deliver({ serverContent: { turnComplete: true } });
+  await call.settle();
+  assertEquals(texts().includes('Next answer'), true);
+  assertEquals(
+    eventsOf(call.events, 'done').map((e) => e.stop.kind),
+    ['cancelled', 'completed'],
+  );
+  await call.end();
+});
+
+Deno.test('an abort before the model answers drops its next reply, and refuses a call made in it', async () => {
+  const call = await openCall('live_wake_abort_armed', {
+    tool: true,
+    onStage: ({ stage, step }) =>
+      stage === 'pre_turn' && step === 1 ? { abort: true } : undefined,
+  });
+  await call.session.sendText('hi');
+  await call.settle();
+  assertEquals(eventsOf(call.events, 'done')[0]?.stop.kind, 'cancelled');
+  call.socket.deliver({ serverContent: { modelTurn: { parts: [{ text: 'Dropped' }] } } });
+  call.socket.deliver({
+    toolCall: { functionCalls: [{ id: 'm1', name: 'live_wake_lookup', args: {} }] },
+  });
+  call.socket.deliver({ serverContent: { turnComplete: true } });
+  await call.settle();
+  assertEquals(eventsOf(call.events, 'text').length, 0);
+  assertEquals(eventsOf(call.events, 'tool').length, 0);
+  const answered = call.socket.sent.filter((frame) => frame.includes('toolResponse'));
+  assertEquals(answered.length, 1);
+  assertEquals(eventsOf(call.events, 'done').length, 1);
+  await call.session.sendText('again');
+  call.socket.deliver({ serverContent: { modelTurn: { parts: [{ text: 'Heard' }] } } });
+  call.socket.deliver({ serverContent: { turnComplete: true } });
+  await call.settle();
+  assertEquals(
+    eventsOf(call.events, 'text').map((e) => e.text),
+    ['Heard'],
+  );
+  await call.end();
+});
+
+Deno.test('a pre_turn abort that comes after its turn ended is reported, and stops nothing later', async () => {
+  let answer: ((value: { abort: true }) => void) | undefined;
+  const call = await openCall('live_wake_abort_after', {
+    onStage: ({ stage, step }) =>
+      stage === 'pre_turn' && step === 1
         ? new Promise((resolve) => {
             answer = resolve;
           })
@@ -537,17 +605,41 @@ Deno.test('a pre_turn abort that comes after the model began answering is report
   });
   await call.session.sendText('hi');
   call.socket.deliver({ serverContent: { modelTurn: { parts: [{ text: 'Hello' }] } } });
+  call.socket.deliver({ serverContent: { turnComplete: true } });
   await call.settle();
   answer?.({ abort: true });
   await call.settle();
-  assertEquals(eventsOf(call.events, 'done').length, 0);
   assertEquals(
     eventsOf(call.events, 'stage').flatMap((e) => (e.stageWarnings ?? []).map((w) => w.code)),
     ['abort_too_late'],
   );
+  assertEquals(
+    eventsOf(call.events, 'done').map((e) => e.stop.kind),
+    ['completed'],
+  );
+  await call.end();
+});
+
+Deno.test('a named inject in a turn that was cut off lands again when the host offers it again', async () => {
+  const steer = {
+    inject: [{ role: 'user' as const, content: 'Tell them the news.' }],
+    injectId: 'news',
+  };
+  const call = await openCall('live_wake_inject_again', {
+    onStage: ({ stage }) => (stage === 'pre_turn' ? steer : undefined),
+  });
+  await call.session.sendText('hi');
+  call.socket.deliver({ serverContent: { modelTurn: { parts: [{ text: 'Hel' }] } } });
+  call.socket.deliver({ serverContent: { interrupted: true } });
   call.socket.deliver({ serverContent: { turnComplete: true } });
   await call.settle();
-  assertEquals(eventsOf(call.events, 'done').length, 1);
+  await call.session.sendText('again');
+  await call.settle();
+  const injected = eventsOf(call.events, 'stage').flatMap((e) => e.injected ?? []);
+  assertEquals(
+    injected.map((unit) => unit.id),
+    ['news', 'news'],
+  );
   await call.end();
 });
 

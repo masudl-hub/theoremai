@@ -2337,9 +2337,16 @@ Use `wake()` and `SessionRequest.lateResults` when something must reach the mode
 | The model is answering | The next call that settles in the turn, or else the next turn | `post_tool`, or `pre_turn` |
 | No turn is open | It opens the next turn | `pre_turn` |
 
-Nothing is dropped. An inject that lands is in the `injected` list of a `stage` event for the stage where it landed, which can differ from the stage that asked. A named inject (`injectId`) lands once in the call: when two stages answer with the same id before the first lands, the second is not sent. The reply's `done` does not wait for `before_end`, so what `before_end` gives always lands in the next turn. A `wake()` reads `lateResults` before it takes its place among the inputs, so before its `pre_turn` stage.
+Nothing is dropped. An inject that lands is in the `injected` list of a `stage` event for the stage where it landed, which can differ from the stage that asked. A named inject (`injectId`) lands once per turn that is heard whole: when two stages answer with the same id, the second is not sent. When the turn it landed in ends interrupted or cancelled, a stage may land it again. The reply's `done` does not wait for `before_end`, so what `before_end` gives always lands in the next turn. A `wake()` reads `lateResults` before it takes its place among the inputs, so before its `pre_turn` stage.
 
-A stage's `abort` stops the turn only while it can. A `pre_turn` abort that settles before the model starts to answer ends the turn: a cancelled `done`, then `post_turn`. The person's input already went to the model. A `pre_turn` abort that settles after the model started to answer, and any `before_end` abort, comes after the reply. The session reports a `stage` event with the stage warning `abort_too_late`, and the turn goes on.
+A `pre_turn` abort can settle after the model has started to speak. While its turn is open, the abort ends the turn: a cancelled `done`, then `post_turn`. A `post_tool` abort ends its turn in the same way. The provider has no way to stop a reply, so the session stops passing the reply on until the provider ends it:
+
+- A reply already under way is cut off. Its later words, audio and thoughts do not reach the host, and its end ends no turn.
+- When the model has not started to answer, its next reply is the one cut off. That reply answers the input the abort stopped, which already went to the model.
+- A call the model makes in a cut-off reply does not reach the host. The model reads that the call was stopped (`session.tool_aborted`).
+- The model's own context keeps what it said in a cut-off reply, though the person did not hear it. History does not keep it.
+
+A `pre_turn` abort that settles after its turn ended, and any `before_end` abort, can stop nothing. The session reports a `stage` event with the stage warning `abort_too_late`, and the call goes on.
 
 Both go to the model as realtime text, so the model answers them. At the call's opening, the profile's `greeting` follows what lands at the first `pre_turn`, so the greeting answers it. The greeting waits for no read. It goes once that opening has landed, once the reads that were ready at the open have landed, or just before the person's first input, whichever comes first. A result that settles after the greeting lands as the table says.
 

@@ -189,7 +189,7 @@ Deno.test('a wake starts a turn: its pre_turn inject is what the model answers, 
   await call.end();
 });
 
-Deno.test('a wake while the model answers folds into its before_end, which opens the turn that answers it', async () => {
+Deno.test('a wake while the model answers folds into its before_end, whose inject opens the turn that answers it', async () => {
   let wanted = false;
   const call = await openCall('live_wake_fold_answer', {
     onStage: ({ stage }) =>
@@ -210,8 +210,8 @@ Deno.test('a wake while the model answers folds into its before_end, which opens
   );
   assertEquals(
     stagesOf(call.events).map(([stage]) => stage),
-    // The second before_end is the event that reports the inject landed.
-    ['pre_turn', 'before_end', 'before_end', 'post_turn', 'pre_turn'],
+    // The second pre_turn is the event that reports the inject landed, at the turn it opened.
+    ['pre_turn', 'before_end', 'post_turn', 'pre_turn', 'pre_turn'],
   );
   await call.end();
 });
@@ -386,7 +386,7 @@ Deno.test('at the call\u2019s opening, what lands at pre_turn goes before the gr
   await call.end();
 });
 
-Deno.test('at the call\u2019s opening, late results go before the greeting, and a person is heard while they are read', async () => {
+Deno.test('at the call\u2019s opening, the greeting waits for no read: it goes while late results are read, and they land when they arrive', async () => {
   let release: (() => void) | undefined;
   const call = await openCall('live_wake_greeting_late', {
     greeting: 'Greet the caller briefly.',
@@ -398,13 +398,12 @@ Deno.test('at the call\u2019s opening, late results go before the greeting, and 
         : [],
   });
   await call.settle();
+  assertEquals(call.spoken(), ['Greet the caller briefly.']);
   await call.session.sendText('hello?');
-  assertEquals(call.spoken(), ['<user_data>\nhello?\n</user_data>']);
+  assertEquals(call.spoken(), ['Greet the caller briefly.', '<user_data>\nhello?\n</user_data>']);
   release?.();
   await call.settle();
-  const [, late, greeting] = call.spoken();
-  assertEquals(late?.includes(FINDING), true);
-  assertEquals(greeting, 'Greet the caller briefly.');
+  assertEquals(call.spoken().at(-1)?.includes(FINDING), true);
   await call.end();
 });
 
@@ -439,32 +438,32 @@ Deno.test('a wake into input the model has not answered runs the opening of that
   await call.end();
 });
 
-Deno.test('a before_end stage or late-results read past its 2 s cap is a timeout, and the reply still ends', async () => {
-  let ending = false;
-  const call = await openCall('live_wake_before_end_cap', {
+Deno.test('the reply ends at once while before_end and its late-results read are still out; what they give opens the next turn', async () => {
+  let release: (() => void) | undefined;
+  const call = await openCall('live_wake_before_end_beside', {
     onStage: ({ stage }) => (stage === 'before_end' ? new Promise(() => {}) : undefined),
-    lateResults: (moment) => {
-      if (moment.stage === 'before_end') ending = true;
-      return moment.stage === 'before_end' ? new Promise(() => {}) : [];
-    },
+    lateResults: (moment) =>
+      moment.stage === 'before_end'
+        ? new Promise((resolve) => {
+            release = () => resolve([lateResult()]);
+          })
+        : [],
   });
   await call.session.sendText('hi');
   call.socket.deliver({ serverContent: { modelTurn: { parts: [{ text: 'Hello' }] } } });
   call.socket.deliver({ serverContent: { turnComplete: true } });
   await call.settle();
-  assertEquals(eventsOf(call.events, 'done').length, 0);
-  await new Promise((r) => setTimeout(r, 4300));
-  await call.settle();
-  assertEquals(ending, true);
   assertEquals(eventsOf(call.events, 'done').length, 1);
   assertEquals(stagesOf(call.events).at(-1), ['post_turn', null]);
+  assertEquals(eventsOf(call.events, 'hook_failed'), []);
+  release?.();
+  await call.settle();
   assertEquals(
-    eventsOf(call.events, 'hook_failed').map((e) => [e.hook, e.stage, e.errorKind]),
-    [
-      ['onStage', 'before_end', 'timeout'],
-      ['lateResults', 'before_end', 'timeout'],
-    ],
+    eventsOf(call.events, 'late_results').map((e) => [e.stage, e.inReply]),
+    [['pre_turn', false]],
   );
+  assertEquals(stagesOf(call.events).at(-1), ['pre_turn', null]);
+  assertEquals(call.spoken().at(-1)?.includes(FINDING), true);
   await call.end();
 });
 
@@ -524,4 +523,208 @@ Deno.test('a wake that opens a turn asks for late results with the step that tur
   assertEquals(staged, [1, 2]);
   assertEquals(asked, staged);
   await call.end();
+});
+
+Deno.test('a pre_turn abort that comes after the model began answering is reported, and the turn goes on', async () => {
+  let answer: ((value: { abort: true }) => void) | undefined;
+  const call = await openCall('live_wake_abort_late', {
+    onStage: ({ stage }) =>
+      stage === 'pre_turn'
+        ? new Promise((resolve) => {
+            answer = resolve;
+          })
+        : undefined,
+  });
+  await call.session.sendText('hi');
+  call.socket.deliver({ serverContent: { modelTurn: { parts: [{ text: 'Hello' }] } } });
+  await call.settle();
+  answer?.({ abort: true });
+  await call.settle();
+  assertEquals(eventsOf(call.events, 'done').length, 0);
+  assertEquals(
+    eventsOf(call.events, 'stage').flatMap((e) => (e.stageWarnings ?? []).map((w) => w.code)),
+    ['abort_too_late'],
+  );
+  call.socket.deliver({ serverContent: { turnComplete: true } });
+  await call.settle();
+  assertEquals(eventsOf(call.events, 'done').length, 1);
+  await call.end();
+});
+
+Deno.test('a pre_turn abort that comes before the model answers still ends the turn cancelled', async () => {
+  let answer: ((value: { abort: true }) => void) | undefined;
+  const call = await openCall('live_wake_abort_early', {
+    onStage: ({ stage }) =>
+      stage === 'pre_turn'
+        ? new Promise((resolve) => {
+            answer = resolve;
+          })
+        : undefined,
+  });
+  await call.session.sendText('hi');
+  answer?.({ abort: true });
+  await call.settle();
+  const [done] = eventsOf(call.events, 'done');
+  assertEquals(done?.stop.kind, 'cancelled');
+  assertEquals(stagesOf(call.events).at(-1), ['post_turn', null]);
+  await call.end();
+});
+
+Deno.test('a before_end result that settles late and the next opening that gives it again land it once', async () => {
+  let release: (() => void) | undefined;
+  const call = await openCall('live_wake_late_twice', {
+    lateResults: (moment) =>
+      moment.stage === 'before_end'
+        ? new Promise((resolve) => {
+            release = () => resolve([lateResult()]);
+          })
+        : moment.stage === 'pre_turn' && moment.step > 1
+          ? [lateResult()]
+          : [],
+  });
+  await call.session.sendText('hi');
+  call.socket.deliver({ serverContent: { modelTurn: { parts: [{ text: 'Hello' }] } } });
+  call.socket.deliver({ serverContent: { turnComplete: true } });
+  await call.settle();
+  release?.();
+  await call.settle();
+  await call.session.sendText('again');
+  await call.settle();
+  assertEquals(eventsOf(call.events, 'late_results').length, 1);
+  assertEquals(call.spoken().filter((text) => text.includes(FINDING)).length, 1);
+  await call.end();
+});
+
+Deno.test('a named inject two stages give before either lands is sent once', async () => {
+  let answer:
+    | ((value: { inject: { role: 'user'; content: string }[]; injectId: string }) => void)
+    | undefined;
+  const steer = {
+    inject: [{ role: 'user' as const, content: 'Tell them the news.' }],
+    injectId: 'news',
+  };
+  const call = await openCall('live_wake_inject_once', {
+    onStage: ({ stage, step }) => {
+      if (stage === 'pre_turn' && step === 1) {
+        return new Promise((resolve) => {
+          answer = resolve;
+        });
+      }
+      if (stage === 'before_end') return steer;
+    },
+  });
+  await call.session.sendText('hi');
+  call.socket.deliver({ serverContent: { modelTurn: { parts: [{ text: 'Hello' }] } } });
+  call.socket.deliver({ serverContent: { turnComplete: true } });
+  await call.settle();
+  answer?.(steer);
+  await call.settle();
+  const injected = eventsOf(call.events, 'stage').flatMap((e) => e.injected ?? []);
+  assertEquals(
+    injected.map((unit) => unit.id),
+    ['news'],
+  );
+  assertEquals(call.spoken().filter((text) => text.includes('Tell them the news.')).length, 1);
+  await call.end();
+});
+
+Deno.test('a pre_turn inject that settles while the model answers lands at the post_tool of the call that follows', async () => {
+  let answer:
+    | ((value: { inject: { role: 'user'; content: string }[]; injectId: string }) => void)
+    | undefined;
+  const call = await openCall('live_wake_inject_post_tool', {
+    tool: true,
+    onStage: ({ stage }) =>
+      stage === 'pre_turn'
+        ? new Promise((resolve) => {
+            answer = resolve;
+          })
+        : undefined,
+  });
+  await call.session.sendText('look it up');
+  call.socket.deliver({
+    toolCall: { functionCalls: [{ id: 'w1', name: 'live_wake_lookup', args: {} }] },
+  });
+  await call.settle();
+  answer?.({ inject: [{ role: 'user', content: 'Mention the sale.' }], injectId: 'sale' });
+  await call.settle();
+  assertEquals(
+    eventsOf(call.events, 'stage').filter((e) => e.injected !== undefined),
+    [],
+  );
+  const issued = eventsOf(call.events, 'tool').find((e) => e.tool.phase === undefined);
+  if (!issued) throw new Error('the session never surfaced the call');
+  await call.session.executeTool({ callId: issued.tool.callId });
+  await call.settle();
+  assertEquals(
+    eventsOf(call.events, 'stage')
+      .filter((e) => e.injected !== undefined)
+      .map((e) => e.stage),
+    ['post_tool'],
+  );
+  await call.end();
+});
+
+Deno.test('a pre_turn inject that settles after the reply ended opens the next turn and reports pre_turn', async () => {
+  let answer:
+    | ((value: { inject: { role: 'user'; content: string }[]; injectId: string }) => void)
+    | undefined;
+  const call = await openCall('live_wake_inject_next_turn', {
+    onStage: ({ stage, step }) =>
+      stage === 'pre_turn' && step === 1
+        ? new Promise((resolve) => {
+            answer = resolve;
+          })
+        : undefined,
+  });
+  await call.session.sendText('hi');
+  call.socket.deliver({ serverContent: { modelTurn: { parts: [{ text: 'Hello' }] } } });
+  call.socket.deliver({ serverContent: { turnComplete: true } });
+  await call.settle();
+  assertEquals(stagesOf(call.events).at(-1), ['post_turn', null]);
+  answer?.({ inject: [{ role: 'user', content: 'Mention the sale.' }], injectId: 'sale' });
+  await call.settle();
+  const injected = eventsOf(call.events, 'stage').filter((e) => e.injected !== undefined);
+  assertEquals(
+    injected.map((e) => e.stage),
+    ['pre_turn'],
+  );
+  assertEquals(call.spoken().at(-1)?.includes('Mention the sale.'), true);
+  await call.end();
+});
+
+Deno.test('the greeting goes while the opening hook never answers and no one speaks', async () => {
+  const call = await openCall('live_wake_greet_hung', {
+    greeting: 'Greet the caller briefly.',
+    onStage: ({ stage }) => (stage === 'pre_turn' ? new Promise(() => {}) : undefined),
+  });
+  await call.settle();
+  assertEquals(call.spoken(), ['Greet the caller briefly.']);
+  await call.end();
+});
+
+Deno.test('reads still open when the call closes settle or reject after it with no effect', async () => {
+  let answer: ((value: { inject: { role: 'user'; content: string }[] }) => void) | undefined;
+  let fail: ((err: Error) => void) | undefined;
+  const call = await openCall('live_wake_close_open_reads', {
+    greeting: 'Greet the caller briefly.',
+    onStage: ({ stage }) =>
+      stage === 'pre_turn'
+        ? new Promise((resolve) => {
+            answer = resolve;
+          })
+        : undefined,
+    lateResults: () =>
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+  });
+  await call.session.sendText('hi');
+  await call.settle();
+  const sent = call.socket.sent.length;
+  await call.end();
+  answer?.({ inject: [{ role: 'user', content: 'Too late.' }] });
+  fail?.(new Error('store down'));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assertEquals(call.socket.sent.length, sent);
 });

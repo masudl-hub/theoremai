@@ -1103,7 +1103,7 @@ const SPAN_ATTRIBUTES: Readonly<Record<string, TraceAttributeMeta>> = {
     'agent',
     'Ingress waits on',
     'list',
-    'What the session waited on when the span was stamped: `onStage:{stage}`, `lateResults:{stage}` or `flush`.',
+    'The host reads and writes the session had open when the span was stamped: `onStage:{stage}`, `lateResults:{stage}`, `lines.reserve` or `flush`.',
   ),
   'theorem.tool.data': attr('tool', 'Raw output', 'json', "The tool's output before formatting."),
   'theorem.tool.outcome': attr('tool', 'Outcome', 'text', 'How the call settled.', TOOL_OUTCOMES),

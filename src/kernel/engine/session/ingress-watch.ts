@@ -1,8 +1,8 @@
 import type { TraceAttributes } from '../../../observability/trace-span.ts';
 import type { TurnStage } from '../../vocabulary.ts';
 
-/** A host read or a write the session's ingress can wait on, named as the trace names it. */
-type IngressWait = `onStage:${TurnStage}` | `lateResults:${TurnStage}` | 'flush';
+/** A host read or a write the session has open, named as the trace names it. */
+type IngressWait = `onStage:${TurnStage}` | `lateResults:${TurnStage}` | 'lines.reserve' | 'flush';
 
 /**
  * What a live session's ingress took and sent on each upstream socket, and what it waits on now.
@@ -36,7 +36,7 @@ class IngressWatch {
   }
 
   /** Waits on `pending`, named `name` while it waits. */
-  async wait<T>(name: IngressWait, pending: () => Promise<T>): Promise<T> {
+  async wait<T>(name: IngressWait, pending: () => T | Promise<T>): Promise<T> {
     this.waits.set(name, (this.waits.get(name) ?? 0) + 1);
     try {
       return await pending();
@@ -55,7 +55,7 @@ class IngressWatch {
     return stamp;
   }
 
-  /** The open socket's counts, the queue's depth, and the waits that are open, sorted by name. */
+  /** The open socket's counts, the queue's depth, and the host reads and writes open, sorted by name. */
   stamp(): TraceAttributes {
     return {
       'theorem.ingress.accepted': this.accepted,

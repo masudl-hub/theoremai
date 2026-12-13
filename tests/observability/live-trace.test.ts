@@ -4,6 +4,7 @@ import { forClient } from '../../src/host/client-turn.ts';
 import { registerProfile, registerTool, runSession } from '../../src/kernel/default-scope.ts';
 import { assertEquals } from '../../src/kernel/engine/assert.ts';
 import { sha256Base64 } from '../../src/kernel/engine/hash.ts';
+import type { LiveLines } from '../../src/kernel/engine/session/mod.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import type { LiveSession, SessionRequest, TurnEvent } from '../../src/kernel/types.ts';
 import {
@@ -61,6 +62,19 @@ registerProfile(
   }),
 );
 /** The same live profile with its own ended-call wording. */
+const AUDIO_PROFILE = `${PROFILE}_audio`;
+registerProfile(
+  defineProfile({
+    type: 'live',
+    id: AUDIO_PROFILE,
+    identity: { handle: 'live', system: 'hi' },
+    models: { gemini31FlashLive: { ...HOST_BINDINGS.gemini31FlashLive, keySlot: 'main' } },
+    live: { voice: 'Aoede', ingress: { text: true, audio: true } },
+    tools: { allow: [] },
+  }),
+);
+const AUDIO = { data: 'AAAA', mimeType: 'audio/pcm;rate=16000' };
+
 const WORDED_PROFILE = `${PROFILE}_worded`;
 const ENDED_WORDING = 'That call is over. Start another any time.';
 registerProfile(
@@ -83,13 +97,14 @@ interface Harness {
   seen: TurnEvent[];
   events: Promise<TurnEvent[]>;
 }
-async function open(extra: Partial<SessionRequest> = {}): Promise<Harness> {
+async function open(extra: Partial<SessionRequest> = {}, lines?: LiveLines): Promise<Harness> {
   const records: TraceRecord[] = [];
   let socket: MockLiveWebSocket | undefined;
   const session = await runSession(
     { profile: PROFILE, ...extra },
     {
       vault: { main: 'test-key' },
+      ...(lines ? { lines } : {}),
       openWebSocket: () => {
         socket = new MockLiveWebSocket();
         setTimeout(() => socket?.open(), 0);
@@ -561,8 +576,11 @@ Deno.test("a session's trace names its project, beside its conversation", async 
   assertEquals(root.attributes['gen_ai.conversation.id'], 'c1');
 });
 
-Deno.test('a late-results read that never settles holds no input: the ingress drains and waits on nothing', async () => {
-  const harness = await open({ lateResults: () => new Promise(() => {}) });
+Deno.test('a hook and a late-results read that never settle hold no input: the ingress drains, and the close names both reads', async () => {
+  const harness = await open({
+    onStage: ({ stage }) => (stage === 'pre_turn' ? new Promise(() => {}) : undefined),
+    lateResults: () => new Promise(() => {}),
+  });
   await harness.session.sendText('first');
   await harness.session.sendText('second');
   await finish(harness);
@@ -570,26 +588,70 @@ Deno.test('a late-results read that never settles holds no input: the ingress dr
   assertEquals(root.attributes['theorem.ingress.accepted'], 2);
   assertEquals(root.attributes['theorem.ingress.written'], 2);
   assertEquals(root.attributes['theorem.ingress.depth'], 0);
-  assertEquals(root.attributes['theorem.ingress.awaiting'], []);
+  assertEquals(root.attributes['theorem.ingress.awaiting'], [
+    'lateResults:pre_turn',
+    'onStage:pre_turn',
+  ]);
 });
 
-Deno.test('a pre_turn stage that never settles is a timeout after its cap, and the input goes on', async () => {
+Deno.test('with every stage and late-results read hung, audio across a turn boundary all reaches the model', async () => {
   const harness = await open({
-    onStage: ({ stage }) => (stage === 'pre_turn' ? new Promise(() => {}) : undefined),
+    profile: AUDIO_PROFILE,
+    onStage: () => new Promise(() => {}),
+    lateResults: () => new Promise(() => {}),
   });
-  void harness.session.sendText('first').catch(() => undefined);
-  await new Promise((resolve) => setTimeout(resolve, 2100));
-  await finish(harness);
-  assertEquals(
-    harness.seen
-      .filter((e) => e.type === 'hook_failed')
-      .map((e) => (e.type === 'hook_failed' ? [e.hook, e.stage, e.errorKind] : [])),
-    [['onStage', 'pre_turn', 'timeout']],
+  await harness.session.sendAudio(AUDIO);
+  await harness.session.sendAudio(AUDIO);
+  await deliver(
+    harness,
+    { serverContent: { modelTurn: { parts: [{ text: 'Hello' }] } } },
+    { serverContent: { turnComplete: true } },
   );
+  await harness.session.sendAudio(AUDIO);
+  await harness.session.sendAudio(AUDIO);
+  const audioFrames = harness.socket.sent.filter((frame) => frame.includes(AUDIO.data)).length;
+  await finish(harness);
+  assertEquals(audioFrames, 4);
   const root = rootOf(sessionRecord(harness.records));
-  assertEquals(root.attributes['theorem.ingress.accepted'], 1);
-  assertEquals(root.attributes['theorem.ingress.written'], 1);
-  assertEquals(root.attributes['theorem.ingress.awaiting'], []);
+  assertEquals(root.attributes['theorem.ingress.accepted'], 4);
+  assertEquals(root.attributes['theorem.ingress.written'], 4);
+  assertEquals(root.attributes['theorem.ingress.depth'], 0);
+  assertEquals(root.attributes['theorem.ingress.awaiting'], [
+    'lateResults:before_end',
+    'lateResults:pre_turn',
+    'onStage:before_end',
+    'onStage:post_turn',
+    'onStage:pre_turn',
+  ]);
+});
+
+Deno.test('a line id the host never gives holds no input, and the close names lines.reserve', async () => {
+  let reserved = 0;
+  const lines: LiveLines = {
+    reserve: () => {
+      reserved += 1;
+      return reserved <= 2 ? Promise.resolve(`msg.${reserved}`) : new Promise<string>(() => {});
+    },
+    note: ({ id, role }) => `[note] ${role} ${id}`,
+    keep: () => Promise.resolve(),
+    amend: () => Promise.resolve(),
+  };
+  const harness = await open({ profile: AUDIO_PROFILE }, lines);
+  await harness.session.sendAudio(AUDIO);
+  await deliver(
+    harness,
+    { serverContent: { inputTranscription: { text: 'Hello.' } } },
+    { serverContent: { modelTurn: { parts: [{ text: 'Hi.' }] } } },
+  );
+  await harness.session.sendAudio(AUDIO);
+  await harness.session.sendAudio(AUDIO);
+  await finish(harness);
+  assertEquals(reserved > 2, true);
+  const root = rootOf(sessionRecord(harness.records));
+  assertEquals(root.attributes['theorem.ingress.accepted'], 3);
+  assertEquals(root.attributes['theorem.ingress.written'], 3);
+  assertEquals(root.attributes['theorem.ingress.depth'], 0);
+  assertEquals(root.attributes['theorem.ingress.awaiting'], ['lines.reserve']);
 });
 
 Deno.test('input the session sent leaves no wait open, and the close counts it on the open socket', async () => {

@@ -693,7 +693,6 @@ itself does. Each crash is reported once:
 | `onStage` at `pre_tool`, `preTool`, `onAgentCall` | Fails the call as not started: the call cannot run unapproved | `hook_failed` with the call's `callId`. The call's `tool` `error` event has `failure.code: 'hook_failed'` and the `tool.hook_failed` wording, which the model reads |
 | `onStage` at any other stage | The stage applies nothing from that handler | `hook_failed`, `hook: 'onStage'` |
 | `lateResults` | Nothing lands at that moment. The source is asked again at the next one | `hook_failed`, `hook: 'lateResults'`, with the moment's `stage` |
-| A live call's `onStage` at `pre_turn` or `before_end`, or its `lateResults` at `before_end` or before the greeting, that takes longer than 2 seconds (each read) | The call stops waiting. The stage applies nothing, so a late `pre_turn` handler cannot abort the turn. Nothing lands. A late result waits for the next turn | `hook_failed` with `errorKind: 'timeout'` and the moment's `stage`. See [Waking a live call](#waking-a-live-call) |
 | `onEvent` | The caller still gets the event | `hook_failed`, `hook: 'onEvent'`, which `onEvent` does not read |
 | `execution` `lookup` or `begin` | Fails the call as not started | `hook_failed`, `hook: 'execution'`, with the call's `callId`, and the failed call as above |
 | `execution` `settle`, `detach` or `markUncertain`, after the call ran | The model reads the real result; the call is marked uncertain | `hook_failed`, `hook: 'execution'` |
@@ -1778,9 +1777,9 @@ The trace also shows where the person's input stopped. Each `reconnect` span cou
 | `theorem.ingress.accepted` | The audio, video and text calls the host made on that socket. |
 | `theorem.ingress.written` | Of those calls, how many the session handed to the connection. |
 | `theorem.ingress.depth` | The ingress tasks queued or running, the one at the head included. |
-| `theorem.ingress.awaiting` | What the session waited on: `onStage:{stage}` (a stage run, which calls `onStage`), `lateResults:{stage}` (the `lateResults` source), or `flush` (the connection's flush). |
+| `theorem.ingress.awaiting` | The host reads and writes the session had open: `onStage:{stage}` (a stage run, which calls `onStage`), `lateResults:{stage}` (the `lateResults` source), `lines.reserve` (a line id from `lines.reserve`), or `flush` (the connection's sends). |
 
-A call where `accepted` is larger than `written` holds input that the model never got. `awaiting` names the read that holds it.
+A call where `accepted` is larger than `written` holds input that the model never got. A host read named in `awaiting` holds no input: input waits only on `flush`, the provider's own sends.
 
 A **relay** is a process that opens the call from a `snapshot` and has another process run each call. Its registry may hold none of the tools. A load works there as follows:
 
@@ -2290,12 +2289,12 @@ A cut-off line is still a line the user saw. Store it under its id as you store 
 | `keep(line)` | Hands over a finished line. A failure ends the session with that error. |
 | `amend(line)` | Hands over a kept model line again, with a later phase of a call it holds: the same `id`, all of its events so far, the later ones last. A failure ends the session with that error, and fails the call that carried the phase. |
 
-The model reads a user line's note before that line:
+The session sends a user line's note once `reserve` gives its id. Input never waits for the id, so a `reserve` that is slow puts the note after the first input of its line. A `reserve` that resolves at once puts the note before the line. The model's events still wait: a line is kept under its id, and the next event waits for `keep`. So a `reserve` that never resolves holds the model's next event, not the person's input, and the trace names it `lines.reserve`:
 
 ```
 open:            reserve -> note in the opening seed
 user line ends:  keep -> then the model's event (a tool call) reaches the host
-                 reserve -> note for the next user line, ahead of input sent after it
+                 reserve -> note for the next user line, once reserve resolves
 turn ends:       keep the user line, if it got no reply
                  keep the model line (its id was reserved ahead) -> note the model line
                  reserve the next model line's id
@@ -2329,17 +2328,26 @@ Use `wake()` and `SessionRequest.lateResults` when something must reach the mode
 - What your `onStage` handler injects at `pre_turn`, `post_tool` and `before_end`. A named inject (`injectId`) that lands is in that stage's `injected` list. The session reads injects at the `injected` guardrail boundary, as a turn does. When that check blocks one, none of the stage's injects is sent, none is in `injected`, and the call goes on. An inject message has the role `user` or `system` and plain text. A `user` message goes to the model inside the `<user_data>` fence, as the person's words. A `system` message goes as your own words, outside the fence, and history keeps it as a system message. An inject with any other role, or with parts, is refused whole (`inject_invalid_messages`).
 - What `SessionRequest.lateResults` gives: the background calls that settled after their turn. The source is the same `LateResultsSource` a text turn takes. The session asks it as a turn opens (`pre_turn`, after the stage), after each call settles and the model is sent its answer (`post_tool`), and once the model has answered (`before_end`, after the stage). The moment's `step` is the call's turn count, the step its stages get. Each landing is a `late_results` event, and a result lands once in the call: one its history holds is not sent again. With `allowSteering: false`, the session asks only at `pre_turn`. A source that throws is a `hook_failed` event, and the call goes on.
 
-The person's audio, video and text never wait on `lateResults`. At `pre_turn` and `post_tool` the session reads the source beside that input and lands what it gives when it arrives. A `pre_turn` result lands only while the turn that asked is open and the model has not started to answer. A `post_tool` result lands only while the turn that asked is open. Otherwise the results wait in your store for the next moment. A `wake()` reads the source before it takes its place among the inputs, so before its `pre_turn` stage.
+**Nothing the session asks the host holds the person's input.** Audio, video and text go to the model at once. The session runs `onStage` at `pre_turn`, `before_end` and `post_turn`, and reads `lateResults`, beside that input. There is no time limit: what a handler or the source gives lands when it settles, at the next moment the call allows:
 
-The session waits at most 2 seconds for each of these host reads: the `onStage` handler at `pre_turn`, the `onStage` handler at `before_end`, and `lateResults` at `before_end`. At `before_end` the two reads run one after the other, so the reply's `done` can wait up to 4 seconds. The cap is fixed. A host cannot change it. A read that takes longer gives nothing that turn. The stage applies nothing: a `pre_turn` handler that is late cannot abort the turn or inject into it. No late result lands. The session reports a `hook_failed` event with `errorKind: 'timeout'`, and the turn goes on. A late result that the source gives after the cap waits in your store for the next turn.
+| When it settles | Where it lands | The `stage` it reports |
+| --- | --- | --- |
+| The turn is open and the model has not started to answer | That turn, at once | `pre_turn` |
+| It was asked at `post_tool`, and that turn is still open | That turn, at once, as part of the reply | `post_tool` |
+| The model is answering | The next call that settles in the turn, or else the next turn | `post_tool`, or `pre_turn` |
+| No turn is open | It opens the next turn | `pre_turn` |
 
-Both go to the model as realtime text, so the model answers them. At the call's opening, what lands at the first `pre_turn` is sent before the profile's `greeting`, so the greeting answers it. With `lateResults`, the greeting waits for that read, for at most 2 seconds. Speech that arrives meanwhile goes to the model at once. What lands at `before_end` opens the next turn: its `pre_turn` runs at once, so the model's answer has its own stages and its own end.
+Nothing is dropped. An inject that lands is in the `injected` list of a `stage` event for the stage where it landed, which can differ from the stage that asked. A named inject (`injectId`) lands once in the call: when two stages answer with the same id before the first lands, the second is not sent. The reply's `done` does not wait for `before_end`, so what `before_end` gives always lands in the next turn. A `wake()` reads `lateResults` before it takes its place among the inputs, so before its `pre_turn` stage.
+
+A stage's `abort` stops the turn only while it can. A `pre_turn` abort that settles before the model starts to answer ends the turn: a cancelled `done`, then `post_turn`. The person's input already went to the model. A `pre_turn` abort that settles after the model started to answer, and any `before_end` abort, comes after the reply. The session reports a `stage` event with the stage warning `abort_too_late`, and the turn goes on.
+
+Both go to the model as realtime text, so the model answers them. At the call's opening, the profile's `greeting` follows what lands at the first `pre_turn`, so the greeting answers it. The greeting waits for no read. It goes once that opening has landed, once the reads that were ready at the open have landed, or just before the person's first input, whichever comes first. A result that settles after the greeting lands as the table says.
 
 **Waking.** `wake()` returns a `LiveWakeOutcome`:
 
 | `outcome` | When | What happens |
 | --- | --- | --- |
-| `folded` | The model is answering (it spoke, wrote or called since the last turn ended), or one of its calls is open | Nothing new starts. What waits lands at `stage`: `post_tool` while a call is open, else `before_end` |
+| `folded` | The model is answering (it spoke, wrote or called since the last turn ended), or one of its calls is open | Nothing new starts. What waits is asked at `stage`: `post_tool` while a call is open, else `before_end`. It lands as the table above says |
 | `started` | Neither, and something landed at the turn's opening | A turn opens: `pre_turn` and the late results run, and the model answers what landed |
 | `nothing_landed` | Neither, and nothing landed at the turn's opening | The model is sent nothing and says nothing |
 

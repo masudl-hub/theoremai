@@ -1496,9 +1496,10 @@ export interface AgentRunRequest extends RunControls, ModelChoice {
    * hook_failed, and the turn goes on without its answer.
    *
    * @remarks Text `runTurn` and `runSession` emit stages and apply the returned affordances. A
-   * session's is set once. A live session waits on it at most 2 seconds at pre_turn and
-   * before_end; a slower answer is not applied, so it cannot abort or inject that turn, and it is
-   * reported as hook_failed with errorKind `timeout`.
+   * session's is set once. A live session runs it beside the person's input and never waits on it:
+   * an answer lands when it settles, at the next moment the call allows, and its `injected` names
+   * the stage where it landed. An abort that comes after the model began answering is reported as
+   * `abort_too_late`, and the turn goes on.
    */
   onStage?: StageHandler;
   /**
@@ -1837,15 +1838,14 @@ export interface SessionRequest extends AgentRunRequest {
    * text turn's {@linkcode TurnRequest.lateResults}. The call asks it as each turn opens
    * (`pre_turn`), after each of the model's calls settles (`post_tool`), and once the model has
    * answered (`before_end`). The model reads each result as a tool result, once, and each landing
-   * is a late_results event. A landing at `before_end` opens the next turn, so the model answers
+   * is a late_results event. What `before_end` gives opens the next turn, so the model answers
    * what it read.
    *
    * @remarks `step` is the call's turn count, the step its stages get. Asked at `post_tool` and
    * `before_end` only when the profile's `turnBehaviour.allowSteering` is not false. A throw is
    * reported as hook_failed, and the call goes on without results. The person's input never waits
-   * on it: at `pre_turn` and `post_tool` it is read beside that input. The call waits at most
-   * 2 seconds at `before_end` and before the greeting; a slower read gives nothing that turn and
-   * is reported as hook_failed with errorKind `timeout`.
+   * on it: it is read beside that input, with no time limit, and what it gives lands when it
+   * settles, at the next moment the call allows.
    */
   lateResults?: LateResultsSource;
   /**

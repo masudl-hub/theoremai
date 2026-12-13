@@ -858,6 +858,10 @@ function buildLiveSession(args: {
     : [];
   /** Serialize stage + ingress so concurrent send* cannot interleave cycles. */
   let ingressChain: Promise<void> = Promise.resolve();
+  /** The user line ids asked of the host so far, in order. */
+  let reserving: Promise<void> = Promise.resolve();
+  /** Sends the call's greeting before the person's first input, once; set when the call has one. */
+  let greetFirst: () => void = () => {};
 
   const noteGiven = (text: string) => {
     addSeenUrls(givenUrls.request, text);
@@ -1032,7 +1036,10 @@ function buildLiveSession(args: {
 
   /** Hand the host an event; settles once a closed line it joins has it (`noteLineWork`). */
   const enqueuePending = (ev: TurnEvent): Promise<void> => {
-    const tagged = ev.type === 'stage' && cycleWake !== undefined ? { ...ev, wake: cycleWake } : ev;
+    const tagged =
+      ev.type === 'stage' && !('wake' in ev) && cycleWake !== undefined
+        ? { ...ev, wake: cycleWake }
+        : ev;
     const projected = projectGuardrailTurnEvent(tagged, includeMatch);
     const noted = noteLineWork(projected);
     pendingHostEvents.push(projected);
@@ -1153,8 +1160,12 @@ function buildLiveSession(args: {
     calls.delete(callId);
     answerModel(callId, held, readBack, parts);
     // why: The call's answer is sent first, so what landed late follows it, as in a text turn.
-    const asked = cycleStep;
-    landLateResultsBeside('post_tool', () => cycle === 'open' && cycleStep === asked);
+    if (hasDeferred()) {
+      void withIngress(() => {
+        if (cycle === 'open') landDeferred('post_tool');
+      }).catch(() => undefined);
+    }
+    void landLateResultsBeside('post_tool', cycleStep);
   };
 
   /**
@@ -1270,10 +1281,17 @@ function buildLiveSession(args: {
     return traceparent ? { ...ev, traceparent } : ev;
   };
 
-  const runCycleStage = async (
+  /**
+   * Starts `stage` beside the ingress. Its `stage` event is queued before this returns, under the
+   * wake of the cycle it ran for; `settled` gives what the handler answered. No input waits on it.
+   */
+  const startCycleStage = async (
     stage: TurnStage,
     extra?: StageCallBag,
-  ): Promise<{ abort?: boolean | { reason?: string }; inject: InjectUnit[] }> => {
+  ): Promise<{ settled: Promise<StageAnswer> }> => {
+    const wake = cycleWake;
+    const queue = (ev: TurnEvent) =>
+      enqueuePending(ev.type === 'stage' && wake !== undefined ? { ...ev, wake } : ev);
     const gen = runStage({
       ...extra,
       stage,
@@ -1288,27 +1306,22 @@ function buildLiveSession(args: {
       signal,
       span: trace.root,
     });
-    let late = false;
-    const run = (async () => {
+    // invariant: `runStage` yields its stage event before it calls a handler.
+    const first = await gen.next();
+    if (first.done) {
+      return { settled: Promise.resolve({ abort: first.value.abort, inject: first.value.inject }) };
+    }
+    queue(first.value);
+    const settled = trace.ingress.wait(`onStage:${stage}`, async () => {
       let step = await gen.next();
       while (!step.done) {
-        if (!late) enqueuePending(step.value);
+        queue(step.value);
         step = await gen.next();
       }
-      return step.value;
-    })();
-    const capped = stage === 'pre_turn' || stage === 'before_end';
-    const result = await trace.ingress.wait(`onStage:${stage}`, () =>
-      capped ? withinHostReadCap(run) : run,
-    );
-    if (result === TIMED_OUT) {
-      // why: What the stage yields after its cap reaches no one; its turn already went on.
-      late = true;
-      run.catch(() => undefined);
-      enqueuePending(hookFailed('onStage', hostReadTimeout(), { stage, span: trace.root }));
-      return { inject: [] };
-    }
-    return { abort: result.abort, inject: result.inject };
+      return { abort: step.value.abort, inject: step.value.inject };
+    });
+    settled.catch(() => undefined);
+    return { settled };
   };
 
   /** The text to send, or `undefined` when a match blocks it: the message does not reach the model. */
@@ -1349,15 +1362,26 @@ function buildLiveSession(args: {
     trace.ingress.write();
   };
 
-  /** Reserve the next user line's id and tell the model, ahead of any input sent after it. */
+  /**
+   * Reserve the next user line's id beside the ingress, and tell the model once the host gives it.
+   * No input waits on the reserve; ids are reserved in the order the lines opened.
+   */
   const reserveUserLine = (host: LiveLines): Promise<string> => {
-    let id = '';
-    const noted = withIngress(async () => {
-      id = await host.reserve();
-      if (closed) return;
-      openLineNote = host.note({ id, role: 'user' });
-      connection.sendContext(openLineNote);
-    }).then(() => id);
+    const reserved = reserving.then(() =>
+      trace.ingress.wait('lines.reserve', () => host.reserve()),
+    );
+    reserving = reserved.then(
+      () => undefined,
+      () => undefined,
+    );
+    const noted = reserved.then(async (id) => {
+      await withIngress(() => {
+        if (closed) return;
+        openLineNote = host.note({ id, role: 'user' });
+        connection.sendContext(openLineNote);
+      });
+      return id;
+    });
     // why: A failure is reported where the id is needed, when its line closes; a line never
     // spoken needs no id.
     noted.catch(() => undefined);
@@ -1555,6 +1579,8 @@ function buildLiveSession(args: {
    * then record the named ones that landed. An inject live cannot write as
    * text is refused whole with a stage warning, never written in part.
    */
+  /** The `injectId`s that landed in this call. */
+  const landedInjectIds = new Set<string>();
   const landInject = (
     stage: TurnStage,
     units: readonly InjectUnit[],
@@ -1562,6 +1588,9 @@ function buildLiveSession(args: {
   ) => {
     const landed: InjectUnit[] = [];
     for (const unit of units) {
+      // invariant: A named inject lands once in the call. Stages run beside the ingress, so two can
+      // answer with the same item before the host learns that one landed.
+      if (unit.id !== undefined && landedInjectIds.has(unit.id)) continue;
       const messages = liveInjectMessages(unit.messages);
       if (!messages) {
         enqueuePending({
@@ -1586,6 +1615,7 @@ function buildLiveSession(args: {
         sendInput({ type: 'text', text: sent });
       }
       landed.push(unit);
+      if (unit.id !== undefined) landedInjectIds.add(unit.id);
     }
     const event = injectedStageEvent(stage, landed, extra);
     if (event) enqueuePending(event);
@@ -1595,31 +1625,20 @@ function buildLiveSession(args: {
   /**
    * Asks `lateResults` at `stage`: what it gave, or `undefined` when nothing can land (no source,
    * a closed call, steering off mid-reply, or a source that threw, reported as `hook_failed`).
-   * `capped` waits at most `HOST_READ_CAP_MS`; a source slower than that gives nothing at this
-   * moment, and its results wait in the host's store for the next one. `holds` names the read in
-   * the trace's `awaiting`: the call waits on it. `opening` asks for the turn about to open.
+   * `opening` asks for the turn about to open.
    */
   const readLateResults = async (
     stage: LateStage,
-    how: { capped?: boolean; holds?: boolean; opening?: boolean } = {},
-  ): Promise<Awaited<ReturnType<LateResultsSource>> | undefined> => {
+    how: { opening?: boolean } = {},
+  ): Promise<LateGiven | undefined> => {
     const source = args.lateResults;
     if (!source || closed) return undefined;
     if (stage !== 'pre_turn' && !profileAllowsInject(profile)) return undefined;
     const step = Math.max(1, how.opening ? cycleStep + 1 : cycleStep);
-    const cap = how.capped ? new AbortController() : undefined;
-    const readSignal = cap ? (signal ? AbortSignal.any([signal, cap.signal]) : cap.signal) : signal;
     try {
-      const read = async () =>
-        source({ stage, step, host: sessionHost, ...(readSignal ? { signal: readSignal } : {}) });
-      const capped = () => (cap ? withinHostReadCap(read(), cap) : read());
-      const given = how.holds
-        ? await trace.ingress.wait(`lateResults:${stage}`, capped)
-        : await capped();
-      if (given === TIMED_OUT) {
-        enqueuePending(hookFailed('lateResults', hostReadTimeout(), { stage, span: trace.root }));
-        return undefined;
-      }
+      const given = await trace.ingress.wait(`lateResults:${stage}`, () =>
+        source({ stage, step, host: sessionHost, ...(signal ? { signal } : {}) }),
+      );
       return closed ? undefined : given;
     } catch (err) {
       throwIfAborted(signal);
@@ -1632,10 +1651,7 @@ function buildLiveSession(args: {
    * Lands what `given` holds that the call does not hold yet: one message the model reads as tool
    * results, then the `late_results` event. True when something landed.
    */
-  const landLateResults = (
-    stage: LateStage,
-    given: Awaited<ReturnType<LateResultsSource>> | undefined,
-  ): boolean => {
+  const landLateResults = (stage: LateStage, given: LateGiven | undefined): boolean => {
     if (!given || closed) return false;
     const unread = unreadLateResults(history, given);
     if (unread.length === 0) return false;
@@ -1658,66 +1674,135 @@ function buildLiveSession(args: {
   };
 
   /**
-   * Reads `lateResults` beside the ingress, so no input waits on it, and lands what it gives in
-   * ingress order. A read the call has moved past (its cycle ended) lands nothing; the host's store
-   * gives it again at the next moment.
+   * The moment a result asked for at `asked` (in the cycle numbered `step`) may land now: the open
+   * turn's opening while the model has not answered, or the `post_tool` that asked while its turn
+   * is open. `undefined`: it waits for the next moment.
    */
-  const landLateResultsBeside = (stage: LateStage, stillDue: () => boolean): void => {
-    if (!args.lateResults) return;
-    void readLateResults(stage)
-      .then((given) =>
-        given && stillDue()
-          ? withIngress(async () => {
-              if (stillDue()) landLateResults(stage, given);
-            })
-          : undefined,
-      )
-      .catch(() => undefined);
+  const momentNow = (asked: TurnStage, step: number): 'pre_turn' | 'post_tool' | undefined => {
+    if (cycle !== 'open') return undefined;
+    if (!responding) return 'pre_turn';
+    if (asked === 'post_tool' && cycleStep === step) return 'post_tool';
+    return undefined;
   };
 
-  /** A stage's `abort` ends the open cycle: a cancelled `done`, then `post_turn`. */
-  const cancelCycle = async (abort: true | { reason?: string }) => {
+  /** Results that came after their moment, for the next one: a call's `post_tool` or the next turn. */
+  let deferredInjects: InjectUnit[] = [];
+  let deferredLate: LateGiven[] = [];
+  const hasDeferred = () => deferredInjects.length > 0 || deferredLate.length > 0;
+
+  /** Lands every deferred result at `at`; the count of injects and late-result messages landed. */
+  const landDeferred = (at: 'pre_turn' | 'post_tool'): number => {
+    const units = deferredInjects;
+    const late = deferredLate;
+    deferredInjects = [];
+    deferredLate = [];
+    let landed = units.length > 0 ? landInject(at, units) : 0;
+    for (const given of late) if (landLateResults(at, given)) landed += 1;
+    return landed;
+  };
+
+  /** With no turn open, what waits opens the next one, whose opening lands it. */
+  const openForDeferred = () => {
+    if (cycle !== 'open' && hasDeferred() && !closed) openCycleIfNeeded();
+  };
+
+  /**
+   * Lands what a stage asked at `asked` answered, once it settles: now when the call allows,
+   * else at the next moment. Nothing is dropped. True when something landed now.
+   */
+  const landArrived = (
+    asked: TurnStage,
+    step: number,
+    units: readonly InjectUnit[],
+    given?: LateGiven,
+  ): boolean => {
+    if (closed || (units.length === 0 && !given?.length)) return false;
+    const at = momentNow(asked, step);
+    if (at) {
+      const injected = units.length > 0 ? landInject(at, units) : 0;
+      const late = given ? landLateResults(at, given) : false;
+      return injected > 0 || late;
+    }
+    deferredInjects.push(...units);
+    if (given?.length) deferredLate.push(given);
+    openForDeferred();
+    return false;
+  };
+
+  /** Reads `lateResults` beside the ingress, so no input waits on it; what it gives lands as it arrives. */
+  const landLateResultsBeside = (stage: LateStage, step: number): Promise<boolean> => {
+    if (!args.lateResults) return Promise.resolve(false);
+    const landing = readLateResults(stage).then(async (given) => {
+      if (!given?.length) return false;
+      let landed = false;
+      await withIngress(() => {
+        landed = landArrived(stage, step, [], given);
+      });
+      return landed;
+    });
+    return landing.catch(() => false);
+  };
+
+  /** A stage answered `abort` after the moment it could stop: reported, and the call goes on. */
+  const abortTooLate = (stage: TurnStage) =>
+    enqueuePending({
+      ...stageEventFields(stage),
+      stageWarnings: [
+        {
+          code: 'abort_too_late',
+          field: 'abort',
+          message: 'abort came after the model began answering; the turn went on', // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+        },
+      ],
+    });
+
+  /** A stage's `abort` ends the open cycle: a cancelled `done`, then `post_turn`, beside the ingress. */
+  const cancelCycle = (abort: true | { reason?: string }) => {
     const stop = stageAbortStop(abort);
     // why: Idle first, so a boundary the provider sends meanwhile does not end the cycle again.
     cycle = 'idle';
     responding = false;
     enqueuePending({ type: 'done', stop, interrupted: true });
-    await runCycleStage('post_turn', { stop });
+    void startCycleStage('post_turn', { stop }).catch(() => undefined);
     cycleWake = undefined;
   };
 
   /**
-   * The turn's opening moment: `pre_turn`, then the late results. A wake gives what it read
-   * beforehand (`given`), which lands here; a turn the person opened reads them beside the ingress.
+   * The turn's opening moment, beside the ingress: `pre_turn`, then the late results. A wake gives
+   * what it read beforehand (`given`); a turn the person opened reads them here. It settles once
+   * both have landed or been put off to the next moment.
    */
-  const openingMoment = async (
-    given?: Awaited<ReturnType<LateResultsSource>>,
-  ): Promise<{ aborted: boolean; landed: boolean }> => {
-    const pre = await runCycleStage('pre_turn');
-    if (pre.abort) {
-      await cancelCycle(pre.abort);
-      return { aborted: true, landed: false };
-    }
-    const injected = landInject('pre_turn', pre.inject);
-    if (given !== undefined) {
-      return { aborted: false, landed: landLateResults('pre_turn', given) || injected > 0 };
-    }
-    const opened = cycleStep;
-    // why: Once the model answers, the turn's opening is past; before_end asks again.
-    landLateResultsBeside(
-      'pre_turn',
-      () => cycle === 'open' && cycleStep === opened && !responding,
-    );
-    return { aborted: false, landed: injected > 0 };
+  const openingMoment = async (given?: LateGiven): Promise<Opened> => {
+    const step = cycleStep;
+    const late = given === undefined ? landLateResultsBeside('pre_turn', step) : undefined;
+    const { settled } = await startCycleStage('pre_turn');
+    const pre = await settled;
+    let opened: Opened = { aborted: false, landed: false };
+    await withIngress(() => {
+      if (pre.abort) {
+        // why: The input already went; an abort can still stop the turn until the model answers.
+        if (cycle === 'open' && cycleStep === step && !responding) {
+          cancelCycle(pre.abort);
+          opened = { aborted: true, landed: false };
+        } else {
+          abortTooLate('pre_turn');
+        }
+        return;
+      }
+      opened = { aborted: false, landed: landArrived('pre_turn', step, pre.inject, given) };
+    });
+    if (late && (await late)) opened = { ...opened, landed: true };
+    return opened;
   };
 
-  const openCycleIfNeeded = async (
-    wake?: string,
-    given?: Awaited<ReturnType<LateResultsSource>>,
-  ): Promise<{ aborted: boolean; landed: boolean }> => {
+  /**
+   * Opens a cycle when none is open, and lands what waits for it. Its opening runs beside the
+   * ingress: `opening` settles once that has landed. Nothing here waits on the host.
+   */
+  const openCycleIfNeeded = (wake?: string, given?: LateGiven): { opening: Promise<Opened> } => {
     if (cycle === 'open') {
       ingressInCycle = true;
-      return { aborted: false, landed: false };
+      return { opening: Promise.resolve({ aborted: false, landed: false }) };
     }
     cycle = 'open';
     cycleWake = wake;
@@ -1726,7 +1811,12 @@ function buildLiveSession(args: {
     cycleTaint = undefined;
     cycleCalls = NO_TURN_CALLS;
     destinations.remote.clear();
-    return await openingMoment(given);
+    const waited = landDeferred('pre_turn');
+    const opening = openingMoment(given).then((opened) =>
+      waited > 0 ? { ...opened, landed: true } : opened,
+    );
+    opening.catch(() => undefined);
+    return { opening };
   };
 
   const endCycleAroundDone = async function* (doneEvents: TurnEvent[]): AsyncGenerator<TurnEvent> {
@@ -1734,37 +1824,33 @@ function buildLiveSession(args: {
       for (const ev of doneEvents) yield ev;
       return;
     }
-    const before = await runCycleStage('before_end', {
-      stop: doneEvents.find((e) => e.type === 'done')?.stop,
-    });
-    if (before.abort) {
-      yield { type: 'done', stop: { kind: 'cancelled' }, interrupted: true };
-      await runCycleStage('post_turn', { stop: { kind: 'cancelled' } });
-      cycle = 'idle';
-      cycleWake = undefined;
-      return;
-    }
-    const injected = landInject('before_end', before.inject);
-    const late = landLateResults(
-      'before_end',
-      await readLateResults('before_end', { capped: true, holds: true }),
-    );
+    const stop = doneEvents.find((e) => e.type === 'done')?.stop;
+    const step = cycleStep;
+    // why: The reply's end waits on no host read: before_end answers when it settles, and what it
+    // gives lands at the next moment the call allows, which opens the next turn when none is open.
+    const before = await startCycleStage('before_end', { stop });
+    void landLateResultsBeside('before_end', step);
     for (const ev of doneEvents) {
       yield ev;
     }
-    const terminal = doneEvents.find((e) => e.type === 'done');
-    await runCycleStage('post_turn', { stop: terminal?.stop });
+    await startCycleStage('post_turn', { stop });
     cycle = 'idle';
     cycleWake = undefined;
-    // why: What landed at before_end draws an answer; it opens the next turn, so that answer has
-    // its own stages and its own end, as a text turn's next step does.
-    if (injected > 0 || late) await withIngress(() => openCycleIfNeeded().then(() => {}));
+    void before.settled
+      .then((answer) =>
+        withIngress(() => {
+          if (answer.abort) abortTooLate('before_end');
+          landArrived('before_end', step, answer.inject);
+        }),
+      )
+      .catch(() => undefined);
+    if (hasDeferred()) await withIngress(() => openForDeferred());
   };
 
-  const withIngress = (fn: () => Promise<void>): Promise<void> => {
+  const withIngress = (fn: () => void | Promise<void>): Promise<void> => {
     const flush = async () => {
       await fn();
-      await trace.ingress.wait('flush', async () => connection.flush?.());
+      await trace.ingress.wait('flush', () => connection.flush?.());
     };
     const settled = trace.ingress.queue();
     const next = ingressChain.then(flush, flush);
@@ -1878,8 +1964,8 @@ function buildLiveSession(args: {
       if (output === undefined) calls.delete(callId);
       else settleHeld(callId, held, output, s.modelResult?.parts);
       const { aborted, failure } = s;
-      await withIngress(async () => {
-        if (cycle === 'open') await cancelCycle(aborted);
+      await withIngress(() => {
+        if (cycle === 'open') cancelCycle(aborted);
       });
       return {
         outputRaw: s.outputRaw,
@@ -1899,9 +1985,8 @@ function buildLiveSession(args: {
 
     const { pendingInject } = s;
     if (pendingInject) {
-      await withIngress(async () => {
-        const opened = await openCycleIfNeeded();
-        if (opened.aborted) return;
+      await withIngress(() => {
+        openCycleIfNeeded();
         landInject('post_tool', pendingInject, { callId, toolName: held.name });
       });
     }
@@ -2063,7 +2148,9 @@ function buildLiveSession(args: {
       // why: A barge-in reaches the model before its `interrupted` reaches us, so the reply
       // to it comes with no ingress left to open the cycle it belongs to.
       if (interrupted && ingressInCycle)
-        await withIngress(() => openCycleIfNeeded().then(() => {}));
+        await withIngress(() => {
+          openCycleIfNeeded();
+        });
       yield* drainPendingHostEvents(pendingHostEvents);
     } else {
       for (const ev of ending) {
@@ -2149,31 +2236,31 @@ function buildLiveSession(args: {
     },
     sendAudio(audio: { data: string; mimeType: string }): Promise<void> {
       if (audio.data) trace.ingress.accept();
-      return withIngress(async () => {
+      return withIngress(() => {
         if (!audio.data) return;
         assertLiveIngress(profile, 'audio');
-        const opened = await openCycleIfNeeded();
-        if (opened.aborted) return;
+        greetFirst();
+        openCycleIfNeeded();
         sendInput({ type: 'audio', mimeType: audio.mimeType, data: audio.data });
         trace.ingress.write();
       });
     },
     sendVideo(video: { data: string; mimeType: string }): Promise<void> {
       trace.ingress.accept();
-      return withIngress(async () => {
+      return withIngress(() => {
         assertLiveIngress(profile, 'video');
-        const opened = await openCycleIfNeeded();
-        if (opened.aborted) return;
+        greetFirst();
+        openCycleIfNeeded();
         sendInput({ type: 'video', mimeType: video.mimeType, data: video.data });
         trace.ingress.write();
       });
     },
     sendText(text: string): Promise<void> {
       trace.ingress.accept();
-      return withIngress(async () => {
+      return withIngress(() => {
         assertLiveIngress(profile, 'text');
-        const opened = await openCycleIfNeeded();
-        if (opened.aborted) return;
+        greetFirst();
+        openCycleIfNeeded();
         ingestPreparedLiveText(text, (typed) => hearUser(typed, true));
       });
     },
@@ -2191,7 +2278,9 @@ function buildLiveSession(args: {
         calls.size === 0 && !responding
           ? ((await readLateResults('pre_turn', { opening: cycle !== 'open' })) ?? [])
           : [];
-      await withIngress(async () => {
+      let opening: Promise<Opened> | undefined;
+      let wake = '';
+      await withIngress(() => {
         assertOpen();
         if (calls.size > 0) {
           outcome = { outcome: 'folded', stage: 'post_tool' };
@@ -2201,18 +2290,21 @@ function buildLiveSession(args: {
           outcome = { outcome: 'folded', stage: 'before_end' };
           return;
         }
-        const wake = crypto.randomUUID();
-        let opened: { aborted: boolean; landed: boolean };
+        wake = crypto.randomUUID();
         if (cycle === 'open') {
           // why: Input the model has not answered keeps the cycle open (a microphone streams
           // through silence); the wake's turn is that cycle, and it opens again for the wake.
           cycleWake = wake;
-          opened = await openingMoment(given);
+          opening = openingMoment(given);
         } else {
-          opened = await openCycleIfNeeded(wake, given);
+          opening = openCycleIfNeeded(wake, given).opening;
         }
-        outcome = { outcome: opened.landed ? 'started' : 'nothing_landed', wake };
       });
+      // why: The wake waits for its opening outside the ingress, so no input waits with it.
+      if (opening) {
+        const opened = await opening;
+        outcome = { outcome: opened.landed ? 'started' : 'nothing_landed', wake };
+      }
       return outcome as LiveWakeOutcome;
     },
     async executeTool({
@@ -2341,69 +2433,53 @@ function buildLiveSession(args: {
 
   const { openingContext, opening } = args;
   if (args.openInitialCycle || openingContext || opening) {
-    void withIngress(async () => {
+    void withIngress(() => {
       // why: the provider already seeded these texts; only their bookkeeping is left.
       if (openingContext) noteContext(openingContext);
       if (!args.openInitialCycle && !opening) return;
-      if (!opening || !args.lateResults) {
-        const opened = await openCycleIfNeeded();
-        if (opening && !opened.aborted) sendInput({ type: 'text', text: opening });
-        return;
-      }
-      // why: The greeting answers what waits, so it follows the late results; they are read beside
-      // the ingress, capped, so the person is heard meanwhile and the greeting always goes.
-      const opened = await openCycleIfNeeded(undefined, []);
-      if (opened.aborted) return;
-      const step = cycleStep;
-      void readLateResults('pre_turn', { capped: true })
-        .then((given) =>
-          withIngress(async () => {
-            if (closed) return;
-            if (cycle === 'open' && cycleStep === step && !responding) {
-              landLateResults('pre_turn', given);
-            } else if (cycle !== 'open') {
-              // why: The opening turn ended before the read came back; the greeting opens its own.
-              const again = await openCycleIfNeeded(undefined, given ?? []);
-              if (again.aborted) return;
-            }
-            sendInput({ type: 'text', text: opening });
+      const opened = openCycleIfNeeded().opening;
+      if (!opening) return;
+      // why: The greeting answers what waits, so what the host has ready at the open goes first. It
+      // waits for no read: it goes once the opening lands, once the reads ready now have landed, or
+      // just before the person's first input, whichever is first. A later answer joins a later turn.
+      let greeted = false;
+      greetFirst = () => {
+        if (greeted || closed) return;
+        greeted = true;
+        greetFirst = () => {};
+        sendInput({ type: 'text', text: opening });
+      };
+      void opened
+        .then((done) =>
+          withIngress(() => {
+            if (done.aborted) greeted = true;
+            greetFirst();
           }),
         )
         .catch(() => undefined);
+      // invariant: A timer runs after every read that was ready queued its landing on the ingress.
+      setTimeout(() => {
+        void withIngress(() => greetFirst()).catch(() => undefined);
+      }, 0);
     });
   }
 
   return session;
 }
 
-/** How long a live call waits on the host at a turn's edge: `onStage` at `pre_turn` and `before_end`, and `lateResults` at `before_end`. */
-const HOST_READ_CAP_MS = 2000;
-const TIMED_OUT = Symbol('timed out');
 type LateStage = 'pre_turn' | 'post_tool' | 'before_end';
-
-/** The error a host read past `HOST_READ_CAP_MS` is reported with: kind `timeout`. */
-function hostReadTimeout(): DOMException {
-  return new DOMException(`The host read took longer than ${HOST_READ_CAP_MS} ms.`, 'TimeoutError'); // labels-exempt: DOM TimeoutError fingerprint — host logs only
+type LateGiven = Awaited<ReturnType<LateResultsSource>>;
+/** What a stage's handler answered. */
+interface StageAnswer {
+  abort?: boolean | { reason?: string };
+  inject: InjectUnit[];
+}
+/** How a turn's opening went: a stage stopped it, or something landed in it. */
+interface Opened {
+  aborted: boolean;
+  landed: boolean;
 }
 
-/** `pending`, or `TIMED_OUT` once `HOST_READ_CAP_MS` passes; `cap` is aborted when it does. */
-async function withinHostReadCap<T>(
-  pending: Promise<T>,
-  cap?: AbortController,
-): Promise<T | typeof TIMED_OUT> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timedOut = new Promise<typeof TIMED_OUT>((resolve) => {
-    timer = setTimeout(() => {
-      cap?.abort(hostReadTimeout());
-      resolve(TIMED_OUT);
-    }, HOST_READ_CAP_MS);
-  });
-  try {
-    return await Promise.race([pending, timedOut]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 /**
  * The session record is written however the session ends, including when opening fails. An unknown
  * profile fails to open and is recorded under the standard observability policy.

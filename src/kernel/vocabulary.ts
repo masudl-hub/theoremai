@@ -296,6 +296,7 @@ export const STAGE_APPLY_WARNING_CODES = [
   'mutate_invalid',
   'label_failed_invalid',
   'abort_invalid',
+  'abort_too_late',
   'wait_for_invalid',
   'end_not_allowed',
   'end_invalid',

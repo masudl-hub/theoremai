@@ -788,3 +788,23 @@ Deno.test('a call the model cancelled that no run answers stays cancelled on its
   await call.end();
   assertEquals(foldEachLine(host.held()), [['text', 'tool:cancel']]);
 });
+
+Deno.test('a line id the host never gives holds no audio: speech after it still reaches the model', async () => {
+  const host = lineHost();
+  let reserved = 0;
+  const reserve = host.lines.reserve;
+  host.lines.reserve = () => {
+    reserved += 1;
+    return reserved <= 2 ? reserve() : new Promise<string>(() => {});
+  };
+  const call = await openLines('lines_reserve_hangs', host.lines, host.log);
+  await call.session.sendAudio(AUDIO);
+  await call.deliver(heard('Hello.'), said('Hi.'), TURN_COMPLETE);
+  assertEquals(reserved > 2, true);
+  const audioFrames = () => call.mock.sent.filter((frame) => frame.includes(AUDIO.data)).length;
+  const before = audioFrames();
+  await call.session.sendAudio(AUDIO);
+  await call.session.sendAudio(AUDIO);
+  assertEquals(audioFrames(), before + 2);
+  await call.end();
+});

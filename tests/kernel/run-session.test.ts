@@ -2841,6 +2841,10 @@ Deno.test('runSession pre_turn inject schedules realtime text and lands in later
   })();
   await session.sendText('user open');
   const liveMock = mock as unknown as MockLiveWebSocket;
+  // why: The opening's hook runs beside the input; its inject lands once the hook answers.
+  for (let i = 0; i < 20 && !liveMock.sent.some((s) => s.includes('injected steer')); i += 1) {
+    await new Promise((r) => setTimeout(r, 0));
+  }
   const injectedWire = liveMock.sent.some((s) => s.includes('injected steer'));
   assertEquals(injectedWire, true);
   liveMock.deliver({ serverContent: { turnComplete: true } });
@@ -2927,7 +2931,7 @@ Deno.test('runSession refuses an inject live cannot write as text, whole, and ne
   );
   await session.close();
 });
-Deno.test('runSession before_end inject is sent, ends its turn, and opens the turn that answers it', async () => {
+Deno.test('runSession before_end inject lands after its turn ends, at the opening of the turn that answers it', async () => {
   clearProfiles();
   resetTools();
   const profile = defineProfile({
@@ -2970,7 +2974,7 @@ Deno.test('runSession before_end inject is sent, ends its turn, and opens the tu
     const out = [];
     for await (const ev of session.events()) {
       out.push(ev);
-      if (ev.type === 'stage' && ev.stage === 'post_turn') break;
+      if (ev.type === 'stage' && ev.injected !== undefined) break;
     }
     return out;
   })();
@@ -2992,7 +2996,7 @@ Deno.test('runSession before_end inject is sent, ends its turn, and opens the tu
     [
       {
         type: 'stage',
-        stage: 'before_end',
+        stage: 'pre_turn',
         injected: [{ id: 'steer-end', messages: [{ role: 'user', content: 'before-end steer' }] }],
       },
     ],

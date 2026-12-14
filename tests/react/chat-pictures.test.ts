@@ -60,7 +60,8 @@ const react = '../../react/node_modules';
 const React = await load(`${react}/react/index.js`);
 const { createRoot } = await load(`${react}/react-dom/client.js`);
 const { ChatTranscript } = await load('../../react/src/ui/ChatTranscript.tsx');
-const { CHAT_PICTURE_WIDTH } = await load('../../react/src/ui/ChatPicture.tsx');
+// A picture takes half the column, less half the gap between the two columns.
+const CHAT_PICTURE_WIDTH = 'calc((100% - var(--spacing-2)) / 2)';
 const { ToolMediaProvider } = await load('../../react/src/ui/tool-media.tsx');
 const { act, createElement: h } = React.default ?? React;
 // why: The .tsx under test transpiles to the classic JSX runtime, which reads this global.
@@ -69,9 +70,11 @@ Object.assign(globalThis, { React: React.default ?? React });
 const PORTRAIT = 'cG9ydHJhaXQ=';
 const LANDSCAPE = 'bGFuZHNjYXBl';
 const BROKEN = 'YnJva2Vu';
+const TALL = 'dGFsbA==';
 const address = (data: string) => `data:image/png;base64,${data}`;
 sizes.set(address(PORTRAIT), [600, 800]);
 sizes.set(address(LANDSCAPE), [1200, 800]);
+sizes.set(address(TALL), [420, 800]);
 
 /** What the page's viewer was opened on, newest last. */
 const opened: string[] = [];
@@ -250,6 +253,36 @@ Deno.test('each picture goes under the shorter column, so pictures of any shape 
   assert(tall && wide && under, 'all three show');
   assert(columnOf(tall) !== columnOf(wide), 'the first two start the two columns');
   assert(columnOf(under) === columnOf(wide), 'the third goes under the shorter, wide one');
+  await page.end();
+});
+
+Deno.test('a tall picture is drawn whole and narrower, no taller than four thirds its room', async () => {
+  const page = await shown([
+    { id: 'u1', kind: 'user-text', text: 'Show me' },
+    { id: 'm1', kind: 'media', mimeType: 'image/png', data: TALL },
+  ]);
+  const [picture] = [...page.host.querySelectorAll('img')].filter((img) =>
+    img.src.startsWith('data:'),
+  );
+  assert(picture, 'the picture shows');
+  assertEquals(ratioOf(picture), 420 / 800, 'at its own shape: nothing cropped or stretched');
+  assertEquals(
+    cardOf(picture)?.style.getPropertyValue('--x-width'),
+    `calc(100% * ${(420 / 800) * (4 / 3)})`,
+  );
+  await page.end();
+});
+
+Deno.test('a picture is never drawn wider than its own pixels, so it is never blown up', async () => {
+  const page = await shown([
+    { id: 'u1', kind: 'user-text', text: 'Show me' },
+    { id: 'm1', kind: 'media', mimeType: 'image/png', data: PORTRAIT },
+  ]);
+  const [picture] = [...page.host.querySelectorAll('img')].filter((img) =>
+    img.src.startsWith('data:'),
+  );
+  assert(picture, 'the picture shows');
+  assertEquals(cardOf(picture)?.style.getPropertyValue('--x-maxWidth'), '600px');
   await page.end();
 });
 

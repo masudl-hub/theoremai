@@ -8,42 +8,51 @@ import { Fragment, type ReactNode, useEffect, useState } from 'react';
  * How wide a column of pictures in the chat is: half the column, less half the gap between the two
  * (`gap={2}`, `--spacing-2`), so a picture reads without opening and two columns sit side by side.
  */
-export const CHAT_PICTURE_WIDTH = 'calc((100% - var(--spacing-2)) / 2)';
+const CHAT_PICTURE_WIDTH = 'calc((100% - var(--spacing-2)) / 2)';
 
 // why: A picture's frame has the picture's own shape from its first draw, so nothing moves as it
 // loads. Its shape is read before it shows, and kept by address, so a message drawn again
 // (`drawWithin`) has it at once. Only a shape is kept; an address that gave none is read again.
-const shapes = new Map<string, number>();
+const shapes = new Map<string, PictureShape>();
 
-/** Width over height of the picture at `src`, or `null` when it cannot be read. */
-function readShape(src: string): Promise<number | null> {
+/** A picture's shape, width over height, and how many pixels wide it is. */
+type PictureShape = { ratio: number; pixels: number };
+
+/**
+ * The tallest a picture in the chat is drawn, as height over width: a taller picture is drawn
+ * narrower, whole, at this height, rather than cropped (Masud, BONS-114).
+ */
+const TALLEST = 4 / 3;
+
+/** The picture at `src`'s shape, or `null` when it cannot be read. */
+function readShape(src: string): Promise<PictureShape | null> {
   const picture = new Image();
   picture.src = src;
   return picture.decode().then(
     () =>
       picture.naturalWidth > 0 && picture.naturalHeight > 0
-        ? picture.naturalWidth / picture.naturalHeight
+        ? { ratio: picture.naturalWidth / picture.naturalHeight, pixels: picture.naturalWidth }
         : null,
     () => null,
   );
 }
 
 /**
- * Width over height of each picture, in order: `undefined` while it is read (or has no address
- * yet), `null` when it cannot be.
+ * Each picture's shape, in order: `undefined` while it is read (or has no address yet), `null`
+ * when it cannot be.
  */
-export function usePictureShapes(
+function usePictureShapes(
   srcs: readonly (string | undefined)[],
-): (number | null | undefined)[] {
-  const [read, setRead] = useState<ReadonlyMap<string, number | null>>(new Map());
+): (PictureShape | null | undefined)[] {
+  const [read, setRead] = useState<ReadonlyMap<string, PictureShape | null>>(new Map());
   const named = srcs.map((src) => src ?? '').join('\n');
   useEffect(() => {
     let live = true;
     for (const src of named.split('\n')) {
       if (src === '' || shapes.has(src)) continue;
-      void readShape(src).then((ratio) => {
-        if (ratio !== null) shapes.set(src, ratio);
-        if (live) setRead((now) => new Map(now).set(src, ratio));
+      void readShape(src).then((shape) => {
+        if (shape !== null) shapes.set(src, shape);
+        if (live) setRead((now) => new Map(now).set(src, shape));
       });
     }
     return () => {
@@ -53,26 +62,40 @@ export function usePictureShapes(
   return srcs.map((src) => (src === undefined ? undefined : (shapes.get(src) ?? read.get(src))));
 }
 
-/** A picture at its own shape, as wide as `width`, that opens full size on a tap. */
+/** How much of its room a picture's width takes: all of it, unless the picture is taller than `TALLEST`. */
+function shareOfRoom(shape: PictureShape): number {
+  return Math.min(1, shape.ratio * TALLEST);
+}
+
+/**
+ * A picture at its own shape, so it is never stretched or cropped, that opens full size on a tap.
+ * It fills `width` unless it is taller than `TALLEST`, then it is narrower at that height. It is
+ * never wider than its own pixels on this screen, so it is never blown up: a small picture shows
+ * small, and opens to be seen whole.
+ */
 function PictureCard(props: {
   src: string;
   alt: string;
   /** The card's name, which says what a tap does. */
   label: string;
-  ratio: number;
+  shape: PictureShape;
+  /** The room it has. */
   width: string;
   maxWidth?: number;
   onOpen: () => void;
 }) {
+  const share = shareOfRoom(props.shape);
+  // why: A picture drawn wider than its pixels on this screen is blown up, and pixelated.
+  const pixels = props.shape.pixels / (globalThis.devicePixelRatio || 1);
   return (
     <ClickableCard
       label={props.label}
       onClick={props.onOpen}
       padding={0}
-      width={props.width}
-      {...(props.maxWidth === undefined ? {} : { maxWidth: props.maxWidth })}
+      width={share === 1 ? props.width : `calc(${props.width} * ${share})`}
+      maxWidth={Math.min(pixels, props.maxWidth ?? pixels)}
     >
-      <AspectRatio ratio={props.ratio} fit="cover">
+      <AspectRatio ratio={props.shape.ratio} fit="cover">
         <img src={props.src} alt={props.alt} />
       </AspectRatio>
     </ClickableCard>
@@ -93,11 +116,11 @@ export function ChatPicture(props: {
   unreadable: ReactNode;
   onOpen: () => void;
 }) {
-  const [ratio] = usePictureShapes([props.src]);
-  if (ratio === undefined) return props.reading;
-  if (ratio === null) return props.unreadable;
+  const [shape] = usePictureShapes([props.src]);
+  if (shape === undefined) return props.reading;
+  if (shape === null) return props.unreadable;
   const { reading: _reading, unreadable: _unreadable, ...card } = props;
-  return <PictureCard {...card} ratio={ratio} />;
+  return <PictureCard {...card} shape={shape} />;
 }
 
 /** A picture in a row: its address (`undefined` while it is found, `null` when there is none). */
@@ -109,7 +132,7 @@ export type ChatPictureItem = {
   named: ReactNode;
 };
 
-type Placed = { item: ChatPictureItem & { src: string }; ratio: number; index: number };
+type Placed = { item: ChatPictureItem & { src: string }; shape: PictureShape; index: number };
 
 /**
  * Masonry: each picture goes to the shorter of two columns, in order, so pictures of any shape
@@ -121,7 +144,7 @@ function columnsOf(placed: readonly Placed[]): Placed[][] {
   for (const picture of placed) {
     const shorter = heights[1] !== undefined && heights[1] < (heights[0] ?? 0) ? 1 : 0;
     columns[shorter]?.push(picture);
-    heights[shorter] = (heights[shorter] ?? 0) + 1 / picture.ratio;
+    heights[shorter] = (heights[shorter] ?? 0) + Math.min(1 / picture.shape.ratio, TALLEST);
   }
   return columns;
 }
@@ -137,9 +160,9 @@ export function ChatPictures(props: {
   justify: 'start' | 'end';
   onOpen: (index: number) => void;
 }) {
-  const ratios = usePictureShapes(props.items.map((item) => item.src ?? undefined));
+  const shapes = usePictureShapes(props.items.map((item) => item.src ?? undefined));
   const reading = props.items.some(
-    (item, i) => item.src === undefined || (item.src !== null && ratios[i] === undefined),
+    (item, i) => item.src === undefined || (item.src !== null && shapes[i] === undefined),
   );
   const named = (items: readonly { item: ChatPictureItem; index: number }[]) => (
     <HStack gap={2} wrap="wrap" justify={props.justify} width="100%">
@@ -152,9 +175,9 @@ export function ChatPictures(props: {
   const placed: Placed[] = [];
   const unshown: { item: ChatPictureItem; index: number }[] = [];
   props.items.forEach((item, index) => {
-    const ratio = ratios[index];
-    if (typeof item.src === 'string' && typeof ratio === 'number')
-      placed.push({ item: { ...item, src: item.src }, ratio, index });
+    const shape = shapes[index];
+    if (typeof item.src === 'string' && shape)
+      placed.push({ item: { ...item, src: item.src }, shape, index });
     else unshown.push({ item, index });
   });
   return (
@@ -162,14 +185,19 @@ export function ChatPictures(props: {
       {placed.length > 0 && (
         <HStack gap={2} align="start" justify={props.justify} width="100%">
           {columnsOf(placed).map((column, c) => (
-            <VStack key={column[0]?.index ?? c} gap={2} width={CHAT_PICTURE_WIDTH}>
-              {column.map(({ item, ratio, index }) => (
+            <VStack
+              key={column[0]?.index ?? c}
+              gap={2}
+              width={CHAT_PICTURE_WIDTH}
+              hAlign={props.justify}
+            >
+              {column.map(({ item, shape, index }) => (
                 <PictureCard
                   key={index}
                   src={item.src}
                   alt={item.alt}
                   label={item.label}
-                  ratio={ratio}
+                  shape={shape}
                   width="100%"
                   onOpen={() => props.onOpen(index)}
                 />

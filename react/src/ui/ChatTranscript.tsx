@@ -746,18 +746,10 @@ function savedReference(block: UserFileBlock, uri: string): MediaReference {
 function SavedUserFile({ block, uri }: { block: UserFileBlock; uri: string }) {
   const reference = savedReference(block, uri);
   const src = useResolvedMedia(reference);
-  return <UserFileView block={block} src={src ?? undefined} reference={reference} />;
+  return <UserFileView block={block} src={src ?? undefined} />;
 }
 
-function UserFileView({
-  block,
-  src,
-  reference,
-}: {
-  block: UserFileBlock;
-  src: string | undefined;
-  reference?: MediaReference;
-}) {
+function UserFileView({ block, src }: { block: UserFileBlock; src: string | undefined }) {
   if (src && block.mimeType.startsWith('audio/')) {
     return <VoiceNote src={src} mimeType={block.mimeType} />;
   }

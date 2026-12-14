@@ -786,6 +786,10 @@ export const EXTRA_FIELDS: Record<string, FieldMeta> = withFieldDocs({
     ...field('boolean'),
     unset: 'The model can',
   },
+  'registerTool.keepsMedia': {
+    ...field('boolean'),
+    unset: 'The saved outcome keeps the bytes',
+  },
   'registerTool.sources': field('(output) => Source[]'),
   'registerTool.cost': field('(output) => ToolCallCost'),
   'registerTool.media': field('(output) => ToolMediaEntry[]'),

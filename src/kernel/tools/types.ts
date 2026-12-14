@@ -308,6 +308,15 @@ export interface ToolHostHooks<TIn = unknown> {
   /** false: the model can call the tool but reads only `Completed.` (the tool.completed_hidden label); the person still sees the media it sends. */
   exposeToModel?: boolean;
   /**
+   * false: the pictures, sounds and files this tool returns as bytes reach the model and the person
+   * on this call only. The call's saved outcome keeps, in place of each, the tool.media_not_kept
+   * line, so a call read again from it tells the model to call the tool again. A tool that sets it
+   * cannot set background, whose reply is read from the saved outcome.
+   *
+   * @remarks Unset: the saved outcome keeps the bytes.
+   */
+  keepsMedia?: boolean;
+  /**
    * Gives the model an after field on this tool: the tools called in the same step that must settle
    * before this call starts. The kernel removes the field before the tool, the stages or a gate
    * read the input. A name with no other call in the step fails the call wait_unknown.

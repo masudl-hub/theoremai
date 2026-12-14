@@ -30,7 +30,7 @@ import {
   planDetach,
   type ToolBackgroundSupport,
 } from './background.ts';
-import { coordinateTool } from './coordinate.ts';
+import { coordinateTool, keepsMediaOf } from './coordinate.ts';
 import {
   callFacts,
   failedActivity,
@@ -529,6 +529,7 @@ function runCall(
     {
       detach,
       labels: profile.labels,
+      keepsMedia: keepsMediaOf(tool),
       settle: (failure, how) => {
         const settling = { ...request, signal: how.signal };
         return settleCoordinatedFailure(

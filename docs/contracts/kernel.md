@@ -1364,6 +1364,7 @@ The host must reserve storage before returning an acquired claim. React handlers
 Capacity exhaustion must refuse dispatch. It must not remove unresolved claims to authorize another attempt.
 A coordinator may declare `maxOutcomeBytes`, the most bytes of UTF-8 JSON it keeps for one outcome. One that declares none keeps any size. `createMemoryToolExecution` takes it as an option and has no default.
 A larger result settles as the call's `result_too_large` failure, of kind `bad_response`, with the same `effects`. The model reads that failure, not the result.
+A tool with `keepsMedia: false` gives the coordinator its outcome without media bytes. Each part that carries `data`, in the event, the model's result, and the raw output, is saved as the `tool.media_not_kept` line, which names the picture, sound, video, or file and the tool. A `uri` reference is kept. The turn that ran the call still gets the bytes; only a call read again from the saved outcome reads the line, so the model calls the tool again. `maxOutcomeBytes` applies to the saved copy. Such a tool cannot set `background`, whose reply is read from the saved outcome; registering both reads as `config`.
 `TurnRequest`, `SessionRequest`, and `InvokeToolRequest` carry this service. Profiles and provider options do not.
 Nested agent turns inherit it. Each child tool action receives its own operation ID.
 `ToolOperationIdentity` binds both IDs, the profile, the tool, and an accepted invocation hash.

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { type ErrorKind, TheoremError } from '../../guardrails/error.ts';
 import { errorKindSchema, guardrailHit, provenance } from '../../guardrails/event-schemas.ts';
+import { type LabelOverrides, labelText } from '../../guardrails/labels.ts';
 import { type JsonObject, type JsonValue, jsonObjectSchema, jsonValueSchema } from '../json.ts';
 import type { InjectUnit } from '../stages.ts';
 import type { GateReference, Source, TurnEventOf } from '../turn-events.ts';
@@ -12,6 +13,7 @@ import {
   turnHistoryMessageSchema,
 } from '../turn-events.ts';
 import { userPartSchema } from '../user-parts.ts';
+import { MEDIA_INPUT_KIND_VALUES, type MediaInputKind } from '../vocabulary.ts';
 import type { ModelToolResult, PageAnswer, ToolFailure } from './types.ts';
 
 export type TerminalToolEvent = TurnEventOf<'tool'> & {
@@ -217,6 +219,44 @@ export const toolOperationOutcomeSchema: z.ZodType<ToolOperationOutcome> = z.str
     ended: z.literal(true).optional(),
   }),
 });
+
+const KEPT_KIND_WORDS: Record<MediaInputKind, string> = {
+  image: 'picture',
+  audio: 'sound',
+  video: 'video',
+  document: 'file',
+};
+
+/**
+ * The outcome as a tool with `keepsMedia: false` saves it: every media part that carries bytes,
+ * wherever it sits (the event, the model's result, the raw output), becomes a text part saying it
+ * was not kept and to call the tool again. A reference (`uri`) is kept: it holds no bytes.
+ */
+export function withoutMediaBytes(
+  outcome: ToolOperationOutcome,
+  labels?: LabelOverrides,
+): ToolOperationOutcome {
+  const tool = outcome.event.tool.name;
+  const strip = (value: JsonValue): JsonValue => {
+    if (Array.isArray(value)) return value.map(strip);
+    if (value === null || typeof value !== 'object') return value;
+    const kind = mediaBytesKind(value);
+    if (kind) {
+      return {
+        type: 'text',
+        text: labelText('tool.media_not_kept', { kind: KEPT_KIND_WORDS[kind], tool }, labels),
+      };
+    }
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, strip(item)]));
+  };
+  return toolOperationOutcomeSchema.parse(strip(operationWireValue(outcome)));
+}
+
+function mediaBytesKind(value: { [key: string]: JsonValue }): MediaInputKind | undefined {
+  const { type, mimeType, data } = value;
+  if (typeof mimeType !== 'string' || typeof data !== 'string') return undefined;
+  return MEDIA_INPUT_KIND_VALUES.find((kind) => kind === type);
+}
 
 export function operationWireValue(value: unknown): JsonValue {
   const ancestors = new Set<object>();

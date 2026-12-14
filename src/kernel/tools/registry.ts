@@ -232,7 +232,7 @@ function assertToolSettings(
         Pick<FunctionToolDef, 'auth'> &
         Pick<HttpToolDef, 'maxResponseBytes' | 'imageLimits'> &
         Pick<McpToolDef, 'session'> &
-        Pick<FunctionToolDef, 'answeredBy'>
+        Pick<FunctionToolDef, 'answeredBy' | 'keepsMedia'>
     > & { type?: string; background?: ToolBackground; access?: unknown },
 ): void {
   assertAccess(def);
@@ -241,6 +241,7 @@ function assertToolSettings(
       name: def.name,
       ...(def.background !== undefined ? { background: def.background } : {}),
       ...(def.answeredBy ? { answeredBy: def.answeredBy } : {}),
+      ...(def.keepsMedia !== undefined ? { keepsMedia: def.keepsMedia } : {}),
     });
   }
   if (def.type === 'builtin' || def.type === 'agent') return;

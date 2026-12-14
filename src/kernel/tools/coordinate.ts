@@ -29,9 +29,10 @@ import {
   toolOperationOutcomeSchema,
   toolOperationReplySchema,
   unresolvedOperation,
+  withoutMediaBytes,
 } from './operation.ts';
 import { SteerQueue } from './steer.ts';
-import type { ToolFailure } from './types.ts';
+import type { RegisteredTool, ToolFailure } from './types.ts';
 
 class ReplayedOperation {
   constructor(readonly outcome: ToolOperationOutcome) {}
@@ -166,6 +167,8 @@ class CoordinatedExecution {
   private writeFailed = false;
   private closed = false;
   labels?: LabelOverrides;
+  /** false: the outcome is saved without its media bytes (`keepsMedia: false`). */
+  keepsMedia = true;
   private terminal?: TerminalToolEvent;
   private stopped?: { reason?: string };
   private spent?: TurnTokens;
@@ -273,8 +276,13 @@ class CoordinatedExecution {
       },
     };
     const whole = toolOperationOutcomeSchema.parse(operationWireValue(outcome));
-    const saved = this.withinLimit(whole);
-    const kept = { terminal: saved.event, settlement: saved === whole ? settlement : saved.replay };
+    // why: the turn still gets the whole result; only the saved copy goes without the bytes.
+    const stored = this.keepsMedia ? whole : withoutMediaBytes(whole, this.labels);
+    const saved = this.withinLimit(stored);
+    const kept =
+      saved === stored
+        ? { terminal: whole.event, settlement }
+        : { terminal: saved.event, settlement: saved.replay };
     try {
       await this.save(saved);
     } catch (error) {
@@ -656,6 +664,11 @@ async function* failCall(
   return settlement;
 }
 
+/** A tool's `keepsMedia`: a builtin runs at the provider and an agent returns no bytes, so neither has one. */
+export function keepsMediaOf(tool: RegisteredTool | undefined): boolean | undefined {
+  return tool?.type === 'builtin' || tool?.type === 'agent' ? undefined : tool?.keepsMedia;
+}
+
 export async function* coordinateTool(
   coordinator: ToolExecutionCoordinator | undefined,
   identity: Omit<ToolOperationIdentity, 'invocationHash'>,
@@ -664,7 +677,13 @@ export async function* coordinateTool(
   run: ToolRun,
   authorizeReplay: ((outcome?: ToolOperationOutcome) => void | Promise<void>) | undefined,
   /** A call that may finish in the background, the profile's wording, and how a failure settles. */
-  call: { detach?: ToolDetach; labels?: LabelOverrides; settle: SettleFailedCall },
+  call: {
+    detach?: ToolDetach;
+    labels?: LabelOverrides;
+    settle: SettleFailedCall;
+    /** false: the tool set `keepsMedia: false`. */
+    keepsMedia?: boolean;
+  },
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
   if (!coordinator) return yield* run(undefined, { signal });
   const { detach, labels, settle } = call;
@@ -683,6 +702,7 @@ export async function* coordinateTool(
     trigger,
   );
   execution.labels = labels;
+  execution.keepsMedia = call.keepsMedia !== false;
   throwIfAborted(signal);
   const existing = await lookup(coordinator, operation, signal);
   if (existing instanceof StoreCrashed)

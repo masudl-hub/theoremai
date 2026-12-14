@@ -44,7 +44,7 @@ import type { ToolAccess } from '../vocabulary.ts';
 import { fillActivityLabel, type LabelName } from './activity-label.ts';
 import { type AgentCaller, agentToolOrigin } from './agent.ts';
 import { planDetach, splitBackground, type ToolBackgroundSupport } from './background.ts';
-import { coordinateTool, type SettleFailedCallFacts } from './coordinate.ts';
+import { coordinateTool, keepsMediaOf, type SettleFailedCallFacts } from './coordinate.ts';
 import { type ToolCostMeter, toolCostMeter } from './cost.ts';
 import {
   dispatchToolBody,
@@ -1626,6 +1626,7 @@ export async function* executeRegisteredTool(
       detach,
       labels: args.profile.labels,
       settle: (failure, how) => settleCoordinatedFailure(args, failure, how),
+      keepsMedia: keepsMediaOf(args.tools.get(args.name)),
     },
   );
 }

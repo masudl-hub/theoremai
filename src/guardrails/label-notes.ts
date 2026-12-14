@@ -325,6 +325,8 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     'Told to the model when a tool is waiting on the user. Takes {kind} and {prompt}.',
   'tool.completed_hidden':
     'Told to the model in place of the result of a tool whose output is hidden from it.',
+  'tool.media_not_kept':
+    'Told to the model in place of a picture, a sound or a file a tool with keepsMedia: false returned, when the call is read again from its saved outcome. Takes {kind} (picture, sound, video or file) and {tool}.',
   'tool.t2_loader_needs_snapshot':
     'Told to the model when the T2 loader is called on a turn with no tool snapshot. Takes {tool}.',
   'tool.t2_loader_shape':

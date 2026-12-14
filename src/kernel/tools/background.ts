@@ -190,6 +190,7 @@ export function assertBackgroundSetting(tool: {
   name: string;
   background?: ToolBackground;
   answeredBy?: string;
+  keepsMedia?: boolean;
 }): void {
   const { name, background } = tool;
   if (background === undefined || background === 'never') return;
@@ -197,6 +198,12 @@ export function assertBackgroundSetting(tool: {
     throw new TheoremError(
       'config',
       `Tool '${name}' sets background, which a tool answered by the page cannot`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    );
+  }
+  if (tool.keepsMedia === false) {
+    throw new TheoremError(
+      'config',
+      `Tool '${name}' sets background, which a tool with keepsMedia: false cannot: a background reply is read from the saved outcome`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     );
   }
   if (toolBackgroundSchema.safeParse(background).success) return;

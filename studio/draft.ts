@@ -19,6 +19,7 @@ import {
   type DetectAction,
   type Detector,
   detects,
+  type LiveSpeechMode,
   PATTERN_DETECTORS,
   recordOf,
   type TaintGate,
@@ -330,6 +331,8 @@ export interface GuardrailsDraft {
   blockedReplyOnBlock: BlockedReplyOnBlock | '';
   /** `null` omits it (kernel default: 1). */
   blockedReplyMaxRetries: number | null;
+  /** When a live reply's sound plays. `''` omits it (kernel default: after_check). */
+  speech: LiveSpeechMode | '';
   egressRepairGuidance: string;
   /** What the user reads in place of a refused reply. `''` keeps the labels'. */
   egressRefusal: string;
@@ -626,6 +629,7 @@ function defaultGuardrails(): GuardrailsDraft {
     innocentNames: [],
     blockedReplyOnBlock: '',
     blockedReplyMaxRetries: null,
+    speech: '',
     egressRepairGuidance: '',
     egressRefusal: '',
     allowPrivateNetworks: false,

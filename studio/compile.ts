@@ -1676,6 +1676,7 @@ function compileGuardrails(
     detect: compileDetect(guardrails, boundaries, report),
     quota: compileQuota(guardrails, report),
     blockedReply: compileBlockedReply(guardrails, report),
+    ...(guardrails.speech ? { speech: guardrails.speech } : {}),
     network: compileNetwork(guardrails, report),
     taint: compileTaint(guardrails),
   };

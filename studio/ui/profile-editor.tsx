@@ -149,6 +149,7 @@ import {
   DETECTORS,
   type DetectAction,
   type Detector,
+  type LiveSpeechMode,
   TOOL_BOUNDARIES,
   TOOL_KINDS,
 } from '@theoremjs/agents/guardrails';
@@ -3768,6 +3769,28 @@ const ON_BLOCK_SEGMENTS: Segment<BlockedReplyOnBlock>[] = [
   { value: 'refuse', label: 'Refuse', icon: IconHandStop },
 ];
 
+const SPEECH_SEGMENTS: Segment<LiveSpeechMode>[] = [
+  { value: 'after_check', label: 'After check', icon: IconShieldSearch },
+  { value: 'as_it_arrives', label: 'As it arrives', icon: IconPlayerPlay },
+];
+
+/** When a live reply's sound plays: once its words pass the checks, or as it arrives. */
+function SpeechSection({ guardrails, set }: GuardrailsSectionProps) {
+  return (
+    <InspectorSection path="guardrails.speech">
+      <SegmentedRow
+        label="Speech"
+        path="guardrails.speech"
+        value={guardrails.speech || 'after_check'}
+        segments={SPEECH_SEGMENTS}
+        onChange={(speech) => {
+          set({ speech: speech === 'after_check' ? '' : speech });
+        }}
+      />
+    </InspectorSection>
+  );
+}
+
 type TaintGate = Exclude<GuardrailsDraft['taintWrite'], ''>;
 
 /** In the kernel's order, weakest first. */
@@ -5095,6 +5118,9 @@ function GuardrailsEditor({ draft, setDraft }: { draft: StudioDraft; setDraft: S
           withheld={labelValue(draft, 'error.safety') || labelDefault('error.safety')}
           set={set}
         />
+      )}
+      {draftAllows(draft, 'guardrails.speech') && (
+        <SpeechSection guardrails={guardrails} set={set} />
       )}
       <NetworkSection guardrails={guardrails} set={set} />
       {draftAllows(draft, 'guardrails.taint') && <TaintSection guardrails={guardrails} set={set} />}

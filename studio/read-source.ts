@@ -824,6 +824,7 @@ function guardrailsOf(spec: unknown): GuardrailsDraft {
     quotaPerDay: whole(quota?.perDay),
     blockedReplyOnBlock: text(blocked?.onBlock) as GuardrailsDraft['blockedReplyOnBlock'],
     blockedReplyMaxRetries: whole(blocked?.maxRetries),
+    speech: text(spec.speech) as GuardrailsDraft['speech'],
     allowPrivateNetworks: network?.allowPrivateNetworks === true,
     allowedHosts: strings(network?.allowedHosts),
     allowedSchemes: strings(network?.allowedSchemes),

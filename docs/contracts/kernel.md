@@ -2283,9 +2283,18 @@ A **line** (`LiveLine`) is one of two things:
 - A user line: everything the user said or typed before the model acted on it. The model acts when it speaks, writes, or calls a tool. A turn that ends with no reply also closes the user line.
 - A model line: everything the model said in one turn, across its tool calls. The turn ends with `completed` or `interrupted`.
 
-A model line also carries `events` (`LiveLineEvent[]`): what the model said and did in that turn, in the order it happened.
+A model line also carries `events` (`LiveLineEvent[]`): what the model said and did in that turn, in the order it was spoken.
 Its words are `text` events, one for each run of words between work; joined, they are the line's `text` before trimming.
-Its work is each `thought`, `tool` and `citation` event (`LiveLineWork`), as the host received it from `events()`: a tool call, then each later phase of it.
+Its work is each `thought`, `tool` and `citation` event (`LiveLineWork`) the host received from `events()`: a tool call, then each later phase of it.
+
+The words come from the output transcript, which can arrive a second or more after the audio. So `events()` can give the host a tool call before the words the model said before it. The kept line puts each piece of work where it was spoken:
+
+1. The session counts the audio the provider sent for the line before each piece of work. It counts before the outbound gate, which can hold audio past the work after it.
+2. With no audio after the work in the line, the work goes after every word of the line. With no audio before it, it stays where the host received it: nothing was said yet.
+3. Else it goes after the larger of two points. The first is the words received before the work, or before the provider's audio went on after it. The second is the line's words, in the share of its audio that came before the work.
+4. The work then moves to the end of the sentence that point falls in, so it never splits a sentence. A sentence ends at `.`, `!`, `?` or `…`, and any closing quote or bracket, before a space, the end, or a capital letter (a transcript can join two sentences with no space).
+
+Work keeps its own order. A line with no audio, such as a typed reply, keeps the order the host received. `events()` itself is not reordered.
 A phase that comes after the line is closed (the user spoke over the model, or the call ended before the tool settled) joins the line that holds the call, through `amend`. It never goes on a later line, and it is not dropped.
 Fold them with `foldTurnEvents` to get the line's blocks, words and steps in place.
 A turn in which the model worked and said nothing is a model line with empty `text`. A turn with neither words nor work keeps no line.

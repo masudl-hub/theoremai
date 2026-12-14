@@ -153,6 +153,7 @@ import { assertLiveIngress } from '../live-ingress.ts';
 import { EGRESS_FILTERED_STOP } from '../runner/gates.ts';
 import { sessionAgentCaller } from '../runner/mod.ts';
 import { lateResultsText, unreadLateResults } from '../runner/state.ts';
+import { createLineSpeech } from './line-order.ts';
 import { type LiveCloser, type LiveTrace, startLiveTrace } from './session-trace.ts';
 
 export type { LiveSession, SessionRequest };
@@ -198,7 +199,7 @@ export type LiveLineRole = 'user' | 'assistant';
 /** What the model did in its turn besides speaking, as the host received it: a thought, a tool call or a later phase of one, a citation. */
 export type LiveLineWork = Extract<TurnEvent, { type: 'thought' | 'tool' | 'citation' }>;
 
-/** One piece of a model line, in the order it happened: words the model said, or work it did. */
+/** One piece of a model line, in the order it was spoken: words the model said, or work it did. */
 export type LiveLineEvent = { type: 'text'; text: string } | LiveLineWork;
 
 /**
@@ -212,9 +213,10 @@ export type LiveLineEnd = 'finished' | 'cut_off';
 /**
  * One line of the call: all the user said before the model acted on it, or all the model said
  * and did in one turn, and how it ended (`end`). A model line's `events` are its words and its
- * work in the order they happened; its words are `text` before trimming, one event for each run
- * of words between work. A turn in which the model worked and said nothing is a line with empty
- * `text`.
+ * work in the order they were spoken; its words are `text` before trimming, one event for each run
+ * of words between work. Words come from a transcript that lags the audio, so each piece of work
+ * goes after the words its line's audio had said before it, at the end of that sentence. A turn
+ * in which the model worked and said nothing is a line with empty `text`.
  */
 export type LiveLine =
   | { id: string; role: 'user'; text: string; end: LiveLineEnd }
@@ -918,6 +920,8 @@ function buildLiveSession(args: {
   let assistantLine = '';
   /** What the model has said and done this turn, in order, as the host received it. */
   let assistantEvents: LiveLineEvent[] = [];
+  /** The audio of the model's line, so its work is kept where it was spoken. */
+  const lineSpeech = createLineSpeech();
   /**
    * The model's words for its line are still coming: words arrived, and since them the model has
    * neither called a tool nor finished generating. A session ending now cuts those words off.
@@ -984,6 +988,7 @@ function buildLiveSession(args: {
     const holder = callId === undefined ? undefined : lineOfCall.get(callId);
     if (!holder) {
       assistantEvents.push(delivered);
+      lineSpeech.mark(delivered, assistantLine.length);
       return Promise.resolve();
     }
     holder.events.push(delivered);
@@ -1425,7 +1430,8 @@ function buildLiveSession(args: {
   /** Close the model's line at the end of its turn: kept, then its note goes to the model. */
   const closeAssistantLine = async (ending: boolean) => {
     const text = assistantLine.trim();
-    const events = assistantEvents;
+    // why: words come from the transcript, which lags the audio; work goes where it was spoken.
+    const events = lineSpeech.order(assistantEvents);
     const speaking = assistantSpeaking;
     assistantLine = '';
     assistantEvents = [];
@@ -2236,6 +2242,8 @@ function buildLiveSession(args: {
     const turnPhase = quiet ? 'streaming' : batch.turnPhase;
     const events = identifyCalls(quiet ? quiet.events : batch.events);
     holdCalls(events);
+    // why: The gate may hold audio past the work after it; the line measures speech before it.
+    if (lines) lineSpeech.hear(events, assistantLine.length);
     // why: The end of a stopped reply drops what the gate still held of it.
     const { gated, closesCutOff } = await gateBatch(events, turnPhase, quiet?.ended === true);
     if (gated.some(isModelAction)) responding = true;

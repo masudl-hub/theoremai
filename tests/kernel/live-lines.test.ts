@@ -59,6 +59,7 @@ async function openLines(
   log: string[] = [],
   greeting?: string,
   handler: () => Promise<{ finding: string }> | { finding: string } = () => ({ finding: 'ok' }),
+  ungated = false,
 ) {
   clearProfiles();
   resetTools();
@@ -82,6 +83,7 @@ async function openLines(
     models: { gemini31FlashLive: { ...HOST_BINDINGS.gemini31FlashLive, keySlot: 'main' } },
     live: { voice: 'Aoede', ingress: { text: true }, ...(greeting ? { greeting } : {}) },
     tools: { allow: ['live_lookup'] },
+    ...(ungated ? { guardrails: { detect: 'ignore' as const } } : {}),
   });
   registerProfile(profile);
   const sockets: MockLiveWebSocket[] = [];
@@ -806,5 +808,131 @@ Deno.test('a line id the host never gives holds no audio: speech after it still 
   await call.session.sendAudio(AUDIO);
   await call.session.sendAudio(AUDIO);
   assertEquals(audioFrames(), before + 2);
+  await call.end();
+});
+
+/** `ms` of the model's speech in one message: 24 kHz 16-bit PCM is 48 bytes, 64 base64 characters, a millisecond. */
+const speech = (ms: number) => ({
+  serverContent: {
+    modelTurn: {
+      parts: [{ inlineData: { data: 'A'.repeat(ms * 64), mimeType: 'audio/pcm;rate=24000' } }],
+    },
+  },
+});
+const lookup = { toolCall: { functionCalls: [{ id: 'c1', name: 'live_lookup', args: {} }] } };
+
+for (const ungated of [false, true]) {
+  const gate = ungated ? 'with no outbound gate' : 'through the outbound gate';
+  Deno.test(`a call made as the model stops speaking goes after all its words, though their transcript comes after the call, ${gate}`, async () => {
+    const host = lineHost();
+    const call = await openLines(
+      `lines_spoken_end_${ungated}`,
+      host.lines,
+      [],
+      undefined,
+      undefined,
+      ungated,
+    );
+    await call.session.sendAudio(AUDIO);
+    await call.deliver(heard('Bye.'), speech(400), speech(400), speech(400), lookup);
+    const [issued] = call.issued;
+    if (!issued) throw new Error('the session never surfaced the call');
+    await call.session.executeTool({ callId: issued });
+    await call.deliver(said('Bye for now, '), said('Sam. Talk soon.'), TURN_COMPLETE);
+    const line = host.kept.at(-1);
+    assertEquals(line?.text, 'Bye for now, Sam. Talk soon.');
+    assertEquals(lineEvents(line), [
+      'text:Bye for now, Sam. Talk soon.',
+      'tool:call',
+      'tool:running',
+      'tool:complete',
+    ]);
+    await call.end();
+  });
+
+  Deno.test(`a call made mid-speech goes at the end of the sentence the model was saying, ${gate}`, async () => {
+    const host = lineHost();
+    const call = await openLines(
+      `lines_spoken_mid_${ungated}`,
+      host.lines,
+      [],
+      undefined,
+      undefined,
+      ungated,
+    );
+    await call.session.sendAudio(AUDIO);
+    await call.deliver(
+      heard('How do these grow?'),
+      speech(1500),
+      said('Growth slows right down'),
+      lookup,
+    );
+    const [issued] = call.issued;
+    if (!issued) throw new Error('the session never surfaced the call');
+    await call.session.executeTool({ callId: issued });
+    await call.deliver(
+      speech(1500),
+      said(' in the winter, when the days are short.'),
+      speech(1000),
+      said(' Then it picks up again.'),
+      TURN_COMPLETE,
+    );
+    assertEquals(lineEvents(host.kept.at(-1)), [
+      'text:Growth slows right down in the winter, when the days are short.',
+      'tool:call',
+      'tool:running',
+      'tool:complete',
+      'text: Then it picks up again.',
+    ]);
+    await call.end();
+  });
+}
+
+Deno.test('a call the model waits on goes after the words it said before, not into what it says after', async () => {
+  const host = lineHost();
+  const call = await openLines('lines_spoken_blocking', host.lines);
+  await call.session.sendAudio(AUDIO);
+  await call.deliver(heard('Check it.'), speech(600), lookup);
+  const [issued] = call.issued;
+  if (!issued) throw new Error('the session never surfaced the call');
+  await call.session.executeTool({ callId: issued });
+  // The transcript of the words before the call comes late, before the model speaks again.
+  await call.deliver(
+    said('One moment.'),
+    speech(2400),
+    said(' The result is ready for you now.'),
+    TURN_COMPLETE,
+  );
+  assertEquals(lineEvents(host.kept.at(-1)), [
+    'text:One moment.',
+    'tool:call',
+    'tool:running',
+    'tool:complete',
+    'text: The result is ready for you now.',
+  ]);
+  await call.end();
+});
+
+Deno.test('a call made before the model speaks stays before its words', async () => {
+  const host = lineHost();
+  const call = await openLines('lines_spoken_first', host.lines);
+  await call.session.sendAudio(AUDIO);
+  await call.deliver(heard('Note that.'), lookup);
+  const [issued] = call.issued;
+  if (!issued) throw new Error('the session never surfaced the call');
+  await call.session.executeTool({ callId: issued });
+  await call.deliver(
+    speech(800),
+    said('Spring gardens burst.'),
+    speech(800),
+    said(' Summer brings sun.'),
+    TURN_COMPLETE,
+  );
+  assertEquals(lineEvents(host.kept.at(-1)), [
+    'tool:call',
+    'tool:running',
+    'tool:complete',
+    'text:Spring gardens burst. Summer brings sun.',
+  ]);
   await call.end();
 });

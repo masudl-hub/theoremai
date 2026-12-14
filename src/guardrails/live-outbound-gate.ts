@@ -8,6 +8,7 @@ import { eventLeak, isPromptLeakHit, promptLeakReason, WITHHELD_REASON } from '.
 import type { GivenUrls } from './egress-urls.ts';
 import { TheoremError } from './error.ts';
 import { guardrailFromHits, guardrailTurnEvent } from './events.ts';
+import { createMediaHoldClock, type MediaHoldClock, type MediaRelease } from './media-holds.ts';
 import { resolveGuardrailPolicy } from './policy.ts';
 import {
   createOutboundProgressiveGate,
@@ -28,6 +29,9 @@ export interface LiveHeldOutput {
   event: StreamedReplyEvent | TurnEventOf<'media'>;
   start: number;
   end: number;
+  /** Media only: when the gate read it, and whether its own provider message carried transcript. */
+  arrivedAt?: number;
+  transcribed?: boolean;
 }
 
 /** The gate's state for one live session: its policy and context, the progressive gate, the output held, and how far reply text has been released. */
@@ -49,6 +53,8 @@ export interface LiveOutboundGateSession {
   spokenMs: number;
   /** This cycle dropped audio longer than its transcript could say, and reported it. */
   unheard?: true;
+  /** How long media waits in the gate, for the response's trace. */
+  holds: MediaHoldClock;
 }
 
 /** What the gate does with a batch of a live model's events: `emit` what is released, `withhold` with an error, or stay `idle` when nothing is released yet. */
@@ -94,11 +100,15 @@ async function createLiveOutboundGateSession(
     releasedTo: 0,
     withholdVisible: false,
     spokenMs: 0,
+    holds: createMediaHoldClock(),
     ...(thoughts ? { thoughts } : {}),
   };
 }
 
 function resetCycle(session: LiveOutboundGateSession): void {
+  for (const item of session.held) {
+    if (item.arrivedAt !== undefined) session.holds.release(item.arrivedAt, 'dropped');
+  }
   const carry = session.gate?.carryOut();
   session.gate = outboundProgressiveGate(session.policy, session.context, 'live_reply', carry);
   session.held = [];
@@ -138,6 +148,7 @@ function releaseHeld(
   gate: ProgressiveYieldGate,
   to: number,
   into: TurnEvent[],
+  cause: MediaRelease,
   transcriptWhole = false,
 ): void {
   const window = gate.accumulated();
@@ -155,7 +166,13 @@ function releaseHeld(
       return;
     }
     if (event.type === 'media') {
-      speakIfTranscribed(session, gate, event, into);
+      const spoken = speakIfTranscribed(session, gate, event, into);
+      if (item.arrivedAt !== undefined) {
+        session.holds.release(
+          item.arrivedAt,
+          !spoken ? 'dropped' : item.transcribed ? 'same_message' : cause,
+        );
+      }
     }
     session.held.shift();
   }
@@ -171,22 +188,23 @@ function speakIfTranscribed(
   gate: ProgressiveYieldGate,
   event: TurnEventOf<'media'>,
   into: TurnEvent[],
-): void {
+): boolean {
   const ms = audioDurationMs(event.media);
   if (ms === undefined) {
     into.push(event);
-    return;
+    return true;
   }
   const said = gate.accumulated().length * MAX_MS_PER_CHAR + AUDIO_AHEAD_MS;
   if (session.spokenMs + ms <= said) {
     session.spokenMs += ms;
     into.push(event);
-    return;
+    return true;
   }
-  if (session.unheard) return;
+  if (session.unheard) return false;
   session.unheard = true;
   const guardrail = guardrailFromHits('live_outbound', 'untrusted', [UNTRANSCRIBED_HIT], 'block');
   if (guardrail) into.push(guardrail);
+  return false;
 }
 
 /**
@@ -198,11 +216,12 @@ function applyScan(
   gate: ProgressiveYieldGate,
   result: ProgressiveYieldResult,
   into: TurnEvent[],
+  cause: MediaRelease,
 ): void {
   if (!result.blocked) {
     const found = result.found && detectEvent('live_reply', result.found);
     if (found) into.push(guardrailTurnEvent(found));
-    releaseHeld(session, gate, clearedTo(gate), into);
+    releaseHeld(session, gate, clearedTo(gate), into, cause);
     return;
   }
   const leaks = result.hits.filter(isPromptLeakHit);
@@ -228,7 +247,7 @@ function flushHeld(
   if (session.withholdVisible || session.held.length === 0) {
     return;
   }
-  applyScan(session, gate, gate.flush(), into);
+  applyScan(session, gate, gate.flush(), into, 'turn_event');
 }
 
 /** Media waits behind the reply before it, so speech is heard only after its transcript clears the scan. */
@@ -239,7 +258,13 @@ function holdMedia(
   transcribed: boolean,
 ): void {
   const at = gate.accumulated().length;
-  session.held.push({ event, start: at, end: transcribed ? at : Number.POSITIVE_INFINITY });
+  session.held.push({
+    event,
+    start: at,
+    end: transcribed ? at : Number.POSITIVE_INFINITY,
+    arrivedAt: session.holds.arrive(transcribed),
+    transcribed,
+  });
 }
 
 /** The media still waiting for a transcript chunk is covered by this one. */
@@ -268,7 +293,7 @@ function holdStreamChunk(
   session.held.push({ event, start, end: start + text.length });
   const result = gate.process(text);
   // why: A withheld cycle keeps feeding the window so finalize judges the whole of it.
-  if (!session.withholdVisible) applyScan(session, gate, result, into);
+  if (!session.withholdVisible) applyScan(session, gate, result, into, 'transcript');
 }
 
 /** Passes one provider message's events through the outbound gate: reply text and audio are held until the egress checks clear them, a prompt leak, or egress hit withholds, and thoughts go through the thought guard. */
@@ -280,6 +305,9 @@ function processLiveOutboundBatch(
   const { gate } = session;
   if (!gate) {
     // why: Nothing reads the reply, but a thought is read at its own boundary.
+    for (const event of events) {
+      if (event.type === 'media') session.holds.release(session.holds.arrive(true), 'same_message');
+    }
     const { thoughts } = session;
     if (!thoughts) return emitOrIdle(events);
     return emitOrIdle(
@@ -301,7 +329,9 @@ function processLiveOutboundBatch(
     if (event.type === 'media') {
       holdMedia(session, gate, event, transcribed);
       // why: Media not yet held until the next event can release it now.
-      if (!session.withholdVisible) releaseHeld(session, gate, clearedTo(gate), toEmit);
+      if (!session.withholdVisible) {
+        releaseHeld(session, gate, clearedTo(gate), toEmit, 'transcript');
+      }
       continue;
     }
 
@@ -365,7 +395,7 @@ function releaseSpoken(
   if (session.withholdVisible || whole === 0 || clearedTo(gate) < whole) {
     return;
   }
-  releaseHeld(session, gate, whole, into, true);
+  releaseHeld(session, gate, whole, into, 'generation_complete', true);
 }
 
 function emitOrIdle(events: TurnEvent[]): LiveOutboundBatchResult {
@@ -415,7 +445,7 @@ function finalEgressVerdict(
     const text = replyAfter(shown, read.payload.text);
     return { action: 'emit', events: [...events, { type: 'text', text }] };
   }
-  releaseHeld(session, gate, gate.accumulated().length, events, true);
+  releaseHeld(session, gate, gate.accumulated().length, events, 'finalize', true);
   return emitOrIdle(events);
 }
 

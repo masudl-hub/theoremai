@@ -2174,6 +2174,8 @@ function buildLiveSession(args: {
     });
     // why: An abort only drops what the gate held; there is no check to time.
     if (turnPhase !== 'abort') trace.outboundTime(performance.now() - gateStart);
+    const holds = turnPhase === 'streaming' ? undefined : gate.holds.take();
+    if (holds) trace.mediaHolds(holds);
     // why: A close after a cut-off reply is not a finish, and the next cycle may already be open.
     const closesCutOff = turnPhase === 'complete' && cutOff;
     if (turnPhase === 'complete') cutOff = false;

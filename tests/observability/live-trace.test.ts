@@ -750,3 +750,27 @@ Deno.test("a tool reload's reconnect span counts the input of the socket it clos
   assertEquals(root.attributes['theorem.ingress.accepted'], 2);
   assertEquals(root.attributes['theorem.ingress.written'], 2);
 });
+Deno.test('a response records how long the gate held its audio, what released it, and the longest gap between chunks', async () => {
+  const harness = await open();
+  const speech = { inlineData: { data: 'AAAA', mimeType: 'audio/pcm;rate=24000' } };
+  await harness.session.sendText('say something');
+  await deliver(harness, { serverContent: { modelTurn: { parts: [speech] } } });
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  await deliver(
+    harness,
+    { serverContent: { modelTurn: { parts: [speech] }, outputTranscription: { text: 'Hello' } } },
+    complete,
+  );
+  const events = await finish(harness);
+  assertEquals(events.filter((e) => e.type === 'media').length, 2);
+  const call = rootOf(recordNamed(harness.records, 'generate_content')[0]);
+  assertEquals(call.attributes['theorem.media.chunks'], 2);
+  assertEquals(call.attributes['theorem.media.untranscribed'], 2);
+  const long = call.attributes['theorem.media.long_holds'] as string[];
+  // Both chunks came before a transcript; only the first waited long, for the next message's.
+  assertEquals(long.length, 1);
+  assertEquals(long[0]?.endsWith(':transcript'), true);
+  assertEquals(Number(long[0]?.split(':')[0]) >= 150, true);
+  assertEquals((call.attributes['theorem.media.hold_max_ms'] as number) >= 150, true);
+  assertEquals((call.attributes['theorem.media.arrival_gap_max_ms'] as number) >= 150, true);
+});

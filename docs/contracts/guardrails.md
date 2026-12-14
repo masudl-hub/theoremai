@@ -525,6 +525,20 @@ that has something to read at `live_reply`
 (every one at `ignore`, or only the leak detectors with no canary and no system
 prompt to read for) has no gate; everything streams.
 
+To find out whether a pause in a live reply comes from the gate or from the provider, read the
+response's `generate_content` span. The gate stamps it when the response ends:
+
+| Attribute | What it is |
+| --- | --- |
+| `theorem.media.chunks` | The media chunks the gate read. |
+| `theorem.media.untranscribed` | Chunks read before any transcript of their own provider message, so held until a transcript covered them. |
+| `theorem.media.hold_total_ms`, `theorem.media.hold_max_ms` | How long the chunks waited, added together and the longest, from when the gate read each one. |
+| `theorem.media.long_holds` | Each wait of 150 ms or more as `{ms}:{release}`, at most 32. The release is `same_message`, `transcript`, `turn_event`, `generation_complete`, `finalize` or `dropped`. |
+| `theorem.media.arrival_gap_max_ms` | The longest time between two chunks reaching the gate. |
+
+A long hold with a short arrival gap is the gate. A long arrival gap is the provider. A profile
+with no gate records the arrival gap and holds of 0.
+
 When progressive yield blocks mid-stream, the runner stops releasing
 text/media to the host and finishes the attempt so end-of-attempt
 refuse / repair / withhold can run on the full accumulated window. Thoughts

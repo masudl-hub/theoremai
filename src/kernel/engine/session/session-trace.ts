@@ -1,4 +1,5 @@
 import { errorKind, isAbortError, TheoremError } from '../../../guardrails/error.ts';
+import type { MediaHolds } from '../../../guardrails/media-holds.ts';
 import { resolveTraceWriter } from '../../../observability/policy.ts';
 import { writeTrace } from '../../../observability/trace.ts';
 import { buildRecord } from '../../../observability/trace-record.ts';
@@ -360,6 +361,18 @@ class LiveTrace {
   /** One run of the gate on the model's output, on the open response: a decision after it is its. */
   outboundTime(ms: number): void {
     this.response?.call.guardTime('live_output', ms);
+  }
+
+  /** How long the gate held the open response's media, and the longest wait between its chunks. */
+  mediaHolds(holds: MediaHolds): void {
+    this.response?.call.span.set({
+      'theorem.media.chunks': holds.chunks,
+      'theorem.media.untranscribed': holds.untranscribed,
+      'theorem.media.hold_total_ms': Math.round(holds.totalMs),
+      'theorem.media.hold_max_ms': Math.round(holds.maxMs),
+      'theorem.media.long_holds': holds.long,
+      'theorem.media.arrival_gap_max_ms': Math.round(holds.maxArrivalGapMs),
+    });
   }
 
   /** The check on text the host sent into the session, pass or decision, with its time. */

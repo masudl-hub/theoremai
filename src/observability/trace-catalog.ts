@@ -1105,6 +1105,42 @@ const SPAN_ATTRIBUTES: Readonly<Record<string, TraceAttributeMeta>> = {
     'list',
     'The host reads and writes the session had open when the span was stamped: `onStage:{stage}`, `lateResults:{stage}`, `lines.reserve` or `flush`.',
   ),
+  'theorem.media.chunks': attr(
+    'response',
+    'Media chunks',
+    'number',
+    'Audio and video chunks of a live response that the outbound gate read.',
+  ),
+  'theorem.media.untranscribed': attr(
+    'response',
+    'Without transcript',
+    'number',
+    'Of those chunks, the ones the gate read before any transcript of their own provider message, so it held them until a transcript covered them.',
+  ),
+  'theorem.media.hold_total_ms': attr(
+    'response',
+    'Media held',
+    'number',
+    "Milliseconds the response's chunks waited in the gate, added together, from when the gate read each one.",
+  ),
+  'theorem.media.hold_max_ms': attr(
+    'response',
+    'Longest hold',
+    'number',
+    'The longest one chunk waited in the gate.',
+  ),
+  'theorem.media.long_holds': attr(
+    'response',
+    'Long holds',
+    'list',
+    'Each hold of 150 ms or more, as `{ms}:{release}`, at most 32: `same_message`, `transcript`, `turn_event`, `generation_complete`, `finalize` or `dropped`.',
+  ),
+  'theorem.media.arrival_gap_max_ms': attr(
+    'response',
+    'Longest media gap',
+    'number',
+    'The longest time between two chunks reaching the gate: a pause from the provider, not a hold.',
+  ),
   'theorem.tool.data': attr('tool', 'Raw output', 'json', "The tool's output before formatting."),
   'theorem.tool.outcome': attr('tool', 'Outcome', 'text', 'How the call settled.', TOOL_OUTCOMES),
   'theorem.tool.origin': attr(

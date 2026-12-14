@@ -67,46 +67,72 @@ function keepAddress(resolve: ResolveMedia, key: string, src: string): void {
  * address (or there is no resolver, or it throws).
  */
 export function useResolvedMedia(reference: MediaReference | undefined): string | null | undefined {
+  return useResolvedMediaList([reference])[0];
+}
+
+/** The name a reference's address is kept under. */
+function referenceKey(reference: MediaReference): string {
+  return `${String(reference.type)}\n${String(reference.mimeType)}\n${String(reference.uri)}`;
+}
+
+/**
+ * What the resolver makes of each reference, in order, as `useResolvedMedia` does for one: a row
+ * of pictures sent together knows every picture's address at once.
+ */
+export function useResolvedMediaList(
+  references: readonly (MediaReference | undefined)[],
+): (string | null | undefined)[] {
   const { resolve } = useToolMedia();
-  const latest = useRef(reference);
-  latest.current = reference;
-  const type = reference?.type;
-  const mimeType = reference?.mimeType;
-  const uri = reference?.uri;
-  const key = `${String(type)}\n${String(mimeType)}\n${String(uri)}`;
-  const kept = addressOf(resolve, key);
-  const [resolved, setResolved] = useState<{ uri: string; src: string | null } | undefined>(
-    uri !== undefined && kept !== undefined ? { uri, src: kept } : undefined,
+  const latest = useRef(references);
+  latest.current = references;
+  const keys = references.map((reference) =>
+    reference?.uri === undefined ? undefined : referenceKey(reference),
   );
+  const named = keys.map((key) => key ?? '').join('\0');
+  // why: What one resolver gave stays with it; another resolver is asked afresh.
+  const [given, setGiven] = useState<{ resolve?: ResolveMedia; srcs: Map<string, string | null> }>({
+    srcs: new Map(),
+  });
   useEffect(() => {
-    const current = latest.current;
-    if (current === undefined || type === undefined || mimeType === undefined || uri === undefined)
-      return;
-    if (!resolve) {
-      setResolved({ uri, src: null });
-      return;
-    }
-    const known = addressOf(resolve, key);
-    if (known !== undefined) {
-      setResolved({ uri, src: known });
-      return;
-    }
+    // why: `named` is every reference's name; with none named, nothing is asked.
+    if (named.replaceAll('\0', '') === '') return;
     let live = true;
-    Promise.resolve()
-      .then(() => resolve(current))
-      .then(
-        (src) => {
-          if (src) keepAddress(resolve, key, src);
-          if (live) setResolved({ uri, src: src ?? null });
-        },
-        () => live && setResolved({ uri, src: null }),
-      );
+    const give = (key: string, src: string | null) =>
+      live &&
+      setGiven((now) => {
+        const srcs = new Map(now.resolve === resolve ? now.srcs : undefined);
+        srcs.set(key, src);
+        return { ...(resolve ? { resolve } : {}), srcs };
+      });
+    for (const reference of latest.current) {
+      if (reference?.type === undefined || reference.mimeType === undefined) continue;
+      if (reference.uri === undefined) continue;
+      const key = referenceKey(reference);
+      if (!resolve) {
+        give(key, null);
+        continue;
+      }
+      if (addressOf(resolve, key) !== undefined) continue;
+      Promise.resolve()
+        .then(() => resolve(reference))
+        .then(
+          (src) => {
+            if (src) keepAddress(resolve, key, src);
+            give(key, src ?? null);
+          },
+          () => give(key, null),
+        );
+    }
     return () => {
       live = false;
     };
-  }, [resolve, key, type, mimeType, uri]);
-  if (uri === undefined) return null;
-  return resolved?.uri === uri ? resolved.src : undefined;
+  }, [resolve, named]);
+  return keys.map((key) => {
+    if (key === undefined) return null;
+    const kept = addressOf(resolve, key);
+    if (kept !== undefined) return kept;
+    return given.resolve === resolve ? given.srcs.get(key) : undefined;
+  });
 }
 
 /** A reference shown as the file it names, when nothing resolves it to show. */

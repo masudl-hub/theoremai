@@ -1,0 +1,270 @@
+/// <reference lib="dom" />
+/// <reference lib="deno.ns" />
+import { assert, assertEquals } from '@std/assert';
+import { Window } from 'happy-dom';
+
+const win = new Window({ url: 'http://localhost/' });
+for (const key of [
+  'window',
+  'document',
+  'navigator',
+  'Node',
+  'Element',
+  'HTMLElement',
+  'HTMLDivElement',
+  'Text',
+  'MutationObserver',
+  'getComputedStyle',
+  'matchMedia',
+  'requestAnimationFrame',
+  'cancelAnimationFrame',
+  'ResizeObserver',
+  'IntersectionObserver',
+  'DocumentFragment',
+  'Event',
+  'KeyboardEvent',
+]) {
+  const value = key === 'window' ? win : (win as unknown as Record<string, unknown>)[key];
+  const bound = /^(get|request|cancel|match)/.test(key)
+    ? (value as (...args: unknown[]) => unknown).bind(win)
+    : value;
+  Object.defineProperty(globalThis, key, { value: bound, configurable: true, writable: true });
+}
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+/** Each picture's own size by address, as a browser reads it; an address not here cannot be read. */
+const sizes = new Map<string, [number, number]>();
+/** Reads still to finish, so a test sees what shows before a picture's shape is known. */
+const pending: (() => void)[] = [];
+Object.assign(globalThis, {
+  Image: class {
+    src = '';
+    naturalWidth = 0;
+    naturalHeight = 0;
+    decode() {
+      return new Promise<void>((done, fail) => {
+        pending.push(() => {
+          const size = sizes.get(this.src);
+          if (!size) return fail(new Error('cannot read'));
+          [this.naturalWidth, this.naturalHeight] = size;
+          done();
+        });
+      });
+    }
+  },
+});
+
+// why: Specifiers held in values keep the type check off the React tree, which has its own.
+const load = (path: string) => import(path);
+const react = '../../react/node_modules';
+const React = await load(`${react}/react/index.js`);
+const { createRoot } = await load(`${react}/react-dom/client.js`);
+const { ChatTranscript } = await load('../../react/src/ui/ChatTranscript.tsx');
+const { CHAT_PICTURE_WIDTH } = await load('../../react/src/ui/ChatPicture.tsx');
+const { ToolMediaProvider } = await load('../../react/src/ui/tool-media.tsx');
+const { act, createElement: h } = React.default ?? React;
+// why: The .tsx under test transpiles to the classic JSX runtime, which reads this global.
+Object.assign(globalThis, { React: React.default ?? React });
+
+const PORTRAIT = 'cG9ydHJhaXQ=';
+const LANDSCAPE = 'bGFuZHNjYXBl';
+const BROKEN = 'YnJva2Vu';
+const address = (data: string) => `data:image/png;base64,${data}`;
+sizes.set(address(PORTRAIT), [600, 800]);
+sizes.set(address(LANDSCAPE), [1200, 800]);
+
+/** What the page's viewer was opened on, newest last. */
+const opened: string[] = [];
+const viewer = (props: { media: readonly { src: string }[]; index: number }) => {
+  opened.push(props.media[props.index]?.src ?? '');
+  return null;
+};
+
+/** Draws `blocks` and finishes every read when `read` is set; returns the page and its end. */
+async function shown(blocks: unknown[], read = true) {
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  await act(() =>
+    root.render(
+      h(
+        ToolMediaProvider,
+        { mediaViewer: viewer },
+        h(ChatTranscript, { handle: 'Orchid', blocks }),
+      ),
+    ),
+  );
+  if (read) await finishReads();
+  return { host, end: () => act(() => root.unmount()) };
+}
+
+async function finishReads() {
+  await act(async () => {
+    for (const finish of pending.splice(0)) finish();
+    await Promise.resolve();
+  });
+}
+
+/** The card a picture sits in, which opens it. */
+const cardOf = (picture: Element) =>
+  picture.closest('.astryx-clickable-card') as HTMLElement | null;
+
+/** The masonry column a picture stands in, as wide as the picture. */
+const columnOf = (picture: Element) => cardOf(picture)?.parentElement ?? null;
+
+/** How wide the picture's column is set to be; the picture fills it. */
+function widthOf(picture: Element): string | undefined {
+  if (cardOf(picture)?.style.getPropertyValue('--x-width') !== '100%') return undefined;
+  const column = columnOf(picture);
+  return column?.style.getPropertyValue('--x-width') || column?.style.width || undefined;
+}
+
+/** The picture's frame, width over height, as the frame is set. */
+function ratioOf(picture: Element): number | undefined {
+  const frame = picture.closest('.astryx-aspect-ratio') as HTMLElement | null;
+  const ratio = frame?.style.getPropertyValue('--x-aspectRatio');
+  return ratio ? Number(ratio) : undefined;
+}
+
+/** Taps the picture's card; whether the viewer opened on that picture. */
+async function opens(picture: HTMLImageElement): Promise<boolean> {
+  const tap = cardOf(picture)?.querySelector('button, [role="button"]') as HTMLElement | null;
+  if (!tap) return false;
+  await act(() => tap.click());
+  return opened.at(-1) === picture.src;
+}
+
+Deno.test('a picture the person sent shows at half the column, at its own shape, and opens', async () => {
+  const page = await shown([
+    {
+      id: 'u1',
+      kind: 'user-attachment',
+      name: 'fern.png',
+      mimeType: 'image/png',
+      sizeBytes: 9,
+      data: PORTRAIT,
+    },
+  ]);
+  const picture = page.host.querySelector<HTMLImageElement>('img[alt="fern.png"]');
+  assert(picture, 'the picture shows');
+  assertEquals(widthOf(picture), CHAT_PICTURE_WIDTH);
+  assertEquals(ratioOf(picture), 600 / 800);
+  assert(await opens(picture), 'a tap opens it full size');
+  await page.end();
+});
+
+Deno.test('a picture shows nowhere until its shape is known, so its frame never changes size', async () => {
+  const data = 'bGF0ZXI=';
+  sizes.set(address(data), [1200, 800]);
+  const page = await shown(
+    [
+      {
+        id: 'u1',
+        kind: 'user-attachment',
+        name: 'later.png',
+        mimeType: 'image/png',
+        sizeBytes: 9,
+        data,
+      },
+    ],
+    false,
+  );
+  assertEquals(page.host.querySelector('img'), null);
+  assert(page.host.textContent?.includes('later.png'), 'its name holds its place');
+  await finishReads();
+  const picture = page.host.querySelector('img[alt="later.png"]');
+  assert(picture);
+  assertEquals(ratioOf(picture), 1200 / 800);
+  await page.end();
+});
+
+Deno.test('a picture drawn again has its shape at once', async () => {
+  const blocks = [
+    {
+      id: 'u1',
+      kind: 'user-attachment',
+      name: 'again.png',
+      mimeType: 'image/png',
+      sizeBytes: 9,
+      data: LANDSCAPE,
+    },
+  ];
+  await (await shown(blocks)).end();
+  const page = await shown(blocks, false);
+  assert(page.host.querySelector('img[alt="again.png"]'), 'shown on its first draw');
+  await page.end();
+});
+
+Deno.test('pictures in a row each take half the column, each at its own shape', async () => {
+  const page = await shown([
+    { id: 'u1', kind: 'user-text', text: 'Show me' },
+    { id: 'm1', kind: 'media', mimeType: 'image/png', data: PORTRAIT },
+    { id: 'm2', kind: 'media', mimeType: 'image/png', data: LANDSCAPE },
+  ]);
+  const pictures = [...page.host.querySelectorAll('img')].filter((img) =>
+    img.src.startsWith('data:'),
+  );
+  assertEquals(pictures.length, 2);
+  assertEquals(pictures.map(ratioOf), [600 / 800, 1200 / 800]);
+  assertEquals(pictures.map(widthOf), [CHAT_PICTURE_WIDTH, CHAT_PICTURE_WIDTH]);
+  await page.end();
+});
+
+Deno.test('pictures sent together sit side by side, each at half the column', async () => {
+  const sent = (id: string, name: string, data: string) => ({
+    id,
+    kind: 'user-attachment',
+    name,
+    mimeType: 'image/png',
+    sizeBytes: 9,
+    data,
+  });
+  const page = await shown([
+    sent('u1', 'tall.png', PORTRAIT),
+    sent('u2', 'wide.png', LANDSCAPE),
+    { id: 'u3', kind: 'user-text', text: 'Both today' },
+  ]);
+  const tall = page.host.querySelector('img[alt="tall.png"]');
+  const wide = page.host.querySelector('img[alt="wide.png"]');
+  assert(tall && wide, 'both pictures show');
+  assertEquals([widthOf(tall), widthOf(wide)], [CHAT_PICTURE_WIDTH, CHAT_PICTURE_WIDTH]);
+  assertEquals([ratioOf(tall), ratioOf(wide)], [600 / 800, 1200 / 800]);
+  const tallColumn = columnOf(tall);
+  const wideColumn = columnOf(wide);
+  assert(tallColumn && wideColumn && tallColumn !== wideColumn, 'each in a column of its own');
+  const row = tallColumn.parentElement;
+  assert(row && row === wideColumn.parentElement, 'the two columns sit side by side');
+  assert(!row.textContent?.includes('Both today'), 'the row holds only the pictures');
+  await page.end();
+});
+
+Deno.test('each picture goes under the shorter column, so pictures of any shape pack together', async () => {
+  const page = await shown([
+    { id: 'u1', kind: 'user-text', text: 'Show me' },
+    { id: 'm1', kind: 'media', mimeType: 'image/png', data: PORTRAIT },
+    { id: 'm2', kind: 'media', mimeType: 'image/png', data: LANDSCAPE },
+    { id: 'm3', kind: 'media', mimeType: 'image/png', data: LANDSCAPE },
+  ]);
+  const [tall, wide, under] = [...page.host.querySelectorAll('img')].filter((img) =>
+    img.src.startsWith('data:'),
+  );
+  assert(tall && wide && under, 'all three show');
+  assert(columnOf(tall) !== columnOf(wide), 'the first two start the two columns');
+  assert(columnOf(under) === columnOf(wide), 'the third goes under the shorter, wide one');
+  await page.end();
+});
+
+Deno.test('a picture that cannot be read shows as its named file', async () => {
+  const page = await shown([
+    {
+      id: 'u1',
+      kind: 'user-attachment',
+      name: 'broken.png',
+      mimeType: 'image/png',
+      sizeBytes: 9,
+      data: BROKEN,
+    },
+  ]);
+  assertEquals(page.host.querySelector('img'), null);
+  assert(page.host.textContent?.includes('broken.png'));
+  await page.end();
+});

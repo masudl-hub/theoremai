@@ -9,7 +9,6 @@ import {
   ChatToolCalls,
 } from '@astryxdesign/core/Chat';
 import { Citation } from '@astryxdesign/core/Citation';
-import { ClickableCard } from '@astryxdesign/core/ClickableCard';
 import { Collapsible } from '@astryxdesign/core/Collapsible';
 import { DropdownMenu } from '@astryxdesign/core/DropdownMenu';
 import { HStack } from '@astryxdesign/core/HStack';
@@ -68,6 +67,7 @@ import {
 } from '../client/transcript-groups.ts';
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
 import { type TurnClock, useTurnClock } from '../hooks/use-turn-clock.ts';
+import { ChatPicture, ChatPictures } from './ChatPicture.tsx';
 import { useDisclosureMotion } from './disclosure-motion.ts';
 import { useEarlierPages } from './earlier-pages.ts';
 import { type FarRows, useFarRows } from './far-rows.ts';
@@ -101,6 +101,7 @@ import {
   type ToolMediaShown,
   toolMediaShows,
   useResolvedMedia,
+  useResolvedMediaList,
   useToolMedia,
 } from './tool-media.tsx';
 import { transcriptBlockCopyText } from './transcript-copy-text.ts';
@@ -607,26 +608,6 @@ function dataUrl(mimeType: string, data?: string): string | undefined {
   return data === undefined ? undefined : `data:${mimeType};base64,${data}`;
 }
 
-function ImageAttachment({
-  src,
-  name,
-  reference,
-}: {
-  src: string;
-  name: string;
-  reference?: MediaReference;
-}) {
-  const viewer = useMediaViewer([
-    { type: 'image', src, alt: name, caption: name, ...(reference ? { reference } : {}) },
-  ]);
-  return (
-    <>
-      <Thumbnail src={src} alt={name} label={name} onClick={() => viewer.open()} />
-      {viewer.element}
-    </>
-  );
-}
-
 const RenderRef = createContext<ChatTranscriptProps['renderRef']>(undefined);
 
 /** The message's words, with each ref as the host draws it. */
@@ -653,12 +634,7 @@ function UserBlock({
   metadata?: ReactNode;
 }) {
   const renderRef = useContext(RenderRef);
-  const after = useContext(AppSlots).afterPart?.({
-    sender: 'user',
-    blocks: [block],
-    message,
-    streaming: false,
-  });
+  const after = useUserAfterPart(block, message);
   if (block.kind === 'user-text')
     return (
       <ChatMessageBubble metadata={metadata}>
@@ -678,20 +654,97 @@ function UserBlock({
   );
 }
 
-/** An attached image or voice note inline; any other file as a Token. */
+/** What the app's `afterPart` slot draws after one block of a sent message. */
+function useUserAfterPart(block: TranscriptBlock, message: readonly TranscriptBlock[]): ReactNode {
+  return useContext(AppSlots).afterPart?.({
+    sender: 'user',
+    blocks: [block],
+    message,
+    streaming: false,
+  });
+}
+
+/** The `afterPart` slot for one block of a sent message. */
+function UserAfterPart(props: { block: TranscriptBlock; message: readonly TranscriptBlock[] }) {
+  return useUserAfterPart(props.block, props.message);
+}
+
+type SentPictureBlock = UserFileBlock & { kind: 'user-attachment' };
+
+/** A picture the person sent, which sits with the pictures sent with it. */
+function isSentPicture(block: TranscriptBlock): block is SentPictureBlock {
+  return block.kind === 'user-attachment' && block.mimeType.startsWith('image/');
+}
+
+/**
+ * Pictures the person sent together, as masonry at their side, sharing one viewer; each named file
+ * holds its picture's place while it is found and read, or when it cannot be shown.
+ */
+function SentPictures({ blocks }: { blocks: readonly SentPictureBlock[] }) {
+  const references = blocks.map((block) =>
+    block.uri === undefined ? undefined : savedReference(block, block.uri),
+  );
+  const resolved = useResolvedMediaList(references);
+  const srcs = blocks.map((block, i) =>
+    block.uri === undefined ? (dataUrl(block.mimeType, block.data) ?? null) : resolved[i],
+  );
+  const shown = blocks.flatMap((block, i) => {
+    const src = srcs[i];
+    const reference = references[i];
+    if (!src) return [];
+    const item: MediaViewerItem = {
+      type: 'image',
+      src,
+      alt: block.name,
+      caption: block.name,
+      ...(reference ? { reference } : {}),
+    };
+    return [{ item, index: i }];
+  });
+  const viewer = useMediaViewer(shown.map(({ item }) => item));
+  return (
+    <>
+      <ChatPictures
+        justify="end"
+        items={blocks.map((block, i) => ({
+          src: srcs[i],
+          alt: block.name,
+          label: block.name,
+          named: <Token label={block.name} description={block.mimeType} />,
+        }))}
+        onOpen={(i) =>
+          viewer.open(
+            Math.max(
+              0,
+              shown.findIndex(({ index }) => index === i),
+            ),
+          )
+        }
+      />
+      {viewer.element}
+    </>
+  );
+}
+
+/** A voice note inline; any other file as a Token. */
 function UserFile({ block }: { block: UserFileBlock }) {
   if (block.uri !== undefined) return <SavedUserFile block={block} uri={block.uri} />;
   return <UserFileView block={block} src={dataUrl(block.mimeType, block.data)} />;
 }
 
-/** A file the app saved, as its resolver shows it; the named file while it resolves, or when nothing does. */
-function SavedUserFile({ block, uri }: { block: UserFileBlock; uri: string }) {
-  const reference: MediaReference = {
+/** The reference a file the app saved is found by. */
+function savedReference(block: UserFileBlock, uri: string): MediaReference {
+  return {
     type: block.type ?? (block.kind === 'user-voice' ? 'audio' : 'document'),
     mimeType: block.mimeType,
     uri,
     ...(block.metadata ? { metadata: block.metadata } : {}),
   };
+}
+
+/** A file the app saved, as its resolver shows it; the named file while it resolves, or when nothing does. */
+function SavedUserFile({ block, uri }: { block: UserFileBlock; uri: string }) {
+  const reference = savedReference(block, uri);
   const src = useResolvedMedia(reference);
   return <UserFileView block={block} src={src ?? undefined} reference={reference} />;
 }
@@ -705,9 +758,6 @@ function UserFileView({
   src: string | undefined;
   reference?: MediaReference;
 }) {
-  if (src && block.mimeType.startsWith('image/')) {
-    return <ImageAttachment src={src} name={block.name} {...(reference ? { reference } : {})} />;
-  }
   if (src && block.mimeType.startsWith('audio/')) {
     return <VoiceNote src={src} mimeType={block.mimeType} />;
   }
@@ -740,50 +790,65 @@ function galleryItemOf(t: LabelText, block: TranscriptBlock): GalleryItem | unde
 }
 
 /**
- * Consecutive images and videos as one wrapping row of Astryx Thumbnails that
- * share one viewer, so its arrows walk them all.
+ * Consecutive images and videos sharing one viewer, so its arrows walk them all: the images as
+ * masonry at half the column each, the videos as Thumbnails under them. `named` shows in an image's
+ * place while its shape is read, or when it cannot be; by default, its alt.
  */
-function MediaGallery({ items }: { items: GalleryItem[] }) {
+function MediaGallery({ items, named }: { items: GalleryItem[]; named?: ReactNode }) {
   const lightbox = useMediaViewer(items.map((item) => item.media));
+  const pictures = items.flatMap(({ media }, index) => (media.type === 'image' ? [index] : []));
+  const videos = items.flatMap(({ media }, index) => (media.type === 'image' ? [] : [index]));
   return (
-    <HStack gap={2} wrap="wrap">
-      {items.map(({ media: item }, i) => (
-        <Thumbnail
-          key={item.src}
-          src={item.type === 'image' ? item.src : undefined}
-          alt={item.alt}
-          label={item.alt}
-          onClick={() => lightbox.open(i)}
+    <VStack gap={2}>
+      {pictures.length > 0 && (
+        <ChatPictures
+          justify="start"
+          items={pictures.map((index) => {
+            const { media } = items[index] ?? {};
+            return {
+              src: media?.src,
+              alt: media?.alt ?? '',
+              label: media?.alt ?? '',
+              named: named ?? <Token label={media?.alt ?? ''} />,
+            };
+          })}
+          onOpen={(i) => lightbox.open(pictures[i] ?? 0)}
         />
-      ))}
+      )}
+      {videos.length > 0 && (
+        <HStack gap={2} wrap="wrap">
+          {videos.map((index) => {
+            const { media } = items[index] ?? {};
+            return (
+              <Thumbnail
+                key={media?.src ?? index}
+                alt={media?.alt ?? ''}
+                label={media?.alt ?? ''}
+                onClick={() => lightbox.open(index)}
+              />
+            );
+          })}
+        </HStack>
+      )}
       {lightbox.element}
-    </HStack>
+    </VStack>
   );
 }
 
-/** One generated image, framed to its natural ratio once loaded (the pinned ratio until then). */
+/** One generated image at its own shape; the placeholder at the pinned ratio while its shape is read. */
 function GeneratedImage(props: { item: GalleryItem; ratio?: number; onOpen: () => void }) {
   const t = useLabels();
-  const [natural, setNatural] = useState<number>();
   return (
-    <ClickableCard
+    <ChatPicture
+      src={props.item.media.src}
+      alt={props.item.media.alt}
       label={t('@theorem.transcript.open_generated_image')}
-      onClick={props.onOpen}
-      padding={0}
       width="100%"
       maxWidth={GENERATED_IMAGE_MAX_WIDTH}
-    >
-      <AspectRatio ratio={natural ?? props.ratio ?? 1} fit="cover">
-        <img
-          src={props.item.media.src}
-          alt={props.item.media.alt}
-          onLoad={(event) => {
-            const { naturalWidth, naturalHeight } = event.currentTarget;
-            if (naturalWidth > 0 && naturalHeight > 0) setNatural(naturalWidth / naturalHeight);
-          }}
-        />
-      </AspectRatio>
-    </ClickableCard>
+      reading={<GeneratingImage {...(props.ratio === undefined ? {} : { ratio: props.ratio })} />}
+      unreadable={<Token label={props.item.media.alt} />}
+      onOpen={props.onOpen}
+    />
   );
 }
 
@@ -872,7 +937,13 @@ export function ReferencedMedia({ reference }: { reference: MediaReference }) {
     return <VoiceNote src={src} mimeType={reference.mimeType} />;
   }
   const media = src ? viewerItem(t, src, reference.mimeType) : undefined;
-  if (media) return <MediaGallery items={[{ media: { ...media, reference } }]} />;
+  if (media)
+    return (
+      <MediaGallery
+        items={[{ media: { ...media, reference } }]}
+        named={<MediaFileToken reference={reference} />}
+      />
+    );
   return <MediaFileToken reference={reference} />;
 }
 
@@ -1847,17 +1918,40 @@ const UserTurn = memo(function UserTurn(props: {
   const lastIsBubble = last?.kind === 'user-text';
   return (
     <ChatMessage sender="user" {...reveal.handlers} metadata={lastIsBubble ? undefined : chrome}>
-      {props.blocks.map((block) => (
-        <UserBlock
-          key={block.id}
-          block={block}
-          message={props.blocks}
-          metadata={block === last && lastIsBubble ? chrome : undefined}
-        />
-      ))}
+      {userRows(props.blocks).map((row) => {
+        const [first] = row;
+        if (row.every(isSentPicture) && first !== undefined)
+          return (
+            <Fragment key={first.id}>
+              <SentPictures blocks={row} />
+              {row.map((block) => (
+                <UserAfterPart key={block.id} block={block} message={props.blocks} />
+              ))}
+            </Fragment>
+          );
+        return row.map((block) => (
+          <UserBlock
+            key={block.id}
+            block={block}
+            message={props.blocks}
+            metadata={block === last && lastIsBubble ? chrome : undefined}
+          />
+        ));
+      })}
     </ChatMessage>
   );
 }, samePropsOfTurn);
+
+/** A sent message's blocks in rows: each run of sent pictures is one row; any other block, its own. */
+function userRows(blocks: readonly TranscriptBlock[]): TranscriptBlock[][] {
+  const rows: TranscriptBlock[][] = [];
+  for (const block of blocks) {
+    const last = rows.at(-1);
+    if (last?.[0] !== undefined && isSentPicture(last[0]) && isSentPicture(block)) last.push(block);
+    else rows.push([block]);
+  }
+  return rows;
+}
 
 /** When the latest call's end in a turn that is only such ends happened. */
 function lastCallEnd(blocks: readonly TranscriptBlock[]): number | undefined {

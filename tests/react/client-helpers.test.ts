@@ -1225,7 +1225,9 @@ Deno.test('a tool row reads as its filled activity label, else the tool name in 
     ...running,
     state: { phase: 'cancel' as const, name: call.name, callId: 'c1', at: 1 },
   };
-  assertEquals(toolCallLabel(cancelled), 'Save to collection');
+  // A stopped call never ended, so it keeps the words it ran with.
+  assertEquals(toolCallLabel(cancelled), 'Saving Max to your collection');
+  assertEquals(toolCallLabel({ ...cancelled, activity: undefined }), 'Save to collection');
 });
 
 Deno.test('applyLiveTurnEvent keeps the step that ended last, by when it ended', () => {

@@ -93,7 +93,7 @@ Deno.test("the sign-in card words why in the host's labels, never in the challen
   assert(!html.includes('auth slot'));
 });
 
-Deno.test("an approval heading, a calling status and a cancelled call take the host's tool name", () => {
+Deno.test("an approval heading, a calling status and an unworded cancelled call take the host's tool name", () => {
   const gate = { kind: 'approval' } as unknown as Parameters<typeof approvalHeading>[1];
   assertStringIncludes(approvalHeading(hostLabels, gate, 'search_web'), 'web search');
   assertStringIncludes(
@@ -102,13 +102,13 @@ Deno.test("an approval heading, a calling status and a cancelled call take the h
     >[2]),
     'web search',
   );
-  const cancelled = { name: 'search_web', activity: 'Searching', state: { phase: 'cancel' } };
-  assertEquals(
-    toolCallLabel(cancelled as unknown as Parameters<typeof toolCallLabel>[0], (name) =>
-      toolNameLabel(hostLabels, name),
-    ),
-    'web search',
-  );
+  const nameOf = (name: string) => toolNameLabel(hostLabels, name);
+  const cancelled = { name: 'search_web', state: { phase: 'cancel' } };
+  type Call = Parameters<typeof toolCallLabel>[0];
+  assertEquals(toolCallLabel(cancelled as unknown as Call, nameOf), 'web search');
+  // A cancelled call that ran with words keeps them.
+  const worded = { ...cancelled, activity: 'Searching' };
+  assertEquals(toolCallLabel(worded as unknown as Call, nameOf), 'Searching');
 });
 
 Deno.test("every data key the client words takes the host's field name", () => {

@@ -45,6 +45,7 @@ import {
   IconFileText,
   IconFilter,
   IconFlame,
+  IconGripVertical,
   IconHandStop,
   IconInfoCircle,
   IconInputAi,
@@ -279,6 +280,7 @@ const TABLER_BY_NAME: Record<IconName, TablerIcon> = {
   stop: IconPlayerStopFilled,
   microphone: IconMicrophone,
   upload: IconUpload,
+  drag: IconGripVertical,
 };
 
 /** Astryx semantic icon registry drawn from Tabler (replaces neutral's lucide set). */

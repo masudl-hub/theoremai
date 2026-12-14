@@ -130,6 +130,23 @@ async function withDrawn(
 const pointer = (type: string) =>
   new PointerEvent(type, { bubbles: true, pointerType: 'mouse', relatedTarget: null });
 
+/** Astryx's default tooltip show delay, in ms (`delay` in its `useTooltip`). */
+const TOOLTIP_DELAY_MS = 200;
+
+/** A mouse that comes onto `target` and moves there, held past the tooltip's show delay. */
+async function hover(target: Element): Promise<void> {
+  await act(() => target.dispatchEvent(pointer('pointerover')));
+  // why: Astryx opens a tooltip only on a pointer that enters and then moves over its trigger.
+  for (const type of ['pointerenter', 'mouseenter', 'pointermove']) {
+    await act(() =>
+      target.dispatchEvent(
+        new PointerEvent(type, { pointerType: 'mouse', clientX: 1, clientY: 1 }),
+      ),
+    );
+  }
+  await act(() => new Promise((settle) => setTimeout(settle, TOOLTIP_DELAY_MS + 50)));
+}
+
 Deno.test('a message nobody shows holds no tooltip and runs no clock', async () => {
   let fewCost: { tooltips: number; intervals: number } | undefined;
   await withDrawn(5, (few) => {
@@ -148,7 +165,7 @@ Deno.test('hovering a message mounts its tooltips and live time; leaving it lets
     const before = { tooltips: drawn.tooltips(), intervals: drawn.intervals() };
     const button = drawn.copyButtons()[0];
     assert(button);
-    await act(() => button.dispatchEvent(pointer('pointerover')));
+    await hover(button);
     assert(drawn.tooltips() > before.tooltips);
     assertEquals(drawn.intervals(), before.intervals + 1);
     assertEquals(drawn.copyButtons()[0], button);
@@ -166,7 +183,11 @@ Deno.test('focus that shows a message stays on its copy button', async () => {
     assertEquals(document.activeElement, button);
     assertEquals(drawn.copyButtons()[0], button);
     assert(drawn.tooltips() > before);
-    assertEquals(button.getAttribute('aria-describedby') !== null, true);
+    assert(
+      [...drawn.host.querySelectorAll('[role="tooltip"]')].some(
+        (tip) => tip.textContent === 'Copy',
+      ),
+    );
   });
 });
 

@@ -77,13 +77,17 @@ function PictureCard(props: {
   // pixels, not the screen's: on a sharp screen that would draw an ordinary photo at half its
   // column, and the pictures of one column at as many widths (Masud, BONS-114).
   const pixels = props.shape.pixels;
+  // why: The cap is the picture's, and the card's border (`--border-width`, each side) is not
+  // the picture's: capped at its pixels alone, a card's border would take a 1-pixel picture's
+  // whole width, and draw it at none.
+  const picture = `calc(${pixels}px + 2 * var(--border-width))`;
   return (
     <ClickableCard
       label={props.label}
       onClick={props.onOpen}
       padding={0}
       width={props.width}
-      maxWidth={Math.min(pixels, props.maxWidth ?? pixels)}
+      maxWidth={props.maxWidth !== undefined && props.maxWidth < pixels ? props.maxWidth : picture}
     >
       <AspectRatio ratio={props.shape.ratio} fit="cover">
         <img src={props.src} alt={props.alt} />

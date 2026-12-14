@@ -281,7 +281,11 @@ Deno.test('a picture is never drawn wider than its own pixel width, on a sharp s
     img.src.startsWith('data:'),
   );
   assert(picture, 'the picture shows');
-  assertEquals(cardOf(picture)?.style.getPropertyValue('--x-maxWidth'), '600px');
+  assertEquals(
+    cardOf(picture)?.style.getPropertyValue('--x-maxWidth'),
+    'calc(600px + 2 * var(--border-width))',
+    'its own 600 pixels, and the card border around them',
+  );
   await page.end();
   Reflect.deleteProperty(globalThis, 'devicePixelRatio');
 });

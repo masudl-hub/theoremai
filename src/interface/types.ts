@@ -250,14 +250,6 @@ export interface TextBlock extends TranscriptBlockBase {
 }
 
 /**
- * A saved call whose run ended before it settled, as the host found it afterwards: `unanswered`, a
- * gate nobody answered before it lapsed; `unknown`, a call no record of the host holds an outcome
- * for. The kernel emits neither: only a host sets it on a saved call, from its own records.
- */
-export type ToolCallLeftState = Pick<ToolPhaseEvent, 'name' | 'callId' | 'at'> &
-  ({ phase: 'unanswered' } | { phase: 'unknown' });
-
-/**
  * A saved call as a host found it from its own records after its run ended; the kernel never emits
  * it. `background`: the call went on as a job, `ToolCall.operationId` names it, and the job's end
  * follows as a `tool-end` block. `complete` and `error`: the call ended where its run left it
@@ -279,7 +271,6 @@ export type ToolCallState =
       ToolPhaseEvent,
       { phase: 'running' | 'gate' | 'background' | 'complete' | 'error' | 'cancel' }
     >
-  | ToolCallLeftState
   | ToolCallHostState;
 
 /** invariant: An issued operation joins its request and phases; historical calls use callId. */

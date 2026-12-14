@@ -10,13 +10,13 @@ import type {
 } from './types.ts';
 
 /** A call's state that a host set from its own records, not a kernel phase. */
-type HostState = Extract<ToolCallState, { phase: 'unanswered' | 'unknown' } | { setBy: 'host' }>;
+type HostState = Extract<ToolCallState, { setBy: 'host' }>;
 
 /** A call's state that a kernel phase set. */
 type PhaseState = Exclude<ToolCallState, HostState>;
 
 function isHostState(state: ToolCallState): state is HostState {
-  return state.phase === 'unanswered' || state.phase === 'unknown' || 'setBy' in state;
+  return 'setBy' in state;
 }
 
 /**
@@ -55,7 +55,6 @@ function phaseStateWithoutData(state: PhaseState): PhaseState {
  * model read or what the call returned.
  */
 function hostStateWithoutData(state: HostState): HostState {
-  if (state.phase === 'unanswered' || state.phase === 'unknown') return state;
   const { readBack: _readBack, ...rest } = state;
   return rest.phase === 'complete' ? { ...rest, output: null } : rest;
 }

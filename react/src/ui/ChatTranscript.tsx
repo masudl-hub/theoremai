@@ -1156,59 +1156,7 @@ function ToolCalls({ calls }: { calls: ChatToolCallRow[] }) {
   const streaming = useContext(ReplyStreaming);
   const list = { calls, style: CODE_FONT_AS_BODY };
   if (draw) return draw({ list, streaming });
-  if (!calls.some(isUnknownCall)) return <ChatToolCalls {...list} />;
-  return <>{runsAroundUnknown(calls)}</>;
-}
-
-/** A call whose outcome no record holds. */
-function isUnknownCall(call: ChatToolCallRow): boolean {
-  return call.tool.state?.phase === 'unknown';
-}
-
-/** Calls in their order: each run of Astryx's rows together, each unknown call its own row. */
-function runsAroundUnknown(calls: readonly ChatToolCallRow[]): ReactNode[] {
-  const rows: ReactNode[] = [];
-  let run: ChatToolCallRow[] = [];
-  const flush = () => {
-    if (run.length > 0)
-      rows.push(<ChatToolCalls key={run[0]?.key} calls={run} style={CODE_FONT_AS_BODY} />);
-    run = [];
-  };
-  for (const call of calls) {
-    if (!isUnknownCall(call)) {
-      run.push(call);
-      continue;
-    }
-    flush();
-    rows.push(<UnknownCallRow key={call.key} call={call} />);
-  }
-  flush();
-  return rows;
-}
-
-/**
- * The one row Theorem draws itself rather than Astryx's: a call whose outcome no record holds.
- * Astryx's row spins for every unsettled status, which would say the call still runs; this row
- * holds the still `toolUnknown` glyph, which the host can switch, with the call's own words.
- */
-function UnknownCallRow({ call }: { call: ChatToolCallRow }) {
-  const line = (
-    <HStack gap={2} vAlign="center" style={CODE_FONT_AS_BODY}>
-      <Icon icon={Icons.toolUnknown} size="xsm" color="secondary" />
-      <Text size="sm">{call.name}</Text>
-      {call.target ? (
-        <Text size="sm" color="secondary">
-          {call.target}
-        </Text>
-      ) : null}
-    </HStack>
-  );
-  if (call.resultDetail == null) return line;
-  return (
-    <Collapsible trigger={line} defaultIsOpen={false}>
-      {call.resultDetail}
-    </Collapsible>
-  );
+  return <ChatToolCalls {...list} />;
 }
 
 /** A call's detail: what it ran with, then what came back. */
@@ -1380,26 +1328,6 @@ function phaseItem(t: LabelText, tool: ToolBlock['tool'], shows: ToolRowShows): 
         ...base,
         status: 'pending',
         target: t('@theorem.transcript.tool_gated'),
-        ...rowDetail(t, tool, shows),
-      };
-    // why: A gate nobody answered never ends; it takes the failed look, with its own words.
-    case 'unanswered': {
-      const said = t('@theorem.transcript.tool_unanswered');
-      return {
-        ...base,
-        status: 'error',
-        target: said,
-        errorMessage: said,
-        ...rowDetail(t, tool, shows),
-      };
-    }
-    // why: Astryx's statuses have no still unsettled one; Theorem's own row draws this phase
-    // (`UnknownCallRow`), and a host that draws the rows reads `tool.state.phase`, not `status`.
-    case 'unknown':
-      return {
-        ...base,
-        status: 'pending',
-        target: t('@theorem.transcript.tool_unknown'),
         ...rowDetail(t, tool, shows),
       };
     // why: The reply ended and the call goes on; the row says so until the transcript has its end,

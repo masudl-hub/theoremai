@@ -495,9 +495,13 @@ export function toolCallLabel(
 
 function activityOf(tool: Extract<TranscriptBlock, { kind: 'tool' }>['tool']): string | undefined {
   const phase = tool.state?.phase;
-  if (phase === 'cancel' || phase === 'unanswered' || phase === 'unknown') return undefined;
+  if (phase === 'cancel') return undefined;
   const settled = phase === 'complete' || phase === 'error';
-  return settled ? tool.activityPast : tool.activity;
+  if (!settled) return tool.activity;
+  // why: A host that found how a saved call ended sets its words on that end; the call's own are
+  // the words its run left, saved before it ended.
+  const found = tool.state !== undefined && 'setBy' in tool.state ? tool.state : undefined;
+  return (found && 'activityPast' in found ? found.activityPast : undefined) ?? tool.activityPast;
 }
 
 /** The operation ids of the calls whose end the transcript has. */

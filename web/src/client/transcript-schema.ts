@@ -28,7 +28,6 @@ function eventPart<T>(probe: (value: unknown) => unknown) {
 
 type ToolCall = Extract<TranscriptBlock, { kind: 'tool' }>['tool'];
 type ToolCallState = NonNullable<ToolCall['state']>;
-type ToolCallLeftState = Extract<ToolCallState, { phase: 'unanswered' | 'unknown' }>;
 const TOOL_CALL_STATE_PHASES = [
   'running',
   'gate',
@@ -37,14 +36,6 @@ const TOOL_CALL_STATE_PHASES = [
   'error',
   'cancel',
 ] as const satisfies readonly ToolCallState['phase'][];
-/** What a host found a saved call left as: no kernel event, so it is read on its own. */
-const toolCallLeftState = z.object({
-  name: z.string(),
-  callId: z.string(),
-  at: z.number(),
-  phase: z.enum(['unanswered', 'unknown']),
-});
-true satisfies Equals<z.infer<typeof toolCallLeftState>, ToolCallLeftState>;
 type ToolCallHostState = Extract<ToolCallState, { setBy: 'host' }>;
 const hostSet = {
   name: z.string(),
@@ -74,7 +65,6 @@ const toolCallHostState = z.discriminatedUnion('phase', [
 ]);
 true satisfies Equals<z.infer<typeof toolCallHostState>, ToolCallHostState>;
 const toolCallState = z.custom<ToolCallState>((value) => {
-  if (toolCallLeftState.safeParse(value).success) return true;
   if (toolCallHostState.safeParse(value).success) return true;
   const parsed = turnEventSchema.safeParse({ type: 'tool', tool: value });
   if (!parsed.success || parsed.data.type !== 'tool' || !('phase' in parsed.data.tool)) {

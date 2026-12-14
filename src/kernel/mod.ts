@@ -274,6 +274,7 @@ export type {
 } from './tools/background.ts';
 export { declaredInputSchema } from './tools/call-order.ts';
 export type { ToolCallCost, ToolCallUsage } from './tools/cost.ts';
+export { failedActivity } from './tools/events.ts';
 export type { StatedToolFailure } from './tools/failed.ts';
 export { ToolFailed } from './tools/failed.ts';
 export {

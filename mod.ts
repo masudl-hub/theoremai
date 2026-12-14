@@ -393,6 +393,7 @@ export type {
   ToolSteerRefusal,
 } from './src/kernel/tools/background.ts';
 export type { ToolCallCost, ToolCallUsage } from './src/kernel/tools/cost.ts';
+export { failedActivity } from './src/kernel/tools/events.ts';
 export { authorizeToolReplay } from './src/kernel/tools/execute.ts';
 export type { StatedToolFailure } from './src/kernel/tools/failed.ts';
 export { ToolFailed } from './src/kernel/tools/failed.ts';

@@ -345,7 +345,7 @@ Deno.test('an always_confirm page tool run by a brain process: the gate, then th
   }
 });
 
-Deno.test('a page tool that answers with a picture: Gemini Live reads the response, then the picture as a user turn', async () => {
+Deno.test('a page tool run by a brain process that answers with a picture: Gemini Live reads the response, then the picture as a user turn', async () => {
   const scope = createKernelScope();
   scope.providers.register(geminiProvider);
   scope.tools.register({
@@ -369,19 +369,17 @@ Deno.test('a page tool that answers with a picture: Gemini Live reads the respon
     live: { voice: 'Aoede', ingress: { text: true } },
     tools: { allow: ['page_look'] },
   });
-  const boundary = await createTheoremSessionBoundary({
-    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
-    request: new Request('https://live.test'),
-    session: () => 'owner',
-    sessionStore: createMemorySessionStore(),
-  });
+  const shared = createMemorySessionStore();
+  const broker = createMemoryPageToolBroker();
+  const state = () => sessionStateStore(shared, 30 * 60_000, TEST_OPERATION_RETENTION_MS);
+  const brain = {
+    execution: sessionToolCoordinator(state(), 'owner'),
+    page: sessionPageDispatch(state(), 'owner', broker),
+  };
+  const relay = { page: sessionPageDispatch(state(), 'owner', broker) };
   const socket = new MockLiveWebSocket();
   const session = await scope.runSession(
-    {
-      profile: 'live_look',
-      execution: boundary.toolExecution,
-      pageExecution: boundary.pageExecution,
-    },
+    { profile: 'live_look' },
     {
       vault: { key: 'fixture' },
       openWebSocket: () => {
@@ -390,30 +388,44 @@ Deno.test('a page tool that answers with a picture: Gemini Live reads the respon
       },
     },
   );
-  const picture = { type: 'image' as const, mimeType: 'image/jpeg', data: '/9j/4AAQ' };
-  const called = Promise.withResolvers<string>();
+  const called = Promise.withResolvers<{ callId: string; operationId?: string }>();
   const drain = (async () => {
     for await (const event of session.events()) {
-      if (event.type !== 'tool') continue;
-      if (event.tool.phase === undefined) called.resolve(event.tool.callId);
-      if (event.tool.phase !== 'dispatch') continue;
-      assert(event.tool.operationId);
-      await boundary.answerPageResult({
-        callId: event.tool.callId,
-        operationId: event.tool.operationId,
-        grantId: event.tool.grantId,
-        page: { output: { seen: true, parts: [picture] } },
-      });
+      if (event.type === 'tool' && event.tool.phase === undefined) {
+        called.resolve({ callId: event.tool.callId, operationId: event.tool.operationId });
+      }
     }
   })();
+  const picture = { type: 'image' as const, mimeType: 'image/jpeg', data: '/9j/4AAQ' };
   try {
     socket.deliver({ toolCall: { functionCalls: [{ id: 'call', name: 'page_look', args: {} }] } });
-    const completed = await session.executeTool({ callId: await called.promise });
-    assertEquals(completed.outputModel?.parts, [picture]);
+    const { callId, operationId } = await called.promise;
+    assert(operationId);
+    const ran: TurnEvent[] = [];
+    for await (const event of scope.invokeTool({
+      profile: 'live_look',
+      name: 'page_look',
+      callId,
+      operationId,
+      input: {},
+      execution: brain.execution,
+      pageExecution: brain.page.execution,
+    })) {
+      ran.push(event);
+      if (event.type !== 'tool' || event.tool.phase !== 'dispatch') continue;
+      await relay.page.answer({
+        callId,
+        operationId,
+        grantId: event.tool.grantId,
+        page: { output: { seen: true, parts: [{ type: 'text', text: 'A note' }, picture] } },
+      });
+    }
+    await session.answerToolCall({ callId, events: ran });
     const frames = socket.sent.map((frame) => JSON.parse(frame));
     const answered = frames.findIndex((frame) => frame.toolResponse);
     assertEquals(frames[answered].toolResponse.functionResponses[0].id, 'call');
     assertEquals(frames[answered].toolResponse.functionResponses[0].parts, undefined);
+    // The text part was read for the person, not the model, so only the picture follows.
     assertEquals(frames[answered + 1], {
       clientContent: {
         turns: [

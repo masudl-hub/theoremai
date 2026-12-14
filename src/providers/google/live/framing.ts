@@ -211,10 +211,12 @@ function contentPart(part: InteractionPart): Record<string, unknown> {
  * `null` when the answer holds none. Text parts are the response's `result`, not media.
  *
  * probed 14/12/2026: gemini-4-live, asked mid-call to box a named thing on a picture a tool
- * returned while the camera kept streaming, boxed it right 12 times of 32 when the picture rode in
- * `functionResponse.parts`, and 29 of 32 when it came alone as a user turn after the response.
- * The history replays a tool message the same way so the model reads one shape; that replay was
- * not probed.
+ * returned while the camera kept streaming, with the tool declared blocking, boxed it right 12
+ * times of 32 when the picture rode in `functionResponse.parts`, and 14 of 16 when it came alone
+ * as a user turn after the response; with the tool declared NON_BLOCKING, 15 of 16 as a user turn.
+ * Each result landed while the model waited for it; one landing while the model speaks was not
+ * probed. The history replays a tool message the same way so the model reads one shape; that
+ * replay was not probed either.
  */
 function toolMediaTurn(parts: readonly InteractionPart[]): Record<string, unknown> | null {
   const media = parts.filter((part) => part.type !== 'text');

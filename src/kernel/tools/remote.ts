@@ -403,7 +403,7 @@ export function withMedia(
 }
 
 /** What the model reads of a tool's media: text and bytes, never a reference. */
-function readParts(media: readonly ToolOutputPart[]): InteractionPart[] {
+export function readParts(media: readonly ToolOutputPart[]): InteractionPart[] {
   return media.flatMap((part): InteractionPart[] => {
     if (part.type === 'text') return [part];
     if (!('data' in part)) return [];

@@ -86,6 +86,7 @@ import {
 } from '../../tools/background.ts';
 import { callFacts, failedActivity, failureEvent } from '../../tools/events.ts';
 import {
+  answeredModelParts,
   executeRegisteredTool,
   shownToolArguments,
   type ToolExecuteSettlement,
@@ -2519,7 +2520,12 @@ function buildLiveSession(args: {
         }
       }
       const amended = forward();
-      settleHeld(callId, held, readBack);
+      settleHeld(
+        callId,
+        held,
+        readBack,
+        settled.phase === 'complete' ? answeredModelParts(settled) : undefined,
+      );
       return { ...result, amended };
     },
     async close(reason = 'session-closed'): Promise<void> {

@@ -1104,9 +1104,13 @@ the stored operation outcome keeps it, so a detached call settles with the same 
 On a Gemini Live call the model reads the answer first and the bytes next. `geminiLive` sends the
 `functionResponse` with the guarded text, then a `clientContent` user turn that holds only the
 bytes and completes the turn. The history replays a tool message the same way: its answer, then
-a user turn with its bytes. Asked to box a thing on a picture a tool returned, while the camera
-kept streaming, `gemini-4-live` boxed it right 12 times of 32 when the picture rode in the
-`functionResponse`, and 29 times of 32 as a user turn (probed 14/12/2026, on the live send only).
+a user turn with its bytes. A call another process ran sends its pictures, audio and video the same
+way when its answer comes back through `answerToolCall`; its text parts stay with the person.
+Asked to box a thing on a picture a tool returned, while the camera kept streaming and the tool
+was declared blocking, `gemini-4-live` boxed it right 12 times of 32 when the picture rode in the
+`functionResponse`, and 14 times of 16 as a user turn. With the tool declared `NON_BLOCKING`, it
+boxed it right 15 times of 16 as a user turn (probed 14/12/2026, on the live send only, each
+answer landing while the model waited for it).
 
 The kernel fetches a `{ url }` entry once a call succeeds and its result has passed the
 `tool_output` guard and the after-call stages. It fetches each distinct https address once, and

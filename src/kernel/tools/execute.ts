@@ -31,9 +31,11 @@ import { jsonObjectSchema } from '../json.ts';
 import { isTextFile, rewriteTextFile, textFileText } from '../registry/attachments.ts';
 import type { InjectUnit } from '../stages.ts';
 import {
+  type InteractionPart,
   isAwaitingUserInput,
   type Source,
   type ToolOutputPart,
+  type ToolPhaseEvent,
   toolOutputPartRecord,
 } from '../turn-events.ts';
 import type { Profile, ToolId, TurnEvent, TurnTokens } from '../types.ts';
@@ -89,6 +91,7 @@ import {
   modelResultFromOutput,
   outcomeFromUnauth,
   parseToolOutput,
+  readParts,
   refusedCredentialOutcome,
   resolveToolAuth,
   type SignedInSend,
@@ -2242,6 +2245,21 @@ function* readTextParts(
         : part;
     }),
   );
+}
+
+/**
+ * What the model reads of the parts a call's `complete` event carries, for a call another process
+ * ran (`answerToolCall`): its pictures, audio and video. `undefined` for a hidden tool or none.
+ * why: the event's parts were read for the person (`tool_shown`), so a text part or a text file,
+ * which the guards read for the model apart, stays with the person; bytes no guard reads are the
+ * same for both.
+ */
+export function answeredModelParts(
+  tool: Extract<ToolPhaseEvent, { phase: 'complete' }>,
+): InteractionPart[] | undefined {
+  if (tool.hidden || !tool.parts) return undefined;
+  const parts = readParts(tool.parts.filter((part) => partText(part) === null));
+  return parts.length > 0 ? parts : undefined;
 }
 
 /** The text the detectors read in a part: a text part's words, or a text file's decoded bytes. */

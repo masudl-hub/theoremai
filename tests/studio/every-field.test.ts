@@ -405,6 +405,7 @@ const PROFILES = [
       contextCompression: { triggerTokens: 100_000, slidingWindow: { targetTokens: 40_000 } },
       transcription: { input: true, output: true },
     },
+    guardrails: { speech: 'as_it_arrives' },
   } as never),
   defineProfile({
     type: 'decision',

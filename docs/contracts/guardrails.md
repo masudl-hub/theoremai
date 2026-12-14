@@ -1741,6 +1741,7 @@ the OAuth helpers. `assertSafeUrl` runs on every outbound URL and throws
 
 For a redirect, `fetchGuarded` reads the next target from the HTTP Location header.
 It follows redirects manually, with a limit of 20 hops and Fetch-standard method changes.
+The request body is text or bytes, never a stream, so a 307 or 308 can send it again.
 Each target passes the same URL check before the next request. Tool auth and
 configured headers go to the configured origin only and are never re-sent once a
 redirect leaves it. `originFetchFn`, when given, sends each hop while the target

@@ -139,6 +139,25 @@ Deno.test('each redirect status rewrites only the methods the Fetch standard say
   }
 });
 
+Deno.test('a byte body goes out whole, and a 307 or 308 sends the same bytes again', async () => {
+  const bytes = new Uint8Array([0, 1, 254, 255]);
+  for (const status of [307, 308]) {
+    const { seen, fetchFn } = recorder({
+      'https://push.example/send': redirect(status, 'https://push.example/again'),
+      'https://push.example/again': new Response('ok'),
+    });
+    await fetchGuarded(
+      'https://push.example/send',
+      { method: 'POST', body: bytes },
+      { followRedirects: true, fetchFn },
+    );
+    const label = String(status);
+    check(seen.length, 2, label);
+    check(seen[0]?.body, bytes, label);
+    check(seen[1]?.body, bytes, label);
+  }
+});
+
 Deno.test('a status that is not a redirect is returned even with a Location', async () => {
   for (const status of [200, 300, 304, 305, 306, 309]) {
     const { fetchFn, seen } = recorder({

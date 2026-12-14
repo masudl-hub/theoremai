@@ -322,10 +322,13 @@ function redirectsToGet(status: number, method: string): boolean {
   return (status === 301 || status === 302) && method === 'POST';
 }
 
-/** Every redirect hop must clear `policy`; throws a `TheoremError` (`blocked`) when one is refused. */
+/**
+ * Every redirect hop must clear `policy`; throws a `TheoremError` (`blocked`) when one is refused.
+ * The body is text or bytes, never a stream: a 307 or 308 sends it again on the next hop.
+ */
 export async function fetchGuarded(
   url: string,
-  init: Omit<RequestInit, 'redirect' | 'body'> & { body?: string },
+  init: Omit<RequestInit, 'redirect' | 'body'> & { body?: string | Uint8Array<ArrayBuffer> },
   options: GuardedFetchOptions,
 ): Promise<Response> {
   const fetchFn = options.fetchFn ?? fetch;

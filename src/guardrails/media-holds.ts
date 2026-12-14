@@ -11,7 +11,9 @@ type MediaRelease =
   /** The response's final verdict released it. */
   | 'finalize'
   /** It was dropped: the cycle was cut off, or its audio ran past its transcript. */
-  | 'dropped';
+  | 'dropped'
+  /** The profile plays speech as it arrives (`guardrails.speech`), so nothing held it. */
+  | 'arrival';
 
 /** How long the live gate held one response's media, measured from when the gate read each chunk. */
 interface MediaHolds {

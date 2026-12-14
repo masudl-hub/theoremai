@@ -1003,7 +1003,7 @@ Deno.test('guardrails names a key it does not take; blockedReply and allow name 
   const guardrails = (over: Loose) => said(textProfile({ guardrails: over }));
   check(
     guardrails({ egress: {} }),
-    'Profile p: guardrails.egress is not a setting; it takes quota, detect, blockedReply, network, taint',
+    'Profile p: guardrails.egress is not a setting; it takes quota, detect, blockedReply, speech, network, taint',
     'egress is gone',
   );
   check(

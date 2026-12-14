@@ -246,6 +246,10 @@ export const PROFILE_FIELD_SCOPE: Readonly<Record<string, ProfileFieldScope>> = 
     reason:
       'only a reply can be blocked, and speech, transcription, decision, embedding, and host profiles write none',
   },
+  'guardrails.speech': {
+    profileTypes: ['live'],
+    reason: 'only a live call speaks its reply as it streams',
+  },
   'guardrails.network': {
     profileTypes: ['text', 'image', 'live', 'host'],
     reason: 'speech, transcription, decision, and embedding profiles call no tools',

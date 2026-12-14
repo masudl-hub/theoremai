@@ -25,13 +25,18 @@ Every guardrail decision is made against this:
 
 - **Guardrails imply holdback.** Turning a guardrail on is the builder's choice
   to accept it; speech is held until its transcript has cleared, because the
-  transcript is the only thing a check can read.
+  transcript is the only thing a check can read. A live profile can give up
+  that hold with `guardrails.speech: 'as_it_arrives'`: see
+  [Speech as it arrives](#speech-as-it-arrives).
 - **Deterministic.** The same output gets the same verdict however it is
   chunked; no model sits in the hard path.
 - **Model behaviour is untouched.** No mode asks the model to answer
   differently (a speech agent is never made to write text first).
 - **Fail closed.** What cannot be read (audio with no transcript, an
-  unscannable payload) is withheld, not passed.
+  unscannable payload) is withheld, not passed. The one exception is a live
+  profile with `guardrails.speech: 'as_it_arrives'`: its speech is heard
+  before it is read, a hit ends the call and stops the rest, and audio the
+  transcript never covers is reported, up to the margin it may run ahead.
 - **Break loudly.** A change that tightens a guarantee may break a package
   contract, flagged in the docs and the commit, never silently.
 - **Functionality is never blocked** to satisfy the invariant; where a channel
@@ -142,8 +147,8 @@ guardrails: {
 }
 ```
 
-`guardrails` takes `quota`, `detect`, `blockedReply`, `network`, and `taint`.
-`defineProfile` rejects any other key, `egress` among them.
+`guardrails` takes `quota`, `detect`, `blockedReply`, `speech`, `network`, and
+`taint`. `defineProfile` rejects any other key, `egress` among them.
 
 When an attempt ends, the reply is read whole (`OutboundPayload`: its text and
 any structured output) and the read comes to a `Verdict`:
@@ -190,6 +195,8 @@ read at the `repair` boundary like any text on its way to the model, so a
 match quoted in it meets the action the profile set there. A
 Live reply is never rewritten, since audio already spoken cannot be taken
 back: `retry` withholds the rest of the cycle and `refuse` says the refusal.
+Under `guardrails.speech: 'as_it_arrives'` a block always ends the call: see
+[Speech as it arrives](#speech-as-it-arrives).
 `outputs.validation.maxRetries` is a separate count, for a reply that fails
 validation. `defineProfile` rejects a setting `blockedReply` does not have, an
 `onBlock` that is neither value, and a `maxRetries` that is not a non-negative
@@ -533,11 +540,49 @@ response's `generate_content` span. The gate stamps it when the response ends:
 | `theorem.media.chunks` | The media chunks the gate read. |
 | `theorem.media.untranscribed` | Chunks read before any transcript of their own provider message, so held until a transcript covered them. |
 | `theorem.media.hold_total_ms`, `theorem.media.hold_max_ms` | How long the chunks waited, added together and the longest, from when the gate read each one. |
-| `theorem.media.long_holds` | Each wait of 150 ms or more as `{ms}:{release}`, at most 32. The release is `same_message`, `transcript`, `turn_event`, `generation_complete`, `finalize` or `dropped`. |
+| `theorem.media.long_holds` | Each wait of 150 ms or more as `{ms}:{release}`, at most 32. The release is `same_message`, `transcript`, `turn_event`, `generation_complete`, `finalize`, `dropped` or `arrival`. |
 | `theorem.media.arrival_gap_max_ms` | The longest time between two chunks reaching the gate. |
 
 A long hold with a short arrival gap is the gate. A long arrival gap is the provider. A profile
 with no gate records the arrival gap and holds of 0.
+
+#### Speech as it arrives
+
+`guardrails.speech` sets when a live reply's sound plays. It applies to a live
+profile only; `defineProfile` rejects it on any other type.
+
+```ts
+guardrails: {
+  detect: { prompt_leak: 'block' },
+  speech: 'as_it_arrives',
+}
+```
+
+| Value | What the person hears |
+| --- | --- |
+| `after_check` (default) | Each piece of sound waits until the words it says pass the checks. A hit stops the reply before it is heard. |
+| `as_it_arrives` | Sound plays as the model sends it. Its words are still checked as they come. Speech is heard before it is read, and a hit ends the call, stopping the rest. |
+
+This is the trade. With `as_it_arrives` the gate adds no wait to the sound
+(`theorem.media.hold_max_ms` is 0, and a release is `arrival`). In exchange,
+what the model said before a hit was heard: the transcript trails the sound,
+so a hit is found after its words have started to play. Under
+`as_it_arrives`:
+
+- Reply text is still held until the checks clear it, as in `after_check`.
+- A hit while the model speaks ends the call at once, whatever
+  `blockedReply.onBlock` says: the session sends its `safety` error and closes
+  the socket with code 1011. No refusal is said, because the sound already in
+  the page would play on under it. The web client stops the sound it queued
+  when the call ends. A hit found only when the reply ends, as a host's `find`
+  on a whole reply, ends the call then.
+- A detector that only flags holds nothing; its `guardrail` event comes out as
+  in `after_check`.
+- Sound may still run ahead of its transcript by 300 ms a character
+  (`MAX_MS_PER_CHAR`) plus 3 s (`AUDIO_AHEAD_MS`). Sound past that waits for
+  more words, in order. Sound no words cover when the reply ends is dropped
+  with one `live.untranscribed-audio` event. A cycle with no transcript at all
+  plays at most its first 3 s and reports it with the same event.
 
 When progressive yield blocks mid-stream, the runner stops releasing
 text/media to the host and finishes the attempt so end-of-attempt
@@ -1911,7 +1956,7 @@ JSON state that would leave the process for the decision provider, and the image
 would go with it (`assets`). It returns only
 `allow` or `block`; a block prevents the request and surfaces a `DecisionError`
 with code `disclosure_blocked` (kind `blocked`). The registry refuses every other
-guardrail field (`quota`, `detect`, `blockedReply`, `network`, and `taint`) on a
+guardrail field (`quota`, `detect`, `blockedReply`, `speech`, `network`, and `taint`) on a
 decision profile, because none has an effect on this bounded request path.
 
 ## Exported API
@@ -1931,7 +1976,7 @@ From `src/guardrails/mod.ts`:
 | Sanitize | `sanitizeProjectId`, `sanitizeTurnRequest`, `sanitizeTurnRequestWithEvents`, `SanitizedTurnRequest` |
 | Events | `guardrailFromHits`, `guardrailFromVerdict`, `guardrailTurnEvent`, `projectGuardrailTurnEvent`, `hitFromSpan`, `projectGuardrailEvent` |
 | Canary | `mintCanary`, `bindCanary`, `wrapUserData`, `scanTextForCanaryLeak`, `scanTextForPromptEcho`, `PROMPT_ECHO_WORDS`, `createCanaryStreamGate`, `eventHasCanary`, `isStreamedCanaryEvent`, `redactCanary`, `OMIT_CANARY`, `USER_OPEN`, `USER_CLOSE`, `createCanaryGateSession`, `filterCanaryGatedEvents`, `CanaryGateResult`, `CanaryGateSession`, `CanaryStreamGate` |
-| Egress / Live | `hitRules`, `EGRESS_RULES`, `BlockedReplySpec`, `BlockedReplyOnBlock`, `BLOCKED_REPLY_ON_BLOCK`, `ResolvedBlockedReply`, `UrlAllow`, `NameAllow`, `UrlDetector`, `ResolvedAllow`, `GivenUrls`, `createOutboundProgressiveGate`, `createProgressiveYieldGate`, `createLiveOutboundGateSession`, `processLiveOutboundBatch`, `finalizeLiveOutboundTurn`, `abortLiveOutboundTurn`, `LiveHeldOutput`, `LiveOutboundBatchResult`, `LiveOutboundGateSession`, `ProgressiveYieldGate`, `ProgressiveYieldGateOptions`, `ProgressiveYieldResult` |
+| Egress / Live | `hitRules`, `EGRESS_RULES`, `BlockedReplySpec`, `BlockedReplyOnBlock`, `BLOCKED_REPLY_ON_BLOCK`, `ResolvedBlockedReply`, `LiveSpeechMode`, `LIVE_SPEECH_MODES`, `UrlAllow`, `NameAllow`, `UrlDetector`, `ResolvedAllow`, `GivenUrls`, `createOutboundProgressiveGate`, `createProgressiveYieldGate`, `createLiveOutboundGateSession`, `processLiveOutboundBatch`, `finalizeLiveOutboundTurn`, `abortLiveOutboundTurn`, `LiveHeldOutput`, `LiveOutboundBatchResult`, `LiveOutboundGateSession`, `ProgressiveYieldGate`, `ProgressiveYieldGateOptions`, `ProgressiveYieldResult` |
 | Network | `assertSafeUrl`, `fetchGuarded`, `dnsOverHttpsResolver`, `isLocalhostName`, `isPrivateOrLocalAddress`, `GuardedFetchOptions`, `ResolveHost`, `DnsOverHttpsOptions`, `NetworkGuardrailSpec` |
 | Quota | `QuotaSlotStatus`, `clientIp`, `quotaBusy`, `quotaExhausted`, `releaseSlot`, `resetSlots`, `skipQuota`, `takeSlot` |
 | Labels | `LABEL_KEYS`, `LabelKey`, `CLIENT_LABEL_KEYS`, `ClientLabelKey`, `HOST_LABEL_KEYS`, `LabelOverrides`, `ReasonKey`, `LabelParams`, `labelCatalogRows`, `labelDefault`, `labelText`, `overrideLabels`, `resetLabels`, `validateLabelOverrides` |

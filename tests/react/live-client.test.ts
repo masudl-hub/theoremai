@@ -1931,6 +1931,45 @@ Deno.test("a relay's error and the close after it end the call once, as failed",
   }
 });
 
+/** A sound queued to play in the page: it counts how often it was stopped. */
+function queuedSound() {
+  return {
+    stops: 0,
+    stop() {
+      this.stops += 1;
+    },
+    disconnect() {},
+  };
+}
+
+Deno.test('a reply the guardrails withhold stops the sound already queued in the page', async () => {
+  for (const handle of [[], [handleEvent('handle-1')]]) {
+    const live = liveHarness();
+    const { client, ends } = endingClient(live);
+    try {
+      await client.connect();
+      await live.ready(live.sockets[0], handle);
+      const sound = queuedSound();
+      Reflect.set(client, 'playbackNodes', [sound]);
+      // What the session sends on a withhold: its error, then a 1011 close.
+      await live.say(live.sockets[0], {
+        type: 'events',
+        events: [{ type: 'error', errorKind: 'safety', error: 'The reply was withheld.' }],
+      });
+      live.sockets[0].state = WebSocket.CLOSED;
+      live.sockets[0].onclose?.call(
+        live.sockets[0] as never,
+        new CloseEvent('close', { wasClean: true, code: 1011 }),
+      );
+      assertEquals(sound.stops, 1);
+      if (handle.length === 0) assertEquals(ends, ['failed:safety']);
+    } finally {
+      client.disconnect();
+      live.restore();
+    }
+  }
+});
+
 Deno.test('a call the other side closes ends as the agent; a broken socket with no handle fails it', async () => {
   const live = liveHarness();
   const { client, ends } = endingClient(live, { resumeOnEnded: false });

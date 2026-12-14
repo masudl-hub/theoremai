@@ -54,6 +54,16 @@ export const BLOCKED_REPLY_ON_BLOCK = [
 /** One of {@linkcode BLOCKED_REPLY_ON_BLOCK}. */
 export type BlockedReplyOnBlock = (typeof BLOCKED_REPLY_ON_BLOCK)[number];
 
+/** When a live reply's sound may play: once its words are checked, or as it arrives. */
+export const LIVE_SPEECH_MODES = [
+  /** Each piece of sound waits until the words it says pass the checks. A hit stops the reply before it is heard. */
+  'after_check',
+  /** Sound plays as it arrives; its words are still checked as they come. Speech is heard before it is read, and a hit ends the call, stopping the rest. */
+  'as_it_arrives',
+] as const;
+/** One of {@linkcode LIVE_SPEECH_MODES}. */
+export type LiveSpeechMode = (typeof LIVE_SPEECH_MODES)[number];
+
 /** What happens once a detector blocks a reply. */
 export interface BlockedReplySpec {
   /**
@@ -308,6 +318,15 @@ export interface ProfileGuardrailsSpec {
    * @remarks What happens once a reply is blocked. Left out, the model rewrites it once.
    */
   blockedReply?: BlockedReplySpec;
+  /**
+   * Whether a live call's reply is heard only after its words pass the checks, or as it arrives.
+   *
+   * @remarks `after_check` (the default) holds each piece of sound until the words it says are
+   * checked, so a hit stops the reply before anyone hears it. `as_it_arrives` plays the sound as the
+   * model sends it and checks the words as they come: a hit ends the call at once, whatever
+   * `blockedReply.onBlock` says, and the sound already played was heard.
+   */
+  speech?: LiveSpeechMode;
   /** Addresses HTTP and MCP tools may reach. */
   network?: NetworkGuardrailSpec;
   /** Tool limits after a remote read. */
@@ -360,6 +379,8 @@ export interface ResolvedGuardrailPolicy {
   /** What `ungiven_images` and `ungiven_links` let through besides the given URLs. */
   allow: ResolvedAllow;
   blockedReply: ResolvedBlockedReply;
+  /** When a live reply's sound plays. */
+  speech: LiveSpeechMode;
   network?: NetworkGuardrailSpec;
   quota?: QuotaGuardrailSpec;
   taint?: TaintGuardrailSpec;

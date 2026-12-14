@@ -133,7 +133,7 @@ Deno.test('defineProfile refuses a guardrails key it does not know, and checks a
   assertThrows(
     profile({ egress: { enforce: () => ({ action: 'allow' }) } }),
     TheoremError,
-    'guardrails.egress is not a setting; it takes quota, detect, blockedReply, network, taint',
+    'guardrails.egress is not a setting; it takes quota, detect, blockedReply, speech, network, taint',
   );
   assertThrows(
     profile({ taint: { afterRemoteRead: 'write' } }),

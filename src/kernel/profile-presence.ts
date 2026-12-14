@@ -118,6 +118,7 @@ export const PROFILE_FIELD_PRESENCE: Readonly<Record<string, ProfileFieldPresenc
   'guardrails.blockedReply': { unset: 'One rewrite' },
   'guardrails.blockedReply.onBlock': { unset: 'retry', value: 'retry' },
   'guardrails.blockedReply.maxRetries': { unset: '1', value: 1 },
+  'guardrails.speech': { unset: 'after_check', value: 'after_check' },
   'guardrails.network.allowPrivateNetworks': { unset: 'Off', value: false },
   'guardrails.network.allowedHosts': { unset: 'None', value: [] },
   'guardrails.network.allowedSchemes': {

@@ -22,6 +22,7 @@ function resolveGuardrailPolicy(spec: ProfileGuardrailsSpec | undefined): Resolv
     detect: resolveDetect(spec?.detect),
     allow: resolveAllow(spec?.detect),
     blockedReply: resolveBlockedReply(spec?.blockedReply),
+    speech: spec?.speech ?? 'after_check',
     network: spec?.network,
     quota: spec?.quota,
     taint: spec?.taint,

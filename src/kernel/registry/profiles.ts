@@ -13,6 +13,7 @@ import {
   type BlockedReplySpec,
   type DecisionGuardrailsSpec,
   type HostGuardrailsSpec,
+  LIVE_SPEECH_MODES,
   type ProfileGuardrailsSpec,
   TAINT_GATES,
   type TaintGuardrailSpec,
@@ -752,6 +753,10 @@ function assertGuardrails(profileId: string, guardrails: ProfileGuardrailsSpec |
     throw fail(`guardrails.${unknown} is not a setting; it takes ${GUARDRAIL_KEYS.join(', ')}`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
   }
   assertBlockedReply(guardrails?.blockedReply, fail);
+  const speech = guardrails?.speech;
+  if (speech !== undefined && !LIVE_SPEECH_MODES.includes(speech)) {
+    throw fail(`guardrails.speech must be one of ${LIVE_SPEECH_MODES.join(', ')}`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+  }
   assertTaint(guardrails?.taint, fail);
 }
 
@@ -759,6 +764,7 @@ const GUARDRAIL_KEYS: readonly string[] = [
   'quota',
   'detect',
   'blockedReply',
+  'speech',
   'network',
   'taint',
 ] satisfies (keyof ProfileGuardrailsSpec)[];

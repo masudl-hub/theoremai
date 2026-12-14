@@ -55,6 +55,11 @@ export interface LiveOutboundGateSession {
   unheard?: true;
   /** How long media waits in the gate, for the response's trace. */
   holds: MediaHoldClock;
+  /**
+   * `as_it_arrives` only: audio that would take the cycle past what its transcript so far could
+   * say, waiting for more words, in arrival order.
+   */
+  ahead: LiveHeldOutput[];
 }
 
 /** What the gate does with a batch of a live model's events: `emit` what is released, `withhold` with an error, or stay `idle` when nothing is released yet. */
@@ -101,14 +106,16 @@ async function createLiveOutboundGateSession(
     withholdVisible: false,
     spokenMs: 0,
     holds: createMediaHoldClock(),
+    ahead: [],
     ...(thoughts ? { thoughts } : {}),
   };
 }
 
 function resetCycle(session: LiveOutboundGateSession): void {
-  for (const item of session.held) {
+  for (const item of [...session.held, ...session.ahead]) {
     if (item.arrivedAt !== undefined) session.holds.release(item.arrivedAt, 'dropped');
   }
+  session.ahead = [];
   const carry = session.gate?.carryOut();
   session.gate = outboundProgressiveGate(session.policy, session.context, 'live_reply', carry);
   session.held = [];
@@ -189,22 +196,82 @@ function speakIfTranscribed(
   event: TurnEventOf<'media'>,
   into: TurnEvent[],
 ): boolean {
+  if (fitsTranscript(session, gate, event)) {
+    session.spokenMs += audioDurationMs(event.media) ?? 0;
+    into.push(event);
+    return true;
+  }
+  reportUnheard(session, into);
+  return false;
+}
+
+/** Whether `event` keeps the cycle's audio within what its transcript read so far could say. */
+function fitsTranscript(
+  session: LiveOutboundGateSession,
+  gate: ProgressiveYieldGate,
+  event: TurnEventOf<'media'>,
+): boolean {
   const ms = audioDurationMs(event.media);
-  if (ms === undefined) {
-    into.push(event);
-    return true;
-  }
-  const said = gate.accumulated().length * MAX_MS_PER_CHAR + AUDIO_AHEAD_MS;
-  if (session.spokenMs + ms <= said) {
-    session.spokenMs += ms;
-    into.push(event);
-    return true;
-  }
-  if (session.unheard) return false;
+  if (ms === undefined) return true;
+  return session.spokenMs + ms <= gate.accumulated().length * MAX_MS_PER_CHAR + AUDIO_AHEAD_MS;
+}
+
+/** Reports `live.untranscribed-audio` once a cycle. */
+function reportUnheard(session: LiveOutboundGateSession, into: TurnEvent[]): void {
+  if (session.unheard) return;
   session.unheard = true;
   const guardrail = guardrailFromHits('live_outbound', 'untrusted', [UNTRANSCRIBED_HIT], 'block');
   if (guardrail) into.push(guardrail);
-  return false;
+}
+
+/**
+ * `as_it_arrives`: media goes out as it arrives, not behind its transcript. Audio past what the
+ * transcript so far could say waits for more words; after a block, none goes out.
+ */
+function playMedia(
+  session: LiveOutboundGateSession,
+  gate: ProgressiveYieldGate,
+  event: TurnEventOf<'media'>,
+  transcribed: boolean,
+  into: TurnEvent[],
+): void {
+  const arrivedAt = session.holds.arrive(transcribed);
+  if (session.withholdVisible) {
+    session.holds.release(arrivedAt, 'dropped');
+    return;
+  }
+  session.ahead.push({ event, start: 0, end: 0, arrivedAt, transcribed });
+  playAhead(session, gate, into, 'arrival');
+}
+
+/** Release the audio waiting for words, in order, as far as the transcript so far covers it. */
+function playAhead(
+  session: LiveOutboundGateSession,
+  gate: ProgressiveYieldGate,
+  into: TurnEvent[],
+  cause: MediaRelease,
+): void {
+  for (let item = session.ahead[0]; item !== undefined; item = session.ahead[0]) {
+    if (item.event.type !== 'media' || !fitsTranscript(session, gate, item.event)) return;
+    session.spokenMs += audioDurationMs(item.event.media) ?? 0;
+    into.push(item.event);
+    if (item.arrivedAt !== undefined) session.holds.release(item.arrivedAt, cause);
+    session.ahead.shift();
+  }
+}
+
+/** The audio still waiting when no more words can come: dropped, and reported once. */
+function dropAhead(session: LiveOutboundGateSession, into: TurnEvent[]): void {
+  if (session.ahead.length === 0) return;
+  for (const item of session.ahead) {
+    if (item.arrivedAt !== undefined) session.holds.release(item.arrivedAt, 'dropped');
+  }
+  session.ahead = [];
+  reportUnheard(session, into);
+}
+
+function playsOnArrival(session: LiveOutboundGateSession): boolean {
+  return session.policy.speech === 'as_it_arrives';
 }
 
 /**
@@ -229,6 +296,10 @@ function applyScan(
     session.promptLeaks = leaks;
   }
   session.withholdVisible = true;
+  for (const item of session.ahead) {
+    if (item.arrivedAt !== undefined) session.holds.release(item.arrivedAt, 'dropped');
+  }
+  session.ahead = [];
   // why: A detector's stop is reported once, by the verdict on the whole reply.
   const guardrail = result.boundary
     ? undefined
@@ -294,6 +365,9 @@ function holdStreamChunk(
   const result = gate.process(text);
   // why: A withheld cycle keeps feeding the window so finalize judges the whole of it.
   if (!session.withholdVisible) applyScan(session, gate, result, into, 'transcript');
+  if (!session.withholdVisible && playsOnArrival(session)) {
+    playAhead(session, gate, into, 'transcript');
+  }
 }
 
 /** Passes one provider message's events through the outbound gate: reply text and audio are held until the egress checks clear them, a prompt leak, or egress hit withholds, and thoughts go through the thought guard. */
@@ -301,66 +375,109 @@ function processLiveOutboundBatch(
   session: LiveOutboundGateSession,
   events: TurnEvent[],
 ): LiveOutboundBatchResult {
-  const toEmit: TurnEvent[] = [];
   const { gate } = session;
-  if (!gate) {
-    // why: Nothing reads the reply, but a thought is read at its own boundary.
-    for (const event of events) {
-      if (event.type === 'media') session.holds.release(session.holds.arrive(true), 'same_message');
-    }
-    const { thoughts } = session;
-    if (!thoughts) return emitOrIdle(events);
-    return emitOrIdle(
-      events.flatMap((event) =>
-        event.type === 'thought' ? thoughtEvents(thoughts.push(event.text), event) : [event],
-      ),
-    );
-  }
-
+  if (!gate) return passUngated(session, events);
+  const toEmit: TurnEvent[] = [];
   // why: One batch is one provider message: its transcript is its audio's.
-  let transcribed = false;
+  const message = { transcribed: false };
   for (const event of events) {
-    if (isStreamedCanaryEvent(event)) {
-      transcribed ||= Boolean(event.text);
-      holdStreamChunk(session, gate, event, toEmit);
-      continue;
-    }
-
-    if (event.type === 'media') {
-      holdMedia(session, gate, event, transcribed);
-      // why: Media not yet held until the next event can release it now.
-      if (!session.withholdVisible) {
-        releaseHeld(session, gate, clearedTo(gate), toEmit, 'transcript');
-      }
-      continue;
-    }
-
-    flushHeld(session, gate, toEmit);
-    if (isGenerationComplete(event)) {
-      releaseSpoken(session, gate, toEmit);
-    }
-
-    // why: The model's tool call is read at its `tool_arguments` boundary.
-    const leak =
-      event.type === 'tool'
-        ? undefined
-        : eventLeak(event, session.context, session.policy.detect, 'live_reply');
-    if (leak?.stop) {
-      return withholdResult(promptLeakReason(leak.hits), leak.hits, toEmit);
-    }
-    if (leak) {
-      const flagged = detectEvent('live_reply', { action: 'flag', hits: leak.hits });
-      if (flagged) toEmit.push(guardrailTurnEvent(flagged));
-    }
-
-    if (event.type === 'thought' && session.thoughts) {
-      toEmit.push(...thoughtEvents(session.thoughts.push(event.text), event));
-      continue;
-    }
-    toEmit.push(event);
+    const ended = gateEvent(session, gate, event, message, toEmit);
+    if (ended) return ended;
   }
-
   return emitOrIdle(toEmit);
+}
+
+/** A message when nothing reads the reply: only a thought is read, at its own boundary. */
+function passUngated(
+  session: LiveOutboundGateSession,
+  events: TurnEvent[],
+): LiveOutboundBatchResult {
+  for (const event of events) {
+    if (event.type === 'media') session.holds.release(session.holds.arrive(true), 'same_message');
+  }
+  const { thoughts } = session;
+  if (!thoughts) return emitOrIdle(events);
+  return emitOrIdle(
+    events.flatMap((event) =>
+      event.type === 'thought' ? thoughtEvents(thoughts.push(event.text), event) : [event],
+    ),
+  );
+}
+
+/** One event of a provider message through the gate; a result when the cycle ends at it. */
+function gateEvent(
+  session: LiveOutboundGateSession,
+  gate: ProgressiveYieldGate,
+  event: TurnEvent,
+  message: { transcribed: boolean },
+  into: TurnEvent[],
+): LiveOutboundBatchResult | undefined {
+  if (isStreamedCanaryEvent(event)) {
+    message.transcribed ||= Boolean(event.text);
+    holdStreamChunk(session, gate, event, into);
+    return endsAtHit(session, gate, into);
+  }
+  if (event.type === 'media') {
+    gateMedia(session, gate, event, message.transcribed, into);
+    return undefined;
+  }
+  flushHeld(session, gate, into);
+  const hit = endsAtHit(session, gate, into);
+  if (hit) return hit;
+  if (isGenerationComplete(event)) releaseSpoken(session, gate, into);
+  return passEvent(session, event, into);
+}
+
+/** `as_it_arrives`: the withhold that ends the call once a hit was found. */
+function endsAtHit(
+  session: LiveOutboundGateSession,
+  gate: ProgressiveYieldGate,
+  into: TurnEvent[],
+): LiveOutboundBatchResult | undefined {
+  // why: Sound already in the page plays on until the call ends, so a hit ends it now.
+  if (!session.withholdVisible || !playsOnArrival(session)) return undefined;
+  return withholdAtHit(session, gate, into);
+}
+
+/** Media plays as it arrives, or waits until the transcript that says it clears. */
+function gateMedia(
+  session: LiveOutboundGateSession,
+  gate: ProgressiveYieldGate,
+  event: TurnEventOf<'media'>,
+  transcribed: boolean,
+  into: TurnEvent[],
+): void {
+  if (playsOnArrival(session)) {
+    playMedia(session, gate, event, transcribed, into);
+    return;
+  }
+  holdMedia(session, gate, event, transcribed);
+  // why: Media not yet held until the next event can release it now.
+  if (!session.withholdVisible) releaseHeld(session, gate, clearedTo(gate), into, 'transcript');
+}
+
+/** Any other event: read for a leak, then passed on, a thought through its guard. */
+function passEvent(
+  session: LiveOutboundGateSession,
+  event: TurnEvent,
+  into: TurnEvent[],
+): LiveOutboundBatchResult | undefined {
+  // why: The model's tool call is read at its `tool_arguments` boundary.
+  const leak =
+    event.type === 'tool'
+      ? undefined
+      : eventLeak(event, session.context, session.policy.detect, 'live_reply');
+  if (leak?.stop) return withholdResult(promptLeakReason(leak.hits), leak.hits, into);
+  if (leak) {
+    const flagged = detectEvent('live_reply', { action: 'flag', hits: leak.hits });
+    if (flagged) into.push(guardrailTurnEvent(flagged));
+  }
+  if (event.type === 'thought' && session.thoughts) {
+    into.push(...thoughtEvents(session.thoughts.push(event.text), event));
+    return undefined;
+  }
+  into.push(event);
+  return undefined;
 }
 
 /** What a thought guard released, after the event saying what it omitted from it. */
@@ -396,6 +513,26 @@ function releaseSpoken(
     return;
   }
   releaseHeld(session, gate, whole, into, 'generation_complete', true);
+  // why: The transcript is whole, so audio still waiting for words will get none.
+  if (playsOnArrival(session)) dropAhead(session, into);
+}
+
+/**
+ * `as_it_arrives`: a hit while the model speaks ends the call at once, whatever
+ * `blockedReply.onBlock` says. The sound before it is already in the page; ending the call stops it.
+ */
+function withholdAtHit(
+  session: LiveOutboundGateSession,
+  gate: ProgressiveYieldGate,
+  prior: TurnEvent[],
+): LiveOutboundBatchResult {
+  const verdict = finalEgressVerdict(session, gate, prior);
+  resetCycle(session);
+  if (verdict.action === 'withhold') return verdict;
+  const events = (verdict.action === 'emit' ? verdict.events : prior).filter(
+    (event) => event.type !== 'text' && event.type !== 'media',
+  );
+  return { action: 'withhold', error: new TheoremError('safety', WITHHELD_REASON.egress), events };
 }
 
 function emitOrIdle(events: TurnEvent[]): LiveOutboundBatchResult {
@@ -430,7 +567,7 @@ function finalEgressVerdict(
 
   if (stopped) {
     // why: Live never rewrites: audio already spoken cannot be taken back for another try.
-    if (blockedReply.onBlock === 'refuse') {
+    if (blockedReply.onBlock === 'refuse' && !playsOnArrival(session)) {
       const text = refusalAfter(shown, session.context.labels);
       return { action: 'emit', events: [...events, { type: 'text', text }], refused: true };
     }
@@ -467,6 +604,11 @@ function finalizeCycle(
 ): LiveOutboundBatchResult {
   const events: TurnEvent[] = [];
   flushHeld(session, gate, events);
+  if (playsOnArrival(session)) {
+    // why: Audio of a cycle with no transcript went out unread: its first seconds are reported.
+    if (!gate.accumulated() && session.spokenMs > 0) reportUnheard(session, events);
+    dropAhead(session, events);
+  }
   if (!gate.accumulated()) {
     return emitOrIdle(dropUntranscribed(session, events));
   }

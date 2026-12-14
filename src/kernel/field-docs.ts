@@ -255,6 +255,8 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'guardrails.quota': 'A daily turn limit. Your server enforces it with takeSlot.',
   'guardrails.quota.perDay':
     'Turns each client IP may run on this profile per UTC day, one at a time; counts live in the process, and a loopback caller is not counted.',
+  'guardrails.speech':
+    "Whether a live call's reply is heard only after its words pass the checks, or as it arrives.",
   'guardrails.taint': 'Tool limits after a remote read.',
   'guardrails.taint.afterRemoteRead':
     "What happens to a tool call that changes something, by the tool's access, once the turn has read a remote tool's result. Read-only calls always run.",
@@ -791,6 +793,7 @@ export const OPTION_DOCS: Readonly<
     | 'ERROR_KINDS'
     | 'LIVE_ACTIVITY_HANDLINGS'
     | 'LIVE_END_SENSITIVITIES'
+    | 'LIVE_SPEECH_MODES'
     | 'LIVE_START_SENSITIVITIES'
     | 'PARTIAL_REPLY_MODES'
     | 'PROFILE_TYPES'
@@ -881,6 +884,12 @@ export const OPTION_DOCS: Readonly<
   LIVE_END_SENSITIVITIES: {
     END_SENSITIVITY_LOW: 'Ends speech less often, waiting through pauses.',
     END_SENSITIVITY_HIGH: 'Ends speech more often, at shorter pauses.',
+  },
+  LIVE_SPEECH_MODES: {
+    after_check:
+      'Each piece of sound waits until the words it says pass the checks. A hit stops the reply before it is heard.',
+    as_it_arrives:
+      'Sound plays as it arrives; its words are still checked as they come. Speech is heard before it is read, and a hit ends the call, stopping the rest.',
   },
   LIVE_START_SENSITIVITIES: {
     START_SENSITIVITY_LOW: 'Detects the start of speech less often.',

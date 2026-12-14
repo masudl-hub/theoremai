@@ -19,6 +19,7 @@ import type { LabelKey } from '../guardrails/labels.ts';
 import {
   BLOCKED_REPLY_ON_BLOCK,
   type BlockedReplyOnBlock,
+  LIVE_SPEECH_MODES,
   TAINT_GATES,
 } from '../guardrails/types.ts';
 import { FIELD_DOCS, OPTION_DOCS } from './field-docs.ts';
@@ -581,6 +582,11 @@ export const PROFILE_FIELDS: Record<string, FieldMeta> = withScopeAndPresence({
     OPTION_DOCS.BLOCKED_REPLY_ON_BLOCK,
   ),
   'guardrails.blockedReply.maxRetries': field('number'),
+  'guardrails.speech': field(
+    unionType(LIVE_SPEECH_MODES),
+    LIVE_SPEECH_MODES,
+    OPTION_DOCS.LIVE_SPEECH_MODES,
+  ),
   'guardrails.network': field('NetworkGuardrailSpec'),
   'guardrails.network.allowPrivateNetworks': field('boolean'),
   'guardrails.network.allowedHosts': field('string[]'),

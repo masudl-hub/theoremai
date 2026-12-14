@@ -562,6 +562,51 @@ Deno.test('a call the user spoke over settles on the line that made it, never on
   assertEquals(foldEachLine(host.held()), [['text', 'tool:complete'], ['text']]);
 });
 
+for (const ungated of [false, true]) {
+  const gate = ungated ? 'with no outbound gate' : 'through the outbound gate';
+  Deno.test(`a model line the user spoke over is kept interrupted, with the words its transcript got to, ${gate}`, async () => {
+    const host = lineHost();
+    const call = await openLines(
+      `lines_interrupted_${ungated}`,
+      host.lines,
+      [],
+      undefined,
+      undefined,
+      ungated,
+    );
+    await call.session.sendAudio(AUDIO);
+    await call.deliver(heard('Tell me about ferns.'), speech(800), said('Ferns like shade and'));
+    await call.deliver(speech(400), { serverContent: { interrupted: true } }, TURN_COMPLETE);
+    await call.session.sendAudio(AUDIO);
+    await call.deliver(heard('Wait.'), said('Yes?'), TURN_COMPLETE);
+    await call.end();
+    const model = host.kept.filter((line) => line.role === 'assistant');
+    assertEquals(
+      model.map((line) => line.end),
+      ['interrupted', 'finished'],
+    );
+    const [first] = model;
+    assertEquals('Ferns like shade and'.startsWith(first?.text ?? '-'), true);
+    assertEquals(
+      host.kept.filter((line) => line.role === 'user').map((line) => line.end),
+      ['finished', 'finished'],
+    );
+  });
+}
+
+Deno.test('a model line with no words whose turn was interrupted is kept finished', async () => {
+  const host = lineHost();
+  const call = await openLines('lines_interrupted_no_words', host.lines);
+  await call.session.sendAudio(AUDIO);
+  await call.deliver(heard('Look it up.'), lookup);
+  await call.deliver({ serverContent: { interrupted: true } }, TURN_COMPLETE);
+  await call.end();
+  assertEquals(
+    host.kept.filter((line) => line.role === 'assistant').map((line) => line.end),
+    ['finished'],
+  );
+});
+
 Deno.test('a call that settles after the call ended still settles on the line that made it', async () => {
   const host = lineHost();
   let release = () => {};

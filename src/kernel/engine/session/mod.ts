@@ -207,10 +207,11 @@ export type LiveLineEvent = { type: 'text'; text: string } | LiveLineWork;
  * coming: the model was still generating them (it had neither called a tool nor finished
  * generating since), or the provider was still hearing the user's last words (interim). Words
  * that arrive after a call but were spoken before it (no sound of the line came after the call)
- * do not count as still coming. A cut-off
+ * do not count as still coming. `interrupted`: a model line with words whose turn the user
+ * interrupted by speaking over it; it holds the words as far as the transcript got. A cut-off
  * line holds the words as far as they got. `finished`: any other line.
  */
-export type LiveLineEnd = 'finished' | 'cut_off';
+export type LiveLineEnd = 'finished' | 'cut_off' | 'interrupted';
 
 /**
  * One line of the call: all the user said before the model acted on it, or all the model said
@@ -1430,7 +1431,7 @@ function buildLiveSession(args: {
   };
 
   /** Close the model's line at the end of its turn: kept, then its note goes to the model. */
-  const closeAssistantLine = async (ending: boolean) => {
+  const closeAssistantLine = async (ending: boolean, interrupted = false) => {
     const text = assistantLine.trim();
     // why: words come from the transcript, which lags the audio; work goes where it was spoken.
     const events = lineSpeech.order(assistantEvents);
@@ -1449,7 +1450,8 @@ function buildLiveSession(args: {
       text,
       events,
       sent: 0,
-      end: ending && speaking ? 'cut_off' : 'finished',
+      // why: the page stops playing a reply the user spoke over, so its words were not all heard.
+      end: ending && speaking ? 'cut_off' : interrupted && text ? 'interrupted' : 'finished',
     };
     // why: A phase of a call this line holds may arrive from here on, while the line is being kept.
     for (const event of events) {
@@ -1538,9 +1540,9 @@ function buildLiveSession(args: {
   };
 
   /** The turn ended: what the user said that drew no reply, then what the model said. */
-  const closeTurnLines = async () => {
+  const closeTurnLines = async (interrupted = false) => {
     await closeUserLine(false);
-    await closeAssistantLine(false);
+    await closeAssistantLine(false, interrupted);
   };
 
   let linesEnded: Promise<void> | undefined;
@@ -2223,7 +2225,7 @@ function buildLiveSession(args: {
       }
       return;
     }
-    await closeTurnLines();
+    await closeTurnLines(interrupted);
     const boundaryDone = boundaryDoneEvents(ending, turnPhase, interrupted, withholdClose);
     for await (const ev of endCycleAroundDone(boundaryDone)) {
       yield projectGuardrailTurnEvent(stampDone(ev), includeMatch);

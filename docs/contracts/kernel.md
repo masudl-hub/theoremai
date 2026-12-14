@@ -2302,9 +2302,10 @@ A turn in which the model worked and said nothing is a model line with empty `te
 Every line carries `end` (`LiveLineEnd`), how it ended:
 
 - `cut_off`: the session ended while the line's words were still coming. For a model line: words arrived, and since them the model had neither called a tool nor finished generating (`generation_complete`). Words that arrive after a call but were spoken before it (no sound of the line came after the call) do not count: their line ends in the call. For a user line: the provider was still hearing its last words (interim). The line holds the words as far as they got: for a user line, its final words, then its last interim words. A `done` drops the interim words, as the captions do.
+- `interrupted`: a model line with words whose turn ended `interrupted`: the user spoke over it, and the page stopped playing it. It holds the words as far as the transcript got, with its work placed as above. A session that ends mid-line keeps `cut_off`. A model line with no words, and a user line, are never `interrupted`.
 - `finished`: any other line. A model line whose words ended in a tool call or a finished generation is finished, even when the session ends before its turn does, as when the model hangs up.
 
-A cut-off line is still a line the user saw. Store it under its id as you store any other, and keep its `end`, so a reader can tell half a sentence from a whole one.
+A cut-off or interrupted line is still a line the user saw. Store it under its id as you store any other, and keep its `end`, so a reader can tell half a sentence from a whole one.
 
 `LiveLines` has four functions:
 

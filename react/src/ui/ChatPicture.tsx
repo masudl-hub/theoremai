@@ -18,12 +18,6 @@ const shapes = new Map<string, PictureShape>();
 /** A picture's shape, width over height, and how many pixels wide it is. */
 type PictureShape = { ratio: number; pixels: number };
 
-/**
- * The tallest a picture in the chat is drawn, as height over width: a taller picture is drawn
- * narrower, whole, at this height, rather than cropped (Masud, BONS-114).
- */
-const TALLEST = 4 / 3;
-
 /** The picture at `src`'s shape, or `null` when it cannot be read. */
 function readShape(src: string): Promise<PictureShape | null> {
   const picture = new Image();
@@ -62,16 +56,11 @@ function usePictureShapes(
   return srcs.map((src) => (src === undefined ? undefined : (shapes.get(src) ?? read.get(src))));
 }
 
-/** How much of its room a picture's width takes: all of it, unless the picture is taller than `TALLEST`. */
-function shareOfRoom(shape: PictureShape): number {
-  return Math.min(1, shape.ratio * TALLEST);
-}
-
 /**
  * A picture at its own shape, so it is never stretched or cropped, that opens full size on a tap.
- * It fills `width` unless it is taller than `TALLEST`, then it is narrower at that height. It is
- * never wider than its own pixels on this screen, so it is never blown up: a small picture shows
- * small, and opens to be seen whole.
+ * It fills `width`, however tall that makes it, so the pictures in a column share one width and
+ * edge (Masud, BONS-114). It is never wider than its own pixel width in the page's pixels, so a
+ * small picture is never blown up: it shows small, and opens to be seen whole.
  */
 function PictureCard(props: {
   src: string;
@@ -84,15 +73,16 @@ function PictureCard(props: {
   maxWidth?: number;
   onOpen: () => void;
 }) {
-  const share = shareOfRoom(props.shape);
-  // why: A picture drawn wider than its pixels on this screen is blown up, and pixelated.
-  const pixels = props.shape.pixels / (globalThis.devicePixelRatio || 1);
+  // why: A picture drawn wider than its own pixel width is blown up, and pixelated. The page's
+  // pixels, not the screen's: on a sharp screen that would draw an ordinary photo at half its
+  // column, and the pictures of one column at as many widths (Masud, BONS-114).
+  const pixels = props.shape.pixels;
   return (
     <ClickableCard
       label={props.label}
       onClick={props.onOpen}
       padding={0}
-      width={share === 1 ? props.width : `calc(${props.width} * ${share})`}
+      width={props.width}
       maxWidth={Math.min(pixels, props.maxWidth ?? pixels)}
     >
       <AspectRatio ratio={props.shape.ratio} fit="cover">
@@ -144,7 +134,7 @@ function columnsOf(placed: readonly Placed[]): Placed[][] {
   for (const picture of placed) {
     const shorter = heights[1] !== undefined && heights[1] < (heights[0] ?? 0) ? 1 : 0;
     columns[shorter]?.push(picture);
-    heights[shorter] = (heights[shorter] ?? 0) + Math.min(1 / picture.shape.ratio, TALLEST);
+    heights[shorter] = (heights[shorter] ?? 0) + 1 / picture.shape.ratio;
   }
   return columns;
 }

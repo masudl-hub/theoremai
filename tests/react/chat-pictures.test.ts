@@ -256,7 +256,7 @@ Deno.test('each picture goes under the shorter column, so pictures of any shape 
   await page.end();
 });
 
-Deno.test('a tall picture is drawn whole and narrower, no taller than four thirds its room', async () => {
+Deno.test('a tall picture fills its column, drawn whole and taller', async () => {
   const page = await shown([
     { id: 'u1', kind: 'user-text', text: 'Show me' },
     { id: 'm1', kind: 'media', mimeType: 'image/png', data: TALL },
@@ -266,14 +266,13 @@ Deno.test('a tall picture is drawn whole and narrower, no taller than four third
   );
   assert(picture, 'the picture shows');
   assertEquals(ratioOf(picture), 420 / 800, 'at its own shape: nothing cropped or stretched');
-  assertEquals(
-    cardOf(picture)?.style.getPropertyValue('--x-width'),
-    `calc(100% * ${(420 / 800) * (4 / 3)})`,
-  );
+  assertEquals(cardOf(picture)?.style.getPropertyValue('--x-width'), '100%');
   await page.end();
 });
 
-Deno.test('a picture is never drawn wider than its own pixels, so it is never blown up', async () => {
+Deno.test('a picture is never drawn wider than its own pixel width, on a sharp screen too', async () => {
+  // A sharp screen counts two of its pixels to one of the page's: the picture's width still holds.
+  Object.defineProperty(globalThis, 'devicePixelRatio', { value: 2, configurable: true });
   const page = await shown([
     { id: 'u1', kind: 'user-text', text: 'Show me' },
     { id: 'm1', kind: 'media', mimeType: 'image/png', data: PORTRAIT },
@@ -284,6 +283,7 @@ Deno.test('a picture is never drawn wider than its own pixels, so it is never bl
   assert(picture, 'the picture shows');
   assertEquals(cardOf(picture)?.style.getPropertyValue('--x-maxWidth'), '600px');
   await page.end();
+  Reflect.deleteProperty(globalThis, 'devicePixelRatio');
 });
 
 Deno.test('a picture that cannot be read shows as its named file', async () => {

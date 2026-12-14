@@ -1085,6 +1085,7 @@ from `media`, so the two never disagree. The `complete` event carries `media`, a
 the stored operation outcome keeps it, so a detached call settles with the same parts.
 
 - **Function tools** return the parts as `parts` in their output.
+- **Page tools** (`answeredBy: 'page'`) return the parts as `parts` in the output the page sends.
 - **HTTP and MCP tools** declare `media: (output) => ToolMediaEntry[]`. An entry is
   `{ url, sent?: true }`, a picture the kernel fetches, or a reference, kept as it is. A
   reference that breaks the part shape is an `images_unfetched` warning, as an address that is
@@ -1099,6 +1100,13 @@ the stored operation outcome keeps it, so a detached call settles with the same 
   sent bytes and the references. The `complete` event says `hidden: true`, so a reader that
   must get only what the model read, such as the MCP handler, takes `readBack` alone.
 - **A call the guard blocks, or a call that fails,** shows no media.
+
+On a Gemini Live call the model reads the answer first and the bytes next. `geminiLive` sends the
+`functionResponse` with the guarded text, then a `clientContent` user turn that holds only the
+bytes and completes the turn. The history replays a tool message the same way: its answer, then
+a user turn with its bytes. Asked to box a thing on a picture a tool returned, while the camera
+kept streaming, `gemini-4-live` boxed it right 12 times of 32 when the picture rode in the
+`functionResponse`, and 29 times of 32 as a user turn (probed 14/12/2026, on the live send only).
 
 The kernel fetches a `{ url }` entry once a call succeeds and its result has passed the
 `tool_output` guard and the after-call stages. It fetches each distinct https address once, and

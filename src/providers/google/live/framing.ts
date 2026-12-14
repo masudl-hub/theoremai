@@ -207,33 +207,50 @@ function contentPart(part: InteractionPart): Record<string, unknown> {
 }
 
 /**
- * A `tool` message as one `functionResponse` part in a `user` turn (probed 23/09/2026).
- * Text parts are the `result`; media rides nested in `functionResponse.parts`.
+ * The media of a tool's answer as a `user` turn of its own, sent after the function response;
+ * `null` when the answer holds none. Text parts are the response's `result`, not media.
+ *
+ * probed 14/12/2026: gemini-4-live, asked mid-call to box a named thing on a picture a tool
+ * returned while the camera kept streaming, boxed it right 12 times of 32 when the picture rode in
+ * `functionResponse.parts`, and 29 of 32 when it came alone as a user turn after the response.
+ * The history replays a tool message the same way so the model reads one shape; that replay was
+ * not probed.
  */
-function functionResponseTurn(msg: TurnHistoryMessage): Record<string, unknown> {
+function toolMediaTurn(parts: readonly InteractionPart[]): Record<string, unknown> | null {
+  const media = parts.filter((part) => part.type !== 'text');
+  return media.length > 0 ? { role: 'user', parts: media.map(contentPart) } : null;
+}
+
+/**
+ * A `tool` message as one `functionResponse` part in a `user` turn (probed 23/09/2026), its text
+ * parts the `result`, then its media as a turn of its own (`toolMediaTurn`).
+ */
+function functionResponseTurns(msg: TurnHistoryMessage): Record<string, unknown>[] {
   const parts = historyMessageParts(msg);
   const result = parts
     .map((part) => (part.type === 'text' ? part.text : ''))
     .filter(Boolean)
     .join('\n');
-  const media = parts.filter((part) => part.type !== 'text').map(contentPart);
-  return {
-    role: 'user',
-    parts: [
-      {
-        functionResponse: {
-          ...historyToolIdentity({ id: msg.tool_call_id, name: msg.name }),
-          response: { result },
-          ...(media.length > 0 ? { parts: media } : {}),
+  const media = toolMediaTurn(parts);
+  return [
+    {
+      role: 'user',
+      parts: [
+        {
+          functionResponse: {
+            ...historyToolIdentity({ id: msg.tool_call_id, name: msg.name }),
+            response: { result },
+          },
         },
-      },
-    ],
-  };
+      ],
+    },
+    ...(media ? [media] : []),
+  ];
 }
 
-function historyTurnToGoogleTurn(msg: TurnHistoryMessage): Record<string, unknown> {
+function historyTurnsToGoogleTurns(msg: TurnHistoryMessage): Record<string, unknown>[] {
   if (msg.role === 'tool') {
-    return functionResponseTurn(msg);
+    return functionResponseTurns(msg);
   }
   const role = msg.role === 'assistant' ? 'model' : 'user';
   const parts = historyMessageParts(msg).map(contentPart);
@@ -246,7 +263,7 @@ function historyTurnToGoogleTurn(msg: TurnHistoryMessage): Record<string, unknow
       },
     });
   }
-  return { role, parts };
+  return [{ role, parts }];
 }
 
 /**
@@ -264,7 +281,7 @@ export function buildGeminiLiveClientContent(
   return {
     clientContent: {
       turns: [
-        ...history.map(historyTurnToGoogleTurn),
+        ...history.flatMap(historyTurnsToGoogleTurns),
         ...(context.length ? [{ role: 'user', parts: context.map((text) => ({ text })) }] : []),
       ],
       turnComplete: true,
@@ -301,27 +318,32 @@ function liveFunctionResponsePayload(output: unknown): Record<string, unknown> {
   return { result: output };
 }
 
-export function buildGeminiLiveToolResponse(
+/**
+ * The frames that answer one tool call: its function response, then the media it holds as a user
+ * turn that completes it (`toolMediaTurn`), so the model reads the media before it goes on.
+ */
+export function buildGeminiLiveToolResult(
   id: string,
   name: string,
   output: unknown,
-  parts?: InteractionPart[],
-): Record<string, unknown> {
-  return buildGeminiLiveToolResponses([{ id, name, output, parts }]);
+  parts: readonly InteractionPart[] = [],
+): Record<string, unknown>[] {
+  const media = toolMediaTurn(parts);
+  return [
+    buildGeminiLiveToolResponses([{ id, name, output }]),
+    ...(media ? [{ clientContent: { turns: [media], turnComplete: true } }] : []),
+  ];
 }
 
 export function buildGeminiLiveToolResponses(
-  responses: Array<{ id: string; name: string; output: unknown; parts?: InteractionPart[] }>,
+  responses: Array<{ id: string; name: string; output: unknown }>,
 ): Record<string, unknown> {
   return {
     toolResponse: {
-      functionResponses: responses.map(({ id, name, output, parts }) => ({
+      functionResponses: responses.map(({ id, name, output }) => ({
         id,
         name,
         response: liveFunctionResponsePayload(output),
-        ...(parts?.length
-          ? { parts: parts.filter((part) => part.type !== 'text').map(contentPart) }
-          : {}),
       })),
     },
   };

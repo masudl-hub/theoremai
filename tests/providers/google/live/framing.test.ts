@@ -9,8 +9,8 @@ import {
   buildGeminiLiveClientContent,
   buildGeminiLiveRealtimeInput,
   buildGeminiLiveSetupMessage,
-  buildGeminiLiveToolResponse,
   buildGeminiLiveToolResponses,
+  buildGeminiLiveToolResult,
   buildGeminiLiveWebSocketUrl,
   extractLiveUsageTokens,
   foldGeminiLiveServerMessage,
@@ -368,7 +368,7 @@ Deno.test('buildGeminiLiveClientContent sends history content first, then parts'
   );
 });
 
-Deno.test('buildGeminiLiveClientContent replays tool calls and results as function parts', () => {
+Deno.test('buildGeminiLiveClientContent replays tool calls and results as function parts, media as a user turn after', () => {
   assertEquals(
     buildGeminiLiveClientContent([
       { role: 'user', content: 'Where is order A1042?' },
@@ -412,11 +412,11 @@ Deno.test('buildGeminiLiveClientContent replays tool calls and results as functi
                   id: 'call_1',
                   name: 'lookup_order',
                   response: { result: '{"status":"shipped"}' },
-                  parts: [{ inlineData: { mimeType: 'image/png', data: 'iVBORw0=' } }],
                 },
               },
             ],
           },
+          { role: 'user', parts: [{ inlineData: { mimeType: 'image/png', data: 'iVBORw0=' } }] },
         ],
         turnComplete: true,
       },
@@ -491,11 +491,13 @@ Deno.test('buildGeminiLiveRealtimeInput sends the mime it is given', () => {
   );
 });
 
-Deno.test('buildGeminiLiveToolResponse formats function responses', () => {
-  const resp = buildGeminiLiveToolResponse('call_123', 'get_weather', {
+Deno.test('buildGeminiLiveToolResult formats a function response, alone when it holds no media', () => {
+  const frames = buildGeminiLiveToolResult('call_123', 'get_weather', {
     temp: 72,
     condition: 'Sunny',
-  }) as {
+  });
+  assertEquals(frames.length, 1);
+  const resp = frames[0] as {
     toolResponse: {
       functionResponses: Array<{ id: string; name: string; response: { result: unknown } }>;
     };
@@ -506,10 +508,10 @@ Deno.test('buildGeminiLiveToolResponse formats function responses', () => {
   assertEquals((firstFn?.response?.result as { temp: number } | undefined)?.temp, 72);
 });
 
-Deno.test('buildGeminiLiveToolResponse maps tool errors to response.error', () => {
-  const resp = buildGeminiLiveToolResponse('call_404', 'navigate', {
+Deno.test('buildGeminiLiveToolResult maps tool errors to response.error', () => {
+  const resp = buildGeminiLiveToolResult('call_404', 'navigate', {
     error: 'Element not found',
-  }) as {
+  })[0] as {
     toolResponse: {
       functionResponses: Array<{ response: { error: string } }>;
     };
@@ -1062,22 +1064,28 @@ Deno.test('buildGeminiLiveSetupMessage sends the thinking level it is given', ()
   assertEquals(setup.generationConfig.thinkingConfig, { thinkingLevel: 'xhigh' });
 });
 
-Deno.test('live tool results preserve approved inline media in function-response parts', () => {
+Deno.test('live tool results send their inline media as a user turn after the response', () => {
   assertEquals(
-    buildGeminiLiveToolResponse('media-call', 'inspect', 'Approved image', [
+    buildGeminiLiveToolResult('media-call', 'inspect', 'Approved image', [
+      { type: 'text', text: 'Beside it' },
       { type: 'image', mimeType: 'image/png', data: 'AQ==' },
     ]),
-    {
-      toolResponse: {
-        functionResponses: [
-          {
-            id: 'media-call',
-            name: 'inspect',
-            response: { result: 'Approved image' },
-            parts: [{ inlineData: { mimeType: 'image/png', data: 'AQ==' } }],
-          },
-        ],
+    [
+      {
+        toolResponse: {
+          functionResponses: [
+            { id: 'media-call', name: 'inspect', response: { result: 'Approved image' } },
+          ],
+        },
       },
-    },
+      {
+        clientContent: {
+          turns: [
+            { role: 'user', parts: [{ inlineData: { mimeType: 'image/png', data: 'AQ==' } }] },
+          ],
+          turnComplete: true,
+        },
+      },
+    ],
   );
 });

@@ -1,5 +1,11 @@
 import { assert, assertEquals, assertRejects } from '@std/assert';
-import { createKernelScope, geminiProvider, type TurnEvent, z } from '../../mod.ts';
+import {
+  createKernelScope,
+  geminiProvider,
+  type TurnEvent,
+  toolOutputPartSchema,
+  z,
+} from '../../mod.ts';
 import {
   createMemoryPageToolBroker,
   createMemorySessionStore,
@@ -332,6 +338,90 @@ Deno.test('an always_confirm page tool run by a brain process: the gate, then th
       ),
       ['permission'],
     );
+  } finally {
+    socket.close();
+    await session.close();
+    await drain;
+  }
+});
+
+Deno.test('a page tool that answers with a picture: Gemini Live reads the response, then the picture as a user turn', async () => {
+  const scope = createKernelScope();
+  scope.providers.register(geminiProvider);
+  scope.tools.register({
+    type: 'function',
+    name: 'page_look',
+    description: 'Look at the page',
+    category: 'test',
+    access: 'read-only',
+    paths: ['*'],
+    loadTier: 'T0',
+    permission: 'auto',
+    answeredBy: 'page',
+    input: z.object({}),
+    output: z.object({ seen: z.boolean(), parts: z.array(toolOutputPartSchema) }),
+  });
+  scope.profiles.register({
+    id: 'live_look',
+    type: 'live',
+    identity: { handle: 'Live' },
+    models: { default: { ...HOST_BINDINGS.gemini31FlashLive, keySlot: 'key' } },
+    live: { voice: 'Aoede', ingress: { text: true } },
+    tools: { allow: ['page_look'] },
+  });
+  const boundary = await createTheoremSessionBoundary({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
+    request: new Request('https://live.test'),
+    session: () => 'owner',
+    sessionStore: createMemorySessionStore(),
+  });
+  const socket = new MockLiveWebSocket();
+  const session = await scope.runSession(
+    {
+      profile: 'live_look',
+      execution: boundary.toolExecution,
+      pageExecution: boundary.pageExecution,
+    },
+    {
+      vault: { key: 'fixture' },
+      openWebSocket: () => {
+        queueMicrotask(() => socket.open());
+        return Promise.resolve(socket as unknown as WebSocket);
+      },
+    },
+  );
+  const picture = { type: 'image' as const, mimeType: 'image/jpeg', data: '/9j/4AAQ' };
+  const called = Promise.withResolvers<string>();
+  const drain = (async () => {
+    for await (const event of session.events()) {
+      if (event.type !== 'tool') continue;
+      if (event.tool.phase === undefined) called.resolve(event.tool.callId);
+      if (event.tool.phase !== 'dispatch') continue;
+      assert(event.tool.operationId);
+      await boundary.answerPageResult({
+        callId: event.tool.callId,
+        operationId: event.tool.operationId,
+        grantId: event.tool.grantId,
+        page: { output: { seen: true, parts: [picture] } },
+      });
+    }
+  })();
+  try {
+    socket.deliver({ toolCall: { functionCalls: [{ id: 'call', name: 'page_look', args: {} }] } });
+    const completed = await session.executeTool({ callId: await called.promise });
+    assertEquals(completed.outputModel?.parts, [picture]);
+    const frames = socket.sent.map((frame) => JSON.parse(frame));
+    const answered = frames.findIndex((frame) => frame.toolResponse);
+    assertEquals(frames[answered].toolResponse.functionResponses[0].id, 'call');
+    assertEquals(frames[answered].toolResponse.functionResponses[0].parts, undefined);
+    assertEquals(frames[answered + 1], {
+      clientContent: {
+        turns: [
+          { role: 'user', parts: [{ inlineData: { mimeType: 'image/jpeg', data: '/9j/4AAQ' } }] },
+        ],
+        turnComplete: true,
+      },
+    });
   } finally {
     socket.close();
     await session.close();

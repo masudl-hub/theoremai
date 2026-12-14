@@ -18,7 +18,7 @@ import {
   buildGeminiLiveContext,
   buildGeminiLiveRealtimeInput,
   buildGeminiLiveSetupMessage,
-  buildGeminiLiveToolResponse,
+  buildGeminiLiveToolResult,
   foldGeminiLiveServerMessage,
   type LiveSetupRequest,
   liveFrameInput,
@@ -212,9 +212,16 @@ function session(
         ),
       ),
     sendToolResult: (result) =>
-      settled(() =>
-        send(buildGeminiLiveToolResponse(result.callId, result.name, result.text, result.parts)),
-      ),
+      settled(() => {
+        for (const frame of buildGeminiLiveToolResult(
+          result.callId,
+          result.name,
+          result.text,
+          result.parts,
+        )) {
+          send(frame);
+        }
+      }),
     close: (reason) => settled(() => socket.close(NORMAL_CLOSE, reason ?? 'session-closed')),
   };
 }

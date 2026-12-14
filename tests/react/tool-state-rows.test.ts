@@ -13,11 +13,15 @@ Object.assign(globalThis, { React: React.default ?? React });
 
 const prompt = { id: 'u1', kind: 'user-text', text: 'Hi' };
 
-function callIn(state: Record<string, unknown> | undefined, callId = 'c1') {
+function callIn(
+  state: Record<string, unknown> | undefined,
+  callId = 'c1',
+  words: Record<string, unknown> = {},
+) {
   return {
     id: `a-${callId}`,
     kind: 'tool',
-    tool: { name: 'book_room', callId, arguments: {}, ...(state ? { state } : {}) },
+    tool: { name: 'book_room', callId, arguments: {}, ...words, ...(state ? { state } : {}) },
   };
 }
 
@@ -57,6 +61,19 @@ Deno.test("a cancelled call's words are the host's when it sets them", () => {
   );
   assertEquals(html.includes('>stopped<'), true);
   assertEquals(html.includes('cancelled'), false);
+});
+
+Deno.test('a stopped call keeps the words it ran with, never its code name', () => {
+  const transcript = createElement(ChatTranscript, {
+    blocks: [prompt, callIn({ phase: 'cancel', at: 1 }, 'c1', { activity: 'booking the room' })],
+    streaming: false,
+    handle: 'Concierge',
+    stepLayout: 'inline',
+  });
+  const html = renderToStaticMarkup(transcript);
+  assertEquals(html.includes('booking the room'), true);
+  assertEquals(html.includes('Book room'), false);
+  assertEquals(html.includes('>cancelled<'), true);
 });
 
 const gate = { phase: 'gate', at: 1, gate: { kind: 'confirmation', tool: 'book_room' } };

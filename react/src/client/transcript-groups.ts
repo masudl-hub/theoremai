@@ -495,7 +495,7 @@ export function toolCallLabel(
 
 function activityOf(tool: Extract<TranscriptBlock, { kind: 'tool' }>['tool']): string | undefined {
   const phase = tool.state?.phase;
-  if (phase === 'cancel') return undefined;
+  // why: A stopped call never ended, so it keeps the words it ran with; "stopped" follows them.
   const settled = phase === 'complete' || phase === 'error';
   if (!settled) return tool.activity;
   // why: A host that found how a saved call ended sets its words on that end; the call's own are

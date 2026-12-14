@@ -570,12 +570,17 @@ so a hit is found after its words have started to play. Under
 `as_it_arrives`:
 
 - Reply text is still held until the checks clear it, as in `after_check`.
-- A hit while the model speaks ends the call at once, whatever
-  `blockedReply.onBlock` says: the session sends its `safety` error and closes
-  the socket with code 1011. No refusal is said, because the sound already in
-  the page would play on under it. The web client stops the sound it queued
-  when the call ends. A hit found only when the reply ends, as a host's `find`
-  on a whole reply, ends the call then.
+- A hit while the model speaks ends the session at once, whatever
+  `blockedReply.onBlock` says and whether the detector blocks or takes out:
+  the session sends its `safety` error, with the `guardrail` event that names
+  the detector, and closes the provider socket with code 1011. No refusal is
+  said, because the sound already in the page would play on under it. A hit
+  found only when the reply ends, as a host's `find` on a whole reply, ends
+  the session then.
+- The web client stops the sound it queued when the socket closes. With no
+  resumption handle the call ends as `failed`. With one, the client reads the
+  close as a drop and takes the call up again on a new socket, as it does
+  under `after_check`.
 - A detector that only flags holds nothing; its `guardrail` event comes out as
   in `after_check`.
 - Sound may still run ahead of its transcript by 300 ms a character

@@ -1962,7 +1962,9 @@ Deno.test('a reply the guardrails withhold stops the sound already queued in the
         new CloseEvent('close', { wasClean: true, code: 1011 }),
       );
       assertEquals(sound.stops, 1);
+      // With a resumption handle the client reads the close as a drop and takes the call up again.
       if (handle.length === 0) assertEquals(ends, ['failed:safety']);
+      else assertEquals([ends, live.waits()], [[], [500]]);
     } finally {
       client.disconnect();
       live.restore();

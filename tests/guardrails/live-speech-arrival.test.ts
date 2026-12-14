@@ -14,7 +14,7 @@ import { assertEquals } from '../../src/kernel/engine/assert.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import type { TurnEvent } from '../../src/kernel/types.ts';
 import { pcmMediaAsWav } from '../../src/providers/shared/pcm.ts';
-import { STOP_LEAKS } from '../fixtures/leaks.ts';
+import { STOP_LEAKS, TAKE_OUT_LEAKS } from '../fixtures/leaks.ts';
 
 /** A live profile that plays its reply's sound as it arrives, under `detect`. */
 async function arriving(
@@ -162,6 +162,34 @@ Deno.test('as it arrives: a block ends the call even when blockedReply.onBlock i
     released(end).some((e) => e.type === 'text'),
     false,
   );
+});
+
+Deno.test('as it arrives: a mid-speech leak ends the call under onBlock refuse, with no refusal said', async () => {
+  const canary = mintCanary();
+  const s = await arriving('arrive_leak_refuse', STOP_LEAKS, canary, 'refuse');
+  assertEquals(sounds(released(await processLiveOutboundBatch(s, [speech(500)]))), 1);
+  const hit = await processLiveOutboundBatch(s, [said(`Sure, ${canary}`), speech(500)]);
+  assertEquals(hit.action, 'withhold');
+  assertEquals(
+    released(hit).some((e) => e.type === 'text' || e.type === 'media'),
+    false,
+  );
+});
+
+Deno.test('as it arrives: a hit a detector would take out also ends the call, and names it', async () => {
+  const canary = mintCanary();
+  const s = await arriving('arrive_take_out', TAKE_OUT_LEAKS, canary);
+  assertEquals(sounds(released(await processLiveOutboundBatch(s, [speech(500)]))), 1);
+  const hit = await processLiveOutboundBatch(s, [said(`Sure, ${canary} and more.`), speech(500)]);
+  assertEquals(hit.action, 'withhold');
+  if (hit.action !== 'withhold') throw new Error('not withheld');
+  assertEquals(hit.error.kind, 'safety');
+  assertEquals(rules(released(hit)).includes('detect.canary_leak'), true);
+  assertEquals(
+    released(hit).some((e) => e.type === 'text' || e.type === 'media'),
+    false,
+  );
+  assertEquals(JSON.stringify(hit.events).includes(canary), false);
 });
 
 Deno.test('as it arrives: a detector that only flags holds no sound', async () => {

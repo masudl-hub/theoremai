@@ -311,6 +311,10 @@ export class LiveSessionClient {
   private toolChain: Promise<void> = Promise.resolve();
   /** Bumped on barge-in / cancel so stale audioChain work is skipped. */
   private audioEpoch = 0;
+  /** Page tools' `afterHeard` steps, waiting for the model's reply to be over and heard. */
+  private heardSteps: Array<() => void> = [];
+  /** The model's reply is still coming: it sent sound, words or a call since its last turn ended. */
+  private replyOpen = false;
   private pendingExecuteResults = new Map<
     string,
     { callId: string; resolve: (value: LiveToolStep) => void; reject: (reason: Error) => void }
@@ -363,6 +367,9 @@ export class LiveSessionClient {
 
   /** Tell the host the call ended, once per call, after everything else the end does. */
   private endCall(end: LiveCallEnd): void {
+    // why: A call that ends some other way first runs its waiting steps now, not never.
+    this.runHeardSteps();
+    this.replyOpen = false;
     this.releaseAudio();
     if (!this.callOpen) return;
     this.callOpen = false;
@@ -780,6 +787,43 @@ export class LiveSessionClient {
       } else this.runToolCall(call);
     }
     this.scheduleMediaChunks(accum.mediaChunks);
+    this.checkHeard();
+  }
+
+  /** Run `step` once the model's reply is over and heard; see `PageToolResult.afterHeard`. */
+  private whenHeard(step: () => void): void {
+    if (!this.callOpen) {
+      step();
+      return;
+    }
+    this.heardSteps.push(step);
+    this.checkHeard();
+  }
+
+  /**
+   * Runs the waiting steps once the reply is over and its sound has played: after the sound
+   * already scheduled, so a turn's end and its last sound in one batch is no early drain.
+   */
+  private checkHeard(): void {
+    if (this.heardSteps.length === 0 || this.replyOpen) return;
+    void this.audioChain.then(() => {
+      // why: a node still playing ends later, and its onended checks again.
+      if (this.replyOpen || this.playbackNodes.length > 0) return;
+      this.runHeardSteps();
+    });
+  }
+
+  /** invariant: Each step runs once, taken off the list before it runs, so one that hangs up runs once. */
+  private runHeardSteps(): void {
+    const steps = this.heardSteps;
+    this.heardSteps = [];
+    for (const step of steps) {
+      try {
+        step();
+      } catch (err) {
+        this.options.onError?.(asError(err));
+      }
+    }
   }
 
   /** One call, after the calls before it: from its start, or from the step the relay sent. */
@@ -794,6 +838,7 @@ export class LiveSessionClient {
         toolArgs: call.arguments,
         callId: call.id,
         operationId: issuedOperationId(call),
+        whenHeard: (step: () => void) => this.whenHeard(step),
         ...(firstStep ? { firstStep } : {}),
       });
     const settle = (ran: Promise<void>) =>
@@ -974,9 +1019,11 @@ export class LiveSessionClient {
         this.handleSessionTurnEvent(event);
         break;
       case 'media':
+        this.replyOpen = true;
         this.collectMediaTurnEvent(event, accum);
         break;
       case 'tool':
+        if (event.tool.phase === undefined) this.replyOpen = true;
         applyLiveToolTurnEvent(event.tool, accum);
         if (event.tool.phase && RELAY_CALL_ENDS.has(event.tool.phase)) {
           accum.endedToolIds.add(event.tool.callId);
@@ -991,6 +1038,7 @@ export class LiveSessionClient {
 
   private handleEvidenceTurnEvent(event: TurnEventOf<'evidence'>): void {
     const transcript = liveTranscriptFromEvidence(event);
+    if (transcript && !transcript.isUser) this.replyOpen = true;
     if (transcript) {
       this.options.onTranscript?.(transcript.text, transcript.isUser, {
         interim: transcript.interim,
@@ -1041,7 +1089,14 @@ export class LiveSessionClient {
   private handleDoneTurnEvent(event: TurnEventOf<'done'>): void {
     if (event.interrupted) {
       this.cancelPlayback();
+      this.runHeardSteps();
     }
+    // why: a turn that ended in a call waits for its answer; the reply to it is still to come.
+    if (
+      event.interrupted ||
+      (event.stop.kind !== 'generation_complete' && event.stop.kind !== 'tool')
+    )
+      this.replyOpen = false;
     if (event.stop.kind !== 'generation_complete') {
       this.serverWorking = false;
       this.setStatus('listening');
@@ -1132,6 +1187,7 @@ export class LiveSessionClient {
         const idx = this.playbackNodes.indexOf(source);
         if (idx !== -1) this.playbackNodes.splice(idx, 1);
         if (this.playbackNodes.length === 0) {
+          this.checkHeard();
           this.stopPlaybackMeter();
           if (this.status === 'speaking') {
             this.setStatus(this.restingStatus());

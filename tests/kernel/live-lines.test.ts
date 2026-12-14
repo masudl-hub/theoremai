@@ -850,6 +850,48 @@ for (const ungated of [false, true]) {
     await call.end();
   });
 
+  Deno.test(`a call that ends the session after the model's last words keeps its line finished, though their transcript comes after the call, ${gate}`, async () => {
+    const host = lineHost();
+    const call = await openLines(
+      `lines_spoken_hang_up_${ungated}`,
+      host.lines,
+      [],
+      undefined,
+      undefined,
+      ungated,
+    );
+    await call.session.sendAudio(AUDIO);
+    await call.deliver(heard('Bye.'), speech(400), speech(400), lookup);
+    const [issued] = call.issued;
+    if (!issued) throw new Error('the session never surfaced the call');
+    await call.session.executeTool({ callId: issued });
+    await call.deliver(said('Bye for now, '), said('Sam.'));
+    await call.end();
+    const line = host.kept.at(-1);
+    assertEquals(line?.end, 'finished');
+    assertEquals(lineEvents(line).slice(0, 2), ['text:Bye for now, Sam.', 'tool:call']);
+  });
+
+  Deno.test(`a session that ends while the model speaks on after its call keeps the line cut off, ${gate}`, async () => {
+    const host = lineHost();
+    const call = await openLines(
+      `lines_spoken_on_${ungated}`,
+      host.lines,
+      [],
+      undefined,
+      undefined,
+      ungated,
+    );
+    await call.session.sendAudio(AUDIO);
+    await call.deliver(heard('Bye.'), speech(400), said('Bye for now.'), lookup);
+    const [issued] = call.issued;
+    if (!issued) throw new Error('the session never surfaced the call');
+    await call.session.executeTool({ callId: issued });
+    await call.deliver(speech(800), said(' Take care and'));
+    await call.end();
+    assertEquals(host.kept.at(-1)?.end, 'cut_off');
+  });
+
   Deno.test(`a call made mid-speech goes at the end of the sentence the model was saying, ${gate}`, async () => {
     const host = lineHost();
     const call = await openLines(

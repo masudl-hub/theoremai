@@ -2174,6 +2174,193 @@ Deno.test('afterDelivered does not run when the answer never reaches the relay',
   assertEquals(ran, 0);
 });
 
+/** An audio output whose sounds end when the test says: `finish` ends the oldest still playing. */
+function heldAudio() {
+  const playing: Array<{ onended: (() => void) | null }> = [];
+  const real = {
+    raf: Reflect.get(globalThis, 'requestAnimationFrame'),
+    caf: Reflect.get(globalThis, 'cancelAnimationFrame'),
+  };
+  const node = () => ({ connect() {}, disconnect() {} });
+  Reflect.set(
+    globalThis,
+    'AudioContext',
+    class {
+      state = 'running';
+      currentTime = 0;
+      destination = node();
+      close() {}
+      createGain() {
+        return node();
+      }
+      createAnalyser() {
+        return { ...node(), getByteTimeDomainData() {} };
+      }
+      createBuffer(_channels: number, length: number, rate: number) {
+        const data = new Float32Array(length);
+        return { duration: length / rate, getChannelData: () => data };
+      }
+      createBufferSource() {
+        const source = {
+          buffer: null,
+          onended: null as (() => void) | null,
+          connect() {},
+          disconnect() {},
+          start: () => void playing.push(source),
+          stop() {},
+        };
+        return source;
+      }
+    },
+  );
+  Reflect.set(globalThis, 'requestAnimationFrame', () => 0);
+  Reflect.set(globalThis, 'cancelAnimationFrame', () => {});
+  return {
+    playing: () => playing.length,
+    finish() {
+      playing.shift()?.onended?.();
+    },
+    restore() {
+      Reflect.set(globalThis, 'requestAnimationFrame', real.raf);
+      Reflect.set(globalThis, 'cancelAnimationFrame', real.caf);
+    },
+  };
+}
+
+const sound = { type: 'media', media: { data: 'AAAA', mimeType: 'audio/pcm;rate=24000' } };
+const settles = (callId: string, operationId: string) => ({
+  type: 'executeToolResult',
+  callId,
+  operationId,
+  status: 'settled',
+});
+
+/** A call whose page tool `hang_up` answers, and pushes `heard` from `afterHeard`. */
+async function hangUpCall(order: string[]) {
+  const live = liveHarness();
+  const audio = heldAudio();
+  const ends: string[] = [];
+  const client = new LiveSessionClient({
+    createSocket: live.createSocket,
+    voiceIngress: false,
+    pageTools: {
+      hang_up: () => ({
+        output: { ended: true },
+        afterDelivered: () => void order.push('delivered'),
+        afterHeard: () => void order.push('heard'),
+      }),
+    },
+    onCallEnded: (end) => void ends.push(end.cause),
+  });
+  await client.connect();
+  const socket = live.sockets[0];
+  await live.ready(socket, [sound, callEvent('c', 'hang_up')], { startsToolCalls: 'relay' });
+  await live.say(socket, {
+    type: 'executeToolResult',
+    callId: 'c',
+    operationId: 'op-c',
+    status: 'dispatched',
+    grantId: 'g',
+    arguments: {},
+  });
+  await live.say(socket, settles('c', 'op-c'));
+  return { live, audio, client, socket, ends };
+}
+
+Deno.test('afterHeard runs once the reply has ended and its sound has played, not when the relay has the answer', async () => {
+  const order: string[] = [];
+  const { live, audio, client, socket } = await hangUpCall(order);
+  try {
+    assertEquals(order, ['delivered']);
+    await live.say(socket, { type: 'events', events: [sound, sound] });
+    await live.say(socket, {
+      type: 'events',
+      events: [{ type: 'done', stop: { kind: 'generation_complete' } }],
+    });
+    assertEquals(order, ['delivered']);
+    await live.say(socket, {
+      type: 'events',
+      events: [sound, { type: 'done', stop: { kind: 'completed' } }],
+    });
+    assertEquals(audio.playing(), 4);
+    audio.finish();
+    audio.finish();
+    audio.finish();
+    assertEquals(order, ['delivered']);
+    audio.finish();
+    await live.say(socket, { type: 'events', events: [] });
+    assertEquals(order, ['delivered', 'heard']);
+  } finally {
+    client.disconnect();
+    audio.restore();
+    live.restore();
+  }
+});
+
+Deno.test('afterHeard waits for the reply to a call that ended its turn, and for a reply that starts before the sound has played', async () => {
+  const order: string[] = [];
+  const { live, audio, client, socket } = await hangUpCall(order);
+  try {
+    await live.say(socket, { type: 'events', events: [{ type: 'done', stop: { kind: 'tool' } }] });
+    audio.finish();
+    await live.say(socket, { type: 'events', events: [] });
+    assertEquals(order, ['delivered']);
+    await live.say(socket, {
+      type: 'events',
+      events: [sound, { type: 'done', stop: { kind: 'completed' } }],
+    });
+    await live.say(socket, { type: 'events', events: [sound] });
+    audio.finish();
+    await live.say(socket, { type: 'events', events: [] });
+    assertEquals(order, ['delivered']);
+    await live.say(socket, {
+      type: 'events',
+      events: [{ type: 'done', stop: { kind: 'completed' } }],
+    });
+    audio.finish();
+    await live.say(socket, { type: 'events', events: [] });
+    assertEquals(order, ['delivered', 'heard']);
+  } finally {
+    client.disconnect();
+    audio.restore();
+    live.restore();
+  }
+});
+
+Deno.test('afterHeard runs at once when the reply is interrupted, and once when it hangs up', async () => {
+  const order: string[] = [];
+  const { live, audio, client, socket, ends } = await hangUpCall(order);
+  try {
+    await live.say(socket, {
+      type: 'events',
+      events: [sound, { type: 'done', stop: { kind: 'completed' }, interrupted: true }],
+    });
+    assertEquals(order, ['delivered', 'heard']);
+    client.disconnect();
+    assertEquals(order, ['delivered', 'heard']);
+    assertEquals(ends, ['user']);
+  } finally {
+    client.disconnect();
+    audio.restore();
+    live.restore();
+  }
+});
+
+Deno.test('afterHeard runs once when the call ends before the reply is heard', async () => {
+  const order: string[] = [];
+  const { live, audio, client, socket } = await hangUpCall(order);
+  try {
+    await live.say(socket, { type: 'events', events: [sound] });
+    assertEquals(order, ['delivered']);
+    client.disconnect();
+    client.disconnect();
+    assertEquals(order, ['delivered', 'heard']);
+  } finally {
+    audio.restore();
+    live.restore();
+  }
+});
+
 Deno.test("the host's own disconnect cancels a step still waiting on the relay, with no onError", async () => {
   const live = liveHarness();
   const errors: string[] = [];

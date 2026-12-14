@@ -2,6 +2,7 @@ import { assert, assertEquals } from '@std/assert';
 import { registerTool, type TurnEvent, z } from '../../mod.ts';
 import { createHostTransport } from '../../web/src/client/host-transport.ts';
 import { withPageToolDispatch } from '../../web/src/client/page-dispatch.ts';
+import type { TheoremTransport } from '../../web/src/client/transport.ts';
 import { createMemorySessionStore, createTheoremHostHandler } from '../../web/src/server/mod.ts';
 import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
 
@@ -248,4 +249,49 @@ Deno.test('afterDelivered runs once the host has the page answer, which goes wit
   await transport.call({ name, input: { id: 'x' } }, () => {});
   await new Promise((resolve) => setTimeout(resolve, 0));
   assertEquals(order, ['host gets output', 'after']);
+});
+
+Deno.test("in a chat, afterHeard runs once the page answer's reply ends, after afterDelivered", async () => {
+  const order: string[] = [];
+  const dispatch = {
+    type: 'tool',
+    tool: {
+      callId: 'c',
+      name: 'hang_up',
+      phase: 'dispatch',
+      operationId: 'o',
+      grantId: 'g',
+      arguments: {},
+    },
+  };
+  const transport = withPageToolDispatch(
+    {
+      describe: () => Promise.resolve({}),
+      invoke: () => Promise.resolve(),
+      steer: () => Promise.resolve(),
+      stop: () => Promise.resolve(),
+      conversation: () => Promise.resolve(undefined),
+      rewind: () => Promise.resolve(),
+      pageResult: () => {
+        order.push('host has the answer');
+        return Promise.resolve();
+      },
+      turn: async (_request: unknown, onLine: (line: unknown) => void) => {
+        onLine(dispatch);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        onLine({ type: 'done', stop: { kind: 'tool' } });
+        order.push('reply goes on');
+        onLine({ type: 'done', stop: { kind: 'completed' } });
+      },
+    } as unknown as TheoremTransport,
+    {
+      hang_up: () => ({
+        output: { ok: true },
+        afterDelivered: () => void order.push('delivered'),
+        afterHeard: () => void order.push('heard'),
+      }),
+    },
+  );
+  await transport.turn({} as never, () => {});
+  assertEquals(order, ['host has the answer', 'delivered', 'reply goes on', 'heard']);
 });

@@ -22,8 +22,23 @@ export function withPageToolDispatch(
 ): TheoremTransport | HostTransport {
   const sink = (onEvent: TurnEventSink, signal?: AbortSignal): TurnEventSink => {
     const dispatched = new Set<string>();
+    /** Page tools' `afterHeard` steps: a chat has no sound, so they run when its reply ends. */
+    let heard: Array<() => void> = [];
+    const runHeard = () => {
+      const steps = heard;
+      heard = [];
+      for (const step of steps) step();
+    };
+    signal?.addEventListener('abort', runHeard, { once: true });
     return (event) => {
       onEvent(event);
+      // why: a turn that ended in a call waits for its answer; the reply to it is still to come.
+      if (
+        event.type === 'done' &&
+        (event.interrupted ||
+          (event.stop.kind !== 'tool' && event.stop.kind !== 'generation_complete'))
+      )
+        runHeard();
       if (event.type !== 'tool' || event.tool.phase !== 'dispatch') return;
       const { tool } = event;
       if (!transport.pageResult || !tool.operationId || signal?.aborted) return;
@@ -47,6 +62,7 @@ export function withPageToolDispatch(
           const page = result ? pageToolAnswer(result) : ({ unanswered: true } as const);
           await transport.pageResult?.({ ...reference, page }, signal);
           result?.afterDelivered?.();
+          if (result?.afterHeard) heard.push(result.afterHeard);
         })
         .catch((error: unknown) => {
           if (!signal?.aborted)

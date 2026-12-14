@@ -205,7 +205,9 @@ export type LiveLineEvent = { type: 'text'; text: string } | LiveLineWork;
 /**
  * How a line of the call ended. `cut_off`: the session ended while the line's words were still
  * coming: the model was still generating them (it had neither called a tool nor finished
- * generating since), or the provider was still hearing the user's last words (interim). A cut-off
+ * generating since), or the provider was still hearing the user's last words (interim). Words
+ * that arrive after a call but were spoken before it (no sound of the line came after the call)
+ * do not count as still coming. A cut-off
  * line holds the words as far as they got. `finished`: any other line.
  */
 export type LiveLineEnd = 'finished' | 'cut_off';
@@ -1432,7 +1434,8 @@ function buildLiveSession(args: {
     const text = assistantLine.trim();
     // why: words come from the transcript, which lags the audio; work goes where it was spoken.
     const events = lineSpeech.order(assistantEvents);
-    const speaking = assistantSpeaking;
+    // why: words that came after a call but were spoken before it, its line's work last, end in it.
+    const speaking = assistantSpeaking && events.at(-1)?.type === 'text';
     assistantLine = '';
     assistantEvents = [];
     assistantSpeaking = false;

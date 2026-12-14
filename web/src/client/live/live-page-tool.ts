@@ -11,11 +11,17 @@ import type { LiveCallEnd } from './live-state.ts';
 export type PageToolAnswer = { output: unknown } | { failed: PageFailure };
 
 /**
- * What a page tool returns: its answer, and `afterDelivered`, which runs once the relay has that
- * answer. Use it for what would cut the answer off, such as hanging up the call that carries it.
- * It does not run when the answer never reaches the relay.
+ * What a page tool returns: its answer, and steps to run after it. `afterDelivered` runs once the
+ * relay has that answer: use it for what would cut the answer off. `afterHeard` runs later, once
+ * the model's reply is over and heard: the reply ended and the call played all of its sound. Use
+ * it for what would cut the reply off, such as hanging up after the model says goodbye. It runs
+ * at once when the reply is interrupted, and when the call ends first. Neither runs when the
+ * answer never reaches the relay.
  */
-export type PageToolResult = PageToolAnswer & { afterDelivered?: () => void };
+export type PageToolResult = PageToolAnswer & {
+  afterDelivered?: () => void;
+  afterHeard?: () => void;
+};
 
 /** One page tool: what the page does for a call the model made, and what it tells the model. */
 export type PageTool = (
@@ -23,7 +29,7 @@ export type PageTool = (
   call: { callId: string; operationId: string },
 ) => PageToolResult | Promise<PageToolResult>;
 
-/** The answer alone, as it goes to the relay: `afterDelivered` stays on the page. */
+/** The answer alone, as it goes to the relay: `afterDelivered` and `afterHeard` stay on the page. */
 export function pageToolAnswer(result: PageToolResult): PageToolAnswer {
   return 'failed' in result ? { failed: result.failed } : { output: result.output };
 }

@@ -2,6 +2,8 @@ import type { ExecuteToolOnRelay, LiveToolStep } from '../live-messages.ts';
 import { type PageTools, pageToolAnswer } from './live-page-tool.ts';
 import type { LiveGateReply, LiveToolGatePrompt } from './live-tool.ts';
 
+const runNow = (step: () => void) => step();
+
 /** Page tools already said to have no handler, so the console says it once for each name. */
 const unhandled = new Set<string>();
 
@@ -11,7 +13,9 @@ const unhandled = new Set<string>();
  * with no handler, or one that throws, answers with no answer, and with no `onGate` a gate is
  * refused. A call the model cancels while its gate is open is gone: nothing is sent.
  * `firstStep` is a step the relay sent unasked, for a relay that starts each call itself:
- * the page answers from there and does not start the call.
+ * the page answers from there and does not start the call. `whenHeard` takes a page tool's
+ * `afterHeard` once the relay has its answer, to run when the reply is heard; without it,
+ * `afterHeard` runs with `afterDelivered`.
  */
 export async function runLiveToolCall(args: {
   executeToolOnRelay: ExecuteToolOnRelay;
@@ -22,6 +26,7 @@ export async function runLiveToolCall(args: {
   callId: string;
   operationId: string;
   firstStep?: LiveToolStep;
+  whenHeard?: (step: () => void) => void;
 }): Promise<void> {
   const { executeToolOnRelay, name, toolArgs, callId, operationId } = args;
   // why: A name from the model is looked up among the host's own keys only.
@@ -54,6 +59,7 @@ export async function runLiveToolCall(args: {
         ...(result ? pageToolAnswer(result) : { unanswered: true as const }),
       });
       result?.afterDelivered?.();
+      if (result?.afterHeard) (args.whenHeard ?? runNow)(result.afterHeard);
       continue;
     }
     const { gate } = step;

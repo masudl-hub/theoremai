@@ -49,8 +49,10 @@ export {
   type LiveCallTileProps,
   type LiveCallTileSlots,
 } from './ui/LiveCallTile.tsx';
+export { LiveNotices } from './ui/LiveNotices.tsx';
 export type { LiveRunnerProps, LiveRunnerSlots } from './ui/LiveRunner.tsx';
 export { LiveRunner } from './ui/LiveRunner.tsx';
+export { LiveToolGateDialog } from './ui/LiveToolGateDialog.tsx';
 export { LiveVideoPreview, type LiveVideoPreviewProps } from './ui/LiveVideoPreview.tsx';
 export type {
   LiveControl,

@@ -78,6 +78,7 @@ export { LiveCaptionsPanel, type LiveCaptionsPanelProps } from './LiveCaptionsPa
 export {
   composerDrawerLabel,
   type LabelText,
+  liveDuration,
   liveStateLabel,
   THEOREM_UI_CATALOG,
   type TheoremLabelKey,

@@ -1625,7 +1625,7 @@ export function resultMeta(
     .join(' · ');
 }
 
-/** Whole-second ticker while a turn runs: "0s", "12s", "1m 5s". */
+/** Whole seconds, as a turn's ticker and a live call's time read: "0s", "12s", "1m 5s". */
 export function liveDuration(t: LabelText, durationMs: number): string {
   const total = Math.floor(Math.max(0, durationMs) / 1_000);
   if (total < 60) return t('@theorem.duration.seconds', { seconds: total });

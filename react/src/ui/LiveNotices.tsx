@@ -1,7 +1,10 @@
 import { Banner } from '@astryxdesign/core/Banner';
 import type { LiveCall } from '../components/live/use-live-call.ts';
 
-/** The call's failure and its session-ended line, as banners: `LiveRunner`'s and `LiveCallTile`'s `notices`. */
+/**
+ * The call's failure and its session-ended line, as banners: `LiveRunner`'s and `LiveCallTile`'s
+ * `notices`. A call view of your own draws it to show them as they do.
+ */
 export function LiveNotices({ call }: { call: LiveCall }) {
   return (
     <>

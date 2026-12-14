@@ -148,7 +148,7 @@ The profile, the keys, and the system prompt stay on the server. The browser rec
 | --- | --- |
 | `@theoremjs/react` | Hooks, transports, and client logic |
 | `@theoremjs/react/ui` | `TheoremChat`, `TheoremHost`, `TheoremDecision`, `TheoremEmbedding`, and their parts |
-| `@theoremjs/react/live` | `useLiveCall`, `LiveRunner`, `LiveCallTile` and `LiveVideoPreview`, the voice and video call and its UI |
+| `@theoremjs/react/live` | `useLiveCall`, `LiveRunner`, `LiveCallTile`, `LiveVideoPreview`, `LiveNotices` and `LiveToolGateDialog`, the voice and video call and its UI |
 | `@theoremjs/react/server` | `@theoremjs/web/server`: the handlers and the stores they use |
 | `@theoremjs/react/ui/theme` | `theoremTheme`, the base for your own Astryx theme |
 | `@theoremjs/react/ui/icons` | `tablerIcons`, the theme's icon set, and the icon map Theorem draws from (see [Icons](#icons)) |
@@ -566,6 +566,18 @@ import { LiveCallTile } from '@theoremjs/react/live';
 ```
 
 Show `LiveRunner` or `LiveCallTile` for a call, not both: the camera preview is one element, and it shows in the one that mounted last.
+
+To draw the call your own way, read the call from `useLiveCall` and draw `LiveToolGateDialog` and `LiveNotices` with it, as `LiveRunner` and `LiveCallTile` do. `LiveToolGateDialog` asks the person to approve a tool or to sign in; without it, a gate waits unanswered. `LiveNotices` shows the call's failure and why the session ended. `liveDuration` from `@theoremjs/react/ui` words the call's time as the tile does, from `call.connectedAt`.
+
+```tsx
+import { LiveNotices, LiveToolGateDialog } from '@theoremjs/react/live';
+
+<>
+  <MyCallBar call={call} />
+  <LiveNotices call={call} />
+  <LiveToolGateDialog call={call} />
+</>
+```
 
 ### The page's part in a call
 

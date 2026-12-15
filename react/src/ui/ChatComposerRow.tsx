@@ -112,10 +112,7 @@ export type ComposerRowParts = {
  * a builder sets it in CSS, on any element above the composer, or in their Astryx theme's
  * `localTokens`.
  */
-export const composerKnob = (name: string, fallback: string) =>
-  `var(--theorem-composer-${name}, ${fallback})`;
-
-const knob = composerKnob;
+const knob = (name: string, fallback: string) => `var(--theorem-composer-${name}, ${fallback})`;
 
 const RADIUS = knob('radius', 'var(--radius-chat)');
 const FILL = knob('fill', 'var(--color-background-popover)');
@@ -123,6 +120,22 @@ const SHADOW = knob('shadow', 'var(--shadow-low)');
 const PADDING = knob('padding', 'var(--spacing-3)');
 const GAP = knob('gap', 'var(--spacing-2)');
 const INSET = knob('inset', '0px');
+
+/** The room between the composer and the app's line under it (`footnote`). */
+export const FOOTNOTE_STACK: CSSProperties = { gap: knob('footnote-gap', GAP) };
+
+/**
+ * One line of small text's height, whatever it holds.
+ * why: The line never grows, so a count that arrives after the notice moves nothing; clip keeps a
+ * focus ring's room, which hidden would cut.
+ */
+export const FOOTNOTE_LINE: CSSProperties = {
+  blockSize: knob('footnote-height', 'var(--spacing-5)'),
+  minInlineSize: 0,
+  overflow: 'clip',
+  overflowClipMargin: 'var(--spacing-1)',
+  whiteSpace: 'nowrap',
+};
 const TRAY_RADIUS = knob('tray-radius', RADIUS);
 const TRAY_PADDING = knob('tray-padding', 'var(--spacing-3)');
 const STATUS_FILL = knob('status-fill', FILL);

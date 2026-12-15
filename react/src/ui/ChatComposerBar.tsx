@@ -71,7 +71,8 @@ import {
   type ComposerPillWords,
   type ComposerTray,
   type ComposerTrayChevron,
-  composerKnob,
+  FOOTNOTE_LINE,
+  FOOTNOTE_STACK,
 } from './ChatComposerRow.tsx';
 import { ComposerControls, ComposerSelector } from './ComposerControls.tsx';
 import { useEditorRefs } from './composer-refs.tsx';
@@ -1014,23 +1015,6 @@ export function ChatComposerBar(props: ChatComposerBarProps | LiveComposerBarPro
     </TheoremLabelsProvider>
   );
 }
-
-const FOOTNOTE_STACK: React.CSSProperties = {
-  gap: composerKnob('footnote-gap', composerKnob('gap', 'var(--spacing-2)')),
-};
-
-/**
- * One line of small text's height, whatever it holds.
- * why: The line never grows, so a count that arrives after the notice moves nothing; clip keeps a
- * focus ring's room, which hidden would cut.
- */
-const FOOTNOTE_LINE: React.CSSProperties = {
-  blockSize: composerKnob('footnote-height', 'var(--spacing-5)'),
-  minInlineSize: 0,
-  overflow: 'clip',
-  overflowClipMargin: 'var(--spacing-1)',
-  whiteSpace: 'nowrap',
-};
 
 /** The app's line under the composer (`footnote`), centred. */
 function ComposerFootnote({ children }: { children: ReactNode }) {

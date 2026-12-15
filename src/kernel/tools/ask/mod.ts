@@ -6,15 +6,20 @@ export type {
   AskAnswerIssueCode,
   AskAnswerOf,
   AskAnswerValues,
+  AskAsked,
   AskConstraints,
   AskImage,
   AskResponse,
+  AskResponseIssue,
+  AskResponseIssueCode,
   AskSomethingElse,
 } from './answers.ts';
 export {
   ASK_ANSWER_ISSUE_CODES,
+  ASK_RESPONSE_ISSUE_CODES,
   askAnswerIssues,
   askAnswerSchema,
+  askResponseIssues,
   askResponseSchema,
 } from './answers.ts';
 export type {

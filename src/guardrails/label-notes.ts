@@ -294,6 +294,8 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     'Shown to the user when the conversation could not be saved because other work on it was in the way.',
   'session.gate_expired':
     'Shown to the user who answers a step that is no longer waiting for approval.',
+  'session.answers_closed':
+    'Shown to the user who sends answers to questions the conversation no longer waits on.',
   'session.turn_ended': 'Shown to the user who tries to steer a reply that has already finished.',
   'session.reply_unreachable':
     'Shown to the user who stops or steers a reply that runs elsewhere, on a host that has no way to reach it.',

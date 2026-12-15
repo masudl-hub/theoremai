@@ -4,6 +4,7 @@ import type { GuardrailEvent } from '../guardrails/event-schemas.ts';
 import type { LabelOverrides } from '../guardrails/labels.ts';
 import type { ResolvedGuardrailPolicy } from '../guardrails/types.ts';
 import type { JsonObject } from '../kernel/json.ts';
+import type { AskResponse } from '../kernel/tools/ask/answers.ts';
 import type { ProfileToolsSpec, ToolCallEdit, ToolPhaseEvent } from '../kernel/tools/types.ts';
 import type { ReasoningPart, ToolFailure } from '../kernel/turn-events.ts';
 import type {
@@ -220,6 +221,8 @@ export interface UserTextBlock extends TranscriptBlockBase {
   text: string;
   /** The message's words and refs, when it names the host's objects; `text` is their plain copy. */
   parts?: UserPart[];
+  /** The person's answers to a card of questions; `text` is them in words, as the model read them. */
+  answers?: AskResponse;
 }
 
 export interface UserAttachmentBlock extends TranscriptBlockBase {
@@ -496,6 +499,8 @@ export interface UserTurnDraft {
   text?: string;
   /** The message's words and refs; when given, `text` is written from them. */
   parts?: UserPart[];
+  /** The person's answers to the open card (`answersDraft` writes `text` from them). */
+  answers?: AskResponse;
   attachments?: PendingAttachment[];
   voice?: PendingAttachment[];
 }

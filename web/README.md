@@ -376,6 +376,27 @@ await chat.submit();
 - A queued, stashed, steered, or restored message keeps its parts, and so does the saved transcript.
 - With your own `intake`, call `personMessageOf(steer, refText)` to build the message.
 
+### Answer a card of questions
+
+When the last reply ended on an `ask_user_question` call, `chat.getState().asked` holds its card: `callId`, `card` (the questions, every option resolved), and `allows` (whether the person may skip, leave a question to the model, or answer in their own words). It is `null` while a reply streams, and once the person has written since.
+
+```ts
+const { asked } = chat.getState();
+if (asked) {
+  const sent = await chat.answer({
+    callId: asked.callId,
+    status: 'answered',
+    answers: [{ questionId: 'when', kind: 'single_select', mode: 'answered', value: 'fall' }],
+  });
+  if (sent && 'issues' in sent) console.warn(sent.issues);
+}
+```
+
+- `answer` checks the answers against the card first (`askResponseIssues`) and sends nothing when they do not fit: it returns their issues. It returns `null` when no card waits.
+- The page sends only `answers`. The server finds the card in its own copy of the conversation, checks the answers again, and writes the message's text from them (`askResponseText`). A `text` or `parts` sent beside them is refused.
+- The model reads that text. The saved transcript keeps the answers typed on the message's `user-text` block, as `answers`.
+- Only a conversation the server keeps can be answered. In a stateless chat the only copy of the card is the page's, so the server refuses answers with `session.answers_closed`, as it does answers to a card that is no longer open.
+
 ### Messages the host saved
 
 A host with `intake` saves each message before a reply runs. When another reply holds the conversation, the host saves the message and runs nothing. The controller then keeps the message in `pendingMessages`, as kind `steer`, with `saved: { landsAs }`. `landsAs` is the ids a reply names the message by when it reads it.

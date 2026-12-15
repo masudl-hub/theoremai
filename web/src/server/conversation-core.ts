@@ -38,6 +38,8 @@ import {
 } from '@theoremjs/agents/conversation';
 import type { ClientTurnOptions } from '@theoremjs/agents/host';
 import {
+  type AwaitingToolContext,
+  askedIn,
   type ComposerProfileInterface,
   interfaceFromProfile,
   refuseInterfacePick,
@@ -1335,7 +1337,8 @@ async function messageOpened<Item extends InboxItem>(
   posted: PostedMessage;
   kept?: { host: ConversationHost; opened: OpenedConversation };
 }> {
-  const { posted, host } = messageHost(ctx, at, args);
+  const asked = await askedFor(ctx, at, args);
+  const { posted, host } = messageHost(ctx, at, args, asked);
   if (!host) return { posted };
   const opened = await openConversation(host, args.ref, {
     kind: 'message',
@@ -1344,13 +1347,37 @@ async function messageOpened<Item extends InboxItem>(
   return { posted, kept: { host, opened } };
 }
 
+/**
+ * The card a message of answers answers, from the newest blocks of the conversation it posts on.
+ * `null` for any other message, and where there is no stored conversation to read it from: a
+ * stateless chat's card is the browser's copy, so its answers are refused.
+ */
+async function askedFor<Item extends InboxItem>(
+  ctx: CoreState<Item>,
+  at: CoreContext,
+  args: Pick<MessageArgs, 'ref' | 'input'>,
+): Promise<AwaitingToolContext | null> {
+  if (!args.input.answers || args.ref === undefined) return null;
+  const host = conversationHost(ctx, at);
+  if (!host) return null;
+  const { conversation } = await openState(host, args.ref, { kind: 'newest' });
+  return askedIn(conversation.transcript);
+}
+
 /** The message as it posts, and the host of the conversation it posts on; none in a stateless chat. */
 function messageHost<Item extends InboxItem>(
   ctx: CoreState<Item>,
   at: CoreContext,
   args: Pick<MessageArgs, 'ref' | 'input' | 'context' | 'abandon'>,
+  asked: AwaitingToolContext | null,
 ): { posted: PostedMessage; host?: ConversationHost } {
-  const posted = postedMessage(chatInterface(ctx.chat), args.input, args.context, ctx.chat.refText);
+  const posted = postedMessage(
+    chatInterface(ctx.chat),
+    args.input,
+    args.context,
+    ctx.chat.refText,
+    asked,
+  );
   const host = conversationHost(ctx, at);
   if (host) return { posted, host };
   if (args.ref !== undefined) throw statelessRefusal('continue');
@@ -1368,7 +1395,7 @@ async function checkMessage<Item extends InboxItem>(
   at: CoreContext,
   args: Pick<MessageArgs, 'ref' | 'input' | 'context' | 'abandon'>,
 ): Promise<void> {
-  const { host } = messageHost(ctx, at, args);
+  const { host } = messageHost(ctx, at, args, await askedFor(ctx, at, args));
   if (!host) return;
   const conversation =
     args.ref === undefined

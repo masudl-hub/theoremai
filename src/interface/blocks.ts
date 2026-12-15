@@ -243,6 +243,7 @@ function buildUserTurnBlocks(draft: UserTurnDraft, idPrefix = 'user'): Transcrip
       kind: 'user-text',
       text,
       ...(parts ? { parts } : {}),
+      ...(draft.answers ? { answers: draft.answers } : {}),
     });
   }
   for (const file of draft.attachments ?? []) {

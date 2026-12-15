@@ -7,7 +7,7 @@ import { findLast } from '../kernel/util/find-last.ts';
 import { historyFromTranscriptBlocks } from './history.ts';
 import { toolCallsOf } from './tool-calls.ts';
 import { promotedToolIdsFromEvents, toolSnapshotFromEvents } from './tool-invoke.ts';
-import type { TranscriptBlock, UserTurnDraft } from './types.ts';
+import type { ToolCall, TranscriptBlock, UserTurnDraft } from './types.ts';
 
 export type { ToolGateAuth };
 
@@ -119,7 +119,11 @@ function gatedToolFromEvents(events: readonly TurnEvent[]): GatedToolContext | n
 
 /** The tool call a turn paused on to ask the user, or `null`. */
 function awaitingFromEvents(events: readonly TurnEvent[]): AwaitingToolContext | null {
-  const call = findLast(toolCallsOf(events), (c) => c.state?.phase === 'complete');
+  return awaitingOf(findLast(toolCallsOf(events), (c) => c.state?.phase === 'complete'));
+}
+
+/** `call` as the card it asks, when it completed with an `awaiting_user_input` output. */
+function awaitingOf(call: ToolCall | undefined): AwaitingToolContext | null {
   if (call?.state?.phase !== 'complete') return null;
   const { output } = call.state;
   if (!isAwaitingUserInput(output)) return null;
@@ -198,6 +202,7 @@ function branchInterfaceTurnSession(
 export {
   applyTurnEventsToSession,
   awaitingFromEvents,
+  awaitingOf,
   branchInterfaceTurnSession,
   emptyInterfaceTurnSession,
   gatedToolFromEvents,

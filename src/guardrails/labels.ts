@@ -180,6 +180,7 @@ export const LABEL_KEYS = [
   'sign_in.expired',
   'sign_in.out_of_scope',
   'session.gate_expired',
+  'session.answers_closed',
   'session.provider_state_unowned',
   'session.conversation_unknown',
   'session.full',
@@ -322,6 +323,7 @@ export const CLIENT_LABEL_KEYS = [
   'session.tool_denied',
   'session.sign_in',
   'session.gate_expired',
+  'session.answers_closed',
   'session.turn_ended',
   'session.reply_unreachable',
   'session.reply_lost',
@@ -641,6 +643,7 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'session.full': 'Sorry, this conversation is full. Please start a new one.',
   'session.busy': 'Sorry, this conversation is busy. Please try again in a moment.',
   'session.gate_expired': 'Sorry, that step is no longer waiting for approval.',
+  'session.answers_closed': 'Sorry, those questions are no longer open.',
   'session.turn_ended': 'Sorry, that reply has already finished.',
   'session.reply_unreachable': "Sorry, that reply can't be stopped or steered from here.",
   'session.reply_lost':

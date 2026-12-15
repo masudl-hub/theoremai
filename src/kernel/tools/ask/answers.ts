@@ -3,6 +3,7 @@ import type { Equals } from '../../util/exact-type.ts';
 import {
   ASK_QUESTION_KINDS,
   ASK_SCALE_STOPS,
+  type AskAllows,
   type AskCard,
   type AskQuestion,
   type AskQuestionKind,
@@ -172,6 +173,8 @@ export const ASK_ANSWER_ISSUE_CODES = [
   'empty',
   /** Fewer or more images than the question takes, or one put in a slot it does not have. */
   'image_count',
+  /** "You decide" or "Something else" where the card does not allow it. */
+  'not_allowed',
 ] as const;
 /** One of {@linkcode ASK_ANSWER_ISSUE_CODES}. */
 export type AskAnswerIssueCode = (typeof ASK_ANSWER_ISSUE_CODES)[number];
@@ -278,4 +281,47 @@ export function askAnswerIssues(card: AskCard, answers: readonly AskAnswer[]): A
     if (!seen.has(question.id)) issues.push({ questionId: question.id, code: 'missing' });
   }
   return issues;
+}
+
+/** Why a response does not answer the card that is open. */
+export const ASK_RESPONSE_ISSUE_CODES = [
+  /** The response answers another call than the one waiting. */
+  'wrong_call',
+  /** The response skips a card that may not be skipped. */
+  'skip_not_allowed',
+] as const;
+
+/** One of {@linkcode ASK_RESPONSE_ISSUE_CODES}. */
+export type AskResponseIssueCode = (typeof ASK_RESPONSE_ISSUE_CODES)[number];
+
+/** One way a response does not answer its card: the whole response, or one answer. */
+export type AskResponseIssue = { code: AskResponseIssueCode } | AskAnswerIssue;
+
+/** The card a call is waiting on: its call id, the questions, and what the user may do. */
+export interface AskAsked {
+  callId: string;
+  card: AskCard;
+  allows: AskAllows;
+}
+
+function allowedIssue(answer: AskAnswer, allows: AskAllows): AskAnswerIssue | null {
+  const ownWords =
+    answer.mode === 'something_else' ||
+    (answer.mode === 'answered' && 'somethingElse' in answer && answer.somethingElse !== undefined);
+  const refused =
+    (answer.mode === 'agent_decides' && !allows.agentDecides) ||
+    (ownWords && !allows.somethingElse);
+  return refused ? { questionId: answer.questionId, code: 'not_allowed' } : null;
+}
+
+/**
+ * Every way `response` does not answer `asked`: the call it names, a skip the card does not allow,
+ * an answer mode it does not allow, and each answer that does not fit (`askAnswerIssues`). Empty
+ * when it answers.
+ */
+export function askResponseIssues(asked: AskAsked, response: AskResponse): AskResponseIssue[] {
+  if (response.callId !== asked.callId) return [{ code: 'wrong_call' }];
+  if (response.status === 'skipped') return asked.allows.skip ? [] : [{ code: 'skip_not_allowed' }];
+  const refused = response.answers.flatMap((answer) => allowedIssue(answer, asked.allows) ?? []);
+  return [...refused, ...askAnswerIssues(asked.card, response.answers)];
 }

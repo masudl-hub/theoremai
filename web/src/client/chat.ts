@@ -1,4 +1,6 @@
 import {
+  type AskResponse,
+  type AskResponseIssue,
   attachmentsRefused,
   type GateReference,
   type ProfileOptions,
@@ -7,6 +9,9 @@ import {
 } from '@theoremjs/agents';
 import {
   type AttachmentValidationIssue,
+  type AwaitingToolContext,
+  answersDraft,
+  askedIn,
   branchInterfaceTurnSession,
   type ComposerMenuAction,
   type ComposerPendingMessage,
@@ -261,6 +266,11 @@ export type ChatState = {
    * none waits. A page gate, which the page answers, is never one.
    */
   waitingGate: GatedToolContext | null;
+  /**
+   * The card of questions the conversation waits on: the last call of the last reply, when it
+   * asked the person. `null` while a reply streams, and once the person has written since.
+   */
+  asked: AwaitingToolContext | null;
   session: InterfaceTurnSession;
   /** The latest message's delivery; `null` before the first and once its turn failed. */
   delivery: MessageDelivery | null;
@@ -367,6 +377,11 @@ export type ChatController = {
    * done; `null` when it can't go now (a reply is streaming, waits on a gate, or the host holds sends).
    */
   sendText(text: string, options?: SendTextOptions): Promise<SentTurn | null>;
+  /**
+   * Sends the person's answers to `asked` as their next message, and resolves once the reply is
+   * done. The issues, and nothing sent, when they do not answer it; `null` when no card waits.
+   */
+  answer(response: AskResponse): Promise<SentTurn | { issues: AskResponseIssue[] } | null>;
 };
 
 /**
@@ -696,6 +711,7 @@ class Chat implements ChatController {
       answering: null,
       phase: 'idle',
       waitingGate: null,
+      asked: null,
       session: emptyInterfaceTurnSession(),
       delivery: null,
       streaming: false,
@@ -1323,6 +1339,19 @@ class Chat implements ChatController {
     return { blocks: this.#state.blocks.slice(before) };
   };
 
+  answer = async (
+    response: AskResponse,
+  ): Promise<SentTurn | { issues: AskResponseIssue[] } | null> => {
+    const { iface } = this.#options;
+    const { asked } = this.#state;
+    if (!iface || !asked) return null;
+    const answered = answersDraft(asked, response, iface.labels);
+    if (!answered.ok) return { issues: answered.issues };
+    const before = this.#state.blocks.length;
+    await this.#sendDraft(answered.draft, { id: newId(), onPosted: () => {} });
+    return { blocks: this.#state.blocks.slice(before) };
+  };
+
   #set(patch: Partial<ChatState>): void {
     const next = { ...this.#state, ...patch };
     if (next.blocks !== this.#state.blocks || next.streamBlocks !== this.#state.streamBlocks) {
@@ -1334,6 +1363,7 @@ class Chat implements ChatController {
     next.phase = running ? 'streaming' : next.session.gatedTool ? 'gated' : 'idle';
     const gate = next.session.gatedTool;
     next.waitingGate = next.phase === 'gated' && gate && gate.gateKind !== 'page' ? gate : null;
+    next.asked = next.phase === 'idle' ? askedIn(next.blocks) : null;
     this.#state = next;
     if (this.#flushQueued) return;
     this.#flushQueued = true;

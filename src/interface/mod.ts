@@ -20,6 +20,8 @@ export {
   type UserRef,
   userPartSchema,
 } from '../kernel/user-parts.ts';
+export type { AnswersDraftResult } from './answers.ts';
+export { answersDraft, askedIn } from './answers.ts';
 export {
   buildUserTurnBlocks,
   foldConversationTurn,
@@ -104,6 +106,7 @@ export type {
 export {
   applyTurnEventsToSession,
   awaitingFromEvents,
+  awaitingOf,
   branchInterfaceTurnSession,
   emptyInterfaceTurnSession,
   gatedToolFromEvents,

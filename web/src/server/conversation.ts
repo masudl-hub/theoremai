@@ -32,6 +32,8 @@ import {
 import { sanitizeTurnRequestWithEvents, withPublicLabels } from '@theoremjs/agents/guardrails';
 import { type ClientTurnOptions, forClient } from '@theoremjs/agents/host';
 import {
+  type AwaitingToolContext,
+  answersDraft,
   appendAssistantEventsToHistory,
   appendUserDraftToHistory,
   applyTurnEventsToSession,
@@ -982,21 +984,61 @@ function pendingOf(blob: EncodedBlob): PendingAttachment {
 }
 
 /**
+ * The person's answers as their message's words: refused when the conversation waits on no card
+ * (`asked`), when the message also sends words of its own, or when they do not answer the card.
+ */
+function answeredText(
+  iface: ComposerProfileInterface,
+  input: TheoremTurnInput,
+  asked: AwaitingToolContext | null | undefined,
+): Pick<TheoremTurnInput, 'text'> {
+  if (!input.answers) return input.text === undefined ? {} : { text: input.text };
+  if (input.text !== undefined || input.parts) {
+    // labels-exempt: internal diagnostic; the user reads error.request
+    throw new TheoremError('request', 'a message of answers sends no text or parts of its own', {
+      copy: { key: 'error.request' },
+    });
+  }
+  if (!asked) {
+    throw new TheoremError('request', labelText('session.answers_closed', {}, iface.labels), {
+      copy: { key: 'session.answers_closed' },
+    });
+  }
+  const answered = answersDraft(asked, input.answers, iface.labels);
+  if (!answered.ok) {
+    // labels-exempt: internal diagnostic; the user reads error.request
+    throw new TheoremError(
+      'request',
+      'the answers do not answer the card the conversation waits on',
+      {
+        copy: { key: 'error.request' },
+        cause: { code: 'answers_invalid', issues: answered.issues },
+      },
+    );
+  }
+  return answered.draft.text === undefined ? {} : { text: answered.draft.text };
+}
+
+/**
  * The person's message as the profile accepts it: refused when its files break the profile's
  * limits. `server` is the host's own context for the run (the handler's `context` option).
- * `refText` writes the refs of `input.parts` into the message's text.
+ * `refText` writes the refs of `input.parts` into the message's text. `asked` is the card the
+ * conversation waits on, which `input.answers` must answer; none, and answers are refused.
  */
 export function postedMessage(
   iface: ComposerProfileInterface,
   input: TheoremTurnInput,
   server?: unknown,
   refText?: RefText,
+  asked?: AwaitingToolContext | null,
 ): PostedMessage {
+  const said = answeredText(iface, input, asked);
   const prepared = prepareUserTurn(
     iface.inputs,
     {
-      ...(input.text !== undefined ? { text: input.text } : {}),
+      ...said,
       ...(input.parts ? { parts: input.parts } : {}),
+      ...(input.answers ? { answers: input.answers } : {}),
       ...(input.attachments ? { attachments: input.attachments.map(pendingOf) } : {}),
       ...(input.voice ? { voice: input.voice.map(pendingOf) } : {}),
     },
@@ -1004,7 +1046,7 @@ export function postedMessage(
     refText,
   );
   if (!prepared.ok) throw attachmentsRefused(prepared.issues);
-  const { text: _sent, parts: _parts, ...rest } = input;
+  const { text: _sent, parts: _parts, answers: _answers, ...rest } = input;
   const { text, parts } = prepared.draft;
   return {
     draft: prepared.draft,

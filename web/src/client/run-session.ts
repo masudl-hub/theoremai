@@ -150,8 +150,13 @@ async function streamPreparedTurn(
     args.iface,
     args.session,
     {
-      ...(args.prepared.draft.text ? { text: args.prepared.draft.text } : {}),
-      ...(args.prepared.draft.parts ? { parts: args.prepared.draft.parts } : {}),
+      // invariant: A message of answers sends only them; the host writes its text from its own card.
+      ...(args.prepared.draft.answers
+        ? { answers: args.prepared.draft.answers }
+        : {
+            ...(args.prepared.draft.text ? { text: args.prepared.draft.text } : {}),
+            ...(args.prepared.draft.parts ? { parts: args.prepared.draft.parts } : {}),
+          }),
       ...(args.encodedAttachments?.length ? { attachments: args.encodedAttachments } : {}),
       ...(args.encodedVoice?.length ? { voice: args.encodedVoice } : {}),
     },

@@ -793,6 +793,7 @@ export const EXPORT_DOCS: Readonly<Record<string, string>> = {
 export const OPTION_DOCS: Readonly<
   Record<
     | 'ASK_ANSWER_ISSUE_CODES'
+    | 'ASK_RESPONSE_ISSUE_CODES'
     | 'AUTH_UNAUTHENTICATED_POLICIES'
     | 'BLOCKED_REPLY_ON_BLOCK'
     | 'COMPACTION_METERS'
@@ -838,6 +839,11 @@ export const OPTION_DOCS: Readonly<
     empty: 'A constraint answer that marks no option.',
     image_count:
       'Fewer or more images than the question takes, or one put in a slot it does not have.',
+    not_allowed: '"You decide" or "Something else" where the card does not allow it.',
+  },
+  ASK_RESPONSE_ISSUE_CODES: {
+    wrong_call: 'The response answers another call than the one waiting.',
+    skip_not_allowed: 'The response skips a card that may not be skipped.',
   },
   AUTH_UNAUTHENTICATED_POLICIES: {
     gate: 'The turn stops and asks the host for a credential.',

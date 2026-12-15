@@ -1,4 +1,6 @@
 import {
+  type AskResponse,
+  askResponseSchema,
   type GateReference,
   gateReferenceSchema,
   TOOL_GATE_KINDS,
@@ -71,6 +73,11 @@ export type TheoremTurnInput = {
    * `text` from them, so a `text` sent beside them is not read.
    */
   parts?: UserPart[];
+  /**
+   * The person's answers to the card the conversation waits on. The server checks them against
+   * that card and writes `text` from them, so a `text` or `parts` sent beside them is refused.
+   */
+  answers?: AskResponse;
   attachments?: EncodedBlob[];
   voice?: EncodedBlob[];
   /** The value chosen for each of the profile's `inputs.options`. */
@@ -83,6 +90,7 @@ const theoremTurnInput = z.object({
   context: z.unknown().optional(),
   text: z.string().optional(),
   parts: z.array(userPartSchema).optional(),
+  answers: askResponseSchema.optional(),
   attachments: z.array(encodedBlob).optional(),
   voice: z.array(encodedBlob).optional(),
 });

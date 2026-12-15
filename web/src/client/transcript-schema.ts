@@ -6,6 +6,7 @@
  */
 
 import {
+  askResponseSchema,
   MEDIA_INPUT_KIND_VALUES,
   reasoningPartSchema,
   TOOL_ACCESS,
@@ -109,6 +110,7 @@ const transcriptBlock = z.discriminatedUnion('kind', [
     kind: z.literal('user-text'),
     text: z.string(),
     parts: z.array(userPartSchema).optional(),
+    answers: askResponseSchema.optional(),
   }),
   z.object({
     ...blockId,

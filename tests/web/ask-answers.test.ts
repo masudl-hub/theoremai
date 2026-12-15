@@ -1,0 +1,348 @@
+import { assert, assertEquals, assertRejects } from '@std/assert';
+import type { TurnHistoryMessage, TurnModel } from '../../mod.ts';
+import {
+  type AskAsked,
+  type AskCard,
+  type AskResponse,
+  askResponseIssues,
+  askResponseText,
+} from '../../mod.ts';
+import {
+  answersDraft,
+  askedIn,
+  type ComposerProfileInterface,
+  interfaceFromProfile,
+  type TranscriptBlock,
+} from '../../src/interface/mod.ts';
+import { defineProfile } from '../../src/kernel/registry/profiles.ts';
+import { defaultKernelScope } from '../../src/kernel/scope.ts';
+import { createChatController } from '../../web/src/client/chat.ts';
+import {
+  type ChatLineSink,
+  createHttpTransport,
+  isTheoremStreamError,
+  type TheoremTransport,
+  type TheoremTurnRequest,
+} from '../../web/src/client/transport.ts';
+import { createMemoryConversationStore, createTheoremHandler } from '../../web/src/server/mod.ts';
+import '../fixtures/test-host.ts';
+import { HOST_BINDINGS } from '../fixtures/models.ts';
+import { fixtureHostOptions } from '../fixtures/registered-runner.ts';
+import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
+
+const CARD: AskCard = {
+  title: 'Your trip',
+  questions: [
+    {
+      id: 'when',
+      kind: 'single_select',
+      label: 'When?',
+      options: [
+        { id: 'spring', label: 'Spring' },
+        { id: 'fall', label: 'Fall' },
+      ],
+    },
+    { id: 'who', kind: 'text', label: 'Who comes?' },
+  ],
+};
+const ASKED: AskAsked = {
+  callId: 'call-1',
+  card: CARD,
+  allows: { agentDecides: true, somethingElse: false, skip: false },
+};
+const ANSWERED: AskResponse = {
+  callId: 'call-1',
+  status: 'answered',
+  answers: [
+    { questionId: 'when', kind: 'single_select', mode: 'answered', value: 'fall' },
+    { questionId: 'who', kind: 'text', mode: 'agent_decides' },
+  ],
+};
+
+Deno.test('a response answers only its own call, in the ways the card allows', () => {
+  assertEquals(askResponseIssues(ASKED, ANSWERED), []);
+  assertEquals(askResponseIssues(ASKED, { ...ANSWERED, callId: 'call-2' }), [
+    { code: 'wrong_call' },
+  ]);
+  assertEquals(askResponseIssues(ASKED, { callId: 'call-1', status: 'skipped' }), [
+    { code: 'skip_not_allowed' },
+  ]);
+  const allowsSkip = { ...ASKED, allows: { ...ASKED.allows, skip: true } };
+  assertEquals(askResponseIssues(allowsSkip, { callId: 'call-1', status: 'skipped' }), []);
+  const ownWords: AskResponse = {
+    ...ANSWERED,
+    answers: [
+      { questionId: 'when', kind: 'single_select', mode: 'something_else', text: 'Winter' },
+      { questionId: 'who', kind: 'text', mode: 'answered', value: 'Two of us' },
+    ],
+  };
+  assertEquals(askResponseIssues(ASKED, ownWords), [{ questionId: 'when', code: 'not_allowed' }]);
+  const noDeciding = { ...ASKED, allows: { ...ASKED.allows, agentDecides: false } };
+  assertEquals(askResponseIssues(noDeciding, ANSWERED), [
+    { questionId: 'who', code: 'not_allowed' },
+  ]);
+});
+
+Deno.test('answers become the message: their words for the model, and typed for the page', () => {
+  const answered = answersDraft(ASKED, ANSWERED);
+  assert(answered.ok);
+  assertEquals(answered.draft, { text: askResponseText(CARD, ANSWERED), answers: ANSWERED });
+  const refused = answersDraft(ASKED, { ...ANSWERED, callId: 'call-2' });
+  assertEquals(refused, { ok: false, issues: [{ code: 'wrong_call' }] });
+});
+
+function askBlock(callId: string): TranscriptBlock {
+  return {
+    id: `tool-${callId}`,
+    kind: 'tool',
+    tool: {
+      callId,
+      name: 'ask_user_question',
+      arguments: {},
+      state: {
+        name: 'ask_user_question',
+        callId,
+        at: 1,
+        phase: 'complete',
+        output: {
+          status: 'awaiting_user_input',
+          kind: 'questions',
+          prompt: 'Your trip',
+          card: CARD,
+          allows: ASKED.allows,
+        },
+      },
+    },
+  } as TranscriptBlock;
+}
+
+Deno.test('the open card is the last call of the last reply, until the person writes', () => {
+  const asked = [
+    { id: 'u1', kind: 'user-text', text: 'Plan it' },
+    askBlock('call-1'),
+    { id: 't1', kind: 'text', text: 'A few questions first.' },
+  ] as TranscriptBlock[];
+  assertEquals(askedIn(asked)?.callId, 'call-1');
+  assertEquals(askedIn(asked)?.card, CARD);
+  assertEquals(askedIn([...asked, { id: 'u2', kind: 'user-text', text: 'Never mind' }]), null);
+  assertEquals(askedIn([{ id: 'u1', kind: 'user-text', text: 'Hi' }]), null);
+});
+
+/** A reply that asks the card once, then answers in words, on a handler the test drives as a page would. */
+function askingApp(options: { stateless?: boolean } = {}) {
+  const histories: (TurnHistoryMessage[] | undefined)[] = [];
+  let calls = 0;
+  const model: TurnModel = {
+    complete: (req) =>
+      (async function* () {
+        calls += 1;
+        histories.push(req.history);
+        if (calls === 1) {
+          yield {
+            type: 'tool' as const,
+            tool: {
+              name: 'ask_user_question',
+              callId: 'call-1',
+              arguments: {
+                title: CARD.title,
+                questions: CARD.questions.map((question) => ({ ...question })),
+              },
+            },
+          };
+          yield { type: 'done' as const, stop: { kind: 'tool' as const } };
+          return;
+        }
+        yield { type: 'text' as const, text: 'ok' };
+        yield { type: 'done' as const, stop: { kind: 'completed' as const } };
+      })(),
+  };
+  const handler = createTheoremHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
+    ...(options.stateless ? {} : { conversationStore: createMemoryConversationStore() }),
+    profile: {
+      type: 'text',
+      id: 'ask-answers',
+      ...(options.stateless ? { providerContinuation: { history: 'stateless' as const } } : {}),
+      identity: { handle: 'helper', system: 'You reply.' },
+      models: { stub: { protocol: 'scripted', provider: 'scripted', apiId: 'stub-model' } },
+      tools: { allow: ['ask_user_question'] },
+      inputs: { text: true },
+      guardrails: { detect: 'ignore' },
+    },
+    provider: () => fixtureHostOptions(model),
+  });
+  let cookie = '';
+  const transport = createHttpTransport({
+    endpoint: 'http://host.test/api/theorem',
+    fetch: async (url, init) => {
+      const headers = new Headers(init?.headers);
+      if (cookie) headers.set('cookie', cookie);
+      const response = await handler(new Request(url, { ...init, headers }));
+      cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie;
+      return response;
+    },
+  });
+  return { transport, histories };
+}
+
+function refOf() {
+  const seen = { ref: '' };
+  const line: ChatLineSink = (event) => {
+    if (event.type === 'conversation') seen.ref = event.ref;
+  };
+  return { seen, line };
+}
+
+/** The answers to the card the host asked, by the call id the host gave it. */
+function answerTo(callId: string): AskResponse {
+  return {
+    callId,
+    status: 'answered',
+    answers: [
+      { questionId: 'when', kind: 'single_select', mode: 'answered', value: 'fall' },
+      { questionId: 'who', kind: 'text', mode: 'answered', value: 'Two of us' },
+    ],
+  };
+}
+
+/** A conversation the host keeps, waiting on the card, and the call id the host gave it. */
+async function waiting(transport: ReturnType<typeof askingApp>['transport']) {
+  const { seen, line } = refOf();
+  await transport.turn({ input: { text: 'Plan a trip' } }, line);
+  const asked = askedIn((await transport.conversation({ conversation: seen.ref })).transcript);
+  assert(asked);
+  assertEquals(asked.card, CARD);
+  return { ref: seen.ref, line, callId: asked.callId };
+}
+
+Deno.test("the host writes the answers' words from its own card, and keeps them typed", async () => {
+  const { transport, histories } = askingApp();
+  const { ref, line, callId } = await waiting(transport);
+  const answers = answerTo(callId);
+  const before = histories.length;
+  await transport.turn({ conversation: ref, input: { answers } }, line);
+  const words = askResponseText(CARD, answers);
+  assert(JSON.stringify(histories[before]).includes(JSON.stringify(words).slice(1, -1)));
+  const { transcript } = await transport.conversation({ conversation: ref });
+  const sent = transcript.filter((block) => block.kind === 'user-text').at(-1);
+  assert(sent?.kind === 'user-text');
+  assertEquals([sent.text, sent.answers], [words, answers]);
+});
+
+Deno.test('answers to a closed card, with words of their own, or that do not fit, are refused', async () => {
+  const { transport } = askingApp();
+  const { ref, line, callId } = await waiting(transport);
+  const answers = answerTo(callId);
+  const refused = (input: Parameters<typeof transport.turn>[0]['input']) =>
+    assertRejects(() => transport.turn({ conversation: ref, input }, line));
+  await refused({ answers, text: 'mine' });
+  await refused({ answers: { ...answers, callId: 'call-9' } });
+  const unknownOption: AskResponse = {
+    callId,
+    status: 'answered',
+    answers: [
+      { questionId: 'when', kind: 'single_select', mode: 'answered', value: 'winter' },
+      { questionId: 'who', kind: 'text', mode: 'answered', value: 'Two of us' },
+    ],
+  };
+  await refused({ answers: unknownOption });
+  await transport.turn({ conversation: ref, input: { answers } }, line);
+  await refused({ answers });
+});
+
+Deno.test('a chat the host does not keep has no card to check answers against', async () => {
+  const { transport } = askingApp({ stateless: true });
+  const { line } = refOf();
+  const error = await assertRejects(() =>
+    transport.turn({ input: { answers: answerTo('call-1') } }, line),
+  );
+  assert(isTheoremStreamError(error));
+  assertEquals(error.copy, { key: 'session.answers_closed' });
+});
+
+function statelessInterface(): ComposerProfileInterface {
+  const iface = interfaceFromProfile(
+    defineProfile({
+      id: 'ask_answers_page',
+      type: 'text',
+      identity: { handle: 'ask_answers_page', system: 'You reply.' },
+      models: { fast: HOST_BINDINGS.gemini35FlashLite },
+      tools: { allow: ['ask_user_question'] },
+      inputs: { text: true },
+    }),
+    defaultKernelScope.tools,
+  );
+  if (iface.type !== 'text') throw new Error('expected a text interface');
+  return { ...iface, providerContinuation: { history: 'stateless' } };
+}
+
+/** A transport that answers each turn with `lines`, and keeps the requests. */
+function scriptedTransport(lines: (turn: number) => Parameters<ChatLineSink>[0][]) {
+  const requests: TheoremTurnRequest[] = [];
+  const unused = () => Promise.reject(new Error('unused'));
+  const transport: TheoremTransport = {
+    turn: (request, line) => {
+      requests.push(request);
+      for (const event of lines(requests.length)) line(event);
+      return Promise.resolve();
+    },
+    steer: unused,
+    stop: () => Promise.resolve(),
+    invoke: unused,
+    describe: unused,
+    conversation: unused,
+    rewind: unused,
+  };
+  return { transport, requests };
+}
+
+const ASKING = [
+  {
+    type: 'tool',
+    tool: { callId: 'call-1', name: 'ask_user_question', arguments: {} },
+  },
+  {
+    type: 'tool',
+    tool: {
+      callId: 'call-1',
+      name: 'ask_user_question',
+      at: 1,
+      phase: 'complete',
+      arguments: {},
+      output: {
+        status: 'awaiting_user_input',
+        kind: 'questions',
+        prompt: 'Your trip',
+        card: CARD,
+        allows: ASKED.allows,
+      },
+    },
+  },
+  { type: 'done', stop: { kind: 'completed' } },
+] as Parameters<ChatLineSink>[0][];
+
+Deno.test('the page holds the open card, and sends the answers alone as the next message', async () => {
+  const { transport, requests } = scriptedTransport((turn) =>
+    turn === 1
+      ? ASKING
+      : [
+          { type: 'text', text: 'ok' },
+          { type: 'done', stop: { kind: 'completed' } },
+        ],
+  );
+  const chat = createChatController({ transport, iface: statelessInterface() });
+  assertEquals(chat.getState().asked, null);
+  await chat.sendText('Plan a trip');
+  assertEquals(chat.getState().asked?.card, CARD);
+  assertEquals(await chat.answer({ ...ANSWERED, callId: 'call-9' }), {
+    issues: [{ code: 'wrong_call' }],
+  });
+  const sent = await chat.answer(ANSWERED);
+  assert(sent && 'blocks' in sent);
+  assertEquals(requests[1]?.input, { answers: ANSWERED });
+  const said = sent.blocks.find((block) => block.kind === 'user-text');
+  assert(said?.kind === 'user-text');
+  assertEquals([said.text, said.answers], [askResponseText(CARD, ANSWERED), ANSWERED]);
+  assertEquals(chat.getState().asked, null);
+  assertEquals(await chat.answer(ANSWERED), null);
+});

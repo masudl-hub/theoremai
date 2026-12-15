@@ -578,6 +578,12 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
     "What the approval card says the agent wants to do, e.g. 'check the weather in {city}'. Each {path} is filled from the call's input.",
   'registerTool.limit':
     "The service's own limit for one key; the kernel keeps this tool's requests within it.",
+  'registerTool.live':
+    'How the tool runs in a live call: whether the model waits for it, and how it takes each result.',
+  'registerTool.live.behavior':
+    'Unset is `NON_BLOCKING`: the model goes on talking while the call runs.',
+  'registerTool.live.scheduling':
+    "How the model takes each answer to the tool's call. Unset sends none, and the model takes it as it does by default. A `BLOCKING` tool takes none.",
   'registerTool.loadTier':
     'When the tool becomes available to the model; host profiles, and live profiles with no t1Policy or t2Loader, load every allowed tool at the start.',
   'registerTool.mapping': 'Where each argument goes in the request.',
@@ -799,6 +805,8 @@ export const OPTION_DOCS: Readonly<
     | 'LIVE_END_SENSITIVITIES'
     | 'LIVE_SPEECH_MODES'
     | 'LIVE_START_SENSITIVITIES'
+    | 'LIVE_TOOL_BEHAVIORS'
+    | 'LIVE_TOOL_SCHEDULINGS'
     | 'PARTIAL_REPLY_MODES'
     | 'PROFILE_TYPES'
     | 'SPEECH_AUDIO_FORMATS'
@@ -898,6 +906,15 @@ export const OPTION_DOCS: Readonly<
   LIVE_START_SENSITIVITIES: {
     START_SENSITIVITY_LOW: 'Detects the start of speech less often.',
     START_SENSITIVITY_HIGH: 'Detects the start of speech more often.',
+  },
+  LIVE_TOOL_BEHAVIORS: {
+    BLOCKING: 'The model stops and waits for the result.',
+    NON_BLOCKING: 'The model goes on talking, and reads the result when it comes.',
+  },
+  LIVE_TOOL_SCHEDULINGS: {
+    SILENT: 'The model reads the result and says nothing about it.',
+    WHEN_IDLE: 'The model speaks about the result once it has stopped talking.',
+    INTERRUPT: 'The model stops what it says and speaks about the result at once.',
   },
   PARTIAL_REPLY_MODES: {
     retract:

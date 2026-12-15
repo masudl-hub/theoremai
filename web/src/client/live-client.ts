@@ -1007,9 +1007,12 @@ export class LiveSessionClient {
       this.providerState = event.providerState;
     if (event.type === 'provider_warning') this.providerState = undefined;
     // why: The session's last word before its socket closes says how the call ended.
-    if (event.type === 'error')
+    if (event.type === 'error') {
       this.sessionEnd = { cause: 'failed', error: hostError(event, 'unavailable') };
-    else if (event.type === 'done') this.sessionEnd = undefined;
+      // invariant: A session a guardrail ended is never taken up again: a resume would carry the
+      // withheld reply on in the provider's context.
+      if (event.errorKind === 'safety') this.sessionOver = true;
+    } else if (event.type === 'done') this.sessionEnd = undefined;
     this.options.onTurnEvent?.(event);
     switch (event.type) {
       case 'evidence':

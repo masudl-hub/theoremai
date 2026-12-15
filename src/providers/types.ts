@@ -1,4 +1,5 @@
 import type { TheoremError } from '../guardrails/error.ts';
+import type { LiveToolScheduling } from '../kernel/tools/live.ts';
 import type {
   InteractionPart,
   ModelEvent,
@@ -44,8 +45,14 @@ export interface LiveConnection {
   sendContext(text: string): void;
   /** Text, audio, or video from the user, as it arrives. */
   sendInput(input: InteractionPart): void;
-  /** The result of a tool call the model made. */
-  sendToolResponse(callId: string, name: string, output: unknown, parts?: InteractionPart[]): void;
+  /** The result of a tool call the model made. `scheduling`: how the model takes it; unset sends none. */
+  sendToolResponse(
+    callId: string,
+    name: string,
+    output: unknown,
+    parts?: InteractionPart[],
+    scheduling?: LiveToolScheduling,
+  ): void;
   batches(): AsyncGenerator<LiveQueueItem>;
   /**
    * Close this socket and open a fresh one that declares `next().wireTools` and is seeded with

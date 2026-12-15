@@ -113,6 +113,7 @@ export function wireForTool(
     name: tool.name,
     description: tool.description,
     parameters: inputSchemaForModel((modelBackground && tool.askInputSchema) || tool.inputSchema),
+    ...(tool.live ? { live: { ...tool.live } } : {}),
   };
 }
 

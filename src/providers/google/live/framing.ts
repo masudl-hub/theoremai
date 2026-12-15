@@ -4,6 +4,7 @@ import { reportedTokens, usageCount } from '../../../kernel/engine/usage.ts';
 import { historyMessageParts, isMediaRefPart } from '../../../kernel/interaction-parts.ts';
 import { mediaKindForMime } from '../../../kernel/registry/catalog.ts';
 import { toolEvent } from '../../../kernel/tools/events.ts';
+import type { LiveToolScheduling } from '../../../kernel/tools/live.ts';
 import type {
   InteractionMediaPart,
   InteractionPart,
@@ -33,17 +34,19 @@ export function buildGeminiLiveWebSocketUrl(apiKey: string): string {
 }
 
 /**
- * Non-blocking: the host runs each call via `LiveSession.executeTool` while the
- * model keeps speaking, and a cancel reaches it as a `tool` event with `phase: 'cancel'`.
+ * Unset is non-blocking: the host runs each call via `LiveSession.executeTool` while the model keeps
+ * speaking, and a cancel reaches it as a `tool` event with `phase: 'cancel'`.
+ *
+ * probed 2026-12-14: Gemini Live reads a response's `scheduling` at its top, beside `id` and
+ * `name`; a bad value there closes the socket with 1007, while one inside `response` is read as
+ * part of the result and ignored.
  */
-const LIVE_FUNCTION_BEHAVIOR = 'NON_BLOCKING';
-
 /** `parametersJsonSchema` takes the JSON Schema as it is; `parameters` takes only Google's OpenAPI subset. */
 export function wireFunctionDeclaration(decl: WireFunctionTool): Record<string, unknown> {
   return {
     name: decl.name,
     description: decl.description,
-    behavior: LIVE_FUNCTION_BEHAVIOR,
+    behavior: decl.live?.behavior ?? 'NON_BLOCKING',
     parametersJsonSchema: decl.parameters ?? { type: 'object', properties: {} },
   };
 }
@@ -329,23 +332,30 @@ export function buildGeminiLiveToolResult(
   name: string,
   output: unknown,
   parts: readonly InteractionPart[] = [],
+  scheduling?: LiveToolScheduling,
 ): Record<string, unknown>[] {
   const media = toolMediaTurn(parts);
   return [
-    buildGeminiLiveToolResponses([{ id, name, output }]),
+    buildGeminiLiveToolResponses([{ id, name, output, ...(scheduling ? { scheduling } : {}) }]),
     ...(media ? [{ clientContent: { turns: [media], turnComplete: true } }] : []),
   ];
 }
 
 export function buildGeminiLiveToolResponses(
-  responses: Array<{ id: string; name: string; output: unknown }>,
+  responses: Array<{
+    id: string;
+    name: string;
+    output: unknown;
+    scheduling?: LiveToolScheduling;
+  }>,
 ): Record<string, unknown> {
   return {
     toolResponse: {
-      functionResponses: responses.map(({ id, name, output }) => ({
+      functionResponses: responses.map(({ id, name, output, scheduling }) => ({
         id,
         name,
         response: liveFunctionResponsePayload(output),
+        ...(scheduling ? { scheduling } : {}),
       })),
     },
   };

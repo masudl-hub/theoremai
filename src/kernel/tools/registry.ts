@@ -8,6 +8,7 @@ import { activityLabelProblem } from './activity-label.ts';
 import { agentToolInputFor, agentToolOutput, agentToolProfile, normalizeAgent } from './agent.ts';
 import { assertBackgroundSetting, backgroundField, type ToolBackground } from './background.ts';
 import { withCallOrder, withModelField } from './call-order.ts';
+import { assertToolLive, type ToolLive } from './live.ts';
 import { createMcpSessionCache, type McpSessionCache } from './mcp-sessions.ts';
 import { assertModelMarks } from './model-view.ts';
 import { pageAnswerHandler } from './page-answer.ts';
@@ -233,9 +234,10 @@ function assertToolSettings(
         Pick<HttpToolDef, 'maxResponseBytes' | 'imageLimits'> &
         Pick<McpToolDef, 'session'> &
         Pick<FunctionToolDef, 'answeredBy' | 'keepsMedia'>
-    > & { type?: string; background?: ToolBackground; access?: unknown },
+    > & { type?: string; background?: ToolBackground; access?: unknown; live?: ToolLive },
 ): void {
   assertAccess(def);
+  assertToolLive(def.name, def.live);
   if (def.type !== 'builtin') {
     assertBackgroundSetting({
       name: def.name,

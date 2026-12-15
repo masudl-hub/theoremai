@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { TheoremError } from '../../guardrails/error.ts';
 import { labelText } from '../../guardrails/labels.ts';
 import type { JsonObject, JsonValue } from '../json.ts';
+import type { LiveToolScheduling } from '../tools/live.ts';
 import type { ReasoningOrigin, ToolCallRequest } from '../turn-events.ts';
 import type {
   DecisionRequest,
@@ -98,6 +99,8 @@ export interface LiveToolResult {
   name: string;
   text: string;
   parts?: InteractionPart[];
+  /** How the model takes the result. Unset leaves it to the model. */
+  scheduling?: LiveToolScheduling;
 }
 
 /** A live session, as a protocol hands it back. */

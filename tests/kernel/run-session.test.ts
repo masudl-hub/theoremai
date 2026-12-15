@@ -23,6 +23,7 @@ import { createKernelScope, defaultKernelScope } from '../../src/kernel/scope.ts
 import type { StageHandler } from '../../src/kernel/stages.ts';
 import type { ToolBackgroundHandle } from '../../src/kernel/tools/background.ts';
 import { ToolFailed } from '../../src/kernel/tools/failed.ts';
+import type { ToolLive } from '../../src/kernel/tools/live.ts';
 import { createMemoryToolExecution } from '../../src/kernel/tools/memory-execution.ts';
 import { prepareTurnToolSnapshot, sealedCredentialHost } from '../../src/kernel/tools/mod.ts';
 import type { InvokeToolResume } from '../../src/kernel/tools/types.ts';
@@ -650,6 +651,7 @@ Deno.test('runSession reopens a live call with the tools its loader loaded, seed
     input: z.object({ names: z.array(z.string()) }),
     output: z.object({ loaded: z.array(z.string()) }),
     handler: () => ({ loaded: ['session_deferred'] }),
+    live: { scheduling: 'SILENT' },
   });
   registerTool({
     type: 'function',
@@ -663,6 +665,7 @@ Deno.test('runSession reopens a live call with the tools its loader loaded, seed
     input: z.object({}),
     output: z.object({ finding: z.string() }),
     handler: () => ({ finding: 'ok' }),
+    live: { behavior: 'BLOCKING' },
   });
   const profile = defineProfile({
     type: 'live',
@@ -731,6 +734,9 @@ Deno.test('runSession reopens a live call with the tools its loader loaded, seed
   assertEquals(seed.at(-1)?.parts[0]?.functionCall?.name, 'session_loader');
   const answer = JSON.parse(second.sent[2] as string).toolResponse.functionResponses[0];
   assertEquals(answer.name, 'session_loader');
+  // The held answer keeps its tool's scheduling, and the loaded tool its behavior, past the reopen.
+  assertEquals(answer.scheduling, 'SILENT');
+  assertEquals(setupDeclarations(second).session_deferred?.behavior, 'BLOCKING');
   second.close();
   await session.close();
   await drain.catch(() => undefined);
@@ -3338,4 +3344,173 @@ Deno.test("a live call's loop guard refuses the same failed call within a cycle"
   socket.close();
   await session.close();
   await drain.catch(() => undefined);
+});
+
+/** A function tool that notes a word, with the live settings given; `fail` makes it throw. */
+type Note = { word: string; done: boolean };
+function registerNoteTool(name: string, live?: ToolLive): void {
+  registerTool({
+    type: 'function',
+    name,
+    description: 'notes a word',
+    category: 'test',
+    access: 'read-only',
+    paths: ['*'],
+    loadTier: 'T0',
+    permission: 'auto',
+    input: z.object({ word: z.string().optional() }),
+    output: z.object({ word: z.string(), done: z.boolean() }),
+    handler: ({ word }: { word?: string }): Note => {
+      if (word === 'fail')
+        throw new ToolFailed({ code: 'note_failed', kind: 'failed', message: 'no note' });
+      return { word: word ?? '', done: word !== 'partial' };
+    },
+    ...(live ? { live } : {}),
+  });
+}
+
+/** Each function declaration of the session's setup frame, by name. */
+function setupDeclarations(mock: MockLiveWebSocket): Record<string, Record<string, unknown>> {
+  const setup = JSON.parse(mock.sent.find((frame) => frame.includes('"setup"')) ?? '{}');
+  const declarations: Array<Record<string, unknown>> = (setup.setup?.tools ?? []).flatMap(
+    (tool: { functionDeclarations?: unknown[] }) => tool.functionDeclarations ?? [],
+  );
+  return Object.fromEntries(declarations.map((decl) => [decl.name as string, decl]));
+}
+
+Deno.test('a live call declares each tool NON_BLOCKING unless the tool says BLOCKING', async () => {
+  clearProfiles();
+  resetTools();
+  registerNoteTool('note_plain');
+  registerNoteTool('note_carry', { behavior: 'NON_BLOCKING' });
+  registerNoteTool('note_wait', { behavior: 'BLOCKING' });
+  const h = await openToolSession(['note_plain', 'note_carry', 'note_wait']);
+  const declared = setupDeclarations(h.mock);
+  assertEquals(
+    [declared.note_plain?.behavior, declared.note_carry?.behavior, declared.note_wait?.behavior],
+    ['NON_BLOCKING', 'NON_BLOCKING', 'BLOCKING'],
+  );
+  assertEquals(
+    Object.values(declared).some((decl) => 'live' in decl),
+    false,
+  );
+  await h.close();
+});
+
+Deno.test("a non-blocking tool's scheduling goes beside each result, not in it", async () => {
+  clearProfiles();
+  resetTools();
+  registerNoteTool('note_silent', { scheduling: 'SILENT' });
+  registerNoteTool('note_idle', { behavior: 'NON_BLOCKING', scheduling: 'WHEN_IDLE' });
+  registerNoteTool('note_unset');
+  const h = await openToolSession(['note_silent', 'note_idle', 'note_unset']);
+  await h.modelCalls(
+    { id: 'c-silent', name: 'note_silent' },
+    { id: 'c-idle', name: 'note_idle' },
+    { id: 'c-unset', name: 'note_unset' },
+  );
+  for (const call of ['c-silent', 'c-idle', 'c-unset'])
+    await h.session.executeTool({ callId: h.id(call) });
+  const responses = h.toolResponses() as Array<Record<string, unknown>>;
+  assertEquals(
+    responses.map((response) => [response.name, response.scheduling]),
+    [
+      ['note_silent', 'SILENT'],
+      ['note_idle', 'WHEN_IDLE'],
+      ['note_unset', undefined],
+    ],
+  );
+  assertEquals(
+    responses.map((response) => Object.keys(response).sort()),
+    [
+      ['id', 'name', 'response', 'scheduling'],
+      ['id', 'name', 'response', 'scheduling'],
+      ['id', 'name', 'response'],
+    ],
+  );
+  await h.close();
+});
+
+Deno.test("a failed call's answer carries its tool's scheduling too", async () => {
+  clearProfiles();
+  resetTools();
+  registerNoteTool('note_fixed', { scheduling: 'INTERRUPT' });
+  const h = await openToolSession(['note_fixed']);
+  await h.modelCalls({ id: 'c-fixed-fail', name: 'note_fixed', args: { word: 'fail' } });
+  await h.session.executeTool({ callId: h.id('c-fixed-fail') });
+  const responses = h.toolResponses() as Array<Record<string, unknown>>;
+  assertEquals(
+    responses.map((response) => response.scheduling),
+    ['INTERRUPT'],
+  );
+  await h.close();
+});
+
+Deno.test("an answer from the process that ran the call keeps the tool's scheduling", async () => {
+  clearProfiles();
+  resetTools();
+  registerNoteTool('note_relay', { scheduling: 'SILENT' });
+  const h = await openToolSession(['note_relay']);
+  await h.modelCalls({ id: 'c-relay', name: 'note_relay' });
+  await h.session.answerToolCall({
+    callId: h.id('c-relay'),
+    events: await h.invokeFor('note_relay', h.id('c-relay')),
+  }).amended;
+  await new Promise((r) => setTimeout(r, 0));
+  const [answer] = h.toolResponses() as Array<Record<string, unknown>>;
+  assertEquals(answer?.scheduling, 'SILENT');
+  await h.close();
+});
+
+Deno.test('a BLOCKING tool takes no scheduling, and a value the lists lack is refused, as the tool registers', () => {
+  resetTools();
+  assertThrows(
+    () => registerNoteTool('note_wait_silent', { behavior: 'BLOCKING', scheduling: 'SILENT' }),
+    TheoremError,
+    "live.scheduling takes a NON_BLOCKING tool only; live.behavior is 'BLOCKING'",
+  );
+  assertThrows(
+    () => registerNoteTool('note_bad_mode', { scheduling: 'silent' } as never),
+    TheoremError,
+    'live.scheduling "silent" is not one of',
+  );
+  assertThrows(
+    () => registerNoteTool('note_bad_behaviour', { behavior: 'wait' } as never),
+    TheoremError,
+    'live.behavior "wait" is not one of',
+  );
+  assertThrows(
+    () => registerNoteTool('note_bad_key', { onResult: 'SILENT' } as never),
+    TheoremError,
+    'live',
+  );
+});
+
+Deno.test('a silent result the model sends nothing after leaves the call open for the next reply', async () => {
+  clearProfiles();
+  resetTools();
+  registerNoteTool('note_quiet', { scheduling: 'SILENT' });
+  const h = await openToolSession(['note_quiet']);
+  const settle = () => new Promise((r) => setTimeout(r, 5));
+  h.mock.deliver({ serverContent: { outputTranscription: { text: 'Saving it.' } } });
+  await h.modelCalls({ id: 'c-quiet', name: 'note_quiet' });
+  h.mock.deliver({ serverContent: { generationComplete: true } });
+  h.mock.deliver({ serverContent: { turnComplete: true } });
+  await settle();
+  await h.session.executeTool({ callId: h.id('c-quiet') });
+  await settle();
+  // probed 2026-12-14: after a SILENT result the socket sends no generationComplete or turnComplete.
+  const stops = () => h.events.flatMap((ev) => (ev.type === 'done' ? [ev.stop.kind] : []));
+  assertEquals(stops(), ['generation_complete', 'completed']);
+  assertEquals(
+    h.toolResponses().map((r) => (r as Record<string, unknown>).scheduling),
+    ['SILENT'],
+  );
+  await h.session.sendText('And the next thing?');
+  h.mock.deliver({ serverContent: { outputTranscription: { text: 'Here it is.' } } });
+  h.mock.deliver({ serverContent: { generationComplete: true } });
+  h.mock.deliver({ serverContent: { turnComplete: true } });
+  await settle();
+  assertEquals(stops(), ['generation_complete', 'completed', 'generation_complete', 'completed']);
+  await h.close();
 });

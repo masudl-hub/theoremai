@@ -289,6 +289,8 @@ export {
   sessionPermissionsAfterApproval,
   type ToolGateAuth,
 } from './tools/gate-answer.ts';
+export type { LiveToolBehavior, LiveToolScheduling, ToolLive } from './tools/live.ts';
+export { LIVE_TOOL_BEHAVIORS, LIVE_TOOL_SCHEDULINGS } from './tools/live.ts';
 export type { MemoryToolExecutionOptions } from './tools/memory-execution.ts';
 export { createMemoryToolExecution } from './tools/memory-execution.ts';
 export type {

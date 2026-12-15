@@ -577,10 +577,10 @@ so a hit is found after its words have started to play. Under
   said, because the sound already in the page would play on under it. A hit
   found only when the reply ends, as a host's `find` on a whole reply, ends
   the session then.
-- The web client stops the sound it queued when the socket closes. With no
-  resumption handle the call ends as `failed`. With one, the client reads the
-  close as a drop and takes the call up again on a new socket, as it does
-  under `after_check`.
+- The web client stops the sound it queued when the socket closes, and the
+  call ends as `failed`. It does not take the session up again, even with a
+  resumption handle: a resume would carry the withheld reply on in the
+  provider's context. The same holds under `after_check`.
 - A detector that only flags holds nothing; its `guardrail` event comes out as
   in `after_check`.
 - Sound may still run ahead of its transcript by 300 ms a character

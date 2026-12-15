@@ -60,6 +60,12 @@ import type { BackgroundJob } from '../client/transcript-groups.ts';
 import { useComposerVoice, type VoiceFailure } from '../components/use-composer-voice.ts';
 import { useEditorSelection } from '../components/use-editor-selection.ts';
 import {
+  AnotherDeviceCaptureDialog,
+  type AnotherDeviceCaptureOptions,
+  isAnotherDeviceConnected,
+  useAnotherDeviceCapture,
+} from './AnotherDeviceCaptureDialog.tsx';
+import {
   ChatComposerRow,
   type ComposerPill,
   type ComposerPillWords,
@@ -115,6 +121,12 @@ export type ChatComposerBarProps = {
   backgroundJobs?: readonly BackgroundJob[];
   /** The app's own pills; the `row` layout shows them after the background jobs. */
   pills?: readonly ComposerPill[];
+  /**
+   * Taking photos and videos on another device, such as a phone, for a profile that turns it on
+   * (`inputs.attachments.anotherDevice`). Attach then offers it beside this device's files, and
+   * each shot is staged as a picked file.
+   */
+  anotherDevice?: AnotherDeviceCaptureOptions;
   /**
    * How the `row` layout's tray chevron shows the tray open: `swap` (default) trades the
    * `trayClosed` icon for `trayOpen` at once; `turn` turns `trayClosed` half round as the tray
@@ -577,16 +589,22 @@ function PendingDrawerContent(props: {
   );
 }
 
-/** A hidden file input behind the paperclip button. */
+/**
+ * A hidden file input behind the paperclip button. With `anotherDevice`, the paperclip opens a
+ * menu: this device's files, or another device's camera.
+ */
 function AttachFilesButton({
   accept,
   size,
   onFiles,
+  anotherDevice,
 }: {
   accept?: string;
   /** `md` in the row, where attach sits beside send and the mic. */
   size: 'sm' | 'md';
   onFiles: (files: File[]) => void;
+  /** The menu item for another device: its words, and what choosing it does. */
+  anotherDevice?: { label: string; onSelect: () => void };
 }) {
   const t = useLabels();
   const label = t('@theorem.composer.attach');
@@ -597,6 +615,8 @@ function AttachFilesButton({
     input.value = '';
     if (incoming.length > 0) onFiles(incoming);
   }
+  const pick = () => fileInputRef.current?.click();
+  const paperclip = <Icons.attach size={16} />;
   return (
     <>
       <input
@@ -607,16 +627,81 @@ function AttachFilesButton({
         accept={accept}
         onChange={handleChange}
       />
-      <IconButton
-        label={label}
-        tooltip={label}
-        size={size}
-        variant="ghost"
-        icon={<Icons.attach size={16} />}
-        onClick={() => fileInputRef.current?.click()}
-      />
+      {anotherDevice ? (
+        <DropdownMenu
+          renderTrigger={(trigger) => (
+            <IconButton {...trigger} label={label} size={size} variant="ghost" icon={paperclip} />
+          )}
+          placement="above"
+          alignment="start"
+          items={[
+            {
+              id: 'this_device',
+              label: t('@theorem.composer.attach.this_device'),
+              icon: <Icons.attachThisDevice size={16} />,
+              onClick: pick,
+            },
+            {
+              id: 'another_device',
+              label: anotherDevice.label,
+              icon: <Icons.anotherDevice size={16} />,
+              onClick: anotherDevice.onSelect,
+            },
+          ]}
+        />
+      ) : (
+        <IconButton
+          label={label}
+          tooltip={label}
+          size={size}
+          variant="ghost"
+          icon={paperclip}
+          onClick={pick}
+        />
+      )}
     </>
   );
+}
+
+/**
+ * The composer's session with another device: the attach menu's item, the dialog, and the pill
+ * that names a connected device. Absent unless the profile turns it on and the page carries it.
+ */
+function useAnotherDeviceParts(props: ChatComposerBarProps, stageFiles: (files: File[]) => void) {
+  const t = useLabels();
+  const options = props.iface.inputs.attachments?.anotherDevice ? props.anotherDevice : undefined;
+  const capture = useAnotherDeviceCapture(options?.host, (file) => stageFiles([file]));
+  const [isOpen, setIsOpen] = useState(false);
+  if (!options) return { item: undefined, dialog: null, pills: [] };
+  const view = capture.view;
+  const open = () => {
+    // why: A session still running, or one connected, is shown as it stands; else a new code.
+    if (view === null || view.phase === 'ended' || view.phase === 'failed') capture.start();
+    setIsOpen(true);
+  };
+  const connected = isAnotherDeviceConnected(view)
+    ? t('@theorem.composer.attach.another_device.connected', { device: view.device })
+    : null;
+  const pill: ComposerPill | null = connected
+    ? {
+        id: 'another-device',
+        label: connected,
+        icon: <Icons.anotherDevice size={14} />,
+        onSelect: open,
+      }
+    : null;
+  return {
+    item: { label: connected ?? t('@theorem.composer.attach.another_device'), onSelect: open },
+    dialog: (
+      <AnotherDeviceCaptureDialog
+        isOpen={isOpen}
+        onClose={() => setIsOpen(false)}
+        capture={capture}
+        options={options}
+      />
+    ),
+    pills: pill ? [pill] : [],
+  };
 }
 
 /** What a send-menu item says it does; while a step waits, queue and send now are about the step. */
@@ -1008,6 +1093,7 @@ function useComposerParts(props: ChatComposerBarProps) {
     else props.onSubmit();
   };
   const { stageFiles, stagingIssues } = useFileStaging(pendingFiles, inputs.maxFiles, props);
+  const anotherDevice = useAnotherDeviceParts(props, stageFiles);
   const placeholder = useComposerPlaceholder(props, voice.recording);
   return {
     ...actions,
@@ -1043,12 +1129,17 @@ function useComposerParts(props: ChatComposerBarProps) {
       ),
     tray: composerTray(t, props, stagedFiles, () => voice.discardRecordingOrVoice()),
     attach: inputs.attachments ? (
-      <AttachFilesButton
-        accept={inputs.attachments.acceptAttr}
-        size={props.layout === 'row' ? 'md' : 'sm'}
-        onFiles={stageFiles}
-      />
+      <>
+        <AttachFilesButton
+          accept={inputs.attachments.acceptAttr}
+          size={props.layout === 'row' ? 'md' : 'sm'}
+          onFiles={stageFiles}
+          anotherDevice={anotherDevice.item}
+        />
+        {anotherDevice.dialog}
+      </>
     ) : undefined,
+    pills: [...(props.pills ?? []), ...anotherDevice.pills],
     hintNode: hint ? (
       <ComposerHint hint={hint} onAction={() => props.onMenuAction('stash')} />
     ) : undefined,
@@ -1091,7 +1182,7 @@ function RowComposerBar({
       isWorking={props.phase === 'streaming'}
       workingSince={props.workingSince}
       backgroundJobs={props.backgroundJobs ?? []}
-      pills={props.pills}
+      pills={parts.pills}
       renderPillWords={props.renderPillWords}
       onStop={props.onStop}
       hint={parts.hintNode}

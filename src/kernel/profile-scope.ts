@@ -171,6 +171,11 @@ export const PROFILE_FIELD_SCOPE: Readonly<Record<string, ProfileFieldScope>> = 
     profileTypes: [...TURN_INPUT_TYPES, 'embedding'],
     reason: TURN_INPUT_REASON,
   },
+  'inputs.attachments.anotherDevice': {
+    profileTypes: TURN_INPUT_TYPES,
+    reason:
+      'only a chat composer stages files a person attaches; an embedding call has no composer',
+  },
   'inputs.maxFiles': {
     profileTypes: [...TURN_INPUT_TYPES, 'transcription', 'embedding'],
     reason: TURN_INPUT_REASON,

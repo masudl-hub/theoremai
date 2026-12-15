@@ -143,6 +143,7 @@ inputs: {
   maxTextChars: 4000,              // longest message, in characters
   attachments: {
     accept: ['application/pdf', 'image/png'],
+    anotherDevice: true,           // photos and videos taken on a phone
   },
   maxFiles: 3,
   maxBytes: 10 * 1024 * 1024,      // 10MB per file
@@ -164,6 +165,8 @@ inputs: {
 ```
 
 Set `maxTextChars` to refuse a message whose text is longer. The kernel refuses a longer message with the `text.too_long` label before the model runs. It counts the text as the agent receives it, after the page's redaction. `TheoremChat` refuses it before it sends, and keeps the message in the composer. Unset, there is no limit.
+
+Set `attachments.anotherDevice` to let a person take photos and videos on another device, such as their phone, and have each one land attached in the composer. Attach then offers it beside the files on this device. The page that shows the chat must carry it: see "Photos and videos from a phone" in the `@theoremjs/react` README. Unset, attach picks only files on this device.
 
 In addition to text and attachments, profiles can restrict audio input via `voice.accept`, offer the person a choice using `options`, and permit host-injected background context via `context.from` and `context.maxChars`.
 

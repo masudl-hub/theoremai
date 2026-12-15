@@ -50,6 +50,190 @@ export const THEOREM_UI_CATALOG = {
     description: 'Composer placeholder while a voice note records.',
   },
   '@theorem.composer.attach': { defaultMessage: 'Attach files', description: 'Paperclip button.' },
+  '@theorem.composer.attach.this_device': {
+    defaultMessage: 'Upload from this device',
+    description: 'Attach menu item: pick a file on this device.',
+  },
+  '@theorem.composer.attach.another_device': {
+    defaultMessage: 'Take photos or videos with your phone',
+    description: 'Attach menu item: show a code a phone scans to take photos and videos.',
+  },
+  '@theorem.composer.attach.another_device.connected': {
+    defaultMessage: '{device} is connected',
+    description: 'Attach menu item and composer pill while a phone is connected; opens its dialog.',
+    params: ['device'],
+  },
+  '@theorem.capture.title': {
+    defaultMessage: 'Take photos or videos with your phone',
+    description: 'Title of the dialog that shows the code a phone scans.',
+  },
+  '@theorem.capture.code': {
+    defaultMessage: "Code that opens your phone's camera page",
+    description: 'Accessible name of the code.',
+  },
+  '@theorem.capture.starting': {
+    defaultMessage: 'Making your code…',
+    description: 'While the code is made.',
+  },
+  '@theorem.capture.waiting': {
+    defaultMessage: "Scan this code with your phone's camera.",
+    description: 'Under the code, until a phone opens it.',
+  },
+  '@theorem.capture.lasts': {
+    defaultMessage: 'It works once, for {minutes, plural, one {# minute} other {# minutes}}.',
+    description: 'Under the code: how long it opens a phone.',
+    params: ['minutes'],
+  },
+  '@theorem.capture.asking': {
+    defaultMessage: '{device} wants to connect.',
+    description: 'A phone opened the code and waits for a yes; device is like "iPhone · Safari".',
+    params: ['device'],
+  },
+  '@theorem.capture.asking.under': {
+    defaultMessage: "Connect it only if it's your phone.",
+    description: 'Under the connect question.',
+  },
+  '@theorem.capture.connect': {
+    defaultMessage: 'Connect',
+    description: 'Button: let the phone send.',
+  },
+  '@theorem.capture.decline': {
+    defaultMessage: 'Not mine',
+    description: 'Button: turn the phone away and end the session.',
+  },
+  '@theorem.capture.connected': {
+    defaultMessage: '{device} is connected. Each photo or video you take there is attached here.',
+    description: 'While a phone is connected.',
+    params: ['device'],
+  },
+  '@theorem.capture.received': {
+    defaultMessage:
+      '{count, plural, =0 {Nothing attached yet.} one {# attached so far.} other {# attached so far.}}',
+    description: 'How many shots from the phone are attached.',
+    params: ['count'],
+  },
+  '@theorem.capture.ended.expired': {
+    defaultMessage: 'This code expired.',
+    description: 'No phone opened the code in time.',
+  },
+  '@theorem.capture.ended.replaced': {
+    defaultMessage: 'A newer code replaced this one.',
+    description: 'Another code was made, which ended this one.',
+  },
+  '@theorem.capture.ended.declined': {
+    defaultMessage: "That phone wasn't connected, and this code no longer works.",
+    description: 'The person pressed Not mine.',
+  },
+  '@theorem.capture.ended.idle': {
+    defaultMessage: 'Your phone disconnected after a while with nothing sent.',
+    description: 'The session reached its idle limit.',
+  },
+  '@theorem.capture.ended.time_up': {
+    defaultMessage: 'Your phone disconnected. Show a new code to keep going.',
+    description: 'The session reached its total limit.',
+  },
+  '@theorem.capture.ended.ended_there': {
+    defaultMessage: 'Your phone ended the connection.',
+    description: 'The phone pressed End.',
+  },
+  '@theorem.capture.ended.closed': {
+    defaultMessage: 'The connection to your phone closed.',
+    description: 'The host closed the session.',
+  },
+  '@theorem.capture.failed': {
+    defaultMessage: "Couldn't reach your phone's page. Try a new code.",
+    description: 'The host could not be reached.',
+  },
+  '@theorem.capture.new_code': {
+    defaultMessage: 'Show a new code',
+    description: 'Button: start again with a new code.',
+  },
+  '@theorem.capture.end': {
+    defaultMessage: 'Disconnect phone',
+    description: 'Button: end the session with the phone.',
+  },
+  '@theorem.capture.done': {
+    defaultMessage: 'Done',
+    description: 'Button: close the dialog; the phone stays connected.',
+  },
+  '@theorem.capture.close': { defaultMessage: 'Close', description: 'Button: close the dialog.' },
+  '@theorem.capture.cancel': {
+    defaultMessage: 'Cancel',
+    description: 'Button: close the dialog and end the code.',
+  },
+  '@theorem.capture_page.title': {
+    defaultMessage: 'Add photos or videos to your message',
+    description: "Heading of the phone's capture page.",
+  },
+  '@theorem.capture_page.opening': {
+    defaultMessage: 'Opening…',
+    description: 'While the capture page opens its session.',
+  },
+  '@theorem.capture_page.asking': {
+    defaultMessage: 'On your computer, press Connect.',
+    description: 'Capture page: waiting for the yes on the computer.',
+  },
+  '@theorem.capture_page.never_sign_in': {
+    defaultMessage:
+      'This page never asks you to sign in. Only scan a code shown on your own screen.',
+    description: 'Capture page: a guard against lookalike pages and strangers’ codes.',
+  },
+  '@theorem.capture_page.photo': {
+    defaultMessage: 'Take a photo',
+    description: 'Capture page button: open the camera for a photo.',
+  },
+  '@theorem.capture_page.video': {
+    defaultMessage: 'Record a video',
+    description: 'Capture page button: open the camera for a video.',
+  },
+  '@theorem.capture_page.library': {
+    defaultMessage: 'Choose from your photos',
+    description: 'Capture page button: pick from the photo library.',
+  },
+  '@theorem.capture_page.sending': {
+    defaultMessage: 'Sending… {percent}%',
+    description: 'Capture page: the share sent.',
+    params: ['percent'],
+  },
+  '@theorem.capture_page.sent': {
+    defaultMessage:
+      '{count, plural, one {Attached on your computer.} other {# attached on your computer.}} Take another, or disconnect when you are done.',
+    description: 'Capture page: shots sent so far.',
+    params: ['count'],
+  },
+  '@theorem.capture_page.end': {
+    defaultMessage: 'Disconnect',
+    description: 'Capture page button: end the session.',
+  },
+  '@theorem.capture_page.used': {
+    defaultMessage:
+      'This code was already opened on another device. Show a new code on your computer.',
+    description: 'Capture page: a second device opened the code.',
+  },
+  '@theorem.capture_page.ended': {
+    defaultMessage: 'This page is disconnected. Show a new code on your computer to add more.',
+    description: 'Capture page: the session is over.',
+  },
+  '@theorem.capture_page.too_large': {
+    defaultMessage: 'That file is too big to send. Try a shorter video or a smaller photo.',
+    description: 'Capture page: the file is over the size limit.',
+  },
+  '@theorem.capture_page.too_long': {
+    defaultMessage: 'That video is too long. Try a shorter one.',
+    description: 'Capture page: the video is over the length limit.',
+  },
+  '@theorem.capture_page.not_accepted': {
+    defaultMessage: "That isn't a photo or video this chat can take.",
+    description: 'Capture page: the file is not an accepted photo or video.',
+  },
+  '@theorem.capture_page.too_many': {
+    defaultMessage: 'Your message has as many attachments as it can take. Send it, then add more.',
+    description: 'Capture page: the session took its most shots.',
+  },
+  '@theorem.capture_page.failed': {
+    defaultMessage: "Couldn't send it. Check your connection and try again.",
+    description: 'Capture page: the send failed.',
+  },
   '@theorem.composer.record': {
     defaultMessage: 'Record voice',
     description: 'Microphone button, idle.',

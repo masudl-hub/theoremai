@@ -442,7 +442,8 @@ export const PROFILE_FIELDS: Record<string, FieldMeta> = withScopeAndPresence({
   'inputs.state': field("'json'", ['json']),
   'inputs.maxStateBytes': field('number'),
   'inputs.text': field('boolean'),
-  'inputs.attachments': field('{ accept: string[] }'),
+  'inputs.attachments': field('{ accept: string[]; anotherDevice?: boolean }'),
+  'inputs.attachments.anotherDevice': field('boolean'),
   'inputs.attachments.accept': field(
     'string[]',
     ATTACHMENT_ACCEPT_MIMES,

@@ -83,7 +83,8 @@ export interface ProfileInputsInterface {
   text: boolean;
   /** The longest text, in characters as JavaScript counts them, one message may send, counted as the agent receives it, after the page's redaction. */
   maxTextChars?: number;
-  attachments: { accept: string[]; acceptAttr: string } | null;
+  /** `anotherDevice`: the composer offers taking a photo or video on another device. */
+  attachments: { accept: string[]; acceptAttr: string; anotherDevice: boolean } | null;
   voice: { accept: string[] } | null;
   maxFiles?: number;
   maxBytes?: number;

@@ -364,7 +364,9 @@ they cannot carry — a `uri` reference part — is refused at request time with
 `docs/contracts/providers.md`).
 
 A host declares what it accepts only in `inputs.attachments.accept` /
-`inputs.voice.accept`. `mediaChannelForMime(profile, mime)` (`catalog.ts`) is the
+`inputs.voice.accept`. `inputs.attachments.anotherDevice` changes nothing the
+kernel accepts: it only lets the composer take its files from another device,
+and those files are checked as any other attachment. `mediaChannelForMime(profile, mime)` (`catalog.ts`) is the
 public answer to "does this profile take this file, and on which `TurnInput`
 channel" — hosts filter and route channel ingress with it and keep no MIME table
 of their own.

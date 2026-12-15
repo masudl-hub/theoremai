@@ -22,6 +22,16 @@ export type {
   PageToolResult,
   PageTools,
 } from '@theoremjs/web/client';
+export type {
+  AnotherDeviceCaptureHost,
+  AnotherDeviceEndReason,
+  AnotherDeviceSendHost,
+  AnotherDeviceSendRefusal,
+  AnotherDeviceSendState,
+  AnotherDeviceSent,
+  AnotherDeviceSession,
+  AnotherDeviceSessionStart,
+} from '../client/another-device-capture.ts';
 export type { InkWaveStatus } from '../client/ink-waveform.ts';
 export { useLiveCaptionLog } from '../client/live/use-live-caption-log.ts';
 export type { StepLayout } from '../client/transcript-groups.ts';
@@ -35,6 +45,8 @@ export {
   type LiveCallInput,
   useLiveCall,
 } from '../components/live/use-live-call.ts';
+export type { AnotherDeviceCaptureOptions } from './AnotherDeviceCaptureDialog.tsx';
+export { AnotherDeviceCapturePage } from './AnotherDeviceCapturePage.tsx';
 export { theoremTheme } from './built/theorem.js';
 export {
   ChatComposerBar,
@@ -105,6 +117,7 @@ export {
   useMediaViewer,
 } from './media-viewer.tsx';
 export { PaneFailure, PaneLoading, PaneState } from './PaneState.tsx';
+export { QrCode, type QrCodeLook, type QrCodeProps } from './QrCode.tsx';
 export { RadialBars, Sunburst, type SunburstNode } from './RadialCharts.tsx';
 export { type RankedBar, RankedBars } from './RankedBars.tsx';
 export type {

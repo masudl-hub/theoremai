@@ -1542,6 +1542,7 @@
       "npm:hyparquet-compressors@1.1.2",
       "npm:hyparquet@1.31.2",
       "npm:intl-messageformat@^11.2.9",
+      "npm:lean-qr@2.7.4",
       "npm:refa@0.12.1",
       "npm:scslre@0.3.0",
       "npm:typescript@^6.0.3",

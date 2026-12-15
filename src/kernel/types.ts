@@ -838,6 +838,11 @@ export interface ProfileInputsSpec {
      * images, video, and PDF.
      */
     accept: string[];
+    /**
+     * Lets a person take a photo or video on another device, such as their phone, and have it land
+     * attached in this composer; the page's host carries it (`AnotherDeviceCaptureHost`).
+     */
+    anotherDevice?: boolean;
   };
   /** Lets turns send voice clips. A transcription profile must set it. */
   voice?: {

@@ -141,7 +141,9 @@ const profileOptions = z.record(
 const inputs = z.object({
   text: z.boolean(),
   maxTextChars: z.number().optional(),
-  attachments: z.object({ accept: z.array(z.string()), acceptAttr: z.string() }).nullable(),
+  attachments: z
+    .object({ accept: z.array(z.string()), acceptAttr: z.string(), anotherDevice: z.boolean() })
+    .nullable(),
   voice: z.object({ accept: z.array(z.string()) }).nullable(),
   maxFiles: z.number().optional(),
   maxBytes: z.number().optional(),

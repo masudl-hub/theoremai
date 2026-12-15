@@ -304,6 +304,8 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'inputs.attachments': 'Lets turns send files.',
   'inputs.attachments.accept':
     'The file types a turn may send, where type/* matches a whole family; image profiles take only images, video, and PDF.',
+  'inputs.attachments.anotherDevice':
+    "Lets a person take a photo or video on another device, such as their phone, and have it land attached in this composer; the page's host carries it (`AnotherDeviceCaptureHost`).",
   'inputs.context':
     'Lets the page or the host send the agent one package of things to know, read at the context boundary.',
   'inputs.context.from': 'Who may send context; context from anyone else is refused.',

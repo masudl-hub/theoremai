@@ -348,6 +348,24 @@ Declare the viewer once, outside your components, as the example does. A functio
 
 The viewer is mounted only while it is open. It is given the items, the one shown, and `isOpen`, which is `true`. Call `onOpenChange(false)` to close it and `onIndexChange` to show another. An item's `src` is the address the page loads. When the app saved the file, the item also has `reference`, the `{ type, mimeType, uri }` that `resolveMedia` was given, since `src` can be a link that expires. `TheoremHost`, `LiveRunner`, and `TheoremSurface` take the same `mediaViewer`. Without it, they open Astryx's Lightbox, with zoom, as `AstryxMediaViewer` does. To open the page's viewer from your own component inside the surface, call `useMediaViewer(items)` and render its `element`.
 
+### Photos and videos from a phone
+
+A profile that sets `inputs.attachments.anotherDevice` lets a person take photos and videos on another device, such as their phone. Attach then opens a menu: **Upload from this device**, or **Take photos or videos with your phone**. The second shows a code. The phone scans it and opens a page of yours. The composer asks the person to connect that phone, and nothing is sent before they do. Then each photo or video taken on the phone lands attached in the composer, as a picked file does. Nothing is sent for the person. The phone stays connected for more shots until either side disconnects or your server ends the session. While it is connected, the row composer shows a pill that names it.
+
+Your page carries it. Give the composer an `AnotherDeviceCaptureHost`:
+
+```tsx
+<TheoremChat
+  anotherDevice={{ host: captureHost, mark: <YourMark />, look: 'dots' }}
+/>
+```
+
+`TheoremChatComposer` takes the same `anotherDevice`. The host has five calls: `start` makes a session and the address the code holds, `read` tells where the session stands, `answer` connects the phone or turns it away, `take` hands over one shot, and `end` closes the session. The composer reads every 1.5 seconds while a session runs. Each read is also its check-in, so your server can close a session that no composer checks in on. Closing the dialog before a phone connects ends the session. Closing it after keeps the phone connected.
+
+The phone's page is `AnotherDeviceCapturePage`. Give it an `AnotherDeviceSendHost`: `open` (a second device that opens the same code is refused), `read`, `send` with progress, and `end`. The page reads nothing of the person's.
+
+Your server owns the session: who may start one, the credential in the address, how long each part lasts, how many shots it takes, and where a shot waits. Check each file by its contents, not by its declared type. `QrCode` draws the code on its own, as `dots`, `rounded` or `squares`, with your mark at its centre. Set `--theorem-code-ink` and `--theorem-code-paper` to colour it. It stays dark on light in a dark theme, since some phone cameras cannot read a light code on dark.
+
 ### Resume a conversation
 
 The server keeps the conversation in its `conversationStore`. The browser never sends the history. It holds only a ref that the store issued.
@@ -804,7 +822,7 @@ function Dock({ chat, iface }) {
 }
 ```
 
-`TheoremChatComposer` takes `layout`, `icons`, `pills`, `trayChevron`, `placeholder`, `inputRef`, `inputComponent`, `triggers`, `refText`, `renderRef`, `emptyAction`, `renderStatus`, and `renderPillWords`. Pass it the `refText` you gave `useTheoremChat`. `TheoremChatTranscript` takes the props of `ChatTranscript` that the chat does not give: `handle`, `emptyState`, `dividers`, `usage`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `toolFailureReasonKinds`, `showWorkStatus`, `showResumedNotice`, `nameAppears`, `renderRef`, `turnKeyOf`, `turnTimeOf`, `loadEarlierWithin`, `drawWithin`, and `slots`. Its `handle` is the handle of the profile when you leave it out. `placeBlocks` places blocks of your own among the chat's, such as a live call's lines that your store does not hold yet (see `liveCaptionLines`): it gets the chat's blocks and answers the blocks to draw. Keep it stable with `useCallback`. The chat never holds, sends, or saves your blocks. Put both pieces inside one `TheoremSurface`. It takes what `TheoremChat` takes for the look and the media: `theme`, `mode`, `labels`, `detectCodeLanguage`, `media`, `resolveMedia`, and `mediaViewer`.
+`TheoremChatComposer` takes `layout`, `icons`, `pills`, `anotherDevice`, `trayChevron`, `placeholder`, `inputRef`, `inputComponent`, `triggers`, `refText`, `renderRef`, `emptyAction`, `renderStatus`, and `renderPillWords`. Pass it the `refText` you gave `useTheoremChat`. `TheoremChatTranscript` takes the props of `ChatTranscript` that the chat does not give: `handle`, `emptyState`, `dividers`, `usage`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `toolFailureReasonKinds`, `showWorkStatus`, `showResumedNotice`, `nameAppears`, `renderRef`, `turnKeyOf`, `turnTimeOf`, `loadEarlierWithin`, `drawWithin`, and `slots`. Its `handle` is the handle of the profile when you leave it out. `placeBlocks` places blocks of your own among the chat's, such as a live call's lines that your store does not hold yet (see `liveCaptionLines`): it gets the chat's blocks and answers the blocks to draw. Keep it stable with `useCallback`. The chat never holds, sends, or saves your blocks. Put both pieces inside one `TheoremSurface`. It takes what `TheoremChat` takes for the look and the media: `theme`, `mode`, `labels`, `detectCodeLanguage`, `media`, `resolveMedia`, and `mediaViewer`.
 
 Use `pills` to show your own notice in the pill row of the `row` layout, for example "New from your agent" while the chat is closed. Each pill is `{ id, label, icon?, onSelect? }`. It comes after the working pill and the background calls, and looks like them. The icon goes before the words. A click calls `onSelect`. A pill without `onSelect` only shows.
 

@@ -43,6 +43,7 @@ import {
   useTheoremChat,
 } from '../hooks/use-theorem-chat.ts';
 import { useTheoremInterface } from '../hooks/use-theorem-interface.ts';
+import type { AnotherDeviceCaptureOptions } from './AnotherDeviceCaptureDialog.tsx';
 import type { ComposerInputComponent } from './ChatComposerBar.tsx';
 import { ChatComposerBar, type ComposerLayout } from './ChatComposerBar.tsx';
 import type { ComposerPill, ComposerPillWords, ComposerTrayChevron } from './ChatComposerRow.tsx';
@@ -210,6 +211,8 @@ export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
   renderComposerStatus?: (status: ChatComposerStatus) => ReactNode;
   /** Draws the words of the composer's pills; see `ChatComposerBarProps.renderPillWords`. */
   renderComposerPillWords?: (said: ComposerPillWords) => ReactNode;
+  /** Photos and videos taken on another device; see `ChatComposerBarProps.anotherDevice`. */
+  anotherDevice?: AnotherDeviceCaptureOptions;
   /**
    * The transcript's own options, given to {@link TheoremChatTranscript} as they are: its `slots`,
    * such as the `reply` slot, its `turnKeyOf`, and how it lays out a reply. `Host` is the type of
@@ -312,6 +315,8 @@ export type TheoremChatComposerProps = {
   renderStatus?: (status: ChatComposerStatus) => ReactNode;
   /** Draws the words of the composer's pills; see `ChatComposerBarProps.renderPillWords`. */
   renderPillWords?: (said: ComposerPillWords) => ReactNode;
+  /** Photos and videos taken on another device; see `ChatComposerBarProps.anotherDevice`. */
+  anotherDevice?: AnotherDeviceCaptureOptions;
   /** How a background pill's tool label is cased; see `TheoremChatProps.toolLabelCase`. */
   toolLabelCase?: ToolLabelCase;
 };
@@ -337,6 +342,7 @@ export function TheoremChatComposer({
   renderStatus,
   renderPillWords,
   toolLabelCase,
+  anotherDevice,
 }: TheoremChatComposerProps) {
   const { draftText, draftParts } = useChatDraft(chat.controller);
   return (
@@ -344,6 +350,7 @@ export function TheoremChatComposer({
       emptyAction={emptyAction}
       renderStatus={renderStatus}
       renderPillWords={renderPillWords}
+      anotherDevice={anotherDevice}
       toolLabelCase={toolLabelCase}
       iface={iface}
       layout={layout}
@@ -449,6 +456,7 @@ function ChatBodyComposer({
         emptyAction={body.composerEmptyAction}
         renderStatus={body.renderComposerStatus}
         renderPillWords={body.renderComposerPillWords}
+        anotherDevice={body.anotherDevice}
       />
     );
   const failure = chat.failure;

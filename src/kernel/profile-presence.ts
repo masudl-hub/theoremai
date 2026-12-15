@@ -81,6 +81,7 @@ export const PROFILE_FIELD_PRESENCE: Readonly<Record<string, ProfileFieldPresenc
   'inputs.text': { unset: 'Accepted', value: true },
   'inputs.maxTextChars': { unset: 'No limit' },
   'inputs.attachments.accept': { unset: 'No attachments' },
+  'inputs.attachments.anotherDevice': { unset: 'This device only' },
   'inputs.voice.accept': { unset: 'No voice' },
   'inputs.maxFiles': { required: 'when attachments or voice is set' },
   'inputs.maxBytes': { required: 'when attachments or voice is set' },

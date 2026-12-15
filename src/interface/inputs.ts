@@ -29,7 +29,13 @@ function inputsFromSpec(inputs: ProfileInputsSpec | null | undefined): ProfileIn
   return {
     text: inputs?.text !== false,
     maxTextChars: inputs?.maxTextChars,
-    attachments: accept?.length ? { accept, acceptAttr: attachmentAcceptAttr(accept) } : null,
+    attachments: accept?.length
+      ? {
+          accept,
+          acceptAttr: attachmentAcceptAttr(accept),
+          anotherDevice: inputs?.attachments?.anotherDevice === true,
+        }
+      : null,
     voice: voiceAccept?.length ? { accept: voiceAccept } : null,
     maxFiles: inputs?.maxFiles,
     maxBytes: inputs?.maxBytes,
@@ -44,7 +50,9 @@ function toProfileInputsSpec(inputs: ProfileInputsInterface): ProfileInputsSpec 
   return {
     text: inputs.text,
     maxTextChars: inputs.maxTextChars,
-    attachments: inputs.attachments ? { accept: inputs.attachments.accept } : undefined,
+    attachments: inputs.attachments
+      ? { accept: inputs.attachments.accept, anotherDevice: inputs.attachments.anotherDevice }
+      : undefined,
     voice: inputs.voice ? { accept: inputs.voice.accept } : undefined,
     maxFiles: inputs.maxFiles,
     maxBytes: inputs.maxBytes,

@@ -1223,6 +1223,7 @@ function inputsOf(inputs: Record<string, unknown>): StudioDraft['inputs'] {
     text: inputs.text !== false,
     maxTextChars: whole(inputs.maxTextChars),
     attachmentsAccept: strings(record(inputs.attachments)?.accept),
+    attachmentsAnotherDevice: record(inputs.attachments)?.anotherDevice === true,
     voiceAccept: strings(record(inputs.voice)?.accept),
     maxFiles: whole(inputs.maxFiles),
     maxBytes: whole(inputs.maxBytes),

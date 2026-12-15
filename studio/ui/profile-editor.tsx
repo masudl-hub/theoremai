@@ -2221,7 +2221,14 @@ function InputAcceptsSection({
   image,
   voiceOnly,
   hasSizes,
-}: InputsSectionProps & { image: boolean; voiceOnly: boolean; hasSizes: boolean }) {
+  anotherDevice,
+}: InputsSectionProps & {
+  image: boolean;
+  voiceOnly: boolean;
+  hasSizes: boolean;
+  /** The profile type has a composer that can take shots from a phone. */
+  anotherDevice: boolean;
+}) {
   const attachmentPicker = image ? IMAGE_ATTACHMENT_PICKER : ATTACHMENT_PICKER;
   return (
     <InspectorSection title="Accepts" path="inputs">
@@ -2271,6 +2278,19 @@ function InputAcceptsSection({
               set({ attachmentsAccept: accept, limitsByMime: limits });
             }}
           />
+          {anotherDevice && (
+            <SwitchRow
+              label="Photos or videos from a phone"
+              path="inputs.attachments.anotherDevice"
+              field="attachmentsAnotherDevice"
+              value={inputs.attachmentsAnotherDevice}
+              isDisabled={!inputs.attachmentsAccept.length}
+              disabledMessage="Accept attachments first."
+              onChange={(attachmentsAnotherDevice) => {
+                set({ attachmentsAnotherDevice });
+              }}
+            />
+          )}
         </>
       )}
       {!image && (
@@ -2427,6 +2447,7 @@ function InputsEditor({ draft, setDraft }: { draft: StudioDraft; setDraft: SetDr
           image={image}
           voiceOnly={voiceOnly}
           hasSizes={draftAllows(draft, 'inputs.limitsByMime')}
+          anotherDevice={draftAllows(draft, 'inputs.attachments.anotherDevice')}
         />
       )}
       {draftAllows(draft, 'inputs.maxFiles') && <InputLimitsSection inputs={inputs} set={set} />}

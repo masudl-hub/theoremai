@@ -217,6 +217,8 @@ export interface InputsDraft {
   /** The longest text, in characters, one message may send; null sets no limit. */
   maxTextChars: number | null;
   attachmentsAccept: string[];
+  /** A person may attach photos and videos taken on another device, such as their phone. */
+  attachmentsAnotherDevice: boolean;
   voiceAccept: string[];
   maxFiles: number | null;
   maxBytes: number | null;
@@ -839,6 +841,7 @@ export function createBlankDraft(): StudioDraft {
       text: true,
       maxTextChars: null,
       attachmentsAccept: [],
+      attachmentsAnotherDevice: false,
       voiceAccept: [],
       maxFiles: null,
       maxBytes: null,
@@ -1002,6 +1005,7 @@ function transcriptionInputs(inputs: InputsDraft): InputsDraft {
     ...inputs,
     text: false,
     attachmentsAccept: [],
+    attachmentsAnotherDevice: false,
     voiceAccept: inputs.voiceAccept.length ? inputs.voiceAccept : ['audio/*'],
   };
 }

@@ -481,6 +481,7 @@ function exampleTextDraft(
       text: inputs.text,
       maxTextChars: null,
       attachmentsAccept: [...inputs.attachmentsAccept],
+      attachmentsAnotherDevice: false,
       voiceAccept: [...inputs.voiceAccept],
       maxFiles: inputs.maxFiles,
       maxBytes: inputs.maxBytes,

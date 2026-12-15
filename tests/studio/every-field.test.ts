@@ -287,7 +287,7 @@ const PROFILES = [
     },
     inputs: {
       text: false,
-      attachments: { accept: ['image/png'] },
+      attachments: { accept: ['image/png'], anotherDevice: true },
       voice: { accept: ['audio/wav'] },
       maxFiles: 3,
       maxBytes: 1_000_000,

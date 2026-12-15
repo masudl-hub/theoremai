@@ -1144,7 +1144,12 @@ function compileInputs(
     ...(inputs.text ? {} : { text: false }),
     ...(inputs.maxTextChars !== null ? { maxTextChars: inputs.maxTextChars } : {}),
     ...(inputs.attachmentsAccept.length
-      ? { attachments: { accept: [...inputs.attachmentsAccept] } }
+      ? {
+          attachments: {
+            accept: [...inputs.attachmentsAccept],
+            ...(inputs.attachmentsAnotherDevice ? { anotherDevice: true } : {}),
+          },
+        }
       : {}),
     ...(inputs.voiceAccept.length ? { voice: { accept: [...inputs.voiceAccept] } } : {}),
     ...(inputs.maxFiles !== null ? { maxFiles: inputs.maxFiles } : {}),

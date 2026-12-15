@@ -106,6 +106,7 @@ Deno.test('a code that no device opens ends as expired, and the host already clo
     {
       state: 'ended',
       reason: 'expired',
+      shots: [],
     },
   ]);
   const { views } = await runToEnd(host);
@@ -128,6 +129,7 @@ Deno.test('no shot is taken before the person connects the device that asks', as
     {
       state: 'ended',
       reason: 'expired',
+      shots: [],
     },
   ]);
   const { views, files } = await runToEnd(host);
@@ -148,6 +150,7 @@ Deno.test('connect answers the host once; a second press does nothing', async ()
     {
       state: 'ended',
       reason: 'ended_there',
+      shots: [],
     },
   ]);
   let pressed = false;
@@ -169,6 +172,7 @@ Deno.test('not mine answers no, and the session ends as declined', async () => {
     {
       state: 'ended',
       reason: 'declined',
+      shots: [],
     },
   ]);
   const { views } = await runToEnd(host, {
@@ -190,7 +194,7 @@ Deno.test('each shot is taken once and staged, across many reads', async () => {
     connected('a'),
     connected('a', 'b'),
     connected('b', 'c'),
-    { state: 'ended', reason: 'idle' },
+    { state: 'ended', reason: 'idle', shots: [] },
   ]);
   const { views, files } = await runToEnd(host);
   assertEquals(calls.taken, ['a', 'b', 'c']);
@@ -202,6 +206,17 @@ Deno.test('each shot is taken once and staged, across many reads', async () => {
   assert(views.some((v) => v.phase === 'connected' && v.received === 2));
 });
 
+Deno.test('a shot that arrived just before the session ended is still taken', async () => {
+  const { host, calls } = scriptedHost([
+    connected('a'),
+    { state: 'ended', reason: 'ended_there', shots: ['a', 'b'] },
+  ]);
+  const { views, files } = await runToEnd(host);
+  assertEquals(calls.taken, ['a', 'b']);
+  assertEquals(files.length, 2);
+  assertEquals(views.at(-1), { phase: 'ended', reason: 'ended_there', received: 2 });
+});
+
 Deno.test('a shot the host could not hand over is taken on a later read', async () => {
   const { host, calls } = scriptedHost([
     connected('a'),
@@ -209,6 +224,7 @@ Deno.test('a shot the host could not hand over is taken on a later read', async 
     {
       state: 'ended',
       reason: 'time_up',
+      shots: [],
     },
   ]);
   calls.takeFailures.add('a');
@@ -236,6 +252,7 @@ Deno.test('a dropped read or two is ridden out', async () => {
     {
       state: 'ended',
       reason: 'ended_there',
+      shots: [],
     },
   ]);
   const { views, files } = await runToEnd(host);

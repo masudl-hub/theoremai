@@ -40,7 +40,11 @@ export type AnotherDeviceSession =
   | { state: 'asking'; device: string }
   /** The device can send. `shots` are the ids of the shots waiting to be taken, oldest first. */
   | { state: 'connected'; device: string; shots: readonly string[] }
-  | { state: 'ended'; reason: AnotherDeviceEndReason };
+  /**
+   * The session is over. `shots` are those that arrived before it ended and wait to be taken, so
+   * a device that disconnects the moment it sends loses nothing.
+   */
+  | { state: 'ended'; reason: AnotherDeviceEndReason; shots: readonly string[] };
 
 /** A started session: its id, the address its code holds, and when the code stops working. */
 export type AnotherDeviceSessionStart = {
@@ -194,7 +198,7 @@ export function startAnotherDeviceCapture(
         try {
           session = await host.read(id, signal);
           // why: A shot the host could not hand over stays listed, and is taken on a later read.
-          if (session.state === 'connected') {
+          if (session.state === 'connected' || session.state === 'ended') {
             await takeShots(id, session.shots, taken);
           }
           failures = 0;

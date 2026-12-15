@@ -21,7 +21,7 @@ import {
   askQuestionIdsUnique,
   askQuestionSchemas,
   askWrittenOptionSchema,
-} from './ask/mod.ts';
+} from './ask/questions.ts';
 import type { FunctionToolInput, ToolContext } from './types.ts';
 
 /** What a host's resolver gives for one id: what the user sees for it. */
@@ -45,10 +45,8 @@ const askResolvedOption = z.strictObject({
     .optional(),
 });
 
-/** The fields of a resolved option the model may read back. Its id it always reads. */
-export const ASK_RESOLVED_FIELDS = ['label', 'description'] as const;
-/** One of {@linkcode ASK_RESOLVED_FIELDS}. */
-export type AskResolvedField = (typeof ASK_RESOLVED_FIELDS)[number];
+/** A field of a resolved option the model may read back. Its id it always reads. */
+export type AskResolvedField = 'label' | 'description';
 
 /**
  * Turns ids the model named into what the user sees. It gets the call's context, and gives an

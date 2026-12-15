@@ -1,18 +1,19 @@
 import { assertEquals } from '@std/assert';
 import {
-  ASK_QUESTION_KINDS,
   type AskAnswer,
-  type AskCard,
-  type AskQuestion,
   askAnswerIssues,
   askAnswerSchema,
-  askAnswerText,
+  askResponseSchema,
+} from '../../src/kernel/tools/ask/answers.ts';
+import {
+  ASK_QUESTION_KINDS,
+  type AskCard,
+  type AskQuestion,
   askCardSchema,
   askQuestionSchema,
-  askResponseSchema,
-  askResponseText,
   askTakesSomethingElse,
-} from '../../src/kernel/tools/ask/mod.ts';
+} from '../../src/kernel/tools/ask/questions.ts';
+import { askAnswerText, askResponseText } from '../../src/kernel/tools/ask/words.ts';
 
 const yes = { id: 'yes', label: 'Yes' };
 const no = { id: 'no', label: 'No' };

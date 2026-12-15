@@ -151,8 +151,12 @@ export const askResponseSchema: z.ZodType<AskResponse> = z.discriminatedUnion('s
   z.strictObject({ callId: z.string().min(1), status: z.literal('skipped') }),
 ]);
 
-/** Why an answer does not fit its card. */
-export const ASK_ANSWER_ISSUE_CODES = [
+/** Why a response does not answer its card. */
+export const ASK_ISSUE_CODES = [
+  /** The response answers another call than the one waiting. */
+  'wrong_call',
+  /** The response skips a card that may not be skipped. */
+  'skip_not_allowed',
   /** The card has no question with this id. */
   'unknown_question',
   /** The answer's kind is not its question's. */
@@ -176,19 +180,16 @@ export const ASK_ANSWER_ISSUE_CODES = [
   /** "You decide" or "Something else" where the card does not allow it. */
   'not_allowed',
 ] as const;
-/** One of {@linkcode ASK_ANSWER_ISSUE_CODES}. */
-export type AskAnswerIssueCode = (typeof ASK_ANSWER_ISSUE_CODES)[number];
+/** One of {@linkcode ASK_ISSUE_CODES}. */
+export type AskIssueCode = (typeof ASK_ISSUE_CODES)[number];
 
-/** One way an answer does not fit its card. */
-export interface AskAnswerIssue {
-  questionId: string;
-  code: AskAnswerIssueCode;
+/** One way a response does not answer its card: `questionId` names the answer, when it is one. */
+export interface AskIssue {
+  code: AskIssueCode;
+  questionId?: string;
 }
 
-function namesOptions(
-  ids: readonly string[],
-  known: ReadonlySet<string>,
-): AskAnswerIssueCode | null {
+function namesOptions(ids: readonly string[], known: ReadonlySet<string>): AskIssueCode | null {
   if (ids.some((id) => !known.has(id))) return 'unknown_option';
   if (new Set(ids).size !== ids.length) return 'repeated_option';
   return null;
@@ -200,7 +201,7 @@ function onStep(value: number, start: number, step: number): boolean {
 }
 
 /** What is wrong with a value for `question`, or `null` when it fits. */
-function valueIssue(question: AskQuestion, answer: AskAnswer): AskAnswerIssueCode | null {
+function valueIssue(question: AskQuestion, answer: AskAnswer): AskIssueCode | null {
   if (answer.mode !== 'answered') return null;
   const known = new Set(askChoicesOf(question).map((option) => option.id));
   switch (answer.kind) {
@@ -261,10 +262,10 @@ function valueIssue(question: AskQuestion, answer: AskAnswer): AskAnswerIssueCod
  * Every way `answers` does not fit `card`: each question answered once, by an answer of its kind,
  * naming only its options and staying inside its range. Empty when they fit.
  */
-export function askAnswerIssues(card: AskCard, answers: readonly AskAnswer[]): AskAnswerIssue[] {
+export function askAnswerIssues(card: AskCard, answers: readonly AskAnswer[]): AskIssue[] {
   const questions = new Map(card.questions.map((question) => [question.id, question]));
   const seen = new Set<string>();
-  const issues: AskAnswerIssue[] = [];
+  const issues: AskIssue[] = [];
   for (const answer of answers) {
     const question = questions.get(answer.questionId);
     const issue = !question
@@ -283,20 +284,6 @@ export function askAnswerIssues(card: AskCard, answers: readonly AskAnswer[]): A
   return issues;
 }
 
-/** Why a response does not answer the card that is open. */
-export const ASK_RESPONSE_ISSUE_CODES = [
-  /** The response answers another call than the one waiting. */
-  'wrong_call',
-  /** The response skips a card that may not be skipped. */
-  'skip_not_allowed',
-] as const;
-
-/** One of {@linkcode ASK_RESPONSE_ISSUE_CODES}. */
-export type AskResponseIssueCode = (typeof ASK_RESPONSE_ISSUE_CODES)[number];
-
-/** One way a response does not answer its card: the whole response, or one answer. */
-export type AskResponseIssue = { code: AskResponseIssueCode } | AskAnswerIssue;
-
 /** The card a call is waiting on: its call id, the questions, and what the user may do. */
 export interface AskAsked {
   callId: string;
@@ -304,7 +291,7 @@ export interface AskAsked {
   allows: AskAllows;
 }
 
-function allowedIssue(answer: AskAnswer, allows: AskAllows): AskAnswerIssue | null {
+function allowedIssue(answer: AskAnswer, allows: AskAllows): AskIssue | null {
   const ownWords =
     answer.mode === 'something_else' ||
     (answer.mode === 'answered' && 'somethingElse' in answer && answer.somethingElse !== undefined);
@@ -319,7 +306,7 @@ function allowedIssue(answer: AskAnswer, allows: AskAllows): AskAnswerIssue | nu
  * an answer mode it does not allow, and each answer that does not fit (`askAnswerIssues`). Empty
  * when it answers.
  */
-export function askResponseIssues(asked: AskAsked, response: AskResponse): AskResponseIssue[] {
+export function askResponseIssues(asked: AskAsked, response: AskResponse): AskIssue[] {
   if (response.callId !== asked.callId) return [{ code: 'wrong_call' }];
   if (response.status === 'skipped') return asked.allows.skip ? [] : [{ code: 'skip_not_allowed' }];
   const refused = response.answers.flatMap((answer) => allowedIssue(answer, asked.allows) ?? []);

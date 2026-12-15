@@ -187,22 +187,11 @@ function uniqueOptions<O extends AskOptionInput | AskOption>(options: readonly O
   return new Set(options.map(askOptionKey)).size === options.length;
 }
 
-/** One zod schema per question kind, over one option type. */
-export type AskQuestionSchemas<O> = {
-  readonly [K in AskQuestionKind]: z.ZodType<Extract<AskQuestionOf<O>, { kind: K }>>;
-};
-
 /**
  * The zod schema for each question kind, built over one option schema. The tool builds its input
  * from these with the model's option schema, and the card from them with {@linkcode askOptionSchema}.
  */
-export function askQuestionSchemas<O extends AskOptionInput | AskOption>(
-  option: z.ZodType<O>,
-): AskQuestionSchemas<O> {
-  return buildQuestionSchemas(option);
-}
-
-function buildQuestionSchemas<O extends AskOptionInput | AskOption>(option: z.ZodType<O>) {
+export function askQuestionSchemas<O extends AskOptionInput | AskOption>(option: z.ZodType<O>) {
   const base = { id: askIdSchema, label: text, description: text.optional() };
   const options = z
     .array(option)
@@ -277,7 +266,7 @@ function buildQuestionSchemas<O extends AskOptionInput | AskOption>(option: z.Zo
   } satisfies Record<AskQuestionKind, z.ZodType>;
 }
 
-const shown = buildQuestionSchemas(askOptionSchema);
+const shown = askQuestionSchemas(askOptionSchema);
 const askQuestion = z.discriminatedUnion('kind', [
   shown.text,
   shown.textarea,

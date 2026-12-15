@@ -3,13 +3,13 @@ import { TheoremError } from '../../src/guardrails/theorem-error.ts';
 import {
   ASK_QUESTION_KINDS,
   type AskOptionResolver,
-  askCardInputSchema,
   askUserQuestionTool,
   getTool,
   isAwaitingUserInput,
   projectForModel,
   registerTool,
 } from '../../src/kernel/mod.ts';
+import { askCardInputSchema } from '../../src/kernel/tools/harness.ts';
 import type { ToolContext } from '../../src/kernel/tools/types.ts';
 
 const ctx = { profile: { labels: {} }, host: { keeper: 'k1' } } as unknown as ToolContext;

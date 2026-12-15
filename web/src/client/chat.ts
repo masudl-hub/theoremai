@@ -1,6 +1,6 @@
 import {
+  type AskIssue,
   type AskResponse,
-  type AskResponseIssue,
   attachmentsRefused,
   type GateReference,
   type ProfileOptions,
@@ -381,7 +381,7 @@ export type ChatController = {
    * Sends the person's answers to `asked` as their next message, and resolves once the reply is
    * done. The issues, and nothing sent, when they do not answer it; `null` when no card waits.
    */
-  answer(response: AskResponse): Promise<SentTurn | { issues: AskResponseIssue[] } | null>;
+  answer(response: AskResponse): Promise<SentTurn | { issues: AskIssue[] } | null>;
 };
 
 /**
@@ -1339,9 +1339,7 @@ class Chat implements ChatController {
     return { blocks: this.#state.blocks.slice(before) };
   };
 
-  answer = async (
-    response: AskResponse,
-  ): Promise<SentTurn | { issues: AskResponseIssue[] } | null> => {
+  answer = async (response: AskResponse): Promise<SentTurn | { issues: AskIssue[] } | null> => {
     const { iface } = this.#options;
     const { asked } = this.#state;
     if (!iface || !asked) return null;

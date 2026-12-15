@@ -1,8 +1,8 @@
 import type { LabelOverrides } from '../guardrails/labels.ts';
 import {
   type AskAsked,
+  type AskIssue,
   type AskResponse,
-  type AskResponseIssue,
   askResponseIssues,
 } from '../kernel/tools/ask/answers.ts';
 import { askResponseText } from '../kernel/tools/ask/words.ts';
@@ -35,7 +35,7 @@ export function askedIn(blocks: readonly TranscriptBlock[]): AwaitingToolContext
 /** A response as the person's next message, or why it does not answer the card. */
 export type AnswersDraftResult =
   | { ok: true; draft: UserTurnDraft }
-  | { ok: false; issues: AskResponseIssue[] };
+  | { ok: false; issues: AskIssue[] };
 
 /**
  * `response` as the person's next message: its text is the answers in words (`askResponseText`,

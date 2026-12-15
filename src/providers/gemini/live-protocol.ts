@@ -156,6 +156,17 @@ function session(
   let ended = false;
   let goAway: { timeLeftMs?: number; atMs: number } | undefined;
   let closed: ReturnType<NonNullable<ProtocolSession['closeInfo']>>;
+  /** The model is mid-reply: its content has come, and its `turnComplete` or cut has not. */
+  let replying = false;
+  /** Tool media turns held until the reply ends, so they do not cut it off. */
+  let held: Record<string, unknown>[] = [];
+  /** Follows the reply through a frame, and sends the media held for it once it ends. */
+  const readReply = (frame: JsonObject) => {
+    replying = replyGoesOn(frame, replying);
+    if (replying) return;
+    for (const media of held) send(media);
+    held = [];
+  };
   return {
     closeInfo: () => closed,
     async *events() {
@@ -193,6 +204,7 @@ function session(
             handle = event.sessionResumptionHandle;
         const phase = turnPhaseFromMessage(frame, events);
         // why: IDLE may come in a frame of its own after `turnComplete`; that reply already ended.
+        readReply(frame);
         yield* batch(events, ended && isBareIdle(frame) ? 'streaming' : phase, handle);
         if (phase === 'complete') ended = true;
         else if (frame.serverContent) ended = false;
@@ -213,15 +225,19 @@ function session(
       ),
     sendToolResult: (result) =>
       settled(() => {
-        for (const frame of buildGeminiLiveToolResult(
+        const [response, ...media] = buildGeminiLiveToolResult(
           result.callId,
           result.name,
           result.text,
           result.parts,
           result.scheduling,
-        )) {
-          send(frame);
-        }
+        );
+        if (response) send(response);
+        // probed 2026-12-15: a media turn that completes the turn cuts a reply off (6 of 6 sent
+        // mid-sentence); held until that reply's `turnComplete`, 0 of 15 were cut and the model
+        // read the picture in all 15. Sent unfinished, it never cut, but the model read none.
+        if (replying) held.push(...media);
+        else for (const frame of media) send(frame);
       }),
     close: (reason) => settled(() => socket.close(NORMAL_CLOSE, reason ?? 'session-closed')),
   };
@@ -260,6 +276,14 @@ export const geminiLive: Protocol<GeminiLiveOptions> = defineProtocol({
     };
   },
 });
+
+/** Whether the model is still mid-reply after this frame: its content opens one, its end or cut closes it. */
+function replyGoesOn(frame: JsonObject, replying: boolean): boolean {
+  const content = frame.serverContent;
+  if (!content || typeof content !== 'object' || Array.isArray(content)) return replying;
+  if (content.turnComplete === true || content.interrupted === true) return false;
+  return replying || content.modelTurn !== undefined;
+}
 
 /** A send that throws becomes a rejected promise, as the session's callers expect. */
 function settled(act: () => void): Promise<void> {

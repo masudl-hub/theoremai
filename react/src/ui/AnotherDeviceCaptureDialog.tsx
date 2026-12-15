@@ -133,31 +133,36 @@ const GLYPH_SIZE = 48;
 /** A piece of the square: hidden, shown, or shown ended. */
 type PieceLook = 'hidden' | 'shown' | 'ended';
 
-/**
- * How a piece moves between looks: in and into its ended look on the theme's entrance, out on its
- * exit. Under Reduce Motion it changes at once with a mouse; under a finger it cross-fades,
- * opacity only, within Astryx's 200 ms cap (`npx astryx docs motion`).
- */
-function pieceTransition(look: PieceLook): string {
+/** In, and into the ended look, on the theme's entrance. */
+const PIECE_ARRIVES =
+  'opacity var(--duration-medium) var(--ease-entrance), filter var(--duration-medium) var(--ease-entrance)';
+/** Out on the theme's exit. */
+const PIECE_LEAVES =
+  'opacity var(--duration-exit) var(--ease-exit), filter var(--duration-exit) var(--ease-exit)';
+/** Under Reduce Motion and a finger: a cross-fade, opacity only, within Astryx's 200 ms cap. */
+const PIECE_CROSS_FADES = 'opacity min(var(--duration-fast), 200ms) var(--ease-standard)';
+/** Under Reduce Motion and a mouse: at once. */
+const PIECE_STILL = 'none';
+
+/** How the square moves, by the person's Reduce Motion setting and pointer (`npx astryx docs motion`). */
+type SquareMotion = 'full' | 'cross-fade' | 'still';
+
+function squareMotion(): SquareMotion {
   const reduces = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-  if (reduces) {
-    const isTouch = globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
-    return isTouch ? 'opacity min(var(--duration-fast), 200ms) linear' : 'none';
-  }
-  const timing =
-    look === 'hidden'
-      ? 'var(--duration-exit) var(--ease-exit)'
-      : 'var(--duration-medium) var(--ease-entrance)';
-  return `opacity ${timing}, filter ${timing}`;
+  if (!reduces) return 'full';
+  const isTouch = globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
+  return isTouch ? 'cross-fade' : 'still';
 }
 
 /** One piece of the square, laid in the square's one cell, centred, in its look. */
 function CodeAreaPiece({
   look,
+  motion,
   side,
   children,
 }: {
   look: PieceLook;
+  motion: SquareMotion;
   /** The piece's own side, which its ended blur is a fraction of. */
   side: string;
   children: ReactNode;
@@ -172,7 +177,15 @@ function CodeAreaPiece({
         gridArea: '1 / 1',
         opacity: look === 'hidden' ? 0 : look === 'ended' ? ENDED_OPACITY : 1,
         filter: look === 'ended' ? endedBlur(side) : 'none',
-        transition: pieceTransition(look),
+        // why: each value is one of the named constants, so the drawn-style check can read them.
+        transition:
+          motion === 'full'
+            ? look === 'hidden'
+              ? PIECE_LEAVES
+              : PIECE_ARRIVES
+            : motion === 'cross-fade'
+              ? PIECE_CROSS_FADES
+              : PIECE_STILL,
         pointerEvents: look === 'shown' ? undefined : 'none',
       }}
     >
@@ -196,6 +209,7 @@ function CodeArea({
 }) {
   const t = useLabels();
   const shows = codeAreaShows(view);
+  const motion = squareMotion();
   const [lastAddress, setLastAddress] = useState<string | null>(null);
   // why: an ended session keeps whichever of the code and the glyph the square showed last.
   const [lastShown, setLastShown] = useState<'code' | 'glyph' | null>(null);
@@ -207,10 +221,10 @@ function CodeArea({
   };
   return (
     <Grid columns={1} width={CODE_SIDE} height={CODE_SIDE}>
-      <CodeAreaPiece look={lookOf('spinner')} side={CODE_SIDE}>
+      <CodeAreaPiece look={lookOf('spinner')} motion={motion} side={CODE_SIDE}>
         <Spinner size="xl" />
       </CodeAreaPiece>
-      <CodeAreaPiece look={lookOf('code')} side={CODE_SIDE}>
+      <CodeAreaPiece look={lookOf('code')} motion={motion} side={CODE_SIDE}>
         {lastAddress === null ? null : (
           <QrCode
             text={lastAddress}
@@ -221,7 +235,7 @@ function CodeArea({
           />
         )}
       </CodeAreaPiece>
-      <CodeAreaPiece look={lookOf('glyph')} side={`${GLYPH_SIZE}px`}>
+      <CodeAreaPiece look={lookOf('glyph')} motion={motion} side={`${GLYPH_SIZE}px`}>
         <Icons.anotherDevice size={GLYPH_SIZE} aria-hidden />
       </CodeAreaPiece>
     </Grid>

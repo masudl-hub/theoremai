@@ -564,7 +564,10 @@ Deno.test('a result with media keeps its scheduling on the function response, no
   const [response] = (frames[0] as { toolResponse: { functionResponses: unknown[] } }).toolResponse
     .functionResponses as Array<Record<string, unknown>>;
   assertEquals(response?.scheduling, 'SILENT');
-  assertEquals('scheduling' in (frames[1]?.clientContent as object), false);
+  assertEquals(Object.keys((frames[1] as { clientContent: object }).clientContent), [
+    'turns',
+    'turnComplete',
+  ]);
 });
 
 Deno.test("wireFunctionDeclaration sends the tool's behavior, NON_BLOCKING when unset, and no live field", () => {

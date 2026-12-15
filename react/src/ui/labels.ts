@@ -80,7 +80,8 @@ export const THEOREM_UI_CATALOG = {
     description: 'Under the code, until a phone opens it.',
   },
   '@theorem.capture.lasts': {
-    defaultMessage: 'It works once, for {minutes, plural, one {# minute} other {# minutes}}.',
+    defaultMessage:
+      'It connects one phone, and stops working in {minutes, plural, one {# minute} other {# minutes}}.',
     description: 'Under the code: how long it opens a phone.',
     params: ['minutes'],
   },

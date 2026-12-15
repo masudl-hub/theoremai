@@ -88,6 +88,7 @@ export function useTheoremChat(options: UseTheoremChatOptions): TheoremChatState
     handleSendNow: chat.sendNow,
     handleToolDecision,
     handleGenerationChange: chat.setGeneration,
+    handleAnswer: chat.answer,
     sendText: chat.sendText,
     controller: chat,
   };
@@ -167,6 +168,8 @@ export type TheoremChatState = Omit<ChatState, keyof ChatDraft> & {
   /** Answers the approval gate; the index is the gate's place in the transcript. */
   handleToolDecision: (index: number, action: ToolDecisionAction) => Promise<void>;
   handleGenerationChange: ChatController['setGeneration'];
+  /** Sends the person's answers to the card in `asked`. */
+  handleAnswer: ChatController['answer'];
   sendText: ChatController['sendText'];
   /** The controller under it all, for a host that drives the chat from outside. */
   controller: ChatController;

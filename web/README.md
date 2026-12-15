@@ -392,6 +392,7 @@ if (asked) {
 }
 ```
 
+- To build your own card, keep an `AskDraft` with `askDraftStart`, `askDraftAnswer`, `askDraftClear` and `askDraftGo`. `askDraftQuestion` is the question on screen, `askDraftAction` what the main button does (`agent_decides`, `next` or `submit`), `askDraftDecide` leaves the question to the agent, `askDraftIssues` says what does not fit yet, and `askDraftResponse` or `askSkipped` is what you send.
 - `answer` checks the answers against the card first (`askResponseIssues`) and sends nothing when they do not fit: it returns their issues. It returns `null` when no card waits.
 - The page sends only `answers`. The server finds the card in its own copy of the conversation, checks the answers again, and writes the message's text from them (`askResponseText`). A `text` or `parts` sent beside them is refused.
 - The model reads that text. The saved transcript keeps the answers typed on the message's `user-text` block, as `answers`.

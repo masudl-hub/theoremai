@@ -16,6 +16,18 @@ import {
 } from '../../src/interface/mod.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import { defaultKernelScope } from '../../src/kernel/scope.ts';
+import {
+  askDraftAction,
+  askDraftAnswer,
+  askDraftClear,
+  askDraftDecide,
+  askDraftGo,
+  askDraftIssues,
+  askDraftQuestion,
+  askDraftResponse,
+  askDraftStart,
+  askSkipped,
+} from '../../web/src/client/ask-draft.ts';
 import { createChatController } from '../../web/src/client/chat.ts';
 import {
   type ChatLineSink,
@@ -345,4 +357,44 @@ Deno.test('the page holds the open card, and sends the answers alone as the next
   assertEquals([said.text, said.answers], [askResponseText(CARD, ANSWERED), ANSWERED]);
   assertEquals(chat.getState().asked, null);
   assertEquals(await chat.answer(ANSWERED), null);
+});
+
+Deno.test('a draft walks the card: leave it to the agent, go on, then send', () => {
+  let draft = askDraftStart();
+  assertEquals(askDraftQuestion(ASKED, draft).id, 'when');
+  assertEquals(askDraftAction(ASKED, draft), 'agent_decides');
+  draft = askDraftAnswer(draft, {
+    questionId: 'when',
+    kind: 'single_select',
+    mode: 'answered',
+    value: 'fall',
+  });
+  assertEquals(askDraftAction(ASKED, draft), 'next');
+  draft = askDraftGo(ASKED, draft, 9);
+  assertEquals(askDraftQuestion(ASKED, draft).id, 'who');
+  assertEquals(askDraftIssues(ASKED, draft, 'who'), [{ questionId: 'who', code: 'missing' }]);
+  draft = askDraftDecide(ASKED, draft);
+  assertEquals(draft.step, 1);
+  assertEquals(askDraftAction(ASKED, draft), 'submit');
+  assertEquals(askDraftIssues(ASKED, draft), []);
+  assertEquals(askDraftResponse(ASKED, draft), ANSWERED);
+  assertEquals(askDraftClear(draft, 'who').answers.who, undefined);
+  assertEquals(askSkipped(ASKED), { callId: 'call-1', status: 'skipped' });
+});
+
+Deno.test('without "You decide", the main button goes on or sends, and the issues say why not', () => {
+  const asked = { ...ASKED, allows: { ...ASKED.allows, agentDecides: false } };
+  const draft = askDraftStart();
+  assertEquals(askDraftAction(asked, draft), 'next');
+  assertEquals(askDraftIssues(asked, draft, 'when'), [{ questionId: 'when', code: 'missing' }]);
+  const wrong = askDraftAnswer(draft, {
+    questionId: 'when',
+    kind: 'single_select',
+    mode: 'answered',
+    value: 'winter',
+  });
+  assertEquals(askDraftIssues(asked, wrong, 'when'), [
+    { questionId: 'when', code: 'unknown_option' },
+  ]);
+  assertEquals(askDraftAction(asked, askDraftGo(asked, draft, -3)), 'next');
 });

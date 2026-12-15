@@ -321,7 +321,7 @@ const askWithPlants = askUserQuestionTool({
 });
 ```
 
-The model reads the card it wrote, and the fields each resolver `returns`. It never reads a resolved option's picture. `askResponseIssues` checks the user's answers against the card and what it allows, and `askResponseText` words them for the model with the `ask.*` labels. `askedIn(transcript)`, from `@theoremjs/agents/interface`, finds the card a conversation waits on, and `answersDraft` turns the answers into the user's next message. A page sends them with `chat.answer`; see [Answer a card of questions](web/README.md#answer-a-card-of-questions).
+The model reads the card it wrote, and the fields each resolver `returns`. It never reads a resolved option's picture. `askResponseIssues` checks the user's answers against the card and what it allows, and `askResponseText` words them for the model with the `ask.*` labels. `askedIn(transcript)`, from `@theoremjs/agents/interface`, finds the card a conversation waits on, and `answersDraft` turns the answers into the user's next message. A page sends them with `chat.answer`; see [Answer a card of questions](web/README.md#answer-a-card-of-questions). `TheoremChat` draws the card in the composer's place, and every part of it can be replaced or restyled; see [Questions](react/README.md#questions).
 
 ---
 

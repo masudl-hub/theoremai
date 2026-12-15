@@ -425,6 +425,36 @@ The server saves a typed key. The browser does not keep it. For OAuth and typed 
 
 If the person sends a new message while a gate is open, the server cancels the open calls. The message names only the calls it cancels. The server reads each call from the reply it saved, not from the browser. The reply to the new message follows in the same stream. See [Composer, queue, and steer](https://github.com/masudl-hub/theoremai/blob/main/react/docs/composer.md).
 
+### Questions
+
+When a reply ends on `ask_user_question`, the composer becomes the card of questions (`AskComposer`). It shows one question at a time: its words and the line under them, its field, and an empty "Something else…" field for the person's own words. The main button leaves the question to the agent ("You decide") while it has no answer, then reads Next, then sends from the last question. Back and the progress (`1/3`) show on a card of more than one question; the close button skips the card. Choices are filled rows, each with the digit key that picks it.
+
+The card shows only what the tool's settings allow: no "You decide", "Something else" or skip where they are off. The answers go as the person's next message (`chat.answer`); the server checks them against its own copy of the card.
+
+```tsx
+import * as stylex from '@stylexjs/stylex';
+
+const looks = stylex.create({ heading: { letterSpacing: '-0.02em' } });
+
+<TheoremChat
+  transport={transport}
+  ask={{
+    uploadImage: async (file) => ({ uri: await saveToMyStorage(file), mimeType: file.type }),
+    somethingElseLabel: true,
+    fields: { entity_picker: MyPlantPicker },
+    slots: { progress: () => null },
+    xstyle: { heading: looks.heading },
+  }}
+/>;
+```
+
+- `fields` draws a kind of question your own way. Each field gets `AskFieldProps`: the question, its answer so far, `onAnswer`, and `invalid`. `ASK_FIELDS` holds Theorem's.
+- `slots` draws `heading`, `progress`, `skip`, `somethingElse`, `back` or `primary` your own way. Each gets `AskSlotProps`. `AskHeading`, `AskProgress`, `AskSkip`, `AskSomethingElse`, `AskBack` and `AskPrimary` are Theorem's, to wrap or reuse.
+- `xstyle` takes StyleX styles by part (`AskPart`): `composer`, `heading`, `description`, `progress`, `field`, `option`, `somethingElse`, `skip`, `back`, `primary`.
+- Every word is a label under `@theorem.ask.*`; see [Wording](#wording).
+- `uploadImage` turns a picture into your own address for it. Without it, an `image_upload` question cannot be answered.
+- `ask={false}` keeps the composer, and the person answers in words. Outside `TheoremChat`, draw `AskComposer` with `asked={chat.asked}` and `onAnswer={chat.handleAnswer}`.
+
 ## Other profile types
 
 Each profile type has a handler and a component. Mount the handler. Point the component at it.

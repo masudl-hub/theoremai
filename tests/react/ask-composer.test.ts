@@ -1,0 +1,130 @@
+import { assert, assertEquals } from '@std/assert';
+import type { AskCard } from '../../mod.ts';
+
+// why: Specifiers held in values keep the type check off the React tree, which has its own.
+const load = (path: string) => import(path);
+const react = '../../react/node_modules';
+const React = await load(`${react}/react/index.js`);
+const { renderToStaticMarkup } = await load(`${react}/react-dom/server.node.js`);
+const { AskComposer, AskHeading } = await load('../../react/src/ui/AskComposer.tsx');
+const { createElement } = React.default ?? React;
+// why: The .tsx under test transpiles to the classic JSX runtime, which reads this global.
+Object.assign(globalThis, { React: React.default ?? React });
+
+const CARD: AskCard = {
+  title: 'Your trip',
+  questions: [
+    {
+      id: 'when',
+      kind: 'single_select',
+      label: 'When do you go?',
+      description: 'The season decides the route.',
+      options: [
+        { id: 'spring', label: 'Spring' },
+        { id: 'fall', label: 'Fall' },
+      ],
+    },
+    { id: 'who', kind: 'text', label: 'Who comes?' },
+  ],
+};
+
+const ALLOWS = { agentDecides: true, somethingElse: true, skip: true };
+
+function draw(card: AskCard, more: Record<string, unknown> = {}): string {
+  const asked = {
+    name: 'ask_user_question',
+    callId: 'call-1',
+    arguments: {},
+    prompt: card.title,
+    card,
+    allows: ALLOWS,
+    ...((more.asked as object) ?? {}),
+  };
+  return renderToStaticMarkup(createElement(AskComposer, { onAnswer: () => {}, ...more, asked }));
+}
+
+Deno.test('the card shows one question, its subtitle and numbered choices, and no kind', () => {
+  const html = draw(CARD);
+  assert(html.includes('When do you go?'));
+  assert(html.includes('The season decides the route.'));
+  assert(!html.includes('Who comes?'));
+  assert(html.includes('1/2'));
+  assert(html.includes('Spring') && html.includes('Fall'));
+  assert(html.includes('>1<') && html.includes('>2<'));
+  assert(!html.includes('single_select') && !html.includes('single select'));
+});
+
+Deno.test('the main button leaves an unanswered question to the agent, and skip shows', () => {
+  const html = draw(CARD);
+  assert(html.includes('You decide'));
+  assert(html.includes('Skip and continue'));
+  assert(html.includes('Something else…'));
+});
+
+Deno.test('what the card does not allow, it does not show', () => {
+  const html = draw(CARD, {
+    asked: { allows: { agentDecides: false, somethingElse: false, skip: false } },
+  });
+  assert(!html.includes('You decide'));
+  assert(html.includes('Next'));
+  assert(!html.includes('Skip and continue'));
+  assert(!html.includes('Something else'));
+});
+
+Deno.test('a one-question card sends from its first question, with its own button words', () => {
+  const card: AskCard = {
+    title: 'One',
+    submitLabel: 'Plan it',
+    questions: [{ id: 'who', kind: 'text', label: 'Who comes?' }],
+  };
+  const html = draw(card, { asked: { allows: { ...ALLOWS, agentDecides: false } } });
+  assert(html.includes('Plan it'));
+  assert(!html.includes('1/1'));
+  assert(!html.includes('Something else'));
+});
+
+Deno.test('a host draws a kind and a slot its own way', () => {
+  const html = draw(CARD, {
+    fields: { single_select: () => createElement('p', null, 'my picker') },
+    slots: {
+      heading: (props: { question: { label: string } }) =>
+        createElement('h2', null, `Q: ${props.question.label}`),
+      progress: () => null,
+    },
+  });
+  assert(html.includes('my picker'));
+  assert(html.includes('<h2>Q: When do you go?</h2>'));
+  assert(!html.includes('Spring'));
+  assert(!html.includes('1/2'));
+});
+
+Deno.test('every kind draws', () => {
+  const option = (id: string) => ({ id, label: id.toUpperCase() });
+  const kinds: AskCard['questions'] = [
+    { id: 'a', kind: 'text', label: 'A' },
+    { id: 'b', kind: 'textarea', label: 'B' },
+    { id: 'c', kind: 'confirm', label: 'C', options: [option('yes'), option('no')] },
+    { id: 'd', kind: 'single_select', label: 'D', options: [option('x'), option('y')] },
+    { id: 'e', kind: 'multi_select', label: 'E', options: [option('x'), option('y')] },
+    { id: 'f', kind: 'entity_picker', label: 'F', options: [option('x'), option('y')] },
+    { id: 'g', kind: 'scale', label: 'G', minLabel: 'low', maxLabel: 'high' },
+    { id: 'h', kind: 'number', label: 'H', min: 0, max: 10, step: 1 },
+    { id: 'i', kind: 'date', label: 'I', min: '2026-01-01' },
+    { id: 'j', kind: 'ranking', label: 'J', options: [option('x'), option('y')] },
+    {
+      id: 'k',
+      kind: 'allocation',
+      label: 'K',
+      options: [option('x'), option('y')],
+      total: 100,
+      step: 10,
+    },
+    { id: 'l', kind: 'constraint_list', label: 'L', options: [option('x'), option('y')] },
+    { id: 'm', kind: 'image_upload', label: 'M', min: 1, max: 3 },
+  ];
+  for (const question of kinds) {
+    const html = draw({ title: 't', questions: [question] });
+    assert(html.includes(`>${question.label}<`), question.kind);
+  }
+  assertEquals(typeof AskHeading, 'function');
+});

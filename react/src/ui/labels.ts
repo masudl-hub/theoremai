@@ -636,6 +636,70 @@ export const THEOREM_UI_CATALOG = {
     params: ['minutes', 'seconds'],
   },
 
+  '@theorem.ask.skip': {
+    defaultMessage: 'Skip and continue',
+    description: 'The question card button that skips the questions.',
+  },
+  '@theorem.ask.back': {
+    defaultMessage: 'Back',
+    description: 'The question card button to the question before.',
+  },
+  '@theorem.ask.next': {
+    defaultMessage: 'Next',
+    description: 'The question card button to the next question.',
+  },
+  '@theorem.ask.agent_decides': {
+    defaultMessage: 'You decide',
+    description: 'The question card button that leaves the question on screen to the agent.',
+  },
+  '@theorem.ask.submit': {
+    defaultMessage: 'Send answers',
+    description: "The question card's send button, when the card names none of its own.",
+  },
+  '@theorem.ask.progress': {
+    defaultMessage: '{step}/{count}',
+    description: 'Which question of the card is on screen.',
+    params: ['step', 'count'],
+  },
+  '@theorem.ask.something_else': {
+    defaultMessage: 'Something else',
+    description: "The label of the field for the person's own words, when the host shows it.",
+  },
+  '@theorem.ask.something_else_placeholder': {
+    defaultMessage: 'Something else…',
+    description: "The empty field for the person's own words, under a question's choices.",
+  },
+  '@theorem.ask.answer': {
+    defaultMessage: 'Your answer',
+    description: 'The empty field of a question answered in words.',
+  },
+  '@theorem.ask.hard': {
+    defaultMessage: 'Must',
+    description: 'A constraint the agent must keep.',
+  },
+  '@theorem.ask.soft': {
+    defaultMessage: 'Prefer',
+    description: 'A constraint the agent should keep when it can.',
+  },
+  '@theorem.ask.off': { defaultMessage: 'No', description: 'A constraint that does not apply.' },
+  '@theorem.ask.left': {
+    defaultMessage: '{left} left',
+    description: 'How much of an allocation question is still to give.',
+    params: ['left'],
+  },
+  '@theorem.ask.keep_order': {
+    defaultMessage: 'Keep this order',
+    description: 'Answers a ranking question with the order it shows.',
+  },
+  '@theorem.ask.invalid': {
+    defaultMessage: 'Answer this to go on.',
+    description: "Under a question whose answer doesn't fit yet, after the person tried to go on.",
+  },
+  '@theorem.ask.add_images': {
+    defaultMessage: 'Add pictures',
+    description: 'The field that takes pictures for a question.',
+  },
+
   '@theorem.gate.approval.title': {
     defaultMessage: '{agent} wants to {request}',
     description:

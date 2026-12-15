@@ -44,6 +44,7 @@ import {
 } from '../hooks/use-theorem-chat.ts';
 import { useTheoremInterface } from '../hooks/use-theorem-interface.ts';
 import type { AnotherDeviceCaptureOptions } from './AnotherDeviceCaptureDialog.tsx';
+import { AskComposer, type AskComposerOptions } from './AskComposer.tsx';
 import type { ComposerInputComponent } from './ChatComposerBar.tsx';
 import { ChatComposerBar, type ComposerLayout } from './ChatComposerBar.tsx';
 import type { ComposerPill, ComposerPillWords, ComposerTrayChevron } from './ChatComposerRow.tsx';
@@ -200,6 +201,12 @@ export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
    * through `chatRef`. Gates are still answered in the transcript. Default `true`.
    */
   composer?: boolean;
+  /**
+   * The card of questions that stands in for the composer while the last reply waits on the
+   * person's answers (`ask_user_question`): its fields, slots, styles and picture upload; see
+   * {@link AskComposerProps}. `false` keeps the composer, and the person answers in words.
+   */
+  ask?: false | AskComposerOptions;
   /**
    * How the composer is laid out: `stacked` (default), Astryx's composer with the field above its
    * controls; or `row`, the field and its buttons on one line, with a pill row above it for the
@@ -458,6 +465,17 @@ function ChatBodyComposer({
   chat: TheoremChatState;
   inputRef: Ref<ChatComposerInputHandle>;
 }) {
+  if ((body.composer ?? true) && chat.asked && body.ask !== false)
+    return (
+      <AskComposer
+        {...body.ask}
+        asked={chat.asked}
+        sending={chat.streaming}
+        onAnswer={(response) => {
+          void chat.handleAnswer(response);
+        }}
+      />
+    );
   if (body.composer ?? true)
     return (
       <TheoremChatComposer

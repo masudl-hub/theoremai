@@ -51,6 +51,26 @@ export {
   AnotherDeviceCapturePage,
   type AnotherDeviceCapturePageParts,
 } from './AnotherDeviceCapturePage.tsx';
+export {
+  ASK_FIELDS,
+  AskBack,
+  AskComposer,
+  type AskComposerOptions,
+  type AskComposerProps,
+  type AskFieldProps,
+  type AskFields,
+  AskHeading,
+  type AskImageUpload,
+  type AskPart,
+  AskPrimary,
+  AskProgress,
+  AskSkip,
+  type AskSlot,
+  type AskSlotProps,
+  type AskSlots,
+  AskSomethingElse,
+  type AskXStyles,
+} from './AskComposer.tsx';
 export { theoremTheme } from './built/theorem.js';
 export {
   ChatComposerBar,

@@ -100,12 +100,13 @@ export function isAnotherDeviceConnected(
 }
 
 /**
- * What fills the code's square: the spinner while a code is made, the code while it is shown, the
- * device's glyph while it asks or is connected, and nothing once the session ended.
+ * What fills the code's square: the spinner while a code is made, the code while it is shown, and
+ * the device's glyph while it asks or is connected. Null once the session is over: the square then
+ * keeps the last of the code or glyph, ended.
  */
-type CodeAreaShows = 'spinner' | 'code' | 'glyph' | 'nothing';
+type CodeAreaShows = 'spinner' | 'code' | 'glyph';
 
-function codeAreaShows(view: AnotherDeviceCaptureView): CodeAreaShows {
+function codeAreaShows(view: AnotherDeviceCaptureView): CodeAreaShows | null {
   switch (view.phase) {
     case 'starting':
       return 'spinner';
@@ -115,38 +116,64 @@ function codeAreaShows(view: AnotherDeviceCaptureView): CodeAreaShows {
     case 'connected':
       return 'glyph';
     default:
-      return 'nothing';
+      return null;
   }
 }
 
 /**
- * How one piece of the square fades: in on the theme's entrance, out on its exit. Under Reduce
- * Motion it changes at once with a mouse; under a finger it cross-fades, opacity only, within
- * Astryx's 200 ms cap (`npx astryx docs motion`).
+ * How an ended piece looks: dimmed, and blurred by a twenty-fourth of its own side. On the code that
+ * is wider than one of its modules, so no camera reads a code that no longer works; the glyph stays
+ * a phone.
  */
-function fade(isShown: boolean): string {
+const ENDED_OPACITY = 0.4;
+const endedBlur = (side: string): string => `blur(calc(${side} / 24))`;
+/** The device's glyph, in pixels as Icons take it. */
+const GLYPH_SIZE = 48;
+
+/** A piece of the square: hidden, shown, or shown ended. */
+type PieceLook = 'hidden' | 'shown' | 'ended';
+
+/**
+ * How a piece moves between looks: in and into its ended look on the theme's entrance, out on its
+ * exit. Under Reduce Motion it changes at once with a mouse; under a finger it cross-fades,
+ * opacity only, within Astryx's 200 ms cap (`npx astryx docs motion`).
+ */
+function pieceTransition(look: PieceLook): string {
   const reduces = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   if (reduces) {
     const isTouch = globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
     return isTouch ? 'opacity min(var(--duration-fast), 200ms) linear' : 'none';
   }
-  return isShown
-    ? 'opacity var(--duration-medium) var(--ease-entrance)'
-    : 'opacity var(--duration-exit) var(--ease-exit)';
+  const timing =
+    look === 'hidden'
+      ? 'var(--duration-exit) var(--ease-exit)'
+      : 'var(--duration-medium) var(--ease-entrance)';
+  return `opacity ${timing}, filter ${timing}`;
 }
 
-/** One piece of the square, laid in the square's one cell, centred, faded in or out. */
-function CodeAreaPiece({ isShown, children }: { isShown: boolean; children: ReactNode }) {
+/** One piece of the square, laid in the square's one cell, centred, in its look. */
+function CodeAreaPiece({
+  look,
+  side,
+  children,
+}: {
+  look: PieceLook;
+  /** The piece's own side, which its ended blur is a fraction of. */
+  side: string;
+  children: ReactNode;
+}) {
   return (
     <VStack
       hAlign="center"
       vAlign="center"
-      aria-hidden={!isShown}
+      // why: a hidden piece and an ended one, whose code no longer works, are not read out.
+      aria-hidden={look !== 'shown'}
       style={{
         gridArea: '1 / 1',
-        opacity: isShown ? 1 : 0,
-        transition: fade(isShown),
-        pointerEvents: isShown ? undefined : 'none',
+        opacity: look === 'hidden' ? 0 : look === 'ended' ? ENDED_OPACITY : 1,
+        filter: look === 'ended' ? endedBlur(side) : 'none',
+        transition: pieceTransition(look),
+        pointerEvents: look === 'shown' ? undefined : 'none',
       }}
     >
       {children}
@@ -156,8 +183,9 @@ function CodeAreaPiece({ isShown, children }: { isShown: boolean; children: Reac
 
 /**
  * The code's square, the same size in every phase, so the dialog keeps one height from open to
- * close. The spinner, the code and the device's glyph sit in it together and cross-fade. why: the
- * last code stays drawn after it is used, so it fades out rather than vanishing.
+ * close. The spinner, the code and the device's glyph sit in it together and cross-fade. Once the
+ * session is over, whichever of the code and the glyph it showed last stays, ended; a session that
+ * never showed either leaves the square empty.
  */
 function CodeArea({
   view,
@@ -169,17 +197,23 @@ function CodeArea({
   const t = useLabels();
   const shows = codeAreaShows(view);
   const [lastAddress, setLastAddress] = useState<string | null>(null);
-  const address = view.phase === 'showing' ? view.address : lastAddress;
+  // why: an ended session keeps whichever of the code and the glyph the square showed last.
+  const [lastShown, setLastShown] = useState<'code' | 'glyph' | null>(null);
   if (view.phase === 'showing' && view.address !== lastAddress) setLastAddress(view.address);
+  if ((shows === 'code' || shows === 'glyph') && shows !== lastShown) setLastShown(shows);
+  const lookOf = (piece: CodeAreaShows): PieceLook => {
+    if (shows === null) return lastShown === piece ? 'ended' : 'hidden';
+    return shows === piece ? 'shown' : 'hidden';
+  };
   return (
     <Grid columns={1} width={CODE_SIDE} height={CODE_SIDE}>
-      <CodeAreaPiece isShown={shows === 'spinner'}>
+      <CodeAreaPiece look={lookOf('spinner')} side={CODE_SIDE}>
         <Spinner size="xl" />
       </CodeAreaPiece>
-      <CodeAreaPiece isShown={shows === 'code'}>
-        {address === null ? null : (
+      <CodeAreaPiece look={lookOf('code')} side={CODE_SIDE}>
+        {lastAddress === null ? null : (
           <QrCode
-            text={address}
+            text={lastAddress}
             label={t('@theorem.capture.code')}
             look={options.look}
             mark={options.mark}
@@ -187,8 +221,8 @@ function CodeArea({
           />
         )}
       </CodeAreaPiece>
-      <CodeAreaPiece isShown={shows === 'glyph'}>
-        <Icons.anotherDevice size={48} aria-hidden />
+      <CodeAreaPiece look={lookOf('glyph')} side={`${GLYPH_SIZE}px`}>
+        <Icons.anotherDevice size={GLYPH_SIZE} aria-hidden />
       </CodeAreaPiece>
     </Grid>
   );

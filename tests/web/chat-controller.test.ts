@@ -1135,23 +1135,42 @@ Deno.test('the composer keeps its message, locked, until the host says it has it
   assertEquals(chat.getState().draftText, '', 'a message the host saved never comes back');
 });
 
-Deno.test('nothing edits the composer while its message waits on the save', async () => {
-  const { chat, host, file, sent } = await sentFromComposer();
+Deno.test('the words of a message waiting on its save take no edit', async () => {
+  const { chat, host, sent } = await sentFromComposer();
   chat.setDraftText('typed over');
   chat.setDraftParts([{ type: 'text', text: 'typed over' }]);
-  chat.setPendingFiles([photo('another.png')]);
-  chat.setPendingVoice([new File(['voice'], 'note.m4a', { type: 'audio/mp4' })]);
   await chat.restorePending('none');
-  const state = chat.getState();
-  assertEquals(state.draftText, 'My orchid has spots');
-  assertEquals(state.draftParts, undefined);
-  assertEquals(state.pendingFiles, [file]);
-  assertEquals(state.pendingVoice, []);
+  assertEquals(chat.getState().draftText, 'My orchid has spots');
+  assertEquals(chat.getState().draftParts, undefined);
   host.turns[0].line({ type: 'conversation', ref: 'ref-1', posted: true });
   chat.setDraftText('the next one');
   assertEquals(chat.getState().draftText, 'the next one', 'the saved message frees the composer');
   host.turns[0].end();
   await sent;
+});
+
+Deno.test('a file that comes while the message waits on its save joins the next message once the host saves it', async () => {
+  const { chat, host, file, sent } = await sentFromComposer();
+  const shot = photo('from-phone.png');
+  const note = new File(['voice'], 'note.m4a', { type: 'audio/mp4' });
+  chat.setPendingFiles((prev) => [...prev, shot]);
+  chat.setPendingVoice([note]);
+  assertEquals(chat.getState().pendingFiles, [file], 'the message on its way keeps its own files');
+  host.turns[0].line({ type: 'conversation', ref: 'ref-1', posted: true });
+  assertEquals(chat.getState().pendingFiles, [shot]);
+  assertEquals(chat.getState().pendingVoice, [note]);
+  host.turns[0].end();
+  await sent;
+});
+
+Deno.test('a file that comes while the message waits on its save joins it when the host never took it', async () => {
+  const { chat, host, file, sent } = await sentFromComposer();
+  const shot = photo('from-phone.png');
+  chat.setPendingFiles((prev) => [...prev, shot]);
+  host.turns[0].fail(new TheoremStreamError('unavailable', 'the host is down'));
+  await sent;
+  assertEquals(chat.getState().draftText, 'My orchid has spots');
+  assertEquals(chat.getState().pendingFiles, [file, shot]);
 });
 
 Deno.test('a message sent from code leaves the composer as it is, and lands there when the host never took it', async () => {
@@ -1235,6 +1254,32 @@ Deno.test('a message sent again unchanged keeps its id, so a host that saved it 
   assert(host.turns[3].request.id !== host.turns[2].request.id, 'a saved message frees its id');
   host.turns[3].end();
   await next;
+});
+
+Deno.test('a message the host already saved, sent again, is answered by its saved line alone and leaves the composer', async () => {
+  const held = heldHost();
+  // The page reads the conversation from the host after a message that has no reply here.
+  const saved: TranscriptBlock[] = [
+    { id: 'user-1', kind: 'user-text', text: 'My orchid has spots' },
+  ];
+  held.transport.conversation = () => Promise.resolve({ transcript: saved });
+  const { chat, host, sent } = await sentFromComposer(held);
+  // The host saved it, then the answer was lost on the way back.
+  host.turns[0].fail(new TheoremStreamError('unavailable', 'the answer was lost'));
+  await sent;
+  const again = chat.submit();
+  await waitUntil(() => host.turns.length === 2);
+  assertEquals(host.turns[1].request.id, host.turns[0].request.id);
+  // A host that finds the id saved answers with the saved line and no reply of its own.
+  host.turns[1].line({ type: 'conversation', ref: 'ref-1', posted: true });
+  host.turns[1].end();
+  await again;
+  const state = chat.getState();
+  assertEquals(state.awaitingSave, false);
+  assertEquals(state.draftText, '');
+  assertEquals(state.pendingFiles, []);
+  assertEquals(state.failure, null);
+  assertEquals(said(state.blocks), [['user-text', 'My orchid has spots']]);
 });
 
 Deno.test('a message the page refuses before it goes out stays in the composer with its files', async () => {

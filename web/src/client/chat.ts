@@ -548,6 +548,8 @@ class Chat implements ChatController {
    * nothing changed, it keeps its id, so a host whose answer was lost saves it once.
    */
   #unsaved: { id: string; fields: ComposerFields } | null = null;
+  /** Changes to the composer's files and voice that came while its message waited on the save, in order. */
+  #heldWhileSaving: Array<() => void> = [];
   /** The run in flight has streamed an event of its reply. */
   #streamed = false;
   #reading: Promise<void> | null = null;
@@ -836,10 +838,10 @@ class Chat implements ChatController {
     this.#set({ draftParts: next });
   };
   setPendingFiles = (value: ChatUpdate<File[]>): void => {
-    if (!this.#state.awaitingSave) this.#apply('pendingFiles', value);
+    this.#composerChange(() => this.#apply('pendingFiles', value));
   };
   setPendingVoice = (value: ChatUpdate<File[]>): void => {
-    if (!this.#state.awaitingSave) this.#apply('pendingVoice', value);
+    this.#composerChange(() => this.#apply('pendingVoice', value));
   };
   setPendingMessages = (value: ChatUpdate<ComposerPendingMessage[]>): void =>
     this.#apply('pendingMessages', value);
@@ -1195,11 +1197,27 @@ class Chat implements ChatController {
     next.phase = running ? 'streaming' : next.session.gatedTool ? 'gated' : 'idle';
     const gate = next.session.gatedTool;
     next.waitingGate = next.phase === 'gated' && gate && gate.gateKind !== 'page' ? gate : null;
+    const saveAnswered = this.#state.awaitingSave && !next.awaitingSave;
     this.#state = next;
+    if (saveAnswered) {
+      const held = this.#heldWhileSaving;
+      this.#heldWhileSaving = [];
+      for (const change of held) change();
+    }
     if (this.#flushQueued) return;
     this.#flushQueued = true;
     // why: Changes made together reach listeners once, after the code that made them has run.
     queueMicrotask(() => this.#flush());
+  }
+
+  /**
+   * A change to the composer's files or voice. One that comes while its message waits on the save
+   * (a shot from another device, a dropped file) is held, and made once the save is answered: on
+   * the emptied composer when the host saved it, on the message itself when it came back.
+   */
+  #composerChange(change: () => void): void {
+    if (this.#state.awaitingSave) this.#heldWhileSaving.push(change);
+    else change();
   }
 
   #apply<K extends keyof ChatState>(key: K, value: ChatUpdate<ChatState[K]>): void {

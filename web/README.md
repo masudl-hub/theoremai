@@ -853,6 +853,8 @@ The page reads those words, on `/turn` and on `/steer`. A reason with no words r
 
 On `/turn`, the stream opens with a `conversation` line that has `posted` and `landsAs`. With `opened`, the reply follows on the same stream. With `saved`, the stream ends there.
 
+The page treats that line as the save. It draws the message and empties the composer only once the line says `posted`. A message whose stream fails or ends before then stays in the composer, with its files and the failure, and keeps its `id` if it is sent again unchanged. So your save must treat a repeated `sent.id` as saved, and return `saved` for it.
+
 On `/steer`, the handler does not put the message into the running turn. The reply that holds the conversation reads the message from your inbox: in the same reply when your `prepare` takes it with `run.take`, or in a follow-up. The response is `{ ok: true, saved: { conversation, landsAs } }`. When the steer's save took the conversation, no reply was running. The handler then asks `onContinue`. For `'taken'`, your app runs the reply with `followUp`. Otherwise the handler lets the conversation go, and the page's wake runs the reply. Your `policy` must tell the message to a reply at `opening: 'wake'`.
 
 A reply that opens with items from your inbox sends a `conversation` line with `opened`, the ids of those items. The page uses it to move a saved message from the pending list into the transcript.

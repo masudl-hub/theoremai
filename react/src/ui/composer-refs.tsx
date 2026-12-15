@@ -483,27 +483,29 @@ export function useEditorRefs(args: EditorRefsArgs) {
   useEffect(() => {
     const editor = editorIn(latest.current.rootRef.current);
     drawnAs.current = drawn;
-    if (!editor || !handle.current || !hasRef(parts)) return;
-    // invariant: Words the draft's parts no longer spell are never written over.
-    if (textOfParts(parts, latest.current.refText).trim() !== value.trim()) return;
-    // why: A field that has its chips is the draft's source; only one that lost them is written.
-    const refs = parts.filter((part) => part.type === 'ref').length;
-    if (editor.querySelectorAll(TOKEN).length >= refs) return;
-    writing.current = true;
-    try {
-      writeEditorParts(editor, handle.current, parts, latest.current);
-    } finally {
-      writing.current = false;
-    }
-    const written = handle.current.getValue();
-    if (written !== value) latest.current.onChange(written);
-    report();
-  }, [value, parts, drawn, report]);
-  // why: After the input and the chips above have drawn what recall wrote.
-  useEffect(() => {
-    const field = editorIn(latest.current.rootRef.current);
-    if (field) recall.written(field);
-  }, [value, parts, recall]);
+    if (!editor) return;
+    /** Writes the draft's chips into a field that lost them. */
+    const writeChips = () => {
+      if (!handle.current || !hasRef(parts)) return;
+      // invariant: Words the draft's parts no longer spell are never written over.
+      if (textOfParts(parts, latest.current.refText).trim() !== value.trim()) return;
+      // why: A field that has its chips is the draft's source; only one that lost them is written.
+      const refs = parts.filter((part) => part.type === 'ref').length;
+      if (editor.querySelectorAll(TOKEN).length >= refs) return;
+      writing.current = true;
+      try {
+        writeEditorParts(editor, handle.current, parts, latest.current);
+      } finally {
+        writing.current = false;
+      }
+      const written = handle.current.getValue();
+      if (written !== value) latest.current.onChange(written);
+      report();
+    };
+    writeChips();
+    // why: After the input and its chips have drawn what recall wrote, with or without chips.
+    recall.written(editor);
+  }, [value, parts, drawn, report, recall]);
 
   return {
     handleRef,

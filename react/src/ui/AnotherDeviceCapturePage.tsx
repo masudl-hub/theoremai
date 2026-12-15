@@ -172,7 +172,7 @@ export function AnotherDeviceCapturePage({
         {videos ? (
           <PickButton
             label={t('@theorem.capture_page.video')}
-            icon={<Icons.record size={18} />}
+            icon={<Icons.videoOn size={18} />}
             accept="video/*"
             capture="environment"
             variant="secondary"

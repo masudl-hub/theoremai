@@ -1,6 +1,7 @@
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Heading } from '@astryxdesign/core/Heading';
+import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
 import { ProgressBar } from '@astryxdesign/core/ProgressBar';
 import { Spinner } from '@astryxdesign/core/Spinner';
@@ -104,9 +105,56 @@ function PickButton({
 }
 
 /**
+ * The page's pieces, for an app that draws them in its own frame. Each is null where its state has
+ * none: `status` until the page can send, `picks`, `notice` and `end` while it can.
+ */
+export type AnotherDeviceCapturePageParts = {
+  title: string;
+  /** Where the session stands while nothing can be sent; `isWaiting` while an answer is due. */
+  status: { words: string; isWaiting: boolean } | null;
+  /** The buttons that take or choose a photo or video, one under the next. */
+  picks: ReactNode;
+  /** How far a send has got, why one was refused, or how many were attached. */
+  notice: ReactNode;
+  /** The button that ends the session from this page. */
+  end: ReactNode;
+  /** That this page never asks for a sign-in. */
+  note: string;
+};
+
+/** Theorem's own frame: one column, every piece on its start edge. */
+function defaultFrame(mark: AppMark | undefined) {
+  return ({ title, status, picks, notice, end, note }: AnotherDeviceCapturePageParts) => (
+    <VStack gap={5} padding={5} hAlign="stretch">
+      <VStack gap={2} hAlign="start">
+        {mark ? <Icon icon={mark} size="lg" /> : null}
+        <Heading level={1}>{title}</Heading>
+      </VStack>
+      {status ? (
+        <HStack gap={2} vAlign="center">
+          {status.isWaiting ? <Spinner size="sm" /> : null}
+          <Text>{status.words}</Text>
+        </HStack>
+      ) : null}
+      {picks ? (
+        <VStack gap={3} hAlign="stretch">
+          {picks}
+        </VStack>
+      ) : null}
+      {notice}
+      {end}
+      <Text color="secondary" size="sm">
+        {note}
+      </Text>
+    </VStack>
+  );
+}
+
+/**
  * The page another device opens from the composer's code. It reads nothing of the person's: it
  * waits for their yes on the composer's side, then sends each photo or video taken here until
  * either side ends the session. The host gives it its credential; the page never sees one.
+ * `renderFrame` draws its pieces in the app's own frame; without one, Theorem's column draws them.
  *
  * why: The photo and video buttons ask for `image/*` and `video/*`, never a named type such as
  * `image/heic`; probed 2026-12-14: Safari on iOS converts a capture to HEIC when the accept list
@@ -115,10 +163,13 @@ function PickButton({
 export function AnotherDeviceCapturePage({
   host,
   mark,
+  renderFrame,
 }: {
   host: AnotherDeviceSendHost;
-  /** The app's mark, above the heading, at the theme's large icon size. */
+  /** The app's mark, above the heading in Theorem's frame, at the theme's large icon size. */
   mark?: AppMark;
+  /** Draws the page's pieces in the app's own frame. */
+  renderFrame?: (parts: AnotherDeviceCapturePageParts) => ReactNode;
 }) {
   const t = useLabels();
   const { view, disconnect } = useSendSession(host);
@@ -137,27 +188,24 @@ export function AnotherDeviceCapturePage({
     else setRefusal(answer.reason);
   };
 
-  const body = (): ReactNode => {
+  const pieces = (): Omit<AnotherDeviceCapturePageParts, 'title' | 'note'> => {
+    const none = { picks: null, notice: null, end: null };
     if (view.phase === 'opening')
-      return <Spinner size="xl" label={t('@theorem.capture_page.opening')} />;
-    if (view.phase === 'disconnected') return <Text>{t('@theorem.capture_page.ended')}</Text>;
+      return { status: { words: t('@theorem.capture_page.opening'), isWaiting: true }, ...none };
+    if (view.phase === 'disconnected')
+      return { status: { words: t('@theorem.capture_page.ended'), isWaiting: false }, ...none };
     const { session } = view;
-    if (session.state === 'asking') {
-      return (
-        <VStack gap={2} hAlign="center">
-          <Spinner size="lg" />
-          <Text justify="center">{t('@theorem.capture_page.asking')}</Text>
-        </VStack>
-      );
-    }
+    if (session.state === 'asking')
+      return { status: { words: t('@theorem.capture_page.asking'), isWaiting: true }, ...none };
     if (session.state === 'closed') {
-      return <Text justify="center">{t(`@theorem.capture_page.${session.reason}`)}</Text>;
+      const words = t(`@theorem.capture_page.${session.reason}`);
+      return { status: { words, isWaiting: false }, ...none };
     }
     const busy = sending !== null;
     const photos = session.accept.some((mime) => mime.startsWith('image/'));
     const videos = session.accept.some((mime) => mime.startsWith('video/'));
-    return (
-      <VStack gap={3} hAlign="stretch">
+    const picks = (
+      <>
         {photos ? (
           <PickButton
             label={t('@theorem.capture_page.photo')}
@@ -188,39 +236,37 @@ export function AnotherDeviceCapturePage({
           isDisabled={busy}
           onFile={send}
         />
-        {sending ? (
-          <ProgressBar
-            label={t('@theorem.capture_page.sending', {
-              percent: Math.round(sending.fraction * 100),
-            })}
-            value={Math.round(sending.fraction * 100)}
-          />
-        ) : null}
-        {refusal ? (
-          <Banner status="warning" role="status" title={t(`@theorem.capture_page.${refusal}`)} />
-        ) : null}
-        {sent > 0 && !busy && !refusal ? (
-          <Banner
-            status="success"
-            role="status"
-            title={t('@theorem.capture_page.sent', { count: sent })}
-          />
-        ) : null}
-        <Button label={t('@theorem.capture_page.end')} variant="ghost" onClick={disconnect} />
-      </VStack>
+      </>
     );
+    const notice = sending ? (
+      <ProgressBar
+        label={t('@theorem.capture_page.sending', { percent: Math.round(sending.fraction * 100) })}
+        value={Math.round(sending.fraction * 100)}
+      />
+    ) : refusal ? (
+      <Banner status="warning" role="status" title={t(`@theorem.capture_page.${refusal}`)} />
+    ) : sent > 0 ? (
+      <Banner
+        status="success"
+        role="status"
+        title={t('@theorem.capture_page.sent', { count: sent })}
+      />
+    ) : null;
+    const end = (
+      <Button
+        label={t('@theorem.capture_page.end')}
+        variant="ghost"
+        size="lg"
+        onClick={disconnect}
+      />
+    );
+    return { status: null, picks, notice, end };
   };
 
-  return (
-    <VStack gap={5} padding={5} hAlign="stretch">
-      <VStack gap={2} hAlign="center">
-        {mark ? <Icon icon={mark} size="lg" /> : null}
-        <Heading level={1}>{t('@theorem.capture_page.title')}</Heading>
-      </VStack>
-      {body()}
-      <Text color="secondary" size="sm" justify="center">
-        {t('@theorem.capture_page.never_sign_in')}
-      </Text>
-    </VStack>
-  );
+  const draw = renderFrame ?? defaultFrame(mark);
+  return draw({
+    title: t('@theorem.capture_page.title'),
+    note: t('@theorem.capture_page.never_sign_in'),
+    ...pieces(),
+  });
 }

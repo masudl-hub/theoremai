@@ -47,7 +47,10 @@ export {
   useLiveCall,
 } from '../components/live/use-live-call.ts';
 export type { AnotherDeviceCaptureOptions } from './AnotherDeviceCaptureDialog.tsx';
-export { AnotherDeviceCapturePage } from './AnotherDeviceCapturePage.tsx';
+export {
+  AnotherDeviceCapturePage,
+  type AnotherDeviceCapturePageParts,
+} from './AnotherDeviceCapturePage.tsx';
 export { theoremTheme } from './built/theorem.js';
 export {
   ChatComposerBar,

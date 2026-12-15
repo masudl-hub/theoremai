@@ -71,6 +71,7 @@ import {
   type ComposerPillWords,
   type ComposerTray,
   type ComposerTrayChevron,
+  composerKnob,
 } from './ChatComposerRow.tsx';
 import { ComposerControls, ComposerSelector } from './ComposerControls.tsx';
 import { useEditorRefs } from './composer-refs.tsx';
@@ -195,6 +196,13 @@ export type ChatComposerBarProps = {
    * pill keeps its words for screen readers. Omit to keep Theorem's.
    */
   renderPillWords?: (said: ComposerPillWords) => ReactNode;
+  /**
+   * The line under the composer, the app's own: a notice such as `@theorem.composer.ai_notice`,
+   * a count, or both side by side. It is one line, centred, always the same height
+   * (`--theorem-composer-footnote-height`), so what it holds never moves the composer; give text
+   * `maxLines={1}` so a narrow composer cuts it. Omit for no line.
+   */
+  footnote?: ReactNode;
 };
 
 /** A Live call's text line: it is sent as typed, so there is nothing to attach, queue, or stop. */
@@ -213,6 +221,7 @@ export type LiveComposerBarProps = Omit<
     | 'onDraftTextChange'
     | 'onSubmit'
     | 'emptyAction'
+    | 'footnote'
   >,
   'onSubmit'
 > & {
@@ -993,12 +1002,48 @@ export function ChatComposerBar(props: ChatComposerBarProps | LiveComposerBarPro
     <TheoremLabelsProvider
       toolLabelCase={'toolLabelCase' in props ? props.toolLabelCase : undefined}
     >
-      {isLiveComposer(props) ? (
-        <LiveComposerBarBody {...props} />
-      ) : (
-        <ChatComposerBarBody {...props} />
-      )}
+      {/* why: The same box with a footnote or without, so giving one never remounts the field. */}
+      <VStack gap={0} width="100%" style={FOOTNOTE_STACK}>
+        {isLiveComposer(props) ? (
+          <LiveComposerBarBody {...props} />
+        ) : (
+          <ChatComposerBarBody {...props} />
+        )}
+        {props.footnote ? <ComposerFootnote>{props.footnote}</ComposerFootnote> : null}
+      </VStack>
     </TheoremLabelsProvider>
+  );
+}
+
+const FOOTNOTE_STACK: React.CSSProperties = {
+  gap: composerKnob('footnote-gap', composerKnob('gap', 'var(--spacing-2)')),
+};
+
+/**
+ * One line of small text's height, whatever it holds.
+ * why: The line never grows, so a count that arrives after the notice moves nothing; clip keeps a
+ * focus ring's room, which hidden would cut.
+ */
+const FOOTNOTE_LINE: React.CSSProperties = {
+  blockSize: composerKnob('footnote-height', 'var(--spacing-5)'),
+  minInlineSize: 0,
+  overflow: 'clip',
+  overflowClipMargin: 'var(--spacing-1)',
+  whiteSpace: 'nowrap',
+};
+
+/** The app's line under the composer (`footnote`), centred. */
+function ComposerFootnote({ children }: { children: ReactNode }) {
+  return (
+    <HStack
+      gap={2}
+      hAlign="center"
+      vAlign="center"
+      className="theorem-composer-footnote"
+      style={FOOTNOTE_LINE}
+    >
+      {children}
+    </HStack>
   );
 }
 

@@ -211,6 +211,8 @@ export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
   renderComposerStatus?: (status: ChatComposerStatus) => ReactNode;
   /** Draws the words of the composer's pills; see `ChatComposerBarProps.renderPillWords`. */
   renderComposerPillWords?: (said: ComposerPillWords) => ReactNode;
+  /** The line under the composer; see `ChatComposerBarProps.footnote`. */
+  composerFootnote?: ReactNode;
   /** Photos and videos taken on another device; see `ChatComposerBarProps.anotherDevice`. */
   anotherDevice?: AnotherDeviceCaptureOptions;
   /**
@@ -315,6 +317,8 @@ export type TheoremChatComposerProps = {
   renderStatus?: (status: ChatComposerStatus) => ReactNode;
   /** Draws the words of the composer's pills; see `ChatComposerBarProps.renderPillWords`. */
   renderPillWords?: (said: ComposerPillWords) => ReactNode;
+  /** The line under the composer; see `ChatComposerBarProps.footnote`. */
+  footnote?: ReactNode;
   /** Photos and videos taken on another device; see `ChatComposerBarProps.anotherDevice`. */
   anotherDevice?: AnotherDeviceCaptureOptions;
   /** How a background pill's tool label is cased; see `TheoremChatProps.toolLabelCase`. */
@@ -341,6 +345,7 @@ export function TheoremChatComposer({
   emptyAction,
   renderStatus,
   renderPillWords,
+  footnote,
   toolLabelCase,
   anotherDevice,
 }: TheoremChatComposerProps) {
@@ -350,6 +355,7 @@ export function TheoremChatComposer({
       emptyAction={emptyAction}
       renderStatus={renderStatus}
       renderPillWords={renderPillWords}
+      footnote={footnote}
       anotherDevice={anotherDevice}
       toolLabelCase={toolLabelCase}
       iface={iface}
@@ -456,6 +462,7 @@ function ChatBodyComposer({
         emptyAction={body.composerEmptyAction}
         renderStatus={body.renderComposerStatus}
         renderPillWords={body.renderComposerPillWords}
+        footnote={body.composerFootnote}
         anotherDevice={body.anotherDevice}
       />
     );

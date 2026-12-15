@@ -45,6 +45,11 @@ export const THEOREM_UI_CATALOG = {
     description: 'Empty composer placeholder.',
     params: ['handle'],
   },
+  '@theorem.composer.ai_notice': {
+    defaultMessage: '@{handle} is AI and can make mistakes.',
+    description: "Notice for the line under the composer (the composer's `footnote`).",
+    params: ['handle'],
+  },
   '@theorem.composer.listening': {
     defaultMessage: 'Listening…',
     description: 'Composer placeholder while a voice note records.',

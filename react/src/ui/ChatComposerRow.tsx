@@ -112,7 +112,10 @@ export type ComposerRowParts = {
  * a builder sets it in CSS, on any element above the composer, or in their Astryx theme's
  * `localTokens`.
  */
-const knob = (name: string, fallback: string) => `var(--theorem-composer-${name}, ${fallback})`;
+export const composerKnob = (name: string, fallback: string) =>
+  `var(--theorem-composer-${name}, ${fallback})`;
+
+const knob = composerKnob;
 
 const RADIUS = knob('radius', 'var(--radius-chat)');
 const FILL = knob('fill', 'var(--color-background-popover)');

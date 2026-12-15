@@ -205,3 +205,50 @@ Deno.test("a host's turning chevron turns half round as the tray folds and opens
   assertEquals(drawn.turning()?.style.transform, 'rotate(180deg)');
   await drawn.close();
 });
+
+/** The line under the composer, and the box the composer and it share. */
+function footnoteOf(host: HTMLElement) {
+  const line = host.querySelector<HTMLElement>('.theorem-composer-footnote');
+  return { line, stack: host.querySelector('.theorem-composer-row')?.parentElement ?? null };
+}
+
+Deno.test("the host's footnote sits under the composer, on one line of fixed height", async () => {
+  const footnote = h('span', { 'data-host-note': '' }, 'Helper is AI and can make mistakes.');
+  const drawn = await row({ footnote, issues: [ISSUE] });
+  const { line, stack } = footnoteOf(drawn.host);
+  assert(line);
+  assert(line.querySelector('[data-host-note]'));
+  assertEquals(stack?.lastElementChild, line);
+  assertEquals(line.style.blockSize, 'var(--theorem-composer-footnote-height, var(--spacing-5))');
+  assertEquals(line.style.whiteSpace, 'nowrap');
+  await drawn.close();
+});
+
+Deno.test('no footnote draws no line, in the same box, so giving one never remounts the field', async () => {
+  const drawn = await row({});
+  const { line, stack } = footnoteOf(drawn.host);
+  assertEquals(line, null);
+  assertEquals(stack?.children.length, 1);
+  await drawn.close();
+});
+
+Deno.test("a live call's composer takes the footnote too", async () => {
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const footnote = h('span', { 'data-host-note': '' }, 'note');
+  await act(() =>
+    root.render(
+      h(ChatComposerBar, {
+        handle: 'helper',
+        isDisabled: false,
+        draftText: '',
+        onDraftTextChange: () => {},
+        onSubmit: () => {},
+        footnote,
+      }),
+    ),
+  );
+  assert(host.querySelector('.theorem-composer-footnote [data-host-note]'));
+  await act(() => root.unmount());
+  host.remove();
+});

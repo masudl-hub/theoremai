@@ -24,6 +24,7 @@
     "npm:hyparquet-compressors@1.1.2": "1.1.2",
     "npm:hyparquet@1.31.2": "1.31.2",
     "npm:intl-messageformat@^11.2.9": "11.2.15",
+    "npm:lean-qr@2.7.4": "2.7.4",
     "npm:refa@0.12.1": "0.12.1",
     "npm:scslre@0.3.0": "0.3.0",
     "npm:typescript@^6.0.3": "6.0.3",
@@ -1264,6 +1265,10 @@
     },
     "json5@2.2.3": {
       "integrity": "sha512-XmOWe7eyHYH14cLdVPoyg+GOH3rYX++KpzrylJwSW98t3Nk+U8XOl8FWKOgwtzdb8lXGf6zYwDUzeHMWfxasyg==",
+      "bin": true
+    },
+    "lean-qr@2.7.4": {
+      "integrity": "sha512-tlMPFfqhAAZN7+j/djRSvl/2+AYT2+7RRuyq8bvcbV8gMiENiscquQ9WTfCSyeEdxsVaEB+tU7e9nFZC63BFnQ==",
       "bin": true
     },
     "lodash.groupby@4.6.0": {

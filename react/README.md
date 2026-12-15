@@ -360,7 +360,7 @@ Your page carries it. Give the composer an `AnotherDeviceCaptureHost`:
 />
 ```
 
-`TheoremChatComposer` takes the same `anotherDevice`. The host has five calls: `start` makes a session and the address the code holds, `read` tells where the session stands, `answer` connects the phone or turns it away, `take` hands over one shot, and `end` closes the session. The composer reads every 1.5 seconds while a session runs. Each read is also its check-in, so your server can close a session that no composer checks in on. Closing the dialog before a phone connects ends the session. Closing it after keeps the phone connected.
+`TheoremChatComposer` takes the same `anotherDevice`. The host has five calls: `start` makes a session and the address the code holds (or refuses with `too_many_codes` and when to try again), `read` tells where the session stands, `answer` connects the phone or turns it away, `take` hands over one shot, and `end` closes the session. The composer reads every 3 seconds while a session runs. Each read is also its check-in, so your server can close a session that no composer checks in on. Closing the dialog before a phone connects ends the session. Closing it after keeps the phone connected.
 
 The phone's page is `AnotherDeviceCapturePage`. Give it an `AnotherDeviceSendHost`: `open` (a second device that opens the same code is refused), `read`, `send` with progress, and `end`. The page reads nothing of the person's.
 

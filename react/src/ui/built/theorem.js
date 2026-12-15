@@ -524,6 +524,57 @@ export const theoremTheme = {
         },
         ":where([data-theorem-ask]) .astryx-text-area-control": {
           "backgroundColor": "transparent"
+        },
+        ":where([data-theorem-ask]) [data-ask-bare] .astryx-text-input": {
+          "backgroundColor": "transparent",
+          "paddingInline": "0"
+        },
+        ":where([data-theorem-ask]) [data-ask-underline] .astryx-text-input": {
+          "backgroundColor": "transparent",
+          "paddingInline": "0",
+          "borderRadius": "0",
+          "borderBottomColor": "var(--color-border)"
+        },
+        ":where([data-theorem-ask]) [data-ask-fill]": {
+          "borderRadius": "var(--radius-element)"
+        },
+        ":where([data-theorem-ask]) [data-ask-fill=\"filled\"]": {
+          "backgroundColor": "var(--color-neutral)"
+        },
+        ":where([data-theorem-ask]) [data-ask-fill=\"picked\"]": {
+          "backgroundColor": "light-dark(oklch(0 0 0 / 14%), oklch(1 0 0 / 16%))"
+        },
+        ":where([data-theorem-ask]) [data-ask-pad]": {
+          "paddingBlock": "var(--spacing-2)",
+          "paddingInline": "var(--spacing-3)"
+        },
+        ":where([data-theorem-ask]) [data-ask-pair]": {
+          "padding": "var(--spacing-1)"
+        },
+        ":where([data-theorem-ask]) [data-ask-place]": {
+          "display": "inline-flex",
+          "alignItems": "center",
+          "justifyContent": "center",
+          "minWidth": "24px",
+          "height": "24px",
+          "borderRadius": "var(--radius-element)",
+          "backgroundColor": "light-dark(oklch(0 0 0 / 6%), oklch(1 0 0 / 8%))"
+        },
+        ":where([data-theorem-ask]) [data-ask-box]": {
+          "display": "block",
+          "height": "16px",
+          "borderRadius": "4px",
+          "backgroundColor": "var(--color-neutral)"
+        },
+        ":where([data-theorem-ask]) [data-ask-box=\"on\"]": {
+          "backgroundColor": "var(--color-text-secondary)"
+        },
+        ":where([data-theorem-ask]) [data-ask-figure]": {
+          "minWidth": "64px",
+          "textAlign": "center"
+        },
+        ":where([data-theorem-ask]) [data-ask-drop] .astryx-file-input": {
+          "borderStyle": "none"
         }
       }
     },

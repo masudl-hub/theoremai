@@ -1,17 +1,18 @@
 import { createReorderable, type ISODateString } from '@astryxdesign/core';
 import { Button } from '@astryxdesign/core/Button';
 import { ChatComposer } from '@astryxdesign/core/Chat';
+import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
 import { DateInput } from '@astryxdesign/core/DateInput';
 import { FileInput } from '@astryxdesign/core/FileInput';
+import { Grid } from '@astryxdesign/core/Grid';
 import { HStack } from '@astryxdesign/core/HStack';
 import { IconButton } from '@astryxdesign/core/IconButton';
-import { Kbd } from '@astryxdesign/core/Kbd';
 import { List, ListItem } from '@astryxdesign/core/List';
-import { NumberInput } from '@astryxdesign/core/NumberInput';
-import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
+import { StackItem } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { TextArea } from '@astryxdesign/core/TextArea';
 import { TextInput } from '@astryxdesign/core/TextInput';
+import { Thumbnail } from '@astryxdesign/core/Thumbnail';
 import { VStack } from '@astryxdesign/core/VStack';
 import type { StyleXStyles } from '@stylexjs/stylex';
 import {
@@ -49,6 +50,7 @@ import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
 /** The parts of the question card a host can style, each by its Astryx component's `xstyle`. */
 export type AskPart =
   | 'composer'
+  | 'header'
   | 'heading'
   | 'description'
   | 'progress'
@@ -172,6 +174,17 @@ function withOwnWords(
   return words ? { questionId: question.id, kind, mode: 'something_else', text: words } : null;
 }
 
+/** A choice's place, in the plain filled square the rows and ranks carry. */
+function Place({ n }: { n: number }) {
+  return (
+    <span data-ask-place="">
+      <Text type="supporting" hasTabularNumbers>
+        {n}
+      </Text>
+    </span>
+  );
+}
+
 export function AskHeading({ question, xstyle }: AskSlotProps) {
   return (
     <VStack gap={1}>
@@ -218,7 +231,7 @@ export function AskSomethingElse(props: AskSlotProps) {
   const t = useLabels();
   if (!props.asked.allows.somethingElse || !isOwnWordsKind(props.question.kind)) return null;
   return (
-    <VStack xstyle={props.xstyle.somethingElse}>
+    <VStack data-ask-bare="" xstyle={props.xstyle.somethingElse}>
       <TextInput
         label={t('@theorem.ask.something_else')}
         isLabelHidden={!props.ownWordsLabel}
@@ -233,12 +246,11 @@ export function AskSomethingElse(props: AskSlotProps) {
 
 export function AskBack({ step, sending, onBack, xstyle }: AskSlotProps) {
   const t = useLabels();
-  if (step === 0) return null;
   return (
     <Button
       label={t('@theorem.ask.back')}
       variant="ghost"
-      isDisabled={sending}
+      isDisabled={sending || step === 0}
       onClick={onBack}
       xstyle={xstyle.back}
     />
@@ -287,48 +299,64 @@ function useNumberKeys(options: readonly AskOption[], pick: (id: string) => void
   }, [options, pick, off]);
 }
 
-/** Options as filled rows, each with the digit that picks it. */
-function OptionRows(props: {
-  options: readonly AskOption[];
-  isSelected: (id: string) => boolean;
-  onPick: (id: string) => void;
-  isDisabled: boolean;
-  xstyle: AskXStyles;
-}) {
-  useNumberKeys(props.options, props.onPick, props.isDisabled);
+function PickField({
+  question,
+  answer,
+  onAnswer,
+  isDisabled,
+  xstyle,
+}: AskFieldProps<'single_select' | 'entity_picker'>) {
+  const picked = answer?.mode === 'answered' ? answer.value : undefined;
+  const pick = (id: string) => {
+    const { kind, id: questionId } = question;
+    onAnswer({ questionId, kind, mode: 'answered', value: id });
+  };
+  useNumberKeys(question.options, pick, isDisabled);
   return (
-    <List density="compact" xstyle={props.xstyle.field}>
-      {props.options.map((option, at) => (
+    <List density="compact" xstyle={xstyle.field}>
+      {question.options.map((option, at) => (
         <ListItem
           key={option.id}
+          data-ask-fill={option.id === picked ? 'picked' : 'filled'}
           label={option.label}
           description={option.description}
-          startContent={at < 9 ? <Kbd keys={String(at + 1)} /> : null}
-          isSelected={props.isSelected(option.id)}
-          isDisabled={props.isDisabled}
-          onClick={() => props.onPick(option.id)}
-          xstyle={props.xstyle.option}
+          startContent={at < 9 ? <Place n={at + 1} /> : null}
+          isSelected={option.id === picked}
+          isDisabled={isDisabled}
+          onClick={() => pick(option.id)}
+          xstyle={xstyle.option}
         />
       ))}
     </List>
   );
 }
 
-type PickKind = 'confirm' | 'single_select' | 'entity_picker';
-
-function PickField({ question, answer, onAnswer, isDisabled, xstyle }: AskFieldProps<PickKind>) {
+function ConfirmField({
+  question,
+  answer,
+  onAnswer,
+  isDisabled,
+  xstyle,
+}: AskFieldProps<'confirm'>) {
   const picked = answer?.mode === 'answered' ? answer.value : undefined;
+  const pick = (id: string) =>
+    onAnswer({ questionId: question.id, kind: 'confirm', mode: 'answered', value: id });
+  useNumberKeys(question.options, pick, isDisabled);
   return (
-    <OptionRows
-      options={question.options}
-      isSelected={(id) => id === picked}
-      onPick={(id) => {
-        const { kind, id: questionId } = question;
-        onAnswer({ questionId, kind, mode: 'answered', value: id });
-      }}
-      isDisabled={isDisabled}
-      xstyle={xstyle}
-    />
+    <Grid columns={2} gap={2} xstyle={xstyle.field}>
+      {question.options.map((option) => (
+        <ListItem
+          key={option.id}
+          data-ask-fill={option.id === picked ? 'picked' : 'filled'}
+          label={option.label}
+          description={option.description}
+          isSelected={option.id === picked}
+          isDisabled={isDisabled}
+          onClick={() => pick(option.id)}
+          xstyle={xstyle.option}
+        />
+      ))}
+    </Grid>
   );
 }
 
@@ -340,21 +368,33 @@ function MultiField({
   xstyle,
 }: AskFieldProps<'multi_select'>) {
   const picked = answer?.mode === 'answered' ? answer.value : [];
+  const toggle = (id: string) => {
+    const value = picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id];
+    onAnswer(
+      value.length
+        ? { questionId: question.id, kind: 'multi_select', mode: 'answered', value }
+        : null,
+    );
+  };
+  useNumberKeys(question.options, toggle, isDisabled);
   return (
-    <OptionRows
-      options={question.options}
-      isSelected={(id) => picked.includes(id)}
-      onPick={(id) => {
-        const value = picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id];
-        onAnswer(
-          value.length
-            ? { questionId: question.id, kind: 'multi_select', mode: 'answered', value }
-            : null,
-        );
-      }}
-      isDisabled={isDisabled}
-      xstyle={xstyle}
-    />
+    <VStack gap={1} xstyle={xstyle.field}>
+      {question.options.map((option) => (
+        <div
+          key={option.id}
+          data-ask-fill={picked.includes(option.id) ? 'filled' : 'plain'}
+          data-ask-pad=""
+        >
+          <CheckboxInput
+            label={option.label}
+            description={option.description}
+            value={picked.includes(option.id)}
+            onChange={() => toggle(option.id)}
+            isDisabled={isDisabled}
+          />
+        </div>
+      ))}
+    </VStack>
   );
 }
 
@@ -384,35 +424,18 @@ function WordsField({
   return question.kind === 'textarea' ? (
     <TextArea {...shared} rows={4} hasAutoFocus />
   ) : (
-    <TextInput {...shared} hasAutoFocus />
+    <VStack data-ask-underline="">
+      <TextInput {...shared} hasAutoFocus />
+    </VStack>
   );
 }
 
 function ScaleField({ question, answer, onAnswer, isDisabled, xstyle }: AskFieldProps<'scale'>) {
-  const value = answer?.mode === 'answered' ? String(answer.value) : '';
-  const stops = Array.from({ length: ASK_SCALE_STOPS }, (_, at) => String(at + 1));
+  const value = answer?.mode === 'answered' ? answer.value : undefined;
+  const stops = Array.from({ length: ASK_SCALE_STOPS }, (_, at) => at + 1);
   return (
-    <VStack gap={1}>
-      <SegmentedControl
-        label={question.label}
-        layout="fill"
-        value={value}
-        onChange={(stop) =>
-          onAnswer({
-            questionId: question.id,
-            kind: 'scale',
-            mode: 'answered',
-            value: Number(stop),
-          })
-        }
-        isDisabled={isDisabled}
-        xstyle={xstyle.field}
-      >
-        {stops.map((stop) => (
-          <SegmentedControlItem key={stop} value={stop} label={stop} />
-        ))}
-      </SegmentedControl>
-      <HStack justify="between">
+    <VStack gap={2} xstyle={xstyle.field}>
+      <HStack justify="between" gap={3}>
         <Text type="supporting" color="secondary">
           {question.minLabel}
         </Text>
@@ -420,26 +443,92 @@ function ScaleField({ question, answer, onAnswer, isDisabled, xstyle }: AskField
           {question.maxLabel}
         </Text>
       </HStack>
+      <Grid columns={ASK_SCALE_STOPS} gap={2}>
+        {stops.map((stop) => (
+          <Button
+            key={stop}
+            label={String(stop)}
+            variant={stop === value ? 'primary' : 'secondary'}
+            width="100%"
+            isDisabled={isDisabled}
+            onClick={() =>
+              onAnswer({ questionId: question.id, kind: 'scale', mode: 'answered', value: stop })
+            }
+            xstyle={xstyle.option}
+          />
+        ))}
+      </Grid>
     </VStack>
   );
 }
 
-function NumberField({ question, answer, onAnswer, isDisabled, invalid }: AskFieldProps<'number'>) {
+/** A − and + pair around `children`, moving a value by `step` inside `min` and `max`. */
+function Stepper(props: {
+  value: number;
+  step: number;
+  min: number;
+  max: number;
+  onChange: (value: number) => void;
+  isDisabled: boolean;
+  size: 'sm' | 'md';
+  children: ReactNode;
+}) {
+  const t = useLabels();
+  const { value, step, min, max } = props;
   return (
-    <NumberInput
-      label={question.label}
-      isLabelHidden
-      value={answer?.mode === 'answered' ? answer.value : null}
-      min={question.min}
-      max={question.max}
-      step={question.step}
-      placeholder={question.placeholder}
-      onChange={(value) =>
-        onAnswer({ questionId: question.id, kind: 'number', mode: 'answered', value })
-      }
-      isDisabled={isDisabled}
-      {...(invalid ? { status: { type: 'error' as const } } : {})}
-    />
+    <HStack gap={2} align="center">
+      <IconButton
+        icon={<Icons.askLess />}
+        label={t('@theorem.ask.less')}
+        variant="secondary"
+        size={props.size}
+        isDisabled={props.isDisabled || value - step < min}
+        onClick={() => props.onChange(value - step)}
+      />
+      {props.children}
+      <IconButton
+        icon={<Icons.askMore />}
+        label={t('@theorem.ask.more')}
+        variant="secondary"
+        size={props.size}
+        isDisabled={props.isDisabled || value + step > max}
+        onClick={() => props.onChange(value + step)}
+      />
+    </HStack>
+  );
+}
+
+function NumberField({ question, answer, onAnswer, isDisabled, xstyle }: AskFieldProps<'number'>) {
+  const t = useLabels();
+  const value = answer?.mode === 'answered' ? answer.value : undefined;
+  const set = (next: number) =>
+    onAnswer({ questionId: question.id, kind: 'number', mode: 'answered', value: next });
+  return (
+    <VStack gap={2} align="center" xstyle={xstyle.field}>
+      <Stepper
+        value={value ?? question.min}
+        step={value === undefined ? 0 : question.step}
+        min={question.min}
+        max={question.max}
+        onChange={set}
+        isDisabled={isDisabled}
+        size="md"
+      >
+        <span data-ask-figure="">
+          <Text
+            size="3xl"
+            weight="semibold"
+            hasTabularNumbers
+            color={value === undefined ? 'secondary' : 'primary'}
+          >
+            {value ?? question.placeholder ?? '–'}
+          </Text>
+        </span>
+      </Stepper>
+      <Text type="supporting" color="secondary" hasTabularNumbers>
+        {t('@theorem.ask.range', { min: question.min, max: question.max })}
+      </Text>
+    </VStack>
   );
 }
 
@@ -454,6 +543,7 @@ function DateField({ question, answer, onAnswer, isDisabled }: AskFieldProps<'da
     <DateInput
       label={question.label}
       isLabelHidden
+      hasClear
       value={answer?.mode === 'answered' && isIsoDate(answer.value) ? answer.value : undefined}
       {...(isIsoDate(question.min) ? { min: question.min } : {})}
       {...(isIsoDate(question.max) ? { max: question.max } : {})}
@@ -473,44 +563,67 @@ function RankingField({
   xstyle,
 }: AskFieldProps<'ranking'>) {
   const t = useLabels();
-  const order = answer?.mode === 'answered' ? answer.value : question.options.map((o) => o.id);
+  const ranked = answer?.mode === 'answered' ? answer.value : [];
   const byId = new Map(question.options.map((option) => [option.id, option]));
-  const answerWith = (value: string[]) =>
-    onAnswer({ questionId: question.id, kind: 'ranking', mode: 'answered', value });
+  const rest = question.options.filter((option) => !ranked.includes(option.id));
+  const rank = (value: string[]) =>
+    onAnswer(
+      value.length ? { questionId: question.id, kind: 'ranking', mode: 'answered', value } : null,
+    );
   const reorderable = createReorderable<string>({
     onReorder: ({ key, to }) => {
-      const rest = order.filter((id) => id !== key);
-      answerWith([...rest.slice(0, to), key, ...rest.slice(to)]);
+      const others = ranked.filter((id) => id !== key);
+      rank([...others.slice(0, to), key, ...others.slice(to)]);
     },
   });
   return (
-    <VStack gap={2}>
-      <List
-        density="compact"
-        listStyle="decimal"
-        reorderable={isDisabled ? undefined : reorderable}
-        xstyle={xstyle.field}
-      >
-        {order.map((id) => (
-          <ListItem
-            key={id}
-            itemKey={id}
-            label={byId.get(id)?.label ?? id}
-            xstyle={xstyle.option}
-          />
-        ))}
-      </List>
-      {answer ? null : (
-        <HStack>
-          <Button
-            label={t('@theorem.ask.keep_order')}
-            variant="ghost"
-            size="sm"
-            isDisabled={isDisabled}
-            onClick={() => answerWith(order)}
-          />
-        </HStack>
-      )}
+    <VStack gap={2} xstyle={xstyle.field}>
+      {ranked.length ? (
+        <List density="compact" reorderable={isDisabled ? undefined : reorderable}>
+          {ranked.map((id, at) => (
+            <ListItem
+              key={id}
+              itemKey={id}
+              data-ask-fill="filled"
+              label={byId.get(id)?.label ?? id}
+              startContent={<Place n={at + 1} />}
+              endContent={
+                <IconButton
+                  icon={<Icons.remove />}
+                  label={t('@theorem.ask.remove')}
+                  variant="ghost"
+                  size="sm"
+                  isDisabled={isDisabled}
+                  onClick={() => rank(ranked.filter((r) => r !== id))}
+                />
+              }
+              xstyle={xstyle.option}
+            />
+          ))}
+        </List>
+      ) : null}
+      {rest.length ? (
+        <VStack gap={1}>
+          {ranked.length ? (
+            <Text type="supporting" color="secondary">
+              {t('@theorem.ask.not_ranked')}
+            </Text>
+          ) : null}
+          <List density="compact">
+            {rest.map((option) => (
+              <ListItem
+                key={option.id}
+                data-ask-fill="plain"
+                label={option.label}
+                description={option.description}
+                isDisabled={isDisabled}
+                onClick={() => rank([...ranked, option.id])}
+                xstyle={xstyle.option}
+              />
+            ))}
+          </List>
+        </VStack>
+      ) : null}
     </VStack>
   );
 }
@@ -524,56 +637,63 @@ function AllocationField({
 }: AskFieldProps<'allocation'>) {
   const t = useLabels();
   const given = answer?.mode === 'answered' ? answer.value : {};
-  const left = question.total - Object.values(given).reduce((sum, amount) => sum + amount, 0);
+  const placed = Object.values(given).reduce((sum, amount) => sum + amount, 0);
+  const boxes = question.total / question.step;
+  const set = (id: string, amount: number) => {
+    const value = Object.fromEntries(
+      question.options.map((o) => [o.id, o.id === id ? amount : (given[o.id] ?? 0)]),
+    );
+    onAnswer({ questionId: question.id, kind: 'allocation', mode: 'answered', value });
+  };
   return (
-    <VStack gap={2}>
-      <List density="compact" xstyle={xstyle.field}>
-        {question.options.map((option) => (
-          <ListItem
-            key={option.id}
-            label={option.label}
-            description={option.description}
-            xstyle={xstyle.option}
-            endContent={
-              <NumberInput
-                label={option.label}
-                isLabelHidden
-                value={given[option.id] ?? 0}
-                min={0}
-                max={question.total}
+    <VStack gap={3} xstyle={xstyle.field}>
+      <HStack justify="between">
+        <Text type="supporting" color="secondary">
+          {t('@theorem.ask.placed')}
+        </Text>
+        <Text type="supporting" hasTabularNumbers>
+          {t('@theorem.ask.placed_of', { placed, total: question.total })}
+        </Text>
+      </HStack>
+      {question.options.map((option) => {
+        const amount = given[option.id] ?? 0;
+        const on = amount / question.step;
+        return (
+          <VStack key={option.id} gap={2} xstyle={xstyle.option}>
+            <HStack justify="between" align="center" gap={3}>
+              <Text>{option.label}</Text>
+              <Stepper
+                value={amount}
                 step={question.step}
-                hasNumberSteppers
-                isIntegerOnly
-                width={120}
+                min={0}
+                max={amount + question.total - placed}
+                onChange={(next) => set(option.id, next)}
                 isDisabled={isDisabled}
-                onChange={(amount) => {
-                  const value = Object.fromEntries(
-                    question.options.map((o) => [
-                      o.id,
-                      o.id === option.id ? amount : (given[o.id] ?? 0),
-                    ]),
-                  );
-                  onAnswer({
-                    questionId: question.id,
-                    kind: 'allocation',
-                    mode: 'answered',
-                    value,
-                  });
-                }}
-              />
-            }
-          />
-        ))}
-      </List>
-      <Text type="supporting" color="secondary" hasTabularNumbers>
-        {t('@theorem.ask.left', { left })}
-      </Text>
+                size="sm"
+              >
+                <Text type="supporting" hasTabularNumbers>
+                  {amount}
+                </Text>
+              </Stepper>
+            </HStack>
+            <HStack gap={1} aria-hidden="true">
+              {Array.from({ length: boxes }, (_, at) => ({
+                id: `${option.id}:${at}`,
+                on: at < on,
+              })).map((box) => (
+                <StackItem key={box.id} size="fill">
+                  <span data-ask-box={box.on ? 'on' : 'off'} />
+                </StackItem>
+              ))}
+            </HStack>
+          </VStack>
+        );
+      })}
     </VStack>
   );
 }
 
-const STRENGTHS = ['hard', 'soft', 'off'] as const;
-type Strength = (typeof STRENGTHS)[number];
+type Strength = 'hard' | 'soft';
 
 function ConstraintField({
   question,
@@ -584,13 +704,13 @@ function ConstraintField({
 }: AskFieldProps<'constraint_list'>) {
   const t = useLabels();
   const marked = answer?.mode === 'answered' ? answer.value : { hard: [], soft: [] };
-  const strength = (id: string): Strength =>
-    marked.hard.includes(id) ? 'hard' : marked.soft.includes(id) ? 'soft' : 'off';
+  const strength = (id: string): Strength | undefined =>
+    marked.hard.includes(id) ? 'hard' : marked.soft.includes(id) ? 'soft' : undefined;
   const mark = (id: string, to: Strength) => {
+    const now = strength(id);
     const hard = marked.hard.filter((h) => h !== id);
     const soft = marked.soft.filter((s) => s !== id);
-    if (to === 'hard') hard.push(id);
-    if (to === 'soft') soft.push(id);
+    if (now !== to) (to === 'hard' ? hard : soft).push(id);
     onAnswer(
       hard.length + soft.length
         ? {
@@ -602,32 +722,39 @@ function ConstraintField({
         : null,
     );
   };
+  const choice = (id: string, to: Strength) => (
+    <Button
+      label={t(to === 'hard' ? '@theorem.ask.hard' : '@theorem.ask.soft')}
+      variant={strength(id) === to ? 'primary' : 'ghost'}
+      size="sm"
+      isDisabled={isDisabled}
+      onClick={() => mark(id, to)}
+    />
+  );
   return (
-    <List density="compact" xstyle={xstyle.field}>
+    <VStack gap={2} xstyle={xstyle.field}>
       {question.options.map((option) => (
-        <ListItem
-          key={option.id}
-          label={option.label}
-          description={option.description}
-          xstyle={xstyle.option}
-          endContent={
-            <SegmentedControl
-              label={option.label}
-              size="sm"
-              value={strength(option.id)}
-              onChange={(to) => mark(option.id, STRENGTHS.find((s) => s === to) ?? 'off')}
-              isDisabled={isDisabled}
-            >
-              <SegmentedControlItem value="hard" label={t('@theorem.ask.hard')} />
-              <SegmentedControlItem value="soft" label={t('@theorem.ask.soft')} />
-              <SegmentedControlItem value="off" label={t('@theorem.ask.off')} />
-            </SegmentedControl>
-          }
-        />
+        <HStack key={option.id} justify="between" align="center" gap={3} xstyle={xstyle.option}>
+          <VStack gap={0}>
+            <Text>{option.label}</Text>
+            {option.description ? (
+              <Text type="supporting" color="secondary">
+                {option.description}
+              </Text>
+            ) : null}
+          </VStack>
+          <HStack gap={1} data-ask-fill="filled" data-ask-pair="">
+            {choice(option.id, 'soft')}
+            {choice(option.id, 'hard')}
+          </HStack>
+        </HStack>
       ))}
-    </List>
+    </VStack>
   );
 }
+
+/** A picture the person picked: the address the app gave it, and a preview of it. */
+type Picked = { image: AskImage; preview: string };
 
 function ImageField({
   question,
@@ -635,54 +762,100 @@ function ImageField({
   onAnswer,
   isDisabled,
   uploadImage,
+  xstyle,
 }: AskFieldProps<'image_upload'>) {
   const t = useLabels();
-  const [files, setFiles] = useState<Readonly<Record<string, File[]>>>({});
+  const [previews, setPreviews] = useState<readonly Picked[]>([]);
   const [loading, setLoading] = useState(false);
-  const places = question.slots ?? [{ id: '', label: t('@theorem.ask.add_images') }];
+  const places = question.slots ?? [{ id: '', label: question.label }];
   const images = answer?.mode === 'answered' ? answer.value : [];
-  const put = async (slot: string, picked: File[]) => {
+  const preview = (image: AskImage) => previews.find((p) => p.image.uri === image.uri)?.preview;
+  const keep = (value: AskImage[]) =>
+    onAnswer(
+      value.length
+        ? { questionId: question.id, kind: 'image_upload', mode: 'answered', value }
+        : null,
+    );
+  const add = async (slot: string, picked: File[]) => {
     if (!uploadImage) return;
-    setFiles((now) => ({ ...now, [slot]: picked }));
     setLoading(true);
     try {
       const added = await Promise.all(
         picked.map(
-          async (file): Promise<AskImage> => ({
-            ...(await uploadImage(file)),
-            name: file.name,
-            ...(slot ? { slotId: slot } : {}),
+          async (file): Promise<Picked> => ({
+            image: {
+              ...(await uploadImage(file)),
+              name: file.name,
+              ...(slot ? { slotId: slot } : {}),
+            },
+            preview: URL.createObjectURL(file),
           }),
         ),
       );
-      const value = [...images.filter((image) => (image.slotId ?? '') !== slot), ...added];
-      onAnswer(
-        value.length
-          ? { questionId: question.id, kind: 'image_upload', mode: 'answered', value }
-          : null,
-      );
+      setPreviews((now) => [...now, ...added]);
+      keep([...images, ...added.map((a) => a.image)].slice(0, question.max));
     } finally {
       setLoading(false);
     }
   };
   return (
-    <VStack gap={2}>
-      {places.map((place) => (
-        <FileInput
-          key={place.id}
-          label={place.label}
-          accept="image/*"
-          isMultiple
-          maxFiles={question.max}
-          value={files[place.id] ?? []}
-          onChange={(picked) => {
-            const list = picked === null ? [] : Array.isArray(picked) ? picked : [picked];
-            void put(place.id, list);
-          }}
-          isLoading={loading}
-          isDisabled={isDisabled || !uploadImage}
-        />
-      ))}
+    <VStack gap={3} xstyle={xstyle.field}>
+      <HStack justify="between">
+        <Text type="supporting" color="secondary" hasTabularNumbers>
+          {t('@theorem.ask.images_count', { count: images.length, max: question.max })}
+        </Text>
+        {question.min > 0 ? (
+          <Text type="supporting" color="secondary" hasTabularNumbers>
+            {t('@theorem.ask.images_required', { min: question.min })}
+          </Text>
+        ) : null}
+      </HStack>
+      {places.map((place) => {
+        const here = images.filter((image) => (image.slotId ?? '') === place.id);
+        return (
+          <VStack key={place.id} gap={2} xstyle={xstyle.option}>
+            {question.slots ? (
+              <HStack gap={2} align="center">
+                <Text weight="medium">{place.label}</Text>
+                <Text type="supporting" color="secondary" hasTabularNumbers>
+                  {here.length}
+                </Text>
+              </HStack>
+            ) : null}
+            {here.length ? (
+              <HStack gap={2}>
+                {here.map((image) => (
+                  <Thumbnail
+                    key={image.uri}
+                    src={preview(image)}
+                    alt={image.name ?? place.label}
+                    isDisabled={isDisabled}
+                    onRemove={() => keep(images.filter((i) => i !== image))}
+                  />
+                ))}
+              </HStack>
+            ) : null}
+            <VStack data-ask-drop="">
+              <FileInput
+                label={place.label}
+                isLabelHidden
+                mode="dropzone"
+                placeholder={t('@theorem.ask.drop_images')}
+                accept="image/*"
+                isMultiple
+                maxFiles={Math.max(question.max - images.length, 1)}
+                value={null}
+                onChange={(picked) => {
+                  const list = picked === null ? [] : Array.isArray(picked) ? picked : [picked];
+                  void add(place.id, list);
+                }}
+                isLoading={loading}
+                isDisabled={isDisabled || !uploadImage || images.length >= question.max}
+              />
+            </VStack>
+          </VStack>
+        );
+      })}
     </VStack>
   );
 }
@@ -691,7 +864,7 @@ function ImageField({
 export const ASK_FIELDS: { [K in AskQuestionKind]: ComponentType<AskFieldProps<K>> } = {
   text: (props) => <WordsField {...props} />,
   textarea: (props) => <WordsField {...props} />,
-  confirm: (props) => <PickField {...props} />,
+  confirm: ConfirmField,
   single_select: (props) => <PickField {...props} />,
   entity_picker: (props) => <PickField {...props} />,
   multi_select: MultiField,
@@ -724,8 +897,9 @@ function QuestionField(props: AskFieldProps & { fields: AskFields | undefined })
 
 /**
  * The card of questions the conversation waits on, standing where the composer stands: one
- * question at a time, its field, the person's own words, and a main button that leaves the
- * question to the agent, goes on, or sends. Every part is a slot, a style and a label.
+ * question at a time, with its count and close in its own row, its field, the person's own
+ * words, Back, and a main button that leaves the question to the agent, goes on, or sends.
+ * Every part is a slot, a style and a label.
  */
 export function AskComposer(props: AskComposerProps) {
   return (
@@ -751,8 +925,9 @@ function AskComposerBody(props: AskComposerProps) {
   const onPrimary = () => {
     if (action === 'agent_decides') return setDraft((now) => askDraftDecide(asked, now));
     if (action === 'next') {
-      if (askDraftIssues(asked, draft, question.id).length)
+      if (askDraftIssues(asked, draft, question.id).length) {
         return setInvalid(new Set([question.id]));
+      }
       return setDraft((now) => askDraftGo(asked, now, now.step + 1));
     }
     const wrong = askDraftIssues(asked, draft).flatMap((issue) => issue.questionId ?? []);
@@ -786,29 +961,27 @@ function AskComposerBody(props: AskComposerProps) {
       {...(invalid.has(question.id)
         ? { status: { type: 'error' as const, message: t('@theorem.ask.invalid') } }
         : {})}
-      headerContext={
-        <HStack gap={2} align="center">
-          {draw('progress', AskProgress)}
-          {draw('skip', AskSkip)}
-        </HStack>
-      }
       input={
         <VStack gap={3}>
-          {draw('heading', AskHeading)}
-          <VStack xstyle={xstyle.field}>
-            <QuestionField
-              fields={props.fields}
-              question={question}
-              answer={answer?.mode === 'something_else' ? undefined : answer}
-              onAnswer={(next) =>
-                answerWith(withOwnWords(question, next ?? undefined, slot.ownWords))
-              }
-              invalid={invalid.has(question.id)}
-              isDisabled={sending}
-              uploadImage={props.uploadImage}
-              xstyle={xstyle}
-            />
-          </VStack>
+          <HStack justify="between" align="start" gap={3} xstyle={xstyle.header}>
+            <StackItem size="fill">{draw('heading', AskHeading)}</StackItem>
+            <HStack gap={1} align="center">
+              {draw('progress', AskProgress)}
+              {draw('skip', AskSkip)}
+            </HStack>
+          </HStack>
+          <QuestionField
+            fields={props.fields}
+            question={question}
+            answer={answer?.mode === 'something_else' ? undefined : answer}
+            onAnswer={(next) =>
+              answerWith(withOwnWords(question, next ?? undefined, slot.ownWords))
+            }
+            invalid={invalid.has(question.id)}
+            isDisabled={sending}
+            uploadImage={props.uploadImage}
+            xstyle={xstyle}
+          />
           {draw('somethingElse', AskSomethingElse)}
         </VStack>
       }

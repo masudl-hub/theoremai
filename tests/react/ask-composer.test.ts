@@ -52,6 +52,15 @@ Deno.test('the card shows one question, its subtitle and numbered choices, and n
   assert(html.includes('Spring') && html.includes('Fall'));
   assert(html.includes('>1<') && html.includes('>2<'));
   assert(!html.includes('single_select') && !html.includes('single select'));
+  assert(!html.includes('astryx-kbd') && !html.includes('<kbd'));
+});
+
+Deno.test("the count and close sit in the question's own row", () => {
+  const html = draw(CARD);
+  const heading = html.indexOf('When do you go?');
+  const count = html.indexOf('1/2');
+  const choices = html.indexOf('Spring');
+  assert(heading < count && count < choices);
 });
 
 Deno.test('the main button leaves an unanswered question to the agent, and skip shows', () => {

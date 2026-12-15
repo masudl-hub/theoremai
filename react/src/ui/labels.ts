@@ -674,30 +674,61 @@ export const THEOREM_UI_CATALOG = {
     description: 'The empty field of a question answered in words.',
   },
   '@theorem.ask.hard': {
-    defaultMessage: 'Must',
-    description: 'A constraint the agent must keep.',
+    defaultMessage: 'Hard',
+    description: 'Marks a constraint the agent must never break.',
   },
   '@theorem.ask.soft': {
-    defaultMessage: 'Prefer',
-    description: 'A constraint the agent should keep when it can.',
-  },
-  '@theorem.ask.off': { defaultMessage: 'No', description: 'A constraint that does not apply.' },
-  '@theorem.ask.left': {
-    defaultMessage: '{left} left',
-    description: 'How much of an allocation question is still to give.',
-    params: ['left'],
-  },
-  '@theorem.ask.keep_order': {
-    defaultMessage: 'Keep this order',
-    description: 'Answers a ranking question with the order it shows.',
+    defaultMessage: 'Soft',
+    description: 'Marks a constraint the agent should keep when it can.',
   },
   '@theorem.ask.invalid': {
     defaultMessage: 'Answer this to go on.',
     description: "Under a question whose answer doesn't fit yet, after the person tried to go on.",
   },
-  '@theorem.ask.add_images': {
-    defaultMessage: 'Add pictures',
-    description: 'The field that takes pictures for a question.',
+
+  '@theorem.ask.less': {
+    defaultMessage: 'Less',
+    description: 'The question card button that takes one step off a number.',
+  },
+  '@theorem.ask.more': {
+    defaultMessage: 'More',
+    description: 'The question card button that adds one step to a number.',
+  },
+  '@theorem.ask.range': {
+    defaultMessage: '{min} to {max}',
+    description: 'Under a number question: the numbers it takes.',
+    params: ['min', 'max'],
+  },
+  '@theorem.ask.remove': {
+    defaultMessage: 'Remove',
+    description: 'Takes a choice out of a ranking.',
+  },
+  '@theorem.ask.not_ranked': {
+    defaultMessage: 'Not ranked yet',
+    description: "Above a ranking question's choices the person has not ranked.",
+  },
+  '@theorem.ask.placed': {
+    defaultMessage: 'Placed',
+    description: 'Above an allocation question: how much is given out.',
+  },
+  '@theorem.ask.placed_of': {
+    defaultMessage: '{placed} of {total}',
+    description: 'How much of an allocation question is given out, of its total.',
+    params: ['placed', 'total'],
+  },
+  '@theorem.ask.images_count': {
+    defaultMessage: '{count} of {max}',
+    description: 'How many pictures an image question holds, of the most it takes.',
+    params: ['count', 'max'],
+  },
+  '@theorem.ask.images_required': {
+    defaultMessage: '{min} required',
+    description: 'The fewest pictures an image question takes.',
+    params: ['min'],
+  },
+  '@theorem.ask.drop_images': {
+    defaultMessage: 'Drop images here',
+    description: "An image question's empty place for pictures.",
   },
 
   '@theorem.gate.approval.title': {

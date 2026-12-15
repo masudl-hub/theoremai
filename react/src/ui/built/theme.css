@@ -642,6 +642,78 @@
     background-color: transparent;
   }
 
+  .astryx-chat-composer:where([data-theorem-ask]) [data-ask-bare] .astryx-text-input {
+    background-color: transparent;
+    padding-inline: 0;
+    --_chat-composer-padding: 0;
+  }
+
+  .astryx-chat-composer:where([data-theorem-ask]) [data-ask-underline] .astryx-text-input {
+    background-color: transparent;
+    padding-inline: 0;
+    border-radius: 0;
+    border-bottom-color: var(--color-border);
+    --_chat-composer-padding: 0;
+    --_chat-composer-radius: 0;
+  }
+
+  .astryx-chat-composer:where([data-theorem-ask]) [data-ask-fill] {
+    border-radius: var(--radius-element);
+    --_chat-composer-radius: var(--radius-element);
+  }
+
+  .astryx-chat-composer:where([data-theorem-ask]) [data-ask-fill="filled"] {
+    background-color: var(--color-neutral);
+  }
+
+  .astryx-chat-composer:where([data-theorem-ask]) [data-ask-fill="picked"] {
+    background-color: light-dark(oklch(0 0 0 / 14%), oklch(1 0 0 / 16%));
+  }
+
+  .astryx-chat-composer:where([data-theorem-ask]) [data-ask-pad] {
+    padding-block: var(--spacing-2);
+    padding-inline: var(--spacing-3);
+    --_chat-composer-padding: var(--spacing-2);
+    --_chat-composer-padding: var(--spacing-3);
+  }
+
+  .astryx-chat-composer:where([data-theorem-ask]) [data-ask-pair] {
+    padding: var(--spacing-1);
+    --_chat-composer-padding: var(--spacing-1);
+  }
+
+  .astryx-chat-composer:where([data-theorem-ask]) [data-ask-place] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 24px;
+    border-radius: var(--radius-element);
+    background-color: light-dark(oklch(0 0 0 / 6%), oklch(1 0 0 / 8%));
+    --_chat-composer-radius: var(--radius-element);
+  }
+
+  .astryx-chat-composer:where([data-theorem-ask]) [data-ask-box] {
+    display: block;
+    height: 16px;
+    border-radius: 4px;
+    background-color: var(--color-neutral);
+    --_chat-composer-radius: 4px;
+  }
+
+  .astryx-chat-composer:where([data-theorem-ask]) [data-ask-box="on"] {
+    background-color: var(--color-text-secondary);
+  }
+
+  .astryx-chat-composer:where([data-theorem-ask]) [data-ask-figure] {
+    min-width: 64px;
+    text-align: center;
+  }
+
+  .astryx-chat-composer:where([data-theorem-ask]) [data-ask-drop] .astryx-file-input {
+    border-style: none;
+  }
+
   .astryx-code-block[data-container="card"] {
     border-radius: var(--radius-container);
   }

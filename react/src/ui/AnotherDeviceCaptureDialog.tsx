@@ -1,10 +1,11 @@
 import { Button } from '@astryxdesign/core/Button';
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog';
+import { Grid } from '@astryxdesign/core/Grid';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   type AnotherDeviceCaptureHost,
   type AnotherDeviceCaptureRun,
@@ -19,6 +20,8 @@ import { type AppMark, QrCode, type QrCodeLook } from './QrCode.tsx';
 /** The code's side in the dialog. */
 const CODE_SIDE = '15rem';
 const DIALOG_WIDTH = 400;
+/** The room the words keep, in each line's own line height (`lh`). */
+const WORDS_ROOM = { line: { minHeight: '2lh' }, under: { minHeight: '1lh' } } as const;
 
 /** What a composer needs to take photos and videos on another device. */
 export type AnotherDeviceCaptureOptions = {
@@ -96,7 +99,66 @@ export function isAnotherDeviceConnected(
   return view?.phase === 'connected';
 }
 
-/** The code while one is shown, the device's glyph while it asks, a spinner while one is made. */
+/**
+ * What fills the code's square: the spinner while a code is made, the code while it is shown, the
+ * device's glyph while it asks or is connected, and nothing once the session ended.
+ */
+type CodeAreaShows = 'spinner' | 'code' | 'glyph' | 'nothing';
+
+function codeAreaShows(view: AnotherDeviceCaptureView): CodeAreaShows {
+  switch (view.phase) {
+    case 'starting':
+      return 'spinner';
+    case 'showing':
+      return 'code';
+    case 'asking':
+    case 'connected':
+      return 'glyph';
+    default:
+      return 'nothing';
+  }
+}
+
+/**
+ * How one piece of the square fades: in on the theme's entrance, out on its exit. Under Reduce
+ * Motion it changes at once with a mouse; under a finger it cross-fades, opacity only, within
+ * Astryx's 200 ms cap (`npx astryx docs motion`).
+ */
+function fade(isShown: boolean): string {
+  const reduces = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  if (reduces) {
+    const isTouch = globalThis.matchMedia?.('(pointer: coarse)').matches ?? false;
+    return isTouch ? 'opacity min(var(--duration-fast), 200ms) linear' : 'none';
+  }
+  return isShown
+    ? 'opacity var(--duration-medium) var(--ease-entrance)'
+    : 'opacity var(--duration-exit) var(--ease-exit)';
+}
+
+/** One piece of the square, laid in the square's one cell, centred, faded in or out. */
+function CodeAreaPiece({ isShown, children }: { isShown: boolean; children: ReactNode }) {
+  return (
+    <VStack
+      hAlign="center"
+      vAlign="center"
+      aria-hidden={!isShown}
+      style={{
+        gridArea: '1 / 1',
+        opacity: isShown ? 1 : 0,
+        transition: fade(isShown),
+        pointerEvents: isShown ? undefined : 'none',
+      }}
+    >
+      {children}
+    </VStack>
+  );
+}
+
+/**
+ * The code's square, the same size in every phase, so the dialog keeps one height from open to
+ * close. The spinner, the code and the device's glyph sit in it together and cross-fade. why: the
+ * last code stays drawn after it is used, so it fades out rather than vanishing.
+ */
 function CodeArea({
   view,
   options,
@@ -105,22 +167,31 @@ function CodeArea({
   options: AnotherDeviceCaptureOptions;
 }) {
   const t = useLabels();
-  if (view.phase === 'showing') {
-    return (
-      <QrCode
-        text={view.address}
-        label={t('@theorem.capture.code')}
-        look={options.look}
-        mark={options.mark}
-        size={CODE_SIDE}
-      />
-    );
-  }
-  if (view.phase === 'starting') return <Spinner size="xl" />;
-  if (view.phase === 'asking' || view.phase === 'connected') {
-    return <Icons.anotherDevice size={48} aria-hidden />;
-  }
-  return null;
+  const shows = codeAreaShows(view);
+  const [lastAddress, setLastAddress] = useState<string | null>(null);
+  const address = view.phase === 'showing' ? view.address : lastAddress;
+  if (view.phase === 'showing' && view.address !== lastAddress) setLastAddress(view.address);
+  return (
+    <Grid columns={1} width={CODE_SIDE} height={CODE_SIDE}>
+      <CodeAreaPiece isShown={shows === 'spinner'}>
+        <Spinner size="xl" />
+      </CodeAreaPiece>
+      <CodeAreaPiece isShown={shows === 'code'}>
+        {address === null ? null : (
+          <QrCode
+            text={address}
+            label={t('@theorem.capture.code')}
+            look={options.look}
+            mark={options.mark}
+            size={CODE_SIDE}
+          />
+        )}
+      </CodeAreaPiece>
+      <CodeAreaPiece isShown={shows === 'glyph'}>
+        <Icons.anotherDevice size={48} aria-hidden />
+      </CodeAreaPiece>
+    </Grid>
+  );
 }
 
 /** The dialog's buttons, by where the session stands. */
@@ -218,13 +289,15 @@ export function AnotherDeviceCaptureDialog({
       />
       <VStack gap={4} hAlign="center" paddingBlock={2}>
         <CodeArea view={view} options={options} />
+        {/* why: The words keep room for their longest phase, two lines and one under, so a phase
+            that wraps differently leaves the dialog's height alone. */}
         <VStack gap={1} hAlign="center">
-          <Text justify="center">{words.line}</Text>
-          {words.under ? (
-            <Text justify="center" color="secondary" size="sm">
-              {words.under}
-            </Text>
-          ) : null}
+          <Text justify="center" style={WORDS_ROOM.line}>
+            {words.line}
+          </Text>
+          <Text justify="center" color="secondary" size="sm" style={WORDS_ROOM.under}>
+            {words.under ?? ''}
+          </Text>
         </VStack>
         <HStack gap={2} hAlign="center">
           <DialogActions view={view} capture={capture} onClose={close} />

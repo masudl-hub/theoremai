@@ -274,3 +274,33 @@ Deno.test('a close after goAway carries the warning beside the close facts; with
   await Array.fromAsync(quiet.events());
   assertEquals(quiet.closeInfo?.()?.warning, undefined);
 });
+
+Deno.test("a tool's picture waits for the reply under way to end, and goes at once when none is", async () => {
+  const picture = { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' } as const;
+  let speak: (frame: JsonObject) => void = () => {};
+  const { sockets, session } = open((frame, socket) => {
+    if (frame.setup) queueMicrotask(() => socket.receive({ setupComplete: {} }, true));
+    speak = (said) => socket.receive(said);
+  });
+  const live = await session();
+  const events = live.events()[Symbol.asyncIterator]();
+  const sent = () => (sockets[0]?.sent ?? []).slice(2).map((frame) => Object.keys(frame)[0]);
+  const hear = async (frame: JsonObject) => {
+    speak(frame);
+    await events.next();
+  };
+  await hear({ serverContent: { modelTurn: { parts: [{ text: 'Let me look' }] } } });
+  await live.sendToolResult({ callId: 'c1', name: 'look', text: 'Here.', parts: [picture] });
+  assertEquals(sent(), ['toolResponse']);
+  await hear({ serverContent: { modelTurn: { parts: [{ text: ' at it.' }] } } });
+  assertEquals(sent(), ['toolResponse']);
+  await hear({ serverContent: { turnComplete: true } });
+  assertEquals(sent(), ['toolResponse', 'clientContent']);
+  await live.sendToolResult({ callId: 'c2', name: 'look', text: 'Again.', parts: [picture] });
+  assertEquals(sent(), ['toolResponse', 'clientContent', 'toolResponse', 'clientContent']);
+  await hear({ serverContent: { modelTurn: { parts: [{ text: 'Cut' }] } } });
+  await live.sendToolResult({ callId: 'c3', name: 'look', text: 'Late.', parts: [picture] });
+  await hear({ serverContent: { interrupted: true } });
+  assertEquals(sent().slice(4), ['toolResponse', 'clientContent']);
+  await live.close();
+});

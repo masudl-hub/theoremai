@@ -217,8 +217,8 @@ function contentPart(part: InteractionPart): Record<string, unknown> {
  * returned while the camera kept streaming, with the tool declared blocking, boxed it right 12
  * times of 32 when the picture rode in `functionResponse.parts`, and 14 of 16 when it came alone
  * as a user turn after the response; with the tool declared NON_BLOCKING, 15 of 16 as a user turn.
- * Each result landed while the model waited for it; one landing while the model speaks was not
- * probed. The history replays a tool message the same way so the model reads one shape; that
+ * Each result landed while the model waited for it. One landing while the model speaks cuts its
+ * reply off, so the live protocol holds this turn until that reply ends. The history replays a tool message the same way so the model reads one shape; that
  * replay was not probed either.
  */
 function toolMediaTurn(parts: readonly InteractionPart[]): Record<string, unknown> | null {

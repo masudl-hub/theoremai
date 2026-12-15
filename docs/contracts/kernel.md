@@ -1114,6 +1114,18 @@ was declared blocking, `gemini-4-live` boxed it right 12 times of 32 when the pi
 boxed it right 15 times of 16 as a user turn (probed 14/12/2026, on the live send only, each
 answer landing while the model waited for it).
 
+A user turn that completes the turn cuts off a reply the model is still speaking. So when an
+answer comes while the model is mid-reply, `geminiLive` sends the `functionResponse` at once and
+holds the user turn until that reply's `turnComplete` or cut. Probed 15/12/2026 on
+`gemini-4-live`, with a `NON_BLOCKING` tool that answered with a picture of a grid and the model
+asked to name the cell that held a red square:
+
+| How the picture went | Model cut off | Cell named right |
+| --- | --- | --- |
+| A completed user turn right after the response | 6 of 6, all mid-sentence | 6 of 6 |
+| Held until the reply ended, then a completed user turn | 0 of 15, 5 mid-sentence | 15 of 15 |
+| An unfinished user turn, before or after the response | 0 of 12 | 0 of 12 |
+
 The kernel fetches a `{ url }` entry once a call succeeds and its result has passed the
 `tool_output` guard and the after-call stages. It fetches each distinct https address once, and
 adds each picture as an `image` part after the tool's own parts. Only png, jpeg, gif and webp are

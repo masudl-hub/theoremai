@@ -792,6 +792,7 @@ export const EXPORT_DOCS: Readonly<Record<string, string>> = {
 /** The doc of each value of an `as const` list, keyed by the list's name, then by the value. */
 export const OPTION_DOCS: Readonly<
   Record<
+    | 'ASK_ANSWER_ISSUE_CODES'
     | 'AUTH_UNAUTHENTICATED_POLICIES'
     | 'BLOCKED_REPLY_ON_BLOCK'
     | 'COMPACTION_METERS'
@@ -825,6 +826,19 @@ export const OPTION_DOCS: Readonly<
     Readonly<Record<string, string>>
   >
 > = {
+  ASK_ANSWER_ISSUE_CODES: {
+    unknown_question: 'The card has no question with this id.',
+    kind_mismatch: "The answer's kind is not its question's.",
+    duplicate: 'Two answers name the same question.',
+    missing: 'A question has no answer.',
+    unknown_option: 'The answer names an option the question does not offer.',
+    repeated_option: 'An option is named twice, or in both lists of a constraint answer.',
+    out_of_range: "A number or date outside the question's range, or off its step.",
+    total_mismatch: 'Allocation amounts that are off its step or do not add up to its total.',
+    empty: 'A constraint answer that marks no option.',
+    image_count:
+      'Fewer or more images than the question takes, or one put in a slot it does not have.',
+  },
   AUTH_UNAUTHENTICATED_POLICIES: {
     gate: 'The turn stops and asks the host for a credential.',
     report_to_model: "The model is told the tool isn't signed in, and the turn goes on.",

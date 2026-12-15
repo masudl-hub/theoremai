@@ -1,0 +1,281 @@
+import { z } from 'zod';
+import type { Equals } from '../../util/exact-type.ts';
+import {
+  ASK_QUESTION_KINDS,
+  ASK_SCALE_STOPS,
+  type AskCard,
+  type AskQuestion,
+  type AskQuestionKind,
+  type AskSomethingElseKind,
+  askChoicesOf,
+  askTakesSomethingElse,
+} from './questions.ts';
+
+/** A picture the user gave, by the host's own address for it: never its bytes. */
+export interface AskImage {
+  uri: string;
+  mimeType: string;
+  name?: string;
+  /** The slot it was put in, when the question has slots. */
+  slotId?: string;
+}
+const askImage = z.strictObject({
+  uri: z.string().min(1),
+  mimeType: z.string().regex(/^image\//),
+  name: z.string().min(1).optional(),
+  slotId: z.string().min(1).optional(),
+});
+true satisfies Equals<z.infer<typeof askImage>, AskImage>;
+
+/** Which options a `constraint_list` answer marks hard (never break) and soft (prefer). */
+export interface AskConstraints {
+  hard: string[];
+  soft: string[];
+}
+
+/** The value of an answer, by its question's kind. Option ids name the question's options. */
+export interface AskAnswerValues {
+  text: string;
+  textarea: string;
+  confirm: string;
+  single_select: string;
+  multi_select: string[];
+  entity_picker: string;
+  /** A stop from 1 to {@linkcode ASK_SCALE_STOPS}. */
+  scale: number;
+  number: number;
+  /** `YYYY-MM-DD`. */
+  date: string;
+  /** Option ids, most important first. */
+  ranking: string[];
+  /** Amount per option id; the amounts add up to the question's `total`. */
+  allocation: Record<string, number>;
+  constraint_list: AskConstraints;
+  image_upload: AskImage[];
+}
+
+/** An answer with a value. A kind that takes the user's own words may carry them too. */
+export type AskAnswered<K extends AskQuestionKind> = K extends AskSomethingElseKind
+  ? {
+      questionId: string;
+      kind: K;
+      mode: 'answered';
+      value: AskAnswerValues[K];
+      somethingElse?: string;
+    }
+  : { questionId: string; kind: K; mode: 'answered'; value: AskAnswerValues[K] };
+
+/** The user left the question to the model ("You decide"). */
+export interface AskAgentDecides<K extends AskQuestionKind> {
+  questionId: string;
+  kind: K;
+  mode: 'agent_decides';
+}
+
+/** The user answered only in their own words ("Something else"). */
+export interface AskSomethingElse<K extends AskSomethingElseKind> {
+  questionId: string;
+  kind: K;
+  mode: 'something_else';
+  text: string;
+}
+
+/** Every answer a question of kind `K` can get. */
+export type AskAnswerOf<K extends AskQuestionKind> =
+  | AskAnswered<K>
+  | AskAgentDecides<K>
+  | (K extends AskSomethingElseKind ? AskSomethingElse<K> : never);
+
+/** One answer, paired with its question by `questionId` and `kind`. */
+export type AskAnswer = { [K in AskQuestionKind]: AskAnswerOf<K> }[AskQuestionKind];
+
+const words = z.string().trim().min(1);
+const optionId = z.string().min(1);
+const optionIds = z.array(optionId).min(1);
+
+const values = {
+  text: words,
+  textarea: words,
+  confirm: optionId,
+  single_select: optionId,
+  multi_select: optionIds,
+  entity_picker: optionId,
+  scale: z.number().int().min(1).max(ASK_SCALE_STOPS),
+  number: z.number().finite(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  ranking: optionIds,
+  allocation: z.record(optionId, z.number().int().min(0)),
+  constraint_list: z.strictObject({ hard: z.array(optionId), soft: z.array(optionId) }),
+  image_upload: z.array(askImage),
+} satisfies { [K in AskQuestionKind]: z.ZodType<AskAnswerValues[K]> };
+
+function answerSchemas(kind: AskQuestionKind): z.ZodType[] {
+  const head = { questionId: z.string().min(1), kind: z.literal(kind) };
+  const ownWords = askTakesSomethingElse(kind);
+  return [
+    z.strictObject({
+      ...head,
+      mode: z.literal('answered'),
+      value: values[kind],
+      ...(ownWords ? { somethingElse: words.optional() } : {}),
+    }),
+    z.strictObject({ ...head, mode: z.literal('agent_decides') }),
+    ...(ownWords
+      ? [z.strictObject({ ...head, mode: z.literal('something_else'), text: words })]
+      : []),
+  ];
+}
+
+/** The schema one answer parses against. Whether it fits its question is {@linkcode askAnswerIssues}. */
+// invariant: built from `values` and the kinds' own-words rule, the same two facts `AskAnswer` is built
+// from; tests/kernel/ask.test.ts parses every kind and mode, since zod cannot infer the mapped type.
+export const askAnswerSchema: z.ZodType<AskAnswer> = z.union(
+  ASK_QUESTION_KINDS.flatMap(answerSchemas) as [z.ZodType, z.ZodType, ...z.ZodType[]],
+) as z.ZodType<AskAnswer>;
+
+/**
+ * What the user sent back for one `ask_user_question` call: their answers, or that they skipped
+ * the questions. `callId` names the call that asked.
+ */
+export type AskResponse =
+  | { callId: string; status: 'answered'; answers: AskAnswer[] }
+  | { callId: string; status: 'skipped' };
+/** The schema a response parses against. */
+export const askResponseSchema: z.ZodType<AskResponse> = z.discriminatedUnion('status', [
+  z.strictObject({
+    callId: z.string().min(1),
+    status: z.literal('answered'),
+    answers: z.array(askAnswerSchema),
+  }),
+  z.strictObject({ callId: z.string().min(1), status: z.literal('skipped') }),
+]);
+
+/** Why an answer does not fit its card. */
+export const ASK_ANSWER_ISSUE_CODES = [
+  /** The card has no question with this id. */
+  'unknown_question',
+  /** The answer's kind is not its question's. */
+  'kind_mismatch',
+  /** Two answers name the same question. */
+  'duplicate',
+  /** A question has no answer. */
+  'missing',
+  /** The answer names an option the question does not offer. */
+  'unknown_option',
+  /** An option is named twice, or in both lists of a constraint answer. */
+  'repeated_option',
+  /** A number or date outside the question's range, or off its step. */
+  'out_of_range',
+  /** Allocation amounts that are off its step or do not add up to its total. */
+  'total_mismatch',
+  /** A constraint answer that marks no option. */
+  'empty',
+  /** Fewer or more images than the question takes, or one put in a slot it does not have. */
+  'image_count',
+] as const;
+/** One of {@linkcode ASK_ANSWER_ISSUE_CODES}. */
+export type AskAnswerIssueCode = (typeof ASK_ANSWER_ISSUE_CODES)[number];
+
+/** One way an answer does not fit its card. */
+export interface AskAnswerIssue {
+  questionId: string;
+  code: AskAnswerIssueCode;
+}
+
+function namesOptions(
+  ids: readonly string[],
+  known: ReadonlySet<string>,
+): AskAnswerIssueCode | null {
+  if (ids.some((id) => !known.has(id))) return 'unknown_option';
+  if (new Set(ids).size !== ids.length) return 'repeated_option';
+  return null;
+}
+
+function onStep(value: number, start: number, step: number): boolean {
+  const steps = (value - start) / step;
+  return Math.abs(steps - Math.round(steps)) < 1e-9;
+}
+
+/** What is wrong with a value for `question`, or `null` when it fits. */
+function valueIssue(question: AskQuestion, answer: AskAnswer): AskAnswerIssueCode | null {
+  if (answer.mode !== 'answered') return null;
+  const known = new Set(askChoicesOf(question).map((option) => option.id));
+  switch (answer.kind) {
+    case 'text':
+    case 'textarea':
+      return null;
+    case 'confirm':
+    case 'single_select':
+    case 'entity_picker':
+      return known.has(answer.value) ? null : 'unknown_option';
+    case 'multi_select':
+    case 'ranking':
+      return namesOptions(answer.value, known);
+    case 'scale':
+      return null;
+    case 'number': {
+      if (question.kind !== 'number') return 'kind_mismatch';
+      const { value } = answer;
+      const fits =
+        value >= question.min &&
+        value <= question.max &&
+        onStep(value, question.min, question.step);
+      return fits ? null : 'out_of_range';
+    }
+    case 'date': {
+      if (question.kind !== 'date') return 'kind_mismatch';
+      const after = question.min !== undefined && answer.value < question.min;
+      const before = question.max !== undefined && answer.value > question.max;
+      return after || before ? 'out_of_range' : null;
+    }
+    case 'allocation': {
+      if (question.kind !== 'allocation') return 'kind_mismatch';
+      const ids = Object.keys(answer.value);
+      const named = namesOptions(ids, known);
+      if (named) return named;
+      const amounts = Object.values(answer.value);
+      const sum = amounts.reduce((total, amount) => total + amount, 0);
+      const stepped = amounts.every((amount) => amount % question.step === 0);
+      return stepped && sum === question.total ? null : 'total_mismatch';
+    }
+    case 'constraint_list': {
+      const { hard, soft } = answer.value;
+      if (hard.length + soft.length === 0) return 'empty';
+      return namesOptions([...hard, ...soft], known);
+    }
+    case 'image_upload': {
+      if (question.kind !== 'image_upload') return 'kind_mismatch';
+      const count = answer.value.length;
+      const slotted = answer.value.every(
+        (image) => image.slotId === undefined || known.has(image.slotId),
+      );
+      return count >= question.min && count <= question.max && slotted ? null : 'image_count';
+    }
+  }
+}
+
+/**
+ * Every way `answers` does not fit `card`: each question answered once, by an answer of its kind,
+ * naming only its options and staying inside its range. Empty when they fit.
+ */
+export function askAnswerIssues(card: AskCard, answers: readonly AskAnswer[]): AskAnswerIssue[] {
+  const questions = new Map(card.questions.map((question) => [question.id, question]));
+  const seen = new Set<string>();
+  const issues: AskAnswerIssue[] = [];
+  for (const answer of answers) {
+    const question = questions.get(answer.questionId);
+    const issue = !question
+      ? 'unknown_question'
+      : seen.has(answer.questionId)
+        ? 'duplicate'
+        : question.kind !== answer.kind
+          ? 'kind_mismatch'
+          : valueIssue(question, answer);
+    seen.add(answer.questionId);
+    if (issue) issues.push({ questionId: answer.questionId, code: issue });
+  }
+  for (const question of card.questions) {
+    if (!seen.has(question.id)) issues.push({ questionId: question.id, code: 'missing' });
+  }
+  return issues;
+}

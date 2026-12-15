@@ -323,6 +323,18 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     'Status on a turn whose model finished without calling the answer tool, with no repair left.',
   'composer.model': 'Title of the model picker beside the composer.',
   'composer.effort': 'Title of the effort picker beside the composer.',
+  'ask.agent_decides':
+    'Told to the model for an ask_user_question answer the user left to it ("You decide").',
+  'ask.something_else':
+    'Told to the model for an ask_user_question answer the user gave in their own words. Takes {text}.',
+  'ask.hard': 'Told to the model for the options a constraint answer marks hard. Takes {options}.',
+  'ask.soft': 'Told to the model for the options a constraint answer marks soft. Takes {options}.',
+  'ask.images': 'Told to the model for the pictures an image answer holds. Takes {count}.',
+  'ask.scale':
+    'Told to the model for a scale answer. Takes {value}, {stops}, {minLabel} and {maxLabel}.',
+  'ask.skipped': 'Told to the model when the user skipped an ask_user_question card.',
+  'ask.answer':
+    'Told to the model for each answer of an ask_user_question card. Takes {question} and {answer}.',
   'tool.awaiting_user':
     'Told to the model when a tool is waiting on the user. Takes {kind} and {prompt}.',
   'tool.completed_hidden':

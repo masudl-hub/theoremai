@@ -154,6 +154,23 @@ function squareMotion(): SquareMotion {
   return isTouch ? 'cross-fade' : 'still';
 }
 
+/** How see-through a piece is in each look. */
+const PIECE_OPACITY = { hidden: 0, shown: 1, ended: ENDED_OPACITY } as const;
+
+/** How a piece moves into a look: each answer is one of the named values above. */
+const pieceTransition = (motion: SquareMotion, look: PieceLook): string =>
+  motion === 'full'
+    ? look === 'hidden'
+      ? PIECE_LEAVES
+      : PIECE_ARRIVES
+    : motion === 'cross-fade'
+      ? PIECE_CROSS_FADES
+      : PIECE_STILL;
+
+/** The piece's blur: only an ended piece blurs. */
+const pieceFilter = (look: PieceLook, side: string): string =>
+  look === 'ended' ? endedBlur(side) : 'none';
+
 /** One piece of the square, laid in the square's one cell, centred, in its look. */
 function CodeAreaPiece({
   look,
@@ -167,26 +184,19 @@ function CodeAreaPiece({
   side: string;
   children: ReactNode;
 }) {
+  const isShown = look === 'shown';
   return (
     <VStack
       hAlign="center"
       vAlign="center"
       // why: a hidden piece and an ended one, whose code no longer works, are not read out.
-      aria-hidden={look !== 'shown'}
+      aria-hidden={!isShown}
       style={{
         gridArea: '1 / 1',
-        opacity: look === 'hidden' ? 0 : look === 'ended' ? ENDED_OPACITY : 1,
-        filter: look === 'ended' ? endedBlur(side) : 'none',
-        // why: each value is one of the named constants, so the drawn-style check can read them.
-        transition:
-          motion === 'full'
-            ? look === 'hidden'
-              ? PIECE_LEAVES
-              : PIECE_ARRIVES
-            : motion === 'cross-fade'
-              ? PIECE_CROSS_FADES
-              : PIECE_STILL,
-        pointerEvents: look === 'shown' ? undefined : 'none',
+        opacity: PIECE_OPACITY[look],
+        filter: pieceFilter(look, side),
+        transition: pieceTransition(motion, look),
+        pointerEvents: isShown ? undefined : 'none',
       }}
     >
       {children}

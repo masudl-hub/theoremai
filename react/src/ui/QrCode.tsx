@@ -1,5 +1,11 @@
-import { type CSSProperties, type ReactNode, useMemo } from 'react';
+import { type ComponentType, type CSSProperties, type SVGProps, useMemo } from 'react';
 import { QR_EYE_SPAN, type QrModule, qrShape } from '../client/qr-code.ts';
+
+/**
+ * An app's mark: an SVG glyph that fills the box it is given. Each place that shows it sizes it,
+ * so a mark is never drawn at its own size.
+ */
+export type AppMark = ComponentType<SVGProps<SVGSVGElement>>;
 
 /** How the code's modules are drawn. */
 export type QrCodeLook = 'dots' | 'rounded' | 'squares';
@@ -12,7 +18,7 @@ export type QrCodeProps = {
   /** How its modules are drawn; `dots` by default. */
   look?: QrCodeLook;
   /** Drawn at the centre, inside a square the code leaves clear (an app's mark). */
-  mark?: ReactNode;
+  mark?: AppMark;
   /** Its side, as any CSS length; 100% of its box by default. */
   size?: string;
 };
@@ -78,8 +84,8 @@ function Eye({ at, look }: { at: QrModule; look: QrCodeLook }) {
  * A QR code in the theme's look: its modules as dots, rounded or square, its eyes rounded to
  * match, and room at its centre for a mark. It is drawn as SVG, so it stays sharp at any size.
  */
-export function QrCode({ text, label, look = 'dots', mark, size = '100%' }: QrCodeProps) {
-  const shape = useMemo(() => qrShape(text, { hasMark: mark !== undefined }), [text, mark]);
+export function QrCode({ text, label, look = 'dots', mark: Mark, size = '100%' }: QrCodeProps) {
+  const shape = useMemo(() => qrShape(text, { hasMark: Mark !== undefined }), [text, Mark]);
   const side = shape.size + QUIET * 2;
   const area = shape.markArea;
   return (
@@ -98,7 +104,7 @@ export function QrCode({ text, label, look = 'dots', mark, size = '100%' }: QrCo
       {shape.eyes.map((at) => (
         <Eye key={`${at.x}.${at.y}`} at={at} look={look} />
       ))}
-      {area !== null && mark !== undefined ? (
+      {area !== null && Mark !== undefined ? (
         // why: A nested svg gives the mark the cleared square as its viewport, so a mark drawn as
         // an svg at 100% fills it; a module's margin is left on each side.
         <svg
@@ -108,7 +114,7 @@ export function QrCode({ text, label, look = 'dots', mark, size = '100%' }: QrCo
           height={area.span - 1}
           aria-hidden="true"
         >
-          {mark}
+          <Mark width="100%" height="100%" />
         </svg>
       ) : null}
     </svg>

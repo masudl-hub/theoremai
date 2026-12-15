@@ -356,13 +356,15 @@ Your page carries it. Give the composer an `AnotherDeviceCaptureHost`:
 
 ```tsx
 <TheoremChat
-  anotherDevice={{ host: captureHost, mark: <YourMark />, look: 'dots' }}
+  anotherDevice={{ host: captureHost, mark: YourMark, look: 'dots' }}
 />
 ```
 
 `TheoremChatComposer` takes the same `anotherDevice`. The host has five calls: `start` makes a session and the address the code holds (or refuses with `too_many_codes` and when to try again), `read` tells where the session stands, `answer` connects the phone or turns it away, `take` hands over one shot, and `end` closes the session. The composer reads every 3 seconds while a session runs. Each read is also its check-in, so your server can close a session that no composer checks in on. Closing the dialog before a phone connects ends the session. Closing it after keeps the phone connected.
 
-The phone's page is `AnotherDeviceCapturePage`. Give it an `AnotherDeviceSendHost`: `open` (a second device that opens the same code is refused), `read`, `send` with progress, and `end`. The page reads nothing of the person's.
+The phone's page is `AnotherDeviceCapturePage`. Give it an `AnotherDeviceSendHost`: `open` (a second device that opens the same code is refused), `read`, `send` with progress, and `end`. The page reads nothing of the person's. Its `mark` shows above its heading.
+
+A `mark` (`AppMark`) is an SVG component, not an element: each place that shows it sizes it. The code fills its centre with it, and the phone's page draws it at the theme's large icon size.
 
 Your server owns the session: who may start one, the credential in the address, how long each part lasts, how many shots it takes, and where a shot waits. Check each file by its contents, not by its declared type. `QrCode` draws the code on its own, as `dots`, `rounded` or `squares`, with your mark at its centre. Set `--theorem-code-ink` and `--theorem-code-paper` to colour it. It stays dark on light in a dark theme, since some phone cameras cannot read a light code on dark.
 

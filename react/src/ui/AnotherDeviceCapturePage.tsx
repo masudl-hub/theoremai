@@ -1,6 +1,7 @@
 import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Heading } from '@astryxdesign/core/Heading';
+import { Icon } from '@astryxdesign/core/Icon';
 import { ProgressBar } from '@astryxdesign/core/ProgressBar';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { Text } from '@astryxdesign/core/Text';
@@ -14,6 +15,7 @@ import {
 } from '../client/another-device-capture.ts';
 import { Icons } from './icons.ts';
 import { useLabels } from './labels-provider.tsx';
+import type { AppMark } from './QrCode.tsx';
 
 /** What the page shows: the session as it reads it, plus what this page is doing. */
 type PageView =
@@ -115,8 +117,8 @@ export function AnotherDeviceCapturePage({
   mark,
 }: {
   host: AnotherDeviceSendHost;
-  /** The app's mark, above the heading. */
-  mark?: ReactNode;
+  /** The app's mark, above the heading, at the theme's large icon size. */
+  mark?: AppMark;
 }) {
   const t = useLabels();
   const { view, disconnect } = useSendSession(host);
@@ -212,7 +214,7 @@ export function AnotherDeviceCapturePage({
   return (
     <VStack gap={5} padding={5} hAlign="stretch">
       <VStack gap={2} hAlign="center">
-        {mark}
+        {mark ? <Icon icon={mark} size="lg" /> : null}
         <Heading level={1}>{t('@theorem.capture_page.title')}</Heading>
       </VStack>
       {body()}

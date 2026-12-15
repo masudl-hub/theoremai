@@ -118,7 +118,7 @@ export {
   useMediaViewer,
 } from './media-viewer.tsx';
 export { PaneFailure, PaneLoading, PaneState } from './PaneState.tsx';
-export { QrCode, type QrCodeLook, type QrCodeProps } from './QrCode.tsx';
+export { type AppMark, QrCode, type QrCodeLook, type QrCodeProps } from './QrCode.tsx';
 export { RadialBars, Sunburst, type SunburstNode } from './RadialCharts.tsx';
 export { type RankedBar, RankedBars } from './RankedBars.tsx';
 export type {

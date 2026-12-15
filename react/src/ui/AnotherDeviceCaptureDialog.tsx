@@ -4,7 +4,7 @@ import { HStack } from '@astryxdesign/core/HStack';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   type AnotherDeviceCaptureHost,
   type AnotherDeviceCaptureRun,
@@ -14,7 +14,7 @@ import {
 import { Icons } from './icons.ts';
 import type { LabelText } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
-import { QrCode, type QrCodeLook } from './QrCode.tsx';
+import { type AppMark, QrCode, type QrCodeLook } from './QrCode.tsx';
 
 /** The code's side in the dialog. */
 const CODE_SIDE = '15rem';
@@ -27,7 +27,7 @@ export type AnotherDeviceCaptureOptions = {
   /** How the code is drawn; `dots` when absent. */
   look?: QrCodeLook;
   /** The app's mark, at the code's centre. */
-  mark?: ReactNode;
+  mark?: AppMark;
 };
 
 /** The composer's session with another device: what it shows, and the person's controls. */

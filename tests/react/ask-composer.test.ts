@@ -128,3 +128,17 @@ Deno.test('every kind draws', () => {
   }
   assertEquals(typeof AskHeading, 'function');
 });
+
+Deno.test('a card opens on the draft it is given, answers and all', () => {
+  const html = draw(CARD, {
+    defaultDraft: {
+      step: 1,
+      answers: { who: { questionId: 'who', kind: 'text', mode: 'answered', value: 'Two of us' } },
+    },
+  });
+  assert(html.includes('Who comes?'));
+  assert(html.includes('2/2'));
+  assert(html.includes('Two of us'));
+  assert(html.includes('Back'));
+  assert(html.includes('Send answers'));
+});

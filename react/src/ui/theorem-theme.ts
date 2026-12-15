@@ -82,6 +82,18 @@ export const theoremTheme: DefinedTheme = defineTheme({
         paddingInline: 'var(--spacing-4)',
       },
     },
+    // why: The question card's fields sit on the composer's own surface, filled and without an
+    // outline, as the composer's text field does; the composer marks the card `data-theorem-ask`.
+    'chat-composer': {
+      base: {
+        ':where([data-theorem-ask]) :is(.astryx-text-input, .astryx-number-input, .astryx-text-area, .astryx-date-input, .astryx-file-input)':
+          {
+            borderColor: 'transparent',
+            backgroundColor: 'var(--color-neutral)',
+          },
+        ':where([data-theorem-ask]) .astryx-text-area-control': { backgroundColor: 'transparent' },
+      },
+    },
     // why: A code block sits among cards and panels, so it takes a card's corner
     // (--radius-container) rather than the smaller element radius Astryx gives it.
     'code-block': {

@@ -452,6 +452,7 @@ const looks = stylex.create({ heading: { letterSpacing: '-0.02em' } });
 - `slots` draws `heading`, `progress`, `skip`, `somethingElse`, `back` or `primary` your own way. Each gets `AskSlotProps`. `AskHeading`, `AskProgress`, `AskSkip`, `AskSomethingElse`, `AskBack` and `AskPrimary` are Theorem's, to wrap or reuse.
 - `xstyle` takes StyleX styles by part (`AskPart`): `composer`, `heading`, `description`, `progress`, `field`, `option`, `somethingElse`, `skip`, `back`, `primary`.
 - Every word is a label under `@theorem.ask.*`; see [Wording](#wording).
+- `defaultDraft` opens the card on a draft you kept, and `onDraftChange` tells you of each change, so a half-answered card survives a reload.
 - `uploadImage` turns a picture into your own address for it. Without it, an `image_upload` question cannot be answered.
 - `ask={false}` keeps the composer, and the person answers in words. Outside `TheoremChat`, draw `AskComposer` with `asked={chat.asked}` and `onAnswer={chat.handleAnswer}`.
 

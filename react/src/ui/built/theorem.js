@@ -516,6 +516,17 @@ export const theoremTheme = {
         }
       }
     },
+    "chat-composer": {
+      "base": {
+        ":where([data-theorem-ask]) :is(.astryx-text-input, .astryx-number-input, .astryx-text-area, .astryx-date-input, .astryx-file-input)": {
+          "borderColor": "transparent",
+          "backgroundColor": "var(--color-neutral)"
+        },
+        ":where([data-theorem-ask]) .astryx-text-area-control": {
+          "backgroundColor": "transparent"
+        }
+      }
+    },
     "code-block": {
       "container:card": {
         "borderRadius": "var(--radius-container)"

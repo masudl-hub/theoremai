@@ -633,6 +633,15 @@
     align-self: baseline;
   }
 
+  .astryx-chat-composer:where([data-theorem-ask]) :is(.astryx-text-input, .astryx-number-input, .astryx-text-area, .astryx-date-input, .astryx-file-input) {
+    border-color: transparent;
+    background-color: var(--color-neutral);
+  }
+
+  .astryx-chat-composer:where([data-theorem-ask]) .astryx-text-area-control {
+    background-color: transparent;
+  }
+
   .astryx-code-block[data-container="card"] {
     border-radius: var(--radius-container);
   }

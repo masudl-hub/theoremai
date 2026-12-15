@@ -42,7 +42,7 @@ import {
   askDraftStart,
   askSkipped,
 } from '@theoremjs/web/client';
-import { type ComponentType, type ReactNode, useEffect, useState } from 'react';
+import { type ComponentType, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Icons } from './icons.ts';
 import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
 
@@ -134,6 +134,10 @@ export type AskComposerProps = {
   slots?: AskSlots;
   /** StyleX styles for the card's parts. */
   xstyle?: AskXStyles;
+  /** The draft the card opens on, such as one kept from before a reload. Default: no answers, first question. */
+  defaultDraft?: AskDraft;
+  /** Told each time the draft changes, to keep it. */
+  onDraftChange?: (draft: AskDraft) => void;
 };
 
 /** What a host sets of the card, beside what the chat gives it. */
@@ -391,6 +395,7 @@ function ScaleField({ question, answer, onAnswer, isDisabled, xstyle }: AskField
     <VStack gap={1}>
       <SegmentedControl
         label={question.label}
+        layout="fill"
         value={value}
         onChange={(stop) =>
           onAnswer({
@@ -699,6 +704,14 @@ export const ASK_FIELDS: { [K in AskQuestionKind]: ComponentType<AskFieldProps<K
   image_upload: ImageField,
 };
 
+/** Tells `report` of each draft after the first. */
+function useDraftReport(draft: AskDraft, report: ((draft: AskDraft) => void) | undefined) {
+  const opened = useRef(draft);
+  useEffect(() => {
+    if (draft !== opened.current) report?.(draft);
+  }, [draft, report]);
+}
+
 /** The field of the question on screen: the host's for its kind, or Theorem's. */
 function QuestionField(props: AskFieldProps & { fields: AskFields | undefined }): ReactNode {
   const { fields, ...field } = props;
@@ -725,7 +738,8 @@ export function AskComposer(props: AskComposerProps) {
 function AskComposerBody(props: AskComposerProps) {
   const t = useLabels();
   const { asked, onAnswer, sending = false, xstyle = {}, slots = {} } = props;
-  const [draft, setDraft] = useState<AskDraft>(askDraftStart);
+  const [draft, setDraft] = useState<AskDraft>(() => props.defaultDraft ?? askDraftStart());
+  useDraftReport(draft, props.onDraftChange);
   const [invalid, setInvalid] = useState<ReadonlySet<string>>(new Set());
   const question = askDraftQuestion(asked, draft);
   const answer = draft.answers[question.id];
@@ -766,6 +780,7 @@ function AskComposerBody(props: AskComposerProps) {
   return (
     <ChatComposer
       onSubmit={onPrimary}
+      data-theorem-ask=""
       isDisabled={sending}
       xstyle={xstyle.composer}
       {...(invalid.has(question.id)

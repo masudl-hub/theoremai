@@ -26,6 +26,7 @@ import { FIELD_DOCS, OPTION_DOCS } from './field-docs.ts';
 import { PROFILE_FIELD_PRESENCE } from './profile-presence.ts';
 import { isProfileRootField, profileFieldScope, profileKeysOf, valuesAt } from './profile-scope.ts';
 import type { ToolBackground } from './tools/background.ts';
+import { LIVE_TOOL_BEHAVIORS, LIVE_TOOL_SCHEDULINGS } from './tools/live.ts';
 import type { DecisionQuestion } from './types.ts';
 import {
   ATTACHMENT_ACCEPT_MIMES,
@@ -821,6 +822,22 @@ export const EXTRA_FIELDS: Record<string, FieldMeta> = withFieldDocs({
     unset: "'never': the model gets its reply when the body ends",
   },
   'registerTool.background.afterMs': field('number'),
+  'registerTool.live': {
+    ...field('ToolLive'),
+    unset: 'NON_BLOCKING, and the model takes each result as it does by default',
+  },
+  'registerTool.live.behavior': {
+    ...field(unionType(LIVE_TOOL_BEHAVIORS), LIVE_TOOL_BEHAVIORS, OPTION_DOCS.LIVE_TOOL_BEHAVIORS),
+    unset: "'NON_BLOCKING': the model goes on talking while the call runs",
+  },
+  'registerTool.live.scheduling': {
+    ...field(
+      unionType(LIVE_TOOL_SCHEDULINGS),
+      LIVE_TOOL_SCHEDULINGS,
+      OPTION_DOCS.LIVE_TOOL_SCHEDULINGS,
+    ),
+    unset: 'None is sent, and the model takes the result as it does by default',
+  },
   'registerTool.category': field('string'),
   'registerTool.labels': field('ToolLabels'),
   'registerTool.labels.activity': {

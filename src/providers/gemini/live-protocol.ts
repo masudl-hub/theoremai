@@ -218,6 +218,7 @@ function session(
           result.name,
           result.text,
           result.parts,
+          result.scheduling,
         )) {
           send(frame);
         }

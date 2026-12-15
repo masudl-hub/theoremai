@@ -291,13 +291,14 @@ export async function openRegisteredLiveSession(
     sendContext(text) {
       send(() => session.sendContext({ server: text }));
     },
-    sendToolResponse(callId, name, output, parts) {
+    sendToolResponse(callId, name, output, parts, scheduling) {
       send(() =>
         session.sendToolResult({
           callId,
           name,
           text: typeof output === 'string' ? output : JSON.stringify(output),
           ...(parts?.length ? { parts } : {}),
+          ...(scheduling ? { scheduling } : {}),
         }),
       );
     },

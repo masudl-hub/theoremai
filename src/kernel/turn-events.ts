@@ -18,6 +18,7 @@ import {
 } from '../guardrails/event-schemas.ts';
 import type { ErrorKind } from '../guardrails/theorem-error.ts';
 import { type JsonObject, type JsonValue, jsonObjectSchema, jsonValueSchema } from './json.ts';
+import { LIVE_TOOL_BEHAVIORS, LIVE_TOOL_SCHEDULINGS, type ToolLive } from './tools/live.ts';
 import { type UserPart, userPartSchema } from './user-parts.ts';
 import type { Equals } from './util/exact-type.ts';
 import {
@@ -658,12 +659,20 @@ export interface WireFunctionTool {
   name: string;
   description: string;
   parameters: Record<string, unknown>;
+  /** How the tool runs in a live call, as its `registerTool.live` sets it. */
+  live?: ToolLive;
 }
 const wireFunctionTool = z.object({
   type: z.literal('function'),
   name: z.string(),
   description: z.string(),
   parameters: jsonObject,
+  live: z
+    .object({
+      behavior: z.enum(LIVE_TOOL_BEHAVIORS).optional(),
+      scheduling: z.enum(LIVE_TOOL_SCHEDULINGS).optional(),
+    })
+    .optional(),
 });
 true satisfies Equals<z.infer<typeof wireFunctionTool>, WireFunctionTool>;
 

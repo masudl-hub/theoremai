@@ -44,6 +44,7 @@ import type { LabelName, LabelTemplate } from './activity-label.ts';
 import type { ToolBackground, ToolBackgroundService } from './background.ts';
 import type { ToolCallCost } from './cost.ts';
 import type { StatedToolFailure } from './failed.ts';
+import type { ToolLive } from './live.ts';
 import type { TurnCalls } from './loop-guard.ts';
 import type { PageToolExecution, ToolExecutionCoordinator } from './operation.ts';
 import type { UncheckedOutput } from './unchecked-output.ts';
@@ -360,6 +361,12 @@ export interface ToolOutputHooks<TOut = unknown> {
    * `usage` records what the service counted in its own unit; a bad one is the same warning.
    */
   cost?: (output: TOut) => ToolCallCost;
+  /**
+   * How the tool runs in a live call: whether the model waits for it, and how it takes each result.
+   *
+   * @remarks Live profiles only. Unset: `NON_BLOCKING`, and no `scheduling` is sent.
+   */
+  live?: ToolLive;
 }
 
 /**

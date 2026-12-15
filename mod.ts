@@ -398,6 +398,8 @@ export { authorizeToolReplay } from './src/kernel/tools/execute.ts';
 export type { StatedToolFailure } from './src/kernel/tools/failed.ts';
 export { ToolFailed } from './src/kernel/tools/failed.ts';
 export { GATE_DECISIONS, type GateDecision } from './src/kernel/tools/gate-answer.ts';
+export type { LiveToolBehavior, LiveToolScheduling, ToolLive } from './src/kernel/tools/live.ts';
+export { LIVE_TOOL_BEHAVIORS, LIVE_TOOL_SCHEDULINGS } from './src/kernel/tools/live.ts';
 export type { MemoryToolExecutionOptions } from './src/kernel/tools/memory-execution.ts';
 export { createMemoryToolExecution } from './src/kernel/tools/memory-execution.ts';
 export type {

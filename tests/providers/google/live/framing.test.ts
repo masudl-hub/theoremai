@@ -1,5 +1,6 @@
 import { assertEquals, assertExists, assertThrows } from '@std/assert';
 import { TheoremError } from '../../../../src/guardrails/error.ts';
+import type { ToolLive } from '../../../../src/kernel/tools/live.ts';
 import {
   formatToolFailureForModel,
   formatToolResult,
@@ -533,6 +534,64 @@ Deno.test('buildGeminiLiveToolResponses batches multiple function responses', ()
   assertEquals(resp.toolResponse.functionResponses[1]?.response?.error, 'nope');
 });
 
+Deno.test('scheduling goes at the top of its own function response, and none sends none', () => {
+  const resp = buildGeminiLiveToolResponses([
+    { id: 'a', name: 'one', output: { ok: true }, scheduling: 'SILENT' },
+    { id: 'b', name: 'two', output: { ok: true } },
+    { id: 'c', name: 'three', output: { error: 'nope' }, scheduling: 'WHEN_IDLE' },
+    { id: 'd', name: 'four', output: 'done', scheduling: 'INTERRUPT' },
+  ]) as { toolResponse: { functionResponses: Array<Record<string, unknown>> } };
+  assertEquals(resp.toolResponse.functionResponses, [
+    { id: 'a', name: 'one', response: { result: { ok: true } }, scheduling: 'SILENT' },
+    { id: 'b', name: 'two', response: { result: { ok: true } } },
+    { id: 'c', name: 'three', response: { error: 'nope' }, scheduling: 'WHEN_IDLE' },
+    { id: 'd', name: 'four', response: { result: 'done' }, scheduling: 'INTERRUPT' },
+  ]);
+});
+
+Deno.test('a result with media keeps its scheduling on the function response, not the media turn', () => {
+  const frames = buildGeminiLiveToolResult(
+    'call_7',
+    'look',
+    'Here is the screen.',
+    [{ type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' }],
+    'SILENT',
+  );
+  assertEquals(
+    frames.map((frame) => Object.keys(frame)),
+    [['toolResponse'], ['clientContent']],
+  );
+  const [response] = (frames[0] as { toolResponse: { functionResponses: unknown[] } }).toolResponse
+    .functionResponses as Array<Record<string, unknown>>;
+  assertEquals(response?.scheduling, 'SILENT');
+  assertEquals('scheduling' in (frames[1]?.clientContent as object), false);
+});
+
+Deno.test("wireFunctionDeclaration sends the tool's behavior, NON_BLOCKING when unset, and no live field", () => {
+  const declare = (live?: ToolLive) =>
+    wireFunctionDeclaration({
+      type: 'function',
+      name: 'lookup',
+      description: 'Look something up',
+      parameters: { type: 'object', properties: {} },
+      ...(live ? { live } : {}),
+    });
+  assertEquals(
+    [
+      declare(),
+      declare({ behavior: 'NON_BLOCKING', scheduling: 'SILENT' }),
+      declare({ behavior: 'BLOCKING' }),
+    ].map((decl) => decl.behavior),
+    ['NON_BLOCKING', 'NON_BLOCKING', 'BLOCKING'],
+  );
+  assertEquals(Object.keys(declare({ behavior: 'BLOCKING' })).sort(), [
+    'behavior',
+    'description',
+    'name',
+    'parametersJsonSchema',
+  ]);
+});
+
 Deno.test('foldGeminiLiveServerMessage handles model audio, text, transcriptions, and interruption', () => {
   const textEvts = foldMessage({
     serverContent: {
@@ -914,7 +973,7 @@ Deno.test('Live client-content history and realtime input reject media reference
   );
 });
 
-Deno.test('wireLiveTools declares every live function NON_BLOCKING', () => {
+Deno.test('wireLiveTools declares a live function with no live behavior NON_BLOCKING', () => {
   const req: ModelRequest = {
     model: 'gemini-3.1-flash-live-preview',
     apiId: 'gemini-3.1-flash-live-preview',

@@ -97,6 +97,7 @@ import {
   resolveGateTtlMs,
   resumeForAnswer,
 } from '../../tools/gate-answer.ts';
+import type { LiveToolScheduling, ToolLive } from '../../tools/live.ts';
 import { NO_TURN_CALLS, recordTurnCall, type TurnCalls } from '../../tools/loop-guard.ts';
 import { formatToolFailureForModel, formatToolResult } from '../../tools/model-text.ts';
 import {
@@ -255,7 +256,13 @@ export interface LiveLines {
 }
 
 /** A call's answer, held for the socket that declares what the loader loaded. */
-type HeldAnswer = { callId: string; name: string; readBack: string; parts?: InteractionPart[] };
+type HeldAnswer = {
+  callId: string;
+  name: string;
+  readBack: string;
+  parts?: InteractionPart[];
+  scheduling?: LiveToolScheduling;
+};
 
 type HeldCall = {
   operationId: string;
@@ -1006,6 +1013,12 @@ function buildLiveSession(args: {
   /** The context the socket holds outside history: the opening context, then the host's latest. */
   let contextGiven: readonly string[] = args.openingContext?.texts ?? [];
   const loader = profileToolsSpec(profile)?.t2Loader;
+  /**
+   * A declared tool's live settings, which set how the model takes each answer to its call. They
+   * are read from the declaration, so a session with no registry of its own has them too.
+   */
+  const liveOf = (name: string): ToolLive | undefined =>
+    snapshot.wire.find((tool) => tool.name === name)?.live;
   /** The function tools the open socket declares. */
   let declared = new Set(snapshot.wire.map((tool) => tool.name));
   /**
@@ -1089,9 +1102,16 @@ function buildLiveSession(args: {
     readBack: string,
     parts?: InteractionPart[],
   ) => {
+    const scheduling = liveOf(held.name)?.scheduling;
     recordToolSettle({ name: held.name, callId, arguments: held.arguments }, readBack, parts);
     assertOpen();
-    const answer: HeldAnswer = { callId, name: held.name, readBack, ...(parts ? { parts } : {}) };
+    const answer: HeldAnswer = {
+      callId,
+      name: held.name,
+      readBack,
+      ...(parts ? { parts } : {}),
+      ...(scheduling ? { scheduling } : {}),
+    };
     const loads = held.name === loader && snapshot.wire.some((tool) => !declared.has(tool.name));
     if (reopen && !reopen.started) {
       reopen.answers.push(answer);
@@ -1107,7 +1127,7 @@ function buildLiveSession(args: {
       return;
     }
     reopen?.sentDuring.add(callId);
-    connection.sendToolResponse(callId, held.name, readBack, parts);
+    connection.sendToolResponse(callId, held.name, readBack, parts, scheduling);
   };
 
   /** What the new socket is seeded with: history, less the answers it is sent after setup, plus what is open. */
@@ -1151,7 +1171,7 @@ function buildLiveSession(args: {
       return next;
     });
     for (const a of pending.answers)
-      connection.sendToolResponse(a.callId, a.name, a.readBack, a.parts);
+      connection.sendToolResponse(a.callId, a.name, a.readBack, a.parts, a.scheduling);
     opened.then(
       () => {
         end();
@@ -2137,7 +2157,7 @@ function buildLiveSession(args: {
               message: labelText('session.tool_aborted', { tool: name }, profile.labels),
             }),
           );
-          connection.sendToolResponse(callId, name, readBack);
+          connection.sendToolResponse(callId, name, readBack, undefined, liveOf(name)?.scheduling);
         }
         return false;
       }

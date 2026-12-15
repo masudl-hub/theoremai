@@ -1942,7 +1942,7 @@ function queuedSound() {
   };
 }
 
-Deno.test('a reply the guardrails withhold stops the sound already queued in the page', async () => {
+Deno.test('a reply the guardrails withhold stops the queued sound and ends the call, with or without a handle', async () => {
   for (const handle of [[], [handleEvent('handle-1')]]) {
     const live = liveHarness();
     const { client, ends } = endingClient(live);
@@ -1962,9 +1962,8 @@ Deno.test('a reply the guardrails withhold stops the sound already queued in the
         new CloseEvent('close', { wasClean: true, code: 1011 }),
       );
       assertEquals(sound.stops, 1);
-      // With a resumption handle the client reads the close as a drop and takes the call up again.
-      if (handle.length === 0) assertEquals(ends, ['failed:safety']);
-      else assertEquals([ends, live.waits()], [[], [500]]);
+      // A resumption handle does not take the call up again: the call ends with no wait.
+      assertEquals([ends, live.waits(), live.sockets.length], [['failed:safety'], [], 1]);
     } finally {
       client.disconnect();
       live.restore();

@@ -78,6 +78,7 @@ import { Icons, type TheoremIconGlyph } from './icons.ts';
 import { composerDrawerLabel, type LabelText, type ToolLabelCase } from './labels.ts';
 import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
 import { VoiceNote } from './VoiceNote.tsx';
+import { videoPoster } from './video-poster.ts';
 
 const NO_FOCUS_RING = { '--focus-outline-width': '0px' } as React.CSSProperties;
 /** why: A hint stays one line; the pill row scrolls its pills instead. */
@@ -226,6 +227,9 @@ export type LiveComposerBarProps = Omit<
 };
 
 const isImage = (file: File) => file.type.startsWith('image/');
+const isVideo = (file: File) => file.type.startsWith('video/');
+/** A picture or a video: drawn as a tile with its picture, a video's its first frame. */
+const isTile = (file: File) => isImage(file) || isVideo(file);
 const anyFile = () => true;
 
 /**
@@ -245,6 +249,34 @@ function useObjectUrls(
       for (const url of urls) if (url) URL.revokeObjectURL(url);
     };
   }, [files, keep]);
+  return made?.files === files ? made.urls : [];
+}
+
+/**
+ * Each video's first frame (`videoPoster`), read once the files change, revoked when they change
+ * again; undefined for a file that is not a video, until its frame is read, or when it cannot be.
+ */
+function useVideoPosters(files: readonly File[]): (string | undefined)[] {
+  const [made, setMade] = useState<{ files: readonly File[]; urls: (string | undefined)[] }>();
+  useEffect(() => {
+    let isCurrent = true;
+    const urls: (string | undefined)[] = files.map(() => undefined);
+    void Promise.all(
+      files.map(async (file, index) => {
+        if (!isVideo(file)) return;
+        const poster = await videoPoster(file);
+        if (poster === null) return;
+        if (!isCurrent) return URL.revokeObjectURL(poster);
+        urls[index] = poster;
+      }),
+    ).then(() => {
+      if (isCurrent) setMade({ files, urls });
+    });
+    return () => {
+      isCurrent = false;
+      for (const url of urls) if (url) URL.revokeObjectURL(url);
+    };
+  }, [files]);
   return made?.files === files ? made.urls : [];
 }
 
@@ -528,10 +560,10 @@ function composerStatus(args: {
 
 type StagedFile = { file: File; index: number; preview?: string };
 
-/** Pending messages, then two uniform rows: 64px tiles (images, voice notes), then file tokens. */
+/** Pending messages, then two uniform rows: 64px tiles (images, videos, voice notes), then file tokens. */
 function PendingDrawerContent(props: {
   messages: readonly ComposerPendingMessage[];
-  imageFiles: readonly StagedFile[];
+  tileFiles: readonly StagedFile[];
   otherFiles: readonly StagedFile[];
   voiceFiles: readonly File[];
   voiceUrls: readonly (string | undefined)[];
@@ -549,9 +581,9 @@ function PendingDrawerContent(props: {
           {...props.pendingActions}
         />
       ))}
-      {props.imageFiles.length + props.voiceFiles.length > 0 ? (
+      {props.tileFiles.length + props.voiceFiles.length > 0 ? (
         <HStack gap={2} wrap="wrap" vAlign="center">
-          {props.imageFiles.map(({ file, index, preview }) => (
+          {props.tileFiles.map(({ file, index, preview }) => (
             <Thumbnail
               key={`${file.name}:${String(index)}`}
               src={preview}
@@ -809,18 +841,22 @@ function ComposerHint({ hint, onAction }: { hint: ComposerHintData; onAction: ()
   );
 }
 
-/** Staged files split into image tiles and file tokens, with object URLs for previews and voice notes. */
+/**
+ * Staged files split into tiles (pictures, and videos by their first frame) and file tokens, with
+ * object URLs for previews and voice notes.
+ */
 function useStagedFiles(pendingFiles: readonly File[], pendingVoice: readonly File[]) {
   const previews = useObjectUrls(pendingFiles, isImage);
+  const posters = useVideoPosters(pendingFiles);
   const voiceUrls = useObjectUrls(pendingVoice, anyFile);
   const staged: StagedFile[] = pendingFiles.map((file, index) => ({
     file,
     index,
-    preview: previews[index],
+    preview: previews[index] ?? posters[index],
   }));
   return {
-    imageFiles: staged.filter((entry) => isImage(entry.file)),
-    otherFiles: staged.filter((entry) => !isImage(entry.file)),
+    tileFiles: staged.filter((entry) => isTile(entry.file)),
+    otherFiles: staged.filter((entry) => !isTile(entry.file)),
     voiceUrls,
   };
 }

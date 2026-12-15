@@ -180,3 +180,4 @@ export {
   type ToolMediaShown,
 } from './tool-media.tsx';
 export { ChartCard, type TraceFill } from './trace-patterns.tsx';
+export { videoPoster } from './video-poster.ts';

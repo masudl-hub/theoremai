@@ -148,6 +148,6 @@ Deno.test('a card opens on the draft it is given, answers and all', () => {
   assert(html.includes('Who comes?'));
   assert(html.includes('2/2'));
   assert(html.includes('Two of us'));
-  assert(html.includes('Back'));
+  assert(html.includes('← back'));
   assert(html.includes('Send answers'));
 });

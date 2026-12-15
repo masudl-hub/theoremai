@@ -84,18 +84,73 @@ export const theoremTheme: DefinedTheme = defineTheme({
     },
     // why: The question card's fields sit on the composer's own surface, filled and without an
     // outline, as the composer's text field does; the composer marks the card `data-theorem-ask`.
+    // why: The question card (`AskComposer`, marked `data-theorem-ask`) keeps the approved
+    // round-two spacing: content on a 16px line from the card's edges, rows inset 8px, the
+    // footer inset 8px, 4px between rows, square corners on every control, no outlines.
     'chat-composer': {
       base: {
+        ':where([data-theorem-ask]) > div': {
+          padding: '0',
+          gap: '0',
+          borderRadius: '16px',
+        },
+        ':where([data-theorem-ask]) > div > div:first-child': { padding: '16px 16px 8px' },
+        ':where([data-theorem-ask]) > div > div:last-child': { padding: '8px' },
+        ':where([data-theorem-ask]) [data-ask-heading]': {
+          fontSize: '15px',
+          lineHeight: '24px',
+        },
+        ':where([data-theorem-ask]) [data-ask-description]': {
+          fontSize: '13px',
+          lineHeight: '20px',
+        },
+        ':where([data-theorem-ask]) [data-ask-meta]': { height: '24px', flexShrink: '0' },
+        ':where([data-theorem-ask]) [data-ask-progress]': {
+          fontSize: '12px',
+          lineHeight: '24px',
+        },
+        ':where([data-theorem-ask]) .astryx-button': { borderRadius: '8px' },
+        ':where([data-theorem-ask]) [data-ask-close]': {
+          width: '24px',
+          height: '24px',
+          minWidth: '24px',
+          padding: '0',
+          borderRadius: '4px',
+        },
+        // why: Back is the app's back link: plain muted mono words, brighter on hover, no fill.
+        ':where([data-theorem-ask]) [data-ask-back]': {
+          fontFamily: 'var(--font-family-code)',
+          fontSize: '12px',
+          fontWeight: '400',
+          padding: '8px',
+          height: 'auto',
+          backgroundColor: 'transparent',
+          color: 'var(--color-text-secondary)',
+          borderRadius: '0',
+        },
+        ':where([data-theorem-ask]) [data-ask-back]:hover': {
+          backgroundColor: 'transparent',
+          color: 'var(--color-text-primary)',
+        },
+        ':where([data-theorem-ask]) [data-ask-back]:disabled': { opacity: '0.4' },
+        ':where([data-theorem-ask]) [data-ask-primary]': {
+          fontSize: '13px',
+          height: '32px',
+          paddingBlock: '8px',
+          paddingInline: '16px',
+        },
         ':where([data-theorem-ask]) :is(.astryx-text-input, .astryx-number-input, .astryx-text-area, .astryx-date-input, .astryx-file-input)':
           {
             borderColor: 'transparent',
             backgroundColor: 'var(--color-neutral)',
+            borderRadius: '8px',
           },
         ':where([data-theorem-ask]) .astryx-text-area-control': { backgroundColor: 'transparent' },
-        // why: "Something else" is its placeholder alone, and a one-line answer sits on a rule.
+        // why: "Something else" is its placeholder alone, its words on the rows' 8px inset.
         ':where([data-theorem-ask]) [data-ask-bare] .astryx-text-input': {
           backgroundColor: 'transparent',
-          paddingInline: '0',
+          paddingInline: '8px',
+          minHeight: '36px',
         },
         ':where([data-theorem-ask]) [data-ask-underline] .astryx-text-input': {
           backgroundColor: 'transparent',
@@ -103,33 +158,69 @@ export const theoremTheme: DefinedTheme = defineTheme({
           borderRadius: '0',
           borderBottomColor: 'var(--color-border)',
         },
-        // why: A choice is a filled row; the picked one fills deeper. No row has an outline.
-        ':where([data-theorem-ask]) [data-ask-fill]': { borderRadius: 'var(--radius-element)' },
+        // why: A choice is a filled row, 8px inside and 4px from the next; the picked one fills deeper.
+        ':where([data-theorem-ask]) [data-ask-fill]': {
+          borderRadius: '8px',
+          paddingBlock: '8px',
+          paddingInline: '8px',
+          gap: '8px',
+        },
+        ':where([data-theorem-ask]) [data-ask-fill] + [data-ask-fill]': { marginTop: '4px' },
         ':where([data-theorem-ask]) [data-ask-fill="filled"]': {
           backgroundColor: 'var(--color-neutral)',
         },
         ':where([data-theorem-ask]) [data-ask-fill="picked"]': {
           backgroundColor: 'light-dark(oklch(0 0 0 / 14%), oklch(1 0 0 / 16%))',
         },
-        ':where([data-theorem-ask]) [data-ask-pad]': {
-          paddingBlock: 'var(--spacing-2)',
-          paddingInline: 'var(--spacing-3)',
-        },
-        ':where([data-theorem-ask]) [data-ask-pair]': { padding: 'var(--spacing-1)' },
-        // why: A choice's number is a plain filled square, not a keyboard key.
+        // why: A choice's number is a plain filled square, not a keyboard key; a rank's is its digit.
         ':where([data-theorem-ask]) [data-ask-place]': {
           display: 'inline-flex',
           alignItems: 'center',
           justifyContent: 'center',
           minWidth: '24px',
           height: '24px',
-          borderRadius: 'var(--radius-element)',
+          borderRadius: '4px',
           backgroundColor: 'light-dark(oklch(0 0 0 / 6%), oklch(1 0 0 / 8%))',
+        },
+        ':where([data-theorem-ask]) [data-ask-rank]': { display: 'inline-block', width: '16px' },
+        ':where([data-theorem-ask]) [data-ask-caption]': { marginTop: '16px', marginBottom: '8px' },
+        // why: Soft and Hard are one square group, 2px inside, not pills in a pill.
+        ':where([data-theorem-ask]) [data-ask-pair]': {
+          padding: '2px',
+          gap: '2px',
+          borderRadius: '8px',
+          marginTop: '0',
+        },
+        ':where([data-theorem-ask]) [data-ask-pair] .astryx-button': {
+          borderRadius: '6px',
+          height: 'auto',
+          paddingBlock: '4px',
+          paddingInline: '8px',
+          fontSize: '12px',
+        },
+        ':where([data-theorem-ask]) [data-ask-anchors]': { fontSize: '11px' },
+        ':where([data-theorem-ask]) [data-ask-stops] .astryx-button': {
+          height: '32px',
+          borderRadius: '4px',
+          fontSize: '12px',
+        },
+        ':where([data-theorem-ask]) [data-ask-step="md"]': {
+          width: '32px',
+          height: '32px',
+          minWidth: '32px',
+          borderRadius: '8px',
+        },
+        ':where([data-theorem-ask]) [data-ask-step="sm"]': {
+          width: '24px',
+          height: '24px',
+          minWidth: '24px',
+          padding: '0',
+          borderRadius: '4px',
         },
         ':where([data-theorem-ask]) [data-ask-box]': {
           display: 'block',
           height: '16px',
-          borderRadius: '4px',
+          borderRadius: '2px',
           backgroundColor: 'var(--color-neutral)',
         },
         ':where([data-theorem-ask]) [data-ask-box="on"]': {

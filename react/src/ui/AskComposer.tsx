@@ -187,12 +187,12 @@ function Place({ n }: { n: number }) {
 
 export function AskHeading({ question, xstyle }: AskSlotProps) {
   return (
-    <VStack gap={1}>
-      <Text type="large" weight="semibold" xstyle={xstyle.heading}>
+    <VStack gap={0}>
+      <Text data-ask-heading="" weight="medium" xstyle={xstyle.heading}>
         {question.label}
       </Text>
       {question.description ? (
-        <Text type="supporting" color="secondary" xstyle={xstyle.description}>
+        <Text data-ask-description="" color="secondary" xstyle={xstyle.description}>
           {question.description}
         </Text>
       ) : null}
@@ -204,7 +204,7 @@ export function AskProgress({ step, count, xstyle }: AskSlotProps) {
   const t = useLabels();
   if (count < 2) return null;
   return (
-    <Text type="supporting" color="secondary" hasTabularNumbers xstyle={xstyle.progress}>
+    <Text data-ask-progress="" color="secondary" hasTabularNumbers xstyle={xstyle.progress}>
       {t('@theorem.ask.progress', { step: step + 1, count })}
     </Text>
   );
@@ -220,6 +220,7 @@ export function AskSkip({ asked, sending, onSkip, xstyle }: AskSlotProps) {
       tooltip={t('@theorem.ask.skip')}
       variant="ghost"
       size="sm"
+      data-ask-close=""
       isDisabled={sending}
       onClick={onSkip}
       xstyle={xstyle.skip}
@@ -250,6 +251,7 @@ export function AskBack({ step, sending, onBack, xstyle }: AskSlotProps) {
     <Button
       label={t('@theorem.ask.back')}
       variant="ghost"
+      data-ask-back=""
       isDisabled={sending || step === 0}
       onClick={onBack}
       xstyle={xstyle.back}
@@ -269,6 +271,7 @@ export function AskPrimary({ asked, action, sending, onPrimary, xstyle }: AskSlo
     <Button
       label={label}
       variant="primary"
+      data-ask-primary=""
       isLoading={sending}
       onClick={onPrimary}
       xstyle={xstyle.primary}
@@ -435,7 +438,7 @@ function ScaleField({ question, answer, onAnswer, isDisabled, xstyle }: AskField
   const stops = Array.from({ length: ASK_SCALE_STOPS }, (_, at) => at + 1);
   return (
     <VStack gap={2} xstyle={xstyle.field}>
-      <HStack justify="between" gap={3}>
+      <HStack justify="between" gap={4} data-ask-anchors="">
         <Text type="supporting" color="secondary">
           {question.minLabel}
         </Text>
@@ -443,7 +446,7 @@ function ScaleField({ question, answer, onAnswer, isDisabled, xstyle }: AskField
           {question.maxLabel}
         </Text>
       </HStack>
-      <Grid columns={ASK_SCALE_STOPS} gap={2}>
+      <Grid columns={ASK_SCALE_STOPS} gap={1} data-ask-stops="">
         {stops.map((stop) => (
           <Button
             key={stop}
@@ -476,12 +479,13 @@ function Stepper(props: {
   const t = useLabels();
   const { value, step, min, max } = props;
   return (
-    <HStack gap={2} align="center">
+    <HStack gap={props.size === 'md' ? 6 : 2} align="center">
       <IconButton
         icon={<Icons.askLess />}
         label={t('@theorem.ask.less')}
         variant="secondary"
         size={props.size}
+        data-ask-step={props.size}
         isDisabled={props.isDisabled || value - step < min}
         onClick={() => props.onChange(value - step)}
       />
@@ -491,6 +495,7 @@ function Stepper(props: {
         label={t('@theorem.ask.more')}
         variant="secondary"
         size={props.size}
+        data-ask-step={props.size}
         isDisabled={props.isDisabled || value + step > max}
         onClick={() => props.onChange(value + step)}
       />
@@ -586,7 +591,13 @@ function RankingField({
               itemKey={id}
               data-ask-fill="filled"
               label={byId.get(id)?.label ?? id}
-              startContent={<Place n={at + 1} />}
+              startContent={
+                <span data-ask-rank="">
+                  <Text type="supporting" color="secondary" hasTabularNumbers>
+                    {at + 1}
+                  </Text>
+                </span>
+              }
               endContent={
                 <IconButton
                   icon={<Icons.remove />}
@@ -605,7 +616,7 @@ function RankingField({
       {rest.length ? (
         <VStack gap={1}>
           {ranked.length ? (
-            <Text type="supporting" color="secondary">
+            <Text type="supporting" color="secondary" data-ask-caption="">
               {t('@theorem.ask.not_ranked')}
             </Text>
           ) : null}
@@ -962,27 +973,29 @@ function AskComposerBody(props: AskComposerProps) {
         ? { status: { type: 'error' as const, message: t('@theorem.ask.invalid') } }
         : {})}
       input={
-        <VStack gap={3}>
-          <HStack justify="between" align="start" gap={3} xstyle={xstyle.header}>
+        <VStack gap={4}>
+          <HStack justify="between" align="start" gap={4} xstyle={xstyle.header}>
             <StackItem size="fill">{draw('heading', AskHeading)}</StackItem>
-            <HStack gap={1} align="center">
+            <HStack gap={2} align="center" data-ask-meta="">
               {draw('progress', AskProgress)}
               {draw('skip', AskSkip)}
             </HStack>
           </HStack>
-          <QuestionField
-            fields={props.fields}
-            question={question}
-            answer={answer?.mode === 'something_else' ? undefined : answer}
-            onAnswer={(next) =>
-              answerWith(withOwnWords(question, next ?? undefined, slot.ownWords))
-            }
-            invalid={invalid.has(question.id)}
-            isDisabled={sending}
-            uploadImage={props.uploadImage}
-            xstyle={xstyle}
-          />
-          {draw('somethingElse', AskSomethingElse)}
+          <VStack gap={1}>
+            <QuestionField
+              fields={props.fields}
+              question={question}
+              answer={answer?.mode === 'something_else' ? undefined : answer}
+              onAnswer={(next) =>
+                answerWith(withOwnWords(question, next ?? undefined, slot.ownWords))
+              }
+              invalid={invalid.has(question.id)}
+              isDisabled={sending}
+              uploadImage={props.uploadImage}
+              xstyle={xstyle}
+            />
+            {draw('somethingElse', AskSomethingElse)}
+          </VStack>
         </VStack>
       }
       footerActions={draw('back', AskBack)}

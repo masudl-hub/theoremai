@@ -641,8 +641,9 @@ export const THEOREM_UI_CATALOG = {
     description: 'The question card button that skips the questions.',
   },
   '@theorem.ask.back': {
-    defaultMessage: 'Back',
-    description: 'The question card button to the question before.',
+    defaultMessage: '← back',
+    description:
+      "The question card's link to the question before, worded as the app's other back links.",
   },
   '@theorem.ask.next': {
     defaultMessage: 'Next',

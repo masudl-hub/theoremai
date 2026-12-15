@@ -333,6 +333,8 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
   'ask.scale':
     'Told to the model for a scale answer. Takes {value}, {stops}, {minLabel} and {maxLabel}.',
   'ask.skipped': 'Told to the model when the user skipped an ask_user_question card.',
+  'ask.unknown_ref':
+    'Told to the model when ask_user_question names an option by an id its resolver does not give. Takes {kind} and {id}.',
   'ask.answer':
     'Told to the model for each answer of an ask_user_question card. Takes {question} and {answer}.',
   'tool.awaiting_user':

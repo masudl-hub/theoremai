@@ -18,6 +18,12 @@ import {
 } from '../guardrails/event-schemas.ts';
 import type { ErrorKind } from '../guardrails/theorem-error.ts';
 import { type JsonObject, type JsonValue, jsonObjectSchema, jsonValueSchema } from './json.ts';
+import {
+  type AskAllows,
+  type AskCard,
+  askAllowsSchema,
+  askCardSchema,
+} from './tools/ask/questions.ts';
 import { LIVE_TOOL_BEHAVIORS, LIVE_TOOL_SCHEDULINGS, type ToolLive } from './tools/live.ts';
 import { type UserPart, userPartSchema } from './user-parts.ts';
 import type { Equals } from './util/exact-type.ts';
@@ -633,23 +639,27 @@ const toolWarning = z.object({
 true satisfies Equals<z.infer<typeof toolWarning>, ToolWarning>;
 
 /**
- * A tool completed by asking the user something (`docs/contracts/stages.md`).
- * `prompt` and every option are trimmed and never blank; a `choice` offers at
- * least one option.
+ * A tool completed by asking the user something (`docs/contracts/stages.md`): a card of
+ * questions, as `ask_user_question` returns it. The answers arrive as the user's next turn.
+ * Other fields of the output are allowed and ignored.
  */
-export type AwaitingUserInput = {
+export interface AwaitingUserInput {
   status: typeof AWAITING_USER_INPUT_STATUS;
+  kind: 'questions';
+  /** One line naming what the questions are for. */
   prompt: string;
-} & ({ kind: 'confirm' | 'text'; options?: string[] } | { kind: 'choice'; options: string[] });
-const awaitingBase = { status: z.literal(AWAITING_USER_INPUT_STATUS), prompt: nonEmptyText };
-const awaitingUserInput = z.discriminatedUnion('kind', [
-  z.object({
-    ...awaitingBase,
-    kind: z.enum(['confirm', 'text']),
-    options: z.array(nonEmptyText).optional(),
-  }),
-  z.object({ ...awaitingBase, kind: z.literal('choice'), options: z.array(nonEmptyText).min(1) }),
-]);
+  /** The card the user answers, every option resolved. */
+  card: AskCard;
+  /** What the user may do beyond picking an answer. */
+  allows: AskAllows;
+}
+const awaitingUserInput = z.object({
+  status: z.literal(AWAITING_USER_INPUT_STATUS),
+  kind: z.literal('questions'),
+  prompt: nonEmptyText,
+  card: askCardSchema,
+  allows: askAllowsSchema,
+});
 true satisfies Equals<z.infer<typeof awaitingUserInput>, AwaitingUserInput>;
 /** The schema a pause for user input parses against. */
 export const awaitingUserInputSchema: z.ZodType<AwaitingUserInput> = awaitingUserInput;

@@ -280,6 +280,49 @@ Profile JSON and provider events cannot supply either one.
 
 A claim that has no confirmed outcome (`ToolOperationUncertainty`) never becomes an approval again. Check the destination before you create a replacement action.
 
+### Ask the user
+
+Use `ask_user_question` when the model should stop and ask the user a few questions before it goes on, for example which plants a repotting plan covers and how much time the user has. The user answers them on one card instead of in a chat back and forth.
+
+The model writes a card of up to 12 questions. Each question has a kind (`ASK_QUESTION_KINDS`): `text`, `textarea`, `confirm`, `single_select`, `multi_select`, `entity_picker`, `scale`, `number`, `date`, `ranking`, `allocation`, `constraint_list`, or `image_upload`. The call completes as awaiting the user (`awaiting_user_input`, kind `questions`), and the turn ends. The user's answers arrive as their next turn.
+
+Register the tool with `askUserQuestionTool`, and allow it on the profile like any tool:
+
+```ts
+import { askUserQuestionTool } from "@theoremjs/agents";
+
+registerTool(
+  askUserQuestionTool({
+    kinds: { allocation: false, constraint_list: false },
+    questions: { max: 6 },
+  }),
+);
+```
+
+Every setting is optional:
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| `kinds` | Takes a kind away with `false`. The model's schema lists only the kinds that stay. | every kind |
+| `questions` | `{ min, max }`: how many questions one call may ask. | 1 to 12 |
+| `resolve` | One resolver per kind of id, so the model can name an option by an id (see below). | none |
+| `agentDecides`, `somethingElse`, `skip` | Whether the user may leave a question to the model, answer in their own words, or skip the card. The card says which in `allows`. | `true` |
+| `name`, `description` | The tool's name and what the model reads about it. | `ask_user_question` |
+
+An option can name one of your objects by id, such as a plant, instead of words. Give a resolver for that kind of id. The resolver gets the ids and the call's `ToolContext`, and returns what the user sees for each id that this user may see. An id it leaves out refuses the call, and the model reads why (`ask.unknown_ref`). The model cannot write the words of a resolved option. `returns` picks what the model reads back: its id only, by default.
+
+```ts
+declare const plantsOf: (keeper: unknown, ids: readonly string[]) => { id: string; label: string }[];
+
+const askWithPlants = askUserQuestionTool({
+  resolve: {
+    plant: { resolve: (ids, call) => plantsOf(call.host, ids), returns: ["label"] },
+  },
+});
+```
+
+The model reads the card it wrote, and the fields each resolver `returns`. It never reads a resolved option's picture. `askAnswerIssues` checks the user's answers against the card, and `askResponseText` words them for the model with the `ask.*` labels.
+
 ---
 
 ## Guardrails
@@ -465,7 +508,8 @@ Named exports from the root barrel (same symbols hosts get from `@theoremjs/agen
 | Schema | `PROFILE_FIELDS`, `PROFILE_GRAPH`, `PROFILE_TYPES`, `PROFILE_ID_MAX_CHARS`, `PROFILE_HANDLE_MAX_CHARS`, `EXTRA_FIELDS`, `REQUEST_FIELDS`, `API_EXPORTS`, `fieldMeta`, `catalogPathFor`, `DYNAMIC_FIELD_PARENTS`, `spineFacetsForProfileType`, `profileGraphFacet`, `ProfileGraphFacet`, `ProfileGraphFacetId`, `ProfileGraphEditor`, `ProfileGraphRole`, `THINKING_LEVELS`, `KEY_SLOT_NAME`, `isKeySlotName`, `MEDIA_INPUT_KINDS`, `MEDIA_INPUT_KIND_VALUES`, `MEDIA_WILDCARDS`, `ATTACHMENT_ACCEPT_MIMES`, `IMAGE_ATTACHMENT_ACCEPT_MIMES`, `VOICE_ACCEPT_MIMES`, `SUMMARY_MODES`, `STREAM_MODES`, `SPEECH_AUDIO_FORMATS`, `COMPACTION_METERS`, `COMPACTION_OUTCOMES`, `COMPACTION_TIMINGS`, `TURN_STAGES`, `TURN_INJECT_STAGES`, `TURN_STOP_KINDS`, `CONTINUE_STOP_KINDS`, `PARTIAL_REPLY_MODES`, `PartialReplyMode`, `TOOL_GATE_KINDS`, `AWAITING_USER_INPUT_KINDS`, `AWAITING_USER_INPUT_STATUS`, `TOOL_LOAD_TIERS`, `TOOL_ACCESS`, `TOOL_PERMISSION`, `TOOL_TYPES`, `AUTH_UNAUTHENTICATED_POLICIES`, `HTTP_METHODS`, `STUDIO_AUTH_TYPES`, `TOOL_AUTH_TYPES`, `AuthUnauthenticatedPolicy`, `CustomToolType`, `HttpMethod`, `StudioAuthType`, `ToolAccess`, `ToolAuthType`, `ToolPermission`, `ToolType`, `LIVE_ACTIVITY_HANDLINGS`, `LIVE_START_SENSITIVITIES`, `LIVE_END_SENSITIVITIES` |
 | Scope | `KernelScope`, `createKernelScope`, `defaultKernelScope`, `KernelRegistry`, `createKernelRegistry` |
 | Profiles | `ProfileDefinition`, `ProfileDefinitionBase`, `TextProfileDefinition`, `ImageProfileDefinition`, `SpeechProfileDefinition`, `TranscriptionProfileDefinition`, `LiveProfileDefinition`, `HostProfileDefinition`, `DecisionProfileDefinition`, `EmbeddingProfileDefinition`, `ProfileRegistry`, `createProfileRegistry`, `clearProfiles`, `defineProfile`, `getProfile`, `hasProfile`, `listProfiles`, `registerProfile`, `registerProfiles`, `projectProfile`, `resolveTurn`, `pickModel`, `resolveTurnSystemPrompt`, `systemLinesProblem` |
-| Tools | `ToolContext`, `ToolAccessByInput` (an access picked per call), `ToolCallCost`, `ToolCallUsage`, `LabelName` (a run's name for a value a label shows), `failedActivity` (a call's failed label, from its tool's labels and its input), `GateReference`, `gateReferenceSchema`, `ToolRegistry`, `assertToolSettings`, `createToolRegistry`, `registerTool`, `registerTools`, `invokeTool`, `invokeToolStep`, `runTool`, `runToolStep`, `RunToolStepRequest`, `SettledToolCall`, `ToolCallResult`, `ToolStepCallResult`, `GATE_DECISIONS`, `GateDecision`, `askUserTool`, `registerHarnessTools`, `getTool`, `hasTool`, `requireTool`, `listTools`, `resetTools`, `formatToolResult`, `formatToolFailureForModel`, `prepareTurnToolSnapshot`, `buildHttpToolTarget`, `executeHttpTool`, `executeMcpTool`, `parseMcpRpcResponse`, `isUnsupportedMcpProtocolError`, `MCP_PROTOCOL_VERSIONS`, `mcpRequestMeta`, `McpProtocolVersion`, `resolveToolAuth`, `credentialPlacement`, `withCredentialQuery`, `CredentialQuery`, `sealedCredentialHost`, `SealedSlot`, `SealedCredentialHostOptions`, `probeTool`, `ProbeToolOptions`, `ToolProbe`, `ToolProbeAnswer`, `ToolProbeTarget`, `uncheckedOutput`, `UncheckedOutput`, `ToolFailed`, `StatedToolFailure`, `McpRpcResponse`, `ModelToolResult`, `ToolStreamEvent`, `ToolStepEvent` (a step a function tool reports as it runs), `ToolStepDef` (a step's schemas and labels), `PageAnswer`, `PageFailure`, `pageFailureSchema`, `ToolMediaEntry` (one entry of an HTTP or MCP tool's media hook) |
+| Tools | `ToolContext`, `ToolAccessByInput` (an access picked per call), `ToolCallCost`, `ToolCallUsage`, `LabelName` (a run's name for a value a label shows), `failedActivity` (a call's failed label, from its tool's labels and its input), `GateReference`, `gateReferenceSchema`, `ToolRegistry`, `assertToolSettings`, `createToolRegistry`, `registerTool`, `registerTools`, `invokeTool`, `invokeToolStep`, `runTool`, `runToolStep`, `RunToolStepRequest`, `SettledToolCall`, `ToolCallResult`, `ToolStepCallResult`, `GATE_DECISIONS`, `GateDecision`, `registerHarnessTools`, `getTool`, `hasTool`, `requireTool`, `listTools`, `resetTools`, `formatToolResult`, `formatToolFailureForModel`, `prepareTurnToolSnapshot`, `buildHttpToolTarget`, `executeHttpTool`, `executeMcpTool`, `parseMcpRpcResponse`, `isUnsupportedMcpProtocolError`, `MCP_PROTOCOL_VERSIONS`, `mcpRequestMeta`, `McpProtocolVersion`, `resolveToolAuth`, `credentialPlacement`, `withCredentialQuery`, `CredentialQuery`, `sealedCredentialHost`, `SealedSlot`, `SealedCredentialHostOptions`, `probeTool`, `ProbeToolOptions`, `ToolProbe`, `ToolProbeAnswer`, `ToolProbeTarget`, `uncheckedOutput`, `UncheckedOutput`, `ToolFailed`, `StatedToolFailure`, `McpRpcResponse`, `ModelToolResult`, `ToolStreamEvent`, `ToolStepEvent` (a step a function tool reports as it runs), `ToolStepDef` (a step's schemas and labels), `PageAnswer`, `PageFailure`, `pageFailureSchema`, `ToolMediaEntry` (one entry of an HTTP or MCP tool's media hook) |
+| Ask the user | `askUserQuestionTool`, `askCardInputSchema`, `askUserQuestionOutputSchema`, `ASK_RESOLVED_FIELDS`, `ASK_QUESTION_KINDS`, `ASK_OPTION_KINDS`, `ASK_SOMETHING_ELSE_KINDS`, `ASK_MAX_QUESTIONS`, `ASK_MAX_OPTIONS`, `ASK_MAX_IMAGES`, `ASK_ALLOCATION_BOXES`, `ASK_SCALE_STOPS`, `ASK_ANSWER_ISSUE_CODES`, `askCardSchema`, `askQuestionSchema`, `askQuestionSchemas`, `askOptionSchema`, `askWrittenOptionSchema`, `askAllowsSchema`, `askAnswerSchema`, `askResponseSchema`, `askIdSchema`, `askAnswerIssues`, `askAnswerText`, `askResponseText`, `askChoicesOf`, `askMapOptions`, `askOptionKey`, `askQuestionIdsUnique`, `askTakesSomethingElse`, `isAskOptionKind`, `AskUserQuestionConfig`, `AskUserQuestionToolDef`, `AskUserQuestionOutput`, `AskOptionResolver`, `AskResolvedOption`, `AskResolvedField`, `AskResolvedReadBack`, `AskCardInput`, `AskCard`, `AskAllows`, `AskQuestion`, `AskQuestionInput`, `AskQuestionOf`, `AskQuestionSchemas`, `AskQuestionBase`, `AskQuestionKind`, `AskOptionKind`, `AskSomethingElseKind`, `AskOption`, `AskOptionInput`, `AskWrittenOption`, `AskRefOption`, `AskOptionImage`, `AskAnswer`, `AskAnswerOf`, `AskAnswered`, `AskAgentDecides`, `AskSomethingElse`, `AskAnswerValues`, `AskConstraints`, `AskImage`, `AskResponse`, `AskAnswerIssue`, `AskAnswerIssueCode` — see [Ask the user](#ask-the-user) |
 | Tool execution | `ToolBackground`, `ToolLive`, `LiveToolBehavior`, `LiveToolScheduling`, `LIVE_TOOL_BEHAVIORS`, `LIVE_TOOL_SCHEDULINGS`, `ToolBackgroundCall`, `ToolBackgroundHandle`, `ToolBackgroundService`, `ToolBackgroundSettled`, `ToolSteerReceipt`, `ToolSteerRefusal`, `ToolOperationReply`, `toolOperationReplySchema`, `BackgroundToolEvent`, `ToolExecutionCoordinator`, `createMemoryToolExecution`, `MemoryToolExecutionOptions`, `authorizeToolReplay`, `BeginToolOperationResult`, `ToolOperationClaim`, `ToolOperationIdentity`, `ToolOperationOutcome`, `ToolOperationUncertainty`, `toolOperationOutcomeSchema`, `SavedToolInvocation`, `savedToolInvocationSchema`, `toolInvocationHash`, `TerminalToolEvent`, `PageToolDispatch`, `PageToolExecution` |
 | Structured | `SchemaRegistry`, `createSchemaRegistry`, `getStructured`, `registerStructured` |
 | Stop / resume | `ProfileTurnBehaviourSpec`, `MediaTurnBehaviourSpec`, `ProfileTurnResumptionSpec`, `TurnContinueFrom`, `TurnStop`, `TurnStopKind`, `ContinueStopKind`, `StepLimitMode`, `CONTINUE_STOP_KINDS`, `AUTO_CONTINUE_DELAY_MS`, `DEFAULT_ALLOW_CONTINUE`, `DEFAULT_AUTO_CONTINUE`, `GenerationStopError`, `isContinueStopKind`, `isGenerationStopError`, `isResumeableStop`, `isUserCancelledStop`, `profileAllowsSteering`, `profileAllowsInject`, `profileTurnResumption`, `resendsFailedCalls`, `shouldAutoContinue`, `turnStopFromClientStreamEnd` |

@@ -18,6 +18,7 @@ export {
   askResponseSchema,
 } from './answers.ts';
 export type {
+  AskAllows,
   AskCard,
   AskOption,
   AskOptionImage,
@@ -28,6 +29,7 @@ export type {
   AskQuestionInput,
   AskQuestionKind,
   AskQuestionOf,
+  AskQuestionSchemas,
   AskRefOption,
   AskSomethingElseKind,
   AskWrittenOption,
@@ -41,9 +43,11 @@ export {
   ASK_QUESTION_KINDS,
   ASK_SCALE_STOPS,
   ASK_SOMETHING_ELSE_KINDS,
+  askAllowsSchema,
   askCardSchema,
   askChoicesOf,
   askIdSchema,
+  askMapOptions,
   askOptionKey,
   askOptionSchema,
   askQuestionIdsUnique,

@@ -215,6 +215,7 @@ export const LABEL_KEYS = [
   'ask.scale',
   'ask.skipped',
   'ask.answer',
+  'ask.unknown_ref',
   'tool.completed_hidden',
   'tool.media_not_kept',
   'tool.t2_loader_needs_snapshot',
@@ -674,6 +675,7 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'ask.scale': '{value} of {stops}, from {minLabel} to {maxLabel}',
   'ask.skipped': 'The user skipped the questions.',
   'ask.answer': '{question}\n{answer}',
+  'ask.unknown_ref': 'No {kind} has the id {id} that this user can see. Ask about one they have.',
   'tool.completed_hidden': 'Completed.',
   'tool.media_not_kept':
     'The {kind} this call returned was not kept. Call {tool} again to get a new one.',
@@ -736,6 +738,7 @@ const LABEL_PLACEHOLDERS: Partial<Record<LabelKey, readonly string[]>> = {
   'ask.images': ['count'],
   'ask.scale': ['value', 'stops', 'minLabel', 'maxLabel'],
   'ask.answer': ['question', 'answer'],
+  'ask.unknown_ref': ['kind', 'id'],
   'protocol.not_served': ['provider', 'protocol'],
   'protocol.profile_type': ['protocol', 'profileType'],
   'protocol.options': ['apiId', 'protocol', 'issues'],

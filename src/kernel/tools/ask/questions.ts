@@ -187,11 +187,22 @@ function uniqueOptions<O extends AskOptionInput | AskOption>(options: readonly O
   return new Set(options.map(askOptionKey)).size === options.length;
 }
 
+/** One zod schema per question kind, over one option type. */
+export type AskQuestionSchemas<O> = {
+  readonly [K in AskQuestionKind]: z.ZodType<Extract<AskQuestionOf<O>, { kind: K }>>;
+};
+
 /**
  * The zod schema for each question kind, built over one option schema. The tool builds its input
  * from these with the model's option schema, and the card from them with {@linkcode askOptionSchema}.
  */
-export function askQuestionSchemas<O extends AskOptionInput | AskOption>(option: z.ZodType<O>) {
+export function askQuestionSchemas<O extends AskOptionInput | AskOption>(
+  option: z.ZodType<O>,
+): AskQuestionSchemas<O> {
+  return buildQuestionSchemas(option);
+}
+
+function buildQuestionSchemas<O extends AskOptionInput | AskOption>(option: z.ZodType<O>) {
   const base = { id: askIdSchema, label: text, description: text.optional() };
   const options = z
     .array(option)
@@ -266,7 +277,7 @@ export function askQuestionSchemas<O extends AskOptionInput | AskOption>(option:
   } satisfies Record<AskQuestionKind, z.ZodType>;
 }
 
-const shown = askQuestionSchemas(askOptionSchema);
+const shown = buildQuestionSchemas(askOptionSchema);
 const askQuestion = z.discriminatedUnion('kind', [
   shown.text,
   shown.textarea,
@@ -285,6 +296,24 @@ const askQuestion = z.discriminatedUnion('kind', [
 true satisfies Equals<z.infer<typeof askQuestion>, AskQuestion>;
 /** The schema a shown question parses against. */
 export const askQuestionSchema: z.ZodType<AskQuestion> = askQuestion;
+
+/** What the user may do beyond picking an answer. */
+export interface AskAllows {
+  /** Leave a question to the model ("You decide"). */
+  agentDecides: boolean;
+  /** Answer in their own words ("Something else"). */
+  somethingElse: boolean;
+  /** Skip the questions. */
+  skip: boolean;
+}
+const askAllows = z.strictObject({
+  agentDecides: z.boolean(),
+  somethingElse: z.boolean(),
+  skip: z.boolean(),
+});
+true satisfies Equals<z.infer<typeof askAllows>, AskAllows>;
+/** The schema of what the user may do. */
+export const askAllowsSchema: z.ZodType<AskAllows> = askAllows;
 
 /** The card the user answers: the questions, with every option resolved. */
 export interface AskCard {
@@ -330,4 +359,32 @@ export function askTakesSomethingElse(kind: AskQuestionKind): kind is AskSomethi
 export function askChoicesOf(question: AskQuestion): readonly AskOption[] {
   if (question.kind === 'image_upload') return question.slots ?? [];
   return 'options' in question ? question.options : [];
+}
+
+/** `question` with each option (and each slot of an `image_upload`) turned by `map`. */
+export function askMapOptions<A, B>(
+  question: AskQuestionOf<A>,
+  map: (option: A) => B,
+): AskQuestionOf<B> {
+  switch (question.kind) {
+    case 'text':
+    case 'textarea':
+    case 'scale':
+    case 'number':
+    case 'date':
+      return question;
+    case 'confirm':
+      return { ...question, options: [map(question.options[0]), map(question.options[1])] };
+    case 'single_select':
+    case 'multi_select':
+    case 'entity_picker':
+    case 'ranking':
+    case 'allocation':
+    case 'constraint_list':
+      return { ...question, options: question.options.map(map) };
+    case 'image_upload': {
+      const { slots, ...rest } = question;
+      return slots ? { ...rest, slots: slots.map(map) } : rest;
+    }
+  }
 }

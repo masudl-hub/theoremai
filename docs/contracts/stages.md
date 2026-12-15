@@ -160,7 +160,7 @@ interface StageResult {
    * the call is still refused, without them.
    */
   deny?: { code?: string; message?: string; details?: Record<string, unknown> };
-  /** pre_tool only — request confirm/permission gate (not ask_user). Once the user grants it, the call's resume asks nothing more. */
+  /** pre_tool only — request confirm/permission gate (not ask_user_question). Once the user grants it, the call's resume asks nothing more. */
   confirm?: true | { summary?: string };
   /**
    * pre_tool: `{ input }` replaces the input. post_tool on a completed call: `{ output }` replaces
@@ -509,20 +509,24 @@ and the pause tool phase were removed with the fiction.
 
 ### `awaiting_user_input` payload (frozen)
 
-Harness and any tool that needs human-as-product return this **as output**
-(Zod on `ask_user`):
+A tool that needs the user's answers before the turn goes on returns this **as output**.
+`ask_user_question` (`askUserQuestionTool`, kernel [Ask the user](kernel.md#ask-the-user-ask_user_question))
+is the one Theorem ships; its schema is `awaitingUserInputSchema`. Other fields of the output
+are allowed and ignored.
 
 ```ts
 {
   status: 'awaiting_user_input';
-  kind: 'confirm' | 'choice' | 'text';
+  kind: 'questions';
   prompt: string; // non-empty
-  options?: string[]; // choice
+  card: AskCard; // the questions, every option resolved
+  allows: AskAllows; // agentDecides, somethingElse, skip
 }
 ```
 
-- `projectForModel`: normal projection (`finding` derived from prompt/status
-  text — must be model-safe summary, not empty).
+- `projectForModel`: normal projection (`finding` from `tool.awaiting_user` with `kind` and
+  `prompt`). `card` is marked `exposeToModel: false`, so the model reads its own call, not the
+  resolved card.
 - `exposeToModel: false` still stubs to `Completed.` (host keeps raw).
 - Answers: **new user turn only** (queue if busy). Never a second provider
   result on the same `call_id`.

@@ -381,7 +381,7 @@ Deno.test('allow puts T0 custom tools on the wire; builtins follow the model', (
         },
       },
       maxSteps: 1,
-      tools: { allow: ['ask_user'] },
+      tools: { allow: ['ask_user_question'] },
       inputs: { text: true },
       guardrails: { quota: { perDay: 10 } },
     }),
@@ -391,7 +391,7 @@ Deno.test('allow puts T0 custom tools on the wire; builtins follow the model', (
     input: { text: 'x' },
   });
   assertEquals(search.generation.builtins, ['googleSearch']);
-  assertEquals(search.generation.tools.visible.includes('ask_user'), true);
+  assertEquals(search.generation.tools.visible.includes('ask_user_question'), true);
 });
 Deno.test('language option picks structured schema', () => {
   const html = resolveTurn({
@@ -431,22 +431,22 @@ Deno.test('a turn passes only declared options, set to a declared choice', () =>
 Deno.test('disallowed tool cannot run', async () => {
   const events = await invokeRegisteredTool({
     profile: 'pinned',
-    name: 'ask_user',
-    input: { kind: 'text', prompt: 'q' },
+    name: 'ask_user_question',
+    input: { title: 'q', questions: [{ id: 'q', kind: 'text', label: 'q' }] },
   });
-  assertEquals(lastTool(events, 'ask_user')?.phase, 'error');
+  assertEquals(lastTool(events, 'ask_user_question')?.phase, 'error');
 });
-Deno.test('ask_user completes with awaiting when allowed', async () => {
+Deno.test('ask_user_question completes with awaiting when allowed', async () => {
   registerProfile({
-    ...withTools('chat', ['ask_user']),
+    ...withTools('chat', ['ask_user_question']),
     id: 'ask_user_bot',
   });
   const events = await invokeRegisteredTool({
     profile: 'ask_user_bot',
-    name: 'ask_user',
-    input: { kind: 'text', prompt: 'which?' },
+    name: 'ask_user_question',
+    input: { title: 'q', questions: [{ id: 'q', kind: 'text', label: 'q' }] },
   });
-  const toolEv = lastTool(events, 'ask_user');
+  const toolEv = lastTool(events, 'ask_user_question');
   assertEquals(toolEv?.phase, 'complete');
   assertEquals(
     (
@@ -458,13 +458,13 @@ Deno.test('ask_user completes with awaiting when allowed', async () => {
   );
   assertEquals(finalStop(events)?.kind, 'completed');
 });
-Deno.test('invokeTool ask_user is denied until allowed', async () => {
+Deno.test('invokeTool ask_user_question is denied until allowed', async () => {
   const events = await invokeRegisteredTool({
     profile: 'pinned',
-    name: 'ask_user',
-    input: { kind: 'text', prompt: 'q' },
+    name: 'ask_user_question',
+    input: { title: 'q', questions: [{ id: 'q', kind: 'text', label: 'q' }] },
   });
-  const toolEv = lastTool(events, 'ask_user');
+  const toolEv = lastTool(events, 'ask_user_question');
   assertEquals(toolEv?.phase, 'error');
   assertEquals(failureOf(toolEv)?.code, 'not_allowed');
   assertEquals(failureOf(toolEv)?.kind, 'blocked');
@@ -503,18 +503,18 @@ Deno.test('unknown profile model is rejected', () => {
     TheoremError,
   );
 });
-Deno.test('ask_user validates kind and prompt', async () => {
-  registerProfile({ ...withTools('chat', ['ask_user']), id: 'ask_user_validate_bot' });
+Deno.test('ask_user_question validates its card', async () => {
+  registerProfile({ ...withTools('chat', ['ask_user_question']), id: 'ask_user_validate_bot' });
   const badKind = await invokeRegisteredTool({
     profile: 'ask_user_validate_bot',
-    name: 'ask_user',
-    input: { kind: 'nope', prompt: 'q' },
+    name: 'ask_user_question',
+    input: { title: 'q', questions: [{ id: 'q', kind: 'nope', label: 'q' }] },
   });
   assertEquals(lastOf(badKind, 'tool')?.tool?.phase, 'error');
   const badPrompt = await invokeRegisteredTool({
     profile: 'ask_user_validate_bot',
-    name: 'ask_user',
-    input: { kind: 'text', prompt: '  ' },
+    name: 'ask_user_question',
+    input: { title: '  ', questions: [{ id: 'q', kind: 'text', label: 'q' }] },
   });
   assertEquals(lastOf(badPrompt, 'tool')?.tool?.phase, 'error');
 });
@@ -534,7 +534,11 @@ Deno.test('provider tool call is dispatched', async () => {
     await Promise.resolve();
     yield {
       type: 'tool',
-      tool: { name: 'ask_user', arguments: { kind: 'text', prompt: 'q' }, callId: 'call_ask_user' },
+      tool: {
+        name: 'ask_user_question',
+        arguments: { title: 'q', questions: [{ id: 'q', kind: 'text', label: 'q' }] },
+        callId: 'call_ask_user',
+      },
     };
   }
   const provider: TurnModel = { complete };
@@ -543,7 +547,7 @@ Deno.test('provider tool call is dispatched', async () => {
   );
   assertEquals(
     events.some(
-      (e) => e.type === 'tool' && e.tool.name === 'ask_user' && e.tool?.phase === 'error',
+      (e) => e.type === 'tool' && e.tool.name === 'ask_user_question' && e.tool?.phase === 'error',
     ),
     true,
   );

@@ -896,7 +896,7 @@ The global functions (`registerTool`, `registerProfile`, `registerStructured`,
 `runTurn`, …) are `defaultKernelScope`'s methods. There is no ambient or
 request-local lookup: a host serving many tenants, such as the studio, builds
 a scope per request and runs on it. `registerHarnessTools()` fills the default
-scope; another scope registers `askUserTool` itself.
+scope with `ask_user_question`; another scope registers `askUserQuestionTool()` itself.
 
 Register a scope's tools and schemas before its profiles: a profile is checked
 against them when it registers. An `outputs.structured` id that names no
@@ -1161,6 +1161,23 @@ image detectors, as for MCP image blocks). The fetched addresses are added to th
 result's text, so `ungiven_images` with `fromTools` counts them as given. A
 reference's `uri` is never added.
 
+### Ask the user: `ask_user_question`
+
+`src/kernel/tools/harness.ts` makes the tool; `src/kernel/tools/ask/` holds the card, the answers and their words.
+It replaced `ask_user` (confirm, choice, text) on Dec 14, 2026 (BONS-120). Those three are `confirm`, `single_select` and `text` now.
+
+| Piece | Owner | Rule |
+| --- | --- | --- |
+| Card input | `askCardInputSchema(config)` | One strict schema per kind (`askQuestionSchemas`), only the kinds `config.kinds` keeps. An option is written (`id`, `label`) or a `ref` whose `kind` is a key of `config.resolve`; with no resolvers there is no `ref`. |
+| Resolution | the handler | Each `ref` kind's resolver runs once per call with the call's `ToolContext`. An id it does not return fails the call `not_found` with `ask.unknown_ref`. A resolved option's id is `kind:id`. |
+| Output | `askUserQuestionOutputSchema` | `awaiting_user_input`, kind `questions`, `card` (`exposeToModel: false`), `allows`, and `resolved`: per `ref`, the fields its resolver `returns`. |
+| Answers | `askResponseSchema`, `askAnswerIssues` | One answer per question, keyed by `questionId` and `kind`; `mode` is `answered`, `agent_decides`, or `something_else` (only `ASK_SOMETHING_ELSE_KINDS`). |
+| Words | `askResponseText` | Each question and its answer, in card order, through the `ask.*` labels. |
+
+- **No ambient reads.** Nothing reads the user's prompt or a global: the count limits are `config.questions`, and a card's identity is its call's `callId`.
+- **No fallback card.** Input that does not parse is the tool's input error, which the model reads.
+- **No pictures as bytes.** An `image_upload` answer holds `{ uri, mimeType }` references from the host's own storage.
+
 ### Agent tools
 
 An agent tool (`type: 'agent'`) runs one turn of another registered profile and
@@ -1323,7 +1340,7 @@ runTurn({
 
 // Host resume: preserve the issued callId and operationId, and snapshot from gate done.tools
 invokeTool({ profile, name: 'risky_tool', callId, operationId, input: {...}, resume: { granted: true }, snapshot, turnInput });
-// ask_user completes with awaiting_user_input; answers are a new user turn (not resume on same call_id)
+// ask_user_question completes with awaiting_user_input; answers are a new user turn (not resume on same call_id)
 // T2 resume after loader: include `promoted: ['record_lookup']` (or rely on snapshot.visible when emitted on `done`)
 invokeTool({ profile, name: 'record_lookup', callId, operationId, input: {...}, resume: { granted: true }, snapshot, promoted: ['record_lookup'], turnInput });
 
@@ -2710,7 +2727,7 @@ Tool **gate** does not drain the queue and does not offer Steer (not an inject s
 Send now while gated walks away from every waiting gate in the message's own
 request (`abandon` on the turn request, `walkAway` in `@theoremjs/react`): the
 host settles each call cancelled, and the model reads those answers before the
-message. Awaiting completions (`ask_user`) are not composer
+message. Awaiting completions (`ask_user_question`) are not composer
 `gated` — the turn may already be idle; use `awaitingFromEvents`.
 
 ```ts
@@ -2748,7 +2765,8 @@ Live barrel: `src/kernel/mod.ts`. Type surface: `export type *` from
 | Scope | `KernelScope`, `createKernelScope`, `defaultKernelScope`, `KernelRegistry`, `createKernelRegistry` |
 | Profile editing | `unsetValue` (what leaving a field out stands for), `outOfScopeFields`, `profileTypesForField`, `systemPromptProblem`, `activityLabelProblem`, `CONTINUE_INSTRUCTION_TYPES`, `jsonSchemaFromZod`, `declaredInputSchema` (a tool's input as the tool declared it), `agentToolInputFor`, `agentToolOutput`, `ToolAuthConfig`, `ToolAuthFor`, `toolAuthForCall`, `ToolAccessByInput`, `toolAccessForCall` (one call's access), `toolAccessCeiling` (a tool's strongest access), `decidedAccessForCall` (the access a decision on a call goes by), `ToolLabels`, `failedActivity` (a call's failed label, from its tool's labels and its input) |
 | Profiles | `ProfileDefinition`, `ProfileDefinitionBase`, `TextProfileDefinition`, `ImageProfileDefinition`, `SpeechProfileDefinition`, `TranscriptionProfileDefinition`, `LiveProfileDefinition`, `HostProfileDefinition`, `DecisionProfileDefinition`, `EmbeddingProfileDefinition`, `ProfileRegistry`, `createProfileRegistry`, `clearProfiles`, `defineProfile`, `getProfile`, `hasProfile`, `listProfiles`, `registerProfile`, `registerProfiles`, `projectProfile`, `projectProfileObject`, `requireModelProfile`, `resolveTurn`, `resolveTurnSystemPrompt`, `systemLinesProblem`, `systemReading` and `SystemReadingLine` (what each line says and which text is private, however its parts are cut), `optionsProblem`, `optionValues` |
-| Tools | `ANSWER_TOOL`, `ToolRegistry`, `assertToolSettings`, `createToolRegistry`, `registerTool`, `registerTools`, `invokeTool`, `invokeToolStep`, `runTool`, `runToolStep`, `RunToolStepRequest`, `SettledToolCall`, `ToolCallResult`, `ToolStepCallResult`, `GATE_DECISIONS`, `GateDecision`, `answerGatedCall`, `GateAnswerRequest`, `HeldGatedCall`, `AnsweredGate`, `ToolGateAuth`, `gateExpired`, `resolveGateTtlMs`, `sessionPermissionsAfterApproval`, `askUserTool`, `registerHarnessTools`, `getTool`, `hasTool`, `requireTool`, `listTools`, `resetTools`, `formatToolResult`, `formatToolFailureForModel`, `projectForModel`, `toolOutputPartSchema`, `leanToolResultData`, `isMediaRefPart`, `prepareTurnToolSnapshot`, `buildHttpToolTarget`, `executeHttpTool`, `executeMcpTool`, `parseMcpRpcResponse`, `isUnsupportedMcpProtocolError`, `MCP_PROTOCOL_VERSIONS`, `mcpRequestMeta`, `McpProtocolVersion`, `resolveToolAuth`, `credentialPlacement`, `withCredentialQuery`, `CredentialQuery`, `sealedCredentialHost`, `SealedSlot`, `SealedCredentialHostOptions`, `probeTool`, `ProbeToolOptions`, `ToolProbe`, `ToolProbeAnswer`, `ToolProbeTarget`, `ToolContext`, `ToolCallCost`, `ToolCallUsage`, `GateReference`, `gateReferenceSchema`, `executeRegisteredTool`, `McpRpcResponse`, `ModelToolResult`, `ToolMediaEntry`, `ToolStreamEvent`, `ToolStepEvent`, `ToolStepDef`, `PageAnswer`, `PageFailure`, `pageFailureSchema`, `CredentialRefusedError`, `ToolFailed`, `StatedToolFailure` |
+| Tools | `ANSWER_TOOL`, `ToolRegistry`, `assertToolSettings`, `createToolRegistry`, `registerTool`, `registerTools`, `invokeTool`, `invokeToolStep`, `runTool`, `runToolStep`, `RunToolStepRequest`, `SettledToolCall`, `ToolCallResult`, `ToolStepCallResult`, `GATE_DECISIONS`, `GateDecision`, `answerGatedCall`, `GateAnswerRequest`, `HeldGatedCall`, `AnsweredGate`, `ToolGateAuth`, `gateExpired`, `resolveGateTtlMs`, `sessionPermissionsAfterApproval`, `registerHarnessTools`, `getTool`, `hasTool`, `requireTool`, `listTools`, `resetTools`, `formatToolResult`, `formatToolFailureForModel`, `projectForModel`, `toolOutputPartSchema`, `leanToolResultData`, `isMediaRefPart`, `prepareTurnToolSnapshot`, `buildHttpToolTarget`, `executeHttpTool`, `executeMcpTool`, `parseMcpRpcResponse`, `isUnsupportedMcpProtocolError`, `MCP_PROTOCOL_VERSIONS`, `mcpRequestMeta`, `McpProtocolVersion`, `resolveToolAuth`, `credentialPlacement`, `withCredentialQuery`, `CredentialQuery`, `sealedCredentialHost`, `SealedSlot`, `SealedCredentialHostOptions`, `probeTool`, `ProbeToolOptions`, `ToolProbe`, `ToolProbeAnswer`, `ToolProbeTarget`, `ToolContext`, `ToolCallCost`, `ToolCallUsage`, `GateReference`, `gateReferenceSchema`, `executeRegisteredTool`, `McpRpcResponse`, `ModelToolResult`, `ToolMediaEntry`, `ToolStreamEvent`, `ToolStepEvent`, `ToolStepDef`, `PageAnswer`, `PageFailure`, `pageFailureSchema`, `CredentialRefusedError`, `ToolFailed`, `StatedToolFailure` |
+| Ask the user | `askUserQuestionTool`, `askCardInputSchema`, `askUserQuestionOutputSchema`, `ASK_RESOLVED_FIELDS`, `ASK_QUESTION_KINDS`, `ASK_OPTION_KINDS`, `ASK_SOMETHING_ELSE_KINDS`, `ASK_MAX_QUESTIONS`, `ASK_MAX_OPTIONS`, `ASK_MAX_IMAGES`, `ASK_ALLOCATION_BOXES`, `ASK_SCALE_STOPS`, `ASK_ANSWER_ISSUE_CODES`, `askCardSchema`, `askQuestionSchema`, `askQuestionSchemas`, `askOptionSchema`, `askWrittenOptionSchema`, `askAllowsSchema`, `askAnswerSchema`, `askResponseSchema`, `askIdSchema`, `askAnswerIssues`, `askAnswerText`, `askResponseText`, `askChoicesOf`, `askMapOptions`, `askOptionKey`, `askQuestionIdsUnique`, `askTakesSomethingElse`, `isAskOptionKind`, `AskUserQuestionConfig`, `AskUserQuestionToolDef`, `AskUserQuestionOutput`, `AskOptionResolver`, `AskResolvedOption`, `AskResolvedField`, `AskResolvedReadBack`, `AskCardInput`, `AskCard`, `AskAllows`, `AskQuestion`, `AskQuestionInput`, `AskQuestionOf`, `AskQuestionSchemas`, `AskQuestionBase`, `AskQuestionKind`, `AskOptionKind`, `AskSomethingElseKind`, `AskOption`, `AskOptionInput`, `AskWrittenOption`, `AskRefOption`, `AskOptionImage`, `AskAnswer`, `AskAnswerOf`, `AskAnswered`, `AskAgentDecides`, `AskSomethingElse`, `AskAnswerValues`, `AskConstraints`, `AskImage`, `AskResponse`, `AskAnswerIssue`, `AskAnswerIssueCode` — see [Ask the user](#ask-the-user-ask_user_question) |
 | Tool execution | `ToolBackground`, `ToolLive`, `LiveToolBehavior`, `LiveToolScheduling`, `LIVE_TOOL_BEHAVIORS`, `LIVE_TOOL_SCHEDULINGS`, `ToolBackgroundCall`, `ToolBackgroundHandle`, `ToolBackgroundService`, `ToolBackgroundSettled`, `ToolSteerReceipt`, `ToolSteerRefusal`, `ToolOperationReply`, `toolOperationReplySchema`, `BackgroundToolEvent`, `ToolExecutionCoordinator`, `createMemoryToolExecution`, `MemoryToolExecutionOptions`, `authorizeToolReplay`, `BeginToolOperationResult`, `ToolOperationClaim`, `ToolOperationIdentity`, `ToolOperationOutcome`, `ToolOperationUncertainty`, `toolOperationOutcomeSchema`, `SavedToolInvocation`, `savedToolInvocationSchema`, `toolInvocationHash`, `TerminalToolEvent`, `PageToolDispatch`, `PageToolExecution` |
 | Auth (stateless OAuth/PKCE) | `createOAuthPkceFlow`, `exchangeOAuthPkce`, `refreshOAuthToken`, `revokeOAuthToken`, `OAuthTokenError`, `callsOfOAuthError`, `RevokeOAuthTokenOptions`, `OAuthRevocation`, `OAuthRevokeResult`, `OAuthCall`, `NoRenewal`, `RenewedCredential`, `FailedRenewal`, `RenewalMaker`, `discoverResourceMetadata`, `discoverAuthServerMetadata`, `validateIssuer`, `tokenAudienceCovers`, `generateCodeVerifier`, `computeCodeChallenge`, `sealStatePayload`, `unsealStatePayload`, `sealSecret`, `openSecret`, `SealSecretInput`, `OpenSecretInput`, `ToolCredentialSource`, `memoryCredentialSource`, `CredentialSource`, `SealedCredentialSource`, `SealedCredential`, `SealedRequest`, `isSealedSource`, `ProtectedResourceMetadata`, `AuthorizationServerMetadata`, `OAuthTokens`, `OAuth2Credential`, `ToolCredential`, `OAuthTransportOptions`, `OAuthEndpoints`, `CreatePkceFlowOptions`, `PkceFlowResult`, `ExchangePkceCodeOptions`, `ExchangePkceCodeResult`, `RefreshOAuthTokenOptions`, `SealedStatePayload`, `toBase64Url`, `fromBase64Url`, `credentialFromTypedSecret`, `credentialForSignInGate` |
 | Structured | `SchemaRegistry`, `createSchemaRegistry`, `getStructured`, `registerStructured` |

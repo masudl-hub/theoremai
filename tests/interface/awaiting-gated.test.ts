@@ -24,39 +24,38 @@ Deno.test('gatedToolFromEvents: reads gate phase', () => {
   assertEquals(gated?.gateKind, 'permission');
 });
 
-Deno.test('awaitingFromEvents: reads ask_user awaiting payload', () => {
+Deno.test('awaitingFromEvents: reads the card ask_user_question awaits', () => {
+  const card = {
+    title: 'Pick one',
+    questions: [{ id: 'q', kind: 'text' as const, label: 'Which?' }],
+  };
+  const allows = { agentDecides: true, somethingElse: true, skip: false };
   const events: TurnEvent[] = [
+    { type: 'tool', tool: { name: 'ask_user_question', callId: 'a1', arguments: card } },
     {
       type: 'tool',
       tool: {
-        name: 'ask_user',
-        callId: 'a1',
-        arguments: { kind: 'choice', prompt: 'Pick one', options: ['a', 'b'] },
-      },
-    },
-    {
-      type: 'tool',
-      tool: {
-        name: 'ask_user',
+        name: 'ask_user_question',
         callId: 'a1',
         at: 1,
         phase: 'complete',
         output: {
           status: 'awaiting_user_input',
-          kind: 'choice',
+          kind: 'questions',
           prompt: 'Pick one',
-          options: ['a', 'b'],
+          card,
+          allows,
         },
       },
     },
     { type: 'done', stop: { kind: 'completed' } },
   ];
   const awaiting = awaitingFromEvents(events);
-  assertEquals(awaiting?.name, 'ask_user');
+  assertEquals(awaiting?.name, 'ask_user_question');
   assertEquals(awaiting?.callId, 'a1');
-  assertEquals(awaiting?.kind, 'choice');
   assertEquals(awaiting?.prompt, 'Pick one');
-  assertEquals(awaiting?.options, ['a', 'b']);
+  assertEquals(awaiting?.card, card);
+  assertEquals(awaiting?.allows, allows);
 });
 
 Deno.test('awaitingFromEvents: null when complete is not awaiting', () => {

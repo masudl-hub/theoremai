@@ -1,0 +1,181 @@
+import { assertEquals, assertRejects, assertThrows } from '@std/assert';
+import { TheoremError } from '../../src/guardrails/theorem-error.ts';
+import {
+  ASK_QUESTION_KINDS,
+  type AskOptionResolver,
+  askCardInputSchema,
+  askUserQuestionTool,
+  getTool,
+  isAwaitingUserInput,
+  projectForModel,
+  registerTool,
+} from '../../src/kernel/mod.ts';
+import type { ToolContext } from '../../src/kernel/tools/types.ts';
+
+const ctx = { profile: { labels: {} }, host: { keeper: 'k1' } } as unknown as ToolContext;
+const PLANTS: Record<string, { label: string; description: string }> = {
+  pl_1: { label: 'Figgy', description: 'Fiddle-leaf fig · Living room' },
+  pl_2: { label: 'Monty', description: 'Monstera · Kitchen window' },
+};
+const seenHosts: unknown[] = [];
+const plant: AskOptionResolver = {
+  resolve: (ids, call) => {
+    seenHosts.push(call.host);
+    return ids.flatMap((id) => {
+      const known = PLANTS[id];
+      return known
+        ? [{ id, ...known, image: { uri: `media://${id}`, mimeType: 'image/jpeg' } }]
+        : [];
+    });
+  },
+  returns: ['label'],
+};
+
+const written = {
+  title: 'Repot',
+  questions: [
+    {
+      id: 'time',
+      kind: 'single_select',
+      label: 'How long?',
+      options: [
+        { id: 'hour', label: 'An hour' },
+        { id: 'day', label: 'A day' },
+      ],
+    },
+  ],
+};
+
+function handle(config: Parameters<typeof askUserQuestionTool>[0], input: unknown) {
+  const tool = askUserQuestionTool(config);
+  return tool.handler(tool.input.parse(input), ctx);
+}
+
+Deno.test('ask tool: the input offers only the kinds the host keeps', () => {
+  const schema = askCardInputSchema({ kinds: { single_select: false } });
+  assertEquals(schema.safeParse(written).success, false);
+  assertEquals(askCardInputSchema().safeParse(written).success, true);
+  assertThrows(
+    () =>
+      askCardInputSchema({
+        kinds: Object.fromEntries(ASK_QUESTION_KINDS.map((kind) => [kind, false])),
+      }),
+    TheoremError,
+  );
+});
+
+Deno.test('ask tool: the host bounds how many questions a call asks', () => {
+  const one = askCardInputSchema({ questions: { max: 1 } });
+  const two = {
+    ...written,
+    questions: [written.questions[0], { id: 'why', kind: 'text', label: 'Why?' }],
+  };
+  assertEquals(one.safeParse(two).success, false);
+  assertEquals(askCardInputSchema().safeParse(two).success, true);
+  assertThrows(() => askCardInputSchema({ questions: { min: 3, max: 2 } }), TheoremError);
+});
+
+Deno.test('ask tool: an option by id is in the input only for the kinds the host resolves', () => {
+  const byRef = {
+    title: 'Which plant?',
+    questions: [
+      {
+        id: 'which',
+        kind: 'entity_picker',
+        label: 'Which?',
+        options: [{ ref: { kind: 'plant', id: 'pl_1' } }, { ref: { kind: 'plant', id: 'pl_2' } }],
+      },
+    ],
+  };
+  assertEquals(askCardInputSchema().safeParse(byRef).success, false);
+  assertEquals(askCardInputSchema({ resolve: { plant } }).safeParse(byRef).success, true);
+  const other = structuredClone(byRef);
+  other.questions[0].options[0].ref.kind = 'shop';
+  assertEquals(askCardInputSchema({ resolve: { plant } }).safeParse(other).success, false);
+  const renamed = structuredClone(byRef) as { questions: { options: Record<string, unknown>[] }[] };
+  renamed.questions[0].options[0].label = 'Not Figgy';
+  assertEquals(askCardInputSchema({ resolve: { plant } }).safeParse(renamed).success, false);
+});
+
+Deno.test('ask tool: a call awaits the user with every option resolved, and the model reads back what the host lets it', async () => {
+  seenHosts.length = 0;
+  const output = await handle(
+    { resolve: { plant }, skip: false },
+    {
+      title: 'Which plant?',
+      questions: [
+        {
+          id: 'which',
+          kind: 'entity_picker',
+          label: 'Which?',
+          options: [{ ref: { kind: 'plant', id: 'pl_1' } }, { ref: { kind: 'plant', id: 'pl_2' } }],
+        },
+      ],
+    },
+  );
+  assertEquals(isAwaitingUserInput(output), true);
+  assertEquals(seenHosts, [{ keeper: 'k1' }]);
+  const awaited = output as {
+    prompt: string;
+    card: { questions: { options: unknown[] }[] };
+    allows: unknown;
+    resolved: unknown;
+  };
+  assertEquals(awaited.prompt, 'Which plant?');
+  assertEquals(awaited.allows, { agentDecides: true, somethingElse: true, skip: false });
+  assertEquals(awaited.card.questions[0].options[0], {
+    id: 'plant:pl_1',
+    label: 'Figgy',
+    description: 'Fiddle-leaf fig · Living room',
+    image: { uri: 'media://pl_1', mimeType: 'image/jpeg' },
+    ref: { kind: 'plant', id: 'pl_1' },
+  });
+  assertEquals(awaited.resolved, [
+    { ref: { kind: 'plant', id: 'pl_1' }, label: 'Figgy' },
+    { ref: { kind: 'plant', id: 'pl_2' }, label: 'Monty' },
+  ]);
+  registerTool(askUserQuestionTool({ name: 'ask_with_plants', resolve: { plant } }));
+  const def = getTool('ask_with_plants');
+  if (def?.type !== 'function') throw new Error('ask_with_plants is not registered');
+  const seen = projectForModel(def, output);
+  assertEquals(JSON.stringify(seen).includes('media://pl_1'), false);
+  assertEquals(JSON.stringify(seen).includes('Figgy'), true);
+});
+
+Deno.test('ask tool: an id the resolver does not give refuses the call, naming it', async () => {
+  const error = await assertRejects(
+    async () =>
+      await handle(
+        { resolve: { plant } },
+        {
+          title: 'Which plant?',
+          questions: [
+            {
+              id: 'which',
+              kind: 'single_select',
+              label: 'Which?',
+              options: [
+                { ref: { kind: 'plant', id: 'pl_1' } },
+                { ref: { kind: 'plant', id: 'pl_9' } },
+              ],
+            },
+          ],
+        },
+      ),
+    TheoremError,
+  );
+  assertEquals(error.kind, 'not_found');
+  assertEquals(
+    error.message,
+    'No plant has the id pl_9 that this user can see. Ask about one they have.',
+  );
+});
+
+Deno.test('ask tool: written options pass through, and the host renames the tool', async () => {
+  const tool = askUserQuestionTool({ name: 'ask_keeper', description: 'Ask the keeper.' });
+  assertEquals(tool.name, 'ask_keeper');
+  assertEquals(tool.description, 'Ask the keeper.');
+  const output = (await handle({}, written)) as { card: unknown; resolved: unknown[] };
+  assertEquals(output.card, written);
+  assertEquals(output.resolved, []);
+});

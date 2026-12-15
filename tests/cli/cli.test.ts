@@ -142,7 +142,7 @@ Deno.test('synthesizer handles all tool combinations, fallbacks, and reasoning c
     ...testProfile,
     type: 'text',
     allowModelSelect: false,
-    tools: { allow: ['ask_user'] },
+    tools: { allow: ['ask_user_question'] },
     inputs: {
       text: true,
       attachments: { accept: [] },

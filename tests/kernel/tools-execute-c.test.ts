@@ -4,6 +4,7 @@ import { INJ_IGNORE } from '../../src/guardrails/corpus/strings.ts';
 import { memoryCredentialSource } from '../../src/kernel/auth/credential-source.ts';
 import { AWAITING_USER_INPUT_STATUS } from '../../src/kernel/schema.ts';
 import type { KernelScope } from '../../src/kernel/scope.ts';
+import { askAllowsSchema, askCardSchema } from '../../src/kernel/tools/ask/mod.ts';
 import {
   executeRegisteredTool,
   lapsedGateFailure,
@@ -21,6 +22,14 @@ import {
 import { eventsOf, toolEventsOf, toolSnapshot } from '../fixtures/events.ts';
 import { createTestKernelScope as createKernelScope } from '../fixtures/provider-scope.ts';
 import { TAKE_OUT_INBOUND } from '../fixtures/take-out.ts';
+
+/** What an ask_user tool awaits, past its status. */
+const ASKED = {
+  kind: 'questions' as const,
+  prompt: 'which?',
+  card: { title: 'which?', questions: [{ id: 'q', label: 'Which?', kind: 'text' as const }] },
+  allows: { agentDecides: true, somethingElse: true, skip: true },
+};
 
 type Call = Parameters<typeof executeRegisteredTool>[0];
 type Stages = NonNullable<Call['stages']>;
@@ -493,10 +502,12 @@ Deno.test('a traced call ends its span with the outcome of how it settled', asyn
     fnTool('ask_user', {
       output: z.object({
         status: z.literal(AWAITING_USER_INPUT_STATUS),
-        kind: z.literal('text'),
+        kind: z.literal('questions'),
         prompt: z.string(),
+        card: askCardSchema,
+        allows: askAllowsSchema,
       }),
-      handler: () => ({ status: AWAITING_USER_INPUT_STATUS, kind: 'text', prompt: 'which?' }),
+      handler: () => ({ status: AWAITING_USER_INPUT_STATUS, ...ASKED }),
     }),
     fnTool('bad', { input: z.object({ q: z.string() }) }),
     fnTool('crash', { access: 'read-write' }),
@@ -598,7 +609,7 @@ Deno.test('a traced call ends its span with the outcome of how it settled', asyn
       label: 'output asks the person',
       args: { scope, profile, name: 'ask_user' },
       outcome: 'paused',
-      data: { status: AWAITING_USER_INPUT_STATUS, kind: 'text', prompt: 'which?' },
+      data: { status: AWAITING_USER_INPUT_STATUS, ...ASKED },
       status: 'UNSET',
     },
     {

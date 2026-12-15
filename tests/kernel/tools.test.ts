@@ -1072,7 +1072,7 @@ Deno.test('failure codes surface on invokeTool path', async () => {
   });
   assertEquals(failureOf(lastTool(unauthorized, 'denied_tool'))?.code, 'not_authorized');
 });
-Deno.test('permission granted alone does not substitute ask_user answer', async () => {
+Deno.test('permission granted alone does not answer ask_user_question', async () => {
   registerProfile(
     defineProfile({
       type: 'text',
@@ -1080,17 +1080,17 @@ Deno.test('permission granted alone does not substitute ask_user answer', async 
       id: 'ask_user_resume_bot',
       ...geminiModels('gemini35FlashLite'),
       maxSteps: 1,
-      tools: { allow: ['ask_user'] },
+      tools: { allow: ['ask_user_question'] },
       inputs: { text: true },
       guardrails: { quota: { perDay: 10 } },
     }),
   );
   const awaiting = await invokeRegisteredTool({
     profile: 'ask_user_resume_bot',
-    name: 'ask_user',
-    input: { kind: 'text', prompt: 'choose' },
+    name: 'ask_user_question',
+    input: { title: 'q', questions: [{ id: 'q', kind: 'text', label: 'q' }] },
   });
-  const first = lastTool(awaiting, 'ask_user');
+  const first = lastTool(awaiting, 'ask_user_question');
   assertEquals(first?.phase, 'complete');
   assertEquals(
     (
@@ -1103,11 +1103,11 @@ Deno.test('permission granted alone does not substitute ask_user answer', async 
   assertEquals(finalStop(awaiting)?.kind, 'completed');
   const fakeResume = await invokeRegisteredTool({
     profile: 'ask_user_resume_bot',
-    name: 'ask_user',
-    input: { kind: 'text', prompt: 'choose' },
+    name: 'ask_user_question',
+    input: { title: 'q', questions: [{ id: 'q', kind: 'text', label: 'q' }] },
     resume: { granted: true },
   });
-  const second = lastTool(fakeResume, 'ask_user');
+  const second = lastTool(fakeResume, 'ask_user_question');
   assertEquals(second?.phase, 'complete');
   assertEquals(
     (
@@ -1699,12 +1699,17 @@ Deno.test('post_tool mutate on a failed call is a mutate_invalid warning, deny s
   assertEquals(settlement.outputRaw, undefined);
 });
 Deno.test('post_tool deny of an awaiting result clears awaiting and outputRaw', async () => {
-  registerPostToolProbe('post_deny_awaiting_probe', {
-    finding: 'ask',
-    status: 'awaiting_user_input',
-    kind: 'text',
+  const asked = {
+    status: 'awaiting_user_input' as const,
+    kind: 'questions' as const,
     prompt: 'Which one?',
-  });
+    card: {
+      title: 'Which one?',
+      questions: [{ id: 'q', label: 'Which one?', kind: 'text' as const }],
+    },
+    allows: { agentDecides: true, somethingElse: true, skip: true },
+  };
+  registerPostToolProbe('post_deny_awaiting_probe', { finding: 'ask', ...asked });
   registerTool({
     type: 'function',
     name: 'post_deny_awaiting_probe',
@@ -1715,8 +1720,14 @@ Deno.test('post_tool deny of an awaiting result clears awaiting and outputRaw', 
     loadTier: 'T0',
     permission: 'auto',
     input: z.object({}),
-    output: z.object({ status: z.string(), kind: z.string(), prompt: z.string() }),
-    handler: () => ({ status: 'awaiting_user_input', kind: 'text', prompt: 'Which one?' }),
+    output: z.object({
+      status: z.string(),
+      kind: z.string(),
+      prompt: z.string(),
+      card: z.unknown(),
+      allows: z.unknown(),
+    }),
+    handler: () => asked,
   });
   const profile = postToolProfile('post_deny_awaiting_bot', 'post_deny_awaiting_probe');
   let stageSawAwaiting: boolean | undefined;

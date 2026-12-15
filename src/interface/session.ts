@@ -1,3 +1,4 @@
+import type { AskAllows, AskCard } from '../kernel/tools/ask/questions.ts';
 import type { ToolGateAuth } from '../kernel/tools/gate-answer.ts';
 import type { ToolGate, TurnToolSnapshot } from '../kernel/tools/types.ts';
 import { isAwaitingUserInput, type ReasoningPart } from '../kernel/turn-events.ts';
@@ -25,14 +26,14 @@ export type GatedToolContext = {
   auth?: ToolGateAuth;
 };
 
-/** A tool call that paused the turn to ask the user: the tool, its call id, and arguments. */
+/** A tool call that asked the user a card of questions: the tool, its call id, and the card to show. */
 export type AwaitingToolContext = {
   name: string;
   callId: string;
   arguments: Record<string, unknown>;
-  kind: string;
   prompt: string;
-  options?: string[];
+  card: AskCard;
+  allows: AskAllows;
 };
 
 /** The state a client keeps between turns: portable history, native checkpoint, and permissions. */
@@ -46,7 +47,7 @@ export type InterfaceTurnSession = {
   historyTokens?: number;
   /** Active pre_tool gate awaiting host resume. */
   gatedTool: GatedToolContext | null;
-  /** Completed ask_user (or similar) awaiting host UI — turn may already be done. */
+  /** A completed ask_user_question call awaiting the user's answers; the turn may already be done. */
   awaitingTool: AwaitingToolContext | null;
   /** Kernel events for the assistant segment still in flight (gate / resume / continue). */
   assistantEvents: TurnEvent[];
@@ -126,9 +127,9 @@ function awaitingFromEvents(events: readonly TurnEvent[]): AwaitingToolContext |
     name: call.name,
     callId: call.callId,
     arguments: call.arguments,
-    kind: output.kind,
     prompt: output.prompt,
-    options: output.options,
+    card: output.card,
+    allows: output.allows,
   };
 }
 

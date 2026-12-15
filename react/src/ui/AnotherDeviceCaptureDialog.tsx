@@ -11,15 +11,14 @@ import {
   type AnotherDeviceCaptureView,
   startAnotherDeviceCapture,
 } from '../client/another-device-capture.ts';
+import { anotherDeviceStatusWords } from './another-device-status.ts';
 import { Icons } from './icons.ts';
-import type { LabelText } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
 import { type AppMark, QrCode, type QrCodeLook } from './QrCode.tsx';
 
 /** The code's side in the dialog. */
 const CODE_SIDE = '15rem';
 const DIALOG_WIDTH = 400;
-const MS_PER_MINUTE = 60_000;
 
 /** What a composer needs to take photos and videos on another device. */
 export type AnotherDeviceCaptureOptions = {
@@ -95,50 +94,6 @@ export function isAnotherDeviceConnected(
   view: AnotherDeviceCaptureView | null,
 ): view is Extract<AnotherDeviceCaptureView, { phase: 'connected' }> {
   return view?.phase === 'connected';
-}
-
-function minutesLeft(expiresAt: number): number {
-  return Math.max(1, Math.round((expiresAt - Date.now()) / MS_PER_MINUTE));
-}
-
-/** The dialog's words for where the session stands: a line, and a quieter one under it. */
-function statusWords(
-  t: LabelText,
-  view: AnotherDeviceCaptureView,
-): { line: string; under?: string } {
-  switch (view.phase) {
-    case 'starting':
-      return { line: t('@theorem.capture.starting') };
-    case 'showing':
-      return {
-        line: t('@theorem.capture.waiting'),
-        under: t('@theorem.capture.lasts', {
-          minutes: minutesLeft(view.expiresAt),
-        }),
-      };
-    case 'asking':
-      return {
-        line: t('@theorem.capture.asking', { device: view.device }),
-        under: t('@theorem.capture.asking.under'),
-      };
-    case 'connected':
-      return {
-        line: t('@theorem.capture.connected', { device: view.device }),
-        under: t('@theorem.capture.received', { count: view.received }),
-      };
-    case 'ended':
-      return {
-        line: t(`@theorem.capture.ended.${view.reason}`),
-        under:
-          view.received > 0 ? t('@theorem.capture.received', { count: view.received }) : undefined,
-      };
-    case 'refused':
-      return {
-        line: t('@theorem.capture.too_many_codes', { minutes: minutesLeft(view.retryAt) }),
-      };
-    case 'failed':
-      return { line: t('@theorem.capture.failed') };
-  }
 }
 
 /** The code while one is shown, the device's glyph while it asks, a spinner while one is made. */
@@ -242,7 +197,7 @@ export function AnotherDeviceCaptureDialog({
 }: AnotherDeviceCaptureDialogProps) {
   const t = useLabels();
   const view = capture.view ?? { phase: 'starting' };
-  const words = statusWords(t, view);
+  const words = anotherDeviceStatusWords(t, view, Date.now());
   const close = () => {
     if (!isAnotherDeviceConnected(capture.view)) capture.stop();
     onClose();

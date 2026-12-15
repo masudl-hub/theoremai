@@ -8,6 +8,8 @@ import {
   startAnotherDeviceCapture,
 } from '../../react/src/client/another-device-capture.ts';
 import { qrShape } from '../../react/src/client/qr-code.ts';
+import { anotherDeviceStatusWords } from '../../react/src/ui/another-device-status.ts';
+import { defaultLabels } from './default-labels.ts';
 
 type Step = AnotherDeviceSession | Error;
 
@@ -311,4 +313,46 @@ Deno.test('a start the host refuses shows when a code may be made, and reads not
   assertEquals(views, [{ phase: 'starting' }, { phase: 'refused', retryAt: 120_000 }]);
   assertEquals(calls.reads, 0);
   assertEquals(calls.ended, []);
+});
+
+Deno.test('the dialog says where each session stands, with its minutes and shots', () => {
+  const now = 1_000_000;
+  const words = (view: AnotherDeviceCaptureView) =>
+    anotherDeviceStatusWords(defaultLabels, view, now);
+  const device = 'iPhone · Safari';
+  assertEquals(words({ phase: 'starting' }), { line: 'Making your code…' });
+  assertEquals(words({ phase: 'showing', address: 'x', expiresAt: now + 3 * 60_000 }), {
+    line: "Scan this code with your phone's camera.",
+    under: 'It connects one phone, and stops working in 3 minutes.',
+  });
+  // why: a code in its last seconds still reads as a minute, never as none.
+  assertEquals(
+    words({ phase: 'showing', address: 'x', expiresAt: now + 5_000 }).under,
+    'It connects one phone, and stops working in 1 minute.',
+  );
+  assertEquals(words({ phase: 'asking', device }), {
+    line: 'iPhone · Safari wants to connect.',
+    under: "Connect it only if it's your phone.",
+  });
+  const connected = words({ phase: 'connected', device, received: 2 });
+  assertEquals(
+    connected.line,
+    'iPhone · Safari is connected. Each photo or video you take there is attached here.',
+  );
+  assertEquals(connected.under, defaultLabels('@theorem.capture.received', { count: 2 }));
+  assertEquals(words({ phase: 'ended', reason: 'declined', received: 0 }), {
+    line: "That phone wasn't connected, and this code no longer works.",
+    under: undefined,
+  });
+  assertEquals(
+    words({ phase: 'ended', reason: 'ended_there', received: 1 }).under,
+    defaultLabels('@theorem.capture.received', { count: 1 }),
+  );
+  assertEquals(
+    words({ phase: 'refused', retryAt: now + 20 * 60_000 }).line,
+    defaultLabels('@theorem.capture.too_many_codes', { minutes: 20 }),
+  );
+  assertEquals(words({ phase: 'failed' }), {
+    line: "Couldn't reach your phone's page. Try a new code.",
+  });
 });

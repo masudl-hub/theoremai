@@ -31,6 +31,7 @@ export type {
   AnotherDeviceSent,
   AnotherDeviceSession,
   AnotherDeviceSessionStart,
+  AnotherDeviceStartRefused,
 } from '../client/another-device-capture.ts';
 export type { InkWaveStatus } from '../client/ink-waveform.ts';
 export { useLiveCaptionLog } from '../client/live/use-live-caption-log.ts';

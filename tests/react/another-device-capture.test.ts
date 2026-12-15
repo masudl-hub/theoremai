@@ -302,3 +302,13 @@ Deno.test('a code without a mark keeps its centre', () => {
   const shape = qrShape('https://askorchid.app/capture#x', { hasMark: false });
   assertEquals(shape.markArea, null);
 });
+
+Deno.test('a start the host refuses shows when a code may be made, and reads nothing', async () => {
+  const { host, calls } = scriptedHost([{ state: 'waiting' }]);
+  host.start = () => Promise.resolve({ refused: 'too_many_codes', retryAt: 120_000 });
+  const { views } = await runToEnd(host);
+
+  assertEquals(views, [{ phase: 'starting' }, { phase: 'refused', retryAt: 120_000 }]);
+  assertEquals(calls.reads, 0);
+  assertEquals(calls.ended, []);
+});

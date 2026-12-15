@@ -144,6 +144,12 @@ export const THEOREM_UI_CATALOG = {
     defaultMessage: "Couldn't reach your phone's page. Try a new code.",
     description: 'The host could not be reached.',
   },
+  '@theorem.capture.too_many_codes': {
+    defaultMessage:
+      "You've made a lot of codes recently. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
+    description: 'The host made no code: too many in a short time.',
+    params: ['minutes'],
+  },
   '@theorem.capture.new_code': {
     defaultMessage: 'Show a new code',
     description: 'Button: start again with a new code.',
@@ -210,6 +216,11 @@ export const THEOREM_UI_CATALOG = {
       'This code was already opened on another device. Show a new code on your computer.',
     description: 'Capture page: a second device opened the code.',
   },
+  '@theorem.capture_page.too_many_tries': {
+    defaultMessage:
+      'Too many tries from this network. Wait a few minutes, then scan the code again.',
+    description: 'Capture page: the host refused more opens from this network for now.',
+  },
   '@theorem.capture_page.ended': {
     defaultMessage: 'This page is disconnected. Show a new code on your computer to add more.',
     description: 'Capture page: the session is over.',
@@ -229,6 +240,11 @@ export const THEOREM_UI_CATALOG = {
   '@theorem.capture_page.too_many': {
     defaultMessage: 'Your message has as many attachments as it can take. Send it, then add more.',
     description: 'Capture page: the session took its most shots.',
+  },
+  '@theorem.capture_page.too_fast': {
+    defaultMessage:
+      'That was sent too quickly after the last one. Wait a moment, then send it again.',
+    description: 'Capture page: shots sent faster than the host takes.',
   },
   '@theorem.capture_page.failed': {
     defaultMessage: "Couldn't send it. Check your connection and try again.",

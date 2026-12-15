@@ -54,13 +54,19 @@ export type AnotherDeviceSessionStart = {
 };
 
 /**
+ * A start the host refused: this person made as many codes as it allows for now. `retryAt` is
+ * when one may be made again, in epoch milliseconds.
+ */
+export type AnotherDeviceStartRefused = { refused: 'too_many_codes'; retryAt: number };
+
+/**
  * The host's half of the composer's side. One session is open at a time: `start` again ends the
  * one before. invariant: each `read` is also the host's sign that this composer is still open, so
  * a host can close a session nobody checks in on.
  */
 export interface AnotherDeviceCaptureHost {
-  /** Starts a session for this composer. */
-  start(signal: AbortSignal): Promise<AnotherDeviceSessionStart>;
+  /** Starts a session for this composer, or says why it may not now. */
+  start(signal: AbortSignal): Promise<AnotherDeviceSessionStart | AnotherDeviceStartRefused>;
   /** Where the session stands now. */
   read(id: string, signal: AbortSignal): Promise<AnotherDeviceSession>;
   /** The person's answer to the device that opened the code: connect it, or end the session. */
@@ -81,17 +87,20 @@ export type AnotherDeviceCaptureView =
   /** The device can send; `received` counts the shots staged so far. */
   | { phase: 'connected'; device: string; received: number }
   | { phase: 'ended'; reason: AnotherDeviceEndReason; received: number }
+  /** The host made no code: too many for now, until `retryAt`. */
+  | { phase: 'refused'; retryAt: number }
   /** The host could not be reached. */
   | { phase: 'failed' };
 
 /**
  * How often the composer reads the session. Each read is also its check-in, and is how soon a
- * shot shows after the other device sends it.
+ * shot shows after the other device sends it. why: three seconds keeps a shot's arrival within
+ * seconds while a 30-minute session makes 600 reads, not 1,200, against a host's request limits.
  */
-export const ANOTHER_DEVICE_READ_EVERY_MS = 1500;
+export const ANOTHER_DEVICE_READ_EVERY_MS = 3000;
 
 /**
- * Reads that may fail in a row before the composer gives up: about six seconds at the usual pace,
+ * Reads that may fail in a row before the composer gives up: about twelve seconds at the usual pace,
  * long enough to ride out a dropped request and short enough that the person is told.
  */
 const READ_FAILURES_TOLERATED = 4;
@@ -137,7 +146,7 @@ function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-/** Two views show the same thing; a read every second and a half redraws only on a change. */
+/** Two views show the same thing; a read every few seconds redraws only on a change. */
 function sameView(a: AnotherDeviceCaptureView | null, b: AnotherDeviceCaptureView): boolean {
   return a !== null && JSON.stringify(a) === JSON.stringify(b);
 }
@@ -184,7 +193,12 @@ export function startAnotherDeviceCapture(
     let ended = false;
     try {
       show({ phase: 'starting' });
-      started = await host.start(signal);
+      const answer = await host.start(signal);
+      if ('refused' in answer) {
+        show({ phase: 'refused', retryAt: answer.retryAt });
+        return;
+      }
+      started = answer;
       const { id } = started;
       show({
         phase: 'showing',
@@ -263,10 +277,11 @@ export type AnotherDeviceSendState =
   /** It may send: photos and videos of these types. */
   | { state: 'connected'; accept: readonly string[] }
   /**
-   * It can send nothing: another device opened this code first (`used`), or the session is over
+   * It can send nothing: another device opened this code first (`used`), the host refused
+   * more tries from this device's network for now (`too_many_tries`), or the session is over
    * (`ended`).
    */
-  | { state: 'closed'; reason: 'used' | 'ended' };
+  | { state: 'closed'; reason: 'used' | 'too_many_tries' | 'ended' };
 
 /** Why a shot was not taken. */
 export type AnotherDeviceSendRefusal =
@@ -280,6 +295,8 @@ export type AnotherDeviceSendRefusal =
   | 'too_many'
   /** The session is over. */
   | 'ended'
+  /** Sent faster than the host takes; the same shot may be sent again in a moment. */
+  | 'too_fast'
   | 'failed';
 
 export type AnotherDeviceSent =

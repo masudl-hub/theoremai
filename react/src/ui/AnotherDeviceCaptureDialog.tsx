@@ -132,6 +132,10 @@ function statusWords(
         under:
           view.received > 0 ? t('@theorem.capture.received', { count: view.received }) : undefined,
       };
+    case 'refused':
+      return {
+        line: t('@theorem.capture.too_many_codes', { minutes: minutesLeft(view.retryAt) }),
+      };
     case 'failed':
       return { line: t('@theorem.capture.failed') };
   }
@@ -210,6 +214,8 @@ function DialogActions({
           />
         </>
       );
+    case 'refused':
+      return <Button label={t('@theorem.capture.close')} onClick={endAndClose} />;
     default:
       return <Button label={t('@theorem.capture.cancel')} onClick={endAndClose} />;
   }

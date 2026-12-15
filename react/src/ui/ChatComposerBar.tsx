@@ -17,6 +17,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { Thumbnail } from '@astryxdesign/core/Thumbnail';
 import { Token } from '@astryxdesign/core/Token';
 import { Tooltip as HoverTip } from '@astryxdesign/core/Tooltip';
+import { isImeKeyEvent } from '@astryxdesign/core/utils';
 import { VStack } from '@astryxdesign/core/VStack';
 import { attachmentIssueText, type LabelOverrides, labelText } from '@theoremjs/agents';
 import type { RefText, UserPart, UserRef } from '@theoremjs/agents/interface';
@@ -145,6 +146,11 @@ export type ChatComposerBarProps = {
   /** Files the last send refused, one per reason; worded with the profile's labels. */
   issues: readonly AttachmentValidationIssue[];
   phase: ComposerRunPhase;
+  /**
+   * The composer's message is on its way and the host has not yet said it has it
+   * (`ChatState.awaitingSave`): the field keeps it, and takes no edit and no send, until the host does.
+   */
+  awaitingSave?: boolean;
   failure: ClientFailure | null;
   selectedModel?: string;
   selectedEffort?: string;
@@ -638,12 +644,14 @@ function PendingDrawerContent(props: {
 function AttachFilesButton({
   accept,
   size,
+  isDisabled,
   onFiles,
   anotherDevice,
 }: {
   accept?: string;
   /** `md` in the row, where attach sits beside send and the mic. */
   size: 'sm' | 'md';
+  isDisabled: boolean;
   onFiles: (files: File[]) => void;
   /** The menu item for another device: its words, and what choosing it does. */
   anotherDevice?: { label: string; onSelect: () => void };
@@ -672,7 +680,14 @@ function AttachFilesButton({
       {anotherDevice ? (
         <DropdownMenu
           renderTrigger={(trigger) => (
-            <IconButton {...trigger} label={label} size={size} variant="ghost" icon={paperclip} />
+            <IconButton
+              {...trigger}
+              label={label}
+              size={size}
+              variant="ghost"
+              icon={paperclip}
+              isDisabled={isDisabled}
+            />
           )}
           placement="above"
           alignment="start"
@@ -698,6 +713,7 @@ function AttachFilesButton({
           size={size}
           variant="ghost"
           icon={paperclip}
+          isDisabled={isDisabled}
           onClick={pick}
         />
       )}
@@ -802,7 +818,15 @@ function SendMenu({
   );
 }
 
-function RecordButton({ recording, onToggle }: { recording: boolean; onToggle: () => void }) {
+function RecordButton({
+  recording,
+  isDisabled,
+  onToggle,
+}: {
+  recording: boolean;
+  isDisabled: boolean;
+  onToggle: () => void;
+}) {
   const t = useLabels();
   const label = t(recording ? '@theorem.composer.stop_recording' : '@theorem.composer.record');
   return (
@@ -812,6 +836,7 @@ function RecordButton({ recording, onToggle }: { recording: boolean; onToggle: (
       size="md"
       variant={recording ? 'destructive' : 'ghost'}
       icon={recording ? <Icons.recording size={16} /> : <Icons.record size={16} />}
+      isDisabled={isDisabled}
       onClick={onToggle}
     />
   );
@@ -895,13 +920,21 @@ function useFileStaging(
 /** The record button, when the profile takes voice. */
 function ComposerRecordButton({
   hasVoice,
+  isDisabled,
   voice,
 }: {
   hasVoice: boolean;
+  isDisabled: boolean;
   voice: ReturnType<typeof useComposerVoice>;
 }) {
   if (!hasVoice) return null;
-  return <RecordButton recording={voice.recording} onToggle={() => void voice.toggleRecording()} />;
+  return (
+    <RecordButton
+      recording={voice.recording}
+      isDisabled={isDisabled}
+      onToggle={() => void voice.toggleRecording()}
+    />
+  );
 }
 
 /** The tray of messages and files waiting to send; absent while nothing waits. */
@@ -946,6 +979,8 @@ function ComposerTextInput({
   handleRef,
   menuActions,
   onMenuAction,
+  onPrimary,
+  isAwaitingSave,
   onFiles,
   field,
 }: {
@@ -955,6 +990,10 @@ function ComposerTextInput({
   handleRef: ChatComposerBarProps['inputRef'];
   menuActions: readonly ComposerMenuAction[];
   onMenuAction: (action: ComposerMenuAction) => void;
+  /** What Enter does: the primary button's action. */
+  onPrimary: () => void;
+  /** The message in the field is on its way: the field holds it and takes no edit. */
+  isAwaitingSave: boolean;
   /** Files pasted or dropped on the field, when the profile takes attachments. */
   onFiles: ((files: File[]) => void) | undefined;
   field?: {
@@ -978,11 +1017,21 @@ function ComposerTextInput({
             placeholder: field.placeholder,
           }
         : {})}
+      // why: Theorem's recall steps through sent messages (composer-refs); the input's own comes with an Enter that empties the field.
+      hasHistory={false}
+      {...(isAwaitingSave ? { isDisabled: true } : {})}
       onKeyDown={(event) => {
         const action = composerShortcut(event);
-        if (!action || !menuActions.includes(action)) return;
+        if (action && menuActions.includes(action)) {
+          event.preventDefault();
+          onMenuAction(action);
+          return;
+        }
+        // invariant: Enter never empties the field. Astryx's clears it as it submits; the chat
+        // empties it once the host has the message, so one the host never took stays to send again.
+        if (event.key !== 'Enter' || event.shiftKey || isImeKeyEvent(event.nativeEvent)) return;
         event.preventDefault();
-        onMenuAction(action);
+        onPrimary();
       }}
     />
   );
@@ -1111,6 +1160,7 @@ function useComposerPlaceholder(props: ChatComposerBarProps, recording: boolean)
 /** Everything both layouts draw, worked out once so the two cannot drift. */
 function useComposerParts(props: ChatComposerBarProps) {
   const t = useLabels();
+  const awaitingSave = props.awaitingSave === true;
   const { iface, phase } = props;
   const inputs = iface.inputs;
   const pendingFiles = useMemo(() => [...props.pendingFiles], [props.pendingFiles]);
@@ -1132,6 +1182,7 @@ function useComposerParts(props: ChatComposerBarProps) {
     pendingFiles: props.pendingFiles,
     pendingVoice: props.pendingVoice,
     recording: voice.recording,
+    awaitingSave,
   });
   const editorRef = useRef<HTMLDivElement | null>(null);
   const hint = resolveComposerHint({
@@ -1150,12 +1201,25 @@ function useComposerParts(props: ChatComposerBarProps) {
     refText: props.refText,
     renderRef: props.renderRef,
   });
+  const typing = useRef(false);
+  // why: The field takes no edit while its message waits on the save, and gives up the caret; once the host has it, the caret is back for the next.
+  useEffect(() => {
+    if (awaitingSave || !typing.current) return;
+    typing.current = false;
+    refs.handle.current?.focus();
+  }, [awaitingSave, refs.handle]);
   const runPrimary = () => {
     if (actions.primaryDisabled) return;
+    typing.current =
+      editorRef.current?.contains(editorRef.current.ownerDocument.activeElement) === true;
     // invariant: What is sent holds the refs the field holds now.
     refs.report();
-    if (actions.primary === 'stop') props.onStop();
-    else props.onSubmit();
+    if (actions.primary === 'stop') {
+      props.onStop();
+      return;
+    }
+    refs.sent();
+    props.onSubmit();
   };
   const { stageFiles, stagingIssues } = useFileStaging(pendingFiles, inputs.maxFiles, props);
   const anotherDevice = useAnotherDeviceParts(props, stageFiles);
@@ -1177,6 +1241,11 @@ function useComposerParts(props: ChatComposerBarProps) {
           handleRef={refs.handleRef}
           menuActions={actions.menuActions}
           onMenuAction={props.onMenuAction}
+          // why: Enter sends or queues; it never stops a reply, which only the stop button does.
+          onPrimary={() => {
+            if (actions.primary !== 'stop') runPrimary();
+          }}
+          isAwaitingSave={awaitingSave}
           // why: A pasted or dropped file goes through the same staging and limits as the attach button.
           onFiles={inputs.attachments ? stageFiles : undefined}
           // why: The row draws its own surface, outside Astryx's ChatComposer, so the field takes its value here.
@@ -1196,6 +1265,7 @@ function useComposerParts(props: ChatComposerBarProps) {
     attach: inputs.attachments ? (
       <>
         <AttachFilesButton
+          isDisabled={awaitingSave}
           accept={inputs.attachments.acceptAttr}
           size={props.layout === 'row' ? 'md' : 'sm'}
           onFiles={stageFiles}
@@ -1219,7 +1289,13 @@ function useComposerParts(props: ChatComposerBarProps) {
         control={props.generationSelect}
       />
     ),
-    record: <ComposerRecordButton hasVoice={Boolean(inputs.voice)} voice={voice} />,
+    record: (
+      <ComposerRecordButton
+        hasVoice={Boolean(inputs.voice)}
+        isDisabled={awaitingSave}
+        voice={voice}
+      />
+    ),
     status: composerStatus({
       failure: props.failure,
       issues: [...props.issues, ...stagingIssues],

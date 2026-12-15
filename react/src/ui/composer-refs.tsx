@@ -252,9 +252,7 @@ type ComposerEvents = {
   /** Reads the field into the draft. */
   read: () => void;
   /** A key was pressed in the field. */
-  key: (key: string, shift: boolean) => void;
-  /** The key came up: what it changes next is not its doing. */
-  released: () => void;
+  key: (event: KeyboardEvent) => void;
 };
 
 /** Pastes a composer's copy as chips; an outside paste goes on to the input, past any chip. */
@@ -308,10 +306,9 @@ function listenToField(field: ComposerEvents): () => void {
       (editor, e) => {
         const event = e as KeyboardEvent;
         keyPastChips(editor, event);
-        field.key(event.key, event.shiftKey);
+        field.key(event);
       },
     ],
-    ['keyup', () => field.released()],
   ];
   const page = field.editor()?.ownerDocument ?? document;
   const added = heard.map(([type, act]) => {
@@ -327,34 +324,78 @@ function listenToField(field: ComposerEvents): () => void {
   };
 }
 
+/** A message as the field holds it: its words, and its refs when it has any. */
+type FieldMessage = { text: string; parts?: UserPart[] };
+
+/** Whether nothing but `edge` lies between the selection and that end of `field`. */
+function selectionAt(field: Element, edge: 'start' | 'end'): boolean {
+  const selection = field.ownerDocument.defaultView?.getSelection();
+  if (!selection || selection.rangeCount === 0) return false;
+  const selected = selection.getRangeAt(0);
+  if (!field.contains(selected.startContainer)) return false;
+  const rest = field.ownerDocument.createRange();
+  rest.selectNodeContents(field);
+  if (edge === 'start') rest.setEnd(selected.startContainer, selected.startOffset);
+  else rest.setStart(selected.endContainer, selected.endOffset);
+  return rest.toString() === '';
+}
+
 /**
- * The refs of messages sent from the field, by their words: the input's ↑ history keeps words
- * alone. Two sent with the same words give back the later one's refs.
+ * ↑ at the start of the field and ↓ at its end step through the messages sent from it, each with
+ * its refs, and back to the draft they left; mid-text they move the caret. Theorem keeps this
+ * recall, not the input: the input's own comes with an Enter that empties the field as it sends,
+ * and the field empties only once the host has the message.
  */
-function useRecall(editor: () => HTMLElement | null, words: () => string) {
-  const kept = useRef(new Map<string, UserPart[]>());
-  const recalling = useRef(false);
+function useRecall(args: {
+  editor: () => HTMLElement | null;
+  draft: () => FieldMessage;
+  write: (message: FieldMessage) => void;
+}) {
+  const latest = useRef(args);
+  latest.current = args;
+  const sent = useRef<FieldMessage[]>([]);
+  const at = useRef(-1);
+  const left = useRef<FieldMessage>({ text: '' });
   const reselect = useRef(false);
+  const show = (message: FieldMessage, select: boolean) => {
+    reselect.current = select;
+    latest.current.write(message);
+  };
   return useRef({
-    key(key: string, shift: boolean) {
-      recalling.current = key === 'ArrowUp' || key === 'ArrowDown';
-      const sends = key === 'Enter' && !shift;
-      const field = editor();
-      if (!field || !(sends || recalling.current)) return;
-      const parts = messageParts(readEditorParts(field));
-      if (parts) kept.current.set(words().trim(), parts);
-      else if (sends) kept.current.delete(words().trim());
+    /** A message went out from the field. */
+    sent(message: FieldMessage) {
+      if (!message.text.trim()) return;
+      sent.current.push(message);
+      at.current = -1;
     },
-    released() {
-      recalling.current = false;
+    key(event: KeyboardEvent) {
+      const up = event.key === 'ArrowUp';
+      if (!up && event.key !== 'ArrowDown') return;
+      if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) return;
+      const field = latest.current.editor();
+      const history = sent.current;
+      if (!field || history.length === 0) return;
+      const start = selectionAt(field, 'start');
+      const end = selectionAt(field, 'end');
+      const collapsed = field.ownerDocument.defaultView?.getSelection()?.isCollapsed ?? true;
+      // why: A recalled message shows selected whole, at both ends, so the next press steps on.
+      if (up ? !(start && (collapsed || end)) : !(end && (collapsed || start))) return;
+      if (up) {
+        if (at.current === -1) left.current = latest.current.draft();
+        at.current = at.current === -1 ? history.length - 1 : Math.max(0, at.current - 1);
+        show(history[at.current], true);
+      } else {
+        if (at.current === -1) return;
+        at.current += 1;
+        if (at.current < history.length) show(history[at.current], true);
+        else {
+          at.current = -1;
+          show(left.current, left.current.text !== '');
+        }
+      }
+      event.preventDefault();
     },
-    /** The refs of `text`, when an arrow key has just brought it back. */
-    recalled(text: string): UserPart[] | undefined {
-      const parts = recalling.current ? kept.current.get(text.trim()) : undefined;
-      reselect.current = Boolean(parts);
-      return parts;
-    },
-    /** Selects a recalled message again, so the next ↑ steps on as the input's own recall does. */
+    /** Selects a recalled message once it is drawn, so the next press steps on. */
     written(field: Element) {
       if (reselect.current) selectAll(field);
       reselect.current = false;
@@ -402,16 +443,25 @@ export function useEditorRefs(args: EditorRefsArgs) {
     const field = editor();
     if (field && !writing.current) latest.current.onParts?.(readEditorParts(field));
   }, [editor]);
-  const recall = useRecall(editor, () => handle.current?.getValue() ?? '');
+  const held = useCallback((): FieldMessage => {
+    const field = editor();
+    return { text: latest.current.value, parts: field ? readEditorParts(field) : undefined };
+  }, [editor]);
+  const recall = useRecall({
+    editor,
+    draft: held,
+    write: ({ text, parts }) => {
+      latest.current.onChange(text);
+      latest.current.onParts?.(parts);
+    },
+  });
   const onChange = useCallback(
     (text: string) => {
       if (writing.current) return;
       latest.current.onChange(text);
-      const parts = recall.recalled(text);
-      if (parts) latest.current.onParts?.(parts);
-      else report();
+      report();
     },
-    [report, recall],
+    [report],
   );
   useEffect(
     () =>
@@ -425,7 +475,6 @@ export function useEditorRefs(args: EditorRefsArgs) {
           report();
         },
         key: recall.key,
-        released: recall.released,
       }),
     [editor, report, recall],
   );
@@ -449,14 +498,23 @@ export function useEditorRefs(args: EditorRefsArgs) {
     const written = handle.current.getValue();
     if (written !== value) latest.current.onChange(written);
     report();
-    recall.written(editor);
-  }, [value, parts, drawn, report, recall]);
+  }, [value, parts, drawn, report]);
+  // why: After the input and the chips above have drawn what recall wrote.
+  useEffect(() => {
+    const field = editorIn(latest.current.rootRef.current);
+    if (field) recall.written(field);
+  }, [value, parts, recall]);
 
   return {
     handleRef,
     handle,
     onChange,
     report,
+    /** The field's message went out: ↑ brings it back. */
+    sent: () => {
+      const { text, parts } = held();
+      recall.sent({ text: text.trim(), parts: messageParts(parts) });
+    },
     /** Wrap the input in this, so its chips are read once drawn. */
     provide: (input: ReactNode) => (
       <RefMounted.Provider value={report}>{input}</RefMounted.Provider>

@@ -211,3 +211,11 @@ Deno.test('removeLandedSteers drops only the steers the stage event names', () =
   );
   assertEquals(removeLandedSteers(pending, { type: 'stage', stage: 'post_tool' }), pending);
 });
+
+Deno.test('a composer whose message waits on its save offers no action in any phase', () => {
+  for (const phase of ['idle', 'streaming', 'gated'] as const) {
+    const ctx = { phase, hasPayload: true, allowSteering: true, awaitingSave: true };
+    assertEquals(resolveComposerPrimary(ctx), 'none');
+    assertEquals(resolveComposerMenuActions(ctx), []);
+  }
+});

@@ -85,8 +85,9 @@ export type StreamInterfaceTurnBaseArgs = {
   /**
    * Fires once the message posts, with the blocks the transcript gains: a
    * walked-away reply's settled blocks, then the message's own (with media
-   * preview data). Walking away, it posts once the host has it. `own` is how many of the blocks,
-   * at the end, are the message's.
+   * preview data). A host that keeps the conversation posts it once the host says it has it; a
+   * stateless chat posts it as it sends. `own` is how many of the blocks, at the end, are the
+   * message's.
    */
   onUserBlocks: (blocks: TranscriptBlock[], own: number) => void;
   signal?: AbortSignal;
@@ -162,7 +163,15 @@ async function streamPreparedTurn(
   const events: TurnEvent[] = walking ? [...paused] : [];
   let posted = !keeps;
   let walked = !walking;
-  if (!walking) args.onUserBlocks(userBlocks, userBlocks.length);
+  // invariant: The message posts only once the host has it. A host that keeps the conversation
+  // says so on its conversation line, so a message it never took is never drawn as sent.
+  let shown = walking;
+  const show = () => {
+    if (shown) return;
+    shown = true;
+    args.onUserBlocks(userBlocks, userBlocks.length);
+  };
+  if (posted) show();
   const walkOn = () => {
     if (walked) return;
     walked = true;
@@ -172,6 +181,7 @@ async function streamPreparedTurn(
   const onConversation = (line: ConversationLine) => {
     if (!line.posted) return;
     posted = true;
+    show();
     // why: An app that saves the message itself says so first (`landsAs`), before the walk-away's
     // settles; the reply's own posted line comes after them.
     if (!line.landsAs) walkOn();

@@ -20,10 +20,13 @@ export type ComposerActionContext = {
   allowSteering: boolean;
   /** Composer profiles always project `canStop: true`. */
   canStop?: boolean;
+  /** The composer's message is on its way and the host has not yet said it has it: the composer acts on nothing. */
+  awaitingSave?: boolean;
 };
 
-/** The action of the primary button and Enter: `send` when idle with a draft, `queue` mid-run with one, `stop` while streaming with none (when stop is allowed), else `none`. */
+/** The action of the primary button and Enter: `none` while the composer's message is on its way, `send` when idle with a draft, `queue` mid-run with one, `stop` while streaming with none (when stop is allowed), else `none`. */
 function resolveComposerPrimary(ctx: ComposerActionContext): ComposerPrimaryAction {
+  if (ctx.awaitingSave) return 'none';
   const canStop = ctx.canStop !== false;
   if (ctx.phase === 'idle') {
     return ctx.hasPayload ? 'send' : 'none';
@@ -38,7 +41,7 @@ function resolveComposerPrimary(ctx: ComposerActionContext): ComposerPrimaryActi
 
 /** The split menu's actions: none without a draft; `stash` when idle; mid-run `queue`, `steer` while streaming when steering is allowed, `send_now` and `stash`. */
 function resolveComposerMenuActions(ctx: ComposerActionContext): ComposerMenuAction[] {
-  if (!ctx.hasPayload) return [];
+  if (ctx.awaitingSave || !ctx.hasPayload) return [];
 
   if (ctx.phase === 'idle') {
     return ['stash'];

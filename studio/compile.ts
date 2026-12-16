@@ -1064,10 +1064,6 @@ function compileTools(
   if (t2Loader && !names.has(t2Loader)) {
     report('tools', `T2 loader '${t2Loader}' must be one of the custom tools.`, 't2Loader');
   }
-  const onDemand = allows('tools.onDemand') ? draft.tools.onDemand.map((name) => name.trim()) : [];
-  for (const name of onDemand.filter((name) => !names.has(name))) {
-    report('tools', `On-demand tool '${name}' must be one of the custom tools.`, 'onDemand');
-  }
   const parallel = allows('tools.parallel') && draft.tools.parallel;
   const hidesData = allows('tools.showData') && !draft.tools.showData;
   const sameCall = allows('tools.loopGuard.sameCall') && draft.tools.sameCall;
@@ -1084,7 +1080,6 @@ function compileTools(
     tools: {
       allow,
       ...(t2Loader ? { t2Loader } : {}),
-      ...(onDemand.length > 0 ? { onDemand } : {}),
       ...(parallel ? { parallel } : {}),
       ...(hidesData ? { showData: false } : {}),
       ...(Object.keys(loopGuard).length > 0 ? { loopGuard } : {}),

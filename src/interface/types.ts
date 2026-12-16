@@ -101,7 +101,7 @@ export interface ProfileInputsInterface {
  */
 export type ProfileToolsView = Pick<
   ProfileToolsSpec,
-  'allow' | 't2Loader' | 'onDemand' | 'parallel' | 'showData'
+  'allow' | 't2Loader' | 'parallel' | 'showData'
 > & {
   page: string[];
 };

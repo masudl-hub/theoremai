@@ -64,7 +64,6 @@ import type {
   ProfileValidationSpec,
   SpeechProfile,
   TextProfile,
-  ToolId,
   TranscriptionInputsSpec,
   TranscriptionProfile,
 } from '../types.ts';
@@ -1048,7 +1047,6 @@ function validatedProfile(input: ProfileDefinition): Profile {
           allow: input.tools.allow,
           ...(input.tools.t1Policy ? { t1Policy: input.tools.t1Policy } : {}),
           ...(input.tools.t2Loader ? { t2Loader: input.tools.t2Loader } : {}),
-          ...(input.tools.onDemand ? { onDemand: [...input.tools.onDemand] } : {}),
           ...optionalParallel(input.tools.parallel),
           ...(input.tools.loopGuard ? { loopGuard: input.tools.loopGuard } : {}),
         },
@@ -1291,37 +1289,6 @@ function assertProfileToolLoader(tools: ToolRegistry, profile: Profile): void {
   }
 }
 
-/** `tools.onDemand` names allowed custom tools a loader or policy can load. */
-function assertOnDemand(tools: ToolRegistry, profile: Profile): void {
-  const spec = profileToolsSpec(profile);
-  const onDemand = spec?.onDemand;
-  if (!onDemand) return;
-  const problem = onDemandProblem(tools, profile, onDemand);
-  if (problem) throw new TheoremError('config', `Profile ${profile.id} tools.onDemand ${problem}`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-  if (profile.type === 'live' && !spec.t1Policy && !spec.t2Loader) {
-    throw new TheoremError(
-      'config',
-      `Profile ${profile.id} tools.onDemand needs tools.t2Loader or tools.t1Policy: without either, a live profile declares every allowed tool at setup`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-    );
-  }
-}
-
-function onDemandProblem(
-  tools: ToolRegistry,
-  profile: Profile,
-  onDemand: readonly ToolId[],
-): string | undefined {
-  const allow = profileToolAllow(profile);
-  for (const id of onDemand) {
-    if (!allow.includes(id)) return `'${id}' must also be listed in tools.allow`; // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-    if (id === profileToolsSpec(profile)?.t2Loader)
-      return `'${id}' is the t2Loader, which loads the others`; // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-    if (tools.get(id)?.type === 'builtin')
-      return `'${id}' is a builtin; only custom tools load on demand`; // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-  }
-  return undefined;
-}
-
 function assertLoopGuard(profile: Profile): void {
   const limit = profileToolsSpec(profile)?.loopGuard?.toolFailures;
   if (limit === undefined || (Number.isInteger(limit) && limit >= 1)) return;
@@ -1520,7 +1487,6 @@ function createProfileRegistry(
         : defined;
     assertCustomToolsOnly(tools, profile);
     assertProfileToolLoader(tools, profile);
-    assertOnDemand(tools, profile);
     assertLoopGuard(profile);
     if (profile.type !== 'host' && profile.type !== 'decision' && profile.type !== 'embedding') {
       assertModelBuiltInTools(tools, profile);

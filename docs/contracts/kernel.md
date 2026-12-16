@@ -82,7 +82,7 @@ A `Profile` binds:
 | `type` | Wire archetype discriminator: `'text'`, `'image'`, `'speech'`, `'live'`, `'host'`, `'decision'`, or `'embedding'` (`PROFILE_TYPES`) |
 | `identity` | `handle`, optional `options` and `system` — absent on `host`; `handle` only on `speech` and `decision`. `system` is a string or a list of lines. See [Prompt lines](#prompt-lines). |
 | `models` | Host-named `ModelBinding`s (each carries a `protocol`, a registered `provider` ID, and `apiId`), `defaultModel` (registration always sets it: the declared one, else the only key), optional `allowModelSelect`, and `maxSteps` except on `live` — absent on `host`; `decision` binds exactly one model and never selects |
-| `tools` | Allowlist ceiling (`allow: ToolId[]`) — present on `text`, `image`, `live`, `host`; absent on `speech` and `decision`. Tier loading (`t1Policy`, `t2Loader`, `onDemand`) is declared on `text`, `image`, and `live`; `showData` only on `text` and `image`; `parallel` on every type that takes `tools`; `loopGuard` on `text`, `image`, and `live` |
+| `tools` | Allowlist ceiling (`allow: ToolId[]`) — present on `text`, `image`, `live`, `host`; absent on `speech` and `decision`. Tier loading (`t1Policy`, `t2Loader`) is declared on `text`, `image`, and `live`; `showData` only on `text` and `image`; `parallel` on every type that takes `tools`; `loopGuard` on `text`, `image`, and `live` |
 | `inputs` | Text / `maxTextChars` / attachments / voice / options / context / per-mime limits — present on `text`, `image`; `live` takes `options` and `context` only, and may leave `inputs` out (its channels are `live.ingress`); absent on `speech`; `decision` carries its own `DecisionInputsSpec`, not turn inputs. Each `inputs.options` entry is `{ label?, choices: { value, description? }[] }`; optional `label` / `description` are UI-only. See [Prompt lines](#prompt-lines) |
 | `image` / `speech` / `live` | Modality-specific pins (top-level, not nested under `outputs`) |
 | `outputs` | Structured, streaming, validation — present on `text`, `image`, `speech`; absent on `live` |
@@ -840,8 +840,7 @@ Tools, profiles, and structured schemas live in a kernel scope (see
 default scope via `registerTool` or `registerTools`. Profiles declare **custom** tools on `tools.allow` and **provider builtins** on
 `models.*.builtInTools`. On `text` / `image` turns visibility is `loadTier` (T0 at
 turn start; T2 on demand, picked at turn start by `tools.t1Policy` or loaded
-mid-turn by `tools.t2Loader`). `tools.onDemand` lists T0 tools that this profile loads as
-T2; every other profile keeps the tool's own `loadTier`. A `live` profile with a `t1Policy` or a `t2Loader`
+mid-turn by `tools.t2Loader`). A `live` profile with a `t1Policy` or a `t2Loader`
 tiers the same way: `t1Policy` runs once as the call opens, and a load reopens the
 socket (see [Live profile](#live-profile-type-live)). A `live` profile with
 neither wires every allowed tool (and every model builtin) at session setup
@@ -849,8 +848,7 @@ regardless of `loadTier`; on `host` every allowed tool is executable with no tie
 gating. Each of these facts has one owner, and every kernel, CLI, and interface
 reader goes through it: `profileToolAllow` (`src/kernel/tools/resolve.ts`) returns a
 profile's allow list, empty for `speech` and `decision`; `profileToolsSpec`
-returns the tiered spec (`t1Policy`, `t2Loader`, `onDemand`) for `text`, `image`, and `live`, and
-`loadTierFor` reads a tool's tier on a profile;
+returns the tiered spec (`t1Policy`, `t2Loader`) for `text`, `image`, and `live`;
 `profileInputs` (`src/kernel/registry/catalog.ts`) returns turn inputs for `text` and
 `image` only. So projection, resolution, execute eligibility, T2 promotion, and
 T2 loading see no tools on `speech` and `decision`, and `invokeTool` rejects
@@ -1795,12 +1793,12 @@ Live is a **session** contract (`runSession`), not a turn contract (`runTurn`). 
 | `identity` | yes | `handle`, `options`, `system` |
 | `model` | yes | A binding whose protocol has a `live` endpoint, such as `geminiLive` |
 | `live` | yes | Voice, VAD, transcription, resumption, compression, **`ingress`** (realtime mic / camera / text toggles; text off unless `ingress.text: true`) |
-| `tools` | yes | `{ allow: ToolId[]; t1Policy?; t2Loader?; onDemand?; parallel? }` — `parallel` orders a step a host runs through `invokeToolStep`. With no `t1Policy` and no `t2Loader`, every allowlisted id and every model `builtInTools` id is declared at setup regardless of `loadTier`. With either, setup declares the T0 tools and the T2 tools `t1Policy` picks |
+| `tools` | yes | `{ allow: ToolId[]; t1Policy?; t2Loader?; parallel? }` — `parallel` orders a step a host runs through `invokeToolStep`. With no `t1Policy` and no `t2Loader`, every allowlisted id and every model `builtInTools` id is declared at setup regardless of `loadTier`. With either, setup declares the T0 tools and the T2 tools `t1Policy` picks |
 | `guardrails` | optional | Canary, sanitize, egress (live outbound gate) |
 | `inputs` | **no** | Turn file attachments — use `live.ingress` for realtime channels instead |
 | `outputs` | **no** | No structured JSON or SSE/buffered turn streaming on Gemini Live |
 | `turnBehaviour` | `allowSteering` only | `allowSteering: false` stops mid-turn injects and late results. For resumption, use `live.sessionResumption` + `SessionRequest.providerState` |
-| `tools.t1Policy` / `tools.t2Loader` / `tools.onDemand` | yes | See **Loading tools on a live call** below |
+| `tools.t1Policy` / `tools.t2Loader` | yes | See **Loading tools on a live call** below |
 
 #### How a tool runs on a live call
 
@@ -1835,19 +1833,7 @@ Gemini sets limits of its own. The kernel does not check them:
 
 Use `t1Policy` and `t2Loader` on a live profile when it has many tools and each reply should carry only the ones it needs. A live socket fixes its tools at setup, so a load opens a new socket.
 
-A tool registers one `loadTier` for every profile. To load a T0 tool on demand on one profile only, list it on that profile's `tools.onDemand`:
-
-```ts
-tools: {
-  allow: ['load_tools', 'notes', 'reminders'],
-  t2Loader: 'load_tools',
-  onDemand: ['notes', 'reminders'],
-}
-```
-
-`defineProfile` refuses an id on `onDemand` that `allow` does not list, the `t2Loader` itself, and a builtin. On a live profile it refuses `onDemand` without `t1Policy` or `t2Loader`, because such a profile declares every allowed tool at setup.
-
-1. Setup declares the T0 tools and the T2 tools that `t1Policy` picks. `t1Policy` runs once, as the call opens. A throw loads none and reports `hook_failed`. A tool on `tools.onDemand` counts as T2 here, so a call can open without a tool that a chat profile declares at the start.
+1. Setup declares the T0 tools and the T2 tools that `t1Policy` picks. `t1Policy` runs once, as the call opens. A throw loads none and reports `hook_failed`.
 2. The model calls the `t2Loader` tool. The host runs it like any call.
 3. When the loader loads a tool that the socket does not declare, the session holds the loader's answer until the model's reply ends.
 4. The session closes the socket and opens one that declares the loaded tools. The new socket gets no resume handle. Its seed is the call so far: the history, the calls still running, and the open user line.
@@ -2643,7 +2629,7 @@ Framework-neutral helpers for profile-driven runtime UIs, published at
 `@theoremjs/agents/interface`. `@theoremjs/react` renders them.
 
 `ProfileInterface` is `Profile` as JSON, what a host sends the browser:
-resolved `inputs` (with `acceptAttr`), tool ids (`ProfileToolsView`: `allow`, `onDemand`, and `page` for the
+resolved `inputs` (with `acceptAttr`), tool ids (`ProfileToolsView`: `allow`, and `page` for the
 tools the page answers; a tool's definition, including its endpoint, and headers, stays on the host), and
 `models`, `outputs`, `guardrails`, and `observability` without host functions
 (`ModelBindingView` drops a compaction `trigger`; `ProfileOutputsView` drops
@@ -2761,7 +2747,7 @@ Live barrel: `src/kernel/mod.ts`. Type surface: `export type *` from
 | Scope | `KernelScope`, `createKernelScope`, `defaultKernelScope`, `KernelRegistry`, `createKernelRegistry` |
 | Profile editing | `unsetValue` (what leaving a field out stands for), `outOfScopeFields`, `profileTypesForField`, `systemPromptProblem`, `activityLabelProblem`, `CONTINUE_INSTRUCTION_TYPES`, `jsonSchemaFromZod`, `declaredInputSchema` (a tool's input as the tool declared it), `agentToolInputFor`, `agentToolOutput`, `ToolAuthConfig`, `ToolAuthFor`, `toolAuthForCall`, `ToolAccessByInput`, `toolAccessForCall` (one call's access), `toolAccessCeiling` (a tool's strongest access), `decidedAccessForCall` (the access a decision on a call goes by), `ToolLabels`, `failedActivity` (a call's failed label, from its tool's labels and its input) |
 | Profiles | `ProfileDefinition`, `ProfileDefinitionBase`, `TextProfileDefinition`, `ImageProfileDefinition`, `SpeechProfileDefinition`, `TranscriptionProfileDefinition`, `LiveProfileDefinition`, `HostProfileDefinition`, `DecisionProfileDefinition`, `EmbeddingProfileDefinition`, `ProfileRegistry`, `createProfileRegistry`, `clearProfiles`, `defineProfile`, `getProfile`, `hasProfile`, `listProfiles`, `registerProfile`, `registerProfiles`, `projectProfile`, `projectProfileObject`, `requireModelProfile`, `resolveTurn`, `resolveTurnSystemPrompt`, `systemLinesProblem`, `systemReading` and `SystemReadingLine` (what each line says and which text is private, however its parts are cut), `optionsProblem`, `optionValues` |
-| Tools | `ANSWER_TOOL`, `ToolRegistry`, `assertToolSettings`, `createToolRegistry`, `registerTool`, `registerTools`, `invokeTool`, `invokeToolStep`, `runTool`, `runToolStep`, `RunToolStepRequest`, `SettledToolCall`, `ToolCallResult`, `ToolStepCallResult`, `GATE_DECISIONS`, `GateDecision`, `answerGatedCall`, `GateAnswerRequest`, `HeldGatedCall`, `AnsweredGate`, `ToolGateAuth`, `gateExpired`, `resolveGateTtlMs`, `sessionPermissionsAfterApproval`, `askUserTool`, `registerHarnessTools`, `getTool`, `hasTool`, `requireTool`, `listTools`, `resetTools`, `formatToolResult`, `formatToolFailureForModel`, `projectForModel`, `toolOutputPartSchema`, `leanToolResultData`, `isMediaRefPart`, `loadTierFor`, `prepareTurnToolSnapshot`, `buildHttpToolTarget`, `executeHttpTool`, `executeMcpTool`, `parseMcpRpcResponse`, `isUnsupportedMcpProtocolError`, `MCP_PROTOCOL_VERSIONS`, `mcpRequestMeta`, `McpProtocolVersion`, `resolveToolAuth`, `credentialPlacement`, `withCredentialQuery`, `CredentialQuery`, `sealedCredentialHost`, `SealedSlot`, `SealedCredentialHostOptions`, `probeTool`, `ProbeToolOptions`, `ToolProbe`, `ToolProbeAnswer`, `ToolProbeTarget`, `ToolContext`, `ToolCallCost`, `ToolCallUsage`, `GateReference`, `gateReferenceSchema`, `executeRegisteredTool`, `McpRpcResponse`, `ModelToolResult`, `ToolMediaEntry`, `ToolStreamEvent`, `ToolStepEvent`, `ToolStepDef`, `PageAnswer`, `PageFailure`, `pageFailureSchema`, `CredentialRefusedError`, `ToolFailed`, `StatedToolFailure` |
+| Tools | `ANSWER_TOOL`, `ToolRegistry`, `assertToolSettings`, `createToolRegistry`, `registerTool`, `registerTools`, `invokeTool`, `invokeToolStep`, `runTool`, `runToolStep`, `RunToolStepRequest`, `SettledToolCall`, `ToolCallResult`, `ToolStepCallResult`, `GATE_DECISIONS`, `GateDecision`, `answerGatedCall`, `GateAnswerRequest`, `HeldGatedCall`, `AnsweredGate`, `ToolGateAuth`, `gateExpired`, `resolveGateTtlMs`, `sessionPermissionsAfterApproval`, `askUserTool`, `registerHarnessTools`, `getTool`, `hasTool`, `requireTool`, `listTools`, `resetTools`, `formatToolResult`, `formatToolFailureForModel`, `projectForModel`, `toolOutputPartSchema`, `leanToolResultData`, `isMediaRefPart`, `prepareTurnToolSnapshot`, `buildHttpToolTarget`, `executeHttpTool`, `executeMcpTool`, `parseMcpRpcResponse`, `isUnsupportedMcpProtocolError`, `MCP_PROTOCOL_VERSIONS`, `mcpRequestMeta`, `McpProtocolVersion`, `resolveToolAuth`, `credentialPlacement`, `withCredentialQuery`, `CredentialQuery`, `sealedCredentialHost`, `SealedSlot`, `SealedCredentialHostOptions`, `probeTool`, `ProbeToolOptions`, `ToolProbe`, `ToolProbeAnswer`, `ToolProbeTarget`, `ToolContext`, `ToolCallCost`, `ToolCallUsage`, `GateReference`, `gateReferenceSchema`, `executeRegisteredTool`, `McpRpcResponse`, `ModelToolResult`, `ToolMediaEntry`, `ToolStreamEvent`, `ToolStepEvent`, `ToolStepDef`, `PageAnswer`, `PageFailure`, `pageFailureSchema`, `CredentialRefusedError`, `ToolFailed`, `StatedToolFailure` |
 | Tool execution | `ToolBackground`, `ToolLive`, `LiveToolBehavior`, `LiveToolScheduling`, `LIVE_TOOL_BEHAVIORS`, `LIVE_TOOL_SCHEDULINGS`, `ToolBackgroundCall`, `ToolBackgroundHandle`, `ToolBackgroundService`, `ToolBackgroundSettled`, `ToolSteerReceipt`, `ToolSteerRefusal`, `ToolOperationReply`, `toolOperationReplySchema`, `BackgroundToolEvent`, `ToolExecutionCoordinator`, `createMemoryToolExecution`, `MemoryToolExecutionOptions`, `authorizeToolReplay`, `BeginToolOperationResult`, `ToolOperationClaim`, `ToolOperationIdentity`, `ToolOperationOutcome`, `ToolOperationUncertainty`, `toolOperationOutcomeSchema`, `SavedToolInvocation`, `savedToolInvocationSchema`, `toolInvocationHash`, `TerminalToolEvent`, `PageToolDispatch`, `PageToolExecution` |
 | Auth (stateless OAuth/PKCE) | `createOAuthPkceFlow`, `exchangeOAuthPkce`, `refreshOAuthToken`, `revokeOAuthToken`, `OAuthTokenError`, `callsOfOAuthError`, `RevokeOAuthTokenOptions`, `OAuthRevocation`, `OAuthRevokeResult`, `OAuthCall`, `NoRenewal`, `RenewedCredential`, `FailedRenewal`, `RenewalMaker`, `discoverResourceMetadata`, `discoverAuthServerMetadata`, `validateIssuer`, `tokenAudienceCovers`, `generateCodeVerifier`, `computeCodeChallenge`, `sealStatePayload`, `unsealStatePayload`, `sealSecret`, `openSecret`, `SealSecretInput`, `OpenSecretInput`, `ToolCredentialSource`, `memoryCredentialSource`, `CredentialSource`, `SealedCredentialSource`, `SealedCredential`, `SealedRequest`, `isSealedSource`, `ProtectedResourceMetadata`, `AuthorizationServerMetadata`, `OAuthTokens`, `OAuth2Credential`, `ToolCredential`, `OAuthTransportOptions`, `OAuthEndpoints`, `CreatePkceFlowOptions`, `PkceFlowResult`, `ExchangePkceCodeOptions`, `ExchangePkceCodeResult`, `RefreshOAuthTokenOptions`, `SealedStatePayload`, `toBase64Url`, `fromBase64Url`, `credentialFromTypedSecret`, `credentialForSignInGate` |
 | Structured | `SchemaRegistry`, `createSchemaRegistry`, `getStructured`, `registerStructured` |

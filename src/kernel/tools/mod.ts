@@ -32,6 +32,6 @@ export {
   parseMcpRpcResponse,
   resolveToolAuth,
 } from './remote.ts';
-export { cloneTurnToolSnapshot, loadTierFor, prepareTurnToolSnapshot } from './resolve.ts';
+export { cloneTurnToolSnapshot, prepareTurnToolSnapshot } from './resolve.ts';
 export type * from './types.ts';
 export { UncheckedOutput, uncheckedOutput } from './unchecked-output.ts';

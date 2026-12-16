@@ -731,7 +731,6 @@ async function* runPostStep(args: {
 function* applyToolSettlement(
   settlement: ToolExecuteSettlement,
   state: StepExecutionState,
-  profile: Profile,
   snapshot: TurnToolSnapshot,
   call: ModelCall,
 ): Generator<TurnEvent, 'continue' | 'stop_cancelled' | 'gated' | 'ended'> {
@@ -765,7 +764,7 @@ function* applyToolSettlement(
   }
   recordToolModelResult(state, call, settlement.modelResult);
   if (settlement.pendingInject) {
-    yield* applyStageInjects(state, profile, snapshot, 'post_tool', settlement.pendingInject, {
+    yield* applyStageInjects(state, snapshot, 'post_tool', settlement.pendingInject, {
       callId: call.callId,
       toolName: call.name,
     });
@@ -927,7 +926,7 @@ async function* handleModelCalls(
   for (const [index, call] of calls.entries()) {
     const settlement = settlements[index];
     if (!settlement) continue;
-    const outcome = yield* applyToolSettlement(settlement, state, profile, generation.tools, call);
+    const outcome = yield* applyToolSettlement(settlement, state, generation.tools, call);
     if (outcome === 'stop_cancelled') cancelled = true;
     if (outcome === 'gated') gated = true;
     if (outcome === 'ended') ended = true;
@@ -943,7 +942,7 @@ async function* handleModelCalls(
       stages.injectWouldExceedMaxSteps,
     );
     if (steers) {
-      yield* applyStageInjects(state, profile, generation.tools, 'post_tool', steers.units);
+      yield* applyStageInjects(state, generation.tools, 'post_tool', steers.units);
       state.steers?.joined(steers.waiting);
     }
     // why: Late results land once a step too, after its steers, so a step's results stay together.

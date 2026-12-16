@@ -281,7 +281,6 @@ const PROFILES = [
     tools: {
       allow: ['every_fetch', 'every_load'],
       t2Loader: 'every_load',
-      onDemand: ['every_fetch'],
       parallel: true,
       showData: false,
       loopGuard: { sameCall: true, toolFailures: 3 },

@@ -171,7 +171,12 @@ function loadsEveryTool(profile: Profile): boolean {
   return !spec?.t1Policy && !spec?.t2Loader;
 }
 
-/** The tool's load tier on this profile's turns: `tools.onDemand` makes a T0 tool T2. */
+/**
+ * A tool's load tier on one profile: T2 when the profile lists the tool on `tools.onDemand`, else
+ * the tool's own `loadTier`.
+ *
+ * @remarks Read this, not `tool.loadTier`, wherever a profile's turn decides what it declares.
+ */
 export function loadTierFor(
   tool: { name: string; loadTier?: ToolLoadTier },
   profile: Profile,

@@ -425,6 +425,7 @@ export {
   formatToolFailureForModel,
   formatToolResult,
   isUnsupportedMcpProtocolError,
+  loadTierFor,
   MCP_PROTOCOL_VERSIONS,
   mcpRequestMeta,
   parseMcpRpcResponse,

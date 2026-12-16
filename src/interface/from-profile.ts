@@ -119,6 +119,7 @@ function toolsView(projected: ProjectedProfile, profile?: ModelProfile): Profile
       allow: [...profileToolAllow(profile)],
       page,
       ...(spec?.t2Loader ? { t2Loader: spec.t2Loader } : {}),
+      ...(spec?.onDemand ? { onDemand: [...spec.onDemand] } : {}),
       ...(parallel !== undefined ? { parallel } : {}),
       ...(showData !== undefined ? { showData } : {}),
     };

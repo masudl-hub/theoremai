@@ -131,6 +131,19 @@ Deno.test('clientProfileInterface is the interface without its system prompts', 
   assertEquals(client.labels, { 'error.failed': 'That went wrong.' });
 });
 
+Deno.test('the client view of a profile names the tools it loads on demand', () => {
+  const profile = defineProfile({
+    ...ATTACHMENT_PROFILE,
+    id: 'interface.text.on_demand',
+    tools: { allow: ['load_tools', 'notes'], t2Loader: 'load_tools', onDemand: ['notes'] },
+  });
+  const onDemandOf = (of: Profile) => {
+    const iface = composerIface(of);
+    return iface.type === 'text' ? iface.tools.onDemand : 'not text';
+  };
+  assertEquals(onDemandOf(profile), ['notes']);
+  assertEquals(onDemandOf(ATTACHMENT_PROFILE), undefined);
+});
 Deno.test('interfaceFromProfile hides text input when inputs.text is false', () => {
   const iface = composerIface(NO_TEXT_PROFILE);
   assertFalse(iface.inputs.text);

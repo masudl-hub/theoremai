@@ -318,6 +318,7 @@ export {
   formatToolResult,
   isUnsupportedMcpProtocolError,
   leanToolResultData,
+  loadTierFor,
   MCP_PROTOCOL_VERSIONS,
   mcpRequestMeta,
   parseMcpRpcResponse,

@@ -12,6 +12,7 @@ export {
   type ChatState,
   type ChatUpdate,
   createChatController,
+  keptOutgoing,
   type MessageDelivery,
   type NotSentMessage,
   type OutgoingMessage,

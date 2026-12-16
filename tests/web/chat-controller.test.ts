@@ -7,7 +7,7 @@ import { defaultKernelScope } from '../../src/kernel/scope.ts';
 import { failureEvent } from '../../src/kernel/tools/events.ts';
 import type { TurnEvent } from '../../src/kernel/turn-events.ts';
 import { GOOGLE_BUILTIN_TOOLS } from '../../studio/cookbooks/providers.ts';
-import { createChatController } from '../../web/src/client/chat.ts';
+import { createChatController, keptOutgoing } from '../../web/src/client/chat.ts';
 import {
   type ChatLineSink,
   type ConversationView,
@@ -1404,6 +1404,117 @@ Deno.test('a Not sent message kept across a reload is drawn again, Not sent', as
   assertEquals(host.turns[0].request.id, 'kept-1');
   host.turns[0].end();
   await again;
+});
+
+/** The host's copy of a message sent under `id`, its id in the block's `host`. */
+function savedCopy(id: string, text: string): TranscriptBlock {
+  return { id: `row-${id}`, kind: 'user-text', text, host: { sent: id } };
+}
+
+const sentIdOf = (host: Record<string, unknown>) =>
+  typeof host.sent === 'string' ? host.sent : undefined;
+
+Deno.test('a Not sent message whose save the host did make leaves once the conversation shows the host copy', async () => {
+  const host = heldHost();
+  let view: ConversationView = { transcript: [] };
+  const transport: TheoremTransport = {
+    ...host.transport,
+    conversation: () => Promise.resolve(view),
+  };
+  const chat = createChatController({
+    transport,
+    iface: hostedInterface(),
+    conversation: 'ref-1',
+    conversationView: view,
+    sentIdOf,
+  });
+  chat.setDraftText('Did this arrive?');
+  const sent = chat.submit();
+  await waitUntil(() => host.turns.length === 1);
+  // why: The host saved it, then the answer was lost on its way back.
+  host.turns[0].fail(new TheoremStreamError('unavailable', 'the stream broke before the answer'));
+  await sent;
+  const { id, status } = outgoingOne(chat);
+  assertEquals(status, 'not_sent');
+
+  view = { transcript: [savedCopy(id, 'Did this arrive?')] };
+  await chat.refresh();
+  assertEquals(chat.getState().outgoing, [], 'the host copy wins, with no Retry');
+  assertEquals(said(chat.getState().blocks), [['user-text', 'Did this arrive?']]);
+});
+
+Deno.test('a message still on its way when the page closed leaves once the conversation shows the host has it', async () => {
+  const host = heldHost();
+  const transport: TheoremTransport = {
+    ...host.transport,
+    conversation: () => Promise.resolve({ transcript: [savedCopy('kept-1', 'Still here?')] }),
+  };
+  const chat = createChatController({
+    transport,
+    iface: hostedInterface(),
+    conversation: 'ref-1',
+    initialNotSent: [{ id: 'kept-1', draft: { text: 'Still here?' }, at: 1 }],
+    sentIdOf,
+  });
+  assertEquals(outgoingOne(chat).status, 'sending', 'on its way until the chat has read');
+  chat.subscribe(() => {});
+  await waitUntil(() => chat.getState().blocks.length === 1);
+  await settle();
+  assertEquals(chat.getState().outgoing, []);
+  assertEquals(said(chat.getState().blocks), [['user-text', 'Still here?']]);
+});
+
+Deno.test('a message still on its way when the page closed is Not sent when the host does not have it', async () => {
+  const host = heldHost();
+  const transport: TheoremTransport = {
+    ...host.transport,
+    conversation: () => Promise.resolve({ transcript: [savedCopy('other', 'Hi')] }),
+  };
+  const chat = createChatController({
+    transport,
+    iface: hostedInterface(),
+    conversation: 'ref-1',
+    initialNotSent: [{ id: 'kept-1', draft: { text: 'Still here?' }, at: 1 }],
+    sentIdOf,
+  });
+  chat.subscribe(() => {});
+  await waitUntil(() => chat.getState().outgoing[0]?.status === 'not_sent');
+  const message = outgoingOne(chat);
+  assert(message.status === 'not_sent');
+  assertEquals(message.failure.errorKind, 'cancelled');
+  assertEquals(message.failure.error, 'The page closed before this message was sent.');
+  assertEquals(said(message.blocks), [['user-text', 'Still here?']]);
+  const again = chat.retry('kept-1');
+  await waitUntil(() => host.turns.length === 1);
+  assertEquals(host.turns[0].request.id, 'kept-1', 'Retry sends it under its id');
+  host.turns[0].end();
+  await again;
+});
+
+Deno.test('a message still on its way when the page closed, with no conversation to read, is Not sent', async () => {
+  const host = heldHost();
+  const chat = createChatController({
+    transport: host.transport,
+    iface: hostedInterface(),
+    initialNotSent: [{ id: 'kept-1', draft: { text: 'Still here?' }, at: 1 }],
+  });
+  chat.subscribe(() => {});
+  await waitUntil(() => chat.getState().outgoing[0]?.status === 'not_sent');
+  assertEquals(outgoingOne(chat).id, 'kept-1');
+});
+
+Deno.test('a page keeps every message the host does not have: Not sent with why, and on its way with none', async () => {
+  const { chat } = await sentFromComposer();
+  const failure = { error: 'Orchid could not be reached.', errorKind: 'unavailable' as const };
+  const kept = keptOutgoing({
+    outgoing: [
+      ...chat.getState().outgoing,
+      { id: 'n-1', draft: { text: 'Before' }, at: 1, blocks: [], status: 'not_sent', failure },
+    ],
+  });
+  const [sending, notSent] = kept;
+  assertEquals(Object.keys(sending ?? {}).sort(), ['at', 'draft', 'id']);
+  assertEquals(notSent, { id: 'n-1', draft: { text: 'Before' }, at: 1, failure });
 });
 
 Deno.test('a message sent as the page wakes the conversation waits in the queue, not nowhere', async () => {

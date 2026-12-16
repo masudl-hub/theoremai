@@ -181,6 +181,11 @@ export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
    */
   initialNotSent?: readonly NotSentMessage[];
   /**
+   * The id a message the host saved was sent under, read from the `host` of its blocks. A message
+   * on its way, or Not sent, leaves the transcript once the host shows its own copy.
+   */
+  sentIdOf?: (host: JsonObject) => string | undefined;
+  /**
    * Called with each new ref the host issues for the conversation: once the message posts, and
    * again as the reply's runs are saved. Keep the latest to resume the chat later. `undefined`
    * when the host can no longer open the ref the chat resumed: the chat starts a new one, so
@@ -495,6 +500,7 @@ function ChatBody<Host extends JsonObject>(props: ChatBodyProps<Host>) {
     initialVoice,
     initialPending,
     initialNotSent,
+    sentIdOf,
     onConversationChange,
     chatRef,
     refText,
@@ -518,6 +524,7 @@ function ChatBody<Host extends JsonObject>(props: ChatBodyProps<Host>) {
     initialVoice,
     initialPending,
     initialNotSent,
+    sentIdOf,
     onConversationChange,
     options,
     onOptionsChange,

@@ -33,6 +33,7 @@ import {
   type UserTurnDraft,
   userDraftToSteerInject,
 } from '@theoremjs/agents/interface';
+import type { JsonObject } from '@theoremjs/agents/kernel';
 import { composerHasPayload } from './composer-primary.ts';
 import { type ComposerDraftFields, composerFieldsFromDraft } from './decode-composer-draft.ts';
 import { encodeComposerDraft } from './encode-composer-draft.ts';
@@ -102,10 +103,17 @@ export type ChatOptions = {
    */
   initialPending?: readonly ComposerPendingMessage[];
   /**
-   * The messages the transcript starts with Not sent, as `state.outgoing` held them before a
-   * reload. Read once, when the chat is created.
+   * The messages the transcript starts with Not sent, as `keptOutgoing` gave them before a reload.
+   * Read once, when the chat is created.
    */
   initialNotSent?: readonly NotSentMessage[];
+  /**
+   * The id a message the host saved was sent under (`TheoremTurnRequest.id`), read from the
+   * `host` of its blocks; `undefined` when the block names none. A message on its way, or Not
+   * sent, leaves `outgoing` once a block the host drew names its id: the host's copy wins.
+   * Without it, only the run that sent a message can tell that the host has it.
+   */
+  sentIdOf?: (host: JsonObject) => string | undefined;
   /**
    * Each new ref the host issues for the conversation: once the message posts, and again as the
    * reply's runs are saved. Keep the latest to resume the chat later. `undefined` when the host
@@ -165,16 +173,34 @@ export type OutgoingMessage = {
   /** The message's id: a retry sends it again under the same one, so the host keeps one copy. */
   id: string;
   draft: UserTurnDraft;
-  /** When it was sent, in ms since the epoch. */
+  /**
+   * When it was sent, or last retried, in ms since the epoch. The transcript draws it among the
+   * host's messages by this time.
+   */
   at: number;
   /** The message as the transcript draws it; empty until the chat has drawn it. */
   blocks: TranscriptBlock[];
 } & ({ status: 'sending' } | { status: 'not_sent'; failure: ClientFailure });
 
-/** A Not sent message as a page keeps it across a reload: `state.outgoing`'s, without its blocks. */
+/**
+ * A message the host does not have, as a page keeps it across a reload: `state.outgoing`'s,
+ * without its blocks. `failure` is why it was not sent. A message still on its way when the page
+ * closed has none: once the chat has read the conversation it leaves if the host has it
+ * (`ChatOptions.sentIdOf`), and is Not sent otherwise (`session.send_interrupted`).
+ */
 export type NotSentMessage = Pick<OutgoingMessage, 'id' | 'draft' | 'at'> & {
-  failure: ClientFailure;
+  failure?: ClientFailure;
 };
+
+/**
+ * What a page keeps of `state.outgoing` across a reload, to give back as `initialNotSent`: every
+ * message the host does not have, Not sent or still on its way, so none the person sent is lost.
+ */
+export function keptOutgoing(state: Pick<ChatState, 'outgoing'>): NotSentMessage[] {
+  return state.outgoing.map(({ id, draft, at, ...message }) =>
+    message.status === 'not_sent' ? { id, draft, at, failure: message.failure } : { id, draft, at },
+  );
+}
 
 /** Everything a chat shows. A new object on each change, the same one between changes. */
 export type ChatState = {
@@ -282,7 +308,7 @@ export type ChatController = {
   restorePending(id: string): Promise<void>;
   /**
    * Sends a Not sent message again under its id, so a host that has it already keeps one copy.
-   * While a reply runs or waits on a gate, it waits in the queue instead; while the host holds
+   * It is sent now, so it moves to the transcript's end, where the host's copy lands. While a reply runs or waits on a gate, it waits in the queue instead; while the host holds
    * sends (`ChatOptions.held`), it stays Not sent.
    */
   retry(id: string): Promise<void>;
@@ -597,6 +623,8 @@ class Chat implements ChatController {
   #taking = false;
   /** The Not sent messages the chat started with have been drawn. */
   #drewInitial = false;
+  /** The ids of the messages the chat started with that were still on its way when the page closed. */
+  #keptSending = new Set<string>();
   /** The run in flight has streamed an event of its reply. */
   #streamed = false;
   #reading: Promise<void> | null = null;
@@ -630,11 +658,11 @@ class Chat implements ChatController {
       pendingFiles: [...(options.initialFiles ?? [])],
       pendingVoice: [...(options.initialVoice ?? [])],
       pendingMessages: orderComposerPendingMessages([...(options.initialPending ?? [])]),
-      outgoing: (options.initialNotSent ?? []).map((message) => ({
-        ...message,
-        status: 'not_sent' as const,
-        blocks: [],
-      })),
+      outgoing: (options.initialNotSent ?? []).map(({ failure, ...message }) =>
+        failure
+          ? { ...message, status: 'not_sent' as const, failure, blocks: [] }
+          : { ...message, status: 'sending' as const, blocks: [] },
+      ),
       issues: [],
       failure: null,
       answering: null,
@@ -647,6 +675,9 @@ class Chat implements ChatController {
       options: picksOf(options.iface, options.options, {}).options,
     };
     this.#notified = this.#state;
+    this.#keptSending = new Set(
+      (options.initialNotSent ?? []).flatMap((m) => (m.failure ? [] : [m.id])),
+    );
     this.#warnPageTools();
     this.#settle();
   }
@@ -1265,6 +1296,9 @@ class Chat implements ChatController {
 
   #set(patch: Partial<ChatState>): void {
     const next = { ...this.#state, ...patch };
+    if (next.blocks !== this.#state.blocks || next.streamBlocks !== this.#state.streamBlocks) {
+      next.outgoing = this.#unsaved(next);
+    }
     const running = this.#busy || next.runningElsewhere !== null;
     next.phase = running ? 'streaming' : next.session.gatedTool ? 'gated' : 'idle';
     const gate = next.session.gatedTool;
@@ -1443,26 +1477,30 @@ class Chat implements ChatController {
     const shown = this.#options.conversationView;
     if (ref !== undefined && !shown && !this.#live) return;
     this.#resumed = true;
-    if (ref === undefined || !keepsConversation(iface)) return;
-    if (shown) {
-      this.#draw(shown, this.#state.session, []);
+    const reads = ref !== undefined && keepsConversation(iface);
+    if (reads && shown) this.#draw(shown, this.#state.session, []);
+    if (!reads || shown) {
+      this.#settleKept(iface);
       return;
     }
     const before = this.#state.blocks;
-    void this.#options.transport.conversation({ conversation: ref }).then(
-      (view) => {
-        // why: A message sent while it loaded posted onto the host's conversation; its run draws it.
-        if (this.#state.blocks !== before || this.#busy) return;
-        this.#draw(view, this.#state.session, []);
-      },
-      (err: unknown) => {
-        // why: Nobody asked for the lost conversation by hand; the chat just starts a new one.
-        if (!isUnknownConversation(err)) return this.#showFailure(turnFailure(err, iface.labels));
-        if (this.#conversation !== ref) return;
-        this.#conversation = undefined;
-        this.#options.onConversationChange?.(undefined);
-      },
-    );
+    void this.#options.transport
+      .conversation({ conversation: ref })
+      .then(
+        (view) => {
+          // why: A message sent while it loaded posted onto the host's conversation; its run draws it.
+          if (this.#state.blocks !== before || this.#busy) return;
+          this.#draw(view, this.#state.session, []);
+        },
+        (err: unknown) => {
+          // why: Nobody asked for the lost conversation by hand; the chat just starts a new one.
+          if (!isUnknownConversation(err)) return this.#showFailure(turnFailure(err, iface.labels));
+          if (this.#conversation !== ref) return;
+          this.#conversation = undefined;
+          this.#options.onConversationChange?.(undefined);
+        },
+      )
+      .finally(() => this.#settleKept(iface));
   }
 
   /**
@@ -1592,12 +1630,9 @@ class Chat implements ChatController {
       blocks: kept?.blocks ?? [],
       status: 'sending',
     };
-    // why: A retried message stays where it was in the transcript; a new one goes last.
-    this.#set({
-      outgoing: kept
-        ? this.#state.outgoing.map((m) => (m.id === id ? sending : m))
-        : [...this.#state.outgoing, sending],
-    });
+    // why: A retried message is sent now, so it goes last, where the host's copy will land.
+    this.#keptSending.delete(id);
+    this.#set({ outgoing: [...others, sending] });
     if (sending.blocks.length === 0) void this.#drawOutgoing(iface, id, draft);
     await this.#runTurn(
       ({ view, transport, scope, signal }) =>
@@ -1643,6 +1678,41 @@ class Chat implements ChatController {
     for (const message of this.#state.outgoing) {
       if (message.blocks.length === 0) void this.#drawOutgoing(iface, message.id, message.draft);
     }
+  }
+
+  /**
+   * `state.outgoing` without the messages the host shows it has: a block it drew, in the
+   * transcript or as the prompt of a reply running elsewhere, names the message's id
+   * (`sentIdOf`). The host's copy wins, so a send whose answer was lost, or a reload mid-send,
+   * never shows the message twice. The same array when none left.
+   */
+  #unsaved(state: Pick<ChatState, 'blocks' | 'streamBlocks' | 'outgoing'>): OutgoingMessage[] {
+    const { sentIdOf } = this.#options;
+    const { outgoing } = state;
+    if (!sentIdOf || outgoing.length === 0) return outgoing;
+    const drawn = [...state.blocks, ...state.streamBlocks];
+    const saved = new Set(drawn.flatMap((block) => (block.host ? [sentIdOf(block.host)] : [])));
+    const left = outgoing.filter((m) => !saved.has(m.id));
+    return left.length === outgoing.length ? outgoing : left;
+  }
+
+  /**
+   * The messages kept on their way when the page closed, once the chat has read the conversation
+   * (or has none to read): the host's copy already took the place of any it has (`#unsaved`), so
+   * each one left never reached it and is Not sent.
+   */
+  #settleKept(iface: ComposerProfileInterface): void {
+    if (this.#keptSending.size === 0) return;
+    const kept = this.#keptSending;
+    this.#keptSending = new Set();
+    const failure = turnFailure(
+      // labels-exempt: internal diagnostic; the user reads session.send_interrupted
+      new TheoremError('cancelled', 'the page closed while the message was on its way', {
+        copy: { key: 'session.send_interrupted' },
+      }),
+      iface.labels,
+    );
+    for (const id of kept) this.#notSent(id, failure);
   }
 
   /**

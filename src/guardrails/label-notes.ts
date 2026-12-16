@@ -299,6 +299,8 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     'Shown to the user who stops or steers a reply that runs elsewhere, on a host that has no way to reach it.',
   'session.reply_lost':
     'Shown to the user whose reply lost the conversation before it was saved: a newer message took it over, or the reply could not keep its hold.',
+  'session.send_interrupted':
+    "The reason on a Not sent message that was still on its way when the page closed, once the page that opens next finds the host doesn't have it.",
   'session.gate_pending':
     'Shown to the user who sends a message while a step is still waiting for their approval.',
   'session.part_skipped':

@@ -187,6 +187,7 @@ export const LABEL_KEYS = [
   'session.turn_ended',
   'session.reply_unreachable',
   'session.reply_lost',
+  'session.send_interrupted',
   'session.gate_pending',
   'session.part_skipped',
   'live.session_ended',
@@ -315,6 +316,7 @@ export const CLIENT_LABEL_KEYS = [
   'session.turn_ended',
   'session.reply_unreachable',
   'session.reply_lost',
+  'session.send_interrupted',
   'session.gate_pending',
   'session.part_skipped',
   'live.session_ended',
@@ -634,6 +636,7 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'session.reply_unreachable': "Sorry, that reply can't be stopped or steered from here.",
   'session.reply_lost':
     "Sorry, the conversation moved on while this reply ran, so it wasn't saved. Please send your message again.",
+  'session.send_interrupted': 'The page closed before this message was sent.',
   'session.gate_pending':
     'Please approve or decline the waiting step before sending a new message.',
   'session.part_skipped': "Some of that reply didn't come through, so it may be incomplete.",

@@ -124,8 +124,9 @@ export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
   /** How far the latest message has got; shown on it unless its turn failed. */
   delivery?: Exclude<ChatMessageStatus, 'error'> | null;
   /**
-   * The messages sent that the host does not have yet (`useTheoremChat().outgoing`), drawn after
-   * the transcript in the order they were sent: sending, or Not sent with why, Retry and Edit.
+   * The messages sent that the host does not have yet (`useTheoremChat().outgoing`), each drawn
+   * where it was sent, by its time among the messages' times (`turnTimeOf`, else `clock`):
+   * sending, or Not sent with why, Retry and Edit.
    */
   outgoing?: readonly OutgoingMessage[];
   /** Retry on a Not sent message: send it again (`useTheoremChat().controller.retry`); Retry is off without it. */
@@ -2083,9 +2084,10 @@ function ChatTranscriptBody({
     pendingPrompt,
   });
 
+  const placed = withOutgoing(turns, outgoing);
   const far = useFarRows(
     listRef,
-    turns.map((row) => String(row.key)),
+    placed.map((row) => String(row.key)),
     drawWithin,
   );
   // why: It runs after the far rows' hold, so the row it holds is seen where that hold left it.
@@ -2094,7 +2096,7 @@ function ChatTranscriptBody({
     onLoadEarlier,
     within: loadEarlierWithin,
   });
-  const rows = far.size === 0 ? turns : turns.map((row) => farRoom(row, far));
+  const rows = far.size === 0 ? placed : placed.map((row) => farRoom(row, far));
   const notSentActions = useNotSentActions(onRetry, onEdit);
 
   return (
@@ -2103,7 +2105,6 @@ function ChatTranscriptBody({
         {earlier === 'loading' ? <LoadingEarlier /> : null}
         <ChatMessageList ref={listRef} isStreaming={streaming} emptyState={emptyState}>
           {rows}
-          {outgoingRows(outgoing)}
         </ChatMessageList>
       </NotSentActions.Provider>
     </EndedCalls.Provider>
@@ -2125,6 +2126,9 @@ type TranscriptTurnsArgs = Pick<
   pendingPrompt: ReturnType<typeof pendingPromptOf>;
 };
 
+/** A row of the transcript, and when its message was said; a divider takes its turn's time. */
+type TimedRow = { row: ReactElement; at: number | undefined };
+
 /**
  * The host's transcript as rows: each turn, a divider before the turns that have one, and the
  * reply on its way to a prompt that has none yet.
@@ -2140,29 +2144,34 @@ function transcriptTurns({
   clock: { timeOf, replyStart },
   turn,
   pendingPrompt,
-}: TranscriptTurnsArgs): ReactElement[] {
+}: TranscriptTurnsArgs): TimedRow[] {
   const lastUser = groups.findLastIndex((group) => group.kind === 'user');
 
-  const userTurn = (group: Extract<TranscriptTurnGroup, { kind: 'user' }>, index: number) => {
+  const userTurn = (
+    group: Extract<TranscriptTurnGroup, { kind: 'user' }>,
+    index: number,
+  ): TimedRow => {
     const next = groups[index + 1];
     const error = isBareFailure(next) ? failureOf(next) : undefined;
     const status = index === lastUser ? (delivery ?? undefined) : undefined;
-    return (
+    const at = hostTimes(group.host, turnTimeOf)[0] ?? promptTime(groups, index, timeOf);
+    const row = (
       <UserTurn
         key={group.key}
         blocks={group.blocks}
         host={group.host}
-        at={hostTimes(group.host, turnTimeOf)[0] ?? promptTime(groups, index, timeOf)}
+        at={at}
         status={status}
         stopped={stopText(group.stop, group.blocks, labels)}
         error={error}
         isNewest={index === groups.length - 1}
       />
     );
+    return { row, at };
   };
 
-  const turnOf = (group: TranscriptTurnGroup, index: number) => {
-    if (group.kind === 'user') return userTurn(group, index);
+  const turnOf = (group: TranscriptTurnGroup, index: number): TimedRow[] => {
+    if (group.kind === 'user') return [userTurn(group, index)];
     if (isBareFailure(group) && groups[index - 1]?.kind === 'user') return [];
     const { key, live, endedAt, ...timing } = assistantTurnTiming({
       groups,
@@ -2177,7 +2186,7 @@ function transcriptTurns({
       endedAt ??
       lastCallEnd(group.blocks) ??
       timeOf(key);
-    return (
+    const row = (
       <AssistantTurn
         key={key}
         {...turn}
@@ -2193,31 +2202,37 @@ function transcriptTurns({
         isNewest={index === groups.length - 1}
       />
     );
+    return [{ row, at }];
   };
 
   const turns = groups.flatMap((group, index) => {
     const label = dividers?.[group.key];
-    if (label === undefined) return turnOf(group, index);
-    return [
+    const rows = turnOf(group, index);
+    if (label === undefined || rows.length === 0) return rows;
+    const divider = (
       <ChatSystemMessage key={`divider:${group.key}`} variant="divider">
         {label}
-      </ChatSystemMessage>,
-      turnOf(group, index),
-    ].flat();
+      </ChatSystemMessage>
+    );
+    return [{ row: divider, at: rows[0]?.at }, ...rows];
   });
   // why: It sits in the same keyed list as the streamed reply, so the reply stays
   // one message; a remount would read to the layout as a new message.
+  // It has no time of its own: it goes with its prompt.
   if (pendingPrompt) {
-    turns.push(
-      <AssistantTurn
-        key={promptReplyKey(pendingPrompt)}
-        {...turn}
-        blocks={NO_BLOCKS}
-        streaming
-        at={timeOf(pendingPrompt.key)}
-        startedAt={replyStart(pendingPrompt) ?? timeOf(pendingPrompt.key)}
-      />,
-    );
+    turns.push({
+      row: (
+        <AssistantTurn
+          key={promptReplyKey(pendingPrompt)}
+          {...turn}
+          blocks={NO_BLOCKS}
+          streaming
+          at={timeOf(pendingPrompt.key)}
+          startedAt={replyStart(pendingPrompt) ?? timeOf(pendingPrompt.key)}
+        />
+      ),
+      at: undefined,
+    });
   }
 
   return turns;
@@ -2235,24 +2250,46 @@ function useNotSentActions(
 }
 
 /**
- * The messages the host does not have yet, drawn once they have blocks: sending, or Not sent with
- * why. They are no turn of the host's transcript: they come after them all, in the order they
- * were sent, until the host has them.
+ * The transcript's rows with the messages the host does not have yet among them, each drawn once
+ * it has blocks: sending, or Not sent with why. Each stays where it was sent, as in a messaging
+ * app: after every row said at or before its send time (`at`), before the first said after it. A
+ * row with no time of its own goes with the row before it.
  */
-function outgoingRows(outgoing: readonly OutgoingMessage[] = []): ReactElement[] {
-  return outgoing
+function withOutgoing(
+  rows: readonly TimedRow[],
+  outgoing: readonly OutgoingMessage[] = [],
+): ReactElement[] {
+  const waiting = outgoing
     .filter((message) => message.blocks.length > 0)
-    .map((message) => (
-      <UserTurn
-        key={`outgoing:${message.id}`}
-        blocks={message.blocks}
-        at={message.at}
-        {...(message.status === 'sending'
-          ? { status: 'sending' as const }
-          : { notSent: { id: message.id, reason: message.failure.error } })}
-        isNewest
-      />
-    ));
+    .sort((a, b) => a.at - b.at);
+  if (waiting.length === 0) return rows.map(({ row }) => row);
+  const placed: ReactElement[] = [];
+  for (const { row, at } of rows) {
+    let first = waiting[0];
+    while (first && at !== undefined && first.at < at) {
+      placed.push(outgoingRow(first));
+      waiting.shift();
+      first = waiting[0];
+    }
+    placed.push(row);
+  }
+  for (const message of waiting) placed.push(outgoingRow(message));
+  return placed;
+}
+
+/** A message the host does not have yet, as its row. */
+function outgoingRow(message: OutgoingMessage): ReactElement {
+  return (
+    <UserTurn
+      key={`outgoing:${message.id}`}
+      blocks={message.blocks}
+      at={message.at}
+      {...(message.status === 'sending'
+        ? { status: 'sending' as const }
+        : { notSent: { id: message.id, reason: message.failure.error } })}
+      isNewest
+    />
+  );
 }
 
 /** The row as drawn: itself, or, far from the view, empty room as tall as it last was. */

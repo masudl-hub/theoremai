@@ -51,8 +51,8 @@ Object.assign(globalThis, { React: React.default ?? React });
 const prompt = { id: 'u1', kind: 'user-text', text: 'Hi' };
 const failure = { error: 'Orchid could not be reached.', errorKind: 'unavailable' };
 
-/** The transcript with `outgoing` after it: its text, and the ids Retry and Edit were pressed for. */
-async function drawn(outgoing: readonly unknown[]) {
+/** The transcript with `outgoing` among it: its text, and the ids Retry and Edit were pressed for. */
+async function drawn(outgoing: readonly unknown[], props: Record<string, unknown> = {}) {
   const retried: string[] = [];
   const edited: string[] = [];
   const host = document.body.appendChild(document.createElement('div'));
@@ -65,6 +65,7 @@ async function drawn(outgoing: readonly unknown[]) {
         outgoing,
         onRetry: (id: string) => retried.push(id),
         onEdit: (id: string) => edited.push(id),
+        ...props,
       }),
     ),
   );
@@ -82,12 +83,15 @@ async function drawn(outgoing: readonly unknown[]) {
 
 const spots = { id: 'm1', kind: 'user-text', text: 'My orchid has spots' };
 
+// why: Sent after the transcript was drawn, as a message sent from the page is.
+const later = Date.now() + 60_000;
+
 Deno.test('a Not sent message shows after the transcript with why, Retry and Edit, and no time or copy button', async () => {
   const view = await drawn([
     {
       id: 'm1',
       draft: { text: 'My orchid has spots' },
-      at: 1,
+      at: later,
       blocks: [spots],
       status: 'not_sent',
       failure,
@@ -111,7 +115,13 @@ Deno.test('a Not sent message shows after the transcript with why, Retry and Edi
 
 Deno.test('a message on its way shows sending, with no Retry or Edit', async () => {
   const view = await drawn([
-    { id: 'm1', draft: { text: 'My orchid has spots' }, at: 1, blocks: [spots], status: 'sending' },
+    {
+      id: 'm1',
+      draft: { text: 'My orchid has spots' },
+      at: later,
+      blocks: [spots],
+      status: 'sending',
+    },
   ]);
   const text = view.host.textContent ?? '';
   assert(text.includes('My orchid has spots'));
@@ -119,6 +129,45 @@ Deno.test('a message on its way shows sending, with no Retry or Edit', async () 
   assertEquals(
     [...view.host.querySelectorAll('button')].filter((b) => b.textContent === 'Retry').length,
     0,
+  );
+  await view.close();
+});
+
+Deno.test('a Not sent message stays where it was sent, among the messages said before and after it', async () => {
+  const said = (id: string, kind: string, text: string, at: number) => ({
+    id,
+    kind,
+    text,
+    host: { at },
+  });
+  const view = await drawn(
+    [
+      {
+        id: 'm1',
+        draft: { text: 'My orchid has spots' },
+        at: 200,
+        blocks: [spots],
+        status: 'not_sent',
+        failure,
+      },
+    ],
+    {
+      blocks: [
+        said('u1', 'user-text', 'First', 100),
+        said('a1', 'text', 'An answer', 150),
+        said('u2', 'user-text', 'Second', 300),
+        said('a2', 'text', 'Another answer', 350),
+      ],
+      turnTimeOf: (host: { at: number }) => host.at,
+    },
+  );
+  const text = view.host.textContent ?? '';
+  const order = ['First', 'An answer', 'My orchid has spots', 'Second', 'Another answer'].map(
+    (words) => text.indexOf(words),
+  );
+  assert(
+    order.every((at, i) => at >= 0 && (i === 0 || at > (order[i - 1] ?? 0))),
+    `in the order said: ${order}`,
   );
   await view.close();
 });

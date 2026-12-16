@@ -733,6 +733,8 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
     "true: a call that is the same tool with the same input as the model's call just before it is refused when that call failed.",
   'tools.loopGuard.toolFailures':
     'After a tool has failed this many times in a turn, its calls are refused for the rest of the turn. Only a call of that tool that succeeds sets its count back to 0.',
+  'tools.onDemand':
+    "Your T0 tools this profile loads on demand, as if they were T2: they are not declared at the start, and tools.t1Policy or tools.t2Loader loads them. Other profiles keep the tool's own loadTier.",
   'tools.parallel':
     'true: the calls of one step run side by side, and a call whose pre_tool answers waitFor starts its body once those calls settle. Left out or false: they run one at a time, in the order the model made them. A step is the calls the model makes together in a turn, or the calls a host runs through invokeToolStep.',
   'tools.showData':

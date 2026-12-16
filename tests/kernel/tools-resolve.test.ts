@@ -9,6 +9,7 @@ import {
   expandT1Policy,
   initialBuiltins,
   initialVisible,
+  loadTierFor,
   pathMatches,
   prepareTurnToolSnapshot,
   profileToolAllow,
@@ -16,6 +17,7 @@ import {
   promoteBuiltin,
   promoteLoadedTools,
   promoteTool,
+  promoteTurnTools,
   promotionTarget,
   resolveAllowedCustomToolIds,
   resolveModelBuiltinIds,
@@ -922,4 +924,40 @@ Deno.test('promotionTarget names why a loaded id may not be promoted, and accept
     'T0',
   );
   check(refusal(tools, 'f2', profile), undefined, 'T2 allowed');
+});
+
+Deno.test('tools.onDemand makes a T0 tool T2 on that profile only: left out at the start, and a loader, a policy or a promotion can load it', async () => {
+  const onDemand = modelProfile('live', ['f0', 'f0b', 'f2', 'loader'], undefined, {
+    t2Loader: 'loader',
+    onDemand: ['f0b'],
+  });
+  const plain = modelProfile('live', ['f0', 'f0b', 'f2', 'loader'], undefined, {
+    t2Loader: 'loader',
+  });
+  const f0b = { name: 'f0b', loadTier: 'T0' as const };
+  check([loadTierFor(f0b, onDemand), loadTierFor(f0b, plain)], ['T2', 'T0'], 'tier');
+  const gated = ['f0', 'f0b', 'f2'];
+  check(initialVisible(tools, onDemand, gated), ['f0'], 'left out at the start');
+  check(initialVisible(tools, plain, gated), ['f0', 'f0b'], 'other profiles keep it');
+
+  check(refusal(tools, 'f0b', onDemand), undefined, 'a loader may promote it');
+  const loaded = snapshot({ gated, visible: ['f0'] });
+  check(promoteLoadedTools(tools, loaded, ['f0b'], onDemand).promoted, ['f0b'], 'loaded');
+  check(loaded.visible, ['f0', 'f0b'], 'visible once loaded');
+  check(
+    refusal(tools, 'f0b', plain)?.message,
+    "tools.t2Loader attempted to promote tool 'f0b' with loadTier 'T0' — only T2 tools may be promoted",
+    'refused where it is not on demand',
+  );
+
+  const promoted = snapshot({ gated, visible: ['f0'] });
+  promoteTurnTools(tools, promoted, onDemand, ['f0b']);
+  check(promoted.visible, ['f0', 'f0b'], 'a promotion loads it');
+
+  const policy = modelProfile('text', ['f0', 'f0b'], undefined, {
+    t1Policy: () => ['f0b'],
+    onDemand: ['f0b'],
+  });
+  const state = await prepareTurnToolSnapshot(tools, policy, req(), undefined);
+  check(state.visible, ['f0', 'f0b'], 'a policy loads it');
 });

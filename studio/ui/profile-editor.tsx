@@ -5698,7 +5698,7 @@ function ToolsEditor({
         </InspectorSection>
       )}
       {draftAllows(draft, 'tools.t2Loader') && (
-        <ToolLoadingSection value={draft.tools.t2Loader} loaders={loaders} set={set} />
+        <ToolLoadingSection tools={draft.tools} loaders={loaders} set={set} />
       )}
       {draftAllows(draft, 'tools.parallel') && (
         <InspectorSection path="tools.parallel">
@@ -5759,29 +5759,46 @@ function ToolsEditor({
   );
 }
 
-/** The tool that loads T2 tools, picked from the custom tools the agent allows. */
+/**
+ * The tool that loads T2 tools, picked from the custom tools the agent allows, and the T0 tools
+ * this agent loads on demand. Both are set on the same profile types.
+ */
 function ToolLoadingSection({
-  value,
+  tools,
   loaders,
   set,
 }: {
-  value: string;
+  tools: StudioDraft['tools'];
   loaders: string[];
   set: SetSection<'tools'>;
 }) {
   return (
-    <InspectorSection path="tools.t2Loader">
-      <ChoiceRow
-        label="T2 loader"
-        path="tools.t2Loader"
-        field="t2Loader"
-        value={value}
-        options={loaders}
-        onChange={(t2Loader) => {
-          set({ t2Loader });
-        }}
-      />
-    </InspectorSection>
+    <>
+      <InspectorSection path="tools.t2Loader">
+        <ChoiceRow
+          label="T2 loader"
+          path="tools.t2Loader"
+          field="t2Loader"
+          value={tools.t2Loader}
+          options={loaders}
+          onChange={(t2Loader) => {
+            set({ t2Loader });
+          }}
+        />
+      </InspectorSection>
+      <InspectorSection path="tools.onDemand">
+        <NamesRow
+          label="Load on demand"
+          path="tools.onDemand"
+          field="onDemand"
+          value={tools.onDemand}
+          placeholder="None"
+          onChange={(onDemand) => {
+            set({ onDemand });
+          }}
+        />
+      </InspectorSection>
+    </>
   );
 }
 
@@ -5988,30 +6005,36 @@ function toolTypeSegments(workspace: ContextType<typeof WorkspaceContext>) {
     : TOOL_TYPE_SEGMENTS.filter((segment) => segment.value !== 'agent');
 }
 
-/** Renames a tool; the T2 loader names this tool, so it follows the rename. */
+/** Renames a tool; the T2 loader and the on-demand list name tools, so they follow the rename. */
 function renameToolSpec(
   draft: StudioDraft,
   toolKey: string,
   from: string,
   toolName: string,
 ): StudioDraft {
+  const renamed = (name: string) => (name === from.trim() ? toolName.trim() : name);
   return {
     ...draft,
-    tools:
-      draft.tools.t2Loader === from.trim()
-        ? { ...draft.tools, t2Loader: toolName.trim() }
-        : draft.tools,
+    tools: {
+      ...draft.tools,
+      t2Loader: renamed(draft.tools.t2Loader),
+      onDemand: draft.tools.onDemand.map(renamed),
+    },
     toolSpecs: draft.toolSpecs.map((candidate) =>
       candidate.key === toolKey ? { ...candidate, toolName } : candidate,
     ),
   };
 }
 
-/** Removes a tool, and the T2 loader with it when it names the tool. */
+/** Removes a tool, and the T2 loader and on-demand entry that name it. */
 function removeToolSpec(draft: StudioDraft, toolKey: string, name: string): StudioDraft {
   return {
     ...draft,
-    tools: draft.tools.t2Loader === name.trim() ? { ...draft.tools, t2Loader: '' } : draft.tools,
+    tools: {
+      ...draft.tools,
+      t2Loader: draft.tools.t2Loader === name.trim() ? '' : draft.tools.t2Loader,
+      onDemand: draft.tools.onDemand.filter((entry) => entry !== name.trim()),
+    },
     toolSpecs: draft.toolSpecs.filter((candidate) => candidate.key !== toolKey),
   };
 }

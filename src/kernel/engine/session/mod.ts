@@ -2673,7 +2673,7 @@ async function openTracedSession(
   } else {
     const t1Policy = await applyT1Policy(registry.tools, gen0.tools, profile, safe);
     if (t1Policy) opened.push(hookFailed('tools.t1Policy', t1Policy.crashed, { span: trace.root }));
-    promoteTurnTools(registry.tools, gen0.tools, req.promoted);
+    promoteTurnTools(registry.tools, gen0.tools, profile, req.promoted);
   }
   gen0.builtins = gen0.tools.builtins;
 

@@ -31,7 +31,6 @@ import {
   takeSavedComposerPending,
   type UserPart,
   type UserTurnDraft,
-  userDraftHasPayload,
   userDraftToSteerInject,
 } from '@theoremjs/agents/interface';
 import { composerHasPayload } from './composer-primary.ts';
@@ -49,8 +48,8 @@ import {
   resumeInterfaceTool,
   type StreamView,
   streamInterfaceDraftTurn,
-  streamInterfaceTurn,
   streamInterfaceWake,
+  userBlocksOfDraft,
 } from './run-session.ts';
 import type { AnsweringGate, ToolDecisionAction, ToolGateResolution } from './tool-resume.ts';
 import {
@@ -103,6 +102,11 @@ export type ChatOptions = {
    */
   initialPending?: readonly ComposerPendingMessage[];
   /**
+   * The messages the transcript starts with Not sent, as `state.outgoing` held them before a
+   * reload. Read once, when the chat is created.
+   */
+  initialNotSent?: readonly NotSentMessage[];
+  /**
    * Each new ref the host issues for the conversation: once the message posts, and again as the
    * reply's runs are saved. Keep the latest to resume the chat later. `undefined` when the host
    * can no longer open the ref the chat resumed: the chat starts a new one, so forget it.
@@ -152,6 +156,26 @@ export type ChatOptionPicks = {
   values: Record<string, string>;
 };
 
+/**
+ * A message on its way to the host, until the host has it. It shows in the transcript at once:
+ * `sending` while it goes, `not_sent` once the host refused it or the send failed, with why. The
+ * host's copy joins `blocks` once the host has it, and this one leaves.
+ */
+export type OutgoingMessage = {
+  /** The message's id: a retry sends it again under the same one, so the host keeps one copy. */
+  id: string;
+  draft: UserTurnDraft;
+  /** When it was sent, in ms since the epoch. */
+  at: number;
+  /** The message as the transcript draws it; empty until the chat has drawn it. */
+  blocks: TranscriptBlock[];
+} & ({ status: 'sending' } | { status: 'not_sent'; failure: ClientFailure });
+
+/** A Not sent message as a page keeps it across a reload: `state.outgoing`'s, without its blocks. */
+export type NotSentMessage = Pick<OutgoingMessage, 'id' | 'draft' | 'at'> & {
+  failure: ClientFailure;
+};
+
 /** Everything a chat shows. A new object on each change, the same one between changes. */
 export type ChatState = {
   iface: ComposerProfileInterface | null;
@@ -166,12 +190,6 @@ export type ChatState = {
   streamBlocks: TranscriptBlock[];
   chatStarted: boolean;
   draftText: string;
-  /**
-   * The composer's message is on its way and the host has not yet said it has it. The composer
-   * keeps it, and takes no other send, until the host does; a message the host never took stays
-   * in it, with its failure.
-   */
-  awaitingSave: boolean;
   /** The host's hold on the chat's sends (`ChatOptions.held`); `null` when the chat may send. */
   held: ChatHold | null;
   /** The composer's words and refs, while it holds a ref; `draftText` is their plain copy. */
@@ -180,6 +198,8 @@ export type ChatState = {
   pendingVoice: File[];
   /** Steered, queued, and stashed messages. */
   pendingMessages: ComposerPendingMessage[];
+  /** Messages sent that the host does not have yet, in the order they were sent: sending, or Not sent. */
+  outgoing: OutgoingMessage[];
   issues: AttachmentValidationIssue[];
   /** The failure the composer shows. */
   failure: ClientFailure | null;
@@ -260,6 +280,17 @@ export type ChatController = {
   menuAction(action: ComposerMenuAction): void;
   /** Puts a pending message back in the composer. What the composer holds is stashed first. */
   restorePending(id: string): Promise<void>;
+  /**
+   * Sends a Not sent message again under its id, so a host that has it already keeps one copy.
+   * While a reply runs or waits on a gate, it waits in the queue instead; while the host holds
+   * sends (`ChatOptions.held`), it stays Not sent.
+   */
+  retry(id: string): Promise<void>;
+  /**
+   * Takes a Not sent message out of the transcript and puts it back in the composer. What the
+   * composer holds is stashed first, so nothing typed is lost.
+   */
+  edit(id: string): Promise<void>;
   /** Moves a stashed message into the queue. At idle, the queue starts sending. */
   queuePending(id: string): void;
   /** Moves a pending message one place up or down among those of its kind; `composerPendingMoves` says which ways it can go. */
@@ -322,17 +353,14 @@ type RunContext = {
 type RunOptions = {
   /** The run is a turn of its own, which the visitor can stop and steer. A gate's answer is not. */
   turn?: boolean;
-  /** The run sends a message: one that never posts stays where it was sent from, with its failure. */
+  /** The run sends a message: one that never posts stays in the transcript, Not sent, with its failure. */
   message?: SentMessage;
   /** The run wakes the conversation: it shows as streaming only once the host's reply begins. */
   wake?: true;
 };
 
-/**
- * The message a run sends: its id, its draft, and, for one sent from the pending messages, how it
- * comes back to the composer when the host never took it. The composer's own never left it.
- */
-type SentMessage = { id: string; draft(): Promise<UserTurnDraft>; unposted?(): Promise<void> };
+/** The message a run sends: its id, and its draft. */
+type SentMessage = { id: string; draft: UserTurnDraft };
 
 /** Whether two sends of the composer carry the same message: the same words, refs, and files. */
 function sameFields(a: ComposerFields, b: ComposerFields): boolean {
@@ -488,6 +516,15 @@ function newId(): string {
   return crypto.randomUUID();
 }
 
+/** Why a message did not post, when its run named nothing: the host's fault. */
+function unpostedFailure(iface: ComposerProfileInterface): ClientFailure {
+  return turnFailure(
+    // labels-exempt: internal diagnostic; the user reads error.internal
+    new TheoremError('internal', 'the run ended without posting the message'),
+    iface.labels,
+  );
+}
+
 /** A pending message's draft as the input a steer sends. */
 function steerInput(draft: UserTurnDraft): TheoremSteerRequest['input'] {
   const attachments = extractInlineEncodedAttachments(draft.attachments);
@@ -556,13 +593,10 @@ class Chat implements ChatController {
   #savedAs: readonly string[] | null = null;
   /** How many blocks, at the end of the transcript, are the message the run posted. */
   #ownPosted = 0;
-  /**
-   * The composer's message as it last went out, until the host says it has it: sent again with
-   * nothing changed, it keeps its id, so a host whose answer was lost saves it once.
-   */
-  #unsaved: { id: string; fields: ComposerFields } | null = null;
-  /** Changes to the composer's files and voice that came while its message waited on the save, in order. */
-  #heldWhileSaving: Array<() => void> = [];
+  /** The composer's message is being checked to send: another send waits until it has left. */
+  #taking = false;
+  /** The Not sent messages the chat started with have been drawn. */
+  #drewInitial = false;
   /** The run in flight has streamed an event of its reply. */
   #streamed = false;
   #reading: Promise<void> | null = null;
@@ -592,11 +626,15 @@ class Chat implements ChatController {
       streamBlocks: [],
       chatStarted: false,
       draftText: options.initialText ?? '',
-      awaitingSave: false,
       held: options.held ?? null,
       pendingFiles: [...(options.initialFiles ?? [])],
       pendingVoice: [...(options.initialVoice ?? [])],
       pendingMessages: orderComposerPendingMessages([...(options.initialPending ?? [])]),
+      outgoing: (options.initialNotSent ?? []).map((message) => ({
+        ...message,
+        status: 'not_sent' as const,
+        blocks: [],
+      })),
       issues: [],
       failure: null,
       answering: null,
@@ -834,8 +872,6 @@ class Chat implements ChatController {
   };
 
   setDraftText = (value: ChatUpdate<string>): void => {
-    // invariant: The composer's message waiting on its save is what the host gets; nothing edits it.
-    if (this.#state.awaitingSave) return;
     const next = typeof value === 'function' ? value(this.#state.draftText) : value;
     if (next === this.#state.draftText) return;
     const { failure } = this.#state;
@@ -852,38 +888,26 @@ class Chat implements ChatController {
   };
   /** The refs of the composer's draft, as the composer reads them after `setDraftText`. */
   setDraftParts = (parts: UserPart[] | undefined): void => {
-    if (this.#state.awaitingSave) return;
     const next = hasRef(parts) ? parts : undefined;
     if (JSON.stringify(next) === JSON.stringify(this.#state.draftParts)) return;
     this.#set({ draftParts: next });
   };
-  setPendingFiles = (value: ChatUpdate<File[]>): void => {
-    this.#composerChange(() => this.#apply('pendingFiles', value));
-  };
-  setPendingVoice = (value: ChatUpdate<File[]>): void => {
-    this.#composerChange(() => this.#apply('pendingVoice', value));
-  };
+  setPendingFiles = (value: ChatUpdate<File[]>): void => this.#apply('pendingFiles', value);
+  setPendingVoice = (value: ChatUpdate<File[]>): void => this.#apply('pendingVoice', value);
   setPendingMessages = (value: ChatUpdate<ComposerPendingMessage[]>): void =>
     this.#apply('pendingMessages', value);
   setIssues = (value: ChatUpdate<AttachmentValidationIssue[]>): void =>
     this.#apply('issues', value);
 
   submit = async (): Promise<void> => {
-    const { phase, draftText, draftParts, pendingFiles, pendingVoice, awaitingSave, held } =
-      this.#state;
-    if (awaitingSave || held) return;
+    if (this.#state.held) return;
     // why: A wake runs before its reply shows, so the phase can read idle while a run is out; the message waits behind it.
-    if (phase !== 'idle' || this.#busy) {
+    if (this.#state.phase !== 'idle' || this.#busy) {
       await this.enqueue('queue');
       return;
     }
-    this.#set({ issues: [] });
-    await this.#sendComposer({
-      text: draftText,
-      parts: draftParts,
-      files: [...pendingFiles],
-      voice: [...pendingVoice],
-    });
+    const draft = await this.#takeComposer(true);
+    if (draft) await this.#sendOut(newId(), draft);
   };
 
   stop = (): void => {
@@ -936,39 +960,49 @@ class Chat implements ChatController {
   }
 
   enqueue = async (kind: 'queue' | 'steer' | 'stash'): Promise<void> => {
-    const { draftText, draftParts, pendingFiles, pendingVoice, awaitingSave, held } = this.#state;
-    if (awaitingSave || (held && kind !== 'stash')) return;
-    if (!composerHasPayload(draftText, pendingFiles, pendingVoice)) return;
+    if (this.#state.held && kind !== 'stash') return;
+    const draft = await this.#takeComposer(kind !== 'stash');
+    if (draft) await this.pend(createComposerPendingMessage({ kind, draft }));
+  };
+
+  /**
+   * Takes the composer's message to send or set aside. The profile checks it first, but for a
+   * stash: one it refuses never leaves the composer, which names why. The composer empties as the
+   * message leaves; one changed while the check ran keeps the change.
+   */
+  async #takeComposer(check: boolean): Promise<UserTurnDraft | undefined> {
+    const fields = this.#composerFields();
+    if (this.#taking || !composerHasPayload(fields.text, fields.files, fields.voice)) return;
+    this.#taking = true;
     this.#set({ issues: [] });
-    let message: ComposerPendingMessage;
+    const { iface, refText } = this.#options;
     try {
       const draft = await encodeComposerDraft({
-        text: draftText,
-        parts: draftParts,
-        pendingFiles,
-        pendingVoice,
+        text: fields.text,
+        parts: fields.parts,
+        pendingFiles: fields.files,
+        pendingVoice: fields.voice,
       });
-      message = createComposerPendingMessage({ kind, draft });
-      const { iface } = this.#options;
       const checked =
-        kind !== 'stash' && iface
-          ? (await import('./prepare-turn.ts')).projectUserTurn(iface, draft, this.#options.refText)
+        check && iface
+          ? (await import('./prepare-turn.ts')).projectUserTurn(iface, draft, refText)
           : null;
       if (checked && !checked.ok) {
-        // why: A message the profile refuses is never queued or steered; it stays in the composer as typed.
         this.#set({
           issues: checked.issues,
           failure: clientFailure(attachmentsRefused(checked.issues), iface?.labels),
         });
         return;
       }
+      if (sameFields(this.#composerFields(), fields)) this.#set(this.#clearedComposer());
+      return draft;
     } catch (err) {
-      this.#set({ failure: clientFailure(err, this.#options.iface?.labels) });
+      this.#set({ failure: clientFailure(err, iface?.labels) });
       return;
+    } finally {
+      this.#taking = false;
     }
-    this.#set(this.#clearedComposer());
-    await this.pend(message);
-  };
+  }
 
   pend = async (pended: ComposerPendingMessage): Promise<void> => {
     // invariant: While the host holds sends, a message to send is stashed: the person sends it once the hold lifts.
@@ -1023,43 +1057,31 @@ class Chat implements ChatController {
   }
 
   sendNow = async (source?: ComposerPendingMessage): Promise<void> => {
-    if (!this.#options.iface || this.#state.held) return;
-    if (source?.saved || (!source && this.#state.awaitingSave)) return;
-    const draft = source ? source.draft : await this.#composerDraft();
-    if (!draft) return;
-    const id = source ? source.id : this.#composerSendId(this.#composerFields());
-    if (!source) this.#set({ awaitingSave: true });
-    try {
-      if (this.#busy) {
-        await this.#stop();
-        await this.#run;
-      } else if (!(await this.#stopElsewhere())) {
-        // why: A reply that may still run is not sent into; the message stays where it was.
-        return;
-      }
-      this.#set({ pendingMessages: this.#steersToQueue() });
-      this.#drainArmed = false;
-      // why: Sent while the reply waits on gates, the message walks away from them in its own request.
-      await this.#sendDraft(draft, {
-        id,
-        walkAway: this.#state.session.gatedTool !== null,
-        ...(source ? { unposted: () => this.#takeBack(source) } : {}),
-        // why: The sent message leaves the queue, or the composer it came from.
-        onPosted: () =>
-          this.#set(
-            source
-              ? {
-                  pendingMessages: removeComposerPendingMessage(
-                    this.#state.pendingMessages,
-                    source.id,
-                  ),
-                }
-              : this.#composerPosted(),
-          ),
-      });
-    } finally {
-      if (!source) this.#composerSent();
+    if (!this.#options.iface || this.#state.held || source?.saved || this.#taking) return;
+    const { draftText, pendingFiles, pendingVoice } = this.#state;
+    if (!source && !composerHasPayload(draftText, pendingFiles, pendingVoice)) return;
+    if (this.#busy) {
+      await this.#stop();
+      await this.#run;
+    } else if (!(await this.#stopElsewhere())) {
+      // why: A reply that may still run is not sent into; the message stays where it was.
+      return;
     }
+    this.#set({ pendingMessages: this.#steersToQueue() });
+    this.#drainArmed = false;
+    const draft = source ? source.draft : await this.#takeComposer(true);
+    if (!draft) return;
+    // why: The message leaves the queue as it goes; one the host never took stays in the transcript, Not sent.
+    if (source) {
+      this.#set({
+        pendingMessages: removeComposerPendingMessage(this.#state.pendingMessages, source.id),
+      });
+    }
+    // why: Sent while the reply waits on gates, the message walks away from them in its own request.
+    await this.#sendOut(source?.id ?? newId(), draft, {
+      walkAway: this.#state.session.gatedTool !== null,
+      now: true,
+    });
   };
 
   menuAction = (action: ComposerMenuAction): void => {
@@ -1072,10 +1094,27 @@ class Chat implements ChatController {
 
   restorePending = async (id: string): Promise<void> => {
     const message = this.#state.pendingMessages.find((m) => m.id === id);
-    // why: The composer's message on its way is not stashed and sent at once.
-    if (!message || message.saved || this.#state.awaitingSave) return;
+    if (!message || message.saved) return;
     try {
       await this.#takeBack(message);
+    } catch (err) {
+      this.#set({ failure: clientFailure(err, this.#options.iface?.labels) });
+    }
+  };
+
+  retry = async (id: string): Promise<void> => {
+    const message = this.#state.outgoing.find((m) => m.id === id);
+    // why: While the host holds sends, the message stays Not sent; nothing reaches the host.
+    if (message?.status !== 'not_sent' || this.#state.held) return;
+    await this.#sendOut(id, message.draft);
+  };
+
+  edit = async (id: string): Promise<void> => {
+    const message = this.#state.outgoing.find((m) => m.id === id);
+    if (message?.status !== 'not_sent') return;
+    try {
+      await this.#restore(composerFieldsFromDraft(message.draft));
+      this.#set({ outgoing: this.#state.outgoing.filter((m) => m.id !== id) });
     } catch (err) {
       this.#set({ failure: clientFailure(err, this.#options.iface?.labels) });
     }
@@ -1208,13 +1247,19 @@ class Chat implements ChatController {
       (options.effort === undefined ? undefined : this.#state.session.selectedModel);
     if (modelId !== undefined) this.setGeneration({ modelId, effort: options.effort });
     const before = this.#state.blocks.length;
-    const fields = { text, files: [...(options.files ?? [])], voice: [...(options.voice ?? [])] };
-    // why: A message sent from code never was in the composer; one the host never took goes there, so it is not lost.
-    await this.#sendFields(fields, {
-      id: newId(),
-      posted: () => ({}),
-      unposted: () => this.#restore(fields),
-    });
+    let draft: UserTurnDraft;
+    try {
+      draft = await encodeComposerDraft({
+        text,
+        pendingFiles: [...(options.files ?? [])],
+        pendingVoice: [...(options.voice ?? [])],
+      });
+    } catch (err) {
+      this.#set({ failure: clientFailure(err, this.#options.iface?.labels) });
+      return { blocks: [] };
+    }
+    // why: A message sent from code never was in the composer; one the host never took stays in the transcript, Not sent.
+    await this.#sendOut(newId(), draft);
     return { blocks: this.#state.blocks.slice(before) };
   };
 
@@ -1224,27 +1269,11 @@ class Chat implements ChatController {
     next.phase = running ? 'streaming' : next.session.gatedTool ? 'gated' : 'idle';
     const gate = next.session.gatedTool;
     next.waitingGate = next.phase === 'gated' && gate && gate.gateKind !== 'page' ? gate : null;
-    const saveAnswered = this.#state.awaitingSave && !next.awaitingSave;
     this.#state = next;
-    if (saveAnswered) {
-      const held = this.#heldWhileSaving;
-      this.#heldWhileSaving = [];
-      for (const change of held) change();
-    }
     if (this.#flushQueued) return;
     this.#flushQueued = true;
     // why: Changes made together reach listeners once, after the code that made them has run.
     queueMicrotask(() => this.#flush());
-  }
-
-  /**
-   * A change to the composer's files or voice. One that comes while its message waits on the save
-   * (a shot from another device, a dropped file) is held, and made once the save is answered: on
-   * the emptied composer when the host saved it, on the message itself when it came back.
-   */
-  #composerChange(change: () => void): void {
-    if (this.#state.awaitingSave) this.#heldWhileSaving.push(change);
-    else change();
   }
 
   #apply<K extends keyof ChatState>(key: K, value: ChatUpdate<ChatState[K]>): void {
@@ -1272,6 +1301,7 @@ class Chat implements ChatController {
     const { iface } = this.#options;
     if (!iface) return;
     this.#followDefaults(iface);
+    this.#drawInitialNotSent(iface);
     this.#resume(iface);
     this.#answerPageGate();
     this.#drain();
@@ -1318,25 +1348,6 @@ class Chat implements ChatController {
       files: [...pendingFiles],
       voice: [...pendingVoice],
     };
-  }
-
-  /** The id the composer's message goes out with: its last one while nothing in it changed. */
-  #composerSendId(fields: ComposerFields): string {
-    const last = this.#unsaved;
-    const id = last && sameFields(last.fields, fields) ? last.id : newId();
-    this.#unsaved = { id, fields };
-    return id;
-  }
-
-  /** The host has the composer's message: the composer empties and takes the next one. */
-  #composerPosted(): Partial<ChatState> {
-    this.#unsaved = null;
-    return { ...this.#clearedComposer(), awaitingSave: false };
-  }
-
-  /** The composer's send is over. A message the host never took is still in the composer, with its failure. */
-  #composerSent(): void {
-    if (this.#state.awaitingSave) this.#set({ awaitingSave: false });
   }
 
   #setDelivery(next: { status: MessageDelivery } | null): void {
@@ -1478,15 +1489,11 @@ class Chat implements ChatController {
     const { message } = consumeNextComposerQueue(this.#state.pendingMessages);
     if (!message) return;
     this.#draining = true;
-    // why: The message leaves the queue once it posts, or back to the composer when the host never took it.
-    void this.#sendDraft(message.draft, {
-      id: message.id,
-      onPosted: () =>
-        this.#set({
-          pendingMessages: removeComposerPendingMessage(this.#state.pendingMessages, message.id),
-        }),
-      unposted: () => this.#takeBack(message),
-    }).finally(() => {
+    // why: The message leaves the queue as it goes; one the host never took stays in the transcript, Not sent.
+    this.#set({
+      pendingMessages: removeComposerPendingMessage(this.#state.pendingMessages, message.id),
+    });
+    void this.#sendOut(message.id, message.draft).finally(() => {
       this.#draining = false;
     });
   }
@@ -1501,18 +1508,6 @@ class Chat implements ChatController {
     if (key === this.#pageToolsWarned) return;
     this.#pageToolsWarned = key;
     warnPageToolMismatch(declared, handled);
-  }
-
-  /** The composer's draft, when it holds something to send. */
-  async #composerDraft(): Promise<UserTurnDraft | undefined> {
-    const { draftText, draftParts, pendingFiles, pendingVoice } = this.#state;
-    const draft = await encodeComposerDraft({
-      text: draftText,
-      parts: draftParts,
-      pendingFiles,
-      pendingVoice,
-    });
-    return userDraftHasPayload(draft) ? draft : undefined;
   }
 
   /** Puts a message back in the composer. What the composer holds now is stashed first, so nothing typed is lost. */
@@ -1570,62 +1565,42 @@ class Chat implements ChatController {
     });
   }
 
-  /** Sends the composer's message. It stays there, and takes no edit, until the host has it. */
-  async #sendComposer(fields: ComposerFields): Promise<void> {
-    const id = this.#composerSendId(fields);
-    this.#set({ awaitingSave: true });
-    try {
-      await this.#sendFields(fields, { id, posted: () => this.#composerPosted() });
-    } finally {
-      this.#composerSent();
-    }
-  }
-
-  /** Sends `fields` as `sent.id`; `posted` is what the chat changes once the host has the message. */
-  #sendFields(
-    fields: ComposerFields,
-    sent: { id: string; posted(): Partial<ChatState>; unposted?(): Promise<void> },
-  ): Promise<void> {
-    return this.#runTurn(
-      ({ iface, view, transport, scope, signal }) =>
-        streamInterfaceTurn({
-          iface,
-          transport,
-          session: this.#state.session,
-          text: fields.text,
-          parts: fields.parts,
-          refText: this.#options.refText,
-          pendingFiles: fields.files,
-          pendingVoice: fields.voice,
-          signal,
-          scope,
-          view,
-          transcript: this.#state.blocks,
-          onUserBlocks: (blocks, own) => this.#posted(blocks, own, sent.posted()),
-        }),
-      {
-        turn: true,
-        message: {
-          id: sent.id,
-          ...(sent.unposted ? { unposted: sent.unposted } : {}),
-          draft: () =>
-            encodeComposerDraft({
-              text: fields.text,
-              parts: fields.parts,
-              pendingFiles: fields.files,
-              pendingVoice: fields.voice,
-            }),
-        },
-      },
-    );
-  }
-
-  #sendDraft(
+  /**
+   * Sends `draft` as `id`. It shows in the transcript at once, sending, and joins the host's
+   * transcript once the host has it; one the host never took stays, Not sent, to retry or edit.
+   * While a reply runs or waits on a gate it can't go: it waits in the queue instead.
+   */
+  async #sendOut(
+    id: string,
     draft: UserTurnDraft,
-    options: { id: string; walkAway?: boolean; onPosted(): void; unposted?(): Promise<void> },
+    options: { walkAway?: boolean; now?: boolean } = {},
   ): Promise<void> {
-    return this.#runTurn(
-      ({ iface, view, transport, scope, signal }) =>
+    const { iface } = this.#options;
+    const others = this.#state.outgoing.filter((m) => m.id !== id);
+    if (!iface) return;
+    // why: Send now has stopped what ran already; a reply stopped elsewhere may still read as running until it lets go.
+    if (!options.now && (this.#busy || (this.#state.phase !== 'idle' && !options.walkAway))) {
+      this.#set({ outgoing: others });
+      await this.pend(createComposerPendingMessage({ kind: 'queue', draft, id }));
+      return;
+    }
+    const kept = this.#state.outgoing.find((m) => m.id === id);
+    const sending: OutgoingMessage = {
+      id,
+      draft,
+      at: Date.now(),
+      blocks: kept?.blocks ?? [],
+      status: 'sending',
+    };
+    // why: A retried message stays where it was in the transcript; a new one goes last.
+    this.#set({
+      outgoing: kept
+        ? this.#state.outgoing.map((m) => (m.id === id ? sending : m))
+        : [...this.#state.outgoing, sending],
+    });
+    if (sending.blocks.length === 0) void this.#drawOutgoing(iface, id, draft);
+    await this.#runTurn(
+      ({ view, transport, scope, signal }) =>
         streamInterfaceDraftTurn({
           iface,
           transport,
@@ -1637,20 +1612,57 @@ class Chat implements ChatController {
           view,
           transcript: this.#state.blocks,
           walkAway: options.walkAway === true,
-          onUserBlocks: (blocks, own) => {
-            this.#posted(blocks, own, { streamBlocks: [] });
-            options.onPosted();
-          },
+          onUserBlocks: (blocks, own) =>
+            this.#posted(blocks, own, {
+              streamBlocks: [],
+              outgoing: this.#state.outgoing.filter((m) => m.id !== id),
+            }),
         }),
-      {
-        turn: true,
-        message: {
-          id: options.id,
-          draft: () => Promise.resolve(draft),
-          ...(options.unposted ? { unposted: options.unposted } : {}),
-        },
-      },
+      { turn: true, message: { id, draft } },
     );
+  }
+
+  /** Draws an outgoing message that has no blocks yet, as the host will. */
+  async #drawOutgoing(
+    iface: ComposerProfileInterface,
+    id: string,
+    draft: UserTurnDraft,
+  ): Promise<void> {
+    const blocks = await userBlocksOfDraft(iface, draft, this.#options.refText);
+    this.#set({
+      outgoing: this.#state.outgoing.map((m) =>
+        m.id === id && m.blocks.length === 0 ? { ...m, blocks } : m,
+      ),
+    });
+  }
+
+  /** Draws the Not sent messages the chat started with, once the profile is known. */
+  #drawInitialNotSent(iface: ComposerProfileInterface): void {
+    if (this.#drewInitial) return;
+    this.#drewInitial = true;
+    for (const message of this.#state.outgoing) {
+      if (message.blocks.length === 0) void this.#drawOutgoing(iface, message.id, message.draft);
+    }
+  }
+
+  /**
+   * The message `id` never reached the host: it stays in the transcript, Not sent, with why.
+   * False when it is not on its way: the host has it, or it was never sent from here.
+   */
+  #notSent(id: string, failure: ClientFailure): boolean {
+    const message = this.#state.outgoing.find((m) => m.id === id);
+    if (message?.status !== 'sending') return false;
+    const { error, errorKind, errorInternal } = failure;
+    const marked: OutgoingMessage = {
+      id,
+      draft: message.draft,
+      at: message.at,
+      blocks: message.blocks,
+      status: 'not_sent',
+      failure: { error, errorKind, ...(errorInternal ? { errorInternal } : {}) },
+    };
+    this.#set({ outgoing: this.#state.outgoing.map((m) => (m.id === id ? marked : m)) });
+    return true;
   }
 
   /** The gate on the reply still running that no answer is on its way to. */
@@ -1861,6 +1873,7 @@ class Chat implements ChatController {
     // why: A run that answers a gate continues its reply; any other starts one.
     if (!this.#state.session.gatedTool) this.#replyWorkedMs = 0;
     const startedAt = Date.now();
+    let marked = false;
 
     const done = (async () => {
       try {
@@ -1879,13 +1892,15 @@ class Chat implements ChatController {
         this.#replyWorkedMs += endedAt - startedAt;
         this.#endRun();
 
-        const unposted = message !== undefined && !outcome.posted;
-        if (unposted) await message.unposted?.();
+        // why: A message the host never took says why on itself, not in the composer.
+        marked =
+          message !== undefined &&
+          !outcome.posted &&
+          this.#notSent(message.id, outcome.failure ?? unpostedFailure(iface));
         let waits: boolean;
         if (keepsConversation(iface)) {
-          waits = await this.#settleHosted(outcome, start, options);
-        } else if (unposted) {
-          this.#showFailure(outcome.failure);
+          waits = await this.#settleHosted(outcome, start, options, marked);
+        } else if (marked) {
           waits = this.#state.session.gatedTool !== null;
         } else {
           waits = this.#settleLocal(iface, outcome, { workedMs: this.#replyWorkedMs, endedAt });
@@ -1893,8 +1908,10 @@ class Chat implements ChatController {
         this.#runEnded(!outcome.failure && !waits && !this.#stopped);
       } catch (err) {
         // why: The run left no view to draw; the composer says so, and the chat stays as it stood.
+        // A message it never posted says so on itself, once.
         this.#endRun();
-        this.#showFailure(turnFailure(err, iface.labels));
+        const failure = turnFailure(err, iface.labels);
+        if (!marked && !(message && this.#notSent(message.id, failure))) this.#showFailure(failure);
         this.#runEnded(false);
       }
     })();
@@ -1937,36 +1954,38 @@ class Chat implements ChatController {
     outcome: RunOutcome,
     start: RunStart,
     { message, wake }: RunOptions,
+    /** The run's failure is already shown, on the message it never posted. */
+    failureShown: boolean,
   ): Promise<boolean> {
     const { failure } = outcome;
     if (failure) this.#setDelivery(null);
     const ref = this.#conversation;
     if (ref === undefined) {
       this.#set({ streamBlocks: start.streamBlocks });
-      this.#showFailure(failure);
+      if (!failureShown) this.#showFailure(failure);
       return this.#state.session.gatedTool !== null;
     }
     const view = await this.#options.transport.conversation({ conversation: ref });
     const savedAs = this.#savedAs;
     if (message && savedAs && !view.transcript.some((block) => savedAs.includes(block.id))) {
-      await this.#keepSaved(message, savedAs);
+      this.#keepSaved(message, savedAs);
     }
     this.#draw(view, outcome.session, outcome.events);
     // why: The page does not repeat a run that failed or was stopped, or a wake the host ran nothing for (another reply holds the conversation). The next read can wake.
     if (failure || (wake && !this.#streamed)) this.#wakeDue = false;
     const since = blocksAfter(this.#hosted, start.lastHosted);
-    if (!since.some((b) => b.kind === 'error')) {
+    if (!failureShown && !since.some((b) => b.kind === 'error')) {
       this.#showFailure(failure);
     }
     return view.paused !== undefined;
   }
 
   /** The host saved the message and no reply has read it: it waits with the pending messages. */
-  async #keepSaved(message: SentMessage, landsAs: readonly string[]): Promise<void> {
+  #keepSaved(message: SentMessage, landsAs: readonly string[]): void {
     this.#setDelivery(null);
     const waiting = createComposerPendingMessage({
       kind: 'steer',
-      draft: await message.draft(),
+      draft: message.draft,
       id: message.id,
     });
     this.#set({

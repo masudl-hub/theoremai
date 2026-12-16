@@ -1,6 +1,10 @@
 import { assertEquals } from '@std/assert';
 import { canStageVoice, stageComposerFiles } from '../../react/src/client/composer-attachments.ts';
 import { parseAspectRatio } from '../../react/src/client/image-output.ts';
+import { interfaceFromProfile } from '../../src/interface/mod.ts';
+import { defineProfile } from '../../src/kernel/registry/profiles.ts';
+import { defaultKernelScope } from '../../src/kernel/scope.ts';
+import { CHAT_MEDIA_LIMITS, HOST_BINDINGS } from '../fixtures/models.ts';
 
 function stubFile(name: string): File {
   return new File([new Uint8Array([1])], name, { type: 'application/octet-stream' });
@@ -59,4 +63,30 @@ Deno.test('parseAspectRatio reads profile ratios', () => {
   assertEquals(parseAspectRatio(undefined), undefined);
   assertEquals(parseAspectRatio('wide'), undefined);
   assertEquals(parseAspectRatio('0:1'), undefined);
+});
+
+Deno.test('a file the profile cannot take is refused as it is attached, and named', () => {
+  const iface = interfaceFromProfile(
+    defineProfile({
+      id: 'attach_check',
+      type: 'text',
+      identity: { handle: 'attach_check', system: 'You look.' },
+      models: { fast: HOST_BINDINGS.gemini35FlashLite },
+      tools: { allow: [] },
+      inputs: { text: true, attachments: { accept: ['image/png'] }, ...CHAT_MEDIA_LIMITS },
+    }),
+    defaultKernelScope.tools,
+  );
+  const leaf = new File([new Uint8Array([1])], 'leaf.png', { type: 'image/png' });
+  const odd = new File([new Uint8Array([1])], 'broken-photo.heic', { type: 'image/heic' });
+  const staged = stageComposerFiles({
+    existing: [],
+    incoming: [odd, leaf],
+    maxFiles: iface.inputs.maxFiles,
+    check: { inputs: iface.inputs, voice: [] },
+  });
+  assertEquals(staged.files, [leaf]);
+  assertEquals(staged.dropped, 1);
+  assertEquals(staged.issues.length, 1);
+  assertEquals(JSON.stringify(staged.issues[0]).includes('broken-photo.heic'), true);
 });

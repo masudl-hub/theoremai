@@ -425,28 +425,9 @@ for (const layout of ['row', 'stacked']) {
     );
     await act(() => press('Enter'));
     assertEquals(sends, 1);
-    // invariant: The chat empties the field once the host has the message; Enter never does.
+    // invariant: The chat empties the field as the message leaves; Enter never does.
     assertEquals(drawn.draft.text, 'My orchid has spots');
     assertEquals(drawn.words(), 'My orchid has spots');
-    await drawn.close();
-  });
-
-  Deno.test(`Enter in the ${layout} composer while its message is on its way does nothing`, async () => {
-    let sends = 0;
-    const drawn = await bar(
-      { layout, phase: 'streaming', awaitingSave: true, onSubmit: () => (sends += 1) },
-      { text: 'My orchid has spots' },
-    );
-    assertEquals(field(), undefined, 'the field takes no edit');
-    const locked = document.querySelector('[contenteditable]');
-    assert(locked);
-    await act(() => {
-      locked.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
-      );
-    });
-    assertEquals(sends, 0);
-    assertEquals(drawn.draft.text, 'My orchid has spots');
     await drawn.close();
   });
 }

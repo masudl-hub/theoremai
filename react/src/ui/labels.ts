@@ -456,6 +456,19 @@ export const THEOREM_UI_CATALOG = {
     defaultMessage: 'failed',
     description: 'Message status: the turn failed. The reason shows on hover.',
   },
+  '@theorem.transcript.not_sent': {
+    defaultMessage: 'Not sent',
+    description:
+      "Status under the person's message the host never took. Why follows it, then Retry and Edit.",
+  },
+  '@theorem.transcript.retry': {
+    defaultMessage: 'Retry',
+    description: 'Sends a Not sent message again.',
+  },
+  '@theorem.transcript.edit': {
+    defaultMessage: 'Edit',
+    description: 'Moves a Not sent message back into the composer, out of the transcript.',
+  },
   '@theorem.transcript.generated_image': {
     defaultMessage: 'Generated image',
     description: 'Alt text for a generated image.',

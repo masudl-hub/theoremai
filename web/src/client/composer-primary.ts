@@ -32,7 +32,7 @@ export function composerHasPayload(
 export type ComposerActionState = {
   primary: ComposerPrimaryAction;
   menuActions: ComposerMenuAction[];
-  /** Send is off while recording, while the composer's message is on its way, while the host holds sends, with nothing to act on, or with an empty draft to send or queue. */
+  /** Send is off while recording, while the host holds sends, with nothing to act on, or with an empty draft to send or queue. */
   primaryDisabled: boolean;
   /** Whether the composer holds something to send; see {@link composerHasPayload}. */
   hasPayload: boolean;
@@ -46,20 +46,12 @@ export function composerActionState(args: {
   pendingFiles: readonly File[];
   pendingVoice: readonly File[];
   recording: boolean;
-  /** The composer's message is on its way; see `ChatState.awaitingSave`. */
-  awaitingSave?: boolean;
   /** The host holds the chat's sends; see `ChatState.held`. */
   held?: boolean;
 }): ComposerActionState {
   const allowSteering = 'allowSteering' in args.iface && Boolean(args.iface.allowSteering);
   const hasPayload = composerHasPayload(args.draftText, args.pendingFiles, args.pendingVoice);
-  const context = {
-    phase: args.phase,
-    hasPayload,
-    allowSteering,
-    awaitingSave: args.awaitingSave === true,
-    held: args.held === true,
-  };
+  const context = { phase: args.phase, hasPayload, allowSteering, held: args.held === true };
   const primary = resolveComposerPrimary(context);
   const needsPayload = primary === 'send' || primary === 'queue';
   return {

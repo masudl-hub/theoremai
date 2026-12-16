@@ -136,7 +136,7 @@ function limitedInterface(): ComposerProfileInterface {
   return { ...iface, inputs: { ...iface.inputs, maxTextChars: 10 } };
 }
 
-Deno.test('a message over maxTextChars is refused before awaitingSave, stays in the composer, and clears on an edit', async () => {
+Deno.test('a message over maxTextChars is refused before sending, stays in the composer, and clears on an edit', async () => {
   const host = heldHost();
   const chat = createChatController({ transport: host.transport, iface: limitedInterface() });
   chat.setDraftText('x'.repeat(11));
@@ -1112,151 +1112,146 @@ async function sentFromComposer(host = heldHost(), text = 'My orchid has spots')
   return { chat, host, file, sent };
 }
 
-Deno.test('the composer keeps its message, locked, until the host says it has it', async () => {
-  const { chat, host, file, sent } = await sentFromComposer();
-  assertEquals(chat.getState().awaitingSave, true);
-  assertEquals(chat.getState().draftText, 'My orchid has spots');
-  assertEquals(chat.getState().pendingFiles, [file]);
-  assertEquals(chat.getState().blocks, [], 'nothing the host has not taken is drawn as sent');
-  // While it is on its way the composer takes no other send.
-  await chat.submit();
-  await chat.enqueue('queue');
-  assertEquals(host.turns.length, 1);
-  assertEquals(chat.getState().pendingMessages, []);
+/** The one message the chat has sent that the host does not have yet. */
+function outgoingOne(chat: ReturnType<typeof createChatController>) {
+  const [message, ...rest] = chat.getState().outgoing;
+  assertEquals(rest, []);
+  assert(message, 'a message on its way');
+  return message;
+}
 
-  host.turns[0].line({ type: 'conversation', ref: 'ref-1', posted: true });
-  assertEquals(chat.getState().awaitingSave, false);
+Deno.test('a message shows in the transcript at once, sending, and the composer empties', async () => {
+  const { chat, host, sent } = await sentFromComposer();
   assertEquals(chat.getState().draftText, '');
   assertEquals(chat.getState().pendingFiles, []);
-  assertEquals(chat.getState().delivery, 'sent');
+  assertEquals(chat.getState().blocks, [], 'the host has not taken it yet');
+  assertEquals(outgoingOne(chat).status, 'sending');
+  await waitUntil(() => outgoingOne(chat).blocks.length > 0);
+  assertEquals(said(outgoingOne(chat).blocks), [['user-text', 'My orchid has spots']]);
+  assert(
+    outgoingOne(chat).blocks.some((b) => b.kind === 'user-attachment'),
+    'with its photo',
+  );
+
+  chat.setDraftText('the next one');
+  host.turns[0].line({ type: 'conversation', ref: 'ref-1', posted: true });
+  assertEquals(chat.getState().outgoing, []);
   assertEquals(said(chat.getState().blocks), [['user-text', 'My orchid has spots']]);
+  assertEquals(chat.getState().delivery, 'sent');
+  assertEquals(chat.getState().draftText, 'the next one', 'what is typed next stays');
   host.turns[0].fail(new Error('the stream broke after the save'));
   await sent;
-  assertEquals(chat.getState().draftText, '', 'a message the host saved never comes back');
+  assertEquals(chat.getState().outgoing, [], 'a message the host has is never Not sent');
 });
 
-Deno.test('the words of a message waiting on its save take no edit', async () => {
-  const { chat, host, sent } = await sentFromComposer();
-  chat.setDraftText('typed over');
-  chat.setDraftParts([{ type: 'text', text: 'typed over' }]);
-  await chat.restorePending('none');
-  assertEquals(chat.getState().draftText, 'My orchid has spots');
-  assertEquals(chat.getState().draftParts, undefined);
-  host.turns[0].line({ type: 'conversation', ref: 'ref-1', posted: true });
-  chat.setDraftText('the next one');
-  assertEquals(chat.getState().draftText, 'the next one', 'the saved message frees the composer');
-  host.turns[0].end();
-  await sent;
-});
-
-Deno.test('a file that comes while the message waits on its save joins the next message once the host saves it', async () => {
-  const { chat, host, file, sent } = await sentFromComposer();
-  const shot = photo('from-phone.png');
-  const note = new File(['voice'], 'note.m4a', { type: 'audio/mp4' });
-  chat.setPendingFiles((prev) => [...prev, shot]);
-  chat.setPendingVoice([note]);
-  assertEquals(chat.getState().pendingFiles, [file], 'the message on its way keeps its own files');
-  host.turns[0].line({ type: 'conversation', ref: 'ref-1', posted: true });
-  assertEquals(chat.getState().pendingFiles, [shot]);
-  assertEquals(chat.getState().pendingVoice, [note]);
-  host.turns[0].end();
-  await sent;
-});
-
-Deno.test('a file that comes while the message waits on its save joins it when the host never took it', async () => {
-  const { chat, host, file, sent } = await sentFromComposer();
-  const shot = photo('from-phone.png');
-  chat.setPendingFiles((prev) => [...prev, shot]);
-  host.turns[0].fail(new TheoremStreamError('unavailable', 'the host is down'));
-  await sent;
-  assertEquals(chat.getState().draftText, 'My orchid has spots');
-  assertEquals(chat.getState().pendingFiles, [file, shot]);
-});
-
-Deno.test('a message sent from code leaves the composer as it is, and lands there when the host never took it', async () => {
+Deno.test('a second Enter while the message is being checked sends it once', async () => {
   const host = heldHost();
-  const chat = createChatController({ transport: host.transport, iface: hostedInterface() });
-  chat.setDraftText('half typed');
-  const first = chat.sendText('Water it?');
+  const chat = createChatController({ transport: host.transport, iface: photoInterface() });
+  chat.setDraftText('My orchid has spots');
+  chat.setPendingFiles([photo()]);
+  const first = chat.submit();
+  const second = chat.submit();
+  void chat.enqueue('queue');
   await waitUntil(() => host.turns.length === 1);
-  assertEquals(chat.getState().awaitingSave, false);
+  await settle();
+  assertEquals(host.turns.length, 1);
+  assertEquals(chat.getState().pendingMessages, []);
+  assertEquals(chat.getState().outgoing.length, 1);
   host.turns[0].line({ type: 'conversation', ref: 'ref-1', posted: true });
   host.turns[0].end();
-  await first;
-  assertEquals(chat.getState().draftText, 'half typed');
-  const second = chat.sendText('Repot it?');
-  await waitUntil(() => host.turns.length === 2);
-  host.turns[1].fail(new TheoremStreamError('unavailable', 'the host is down'));
-  await second;
-  assertEquals(chat.getState().draftText, 'Repot it?');
-  assertEquals(
-    chat.getState().pendingMessages.map((m) => [m.kind, m.draft.text]),
-    [['stash', 'half typed']],
-    'what the composer held is set aside, not lost',
-  );
+  await Promise.all([first, second]);
 });
 
-Deno.test('a message the host fails before saving stays in the composer with its failure', async () => {
-  const { chat, host, file, sent } = await sentFromComposer();
+Deno.test('a message the host fails before saving stays in the transcript, Not sent, with its files and why', async () => {
+  const { chat, host, sent } = await sentFromComposer();
   host.turns[0].fail(new TheoremStreamError('unavailable', 'the host is down'));
   await sent;
   const state = chat.getState();
-  assertEquals(state.awaitingSave, false);
-  assertEquals(state.draftText, 'My orchid has spots');
-  assertEquals(state.pendingFiles, [file]);
+  const message = outgoingOne(chat);
+  assert(message.status === 'not_sent');
+  assertEquals(message.failure.errorKind, 'unavailable');
+  assertEquals(message.draft.text, 'My orchid has spots');
+  assertEquals(
+    message.draft.attachments?.map((a) => a.name),
+    ['leaf.png'],
+  );
+  assertEquals(message.id, host.turns[0].request.id);
   assertEquals(state.blocks, []);
   assertEquals(state.delivery, null);
-  assert(state.failure, 'the composer says why it did not send');
+  assertEquals(state.draftText, '');
+  assertEquals(state.failure, null, 'the reason shows once, on the message');
 });
 
-Deno.test('a host that refuses a message before saving leaves it in the composer', async () => {
-  const { chat, host, file, sent } = await sentFromComposer();
+Deno.test('a host that refuses a message before saving leaves it in the transcript, Not sent', async () => {
+  const { chat, host, sent } = await sentFromComposer();
   host.turns[0].fail(
     new TheoremStreamError('request', 'Over the free plan.', 'refused', {
       key: 'reason.not_allowed',
     }),
   );
   await sent;
-  assertEquals(chat.getState().draftText, 'My orchid has spots');
-  assertEquals(chat.getState().pendingFiles, [file]);
-  assertEquals(chat.getState().failure?.errorKind, 'request');
+  const message = outgoingOne(chat);
+  assert(message.status === 'not_sent');
+  assertEquals(message.failure.errorKind, 'request');
+  assertEquals(chat.getState().failure, null);
 });
 
-Deno.test('a stream that ends without the host saving the message leaves it in the composer', async () => {
-  const { chat, host, file, sent } = await sentFromComposer();
+Deno.test('a stream that ends without the host saving the message leaves it Not sent', async () => {
+  const { chat, host, sent } = await sentFromComposer();
   host.turns[0].line({ type: 'conversation', ref: 'ref-1' });
   host.turns[0].end();
   await sent;
-  assertEquals(chat.getState().draftText, 'My orchid has spots');
-  assertEquals(chat.getState().pendingFiles, [file]);
-  assertEquals(chat.getState().failure?.errorKind, 'internal');
+  const message = outgoingOne(chat);
+  assert(message.status === 'not_sent');
+  assertEquals(message.failure.errorKind, 'internal');
 });
 
-Deno.test('a message sent again unchanged keeps its id, so a host that saved it once saves it once', async () => {
+Deno.test('a failed send whose conversation read fails too is Not sent once, never drawn as sent', async () => {
+  const held = heldHost();
+  held.transport.conversation = () =>
+    Promise.reject(new TheoremStreamError('unavailable', 'offline'));
+  const { chat, host, sent } = await sentFromComposer(held);
+  host.turns[0].line({ type: 'conversation', ref: 'ref-1' });
+  host.turns[0].fail(new TheoremStreamError('unavailable', 'the host is down'));
+  await sent;
+  assertEquals(outgoingOne(chat).status, 'not_sent');
+  assertEquals(chat.getState().blocks, []);
+  assertEquals(chat.getState().failure, null);
+});
+
+Deno.test('a message stopped before the host has it stays Not sent', async () => {
+  const { chat, host, sent } = await sentFromComposer();
+  chat.stop();
+  host.turns[0].fail(new DOMException('stopped', 'AbortError'));
+  await sent;
+  assertEquals(outgoingOne(chat).status, 'not_sent');
+  assertEquals(chat.getState().draftText, '');
+});
+
+Deno.test('Retry sends a Not sent message again under its id, and it joins the transcript', async () => {
   const { chat, host, sent } = await sentFromComposer();
   host.turns[0].fail(new TheoremStreamError('unavailable', 'the answer was lost'));
   await sent;
-  const again = chat.submit();
+  const { id } = outgoingOne(chat);
+  const again = chat.retry(id);
   await waitUntil(() => host.turns.length === 2);
   assertEquals(host.turns[1].request.id, host.turns[0].request.id);
-  host.turns[1].fail(new TheoremStreamError('unavailable', 'lost again'));
+  assertEquals(outgoingOne(chat).status, 'sending');
+  assertEquals(outgoingOne(chat).id, id);
+  host.turns[1].line({ type: 'conversation', ref: 'ref-1', posted: true });
+  reply(host.turns[1], 'Let me see.');
   await again;
-  chat.setDraftText('My orchid has brown spots');
-  const changed = chat.submit();
-  await waitUntil(() => host.turns.length === 3);
-  assert(host.turns[2].request.id !== host.turns[0].request.id, 'an edited message is a new one');
-  host.turns[2].line({ type: 'conversation', ref: 'ref-1', posted: true });
-  reply(host.turns[2], 'Let me see.');
-  await changed;
+  assertEquals(chat.getState().outgoing, []);
+  assertEquals(said(chat.getState().blocks)[0], ['user-text', 'My orchid has spots']);
   chat.setDraftText('Thanks');
   const next = chat.submit();
-  await waitUntil(() => host.turns.length === 4);
-  assert(host.turns[3].request.id !== host.turns[2].request.id, 'a saved message frees its id');
-  host.turns[3].end();
+  await waitUntil(() => host.turns.length === 3);
+  assert(host.turns[2].request.id !== id, 'a new message has its own id');
+  host.turns[2].end();
   await next;
 });
 
-Deno.test('a message the host already saved, sent again, is answered by its saved line alone and leaves the composer', async () => {
+Deno.test('a message the host already saved, retried, is answered by its saved line alone', async () => {
   const held = heldHost();
   // The page reads the conversation from the host after a message that has no reply here.
   const saved: TranscriptBlock[] = [
@@ -1267,7 +1262,7 @@ Deno.test('a message the host already saved, sent again, is answered by its save
   // The host saved it, then the answer was lost on the way back.
   host.turns[0].fail(new TheoremStreamError('unavailable', 'the answer was lost'));
   await sent;
-  const again = chat.submit();
+  const again = chat.retry(outgoingOne(chat).id);
   await waitUntil(() => host.turns.length === 2);
   assertEquals(host.turns[1].request.id, host.turns[0].request.id);
   // A host that finds the id saved answers with the saved line and no reply of its own.
@@ -1275,11 +1270,78 @@ Deno.test('a message the host already saved, sent again, is answered by its save
   host.turns[1].end();
   await again;
   const state = chat.getState();
-  assertEquals(state.awaitingSave, false);
-  assertEquals(state.draftText, '');
-  assertEquals(state.pendingFiles, []);
+  assertEquals(state.outgoing, []);
   assertEquals(state.failure, null);
   assertEquals(said(state.blocks), [['user-text', 'My orchid has spots']]);
+});
+
+Deno.test('Retry while a reply runs waits in the queue under its id, and goes after it', async () => {
+  const host = heldHost();
+  const transport: TheoremTransport = {
+    ...host.transport,
+    conversation: () => Promise.resolve({ transcript: [] }),
+  };
+  const chat = createChatController({ transport, iface: hostedInterface() });
+  chat.setDraftText('first');
+  const first = chat.submit();
+  await waitUntil(() => host.turns.length === 1);
+  host.turns[0].fail(new TheoremStreamError('unavailable', 'the host is down'));
+  await first;
+  const { id } = outgoingOne(chat);
+  chat.setDraftText('second');
+  const second = chat.submit();
+  await waitUntil(() => host.turns.length === 2);
+  host.turns[1].line({ type: 'conversation', ref: 'ref-1', posted: true });
+  await chat.retry(id);
+  assertEquals(chat.getState().outgoing, [], 'it waits in the queue, not twice');
+  assertEquals(
+    chat.getState().pendingMessages.map((m) => [m.kind, m.id]),
+    [['queue', id]],
+  );
+  reply(host.turns[1], 'Hi');
+  await second;
+  await waitUntil(() => host.turns.length === 3);
+  assertEquals(host.turns[2].request.id, id);
+  host.turns[2].end();
+});
+
+Deno.test('Edit puts a Not sent message back in the composer and takes it out of the transcript; what was typed is stashed', async () => {
+  const { chat, host, sent } = await sentFromComposer();
+  host.turns[0].fail(new TheoremStreamError('unavailable', 'the host is down'));
+  await sent;
+  chat.setDraftText('half typed');
+  await chat.edit(outgoingOne(chat).id);
+  const state = chat.getState();
+  assertEquals(state.outgoing, []);
+  assertEquals(state.draftText, 'My orchid has spots');
+  assertEquals(
+    state.pendingFiles.map((f) => f.name),
+    ['leaf.png'],
+  );
+  assertEquals(
+    state.pendingMessages.map((m) => [m.kind, m.draft.text]),
+    [['stash', 'half typed']],
+    'what the composer held is set aside, not lost',
+  );
+});
+
+Deno.test('a message sent from code that the host never took stays Not sent; the composer is left as it is', async () => {
+  const host = heldHost();
+  const chat = createChatController({ transport: host.transport, iface: hostedInterface() });
+  chat.setDraftText('half typed');
+  const first = chat.sendText('Water it?');
+  await waitUntil(() => host.turns.length === 1);
+  host.turns[0].line({ type: 'conversation', ref: 'ref-1', posted: true });
+  host.turns[0].end();
+  await first;
+  assertEquals(chat.getState().draftText, 'half typed');
+  const second = chat.sendText('Repot it?');
+  await waitUntil(() => host.turns.length === 2);
+  host.turns[1].fail(new TheoremStreamError('unavailable', 'the host is down'));
+  await second;
+  assertEquals(chat.getState().draftText, 'half typed');
+  const message = outgoingOne(chat);
+  assertEquals([message.status, message.draft.text], ['not_sent', 'Repot it?']);
 });
 
 Deno.test('a message the page refuses before it goes out stays in the composer with its files', async () => {
@@ -1292,12 +1354,12 @@ Deno.test('a message the page refuses before it goes out stays in the composer w
   assertEquals(host.turns.length, 0);
   assertEquals(chat.getState().draftText, 'All my leaves');
   assertEquals(chat.getState().pendingFiles, files);
-  assertEquals(chat.getState().awaitingSave, false);
+  assertEquals(chat.getState().outgoing, []);
   assert(chat.getState().issues.length > 0);
   assert(chat.getState().failure);
 });
 
-Deno.test('a queued message the host never took goes back to the composer and leaves the queue', async () => {
+Deno.test('a queued message the host never took stays in the transcript, Not sent, and leaves the queue', async () => {
   const host = heldHost();
   const transport: TheoremTransport = {
     ...host.transport,
@@ -1318,9 +1380,30 @@ Deno.test('a queued message the host never took goes back to the composer and le
   await first;
   await waitUntil(() => host.turns.length === 2);
   host.turns[1].fail(new TheoremStreamError('unavailable', 'the host is down'));
-  await waitUntil(() => chat.getState().draftText === 'second');
+  await waitUntil(() => chat.getState().outgoing[0]?.status === 'not_sent');
   assertEquals(chat.getState().pendingMessages, []);
-  assert(chat.getState().failure);
+  assertEquals(outgoingOne(chat).draft.text, 'second');
+  assertEquals(chat.getState().draftText, '');
+});
+
+Deno.test('a Not sent message kept across a reload is drawn again, Not sent', async () => {
+  const host = heldHost();
+  const failure = { error: 'Orchid could not be reached.', errorKind: 'unavailable' as const };
+  const chat = createChatController({
+    transport: host.transport,
+    iface: hostedInterface(),
+    initialNotSent: [{ id: 'kept-1', draft: { text: 'Still here?' }, at: 1, failure }],
+  });
+  chat.subscribe(() => {});
+  await waitUntil(() => (chat.getState().outgoing[0]?.blocks.length ?? 0) > 0);
+  const message = outgoingOne(chat);
+  assertEquals([message.id, message.status], ['kept-1', 'not_sent']);
+  assertEquals(said(message.blocks), [['user-text', 'Still here?']]);
+  const again = chat.retry('kept-1');
+  await waitUntil(() => host.turns.length === 1);
+  assertEquals(host.turns[0].request.id, 'kept-1');
+  host.turns[0].end();
+  await again;
 });
 
 Deno.test('a message sent as the page wakes the conversation waits in the queue, not nowhere', async () => {
@@ -1371,7 +1454,7 @@ Deno.test('a chat the host holds sends nothing: its words and files stay, and on
   await settle();
   assertEquals(host.turns.length, 0, 'nothing reached the host');
   assertEquals(chat.getState().held, held);
-  assertEquals(chat.getState().awaitingSave, false);
+  assertEquals(chat.getState().outgoing, [], 'nothing waits as sent');
   assertEquals(chat.getState().draftText, 'My orchid has spots');
   assertEquals(chat.getState().pendingFiles, [file]);
   assertEquals(chat.getState().pendingMessages, []);
@@ -1382,6 +1465,26 @@ Deno.test('a chat the host holds sends nothing: its words and files stay, and on
     ['stash'],
   );
   assertEquals(host.turns.length, 0);
+});
+
+Deno.test('while the host holds sends, a Not sent message stays Not sent on Retry, and Edit still takes it back', async () => {
+  const host = heldHost();
+  const failure = { error: 'Orchid could not be reached.', errorKind: 'unavailable' as const };
+  const chat = createChatController({
+    transport: host.transport,
+    iface: hostedInterface(),
+    held: { message: 'You have no messages left today.' },
+    initialNotSent: [{ id: 'kept-1', draft: { text: 'Still here?' }, at: 1, failure }],
+  });
+  chat.subscribe(() => {});
+  await waitUntil(() => chat.getState().outgoing.length === 1);
+  await chat.retry('kept-1');
+  await settle();
+  assertEquals(host.turns.length, 0, 'nothing reached the host');
+  assertEquals(outgoingOne(chat).status, 'not_sent');
+  await chat.edit('kept-1');
+  assertEquals(chat.getState().outgoing, []);
+  assertEquals(chat.getState().draftText, 'Still here?');
 });
 
 Deno.test('a hold stashes what waited to send, and nothing sends on its own once it lifts', async () => {

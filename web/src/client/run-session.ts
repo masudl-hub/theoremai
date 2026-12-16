@@ -2,6 +2,7 @@ import { attachmentsRefused, TheoremError, type TurnEvent } from '@theoremjs/age
 import type { RefText, UserPart } from '@theoremjs/agents/interface';
 import {
   type AttachmentValidationIssue,
+  buildUserTurnBlocks,
   type ComposerProfileInterface,
   gatedToolsFromEvents,
   type InterfaceTurnSession,
@@ -292,6 +293,26 @@ export async function streamInterfaceTurn(args: StreamInterfaceTurnArgs): Promis
       };
     },
   });
+}
+
+/**
+ * A draft as the transcript draws the person's message, with its pictures and voice, as
+ * `onUserBlocks` hands it once the host has it. One the profile refuses is drawn as it was
+ * written, so a message that can't go still shows.
+ */
+export async function userBlocksOfDraft(
+  iface: ComposerProfileInterface,
+  draft: UserTurnDraft,
+  refText?: RefText,
+): Promise<TranscriptBlock[]> {
+  const { projectUserTurn } = await import('./prepare-turn.ts');
+  const prepared = projectUserTurn(iface, draft, refText);
+  const shown = prepared.ok ? prepared.draft : draft;
+  return attachPreviewData(
+    prepared.ok ? prepared.blocks : buildUserTurnBlocks(draft),
+    extractInlineEncodedAttachments(shown.attachments),
+    extractInlineEncodedAttachments(shown.voice),
+  );
 }
 
 /** Send a turn from an already-encoded pending draft (queue drain / send now). */

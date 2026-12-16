@@ -1,4 +1,5 @@
 import { AspectRatio } from '@astryxdesign/core/AspectRatio';
+import { Button } from '@astryxdesign/core/Button';
 import {
   ChatMessage,
   ChatMessageBubble,
@@ -28,7 +29,7 @@ import type { ErrorKind, LabelOverrides, ToolFailure } from '@theoremjs/agents';
 import type { UserPart, UserRef } from '@theoremjs/agents/interface';
 import { stopText, type TranscriptBlock } from '@theoremjs/agents/interface';
 import type { JsonObject } from '@theoremjs/agents/kernel';
-import type { AnsweringGate, ChatState } from '@theoremjs/web/client';
+import type { AnsweringGate, ChatState, OutgoingMessage } from '@theoremjs/web/client';
 import { citationsFromBlock, type SourceCitation } from '@theoremjs/web/client';
 import {
   type CSSProperties,
@@ -122,6 +123,15 @@ export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
   streaming?: boolean;
   /** How far the latest message has got; shown on it unless its turn failed. */
   delivery?: Exclude<ChatMessageStatus, 'error'> | null;
+  /**
+   * The messages sent that the host does not have yet (`useTheoremChat().outgoing`), drawn after
+   * the transcript in the order they were sent: sending, or Not sent with why, Retry and Edit.
+   */
+  outgoing?: readonly OutgoingMessage[];
+  /** Retry on a Not sent message: send it again (`useTheoremChat().controller.retry`); Retry is off without it. */
+  onRetry?: (id: string) => void;
+  /** Edit on a Not sent message: back to the composer (`useTheoremChat().controller.edit`). */
+  onEdit?: (id: string) => void;
   onToolDecision?: (index: number, action: ToolDecision) => void;
   /** The answer on its way to a gate (`useTheoremChat().answering`). */
   answering?: AnsweringGate | null;
@@ -259,6 +269,14 @@ const ShowWorkStatus = createContext(true);
 
 /** Whether a reply that went on after its call failed shows its notice (`ChatTranscriptProps.showResumedNotice`). */
 const ShowResumedNotice = createContext(true);
+
+/** What Retry and Edit on a Not sent message do; no `retry` while nothing can be sent. */
+const NotSentActions = createContext<{ retry?: (id: string) => void; edit(id: string): void }>({
+  edit: () => {},
+});
+
+/** A message the host never took: its id, and why it didn't go, worded. */
+type NotSentNotice = { id: string; reason: string };
 
 /** When a reply shows its name (`ChatTranscriptProps.nameAppears`). */
 const NameTiming = createContext<NameAppears>('at-start');
@@ -448,6 +466,37 @@ function Stopped({ label }: { label: string }) {
   );
 }
 
+/**
+ * A message the host never took: Not sent, drawn as Astryx draws its error status, then why, and
+ * Retry and Edit. It shows whether or not the message is hovered, as what to do next.
+ */
+function NotSent({ id, reason }: NotSentNotice) {
+  const t = useLabels();
+  const actions = useContext(NotSentActions);
+  return (
+    <HStack gap={2} vAlign="center" wrap="wrap">
+      <HStack gap={1} vAlign="center" style={{ color: 'var(--color-error)' }}>
+        <Icon icon="error" size="xsm" color="inherit" />
+        <span>{t('@theorem.transcript.not_sent')}</span>
+      </HStack>
+      <span>{reason}</span>
+      <Button
+        label={t('@theorem.transcript.retry')}
+        size="sm"
+        variant="ghost"
+        isDisabled={!actions.retry}
+        onClick={() => actions.retry?.(id)}
+      />
+      <Button
+        label={t('@theorem.transcript.edit')}
+        size="sm"
+        variant="ghost"
+        onClick={() => actions.edit(id)}
+      />
+    </HStack>
+  );
+}
+
 /** A failed message's status, drawn as Astryx draws its error status; the reason shows on hover. */
 function Failed({ reason }: { reason: string }) {
   const label = useLabels()('@theorem.transcript.failed');
@@ -568,12 +617,18 @@ function MessageChrome(props: {
   /** That the reply went on after its model call failed part-way, worded (the resend's notice). */
   resumed?: string;
   error?: string;
+  /** The host never took the message: Not sent, with why, Retry and Edit. */
+  notSent?: NotSentNotice;
   /** What the reply used, when the transcript shows usage. */
   usage?: TurnUsage;
   /** Whether the details show; a failure or a stop waits for it too, like any status. */
   revealed: boolean;
 }) {
-  const notice = turnNotice(props.error, props.stopped, props.resumed);
+  const notice = props.notSent ? (
+    <NotSent {...props.notSent} />
+  ) : (
+    turnNotice(props.error, props.stopped, props.resumed)
+  );
   return (
     <ChromeShown.Provider value={props.revealed}>
       <ChatMessageMetadata
@@ -1810,6 +1865,8 @@ const UserTurn = memo(function UserTurn(props: {
   stopped?: string;
   /** Why the turn failed before any reply. */
   error?: string;
+  /** The host never took it: Not sent, with why. */
+  notSent?: NotSentNotice;
   /** Whether it is the transcript's last message. */
   isNewest?: boolean;
 }) {
@@ -1829,7 +1886,8 @@ const UserTurn = memo(function UserTurn(props: {
       status={props.status}
       stopped={props.stopped}
       error={props.error}
-      revealed={reveal.revealed}
+      {...(props.notSent ? { notSent: props.notSent } : {})}
+      revealed={props.notSent !== undefined || reveal.revealed}
     />
   );
   // why: Astryx: metadata goes on the last bubble, or on the message when the last
@@ -1978,6 +2036,9 @@ function ChatTranscriptBody({
   handle,
   streaming = false,
   delivery,
+  outgoing,
+  onRetry,
+  onEdit,
   onToolDecision,
   answering = null,
   onAuthenticated,
@@ -2008,6 +2069,77 @@ function ChatTranscriptBody({
   const turn = { handle, handlers, imageOutput, bodyKindPlacement, stepLayout };
 
   const ended = useMemo(() => endedOperations(blocks), [blocks]);
+  const turns = transcriptTurns({
+    groups,
+    streaming,
+    delivery,
+    answering,
+    labels,
+    dividers,
+    turnTimeOf,
+    clock: { timeOf, replyStart },
+    turn,
+    pendingPrompt,
+  });
+
+  const far = useFarRows(
+    listRef,
+    turns.map((row) => String(row.key)),
+    drawWithin,
+  );
+  // why: It runs after the far rows' hold, so the row it holds is seen where that hold left it.
+  useEarlierPages(listRef, `${groups[0]?.key ?? ''}:${earlier}`, {
+    earlier,
+    onLoadEarlier,
+    within: loadEarlierWithin,
+  });
+  const rows = far.size === 0 ? turns : turns.map((row) => farRoom(row, far));
+  const notSentActions = useNotSentActions(onRetry, onEdit);
+
+  return (
+    <EndedCalls.Provider value={ended}>
+      <NotSentActions.Provider value={notSentActions}>
+        {earlier === 'loading' ? <LoadingEarlier /> : null}
+        <ChatMessageList ref={listRef} isStreaming={streaming} emptyState={emptyState}>
+          {rows}
+          {outgoingRows(outgoing)}
+        </ChatMessageList>
+      </NotSentActions.Provider>
+    </EndedCalls.Provider>
+  );
+}
+
+/** What {@link transcriptTurns} draws the transcript's turns from. */
+type TranscriptTurnsArgs = Pick<
+  ChatTranscriptProps,
+  'delivery' | 'answering' | 'labels' | 'dividers' | 'turnTimeOf'
+> & {
+  groups: TranscriptTurnGroup[];
+  streaming: boolean;
+  clock: Pick<TurnClock, 'timeOf' | 'replyStart'>;
+  turn: Pick<
+    AssistantTurnProps,
+    'handle' | 'handlers' | 'imageOutput' | 'bodyKindPlacement' | 'stepLayout'
+  >;
+  pendingPrompt: ReturnType<typeof pendingPromptOf>;
+};
+
+/**
+ * The host's transcript as rows: each turn, a divider before the turns that have one, and the
+ * reply on its way to a prompt that has none yet.
+ */
+function transcriptTurns({
+  groups,
+  streaming,
+  delivery,
+  answering = null,
+  labels,
+  dividers,
+  turnTimeOf,
+  clock: { timeOf, replyStart },
+  turn,
+  pendingPrompt,
+}: TranscriptTurnsArgs): ReactElement[] {
   const lastUser = groups.findLastIndex((group) => group.kind === 'user');
 
   const userTurn = (group: Extract<TranscriptTurnGroup, { kind: 'user' }>, index: number) => {
@@ -2087,27 +2219,39 @@ function ChatTranscriptBody({
     );
   }
 
-  const far = useFarRows(
-    listRef,
-    turns.map((row) => String(row.key)),
-    drawWithin,
-  );
-  // why: It runs after the far rows' hold, so the row it holds is seen where that hold left it.
-  useEarlierPages(listRef, `${groups[0]?.key ?? ''}:${earlier}`, {
-    earlier,
-    onLoadEarlier,
-    within: loadEarlierWithin,
-  });
-  const rows = far.size === 0 ? turns : turns.map((row) => farRoom(row, far));
+  return turns;
+}
 
-  return (
-    <EndedCalls.Provider value={ended}>
-      {earlier === 'loading' ? <LoadingEarlier /> : null}
-      <ChatMessageList ref={listRef} isStreaming={streaming} emptyState={emptyState}>
-        {rows}
-      </ChatMessageList>
-    </EndedCalls.Provider>
+/** What Retry and Edit on a Not sent message call; Retry is off without `onRetry`. */
+function useNotSentActions(
+  onRetry: ((id: string) => void) | undefined,
+  onEdit: ((id: string) => void) | undefined,
+) {
+  return useMemo(
+    () => ({ ...(onRetry ? { retry: onRetry } : {}), edit: (id: string) => onEdit?.(id) }),
+    [onRetry, onEdit],
   );
+}
+
+/**
+ * The messages the host does not have yet, drawn once they have blocks: sending, or Not sent with
+ * why. They are no turn of the host's transcript: they come after them all, in the order they
+ * were sent, until the host has them.
+ */
+function outgoingRows(outgoing: readonly OutgoingMessage[] = []): ReactElement[] {
+  return outgoing
+    .filter((message) => message.blocks.length > 0)
+    .map((message) => (
+      <UserTurn
+        key={`outgoing:${message.id}`}
+        blocks={message.blocks}
+        at={message.at}
+        {...(message.status === 'sending'
+          ? { status: 'sending' as const }
+          : { notSent: { id: message.id, reason: message.failure.error } })}
+        isNewest
+      />
+    ));
 }
 
 /** The row as drawn: itself, or, far from the view, empty room as tall as it last was. */

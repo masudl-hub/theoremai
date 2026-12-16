@@ -952,10 +952,15 @@ Deno.test("a page shows the host's words for a message it refuses, sent or steer
   assert(iface.type === 'text');
   const chat = createChatController({ iface: { ...iface, allowSteering: true }, transport });
   const leave = chat.subscribe(() => {});
+  const notSent = () =>
+    chat
+      .getState()
+      .outgoing.filter((m) => m.status === 'not_sent')
+      .map((m) => [m.draft.text, m.status === 'not_sent' ? m.failure.error : null]);
   chat.setDraftText('first');
   await chat.submit();
-  assertEquals(chat.getState().failure?.error, 'You cannot use Q3.');
-  assertEquals(chat.getState().draftText, 'first', 'the refused message stays to edit');
+  assertEquals(notSent(), [['first', 'You cannot use Q3.']], 'the refused message stays, Not sent');
+  assertEquals(chat.getState().draftText, '');
 
   refuse = false;
   chat.setDraftText('second');
@@ -967,9 +972,13 @@ Deno.test("a page shows the host's words for a message it refuses, sent or steer
   assertEquals(chat.getState().failure?.error, 'You cannot use Q3.');
   free();
   await sent;
-  // The refused steer is sent once the reply ends, refused again, and returned to the composer.
-  await waitFor(() => chat.getState().draftText === 'third');
-  assertEquals(chat.getState().failure?.error, 'You cannot use Q3.');
+  // The refused steer is sent once the reply ends, refused again, and stays Not sent.
+  await waitFor(() => notSent().length === 2);
+  assertEquals(notSent(), [
+    ['first', 'You cannot use Q3.'],
+    ['third', 'You cannot use Q3.'],
+  ]);
+  assertEquals(chat.getState().draftText, '');
   assertEquals(chat.getState().pendingMessages, []);
   assertEquals(runs.count, 1);
   assertEquals(refusals, 3, 'the send, the steer, then the steer once more as its own message');

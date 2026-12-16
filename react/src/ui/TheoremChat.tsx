@@ -18,7 +18,7 @@ import {
   removeComposerPendingMessage,
 } from '@theoremjs/agents/interface';
 import type { JsonObject } from '@theoremjs/agents/kernel';
-import type { ChatController, PageTools, StatedTurn } from '@theoremjs/web/client';
+import type { ChatController, NotSentMessage, PageTools, StatedTurn } from '@theoremjs/web/client';
 import {
   type ConversationView,
   createHttpTransport,
@@ -175,6 +175,11 @@ export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
    * `createComposerPendingMessage` makes them. Read once, when the chat mounts.
    */
   initialPending?: readonly ComposerPendingMessage[];
+  /**
+   * The messages the transcript starts with Not sent, as `ChatState.outgoing` held them before a
+   * reload. Read once, when the chat mounts.
+   */
+  initialNotSent?: readonly NotSentMessage[];
   /**
    * Called with each new ref the host issues for the conversation: once the message posts, and
    * again as the reply's runs are saved. Keep the latest to resume the chat later. `undefined`
@@ -370,7 +375,6 @@ export function TheoremChatComposer({
       pendingMessages={chat.pendingMessages}
       issues={chat.issues}
       phase={chat.phase}
-      awaitingSave={chat.awaitingSave}
       held={chat.held}
       failure={chat.failure}
       selectedModel={chat.session.selectedModel}
@@ -490,6 +494,7 @@ function ChatBody<Host extends JsonObject>(props: ChatBodyProps<Host>) {
     initialFiles,
     initialVoice,
     initialPending,
+    initialNotSent,
     onConversationChange,
     chatRef,
     refText,
@@ -512,6 +517,7 @@ function ChatBody<Host extends JsonObject>(props: ChatBodyProps<Host>) {
     initialFiles,
     initialVoice,
     initialPending,
+    initialNotSent,
     onConversationChange,
     options,
     onOptionsChange,
@@ -675,6 +681,9 @@ export type TheoremChatTranscriptProps<Host extends JsonObject = JsonObject> = O
   | 'handle'
   | 'streaming'
   | 'delivery'
+  | 'outgoing'
+  | 'onRetry'
+  | 'onEdit'
   | 'answering'
   | 'clock'
   | 'onToolDecision'
@@ -726,6 +735,10 @@ export function TheoremChatTranscript<Host extends JsonObject = JsonObject>({
       blocks={blocks}
       streaming={chat.streaming}
       delivery={chat.delivery}
+      outgoing={chat.outgoing}
+      // why: While the host holds sends, a Not sent message waits with Retry off; Edit still works.
+      onRetry={chat.held ? undefined : (id) => void chat.controller.retry(id)}
+      onEdit={(id) => void chat.controller.edit(id)}
       answering={chat.answering}
       clock={chat.turnClock}
       earlier={chat.earlier}

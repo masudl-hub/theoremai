@@ -13,6 +13,8 @@ export {
   type ChatUpdate,
   createChatController,
   type MessageDelivery,
+  type NotSentMessage,
+  type OutgoingMessage,
   type SendTextOptions,
   type SentTurn,
 } from './chat.ts';

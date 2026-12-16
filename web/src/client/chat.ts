@@ -194,6 +194,17 @@ export type NotSentMessage = Pick<OutgoingMessage, 'id' | 'draft' | 'at'> & {
 };
 
 /**
+ * `messages` without those the host shows it has (`saved`). The host's copy wins, so a send or a
+ * steer whose answer was lost, or a reload mid-send, never shows the message twice, and never sends
+ * it again. The same array when none left.
+ */
+function unsaved<T extends { id: string }>(messages: T[], saved: ReadonlySet<string>): T[] {
+  if (saved.size === 0 || messages.length === 0) return messages;
+  const left = messages.filter((m) => !saved.has(m.id));
+  return left.length === messages.length ? messages : left;
+}
+
+/**
  * What a page keeps of `state.pendingMessages` across a reload, to give back as `initialPending`:
  * each message the host does not have. A steer the page closed on comes back queued, since the
  * reply it steered is gone; a message the host saved (`saved`) is the host's, and stays there.
@@ -1315,7 +1326,9 @@ class Chat implements ChatController {
   #set(patch: Partial<ChatState>): void {
     const next = { ...this.#state, ...patch };
     if (next.blocks !== this.#state.blocks || next.streamBlocks !== this.#state.streamBlocks) {
-      next.outgoing = this.#unsaved(next);
+      const saved = this.#sentIds(next);
+      next.outgoing = unsaved(next.outgoing, saved);
+      next.pendingMessages = unsaved(next.pendingMessages, saved);
     }
     const running = this.#busy || next.runningElsewhere !== null;
     next.phase = running ? 'streaming' : next.session.gatedTool ? 'gated' : 'idle';
@@ -1704,25 +1717,25 @@ class Chat implements ChatController {
   }
 
   /**
-   * `state.outgoing` without the messages the host shows it has: a block it drew, in the
-   * transcript or as the prompt of a reply running elsewhere, names the message's id
-   * (`sentIdOf`). The host's copy wins, so a send whose answer was lost, or a reload mid-send,
-   * never shows the message twice. The same array when none left.
+   * The ids of the messages the host shows it has: each block it drew, in the transcript or as the
+   * prompt of a reply running elsewhere, names the message it saved (`sentIdOf`).
    */
-  #unsaved(state: Pick<ChatState, 'blocks' | 'streamBlocks' | 'outgoing'>): OutgoingMessage[] {
+  #sentIds(state: Pick<ChatState, 'blocks' | 'streamBlocks'>): ReadonlySet<string> {
     const { sentIdOf } = this.#options;
-    const { outgoing } = state;
-    if (!sentIdOf || outgoing.length === 0) return outgoing;
+    if (!sentIdOf) return new Set();
     const drawn = [...state.blocks, ...state.streamBlocks];
-    const saved = new Set(drawn.flatMap((block) => (block.host ? [sentIdOf(block.host)] : [])));
-    const left = outgoing.filter((m) => !saved.has(m.id));
-    return left.length === outgoing.length ? outgoing : left;
+    return new Set(
+      drawn.flatMap((block) => {
+        const id = block.host ? sentIdOf(block.host) : undefined;
+        return id === undefined ? [] : [id];
+      }),
+    );
   }
 
   /**
    * What the chat started with, once it has read the conversation (or has none to read). A message
    * kept on its way when the page closed: the host's copy already took the place of any it has
-   * (`#unsaved`), so each one left never reached it and is Not sent. A queued message may go
+   * (`unsaved`), so each one left never reached it and is Not sent. A queued message may go
    * (`#sendKeptQueue`).
    */
   #settleKept(iface: ComposerProfileInterface): void {

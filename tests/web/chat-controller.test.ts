@@ -1565,6 +1565,31 @@ Deno.test('a queued message kept across a reload sends once the chat has read th
   assertEquals(outgoingOne(chat).id, 'q-1', 'one that fails then is Not sent like any other');
 });
 
+Deno.test('a set-aside message the host already saved, a steer whose answer was lost, leaves and never sends again', async () => {
+  const host = heldHost();
+  const transport: TheoremTransport = {
+    ...host.transport,
+    conversation: () => Promise.resolve({ transcript: [savedCopy('s-1', 'Also this')] }),
+  };
+  const steer = createComposerPendingMessage({
+    kind: 'queue',
+    draft: { text: 'Also this' },
+    id: 's-1',
+  });
+  const chat = createChatController({
+    transport,
+    iface: hostedInterface(),
+    conversation: 'ref-1',
+    sentIdOf,
+    initialPending: [steer],
+  });
+  chat.subscribe(() => {});
+  await waitUntil(() => chat.getState().blocks.length === 1);
+  await settle();
+  assertEquals(chat.getState().pendingMessages, []);
+  assertEquals(host.turns.length, 0);
+});
+
 Deno.test('a message sent as the page wakes the conversation waits in the queue, not nowhere', async () => {
   const host = heldHost();
   const wakes: (() => void)[] = [];

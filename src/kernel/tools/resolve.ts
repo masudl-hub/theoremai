@@ -9,7 +9,6 @@ import type {
   TurnRequest,
 } from '../types.ts';
 import { isRecord } from '../util/record.ts';
-import type { ToolLoadTier } from '../vocabulary.ts';
 import { inputSchemaForModel } from './model-view.ts';
 import type { ToolRegistry } from './registry.ts';
 import type {
@@ -171,22 +170,11 @@ function loadsEveryTool(profile: Profile): boolean {
   return !spec?.t1Policy && !spec?.t2Loader;
 }
 
-/** The tool's load tier on this profile's turns: `tools.onDemand` makes a T0 tool T2. */
-export function loadTierFor(
-  tool: { name: string; loadTier?: ToolLoadTier },
-  profile: Profile,
-): ToolLoadTier | undefined {
-  return profileToolsSpec(profile)?.onDemand?.includes(tool.name) ? 'T2' : tool.loadTier;
-}
-
 export function initialVisible(tools: ToolRegistry, profile: Profile, gated: ToolId[]): ToolId[] {
   if (loadsEveryTool(profile)) {
     return [...gated];
   }
-  return gated.filter((id) => {
-    const tool = tools.get(id);
-    return tool !== undefined && loadTierFor(tool, profile) === 'T0';
-  });
+  return gated.filter((id) => tools.get(id)?.loadTier === 'T0');
 }
 
 export function initialBuiltins(tools: ToolRegistry, profile: Profile, gated: ToolId[]): ToolId[] {
@@ -274,7 +262,7 @@ export async function prepareTurnToolSnapshot(
   const snapshot = resolveTurnTools(tools, profile, req, modelId);
   assertLoaderAnswersInTurn(tools, profile);
   await expandT1Policy(tools, snapshot, profile, req);
-  promoteTurnTools(tools, snapshot, profile, req.promoted);
+  promoteTurnTools(tools, snapshot, req.promoted);
   return snapshot;
 }
 
@@ -337,14 +325,13 @@ export async function expandT1Policy(
   if (!Array.isArray(selected)) {
     throw new TheoremError('config', `Profile '${profile.id}' tools.t1Policy must return ToolId[]`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
   }
-  promoteTurnTools(tools, state, profile, selected);
+  promoteTurnTools(tools, state, selected);
 }
 
 /** Puts the T2 tools among `ids` that the turn may call on its list; any other id is left out. */
 export function promoteTurnTools(
   tools: ToolRegistry,
   state: TurnToolSnapshot,
-  profile: Profile,
   ids: readonly ToolId[] = [],
 ): void {
   for (const id of ids) {
@@ -352,7 +339,7 @@ export function promoteTurnTools(
       continue;
     }
     const tool = tools.get(id);
-    if (!tool || loadTierFor(tool, profile) !== 'T2') {
+    if (tool?.loadTier !== 'T2') {
       continue;
     }
     if (tool.type === 'builtin') {
@@ -484,10 +471,9 @@ export function promotionTarget(
       `tools.t2Loader attempted to promote builtin '${id}' — only custom tools may be promoted`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     );
   }
-  const loadTier = loadTierFor(tool, profile);
-  if (loadTier !== 'T2') {
+  if (tool.loadTier !== 'T2') {
     return promotionRefused(
-      `tools.t2Loader attempted to promote tool '${id}' with loadTier '${loadTier}' — only T2 tools may be promoted`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+      `tools.t2Loader attempted to promote tool '${id}' with loadTier '${tool.loadTier}' — only T2 tools may be promoted`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     );
   }
   return { tool };

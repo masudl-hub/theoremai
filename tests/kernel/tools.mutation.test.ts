@@ -214,14 +214,6 @@ Deno.test('tools mutation helpers validate loaded ids and sanitize nested input'
     notLoadedMessage(asValue<FunctionToolDef>({ name: 'two', loadTier: 'T2' }), noLoader),
     labelText('tool.not_visible', { tool: 'two' }),
   );
-  const onDemand = asValue<Profile>({
-    type: 'text',
-    tools: { allow: [], t2Loader: 'load_more', onDemand: ['probe'] },
-  });
-  assertEquals(
-    notLoadedMessage(asValue<FunctionToolDef>({ name: 'probe', loadTier: 'T0' }), onDemand),
-    labelText('tool.not_loaded_t2', { tool: 'probe', loader: 'load_more' }),
-  );
   assertEquals(extractLoadedIds(null), undefined);
   assertEquals(extractLoadedIds([]), undefined);
   assertEquals(extractLoadedIds({ loaded: [] }), []);

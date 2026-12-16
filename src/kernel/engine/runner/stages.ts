@@ -217,7 +217,6 @@ function* landStageContext(
  */
 export function* applyStageInjects(
   state: StepExecutionState,
-  profile: Profile,
   snapshot: TurnToolSnapshot,
   stage: TurnStage,
   units: readonly InjectUnit[],
@@ -230,7 +229,6 @@ export function* applyStageInjects(
   promoteTurnTools(
     state.tools,
     snapshot,
-    profile,
     units.flatMap((unit) => unit.promote ?? []),
   );
   const landed = injectedStageEvent(stage, units, {
@@ -379,7 +377,7 @@ export async function* applyTurnStage(
   if (reply && (injectMessages(units).length > 0 || late.length > 0)) {
     recordReply(state, reply, replyAt);
   }
-  const injectCount = yield* applyStageInjects(state, profile, generation.tools, call.stage, units);
+  const injectCount = yield* applyStageInjects(state, generation.tools, call.stage, units);
   if (steers) state.steers?.joined(steers.waiting);
   const lateLanded = lateAt ? yield* landLateResultsAt(state, profile, late, lateAt) : false;
   return { abort: out.abort, injectCount, lateLanded, warnings: out.warnings };

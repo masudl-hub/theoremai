@@ -146,10 +146,6 @@ export const PROFILE_FIELD_SCOPE: Readonly<Record<string, ProfileFieldScope>> = 
     profileTypes: ['text', 'image', 'live'],
     reason: 'a host profile can execute every allowed tool',
   },
-  'tools.onDemand': {
-    profileTypes: ['text', 'image', 'live'],
-    reason: 'a host profile can execute every allowed tool',
-  },
   'tools.loopGuard': {
     profileTypes: ['text', 'image', 'live'],
     reason: 'a host profile runs its own calls, and the guard reads only calls from the model',

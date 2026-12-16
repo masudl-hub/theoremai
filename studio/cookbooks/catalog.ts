@@ -583,14 +583,7 @@ function createResearchCompactorDraft(): StudioDraft {
         'Summarise the research so far. Keep every source URL, every exact quote, and every open lead.',
     },
     {
-      tools: {
-        t2Loader: '',
-        onDemand: [],
-        parallel: false,
-        showData: true,
-        sameCall: false,
-        toolFailures: null,
-      },
+      tools: { t2Loader: '', parallel: false, showData: true, sameCall: false, toolFailures: null },
       toolSpecs: [],
     },
   );
@@ -664,14 +657,7 @@ export function createResearchScoutDraft(): StudioDraft {
       ],
     },
     {
-      tools: {
-        t2Loader: '',
-        onDemand: [],
-        parallel: true,
-        showData: true,
-        sameCall: false,
-        toolFailures: null,
-      },
+      tools: { t2Loader: '', parallel: true, showData: true, sameCall: false, toolFailures: null },
       toolSpecs: exampleTools(DEMO_RESEARCH_TOOLS),
     },
   );
@@ -897,7 +883,6 @@ export function createExampleDraft(): StudioDraft {
     {
       tools: {
         t2Loader: 'discover_tools',
-        onDemand: [],
         parallel: false,
         showData: true,
         sameCall: false,
@@ -956,14 +941,7 @@ function architectDraft(): StudioDraft {
       system: DEMO_ARCHITECT_SYSTEM,
     },
     {
-      tools: {
-        t2Loader: '',
-        onDemand: [],
-        parallel: false,
-        showData: true,
-        sameCall: false,
-        toolFailures: null,
-      },
+      tools: { t2Loader: '', parallel: false, showData: true, sameCall: false, toolFailures: null },
       toolSpecs: exampleTools(DEMO_ARCHITECT_TOOLS),
     },
   );

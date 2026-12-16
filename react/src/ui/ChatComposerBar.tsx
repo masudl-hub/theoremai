@@ -210,7 +210,7 @@ export type ChatComposerBarProps = {
   renderPillWords?: (said: ComposerPillWords) => ReactNode;
   /**
    * The line under the composer, the app's own: a notice such as `@theorem.composer.ai_notice`,
-   * a count, or both side by side. It is one line, centred, always the same height
+   * a count, or both side by side. It is one line, at the composer's start, always the same height
    * (`--theorem-composer-footnote-height`), so what it holds never moves the composer; give text
    * `maxLines={1}` so a narrow composer cuts it. Omit for no line.
    */
@@ -1073,12 +1073,12 @@ export function ChatComposerBar(props: ChatComposerBarProps | LiveComposerBarPro
   );
 }
 
-/** The app's line under the composer (`footnote`), centred. */
+/** The app's line under the composer (`footnote`), at its start: a count beside the notice follows it. */
 function ComposerFootnote({ children }: { children: ReactNode }) {
   return (
     <HStack
       gap={2}
-      hAlign="center"
+      hAlign="start"
       vAlign="center"
       className="theorem-composer-footnote"
       style={FOOTNOTE_LINE}

@@ -788,7 +788,7 @@ async function* runTurnBody(ctx: TraceCtx, provider: TurnModel): AsyncGenerator<
   if (t1Policy) {
     yield deliver(ctx, hookFailed('tools.t1Policy', t1Policy.crashed, { span: ctx.root }));
   }
-  promoteTurnTools(ctx.registry.tools, gen.tools, ctx.safe.promoted);
+  promoteTurnTools(ctx.registry.tools, gen.tools, profile, ctx.safe.promoted);
   if (ctx.compacting === 'self') gen.tools = noTools();
   gen.builtins = gen.tools.builtins;
   if (gen.canary) gen.canary = await profileCanary(profile.id, gen.resolvedSystem);

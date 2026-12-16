@@ -197,6 +197,8 @@ export const COMPACTION_DRAFT_DEFAULTS = {
 export interface ToolsDraft {
   /** Function tool that promotes T2 tools; empty omits it. */
   t2Loader: string;
+  /** Allowed T0 tools this agent loads on demand, as T2; empty omits it. */
+  onDemand: string[];
   /** True: a step's calls run side by side. False omits it: one at a time. */
   parallel: boolean;
   /** True omits it: the people in the chat read each call's input and output. False: its labelled row only. */
@@ -835,7 +837,14 @@ export function createBlankDraft(): StudioDraft {
     models: { defaultModel: '', allowModelSelect: false, maxSteps: null, key: '' },
     modelBindings: [],
     providers: [...STUDIO_PROVIDERS],
-    tools: { t2Loader: '', parallel: false, showData: true, sameCall: false, toolFailures: null },
+    tools: {
+      t2Loader: '',
+      onDemand: [],
+      parallel: false,
+      showData: true,
+      sameCall: false,
+      toolFailures: null,
+    },
     toolSpecs: [],
     inputs: {
       text: true,

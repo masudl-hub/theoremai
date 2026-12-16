@@ -40,7 +40,7 @@ import {
 } from '../turn-events.ts';
 import type { Profile, ToolId, TurnEvent, TurnTokens } from '../types.ts';
 import { isRecord } from '../util/record.ts';
-import type { ToolAccess } from '../vocabulary.ts';
+import type { ToolAccess, ToolLoadTier } from '../vocabulary.ts';
 import { fillActivityLabel, type LabelName } from './activity-label.ts';
 import { type AgentCaller, agentToolOrigin } from './agent.ts';
 import { planDetach, splitBackground, type ToolBackgroundSupport } from './background.ts';
@@ -99,6 +99,7 @@ import {
 } from './remote.ts';
 import {
   extractLoadedIds,
+  loadTierFor,
   profileToolAllow,
   profileToolsSpec,
   promoteLoadedTools,
@@ -1138,11 +1139,11 @@ async function* settleFunctionOutput(args: {
 
 /** Names the profile's loader when it can load the tool, so the model knows which call comes first. */
 export function notLoadedMessage(
-  tool: { name: string; loadTier?: string },
+  tool: { name: string; loadTier?: ToolLoadTier },
   profile: Profile,
 ): string {
   const loader = profileToolsSpec(profile)?.t2Loader;
-  if (tool.loadTier === 'T2' && loader) {
+  if (loadTierFor(tool, profile) === 'T2' && loader) {
     return labelText('tool.not_loaded_t2', { tool: tool.name, loader }, profile.labels);
   }
   return labelText('tool.not_visible', { tool: tool.name }, profile.labels);
@@ -1247,7 +1248,7 @@ function registeredEligibilityFailure(args: {
     };
   }
   if (!(args.visible ?? snapshot.visible).includes(name)) {
-    const skipLoadCheck = continuing && tool.loadTier === 'T0';
+    const skipLoadCheck = continuing && loadTierFor(tool, profile) === 'T0';
     if (!skipLoadCheck) {
       return {
         code: 'not_loaded',

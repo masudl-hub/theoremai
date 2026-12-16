@@ -1448,6 +1448,7 @@ function draftFrom(
     ),
     tools: {
       t2Loader: text(tools.t2Loader),
+      onDemand: Array.isArray(tools.onDemand) ? strings(tools.onDemand) : [],
       parallel: tools.parallel === true,
       showData: tools.showData !== false,
       sameCall: record(tools.loopGuard)?.sameCall === true,
@@ -1477,6 +1478,7 @@ function draftFrom(
   if (draft.tools.t2Loader && !allowedNames.has(draft.tools.t2Loader)) {
     draft.tools = { ...draft.tools, t2Loader: '' };
   }
+  draft.tools.onDemand = draft.tools.onDemand.filter((name) => allowedNames.has(name));
   applyLabels(draft, profile.labels);
   return { draft, registered };
 }

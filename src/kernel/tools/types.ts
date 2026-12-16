@@ -1030,6 +1030,15 @@ export interface ProfileToolsSpec {
    */
   t2Loader?: ToolId;
   /**
+   * Your T0 tools this profile loads on demand, as if they were T2: they are not declared at the
+   * start, and tools.t1Policy or tools.t2Loader loads them. Other profiles keep the tool's own
+   * loadTier.
+   *
+   * @remarks Each id must be in `allow` and a custom tool, and not the `t2Loader`. On `type: 'live'`
+   * the profile must also set `t1Policy` or `t2Loader`, or every allowed tool is declared at setup.
+   */
+  onDemand?: ToolId[];
+  /**
    * true: the calls of one step run side by side, and a call whose pre_tool answers waitFor starts
    * its body once those calls settle. Left out or false: they run one at a time, in the order the
    * model made them. A step is the calls the model makes together in a turn, or the calls a host
@@ -1106,6 +1115,15 @@ export interface LiveProfileToolsSpec {
    * span in the trace; the model and the user are told nothing of it.
    */
   t2Loader?: ToolId;
+  /**
+   * Your T0 tools this profile loads on demand, as if they were T2: they are not declared at the
+   * start, and tools.t1Policy or tools.t2Loader loads them. Other profiles keep the tool's own
+   * loadTier.
+   *
+   * @remarks Each id must be in `allow` and a custom tool, and not the `t2Loader`. On `type: 'live'`
+   * the profile must also set `t1Policy` or `t2Loader`, or every allowed tool is declared at setup.
+   */
+  onDemand?: ToolId[];
   /**
    * true: the calls of one step run side by side, and a call whose pre_tool answers waitFor starts
    * its body once those calls settle. Left out or false: they run one at a time, in the order the

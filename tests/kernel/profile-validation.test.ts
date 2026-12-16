@@ -580,6 +580,48 @@ Deno.test('registration checks a profile against the tools and the profiles alre
     'registered',
     'a loader registered only where the tools resolve',
   );
+  const onDemand = (tools: Loose, type: 'text' | 'live' = 'text') =>
+    reg(
+      type === 'text'
+        ? textProfile({ tools })
+        : {
+            id: 'p',
+            type: 'live',
+            identity: { handle: 'p' },
+            models: { m: { protocol: 'geminiLive', provider: 'gemini', apiId: 'lv' } },
+            tools,
+            live: { voice: 'Aoede' },
+          },
+    );
+  const onDemandRows: [label: string, said: string, message: string][] = [
+    ['on demand, allowed', onDemand({ allow: ['lookup'], onDemand: ['lookup'] }), 'registered'],
+    [
+      'on demand, not allowed',
+      onDemand({ allow: [], onDemand: ['lookup'] }),
+      "Profile p tools.onDemand 'lookup' must also be listed in tools.allow",
+    ],
+    [
+      'the loader on demand',
+      onDemand({ allow: ['lookup', 'gone'], t2Loader: 'lookup', onDemand: ['lookup'] }),
+      "Profile p tools.onDemand 'lookup' is the t2Loader, which loads the others",
+    ],
+    [
+      'a builtin on demand',
+      onDemand({ allow: ['web'], onDemand: ['web'] }),
+      "Profile p lists builtin 'web' in tools.allow — declare it on models.*.builtInTools instead",
+    ],
+    [
+      'live on demand with no loader or policy',
+      onDemand({ allow: ['lookup'], onDemand: ['lookup'] }, 'live'),
+      'Profile p tools.onDemand needs tools.t2Loader or tools.t1Policy: without either, a live profile declares every allowed tool at setup',
+    ],
+    [
+      'live on demand with a loader',
+      onDemand({ allow: ['lookup', 'gone'], t2Loader: 'gone', onDemand: ['lookup'] }, 'live'),
+      'registered',
+    ],
+  ];
+  for (const [label, out, message] of onDemandRows) check(out, message, label);
   const limits = (over: Loose) => textProfile({ inputs: { text: true, ...over } });
   check(
     reg(limits({ attachments: { accept: ['image/png'] } })),

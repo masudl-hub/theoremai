@@ -82,7 +82,7 @@ async function drawn(outgoing: readonly unknown[]) {
 
 const spots = { id: 'm1', kind: 'user-text', text: 'My orchid has spots' };
 
-Deno.test('a Not sent message shows after the transcript with why, Retry and Edit', async () => {
+Deno.test('a Not sent message shows after the transcript with why, Retry and Edit, and no time or copy button', async () => {
   const view = await drawn([
     {
       id: 'm1',
@@ -97,6 +97,11 @@ Deno.test('a Not sent message shows after the transcript with why, Retry and Edi
   assert(text.indexOf('Hi') < text.indexOf('My orchid has spots'), 'after the transcript');
   assert(text.includes('Not sent'));
   assert(text.includes('Orchid could not be reached.'));
+  // why: It was never sent, so it has no sent time and nothing to copy as sent.
+  assertEquals(
+    text.slice(text.indexOf('My orchid has spots')),
+    'My orchid has spotsNot sentRetryEditOrchid could not be reached.',
+  );
   await view.press('Retry');
   await view.press('Edit');
   assertEquals(view.retried, ['m1']);

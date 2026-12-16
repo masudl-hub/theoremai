@@ -1,5 +1,4 @@
 import { AspectRatio } from '@astryxdesign/core/AspectRatio';
-import { Button } from '@astryxdesign/core/Button';
 import {
   ChatMessage,
   ChatMessageBubble,
@@ -16,6 +15,7 @@ import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { useLocale } from '@astryxdesign/core/i18n';
+import { Link } from '@astryxdesign/core/Link';
 import { Markdown, type MarkdownComponents } from '@astryxdesign/core/Markdown';
 import { OverflowList } from '@astryxdesign/core/OverflowList';
 import { Skeleton } from '@astryxdesign/core/Skeleton';
@@ -467,35 +467,39 @@ function Stopped({ label }: { label: string }) {
 }
 
 /**
- * A message the host never took: Not sent, drawn as Astryx draws its error status, then why, and
- * Retry and Edit. It shows whether or not the message is hovered, as what to do next.
+ * A message the host never took: its status row in the failed state, under the message where a
+ * sent one shows Sent and its time. A warning mark and Not sent, with Retry and Edit beside them,
+ * then why on a line of its own. No time or copy button: it was never sent. It shows whether or
+ * not the message is hovered, as what to do next.
  */
 function NotSent({ id, reason }: NotSentNotice) {
   const t = useLabels();
   const actions = useContext(NotSentActions);
   return (
-    <HStack gap={2} vAlign="center" wrap="wrap">
-      <HStack gap={1} vAlign="center" style={{ color: 'var(--color-error)' }}>
-        <Icon icon="error" size="xsm" color="inherit" />
-        <span>{t('@theorem.transcript.not_sent')}</span>
-      </HStack>
-      <span>{reason}</span>
-      <Button
-        label={t('@theorem.transcript.retry')}
-        size="sm"
-        variant="ghost"
-        isDisabled={!actions.retry}
-        onClick={() => actions.retry?.(id)}
+    <>
+      <ChatMessageMetadata
+        footer={
+          <HStack gap={2} vAlign="center">
+            <HStack gap={1} vAlign="center">
+              <Icon icon="warning" size="xsm" color="error" />
+              <span style={ERROR_TEXT}>{t('@theorem.transcript.not_sent')}</span>
+            </HStack>
+            <Link type="supporting" isDisabled={!actions.retry} onClick={() => actions.retry?.(id)}>
+              {t('@theorem.transcript.retry')}
+            </Link>
+            <Link type="supporting" onClick={() => actions.edit(id)}>
+              {t('@theorem.transcript.edit')}
+            </Link>
+          </HStack>
+        }
       />
-      <Button
-        label={t('@theorem.transcript.edit')}
-        size="sm"
-        variant="ghost"
-        onClick={() => actions.edit(id)}
-      />
-    </HStack>
+      <ChatMessageMetadata footer={<span>{reason}</span>} />
+    </>
   );
 }
+
+// why: Astryx's Text has no error color; this is the token its error status draws in.
+const ERROR_TEXT = { color: 'var(--color-error)' };
 
 /** A failed message's status, drawn as Astryx draws its error status; the reason shows on hover. */
 function Failed({ reason }: { reason: string }) {
@@ -503,9 +507,9 @@ function Failed({ reason }: { reason: string }) {
   const status = useRef<HTMLElement>(null);
   return (
     <>
-      <HStack ref={status} gap={1} vAlign="center" style={{ color: 'var(--color-error)' }}>
-        <Icon icon="error" size="xsm" color="inherit" />
-        <span>{label}</span>
+      <HStack ref={status} gap={1} vAlign="center">
+        <Icon icon="error" size="xsm" color="error" />
+        <span style={ERROR_TEXT}>{label}</span>
       </HStack>
       <ShownTip anchor={status} content={reason} />
     </>
@@ -624,11 +628,8 @@ function MessageChrome(props: {
   /** Whether the details show; a failure or a stop waits for it too, like any status. */
   revealed: boolean;
 }) {
-  const notice = props.notSent ? (
-    <NotSent {...props.notSent} />
-  ) : (
-    turnNotice(props.error, props.stopped, props.resumed)
-  );
+  if (props.notSent) return <NotSent {...props.notSent} />;
+  const notice = turnNotice(props.error, props.stopped, props.resumed);
   return (
     <ChromeShown.Provider value={props.revealed}>
       <ChatMessageMetadata
@@ -1887,7 +1888,7 @@ const UserTurn = memo(function UserTurn(props: {
       stopped={props.stopped}
       error={props.error}
       {...(props.notSent ? { notSent: props.notSent } : {})}
-      revealed={props.notSent !== undefined || reveal.revealed}
+      revealed={reveal.revealed}
     />
   );
   // why: Astryx: metadata goes on the last bubble, or on the message when the last

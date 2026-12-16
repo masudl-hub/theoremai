@@ -1355,6 +1355,63 @@ Deno.test('a message sent as the page wakes the conversation waits in the queue,
   host.turns[0].end();
 });
 
+Deno.test('a chat the host holds sends nothing: its words and files stay, and only a stash is taken', async () => {
+  const host = heldHost();
+  const held = { message: 'You have no messages left today.' };
+  const chat = createChatController({ transport: host.transport, iface: photoInterface(), held });
+  const file = photo();
+  chat.setDraftText('My orchid has spots');
+  chat.setPendingFiles([file]);
+
+  await chat.submit();
+  await chat.enqueue('queue');
+  await chat.enqueue('steer');
+  await chat.sendNow();
+  assertEquals(await chat.sendText('From a button'), null);
+  await settle();
+  assertEquals(host.turns.length, 0, 'nothing reached the host');
+  assertEquals(chat.getState().held, held);
+  assertEquals(chat.getState().awaitingSave, false);
+  assertEquals(chat.getState().draftText, 'My orchid has spots');
+  assertEquals(chat.getState().pendingFiles, [file]);
+  assertEquals(chat.getState().pendingMessages, []);
+
+  await chat.enqueue('stash');
+  assertEquals(
+    chat.getState().pendingMessages.map((m) => m.kind),
+    ['stash'],
+  );
+  assertEquals(host.turns.length, 0);
+});
+
+Deno.test('a hold stashes what waited to send, and nothing sends on its own once it lifts', async () => {
+  const host = heldHost();
+  const iface = textInterface();
+  const options = { transport: host.transport, iface };
+  const chat = createChatController(options);
+  chat.setPendingMessages([
+    createComposerPendingMessage({ kind: 'queue', draft: { text: 'Queued' } }),
+  ]);
+  chat.update({ ...options, held: { message: 'Held.' } });
+  await chat.pend(createComposerPendingMessage({ kind: 'queue', draft: { text: 'Asked' } }));
+  assertEquals(
+    chat.getState().pendingMessages.map((m) => m.kind),
+    ['stash', 'stash'],
+  );
+  const [queued] = chat.getState().pendingMessages;
+  chat.queuePending(queued.id);
+  assertEquals(chat.getState().pendingMessages[0].kind, 'stash');
+
+  chat.update(options);
+  assertEquals(chat.getState().held, null);
+  await settle();
+  assertEquals(host.turns.length, 0);
+  chat.queuePending(queued.id);
+  await waitUntil(() => host.turns.length === 1);
+  assertEquals(textOf(host.turns[0].request), 'Queued');
+  host.turns[0].end();
+});
+
 /** Waits, a turn of the event loop at a time, until `done` holds. */
 async function waitUntil(done: () => boolean): Promise<void> {
   for (let i = 0; i < 50 && !done(); i++) await settle();

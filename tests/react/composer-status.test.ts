@@ -137,6 +137,31 @@ Deno.test("the host's problem takes the card's place, above the surface", async 
   await drawn.close();
 });
 
+Deno.test("the host's hold is the status, and its draft can't be sent", async () => {
+  const sent: string[] = [];
+  const drawn = await row({
+    held: { message: 'No messages left today.' },
+    phase: 'idle',
+    draftText: 'One more question',
+    onSubmit: () => sent.push('sent'),
+  });
+  const card = drawn.status();
+  assertEquals(card?.dataset.status, 'warning');
+  assertEquals(card?.textContent, 'No messages left today.');
+  const send = drawn.host.querySelector<HTMLButtonElement>('button[aria-label="Send"]');
+  assert(send);
+  assert(send.disabled || send.getAttribute('aria-disabled') === 'true');
+  await act(() => send.click());
+  assertEquals(sent, []);
+  await drawn.close();
+});
+
+Deno.test('a failure shows ahead of the hold', async () => {
+  const drawn = await row({ held: { message: 'Held.' }, failure: { error: 'No.' } });
+  assertEquals(drawn.status()?.textContent, 'No.');
+  await drawn.close();
+});
+
 Deno.test('no problem draws no card', async () => {
   const drawn = await row({});
   assertEquals(drawn.status(), null);

@@ -127,7 +127,18 @@ export type ChatOptions = {
    * transcript shows, and the ones it does not (a stage, a session, a guardrail decision).
    */
   onTurnEvent?: TurnEventSink;
+  /**
+   * While set, the host takes no message from this chat, so the chat sends none: the composer keeps
+   * its draft and files, sends, queues and steers nothing, `sendText` answers `null`, and queued
+   * messages wait. The composer shows the hold's words. Set it from what the host knows before a
+   * send, such as a plan's limit already reached; a send the host refuses anyway fails as any
+   * refusal does. Lifting it sends the queue on.
+   */
+  held?: ChatHold;
 };
+
+/** Why the host holds the chat's sends, in the words the composer shows (`ChatOptions.held`). */
+export type ChatHold = { message: string };
 
 /**
  * How far the latest message has got: posted (`sending`), taken by the server
@@ -161,6 +172,8 @@ export type ChatState = {
    * in it, with its failure.
    */
   awaitingSave: boolean;
+  /** The host's hold on the chat's sends (`ChatOptions.held`); `null` when the chat may send. */
+  held: ChatHold | null;
   /** The composer's words and refs, while it holds a ref; `draftText` is their plain copy. */
   draftParts?: UserPart[];
   pendingFiles: File[];
@@ -270,7 +283,7 @@ export type ChatController = {
   pickOption(name: string, value: string): void;
   /**
    * Sends `text`, and what `options` adds, as the composer would, and resolves once the reply is
-   * done; `null` when it can't go now (a reply is streaming, or waits on a gate).
+   * done; `null` when it can't go now (a reply is streaming, waits on a gate, or the host holds sends).
    */
   sendText(text: string, options?: SendTextOptions): Promise<SentTurn | null>;
 };
@@ -580,6 +593,7 @@ class Chat implements ChatController {
       chatStarted: false,
       draftText: options.initialText ?? '',
       awaitingSave: false,
+      held: options.held ?? null,
       pendingFiles: [...(options.initialFiles ?? [])],
       pendingVoice: [...(options.initialVoice ?? [])],
       pendingMessages: orderComposerPendingMessages([...(options.initialPending ?? [])]),
@@ -810,6 +824,12 @@ class Chat implements ChatController {
     const patch: Partial<ChatState> = {};
     if (options.iface !== this.#state.iface) patch.iface = options.iface;
     if (!samePicks(picks, this.#state.options)) patch.options = picks;
+    const held = options.held ?? null;
+    if (held?.message !== this.#state.held?.message) patch.held = held;
+    // invariant: Nothing sends on its own once a hold lifts: what waited to send is stashed, and the person sends it.
+    if (held !== null && this.#state.held === null) {
+      patch.pendingMessages = stashedForHold(this.#state.pendingMessages);
+    }
     if (Object.keys(patch).length > 0) this.#set(patch);
   };
 
@@ -849,8 +869,9 @@ class Chat implements ChatController {
     this.#apply('issues', value);
 
   submit = async (): Promise<void> => {
-    const { phase, draftText, draftParts, pendingFiles, pendingVoice, awaitingSave } = this.#state;
-    if (awaitingSave) return;
+    const { phase, draftText, draftParts, pendingFiles, pendingVoice, awaitingSave, held } =
+      this.#state;
+    if (awaitingSave || held) return;
     // why: A wake runs before its reply shows, so the phase can read idle while a run is out; the message waits behind it.
     if (phase !== 'idle' || this.#busy) {
       await this.enqueue('queue');
@@ -915,8 +936,9 @@ class Chat implements ChatController {
   }
 
   enqueue = async (kind: 'queue' | 'steer' | 'stash'): Promise<void> => {
-    const { draftText, draftParts, pendingFiles, pendingVoice, awaitingSave } = this.#state;
-    if (awaitingSave || !composerHasPayload(draftText, pendingFiles, pendingVoice)) return;
+    const { draftText, draftParts, pendingFiles, pendingVoice, awaitingSave, held } = this.#state;
+    if (awaitingSave || (held && kind !== 'stash')) return;
+    if (!composerHasPayload(draftText, pendingFiles, pendingVoice)) return;
     this.#set({ issues: [] });
     let message: ComposerPendingMessage;
     try {
@@ -948,7 +970,9 @@ class Chat implements ChatController {
     await this.pend(message);
   };
 
-  pend = async (message: ComposerPendingMessage): Promise<void> => {
+  pend = async (pended: ComposerPendingMessage): Promise<void> => {
+    // invariant: While the host holds sends, a message to send is stashed: the person sends it once the hold lifts.
+    const message = this.#state.held ? { ...pended, kind: 'stash' as const } : pended;
     this.#set({
       pendingMessages: orderComposerPendingMessages([...this.#state.pendingMessages, message]),
     });
@@ -999,7 +1023,8 @@ class Chat implements ChatController {
   }
 
   sendNow = async (source?: ComposerPendingMessage): Promise<void> => {
-    if (!this.#options.iface || source?.saved || (!source && this.#state.awaitingSave)) return;
+    if (!this.#options.iface || this.#state.held) return;
+    if (source?.saved || (!source && this.#state.awaitingSave)) return;
     const draft = source ? source.draft : await this.#composerDraft();
     if (!draft) return;
     const id = source ? source.id : this.#composerSendId(this.#composerFields());
@@ -1066,7 +1091,7 @@ class Chat implements ChatController {
 
   queuePending = (id: string): void => {
     const message = this.#state.pendingMessages.find((m) => m.id === id);
-    if (message?.kind !== 'stash') return;
+    if (message?.kind !== 'stash' || this.#state.held) return;
     if (this.#state.phase === 'idle') this.#drainArmed = true;
     this.#set({
       pendingMessages: promoteComposerPendingKind(this.#state.pendingMessages, id, 'queue'),
@@ -1174,7 +1199,9 @@ class Chat implements ChatController {
 
   sendText = async (text: string, options: SendTextOptions = {}): Promise<SentTurn | null> => {
     // why: A wake runs before its reply shows, so the phase can read idle while a run is out.
-    if (!this.#options.iface || this.#state.phase !== 'idle' || this.#busy) return null;
+    if (!this.#options.iface || this.#state.held || this.#state.phase !== 'idle' || this.#busy) {
+      return null;
+    }
     // invariant: the turn reads the pick from the session, before `#followDefaults` next runs.
     const modelId =
       options.model ??
@@ -1442,7 +1469,8 @@ class Chat implements ChatController {
 
   /** Sends the next queued message once the chat is idle, when the run that ended allowed it. */
   #drain(): void {
-    if (this.#state.phase !== 'idle' || !this.#drainArmed) return;
+    // why: Held, the queue stays armed, and goes once the host lifts the hold.
+    if (this.#state.held || this.#state.phase !== 'idle' || !this.#drainArmed) return;
     // why: A steer whose request is out may be refused, and then it is the next to send.
     if (this.#steering.size > 0) return;
     this.#drainArmed = false;
@@ -1983,6 +2011,16 @@ class Chat implements ChatController {
     });
     return false;
   }
+}
+
+/**
+ * A held chat's pending messages: each that waited to send (queued or steered, and not yet saved by
+ * the host) is stashed, so the person sends it once the hold lifts.
+ */
+function stashedForHold(messages: readonly ComposerPendingMessage[]): ComposerPendingMessage[] {
+  return orderComposerPendingMessages(
+    messages.map((m) => (m.kind === 'stash' || m.saved ? m : { ...m, kind: 'stash' as const })),
+  );
 }
 
 /** A chat for `options`. Framework-free: see `ChatController`. */

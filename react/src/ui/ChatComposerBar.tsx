@@ -35,7 +35,7 @@ import {
   type LiveProfileInterface,
   modelSelectEnabled,
 } from '@theoremjs/agents/interface';
-import type { ClientFailure } from '@theoremjs/web/client';
+import type { ChatHold, ClientFailure } from '@theoremjs/web/client';
 import {
   COMPOSER_SHORTCUTS,
   type ComposerHint as ComposerHintData,
@@ -151,6 +151,11 @@ export type ChatComposerBarProps = {
    * (`ChatState.awaitingSave`): the field keeps it, and takes no edit and no send, until the host does.
    */
   awaitingSave?: boolean;
+  /**
+   * The host's hold on sends (`ChatState.held`): send and Enter do nothing, the send menu only
+   * stashes, the draft and files stay, and the hold's words show as the composer's status.
+   */
+  held?: ChatHold | null;
   failure: ClientFailure | null;
   selectedModel?: string;
   selectedEffort?: string;
@@ -560,11 +565,14 @@ function GenerationSelect(props: {
 
 function composerStatus(args: {
   failure: ClientFailure | null;
+  held: ChatHold | null;
   issues: readonly AttachmentValidationIssue[];
   voiceFailure: VoiceFailure | null;
   labels: LabelOverrides;
 }): ChatComposerStatus | undefined {
   if (args.failure) return { type: 'error', message: args.failure.error };
+  // why: A hold says why nothing can send, so it shows before what a send would have refused.
+  if (args.held) return { type: 'warning', message: args.held.message };
   const warning = [
     ...args.issues.map((issue) => attachmentIssueText(issue, args.labels)),
     args.voiceFailure?.error,
@@ -1183,6 +1191,7 @@ function useComposerParts(props: ChatComposerBarProps) {
     pendingVoice: props.pendingVoice,
     recording: voice.recording,
     awaitingSave,
+    held: props.held != null,
   });
   const editorRef = useRef<HTMLDivElement | null>(null);
   const hint = resolveComposerHint({
@@ -1298,6 +1307,7 @@ function useComposerParts(props: ChatComposerBarProps) {
     ),
     status: composerStatus({
       failure: props.failure,
+      held: props.held ?? null,
       issues: [...props.issues, ...stagingIssues],
       voiceFailure: voice.failure,
       labels: iface.labels,

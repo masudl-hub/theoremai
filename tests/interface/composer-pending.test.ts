@@ -219,3 +219,19 @@ Deno.test('a composer whose message waits on its save offers no action in any ph
     assertEquals(resolveComposerMenuActions(ctx), []);
   }
 });
+
+Deno.test('while the host holds sends, a draft is neither sent nor queued, only stashed, and a reply can still be stopped', () => {
+  for (const phase of ['idle', 'streaming', 'gated'] as const) {
+    const ctx = { phase, hasPayload: true, allowSteering: true, held: true };
+    assertEquals(resolveComposerPrimary(ctx), 'none');
+    assertEquals(resolveComposerMenuActions(ctx), ['stash']);
+  }
+  const streaming = {
+    phase: 'streaming',
+    hasPayload: false,
+    allowSteering: true,
+    held: true,
+  } as const;
+  assertEquals(resolveComposerPrimary(streaming), 'stop');
+  assertEquals(resolveComposerMenuActions(streaming), []);
+});

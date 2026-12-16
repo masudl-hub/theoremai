@@ -371,6 +371,7 @@ export function TheoremChatComposer({
       issues={chat.issues}
       phase={chat.phase}
       awaitingSave={chat.awaitingSave}
+      held={chat.held}
       failure={chat.failure}
       selectedModel={chat.session.selectedModel}
       selectedEffort={chat.session.selectedEffort}

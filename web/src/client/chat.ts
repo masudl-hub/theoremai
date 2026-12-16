@@ -98,8 +98,9 @@ export type ChatOptions = {
   /** The voice notes the composer starts with, staged to send. Read once, when the chat is created. */
   initialVoice?: readonly File[];
   /**
-   * The messages the composer starts with set aside: queued, stashed or steering. Read once, when
-   * the chat is created.
+   * The messages the composer starts with set aside: queued, stashed or steering, as
+   * `keptPending` kept them before a reload. A queued one sends once the chat has read the
+   * conversation and is idle. Read once, when the chat is created.
    */
   initialPending?: readonly ComposerPendingMessage[];
   /**
@@ -191,6 +192,18 @@ export type OutgoingMessage = {
 export type NotSentMessage = Pick<OutgoingMessage, 'id' | 'draft' | 'at'> & {
   failure?: ClientFailure;
 };
+
+/**
+ * What a page keeps of `state.pendingMessages` across a reload, to give back as `initialPending`:
+ * each message the host does not have. A steer the page closed on comes back queued, since the
+ * reply it steered is gone; a message the host saved (`saved`) is the host's, and stays there.
+ */
+export function keptPending(state: Pick<ChatState, 'pendingMessages'>): ComposerPendingMessage[] {
+  return state.pendingMessages.flatMap((message) => {
+    if (message.saved) return [];
+    return [message.kind === 'steer' ? { ...message, kind: 'queue' as const } : message];
+  });
+}
 
 /**
  * What a page keeps of `state.outgoing` across a reload, to give back as `initialNotSent`: every
@@ -625,6 +638,10 @@ class Chat implements ChatController {
   #drewInitial = false;
   /** The ids of the messages the chat started with that were still on its way when the page closed. */
   #keptSending = new Set<string>();
+  /** The chat started with queued messages, which have not been let go yet. */
+  #queuedAtStart = false;
+  /** The chat has read the conversation it started with, or had none to read. */
+  #readAtStart = false;
   /** The run in flight has streamed an event of its reply. */
   #streamed = false;
   #reading: Promise<void> | null = null;
@@ -675,6 +692,7 @@ class Chat implements ChatController {
       options: picksOf(options.iface, options.options, {}).options,
     };
     this.#notified = this.#state;
+    this.#queuedAtStart = (options.initialPending ?? []).some((m) => m.kind === 'queue');
     this.#keptSending = new Set(
       (options.initialNotSent ?? []).flatMap((m) => (m.failure ? [] : [m.id])),
     );
@@ -1338,6 +1356,7 @@ class Chat implements ChatController {
     this.#drawInitialNotSent(iface);
     this.#resume(iface);
     this.#answerPageGate();
+    this.#sendKeptQueue();
     this.#drain();
     this.#wake();
   }
@@ -1500,7 +1519,11 @@ class Chat implements ChatController {
           this.#options.onConversationChange?.(undefined);
         },
       )
-      .finally(() => this.#settleKept(iface));
+      .finally(() => {
+        this.#settleKept(iface);
+        this.#sendKeptQueue();
+        this.#drain();
+      });
   }
 
   /**
@@ -1697,11 +1720,13 @@ class Chat implements ChatController {
   }
 
   /**
-   * The messages kept on their way when the page closed, once the chat has read the conversation
-   * (or has none to read): the host's copy already took the place of any it has (`#unsaved`), so
-   * each one left never reached it and is Not sent.
+   * What the chat started with, once it has read the conversation (or has none to read). A message
+   * kept on its way when the page closed: the host's copy already took the place of any it has
+   * (`#unsaved`), so each one left never reached it and is Not sent. A queued message may go
+   * (`#sendKeptQueue`).
    */
   #settleKept(iface: ComposerProfileInterface): void {
+    this.#readAtStart = true;
     if (this.#keptSending.size === 0) return;
     const kept = this.#keptSending;
     this.#keptSending = new Set();
@@ -1713,6 +1738,16 @@ class Chat implements ChatController {
       iface.labels,
     );
     for (const id of kept) this.#notSent(id, failure);
+  }
+
+  /**
+   * The queue the chat started with sends once the chat has read the conversation and someone
+   * follows it, as it would have without the reload: `#drain` sends it once the chat is idle.
+   */
+  #sendKeptQueue(): void {
+    if (!this.#queuedAtStart || !this.#readAtStart || !this.#live) return;
+    this.#queuedAtStart = false;
+    this.#drainArmed = true;
   }
 
   /**

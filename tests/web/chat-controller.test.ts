@@ -7,7 +7,7 @@ import { defaultKernelScope } from '../../src/kernel/scope.ts';
 import { failureEvent } from '../../src/kernel/tools/events.ts';
 import type { TurnEvent } from '../../src/kernel/turn-events.ts';
 import { GOOGLE_BUILTIN_TOOLS } from '../../studio/cookbooks/providers.ts';
-import { createChatController, keptOutgoing } from '../../web/src/client/chat.ts';
+import { createChatController, keptOutgoing, keptPending } from '../../web/src/client/chat.ts';
 import {
   type ChatLineSink,
   type ConversationView,
@@ -1515,6 +1515,54 @@ Deno.test('a page keeps every message the host does not have: Not sent with why,
   const [sending, notSent] = kept;
   assertEquals(Object.keys(sending ?? {}).sort(), ['at', 'draft', 'id']);
   assertEquals(notSent, { id: 'n-1', draft: { text: 'Before' }, at: 1, failure });
+});
+
+Deno.test('a page keeps the set-aside messages the host does not have: a steer comes back queued', () => {
+  const queued = createComposerPendingMessage({ kind: 'queue', draft: { text: 'Next' } });
+  const stash = createComposerPendingMessage({ kind: 'stash', draft: { text: 'Later' } });
+  const steer = createComposerPendingMessage({ kind: 'steer', draft: { text: 'Also this' } });
+  const saved = {
+    ...createComposerPendingMessage({ kind: 'steer', draft: { text: 'Saved' } }),
+    saved: { landsAs: ['row-1'] },
+  };
+  const kept = keptPending({ pendingMessages: [steer, saved, queued, stash] });
+  assertEquals(
+    kept.map((m) => [m.draft.text, m.kind]),
+    [
+      ['Also this', 'queue'],
+      ['Next', 'queue'],
+      ['Later', 'stash'],
+    ],
+  );
+});
+
+Deno.test('a queued message kept across a reload sends once the chat has read the conversation and is idle', async () => {
+  const host = heldHost();
+  const transport: TheoremTransport = {
+    ...host.transport,
+    conversation: () => Promise.resolve({ transcript: [savedCopy('other', 'Hi')] }),
+  };
+  const next = createComposerPendingMessage({ kind: 'queue', draft: { text: 'Next' }, id: 'q-1' });
+  const later = createComposerPendingMessage({ kind: 'stash', draft: { text: 'Later' } });
+  const chat = createChatController({
+    transport,
+    iface: hostedInterface(),
+    conversation: 'ref-1',
+    initialPending: [next, later],
+  });
+  await settle();
+  assertEquals(host.turns.length, 0, 'nothing sends before the chat has read the conversation');
+  chat.subscribe(() => {});
+  await waitUntil(() => host.turns.length === 1);
+  assertEquals([textOf(host.turns[0].request), host.turns[0].request.id], ['Next', 'q-1']);
+  assertEquals(
+    chat.getState().pendingMessages.map((m) => [m.draft.text, m.kind]),
+    [['Later', 'stash']],
+    'a stash stays set aside',
+  );
+  host.turns[0].fail(new TheoremStreamError('unavailable', 'the host is down'));
+  await waitUntil(() => chat.getState().outgoing[0]?.status === 'not_sent');
+  assertEquals(outgoingOne(chat).id, 'q-1', 'one that fails then is Not sent like any other');
 });
 
 Deno.test('a message sent as the page wakes the conversation waits in the queue, not nowhere', async () => {

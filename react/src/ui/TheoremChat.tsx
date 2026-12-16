@@ -172,7 +172,8 @@ export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
   initialVoice?: readonly File[];
   /**
    * The messages the composer starts with set aside: queued, stashed or steering, as
-   * `createComposerPendingMessage` makes them. Read once, when the chat mounts.
+   * `createComposerPendingMessage` makes them, or `keptPending` kept them before a reload. A queued
+   * one sends once the chat has read the conversation and is idle. Read once, when the chat mounts.
    */
   initialPending?: readonly ComposerPendingMessage[];
   /**

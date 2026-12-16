@@ -127,13 +127,15 @@ export const FOOTNOTE_STACK: CSSProperties = { gap: knob('footnote-gap', GAP) };
 /**
  * One line of small text's height, whatever it holds.
  * why: The line never grows, so a count that arrives after the notice moves nothing; clip keeps a
- * focus ring's room, which hidden would cut.
+ * focus ring's room, which hidden would cut. The room is the spacing step past a ring's reach (its
+ * 2px width past its 3px offset), so a focused part on the line shows its whole ring; Chromium
+ * drops a calc() here, so the room is a step and not the two tokens summed.
  */
 export const FOOTNOTE_LINE: CSSProperties = {
   blockSize: knob('footnote-height', 'var(--spacing-5)'),
   minInlineSize: 0,
   overflow: 'clip',
-  overflowClipMargin: 'var(--spacing-1)',
+  overflowClipMargin: 'var(--spacing-2)',
   whiteSpace: 'nowrap',
 };
 const TRAY_RADIUS = knob('tray-radius', RADIUS);

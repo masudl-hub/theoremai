@@ -813,7 +813,7 @@ Deno.test('parseGeminiLiveMessage distinguishes empty from malformed', () => {
 });
 
 // Counts are a live gemini-3.1-flash-live-preview response (22/09/2026).
-Deno.test('extractLiveUsageTokens adds thoughts to output and total', () => {
+Deno.test('extractLiveUsageTokens adds thoughts to output and total, as text', () => {
   assertEquals(extractLiveUsageTokens({}), undefined);
   assertEquals(
     extractLiveUsageTokens({
@@ -822,7 +822,22 @@ Deno.test('extractLiveUsageTokens adds thoughts to output and total', () => {
       totalTokenCount: 222,
       thoughtsTokenCount: 95,
     }),
-    { input: 155, output: 162, thinking: 95, total: 317 },
+    {
+      input: 155,
+      output: 162,
+      thinking: 95,
+      total: 317,
+      byModality: { output: { text: 95 } },
+    },
+  );
+  assertEquals(
+    extractLiveUsageTokens({
+      promptTokenCount: 10,
+      responseTokenCount: 40,
+      thoughtsTokenCount: 30,
+      responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 40 }],
+    })?.byModality?.output,
+    { audio: 40, text: 30 },
   );
 });
 

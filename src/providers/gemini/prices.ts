@@ -8,6 +8,11 @@ import type { PriceTable } from '../../kernel/protocols/prices.ts';
  * gemini-3.7-flash and gemini-3.5-flash list no paid price; gemini-2.5-flash-image's output is all
  * image, $30 per million tokens. gemini-2.5-flash is shut down and its requests route to
  * gemini-3.5-flash-lite, billed at that model's rates (aistudio.google.com/docs/models/gemini-2.5-flash).
+ * Thinking tokens are text output, recorded as `text` in the output shares (`thoughtShare` in
+ * ../google/usage.ts): the gemini-live-1 row reads "Output price (including thinking tokens)"
+ * $4.50 (text) / $12.00 (audio), a model writes its thoughts as text, and the Duplex 1 docs bill
+ * "that reasoning as text input, cached input, and output tokens (including thoughts and function
+ * calls)".
  */
 
 const live = {

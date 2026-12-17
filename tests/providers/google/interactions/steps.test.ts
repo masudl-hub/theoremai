@@ -192,7 +192,7 @@ function completed(usage: Record<string, unknown>) {
 }
 
 // Counts follow live gemini-3.8-flash probes (22/09/2026), documented fields only.
-Deno.test('interactions steps: Interactions usage folds thought into output', () => {
+Deno.test('interactions steps: Interactions usage folds thought into output, as text', () => {
   const event = extractTokenEvent(
     completed({
       total_tokens: 298,
@@ -205,7 +205,13 @@ Deno.test('interactions steps: Interactions usage folds thought into output', ()
   );
   assertEquals(event, {
     type: 'tokens',
-    tokens: { input: 14, output: 284, thinking: 247, total: 298 },
+    tokens: {
+      input: 14,
+      output: 284,
+      thinking: 247,
+      total: 298,
+      byModality: { output: { text: 247 } },
+    },
     interactionId: 'int_abc',
   });
 });

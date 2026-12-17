@@ -46,6 +46,15 @@ export function addCounts(
   return sum;
 }
 
+/**
+ * Thought tokens as output text. Neither usage list counts them (Live: `thoughtsTokenCount`;
+ * Interactions: `total_thought_tokens`, probed 2026-12-16). A model writes its thoughts as text,
+ * and Google bills them as text output: see the note in `gemini/prices.ts`.
+ */
+export function thoughtShare(thoughts: number): Record<string, number> | undefined {
+  return thoughts > 0 ? { text: thoughts } : undefined;
+}
+
 export function byModality(
   input: Record<string, number> | undefined,
   output: Record<string, number> | undefined,

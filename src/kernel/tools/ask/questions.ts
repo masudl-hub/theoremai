@@ -157,6 +157,8 @@ export type AskQuestionOf<O> =
       min: number;
       max: number;
       step: number;
+      /** The number the empty field shows, a likely answer; from min to max, on a step. */
+      placeholder?: number;
     })
   | (AskQuestionBase & { kind: 'date'; min?: string; max?: string })
   | (AskQuestionBase & { kind: 'ranking'; options: O[] })
@@ -179,6 +181,7 @@ export type AskQuestionInput = AskQuestionOf<AskOptionInput>;
 const RULE = {
   uniqueOptions: 'Each option of a question needs its own id', // labels-exempt: model-facing schema issue, read with the tool's input error
   numberRange: 'min must be below max, and step must fit between them', // labels-exempt: model-facing schema issue, read with the tool's input error
+  numberPlaceholder: 'placeholder must be from min to max, on a step from min', // labels-exempt: model-facing schema issue, read with the tool's input error
   dateRange: 'min must not be after max', // labels-exempt: model-facing schema issue, read with the tool's input error
   allocationStep: `step must divide total into ${ASK_ALLOCATION_BOXES.min} to ${ASK_ALLOCATION_BOXES.max} boxes`, // labels-exempt: model-facing schema issue, read with the tool's input error
   imageRange: 'min must not be above max', // labels-exempt: model-facing schema issue, read with the tool's input error
@@ -250,8 +253,12 @@ export function askQuestionSchemas<O extends AskOptionInput | AskOption>(
         min: z.number().finite(),
         max: z.number().finite(),
         step: z.number().finite().positive(),
+        placeholder: z.number().finite().optional(),
       })
       .refine((q) => q.min < q.max && q.step <= q.max - q.min, { message: RULE.numberRange })
+      .refine((q) => q.placeholder === undefined || askNumberFits(q, q.placeholder), {
+        message: RULE.numberPlaceholder,
+      })
       .describe(kindWords('number')),
     date: z
       .strictObject({
@@ -373,6 +380,24 @@ const askCard = z.strictObject({
 true satisfies Equals<z.infer<typeof askCard>, AskCard>;
 /** The schema a card parses against. */
 export const askCardSchema: z.ZodType<AskCard> = askCard;
+
+type AskNumberRange = { min: number; max: number; step: number };
+
+/** True when `value` is an answer a number question takes: from min to max, on a step from min. */
+export function askNumberFits(question: AskNumberRange, value: number): boolean {
+  const steps = (value - question.min) / question.step;
+  const onStep = Math.abs(steps - Math.round(steps)) < 1e-9;
+  return value >= question.min && value <= question.max && onStep;
+}
+
+/**
+ * The number a number question's empty field shows, and − and + count from: the model's
+ * placeholder, else 0 when the question takes it, else min.
+ */
+export function askNumberStart(question: AskNumberRange & { placeholder?: number }): number {
+  if (question.placeholder !== undefined) return question.placeholder;
+  return askNumberFits(question, 0) ? 0 : question.min;
+}
 
 /** True when a question of `kind` takes words of the user's own ("Something else"). */
 export function askTakesSomethingElse(kind: AskQuestionKind): kind is AskSomethingElseKind {

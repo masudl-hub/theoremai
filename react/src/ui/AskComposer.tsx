@@ -25,6 +25,7 @@ import {
   type AskQuestion,
   type AskQuestionKind,
   type AskResponse,
+  askNumberStart,
   askTakesSomethingElse,
 } from '@theoremjs/agents';
 import type { AwaitingToolContext } from '@theoremjs/agents/interface';
@@ -458,14 +459,15 @@ function Stepper(props: {
 function NumberField({ question, answer, onAnswer, xstyle }: AskFieldProps<'number'>) {
   const t = useLabels();
   const value = answer?.mode === 'answered' ? answer.value : undefined;
+  const start = askNumberStart(question);
   const set = (next: number) =>
     onAnswer({ questionId: question.id, kind: 'number', mode: 'answered', value: next });
   return (
     <VStack gap={2} align="center" xstyle={xstyle.field}>
-      {/* why: With no answer yet, − and + each start the count at its least. */}
+      {/* why: With no answer yet, − and + count from the number the empty field shows. */}
       <Stepper
-        value={value ?? question.min}
-        step={value === undefined ? 0 : question.step}
+        value={value ?? start}
+        step={question.step}
         min={question.min}
         max={question.max}
         onChange={set}
@@ -476,6 +478,7 @@ function NumberField({ question, answer, onAnswer, xstyle }: AskFieldProps<'numb
             label={question.label}
             isLabelHidden
             value={value ?? null}
+            placeholder={String(start)}
             min={question.min}
             max={question.max}
             step={question.step}

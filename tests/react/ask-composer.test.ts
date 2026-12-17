@@ -179,6 +179,29 @@ Deno.test('every kind draws', async () => {
   assertEquals(typeof AskHeading, 'function');
 });
 
+Deno.test('a number question shows a likely number, and − and + count from it', async () => {
+  const drawn = composer('stacked');
+  const sun = {
+    id: 'sun',
+    kind: 'number',
+    label: 'Hours of sun?',
+    min: 0,
+    max: 12,
+    step: 1,
+  } as const;
+  const field = () => drawn.host.querySelector<HTMLInputElement>('[data-ask-figure] input');
+  const press = (name: string) =>
+    act(() => drawn.host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)?.click());
+  await drawn.render(askOf({ title: 't', questions: [sun] }));
+  assertEquals(field()?.placeholder, '0', 'with no number from the model, 0');
+  await drawn.render(askOf({ title: 't', questions: [{ ...sun, placeholder: 6 }] }));
+  assertEquals(field()?.placeholder, '6');
+  assertEquals(field()?.value, '', 'the number is shown, not answered');
+  await press('More');
+  assertEquals(field()?.value, '7');
+  await drawn.close();
+});
+
 Deno.test('a card opens on the draft it is given, answers and all', async () => {
   const html = await draw(CARD, {
     defaultDraft: {

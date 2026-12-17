@@ -283,6 +283,8 @@ function useObjectUrls(
 function useVideoPosters(files: readonly File[]): (string | undefined)[] {
   const [made, setMade] = useState<{ files: readonly File[]; urls: (string | undefined)[] }>();
   useEffect(() => {
+    // why: With no video there is no frame to read, so the composer draws once, not again later.
+    if (!files.some(isVideo)) return;
     let isCurrent = true;
     const urls: (string | undefined)[] = files.map(() => undefined);
     void Promise.all(

@@ -345,6 +345,7 @@ export {
   ASK_SCALE_STOPS,
   ASK_SOMETHING_ELSE_KINDS,
   askCardSchema,
+  askNumberStart,
   askResponseIssues,
   askResponseSchema,
   askResponseText,

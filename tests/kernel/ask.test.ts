@@ -1,4 +1,4 @@
-import { assertEquals } from '@std/assert';
+import { assert, assertEquals } from '@std/assert';
 import {
   type AskAnswer,
   askAnswerIssues,
@@ -10,6 +10,7 @@ import {
   type AskCard,
   type AskQuestion,
   askCardSchema,
+  askNumberStart,
   askQuestionSchema,
   askTakesSomethingElse,
 } from '../../src/kernel/tools/ask/questions.ts';
@@ -107,10 +108,21 @@ Deno.test('ask: a question refuses what its kind does not take', () => {
     { ...QUESTIONS.text, id: 'has space' },
     { ...QUESTIONS.text, kind: 'paragraph' },
     { ...QUESTIONS.number, placeholder: 'days' },
+    { ...QUESTIONS.number, placeholder: 13 },
+    { ...QUESTIONS.number, placeholder: 2.5 },
   ];
   for (const question of refused) {
     assertEquals(askQuestionSchema.safeParse(question).success, false, JSON.stringify(question));
   }
+});
+
+Deno.test("ask: a number question shows the model's number, else 0, else its least", () => {
+  const spare = askQuestionSchema.parse({ ...QUESTIONS.number, placeholder: 4 });
+  assert(spare.kind === 'number');
+  assertEquals(askNumberStart(spare), 4);
+  assertEquals(askNumberStart({ min: 0, max: 12, step: 1 }), 0);
+  assertEquals(askNumberStart({ min: -5, max: 5, step: 2 }), -5, '0 is off its steps');
+  assertEquals(askNumberStart({ min: 1, max: 30, step: 1 }), 1, '0 is below its least');
 });
 
 Deno.test('ask: words left blank are left out', () => {

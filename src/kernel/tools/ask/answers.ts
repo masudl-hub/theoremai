@@ -9,6 +9,7 @@ import {
   type AskQuestionKind,
   type AskSomethingElseKind,
   askChoicesOf,
+  askNumberFits,
   askTakesSomethingElse,
 } from './questions.ts';
 
@@ -195,16 +196,9 @@ function namesOptions(ids: readonly string[], known: ReadonlySet<string>): AskIs
   return null;
 }
 
-function onStep(value: number, start: number, step: number): boolean {
-  const steps = (value - start) / step;
-  return Math.abs(steps - Math.round(steps)) < 1e-9;
-}
-
 function numberIssue(question: AskQuestion, value: number): AskIssueCode | null {
   if (question.kind !== 'number') return 'kind_mismatch';
-  const fits =
-    value >= question.min && value <= question.max && onStep(value, question.min, question.step);
-  return fits ? null : 'out_of_range';
+  return askNumberFits(question, value) ? null : 'out_of_range';
 }
 
 function dateIssue(question: AskQuestion, value: string): AskIssueCode | null {

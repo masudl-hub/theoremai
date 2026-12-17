@@ -708,7 +708,7 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'ask.kind_scale':
     'The user sets a stop from 1 to 5 between two ends: minLabel names 1, maxLabel names 5. Answer: the stop.',
   'ask.kind_number':
-    'The user sets a number with minus and plus, from min to max in steps of step. min must be below max, and step no more than max minus min. Answer: the number.',
+    'The user types a number, or sets it with minus and plus, from min to max in steps of step. min must be below max, and step no more than max minus min. placeholder: the number the empty field shows, a likely answer from min to max; without one it shows 0, or min when 0 is out of range. Answer: the number.',
   'ask.kind_date':
     'The user picks a date. min and max, each YYYY-MM-DD and optional, bound it, and min must not be after max. Answer: the date, YYYY-MM-DD.',
   'ask.kind_ranking':

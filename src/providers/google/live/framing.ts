@@ -162,6 +162,17 @@ function applyLiveOptionalFeatures(
   }
 }
 
+/**
+ * The live models that refuse `setup.historyConfig`: gemini-live-1 closes 1007 "Unsupported
+ * BidiGenerateContent field(s) for this model: setup.history_config" (aistudio.google.com/docs/models/gemini-live-1,
+ * December 2026). They still read the seed sent as `clientContent` after setup.
+ */
+const NO_HISTORY_CONFIG_MODELS: ReadonlySet<string> = new Set(['gemini-live-1']);
+
+function takesHistoryConfig(apiId: string): boolean {
+  return !NO_HISTORY_CONFIG_MODELS.has(apiId.replace(/^models\//, ''));
+}
+
 export function buildGeminiLiveSetupMessage(req: LiveSetupRequest): Record<string, unknown> {
   const live = req.live;
   const realtimeInputConfig = live?.vad ? buildLiveRealtimeInputConfig(live.vad) : undefined;
@@ -170,7 +181,8 @@ export function buildGeminiLiveSetupMessage(req: LiveSetupRequest): Record<strin
 
   // why: `initialHistoryInClientContent` makes Gemini wait for clientContent before
   // realtime generation, so an empty session (e.g. Th30) would hang forever.
-  const seedInitialHistory = Boolean(req.history?.length || req.context?.length);
+  const seedInitialHistory =
+    Boolean(req.history?.length || req.context?.length) && takesHistoryConfig(req.apiId);
 
   const setup: Record<string, unknown> = {
     model: liveModelName(req.apiId),

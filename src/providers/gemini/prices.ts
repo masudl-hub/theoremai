@@ -7,6 +7,9 @@ import type { PriceTable } from '../../kernel/protocols/prices.ts';
  * ($0.05) is billed at its cached text rate. Gemma, gemini-3.7-flash and gemini-3.5-flash list no paid price;
  * gemini-2.5-flash-image's output is all image, $30 per million tokens. gemini-2.5-flash is no
  * longer on the page, so its row keeps the price probed 2026-10-15.
+ * probed 2026-12-16: gemini-live-1, from the same page. Its cached input is $0.0375 text, $0.15
+ * audio and $0.05 image or video (implicit caching only); the table has one cached rate and the
+ * usage row no cached split by modality, so every cached token is billed at the text rate.
  */
 
 const live = {
@@ -21,6 +24,7 @@ export const geminiPrices: PriceTable = {
   models: {
     'gemini-3.8-flash': { input: 0.75, output: 3.75, cachedInput: 0.075 },
     'gemini-3.6-flash': { input: 0.75, output: 3.75, cachedInput: 0.075 },
+    'gemini-live-1': { ...live, cachedInput: 0.0375 },
     'gemini-4-live': live,
     'gemini-3.8-live': live,
     'gemini-3.8-live-extended-thinking': live,

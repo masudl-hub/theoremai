@@ -1346,7 +1346,7 @@ class Chat implements ChatController {
     const answered = answersDraft(asked, response, iface.labels);
     if (!answered.ok) return { issues: answered.issues };
     const before = this.#state.blocks.length;
-    await this.#sendDraft(answered.draft, { id: newId(), onPosted: () => {} });
+    await this.#sendOut(newId(), answered.draft);
     return { blocks: this.#state.blocks.slice(before) };
   };
 

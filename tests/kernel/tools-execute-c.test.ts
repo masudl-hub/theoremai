@@ -4,7 +4,7 @@ import { INJ_IGNORE } from '../../src/guardrails/corpus/strings.ts';
 import { memoryCredentialSource } from '../../src/kernel/auth/credential-source.ts';
 import { AWAITING_USER_INPUT_STATUS } from '../../src/kernel/schema.ts';
 import type { KernelScope } from '../../src/kernel/scope.ts';
-import { askAllowsSchema, askCardSchema } from '../../src/kernel/tools/ask/mod.ts';
+import { askAllowsSchema, askCardSchema } from '../../src/kernel/tools/ask/questions.ts';
 import {
   executeRegisteredTool,
   lapsedGateFailure,

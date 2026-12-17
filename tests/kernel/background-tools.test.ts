@@ -21,6 +21,7 @@ import type { FunctionToolDef, ToolContext } from '../../src/kernel/tools/types.
 import type { ModelRequest, TurnEvent, TurnModel, TurnRequest } from '../../src/kernel/types.ts';
 import { memorySink } from '../../src/observability/trace.ts';
 import type { TraceRecord } from '../../src/observability/trace-schema.ts';
+import { AWAITING_QUESTIONS } from '../fixtures/awaiting.ts';
 import { geminiModels } from '../fixtures/models.ts';
 
 const PROFILE = 'background_caller';
@@ -675,7 +676,7 @@ Deno.test('a body that returns awaiting after the reply settles as a failure', a
   await turn(scope, caller(callJob()), { execution, background: host.service });
   const handle = host.handles[0];
   assert(handle);
-  release.resolve({ status: 'awaiting_user_input', kind: 'text', prompt: 'Your name?' });
+  release.resolve(AWAITING_QUESTIONS);
   await handle.done;
   assertEquals(await failureCode(execution, handle), 'awaiting_after_reply');
 });

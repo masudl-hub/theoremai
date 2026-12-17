@@ -26,6 +26,7 @@ import {
   type ToolGate,
   toolGateSchema,
 } from '../../src/kernel/turn-events.ts';
+import { AWAITING_QUESTIONS } from '../fixtures/awaiting.ts';
 import { TAKE_OUT_INBOUND } from '../fixtures/take-out.ts';
 
 function gateOf(value: unknown): ToolGate | undefined {
@@ -345,70 +346,32 @@ Deno.test('applyStageResult: abort rules and unknown fields', () => {
   );
 });
 
+const ASKED = AWAITING_QUESTIONS;
+
 Deno.test('awaitingUserInputSchema: strict shape', () => {
   assertEquals(awaitingUserInputSchema.safeParse(null).data, undefined);
   assertEquals(
     awaitingUserInputSchema.safeParse({ status: AWAITING_USER_INPUT_STATUS }).data,
     undefined,
   );
+  const { card: _card, ...noCard } = ASKED;
+  assertEquals(awaitingUserInputSchema.safeParse(noCard).data, undefined);
+  const { allows: _allows, ...noAllows } = ASKED;
+  assertEquals(awaitingUserInputSchema.safeParse(noAllows).data, undefined);
   assertEquals(
-    awaitingUserInputSchema.safeParse({
-      status: AWAITING_USER_INPUT_STATUS,
-      kind: 'text',
-      prompt: '  ',
-    }).data,
-    undefined,
-  );
-  assertEquals(
-    awaitingUserInputSchema.safeParse({
-      status: AWAITING_USER_INPUT_STATUS,
-      kind: 'choice',
-      prompt: 'Pick',
-    }).data,
-    undefined,
-  );
-  assertEquals(
-    awaitingUserInputSchema.safeParse({
-      status: AWAITING_USER_INPUT_STATUS,
-      kind: 'choice',
-      prompt: 'Pick',
-      options: ['a', ''],
-    }).data,
-    undefined,
-  );
-  assertEquals(
-    awaitingUserInputSchema.safeParse({
-      status: AWAITING_USER_INPUT_STATUS,
-      kind: 'confirm',
-      prompt: 'OK?',
-      options: 'nope',
-    }).data,
+    awaitingUserInputSchema.safeParse({ ...ASKED, card: { ...ASKED.card, questions: [] } }).data,
     undefined,
   );
 
-  const ok = awaitingUserInputSchema.safeParse({
-    status: AWAITING_USER_INPUT_STATUS,
-    kind: 'choice',
-    prompt: ' Pick ',
-    options: [' a ', 'b'],
-  }).data;
-  assertEquals(ok !== undefined, true);
-  assertEquals(ok, {
-    status: AWAITING_USER_INPUT_STATUS,
-    prompt: 'Pick',
-    kind: 'choice',
-    options: ['a', 'b'],
-  });
+  const ok = awaitingUserInputSchema.safeParse({ ...ASKED, prompt: ' Your name? ', extra: 1 }).data;
+  assertEquals(ok?.prompt, 'Your name?');
+  assertEquals(
+    ok?.card.questions.map((q) => q.id),
+    ['name'],
+  );
+  assertEquals(ok?.allows, ASKED.allows);
   assertEquals(isAwaitingUserInput(ok), true);
   assertEquals(isAwaitingUserInput({ finding: 'hi' }), false);
-
-  const text = awaitingUserInputSchema.safeParse({
-    status: AWAITING_USER_INPUT_STATUS,
-    kind: 'text',
-    prompt: 'Name?',
-  }).data;
-  assertEquals(text?.kind, 'text');
-  assertEquals(text?.options, undefined);
 });
 
 Deno.test('toolGateSchema: auth requires challenge; kinds closed', () => {
@@ -820,23 +783,18 @@ Deno.test('coerceInjectMessage: every rejected shape warns and every kept field 
 });
 
 Deno.test('awaitingUserInputSchema: each field is checked on its own', () => {
-  const base = { status: AWAITING_USER_INPUT_STATUS, kind: 'text', prompt: 'p' };
-  assertEquals(awaitingUserInputSchema.safeParse({ ...base, status: 'done' }).data, undefined);
-  assertEquals(awaitingUserInputSchema.safeParse({ ...base, kind: 'menu' }).data, undefined);
-  assertEquals(awaitingUserInputSchema.safeParse({ ...base, kind: 7 }).data, undefined);
-  assertEquals(awaitingUserInputSchema.safeParse({ ...base, prompt: 7 }).data, undefined);
-  assertEquals(awaitingUserInputSchema.safeParse({ ...base, options: [7] }).data, undefined);
-  assertEquals(awaitingUserInputSchema.safeParse({ ...base, options: [] }).data?.options, []);
+  assertEquals(awaitingUserInputSchema.safeParse({ ...ASKED, status: 'done' }).data, undefined);
+  assertEquals(awaitingUserInputSchema.safeParse({ ...ASKED, kind: 'choice' }).data, undefined);
+  assertEquals(awaitingUserInputSchema.safeParse({ ...ASKED, kind: 7 }).data, undefined);
+  assertEquals(awaitingUserInputSchema.safeParse({ ...ASKED, prompt: 7 }).data, undefined);
+  assertEquals(awaitingUserInputSchema.safeParse({ ...ASKED, prompt: '  ' }).data, undefined);
+  assertEquals(awaitingUserInputSchema.safeParse({ ...ASKED, card: 'nope' }).data, undefined);
   assertEquals(
-    awaitingUserInputSchema.safeParse({ ...base, kind: 'choice', options: [] }).data,
+    awaitingUserInputSchema.safeParse({ ...ASKED, allows: { ...ASKED.allows, skip: 'yes' } }).data,
     undefined,
   );
-  assertEquals(
-    awaitingUserInputSchema.safeParse({ ...base, kind: 'confirm' }).data?.options,
-    undefined,
-  );
-  assertEquals(awaitingUserInputSchema.safeParse({ ...base, prompt: '  p  ' }).data?.prompt, 'p');
-  assertEquals(awaitingUserInputSchema.safeParse([base]).data, undefined);
+  assertEquals(awaitingUserInputSchema.safeParse({ ...ASKED, prompt: '  p  ' }).data?.prompt, 'p');
+  assertEquals(awaitingUserInputSchema.safeParse([ASKED]).data, undefined);
 });
 
 Deno.test('toolGateSchema: trims, and checks the auth challenge field by field', () => {

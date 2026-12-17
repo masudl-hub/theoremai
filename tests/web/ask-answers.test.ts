@@ -33,6 +33,7 @@ import {
   type ChatLineSink,
   createHttpTransport,
   isTheoremStreamError,
+  TheoremStreamError,
   type TheoremTransport,
   type TheoremTurnRequest,
 } from '../../web/src/client/transport.ts';
@@ -357,6 +358,48 @@ Deno.test('the page holds the open card, and sends the answers alone as the next
   assertEquals([said.text, said.answers], [askResponseText(CARD, ANSWERED), ANSWERED]);
   assertEquals(chat.getState().asked, null);
   assertEquals(await chat.answer(ANSWERED), null);
+});
+
+Deno.test('answers the host never takes stay Not sent, the card opens again, and Retry sends them', async () => {
+  const host = askingApp();
+  const sent: TheoremTurnRequest[] = [];
+  let down = false;
+  const transport: TheoremTransport = {
+    ...host.transport,
+    turn: (request, line, signal) => {
+      sent.push(request);
+      return down
+        ? Promise.reject(new TheoremStreamError('unavailable', 'the host is down'))
+        : host.transport.turn(request, line, signal);
+    },
+  };
+  const iface = await host.transport.describe();
+  assert(iface.type === 'text');
+  const chat = createChatController({ transport, iface });
+  await chat.sendText('Plan a trip');
+  const asked = chat.getState().asked;
+  assert(asked);
+  const answers = answerTo(asked.callId);
+  down = true;
+  await chat.answer(answers);
+  const [message] = chat.getState().outgoing;
+  assert(message?.status === 'not_sent');
+  assertEquals(
+    [message.draft.text, message.draft.answers],
+    [askResponseText(CARD, answers), answers],
+  );
+  assertEquals(chat.getState().asked?.callId, asked.callId);
+  down = false;
+  await chat.retry(message.id);
+  assertEquals(sent.at(-1)?.input, { answers });
+  assertEquals(chat.getState().outgoing, []);
+  assertEquals(chat.getState().asked, null);
+  const said = chat
+    .getState()
+    .blocks.filter((block) => block.kind === 'user-text')
+    .at(-1);
+  assert(said?.kind === 'user-text');
+  assertEquals(said.answers, answers);
 });
 
 Deno.test('a draft walks the card: leave it to the agent, go on, then send', () => {

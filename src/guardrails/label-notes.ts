@@ -364,11 +364,11 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
   'ask.kind_image_upload':
     "What the model reads on ask_user_question's image_upload question kind. Read when the tool registers, so a profile's labels do not change it.",
   'ask.written_option':
-    'What the model reads on an option it writes in words. Read when the tool registers.',
+    "What the model reads on an option it writes in words. Read when the tool registers, so a profile's labels do not change it.",
   'ask.ref_option':
-    "What the model reads on an option that names one of the host's objects by id, offered only with resolvers. Read when the tool registers.",
+    "What the model reads on an option that names one of the host's objects by id, offered only with resolvers. Read when the tool registers, so a profile's labels do not change it.",
   'ask.questions_field':
-    "What the model reads on ask_user_question's questions field. Read when the tool registers.",
+    "What the model reads on ask_user_question's questions field. Read when the tool registers, so a profile's labels do not change it.",
   'ask.answer':
     'Told to the model for each answer of an ask_user_question card. Takes {question} and {answer}.',
   'tool.awaiting_user':

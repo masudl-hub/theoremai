@@ -723,9 +723,29 @@ export const THEOREM_UI_CATALOG = {
     description: 'The fewest pictures an image question takes.',
     params: ['min'],
   },
+  '@theorem.ask.row_asking': {
+    defaultMessage: '{count, plural, one {Asking you # question} other {Asking you # questions}}',
+    description: 'The row of the call that asked, while its card waits for the person.',
+    params: ['count'],
+  },
+  '@theorem.ask.row_asked': {
+    defaultMessage: '{count, plural, one {Asked you # question} other {Asked you # questions}}',
+    description: 'The row of the call that asked, once the card has an answer or was skipped.',
+    params: ['count'],
+  },
+  '@theorem.ask.skipped': {
+    defaultMessage: 'Skipped',
+    description:
+      'Under the call that asked, in place of the answers, when the person skipped the card.',
+  },
   '@theorem.ask.drop_images': {
     defaultMessage: 'Drop images here',
     description: "An image question's empty place for pictures.",
+  },
+  '@theorem.ask.no_images': {
+    defaultMessage: "Pictures can't be added here",
+    description:
+      "An image question's place for pictures when the app gives the card no `uploadImage`.",
   },
 
   '@theorem.gate.approval.title': {

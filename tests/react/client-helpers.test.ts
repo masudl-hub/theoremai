@@ -813,6 +813,51 @@ Deno.test('composeAssistantTurn streams the answer after the latest tool in the 
   );
 });
 
+Deno.test('composeAssistantTurn keeps a call that asked the person in the open, with the words around it', () => {
+  const asked: TranscriptBlock = {
+    id: 'q',
+    kind: 'tool',
+    tool: foldedCall(
+      { name: 'ask_user_question', callId: 'q1' },
+      {},
+      {
+        phase: 'complete',
+        output: {
+          status: 'awaiting_user_input',
+          kind: 'questions',
+          prompt: 'Light',
+          card: {
+            title: 'Light',
+            questions: [{ id: 'sun', kind: 'text', label: 'Where does the sun fall?' }],
+          },
+          allows: { agentDecides: true, somethingElse: true, skip: true },
+          resolved: [],
+        },
+      },
+    ),
+  };
+  const looked: TranscriptBlock = {
+    id: 't',
+    kind: 'tool',
+    tool: foldedCall({ name: 'plan_day', callId: 'p1' }, {}, { phase: 'complete', output: {} }),
+  };
+  const blocks: TranscriptBlock[] = [
+    { id: 'n', kind: 'text', text: 'Let me check.' },
+    looked,
+    asked,
+    { id: 'a', kind: 'text', text: 'The card is open.' },
+  ];
+  const turn = composeAssistantTurn(blocks);
+  assertEquals(
+    turn.trace.map((item) => item.kind),
+    ['narration', 'tool'],
+  );
+  assertEquals(
+    turn.body.map((block) => block.id),
+    ['q', 'a'],
+  );
+});
+
 Deno.test('composeAssistantTurn in place keeps every step and word where it came, and drops steps that say nothing', () => {
   const call = (id: string): TranscriptBlock => ({
     id,

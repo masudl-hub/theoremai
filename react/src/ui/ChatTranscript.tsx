@@ -27,7 +27,7 @@ import { Tooltip as HoverTip } from '@astryxdesign/core/Tooltip';
 import { VStack } from '@astryxdesign/core/VStack';
 import type { ErrorKind, LabelOverrides, ToolFailure } from '@theoremjs/agents';
 import type { UserPart, UserRef } from '@theoremjs/agents/interface';
-import { stopText, type TranscriptBlock } from '@theoremjs/agents/interface';
+import { askedIn, awaitingOf, stopText, type TranscriptBlock } from '@theoremjs/agents/interface';
 import type { JsonObject } from '@theoremjs/agents/kernel';
 import {
   type AnsweringGate,
@@ -74,6 +74,7 @@ import {
 } from '../client/transcript-groups.ts';
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
 import { type TurnClock, useTurnClock } from '../hooks/use-turn-clock.ts';
+import { AskAnswersList, type AskSent, answersOf, askSentByCall } from './AskAnswers.tsx';
 import { ChatPicture, ChatPictures } from './ChatPicture.tsx';
 import { useDisclosureMotion } from './disclosure-motion.ts';
 import { useEarlierPages } from './earlier-pages.ts';
@@ -92,6 +93,8 @@ import { TheoremLabelsProvider, useLabels, useToolLabelCase } from './labels-pro
 import { useMarkdownPlugins } from './markdown-plugins.tsx';
 import { type MediaViewerItem, useMediaViewer } from './media-viewer.tsx';
 import type {
+  ChatAskAnswers,
+  ChatAskAnswersSlot,
   ChatMessageDetails,
   ChatReply,
   ChatSignIn,
@@ -293,7 +296,14 @@ const NameTiming = createContext<NameAppears>('at-start');
 const AppSlots = createContext<
   Pick<
     ChatTranscriptSlots,
-    'afterPart' | 'name' | 'toolCalls' | 'markdown' | 'status' | 'loadingEarlier' | 'signIn'
+    | 'afterPart'
+    | 'name'
+    | 'toolCalls'
+    | 'markdown'
+    | 'status'
+    | 'loadingEarlier'
+    | 'signIn'
+    | 'askAnswers'
   >
 >({});
 /** Whether the reply being drawn is on its way. */
@@ -309,6 +319,16 @@ const DetailsSlot = createContext<((message: ChatMessageDetails) => ReactNode) |
 
 /** The background calls whose end the transcript has: their first rows say they started. */
 const EndedCalls = createContext<ReadonlySet<string>>(new Set());
+
+/**
+ * The cards the transcript asked, as their rows read them: each card's answers by the call that
+ * asked, the call whose card waits, and the profile's labels the answers are worded in.
+ */
+const AskState = createContext<{
+  sent: ReadonlyMap<string, AskSent>;
+  open: string | undefined;
+  labels: LabelOverrides | undefined;
+}>({ sent: new Map(), open: undefined, labels: undefined });
 
 /** What a tool call's row shows beside its label. */
 type ToolRowShows = {
@@ -454,7 +474,6 @@ function Usage({ tokens }: { tokens: TurnUsage }) {
   return usageLine(useLabels(), useLocale(), tokens);
 }
 
-/** Why a turn stopped short, drawn as the delivery statuses are. */
 /** That a reply went on after its model call failed part-way, drawn as a stop is. */
 function Resumed({ label }: { label: string }) {
   return (
@@ -465,6 +484,7 @@ function Resumed({ label }: { label: string }) {
   );
 }
 
+/** Why a turn stopped short, drawn as the delivery statuses are. */
 function Stopped({ label }: { label: string }) {
   return (
     <HStack gap={1} vAlign="center">
@@ -1009,18 +1029,19 @@ export function ReferencedMedia({ reference }: { reference: MediaReference }) {
 type BodyRow =
   | { kind: 'block'; block: TranscriptBlock }
   | { kind: 'tools'; blocks: ToolRowBlock[] }
+  | { kind: 'ask'; block: ToolBlock }
   | { kind: 'gallery'; items: GalleryItem[]; blocks: TranscriptBlock[] }
   | { kind: 'sources'; citations: SourceCitation[]; blocks: TranscriptBlock[] };
 
 /** The blocks a body row draws. */
 function rowBlocks(row: BodyRow): readonly TranscriptBlock[] {
-  return row.kind === 'block' ? [row.block] : row.blocks;
+  return row.kind === 'block' || row.kind === 'ask' ? [row.block] : row.blocks;
 }
 
 /**
  * Runs of images/videos become one gallery row; consecutive citation blocks
- * become one sources row; calls side by side become one tools row; everything
- * else is a row of its own.
+ * become one sources row; calls side by side become one tools row; a call that asked the person
+ * is a row of its own, with their answers; everything else is a row of its own.
  */
 function bodyRows(
   t: LabelText,
@@ -1033,6 +1054,7 @@ function bodyRows(
     const item = galleryItemOf(t, block);
     if (item) addToGallery(rows, item, block);
     else if (block.kind === 'citation') addToSources(rows, citationsFromBlock(block), block);
+    else if (block.kind === 'tool' && awaitingOf(block.tool)) rows.push({ kind: 'ask', block });
     else if (block.kind === 'tool' || block.kind === 'tool-end') addToTools(rows, block);
     else rows.push({ kind: 'block', block });
   }
@@ -1429,6 +1451,71 @@ function ToolRun({ blocks }: { blocks: readonly ToolRowBlock[] }) {
 }
 
 /**
+ * A call that asked the person, and their answers under it. While its card waits, the row says
+ * what it asks ("Asking you 3 questions") and waits as a gate does; once answered, what it asked,
+ * then the answers (the `askAnswers` slot). Answers on their way show Sending, or Not sent with
+ * Retry, under them: they are the person's message, drawn here instead of as a bubble.
+ */
+function AskRun({ block }: { block: ToolBlock }) {
+  const t = useLabels();
+  const shows = useToolRowShows();
+  const { sent, open, labels } = useContext(AskState);
+  const { askAnswers } = useContext(AppSlots);
+  const { tool } = block;
+  const asked = awaitingOf(tool);
+  const answers = sent.get(tool.callId);
+  // why: The call completes as soon as it shows the card; the row has no length of its own to say.
+  const { duration: _instant, ...row } = toolCallItem(t, tool, shows);
+  const waiting = answers === undefined && open === tool.callId;
+  const count = asked?.card.questions.length ?? 0;
+  const name = toolLabelText(
+    t(waiting ? '@theorem.ask.row_asking' : '@theorem.ask.row_asked', { count }),
+    shows.labelCase,
+  );
+  const shown: ChatToolCallRow = { ...row, name, ...(waiting ? { status: 'pending' } : {}) };
+  return (
+    <VStack gap={2} width="100%">
+      <ToolCalls calls={[shown]} />
+      {asked && answers ? (
+        <AskAnswers
+          slot={askAnswers}
+          shown={{ tool, card: asked.card, response: answers.response, delivery: answers.delivery }}
+          labels={labels}
+        />
+      ) : null}
+      <AskDelivery answers={answers} />
+    </VStack>
+  );
+}
+
+/** A card's answers: the app's (`askAnswers`), or Theorem's. */
+function AskAnswers({
+  slot,
+  shown,
+  labels,
+}: {
+  slot: ChatAskAnswersSlot | undefined;
+  shown: ChatAskAnswers;
+  labels: LabelOverrides | undefined;
+}) {
+  const standard = <AskAnswersList card={shown.card} response={shown.response} labels={labels} />;
+  if (slot === undefined) return standard;
+  return slot?.(shown, standard) ?? null;
+}
+
+/** Where a card's answers stand while the host does not have them, or why their turn stopped. */
+function AskDelivery({ answers }: { answers: AskSent | undefined }) {
+  if (answers?.delivery === 'sending') return <ChatMessageMetadata status="sending" />;
+  if (answers?.delivery === 'not_sent' && answers.messageId !== undefined) {
+    // why: The card opens again beside answers that did not go, so they take Retry, never Edit.
+    return <NotSent id={answers.messageId} reason={answers.reason ?? ''} isEditable={false} />;
+  }
+  if (answers?.stopped !== undefined)
+    return <ChatMessageMetadata footer={<Stopped label={answers.stopped} />} />;
+  return null;
+}
+
+/**
  * Thinking reads as quieter text than the reply. Astryx has no reasoning
  * component, and Markdown draws its own Text, so restyle through its
  * documented `components` seam.
@@ -1657,6 +1744,7 @@ function BodyRowView({
 }) {
   if (row.kind === 'block') return <BodyBlock block={row.block} streaming={streaming} />;
   if (row.kind === 'tools') return <ToolRun blocks={row.blocks} />;
+  if (row.kind === 'ask') return <AskRun block={row.block} />;
   if (row.kind === 'sources') return <Sources citations={row.citations} />;
   if (imageOutput) return <GeneratedGallery items={row.items} ratio={imageOutput.ratio} />;
   return <MediaGallery items={row.items} />;
@@ -1818,28 +1906,26 @@ const AssistantTurn = memo(function AssistantTurn(props: AssistantTurnProps) {
                 answering={props.answering ?? null}
               />
             ))}
-          {keyedByContent(rows, (row) =>
-            row.kind === 'gallery' || row.kind === 'sources' || row.kind === 'tools'
-              ? row.kind
-              : row.block.kind,
-          ).map(({ item: row, index: i, key }) => (
-            // why: Not the block id: the committed turn re-mints ids, and a
-            // remount would cut the text reveal short.
-            <Fragment key={key}>
-              <BodyRowView
-                row={row}
-                streaming={props.streaming && i === rows.length - 1}
-                imageOutput={props.imageOutput}
-              />
-              <SignedInLines blocks={rowBlocks(row)} />
-              {afterPart?.({
-                sender: 'assistant',
-                blocks: rowBlocks(row),
-                message: props.blocks,
-                streaming: props.streaming,
-              })}
-            </Fragment>
-          ))}
+          {keyedByContent(rows, (row) => (row.kind === 'block' ? row.block.kind : row.kind)).map(
+            ({ item: row, index: i, key }) => (
+              // why: Not the block id: the committed turn re-mints ids, and a
+              // remount would cut the text reveal short.
+              <Fragment key={key}>
+                <BodyRowView
+                  row={row}
+                  streaming={props.streaming && i === rows.length - 1}
+                  imageOutput={props.imageOutput}
+                />
+                <SignedInLines blocks={rowBlocks(row)} />
+                {afterPart?.({
+                  sender: 'assistant',
+                  blocks: rowBlocks(row),
+                  message: props.blocks,
+                  streaming: props.streaming,
+                })}
+              </Fragment>
+            ),
+          )}
           {gatedTools.filter(asksSignIn).map((block) => (
             <GateCard
               key={block.id}
@@ -2081,6 +2167,21 @@ function ChatTranscriptBody({
   const turn = { handle, handlers, imageOutput, bodyKindPlacement, stepLayout };
 
   const ended = useMemo(() => endedOperations(blocks), [blocks]);
+  const asks = useMemo(
+    () => ({
+      sent: askSentByCall(
+        groups.flatMap((group) =>
+          group.kind === 'user'
+            ? [{ blocks: group.blocks, stopped: stopText(group.stop, group.blocks, labels) }]
+            : [],
+        ),
+        outgoing,
+      ),
+      open: askedIn(blocks)?.callId,
+      labels,
+    }),
+    [groups, blocks, outgoing, labels],
+  );
   const turns = transcriptTurns({
     groups,
     streaming,
@@ -2111,12 +2212,14 @@ function ChatTranscriptBody({
 
   return (
     <EndedCalls.Provider value={ended}>
-      <NotSentActions.Provider value={notSentActions}>
-        {earlier === 'loading' ? <LoadingEarlier /> : null}
-        <ChatMessageList ref={listRef} isStreaming={streaming} emptyState={emptyState}>
-          {rows}
-        </ChatMessageList>
-      </NotSentActions.Provider>
+      <AskState.Provider value={asks}>
+        <NotSentActions.Provider value={notSentActions}>
+          {earlier === 'loading' ? <LoadingEarlier /> : null}
+          <ChatMessageList ref={listRef} isStreaming={streaming} emptyState={emptyState}>
+            {rows}
+          </ChatMessageList>
+        </NotSentActions.Provider>
+      </AskState.Provider>
     </EndedCalls.Provider>
   );
 }
@@ -2181,8 +2284,12 @@ function transcriptTurns({
   };
 
   const turnOf = (group: TranscriptTurnGroup, index: number): TimedRow[] => {
-    if (group.kind === 'user') return [userTurn(group, index)];
-    if (isBareFailure(group) && groups[index - 1]?.kind === 'user') return [];
+    // why: A card's answers show under the call that asked (`AskRun`), not as the person's bubble.
+    if (group.kind === 'user') return answersOf(group.blocks) ? [] : [userTurn(group, index)];
+    const prompt = groups[index - 1];
+    // why: A failure before any reply shows on the person's message; answers have none, so it
+    // keeps a turn of its own.
+    if (isBareFailure(group) && prompt?.kind === 'user' && !answersOf(prompt.blocks)) return [];
     const { key, live, endedAt, ...timing } = assistantTurnTiming({
       groups,
       index,
@@ -2269,8 +2376,9 @@ function withOutgoing(
   rows: readonly TimedRow[],
   outgoing: readonly OutgoingMessage[] = [],
 ): ReactElement[] {
+  // why: Answers on their way show under the call that asked (`AskRun`), not as a bubble.
   const waiting = outgoing
-    .filter((message) => message.blocks.length > 0)
+    .filter((message) => message.blocks.length > 0 && !message.draft.answers)
     .sort((a, b) => a.at - b.at);
   if (waiting.length === 0) return rows.map(({ row }) => row);
   const placed: ReactElement[] = [];

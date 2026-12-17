@@ -145,6 +145,8 @@ export { RadialBars, Sunburst, type SunburstNode } from './RadialCharts.tsx';
 export { type RankedBar, RankedBars } from './RankedBars.tsx';
 export type {
   ChatAfterPartSlot,
+  ChatAskAnswers,
+  ChatAskAnswersSlot,
   ChatDetailsSlot,
   ChatDrawnPart,
   ChatLoadingEarlierSlot,

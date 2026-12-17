@@ -5,7 +5,7 @@
  */
 
 import type { TurnStop } from '@theoremjs/agents';
-import { type TranscriptBlock, WORDED_STOP_KINDS } from '@theoremjs/agents/interface';
+import { awaitingOf, type TranscriptBlock, WORDED_STOP_KINDS } from '@theoremjs/agents/interface';
 import type { JsonObject } from '@theoremjs/agents/kernel';
 import { humanize } from '@theoremjs/web/client';
 
@@ -293,9 +293,11 @@ function isGatedTool(block: TranscriptBlock): block is Extract<TranscriptBlock, 
   return block.kind === 'tool' && block.tool.state?.phase === 'gate';
 }
 
+/** The last call that folds: a call that asked the person stays in the open with the words around it. */
 function lastToolIndexOf(blocks: readonly TranscriptBlock[]): number {
   for (let i = blocks.length - 1; i >= 0; i -= 1) {
-    if (blocks[i]?.kind === 'tool') return i;
+    const block = blocks[i];
+    if (block?.kind === 'tool' && !awaitingOf(block.tool)) return i;
   }
   return -1;
 }
@@ -329,7 +331,9 @@ function classifyNonGateBlock(
     }
     return;
   }
-  if (block.kind === 'tool') {
+  // why: A call that asked the person is their part of the reply, as a gate is: its row, and the
+  // answers under it, stay out of the fold.
+  if (block.kind === 'tool' && !awaitingOf(block.tool)) {
     trace.push({ kind: 'tool', id: block.id, block });
     return;
   }
@@ -344,7 +348,7 @@ function classifyNonGateBlock(
  * Split an assistant turn into Seance-style trace + final body.
  *
  * - `thought` → always reasoning in the trace
- * - non-gate `tool` → tool item in the trace
+ * - non-gate `tool` → tool item in the trace, but a call that asked the person → body
  * - first gate `tool` → interactive card outside the collapsed list; later gates → trace
  * - `text` before/between tools → narration; text and answer kinds after the
  *   latest tool → body (while streaming too, so the answer streams formatted)

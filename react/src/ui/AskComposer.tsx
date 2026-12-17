@@ -779,7 +779,7 @@ function ImageField({
                 label={place.label}
                 isLabelHidden
                 mode="dropzone"
-                placeholder={t('@theorem.ask.drop_images')}
+                placeholder={t(uploadImage ? '@theorem.ask.drop_images' : '@theorem.ask.no_images')}
                 accept="image/*"
                 isMultiple
                 maxFiles={Math.max(question.max - images.length, 1)}

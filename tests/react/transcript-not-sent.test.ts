@@ -115,18 +115,63 @@ Deno.test('a Not sent message shows after the transcript with why, Retry and Edi
 
 Deno.test('answers to a card that were not sent offer Retry only: they change on the card', async () => {
   const answers = { callId: 'call-1', status: 'skipped' };
-  const view = await drawn([
-    {
-      id: 'm1',
-      draft: { text: 'I skipped these questions.', answers },
-      at: later,
-      blocks: [{ id: 'a1', kind: 'user-text', text: 'I skipped these questions.', answers }],
-      status: 'not_sent',
-      failure,
+  const card = {
+    title: 'Light',
+    questions: [
+      {
+        id: 'sun',
+        kind: 'confirm',
+        label: 'Does it get afternoon sun?',
+        options: [
+          { id: 'yes', label: 'Yes' },
+          { id: 'no', label: 'No' },
+        ],
+      },
+    ],
+  };
+  const asked = {
+    id: 'a0',
+    kind: 'tool',
+    tool: {
+      name: 'ask_user_question',
+      callId: 'call-1',
+      arguments: {},
+      state: {
+        name: 'ask_user_question',
+        callId: 'call-1',
+        at: 1,
+        phase: 'complete',
+        output: {
+          status: 'awaiting_user_input',
+          kind: 'questions',
+          prompt: 'Light',
+          card,
+          allows: { agentDecides: true, somethingElse: true, skip: true },
+          resolved: [],
+        },
+      },
     },
-  ]);
+  };
+  const view = await drawn(
+    [
+      {
+        id: 'm1',
+        draft: { text: 'I skipped these questions.', answers },
+        at: later,
+        blocks: [{ id: 'a1', kind: 'user-text', text: 'I skipped these questions.', answers }],
+        status: 'not_sent',
+        failure,
+      },
+    ],
+    { blocks: [prompt, asked] },
+  );
   const text = view.host.textContent ?? '';
-  assert(text.includes('Not sentRetryOrchid could not be reached.'), text);
+  // why: The answers hang under the call that asked, not in a message of the person's own.
+  assert(
+    text.includes('Asked you 1 questionSkippedNot sentRetryOrchid could not be reached.'),
+    text,
+  );
+  assertEquals(text.includes('I skipped these questions.'), false);
   assertEquals(
     [...view.host.querySelectorAll('button')].some((b) => b.textContent === 'Edit'),
     false,

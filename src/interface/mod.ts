@@ -106,6 +106,7 @@ export type {
 export {
   applyTurnEventsToSession,
   awaitingFromEvents,
+  awaitingOf,
   branchInterfaceTurnSession,
   emptyInterfaceTurnSession,
   gatedToolFromEvents,

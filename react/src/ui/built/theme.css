@@ -940,6 +940,13 @@
     align-self: baseline;
   }
 
+  .astryx-chat-message:where(*) [data-ask-answers] {
+    border-inline-start: 1px solid var(--color-border);
+    margin-inline-start: 8px;
+    padding-inline-start: 13px;
+    padding-block: 4px;
+  }
+
   .astryx-chat-composer:where(*) > div {
     transition-property: box-shadow, border-color, padding, gap, border-radius;
     transition-duration: var(--duration-medium);

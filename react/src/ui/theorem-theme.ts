@@ -227,6 +227,19 @@ export const theoremTheme: DefinedTheme = defineTheme({
         },
       },
     },
+    // why: A card's answers hang under the call that asked (`AskAnswersList`), on a quiet rule
+    // under the middle of the row's 16px icon, their words in line with the row's name, 6px
+    // after the icon.
+    'chat-message': {
+      base: {
+        ':where(*) [data-ask-answers]': {
+          borderInlineStart: '1px solid var(--color-border)',
+          marginInlineStart: '8px',
+          paddingInlineStart: '13px',
+          paddingBlock: '4px',
+        },
+      },
+    },
     // why: A card that waits on the user sits in the transcript as a turn of its
     // own, so it takes the surface of the user's message bubble.
     card: {

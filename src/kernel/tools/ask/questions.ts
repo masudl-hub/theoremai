@@ -381,10 +381,11 @@ true satisfies Equals<z.infer<typeof askCard>, AskCard>;
 /** The schema a card parses against. */
 export const askCardSchema: z.ZodType<AskCard> = askCard;
 
-type AskNumberRange = { min: number; max: number; step: number };
-
 /** True when `value` is an answer a number question takes: from min to max, on a step from min. */
-export function askNumberFits(question: AskNumberRange, value: number): boolean {
+export function askNumberFits(
+  question: Pick<Extract<AskQuestion, { kind: 'number' }>, 'min' | 'max' | 'step'>,
+  value: number,
+): boolean {
   const steps = (value - question.min) / question.step;
   const onStep = Math.abs(steps - Math.round(steps)) < 1e-9;
   return value >= question.min && value <= question.max && onStep;
@@ -394,7 +395,9 @@ export function askNumberFits(question: AskNumberRange, value: number): boolean 
  * The number a number question's empty field shows, and − and + count from: the model's
  * placeholder, else 0 when the question takes it, else min.
  */
-export function askNumberStart(question: AskNumberRange & { placeholder?: number }): number {
+export function askNumberStart(
+  question: Pick<Extract<AskQuestion, { kind: 'number' }>, 'min' | 'max' | 'step' | 'placeholder'>,
+): number {
   if (question.placeholder !== undefined) return question.placeholder;
   return askNumberFits(question, 0) ? 0 : question.min;
 }

@@ -453,6 +453,7 @@ export {
   ASK_QUESTION_KINDS,
   ASK_SCALE_STOPS,
   ASK_SOMETHING_ELSE_KINDS,
+  askAnswerText,
   askCardSchema,
   askNumberStart,
   askResponseIssues,

@@ -179,6 +179,20 @@ Deno.test('every kind draws', async () => {
   assertEquals(typeof AskHeading, 'function');
 });
 
+Deno.test('an image question says so when the app gives the card no way to keep pictures', async () => {
+  const photo: AskCard = {
+    title: 'The spot',
+    questions: [{ id: 'spot', kind: 'image_upload', label: 'A photo of the spot', min: 1, max: 1 }],
+  };
+  const without = await draw(photo);
+  assert(without.includes("Pictures can't be added here"));
+  assert(!without.includes('Drop images here'));
+  const able = await draw(photo, {
+    uploadImage: () => Promise.resolve({ uri: 'media/spot.png', mimeType: 'image/png' }),
+  });
+  assert(able.includes('Drop images here'));
+});
+
 Deno.test('a number question shows a likely number, and − and + count from it', async () => {
   const drawn = composer('stacked');
   const sun = {

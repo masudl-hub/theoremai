@@ -2,7 +2,7 @@ import type { ChatToolCallItem, ChatToolCallsProps } from '@astryxdesign/core/Ch
 import type { MarkdownProps } from '@astryxdesign/core/Markdown';
 import type { MarkdownPluginEntry } from '@astryxdesign/core/Markdown/plugins';
 import type { ToolCall, TranscriptBlock } from '@theoremjs/agents/interface';
-import type { JsonObject, ToolGate } from '@theoremjs/agents/kernel';
+import type { AskCard, AskResponse, JsonObject, ToolGate } from '@theoremjs/agents/kernel';
 import type { ReactNode } from 'react';
 
 /** A reply as the transcript's `reply` slot is given it. `Host` is the type of the app's own values. */
@@ -162,6 +162,30 @@ export type ChatSignIn =
  */
 export type ChatSignInSlot = null | ((signIn: ChatSignIn, standard: ReactNode) => ReactNode);
 
+/**
+ * The person's answers to a card of questions, as the transcript's `askAnswers` slot is given them.
+ * They show under the row of the call that asked, in place of a message of the person's own.
+ */
+export type ChatAskAnswers = {
+  /** The call that asked. */
+  tool: ToolCall;
+  /** The card it asked, as the person answered it. */
+  card: AskCard;
+  /** Their answers, or that they skipped the card. */
+  response: AskResponse;
+  /** `sent` once the host has them; `sending` and `not_sent` while it does not. */
+  delivery: 'sent' | 'sending' | 'not_sent';
+};
+
+/**
+ * Draws a card's answers. Left out, Theorem draws its own: each question, quiet, over its answer
+ * in words, pictures as thumbnails, or one line that the person skipped. `null` draws nothing. A
+ * function gets the answers and Theorem's part, to keep, wrap, or replace.
+ */
+export type ChatAskAnswersSlot =
+  | null
+  | ((answers: ChatAskAnswers, standard: ReactNode) => ReactNode);
+
 /** What the app draws in the transcript's slots. */
 export type ChatTranscriptSlots<Host extends JsonObject = JsonObject> = {
   /** Under each reply, inside its message. */
@@ -179,6 +203,8 @@ export type ChatTranscriptSlots<Host extends JsonObject = JsonObject> = {
   toolCalls?: ChatToolCallsSlot;
   /** In place of a sign-in a reply asks for, waiting and once signed in; see {@link ChatSignInSlot}. */
   signIn?: ChatSignInSlot;
+  /** In place of a card's answers under the call that asked; see {@link ChatAskAnswersSlot}. */
+  askAnswers?: ChatAskAnswersSlot;
   /** In place of the Markdown of a reply's words and thoughts. */
   markdown?: ChatMarkdownSlot;
   /**

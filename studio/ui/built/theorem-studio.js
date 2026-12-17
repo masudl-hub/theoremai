@@ -674,6 +674,16 @@ export const theoremStudioTheme = {
         }
       }
     },
+    "chat-message": {
+      "base": {
+        ":where(*) [data-ask-answers]": {
+          "borderInlineStart": "1px solid var(--color-border)",
+          "marginInlineStart": "8px",
+          "paddingInlineStart": "13px",
+          "paddingBlock": "4px"
+        }
+      }
+    },
     "chat-composer": {
       "base": {
         ":where(*) > div": {

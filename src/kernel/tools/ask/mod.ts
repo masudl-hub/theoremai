@@ -37,4 +37,4 @@ export {
   askNumberStart,
   askTakesSomethingElse,
 } from './questions.ts';
-export { askResponseText } from './words.ts';
+export { askAnswerText, askResponseText } from './words.ts';

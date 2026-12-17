@@ -37,27 +37,14 @@ export const ASK_SOMETHING_ELSE_KINDS = [
 /** One of {@linkcode ASK_SOMETHING_ELSE_KINDS}. */
 export type AskSomethingElseKind = (typeof ASK_SOMETHING_ELSE_KINDS)[number];
 
-/** The kinds that carry options. */
-export const ASK_OPTION_KINDS = [
-  'confirm',
-  'single_select',
-  'multi_select',
-  'entity_picker',
-  'ranking',
-  'allocation',
-  'constraint_list',
-] as const satisfies readonly AskQuestionKind[];
-/** One of {@linkcode ASK_OPTION_KINDS}. */
-export type AskOptionKind = (typeof ASK_OPTION_KINDS)[number];
-
 /** The most questions one call can ask. */
 export const ASK_MAX_QUESTIONS = 12;
 /** The most options one question can offer. */
-export const ASK_MAX_OPTIONS = 12;
+const ASK_MAX_OPTIONS = 12;
 /** The most images one `image_upload` question can take. */
-export const ASK_MAX_IMAGES = 12;
+const ASK_MAX_IMAGES = 12;
 /** The fewest and most boxes an `allocation` question draws: `total / step`. */
-export const ASK_ALLOCATION_BOXES = { min: 4, max: 16 } as const;
+const ASK_ALLOCATION_BOXES = { min: 4, max: 16 } as const;
 /** The stops on a `scale` question: 1 to 5. */
 export const ASK_SCALE_STOPS = 5;
 
@@ -131,8 +118,6 @@ const askOption = z.strictObject({
   ref: z.strictObject({ kind: askIdSchema, id: z.string().min(1) }).optional(),
 });
 true satisfies Equals<z.infer<typeof askOption>, AskOption>;
-/** The schema a shown option parses against. */
-export const askOptionSchema: z.ZodType<AskOption> = askOption;
 
 /** Fields every question carries. */
 export interface AskQuestionBase {
@@ -191,7 +176,7 @@ const RULE = {
 } as const;
 
 /** What makes two options the same option: its id, or for a reference, `kind:id` (a resolved option's id). */
-export function askOptionKey(option: AskOptionInput | AskOption): string {
+function askOptionKey(option: AskOptionInput | AskOption): string {
   return 'label' in option ? option.id : `${option.ref.kind}:${option.ref.id}`;
 }
 
@@ -206,7 +191,7 @@ function kindWords(kind: AskQuestionKind): string {
 
 /**
  * The zod schema for each question kind, built over one option schema. The tool builds its input
- * from these with the model's option schema, and the card from them with {@linkcode askOptionSchema}.
+ * from these with the model's option schema, and the card from them with the shown option's schema.
  * `pickerOption` is the option an `entity_picker` takes, where it asks more than `option` does.
  */
 export function askQuestionSchemas<O extends AskOptionInput | AskOption>(
@@ -303,7 +288,7 @@ export function askQuestionSchemas<O extends AskOptionInput | AskOption>(
   } satisfies Record<AskQuestionKind, z.ZodType>;
 }
 
-const shown = askQuestionSchemas(askOptionSchema);
+const shown = askQuestionSchemas(askOption);
 const askQuestion = z.discriminatedUnion('kind', [
   shown.text,
   shown.textarea,
@@ -353,7 +338,7 @@ export interface AskCard {
 }
 
 /** True when every question of `questions` has its own id. */
-export function askQuestionIdsUnique(questions: readonly { id: string }[]): boolean {
+function askQuestionIdsUnique(questions: readonly { id: string }[]): boolean {
   return new Set(questions.map((q) => q.id)).size === questions.length;
 }
 
@@ -379,11 +364,6 @@ const askCard = z.strictObject({
 true satisfies Equals<z.infer<typeof askCard>, AskCard>;
 /** The schema a card parses against. */
 export const askCardSchema: z.ZodType<AskCard> = askCard;
-
-/** True when `kind` carries options. */
-export function isAskOptionKind(kind: AskQuestionKind): kind is AskOptionKind {
-  return (ASK_OPTION_KINDS as readonly string[]).includes(kind);
-}
 
 /** True when a question of `kind` takes words of the user's own ("Something else"). */
 export function askTakesSomethingElse(kind: AskQuestionKind): kind is AskSomethingElseKind {

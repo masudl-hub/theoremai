@@ -1,10 +1,13 @@
 import {
   type AskAnswer,
+  type AskAnswered,
   type AskAsked,
   type AskIssue,
   type AskQuestion,
   type AskResponse,
+  type AskSomethingElseKind,
   askResponseIssues,
+  askTakesSomethingElse,
 } from '@theoremjs/agents';
 
 /** A card being answered: the question on screen, and the answers given so far, by question id. */
@@ -89,4 +92,31 @@ export function askDraftDecide(asked: AskAsked, draft: AskDraft): AskDraft {
   const { id, kind } = askDraftQuestion(asked, draft);
   const decided = askDraftAnswer(draft, { questionId: id, kind, mode: 'agent_decides' });
   return askDraftGo(asked, decided, draft.step + 1);
+}
+
+/** The person's own words in `answer` ("Something else"): all of it, or what they added to a pick. */
+export function askOwnWords(answer: AskAnswer | undefined): string {
+  if (answer?.mode === 'something_else') return answer.text;
+  if (answer?.mode === 'answered' && 'somethingElse' in answer) return answer.somethingElse ?? '';
+  return '';
+}
+
+/**
+ * `answer` to `question` with the person's own `text`: added to their pick, or the whole answer
+ * when they picked nothing. Blank `text` takes their words away; `null` is no answer left.
+ */
+export function askWithOwnWords(
+  question: AskQuestion,
+  answer: AskAnswer | undefined,
+  text: string,
+): AskAnswer | null {
+  const { id, kind } = question;
+  if (!askTakesSomethingElse(kind)) return answer ?? null;
+  const words = text.trim() ? text : undefined;
+  if (answer?.mode !== 'answered') {
+    return words ? { questionId: id, kind, mode: 'something_else', text: words } : null;
+  }
+  if (!askTakesSomethingElse(answer.kind)) return answer;
+  const { somethingElse: _dropped, ...pick } = answer as AskAnswered<AskSomethingElseKind>;
+  return words ? { ...pick, somethingElse: words } : pick;
 }

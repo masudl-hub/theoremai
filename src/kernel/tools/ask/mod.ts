@@ -34,5 +34,6 @@ export {
   ASK_SCALE_STOPS,
   ASK_SOMETHING_ELSE_KINDS,
   askCardSchema,
+  askTakesSomethingElse,
 } from './questions.ts';
 export { askResponseText } from './words.ts';

@@ -17,16 +17,14 @@ import { VStack } from '@astryxdesign/core/VStack';
 import type { StyleXStyles } from '@stylexjs/stylex';
 import {
   ASK_SCALE_STOPS,
-  ASK_SOMETHING_ELSE_KINDS,
   type AskAnswer,
-  type AskAnswered,
   type AskAnswerOf,
   type AskImage,
   type AskOption,
   type AskQuestion,
   type AskQuestionKind,
   type AskResponse,
-  type AskSomethingElseKind,
+  askTakesSomethingElse,
 } from '@theoremjs/agents';
 import type { AwaitingToolContext } from '@theoremjs/agents/interface';
 import {
@@ -41,7 +39,9 @@ import {
   askDraftQuestion,
   askDraftResponse,
   askDraftStart,
+  askOwnWords,
   askSkipped,
+  askWithOwnWords,
 } from '@theoremjs/web/client';
 import { type ComponentType, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Icons } from './icons.ts';
@@ -145,35 +145,6 @@ export type AskComposerProps = {
 /** What a host sets of the card, beside what the chat gives it. */
 export type AskComposerOptions = Omit<AskComposerProps, 'asked' | 'onAnswer' | 'sending'>;
 
-function isOwnWordsKind(kind: AskQuestionKind): kind is AskSomethingElseKind {
-  return (ASK_SOMETHING_ELSE_KINDS as readonly string[]).includes(kind);
-}
-
-/** The person's own words in `answer`: all of it, or what they added to their pick. */
-function ownWordsOf(answer: AskAnswer | undefined): string {
-  if (!answer) return '';
-  if (answer.mode === 'something_else') return answer.text;
-  if (answer.mode === 'answered' && 'somethingElse' in answer) return answer.somethingElse ?? '';
-  return '';
-}
-
-/** `answer` with the person's own `text`: added to a pick, or the whole answer when there is none. */
-function withOwnWords(
-  question: AskQuestion,
-  answer: AskAnswer | undefined,
-  text: string,
-): AskAnswer | null {
-  const kind = question.kind;
-  if (!isOwnWordsKind(kind)) return answer ?? null;
-  const words = text.trim() ? text : undefined;
-  if (answer?.mode === 'answered' && isOwnWordsKind(answer.kind)) {
-    const { somethingElse: _dropped, ...pick } = answer as AskAnswered<AskSomethingElseKind>;
-    return words ? { ...pick, somethingElse: words } : pick;
-  }
-  if (answer?.mode === 'answered') return answer;
-  return words ? { questionId: question.id, kind, mode: 'something_else', text: words } : null;
-}
-
 /** A choice's place, in the plain filled square the rows and ranks carry. */
 function Place({ n }: { n: number }) {
   return (
@@ -230,7 +201,7 @@ export function AskSkip({ asked, sending, onSkip, xstyle }: AskSlotProps) {
 
 export function AskSomethingElse(props: AskSlotProps) {
   const t = useLabels();
-  if (!props.asked.allows.somethingElse || !isOwnWordsKind(props.question.kind)) return null;
+  if (!props.asked.allows.somethingElse || !askTakesSomethingElse(props.question.kind)) return null;
   return (
     <VStack data-ask-bare="" xstyle={props.xstyle.somethingElse}>
       <TextInput
@@ -954,9 +925,9 @@ function AskComposerBody(props: AskComposerProps) {
     count: asked.card.questions.length,
     action,
     sending,
-    ownWords: ownWordsOf(answer),
+    ownWords: askOwnWords(answer),
     ownWordsLabel: props.somethingElseLabel ?? false,
-    onOwnWords: (text) => answerWith(withOwnWords(question, answer, text)),
+    onOwnWords: (text) => answerWith(askWithOwnWords(question, answer, text)),
     onSkip: () => onAnswer(askSkipped(asked)),
     onBack: () => setDraft((now) => askDraftGo(asked, now, now.step - 1)),
     onPrimary,
@@ -987,7 +958,7 @@ function AskComposerBody(props: AskComposerProps) {
               question={question}
               answer={answer?.mode === 'something_else' ? undefined : answer}
               onAnswer={(next) =>
-                answerWith(withOwnWords(question, next ?? undefined, slot.ownWords))
+                answerWith(askWithOwnWords(question, next ?? undefined, slot.ownWords))
               }
               invalid={invalid.has(question.id)}
               isDisabled={sending}

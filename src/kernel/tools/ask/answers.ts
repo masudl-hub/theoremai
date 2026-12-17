@@ -200,6 +200,51 @@ function onStep(value: number, start: number, step: number): boolean {
   return Math.abs(steps - Math.round(steps)) < 1e-9;
 }
 
+function numberIssue(question: AskQuestion, value: number): AskIssueCode | null {
+  if (question.kind !== 'number') return 'kind_mismatch';
+  const fits =
+    value >= question.min && value <= question.max && onStep(value, question.min, question.step);
+  return fits ? null : 'out_of_range';
+}
+
+function dateIssue(question: AskQuestion, value: string): AskIssueCode | null {
+  if (question.kind !== 'date') return 'kind_mismatch';
+  const after = question.min !== undefined && value < question.min;
+  const before = question.max !== undefined && value > question.max;
+  return after || before ? 'out_of_range' : null;
+}
+
+function allocationIssue(
+  question: AskQuestion,
+  value: Record<string, number>,
+  known: ReadonlySet<string>,
+): AskIssueCode | null {
+  if (question.kind !== 'allocation') return 'kind_mismatch';
+  const named = namesOptions(Object.keys(value), known);
+  if (named) return named;
+  const amounts = Object.values(value);
+  const sum = amounts.reduce((total, amount) => total + amount, 0);
+  const stepped = amounts.every((amount) => amount % question.step === 0);
+  return stepped && sum === question.total ? null : 'total_mismatch';
+}
+
+function constraintIssue(value: AskConstraints, known: ReadonlySet<string>): AskIssueCode | null {
+  const { hard, soft } = value;
+  if (hard.length + soft.length === 0) return 'empty';
+  return namesOptions([...hard, ...soft], known);
+}
+
+function imageIssue(
+  question: AskQuestion,
+  value: readonly AskImage[],
+  known: ReadonlySet<string>,
+): AskIssueCode | null {
+  if (question.kind !== 'image_upload') return 'kind_mismatch';
+  const slotted = value.every((image) => image.slotId === undefined || known.has(image.slotId));
+  const counted = value.length >= question.min && value.length <= question.max;
+  return counted && slotted ? null : 'image_count';
+}
+
 /** What is wrong with a value for `question`, or `null` when it fits. */
 function valueIssue(question: AskQuestion, answer: AskAnswer): AskIssueCode | null {
   if (answer.mode !== 'answered') return null;
@@ -207,6 +252,7 @@ function valueIssue(question: AskQuestion, answer: AskAnswer): AskIssueCode | nu
   switch (answer.kind) {
     case 'text':
     case 'textarea':
+    case 'scale':
       return null;
     case 'confirm':
     case 'single_select':
@@ -215,46 +261,16 @@ function valueIssue(question: AskQuestion, answer: AskAnswer): AskIssueCode | nu
     case 'multi_select':
     case 'ranking':
       return namesOptions(answer.value, known);
-    case 'scale':
-      return null;
-    case 'number': {
-      if (question.kind !== 'number') return 'kind_mismatch';
-      const { value } = answer;
-      const fits =
-        value >= question.min &&
-        value <= question.max &&
-        onStep(value, question.min, question.step);
-      return fits ? null : 'out_of_range';
-    }
-    case 'date': {
-      if (question.kind !== 'date') return 'kind_mismatch';
-      const after = question.min !== undefined && answer.value < question.min;
-      const before = question.max !== undefined && answer.value > question.max;
-      return after || before ? 'out_of_range' : null;
-    }
-    case 'allocation': {
-      if (question.kind !== 'allocation') return 'kind_mismatch';
-      const ids = Object.keys(answer.value);
-      const named = namesOptions(ids, known);
-      if (named) return named;
-      const amounts = Object.values(answer.value);
-      const sum = amounts.reduce((total, amount) => total + amount, 0);
-      const stepped = amounts.every((amount) => amount % question.step === 0);
-      return stepped && sum === question.total ? null : 'total_mismatch';
-    }
-    case 'constraint_list': {
-      const { hard, soft } = answer.value;
-      if (hard.length + soft.length === 0) return 'empty';
-      return namesOptions([...hard, ...soft], known);
-    }
-    case 'image_upload': {
-      if (question.kind !== 'image_upload') return 'kind_mismatch';
-      const count = answer.value.length;
-      const slotted = answer.value.every(
-        (image) => image.slotId === undefined || known.has(image.slotId),
-      );
-      return count >= question.min && count <= question.max && slotted ? null : 'image_count';
-    }
+    case 'number':
+      return numberIssue(question, answer.value);
+    case 'date':
+      return dateIssue(question, answer.value);
+    case 'allocation':
+      return allocationIssue(question, answer.value, known);
+    case 'constraint_list':
+      return constraintIssue(answer.value, known);
+    case 'image_upload':
+      return imageIssue(question, answer.value, known);
   }
 }
 

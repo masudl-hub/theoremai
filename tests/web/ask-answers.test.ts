@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertRejects } from '@std/assert';
 import type { TurnHistoryMessage, TurnModel } from '../../mod.ts';
 import {
+  type AskAnswer,
   type AskAsked,
   type AskCard,
   type AskResponse,
@@ -26,7 +27,9 @@ import {
   askDraftQuestion,
   askDraftResponse,
   askDraftStart,
+  askOwnWords,
   askSkipped,
+  askWithOwnWords,
 } from '../../web/src/client/ask-draft.ts';
 import { createChatController, isEditable } from '../../web/src/client/chat.ts';
 import {
@@ -444,4 +447,42 @@ Deno.test('without "You decide", the main button goes on or sends, and the issue
     { questionId: 'when', code: 'unknown_option' },
   ]);
   assertEquals(askDraftAction(asked, askDraftGo(asked, draft, -3)), 'next');
+});
+
+Deno.test("the person's own words go beside a pick, stand alone without one, and go when blanked", () => {
+  const when = CARD.questions[0];
+  const who = CARD.questions[1];
+  assert(when && who);
+  const fall: AskAnswer = {
+    questionId: 'when',
+    kind: 'single_select',
+    mode: 'answered',
+    value: 'fall',
+  };
+  const added = askWithOwnWords(when, fall, 'Late fall');
+  assertEquals(added, { ...fall, somethingElse: 'Late fall' });
+  assertEquals(askOwnWords(added ?? undefined), 'Late fall');
+  assertEquals(askWithOwnWords(when, added ?? undefined, '  '), fall);
+  const alone = askWithOwnWords(when, undefined, 'Winter');
+  assertEquals(alone, {
+    questionId: 'when',
+    kind: 'single_select',
+    mode: 'something_else',
+    text: 'Winter',
+  });
+  assertEquals(askOwnWords(alone ?? undefined), 'Winter');
+  assertEquals(askWithOwnWords(when, alone ?? undefined, ''), null);
+  const decided: AskAnswer = { questionId: 'when', kind: 'single_select', mode: 'agent_decides' };
+  assertEquals(askWithOwnWords(when, decided, ''), null);
+  assertEquals(askOwnWords(decided), '');
+  assertEquals(askOwnWords(undefined), '');
+  // why: a text question is its own words already, so it takes no "Something else".
+  const typed: AskAnswer = {
+    questionId: 'who',
+    kind: 'text',
+    mode: 'answered',
+    value: 'Two of us',
+  };
+  assertEquals(askWithOwnWords(who, typed, 'ignored'), typed);
+  assertEquals(askWithOwnWords(who, undefined, 'ignored'), null);
 });

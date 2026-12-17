@@ -457,6 +457,7 @@ export {
   askResponseIssues,
   askResponseSchema,
   askResponseText,
+  askTakesSomethingElse,
   askUserQuestionTool,
   assertToolSettings,
   buildHttpToolTarget,

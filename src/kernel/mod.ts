@@ -348,6 +348,7 @@ export {
   askResponseIssues,
   askResponseSchema,
   askResponseText,
+  askTakesSomethingElse,
   askUserQuestionTool,
   assertToolSettings,
   authorizeToolReplay,

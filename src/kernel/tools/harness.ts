@@ -125,8 +125,6 @@ const askUserQuestionOutput = z.strictObject({
   ),
 });
 true satisfies Equals<z.infer<typeof askUserQuestionOutput>, AskUserQuestionOutput>;
-/** The schema a call's output parses against. */
-export const askUserQuestionOutputSchema: z.ZodType<AskUserQuestionOutput> = askUserQuestionOutput;
 
 /** The default description, saying only what this card lets the user do. */
 function describeTool(allows: AskAllows): string {
@@ -304,7 +302,7 @@ export function askUserQuestionTool(config: AskUserQuestionConfig = {}): AskUser
     loadTier: 'T0',
     permission: 'auto',
     input,
-    output: askUserQuestionOutputSchema,
+    output: askUserQuestionOutput,
     handler: async (card, ctx) => {
       const resolved = await resolveRefs(card.questions, resolvers, ctx);
       const questions = card.questions.map((question) =>

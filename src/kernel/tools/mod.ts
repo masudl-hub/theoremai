@@ -35,6 +35,7 @@ export {
   askResponseIssues,
   askResponseSchema,
   askResponseText,
+  askTakesSomethingElse,
 } from './ask/mod.ts';
 export type {
   CredentialQuery,

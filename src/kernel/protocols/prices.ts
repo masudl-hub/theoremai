@@ -8,8 +8,9 @@ export interface Rates {
   /**
    * Rates for one modality's share of a side, keyed as `TurnTokens.byModality` keys it (`audio`,
    * `image`, …). A share with no rate here is billed at the side's own rate. `cachedInput` prices
-   * the cached share by modality, read from `TurnTokens.byModality.cached`; a price with no
-   * `cachedInput` at all bills cached tokens as input, at the `input` rates.
+   * the cached share by modality, read from `TurnTokens.byModality.cached`; a call whose cached
+   * tokens come with no such split is left unpriced. A price with no `cachedInput` at all bills
+   * cached tokens as input, at the `input` rates.
    */
   byModality?: {
     input?: Readonly<Record<string, number>>;
@@ -83,7 +84,10 @@ function uncachedShares(
   );
 }
 
-/** The cost of one call from its tokens, or nothing for a model the table doesn't price. */
+/**
+ * The cost of one call from its tokens, or nothing for a model the table doesn't price, or for
+ * cached tokens the provider did not split by modality when the model's cached rate depends on it.
+ */
 export function costFromPrices(
   table: PriceTable,
   apiId: string,
@@ -96,6 +100,9 @@ export function costFromPrices(
   // why: a price with no cached rate bills a cached token as any other input token.
   const cached = rates.cachedInput === undefined ? 0 : Math.min(tokens.cached ?? 0, tokens.input);
   const cachedShares = cached > 0 ? tokens.byModality?.cached : undefined;
+  // invariant: no guessed rate. Cached tokens with no split, on a price whose cached rate differs by modality, leave the call unpriced.
+  if (cached > 0 && !cachedShares && Object.keys(rates.byModality?.cachedInput ?? {}).length > 0)
+    return undefined;
   const usd =
     (sideUsd(cached, rates.cachedInput ?? 0, rates.byModality?.cachedInput, cachedShares) +
       sideUsd(

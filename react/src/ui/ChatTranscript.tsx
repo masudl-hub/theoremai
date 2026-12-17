@@ -2135,32 +2135,60 @@ export function ChatTranscript<Host extends JsonObject = JsonObject>(
   );
 }
 
-function ChatTranscriptBody({
-  blocks,
-  handle,
-  streaming = false,
-  delivery,
-  outgoing,
-  pendingMessages,
-  onRetry,
-  onEdit,
-  onToolDecision,
-  answering = null,
-  onAuthenticated,
-  emptyState,
-  dividers,
-  imageOutput,
-  bodyKindPlacement,
-  stepLayout,
-  labels,
-  clock,
-  turnKeyOf,
-  turnTimeOf,
-  earlier = 'none',
-  onLoadEarlier,
-  loadEarlierWithin = 0,
-  drawWithin,
-}: Omit<ChatTranscriptProps, 'slots'>) {
+function ChatTranscriptBody(props: Omit<ChatTranscriptProps, 'slots'>) {
+  const listRef = useRef<HTMLDivElement>(null);
+  useDisclosureMotion(listRef);
+  const { rows, ended, asks } = useTranscriptRows(props, listRef);
+  const notSentActions = useNotSentActions(props.onRetry, props.onEdit);
+
+  return (
+    <EndedCalls.Provider value={ended}>
+      <AskState.Provider value={asks}>
+        <NotSentActions.Provider value={notSentActions}>
+          {props.earlier === 'loading' ? <LoadingEarlier /> : null}
+          <ChatMessageList
+            ref={listRef}
+            isStreaming={props.streaming ?? false}
+            emptyState={props.emptyState}
+          >
+            {rows}
+          </ChatMessageList>
+        </NotSentActions.Provider>
+      </AskState.Provider>
+    </EndedCalls.Provider>
+  );
+}
+
+/**
+ * The transcript's rows as the list draws them, from its blocks and the messages on their way,
+ * with what the rows read beside them: the background calls that ended, and the cards asked.
+ */
+function useTranscriptRows(
+  {
+    blocks,
+    handle,
+    streaming = false,
+    delivery,
+    outgoing,
+    pendingMessages,
+    onToolDecision,
+    answering = null,
+    onAuthenticated,
+    dividers,
+    imageOutput,
+    bodyKindPlacement,
+    stepLayout,
+    labels,
+    clock,
+    turnKeyOf,
+    turnTimeOf,
+    earlier = 'none',
+    onLoadEarlier,
+    loadEarlierWithin = 0,
+    drawWithin,
+  }: Omit<ChatTranscriptProps, 'slots'>,
+  listRef: RefObject<HTMLDivElement | null>,
+) {
   const groups = useMemo(
     () => groupTranscriptBlocks(blocks, dividers && new Set(Object.keys(dividers)), turnKeyOf),
     [blocks, dividers, turnKeyOf],
@@ -2168,29 +2196,11 @@ function ChatTranscriptBody({
   const own = useTurnClock(groups, streaming);
   const { timeOf, replyStart } = clock ?? own;
   const pendingPrompt = streaming ? pendingPromptOf(groups) : undefined;
-  const listRef = useRef<HTMLDivElement>(null);
-  useDisclosureMotion(listRef);
   const handlers = useBlockHandlers(blocks, onToolDecision, onAuthenticated);
   const turn = { handle, handlers, imageOutput, bodyKindPlacement, stepLayout };
 
   const ended = useMemo(() => endedOperations(blocks), [blocks]);
-  const asks = useMemo(
-    () => ({
-      sent: askSentByCall(
-        groups.flatMap((group) =>
-          group.kind === 'user'
-            ? [{ blocks: group.blocks, stopped: stopText(group.stop, group.blocks, labels) }]
-            : // why: Answers the reply took while it ran are in its turn (`groupTranscriptBlocks`).
-              group.blocks.filter(carriesAnswers).map((block) => ({ blocks: [block] })),
-        ),
-        outgoing,
-        pendingMessages,
-      ),
-      open: askedIn(blocks)?.callId,
-      labels,
-    }),
-    [groups, blocks, outgoing, pendingMessages, labels],
-  );
+  const asks = useAskState(groups, blocks, { outgoing, pendingMessages, labels });
   const turns = transcriptTurns({
     groups,
     streaming,
@@ -2217,20 +2227,7 @@ function ChatTranscriptBody({
     within: loadEarlierWithin,
   });
   const rows = far.size === 0 ? placed : placed.map((row) => farRoom(row, far));
-  const notSentActions = useNotSentActions(onRetry, onEdit);
-
-  return (
-    <EndedCalls.Provider value={ended}>
-      <AskState.Provider value={asks}>
-        <NotSentActions.Provider value={notSentActions}>
-          {earlier === 'loading' ? <LoadingEarlier /> : null}
-          <ChatMessageList ref={listRef} isStreaming={streaming} emptyState={emptyState}>
-            {rows}
-          </ChatMessageList>
-        </NotSentActions.Provider>
-      </AskState.Provider>
-    </EndedCalls.Provider>
-  );
+  return { rows, ended, asks };
 }
 
 /** What {@link transcriptTurns} draws the transcript's turns from. */
@@ -2362,6 +2359,38 @@ function transcriptTurns({
   }
 
   return turns;
+}
+
+/**
+ * The cards the transcript asked ({@link AskState}): each card's answers by the call that asked,
+ * from the person's messages, the answers the running reply took, and those on their way.
+ */
+function useAskState(
+  groups: readonly TranscriptTurnGroup[],
+  blocks: readonly TranscriptBlock[],
+  {
+    outgoing,
+    pendingMessages,
+    labels,
+  }: Pick<ChatTranscriptProps, 'outgoing' | 'pendingMessages' | 'labels'>,
+) {
+  return useMemo(
+    () => ({
+      sent: askSentByCall(
+        groups.flatMap((group) =>
+          group.kind === 'user'
+            ? [{ blocks: group.blocks, stopped: stopText(group.stop, group.blocks, labels) }]
+            : // why: Answers the reply took while it ran are in its turn (`groupTranscriptBlocks`).
+              group.blocks.filter(carriesAnswers).map((block) => ({ blocks: [block] })),
+        ),
+        outgoing,
+        pendingMessages,
+      ),
+      open: askedIn(blocks)?.callId,
+      labels,
+    }),
+    [groups, blocks, outgoing, pendingMessages, labels],
+  );
 }
 
 /** What Retry and Edit on a Not sent message call; Retry is off without `onRetry`. */

@@ -337,6 +337,38 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
   'ask.skipped': 'Told to the model when the user skipped an ask_user_question card.',
   'ask.unknown_ref':
     'Told to the model when ask_user_question names an option by an id its resolver does not give. Takes {kind} and {id}.',
+  'ask.kind_text':
+    "What the model reads on ask_user_question's text question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_textarea':
+    "What the model reads on ask_user_question's textarea question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_confirm':
+    "What the model reads on ask_user_question's confirm question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_single_select':
+    "What the model reads on ask_user_question's single_select question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_multi_select':
+    "What the model reads on ask_user_question's multi_select question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_entity_picker':
+    "What the model reads on ask_user_question's entity_picker question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_scale':
+    "What the model reads on ask_user_question's scale question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_number':
+    "What the model reads on ask_user_question's number question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_date':
+    "What the model reads on ask_user_question's date question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_ranking':
+    "What the model reads on ask_user_question's ranking question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_allocation':
+    "What the model reads on ask_user_question's allocation question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_constraint_list':
+    "What the model reads on ask_user_question's constraint_list question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_image_upload':
+    "What the model reads on ask_user_question's image_upload question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.written_option':
+    'What the model reads on an option it writes in words. Read when the tool registers.',
+  'ask.ref_option':
+    "What the model reads on an option that names one of the host's objects by id, offered only with resolvers. Read when the tool registers.",
+  'ask.questions_field':
+    "What the model reads on ask_user_question's questions field. Read when the tool registers.",
   'ask.answer':
     'Told to the model for each answer of an ask_user_question card. Takes {question} and {answer}.',
   'tool.awaiting_user':

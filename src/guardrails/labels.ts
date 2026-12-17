@@ -217,6 +217,22 @@ export const LABEL_KEYS = [
   'ask.skipped',
   'ask.answer',
   'ask.unknown_ref',
+  'ask.kind_text',
+  'ask.kind_textarea',
+  'ask.kind_confirm',
+  'ask.kind_single_select',
+  'ask.kind_multi_select',
+  'ask.kind_entity_picker',
+  'ask.kind_scale',
+  'ask.kind_number',
+  'ask.kind_date',
+  'ask.kind_ranking',
+  'ask.kind_allocation',
+  'ask.kind_constraint_list',
+  'ask.kind_image_upload',
+  'ask.written_option',
+  'ask.ref_option',
+  'ask.questions_field',
   'tool.completed_hidden',
   'tool.media_not_kept',
   'tool.t2_loader_needs_snapshot',
@@ -679,6 +695,34 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'ask.skipped': 'The user skipped the questions.',
   'ask.answer': '{question}\n{answer}',
   'ask.unknown_ref': 'No {kind} has the id {id} that this user can see. Ask about one they have.',
+  'ask.kind_text':
+    'One line the user writes. placeholder: a hint in the empty field. Answer: their words.',
+  'ask.kind_textarea':
+    'A few lines the user writes. placeholder: a hint in the empty field. Answer: their words.',
+  'ask.kind_confirm':
+    'A yes or no in your own two words: options holds exactly 2, such as "Repot now" and "Wait". Answer: the id of the one picked.',
+  'ask.kind_single_select': 'The user picks one of 2 to 12 options. Answer: its id.',
+  'ask.kind_multi_select': 'The user picks any of 2 to 12 options. Answer: their ids.',
+  'ask.kind_entity_picker':
+    'The user picks one of 2 to 12 things, each shown with a line about it: an option you write needs a description. Answer: its id.',
+  'ask.kind_scale':
+    'The user sets a stop from 1 to 5 between two ends: minLabel names 1, maxLabel names 5. Answer: the stop.',
+  'ask.kind_number':
+    'The user sets a number with minus and plus, from min to max in steps of step. min must be below max, and step no more than max minus min. Answer: the number.',
+  'ask.kind_date':
+    'The user picks a date. min and max, each YYYY-MM-DD and optional, bound it, and min must not be after max. Answer: the date, YYYY-MM-DD.',
+  'ask.kind_ranking':
+    'The user puts 2 to 12 options in order. Answer: their ids, most important first.',
+  'ask.kind_allocation':
+    'The user splits total across 2 to 12 options, in boxes of step each. step must divide total into 4 to 16 boxes, as total 100 and step 10. Answer: an amount per option id, adding up to total.',
+  'ask.kind_constraint_list':
+    'The user marks each of 2 to 12 options hard (it must hold) or soft (prefer it). Answer: the ids marked hard and the ids marked soft.',
+  'ask.kind_image_upload':
+    'The user uploads photos: at least min and at most max, up to 12. slots, optional, names 2 to 12 places to put them, such as one per plant; without slots, one place takes them all. Answer: the photos.',
+  'ask.written_option': 'An option in your words. Each option of a question has its own id.',
+  'ask.ref_option':
+    "One of the host's objects, by its id. The user sees the host's own name, line and picture for it, so write no label.",
+  'ask.questions_field': 'The questions, one card. Each question has its own id.',
   'tool.completed_hidden': 'Completed.',
   'tool.media_not_kept':
     'The {kind} this call returned was not kept. Call {tool} again to get a new one.',

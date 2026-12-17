@@ -14,11 +14,13 @@ import {
   type AskOptionInput,
   type AskQuestionInput,
   type AskQuestionKind,
+  type AskWrittenOption,
   askAllowsSchema,
   askCardSchema,
+  askDescribedOptionSchema,
   askIdSchema,
   askMapOptions,
-  askQuestionIdsUnique,
+  askQuestionList,
   askQuestionSchemas,
   askWrittenOptionSchema,
 } from './ask/questions.ts';
@@ -126,8 +128,25 @@ true satisfies Equals<z.infer<typeof askUserQuestionOutput>, AskUserQuestionOutp
 /** The schema a call's output parses against. */
 export const askUserQuestionOutputSchema: z.ZodType<AskUserQuestionOutput> = askUserQuestionOutput;
 
-const DESCRIPTION =
-  'Ask the user a few questions in one card, when their answers would change what you do next. The card stands where the user types; their answers arrive as their next message. The card adds a "Something else" line for the user\'s own words and a "You decide" choice, so do not add options for those. Keep to the questions you need.'; // labels-exempt: tool description the model reads; the host replaces it with `description`
+/** The default description, saying only what this card lets the user do. */
+function describeTool(allows: AskAllows): string {
+  const added = [
+    // labels-exempt: tool description the model reads; the host replaces it with `description`
+    ...(allows.somethingElse ? ['a "Something else" line for the user\'s own words'] : []),
+    // labels-exempt: tool description the model reads; the host replaces it with `description`
+    ...(allows.agentDecides ? ['a "You decide" choice'] : []),
+  ];
+  return [
+    // labels-exempt: tool description the model reads; the host replaces it with `description`
+    'Ask the user a few questions in one card, when their answers would change what you do next. The card stands where the user types; their answers arrive as their next message.',
+    ...(added.length > 0
+      ? // labels-exempt: tool description the model reads; the host replaces it with `description`
+        [`The card adds ${added.join(' and ')} by itself, so do not add options for those.`]
+      : []),
+    // labels-exempt: tool description the model reads; the host replaces it with `description`
+    'Keep to the questions you need.',
+  ].join(' ');
+}
 
 function enabledKinds(config: AskUserQuestionConfig): AskQuestionKind[] {
   const kinds = ASK_QUESTION_KINDS.filter((kind) => config.kinds?.[kind] !== false);
@@ -153,25 +172,39 @@ function questionBounds(config: AskUserQuestionConfig): { min: number; max: numb
   return { min, max };
 }
 
-function optionInputSchema(refKinds: readonly string[]): z.ZodType<AskOptionInput> {
-  if (refKinds.length === 0) return askWrittenOptionSchema;
+/** An option as the model may write it: `written`, or by one of the host's id kinds. */
+function optionInputSchema(
+  refKinds: readonly string[],
+  written: z.ZodType<AskWrittenOption>,
+): z.ZodType<AskOptionInput> {
+  if (refKinds.length === 0) return written;
   for (const kind of refKinds) askIdSchema.parse(kind);
-  const ref = z.strictObject({
-    ref: z.strictObject({ kind: z.enum(refKinds as [string, ...string[]]), id: z.string().min(1) }),
-  });
-  return z.union([askWrittenOptionSchema, ref]);
+  const ref = z
+    .strictObject({
+      ref: z.strictObject({
+        kind: z.enum(refKinds as [string, ...string[]]),
+        id: z.string().min(1),
+      }),
+    })
+    .describe(labelText('ask.ref_option'));
+  return z.union([written, ref]);
 }
 
 /** The schema of the card the model writes, with only the kinds and id kinds the host offers. */
 export function askCardInputSchema(config: AskUserQuestionConfig = {}): z.ZodType<AskCardInput> {
-  const schemas = askQuestionSchemas(optionInputSchema(Object.keys(config.resolve ?? {})));
-  const offered: z.ZodType<AskQuestionInput>[] = enabledKinds(config).map((kind) => schemas[kind]);
-  const { min, max } = questionBounds(config);
+  const refKinds = Object.keys(config.resolve ?? {});
+  const schemas = askQuestionSchemas(
+    optionInputSchema(refKinds, askWrittenOptionSchema),
+    optionInputSchema(refKinds, askDescribedOptionSchema),
+  );
+  const [first, ...rest] = enabledKinds(config).map((kind) => schemas[kind]);
+  // why: one kind needs no union; more go by `kind`, so a bad question is blamed on its own kind.
+  const question = rest.length === 0 ? first : z.discriminatedUnion('kind', [first, ...rest]);
   return z.strictObject({
     title: z.string().trim().min(1),
     prompt: z.string().trim().min(1).optional(),
     submitLabel: z.string().trim().min(1).optional(),
-    questions: z.array(z.union(offered)).min(min).max(max).refine(askQuestionIdsUnique),
+    questions: askQuestionList(question as z.ZodType<AskQuestionInput>, questionBounds(config)),
   });
 }
 
@@ -264,7 +297,7 @@ export function askUserQuestionTool(config: AskUserQuestionConfig = {}): AskUser
   return {
     type: 'function',
     name: config.name ?? 'ask_user_question',
-    description: config.description ?? DESCRIPTION,
+    description: config.description ?? describeTool(allows),
     category: 'conversation',
     access: 'read-only',
     paths: ['*'],

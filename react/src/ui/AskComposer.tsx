@@ -297,8 +297,8 @@ function useNumberKeys(options: readonly AskOption[], pick: (id: string) => void
       event.preventDefault();
       pick(option.id);
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    globalThis.addEventListener('keydown', onKey);
+    return () => globalThis.removeEventListener('keydown', onKey);
   }, [options, pick, off]);
 }
 

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { labelText } from '../../../guardrails/labels.ts';
 import type { Equals } from '../../util/exact-type.ts';
 
 /** Every kind of question `ask_user_question` can put to the user. */
@@ -71,14 +72,21 @@ export interface AskWrittenOption {
   label: string;
   description?: string;
 }
-const askWrittenOption = z.strictObject({
-  id: askIdSchema,
-  label: text,
-  description: text.optional(),
-});
+const askWrittenOption = z
+  .strictObject({
+    id: askIdSchema,
+    label: text,
+    description: text.optional(),
+  })
+  .describe(labelText('ask.written_option'));
 true satisfies Equals<z.infer<typeof askWrittenOption>, AskWrittenOption>;
 /** The schema an option written in words parses against. */
 export const askWrittenOptionSchema: z.ZodType<AskWrittenOption> = askWrittenOption;
+
+/** The schema of a written option that must say a line about itself (`entity_picker`). */
+export const askDescribedOptionSchema: z.ZodType<AskWrittenOption> = askWrittenOption
+  .extend({ description: text })
+  .describe(labelText('ask.written_option'));
 
 /**
  * An option the model names by one of the host's objects. The host's resolver for `kind` gives
@@ -139,7 +147,11 @@ export interface AskQuestionBase {
 export type AskQuestionOf<O> =
   | (AskQuestionBase & { kind: 'text'; placeholder?: string })
   | (AskQuestionBase & { kind: 'textarea'; placeholder?: string })
-  | (AskQuestionBase & { kind: 'confirm'; options: [O, O] })
+  | (AskQuestionBase & {
+      kind: 'confirm';
+      /** Exactly two: the user's two answers, in your words. */
+      options: O[];
+    })
   | (AskQuestionBase & { kind: 'single_select'; options: O[] })
   | (AskQuestionBase & { kind: 'multi_select'; options: O[] })
   | (AskQuestionBase & { kind: 'entity_picker'; options: O[] })
@@ -187,38 +199,55 @@ function uniqueOptions<O extends AskOptionInput | AskOption>(options: readonly O
   return new Set(options.map(askOptionKey)).size === options.length;
 }
 
+/** What the model reads on a question of `kind`: what it is for, its fields' rules, and its answer. */
+function kindWords(kind: AskQuestionKind): string {
+  return labelText(`ask.kind_${kind}`);
+}
+
 /**
  * The zod schema for each question kind, built over one option schema. The tool builds its input
  * from these with the model's option schema, and the card from them with {@linkcode askOptionSchema}.
+ * `pickerOption` is the option an `entity_picker` takes, where it asks more than `option` does.
  */
-export function askQuestionSchemas<O extends AskOptionInput | AskOption>(option: z.ZodType<O>) {
+export function askQuestionSchemas<O extends AskOptionInput | AskOption>(
+  option: z.ZodType<O>,
+  pickerOption: z.ZodType<O> = option,
+) {
   const base = { id: askIdSchema, label: text, description: text.optional() };
-  const options = z
-    .array(option)
-    .min(2)
-    .max(ASK_MAX_OPTIONS)
-    .refine(uniqueOptions, { message: RULE.uniqueOptions });
+  const optionsOf = (one: z.ZodType<O>, min: number, max: number) =>
+    z.array(one).min(min).max(max).refine(uniqueOptions, { message: RULE.uniqueOptions });
+  const options = optionsOf(option, 2, ASK_MAX_OPTIONS);
   return {
-    text: z.strictObject({ ...base, kind: z.literal('text'), placeholder: text.optional() }),
-    textarea: z.strictObject({
-      ...base,
-      kind: z.literal('textarea'),
-      placeholder: text.optional(),
-    }),
-    confirm: z.strictObject({
-      ...base,
-      kind: z.literal('confirm'),
-      options: z.tuple([option, option]).refine(uniqueOptions, { message: RULE.uniqueOptions }),
-    }),
-    single_select: z.strictObject({ ...base, kind: z.literal('single_select'), options }),
-    multi_select: z.strictObject({ ...base, kind: z.literal('multi_select'), options }),
-    entity_picker: z.strictObject({ ...base, kind: z.literal('entity_picker'), options }),
-    scale: z.strictObject({
-      ...base,
-      kind: z.literal('scale'),
-      minLabel: text,
-      maxLabel: text,
-    }),
+    text: z
+      .strictObject({ ...base, kind: z.literal('text'), placeholder: text.optional() })
+      .describe(kindWords('text')),
+    textarea: z
+      .strictObject({ ...base, kind: z.literal('textarea'), placeholder: text.optional() })
+      .describe(kindWords('textarea')),
+    confirm: z
+      .strictObject({ ...base, kind: z.literal('confirm'), options: optionsOf(option, 2, 2) })
+      .describe(kindWords('confirm')),
+    single_select: z
+      .strictObject({ ...base, kind: z.literal('single_select'), options })
+      .describe(kindWords('single_select')),
+    multi_select: z
+      .strictObject({ ...base, kind: z.literal('multi_select'), options })
+      .describe(kindWords('multi_select')),
+    entity_picker: z
+      .strictObject({
+        ...base,
+        kind: z.literal('entity_picker'),
+        options: optionsOf(pickerOption, 2, ASK_MAX_OPTIONS),
+      })
+      .describe(kindWords('entity_picker')),
+    scale: z
+      .strictObject({
+        ...base,
+        kind: z.literal('scale'),
+        minLabel: text,
+        maxLabel: text,
+      })
+      .describe(kindWords('scale')),
     number: z
       .strictObject({
         ...base,
@@ -228,7 +257,8 @@ export function askQuestionSchemas<O extends AskOptionInput | AskOption>(option:
         step: z.number().finite().positive(),
         placeholder: text.optional(),
       })
-      .refine((q) => q.min < q.max && q.step <= q.max - q.min, { message: RULE.numberRange }),
+      .refine((q) => q.min < q.max && q.step <= q.max - q.min, { message: RULE.numberRange })
+      .describe(kindWords('number')),
     date: z
       .strictObject({
         ...base,
@@ -236,8 +266,11 @@ export function askQuestionSchemas<O extends AskOptionInput | AskOption>(option:
         min: isoDate.optional(),
         max: isoDate.optional(),
       })
-      .refine((q) => !q.min || !q.max || q.min <= q.max, { message: RULE.dateRange }),
-    ranking: z.strictObject({ ...base, kind: z.literal('ranking'), options }),
+      .refine((q) => !q.min || !q.max || q.min <= q.max, { message: RULE.dateRange })
+      .describe(kindWords('date')),
+    ranking: z
+      .strictObject({ ...base, kind: z.literal('ranking'), options })
+      .describe(kindWords('ranking')),
     allocation: z
       .strictObject({
         ...base,
@@ -252,8 +285,11 @@ export function askQuestionSchemas<O extends AskOptionInput | AskOption>(option:
           q.total / q.step >= ASK_ALLOCATION_BOXES.min &&
           q.total / q.step <= ASK_ALLOCATION_BOXES.max,
         { message: RULE.allocationStep },
-      ),
-    constraint_list: z.strictObject({ ...base, kind: z.literal('constraint_list'), options }),
+      )
+      .describe(kindWords('allocation')),
+    constraint_list: z
+      .strictObject({ ...base, kind: z.literal('constraint_list'), options })
+      .describe(kindWords('constraint_list')),
     image_upload: z
       .strictObject({
         ...base,
@@ -262,7 +298,8 @@ export function askQuestionSchemas<O extends AskOptionInput | AskOption>(option:
         max: z.number().int().min(1).max(ASK_MAX_IMAGES),
         slots: options.optional(),
       })
-      .refine((q) => q.min <= q.max, { message: RULE.imageRange }),
+      .refine((q) => q.min <= q.max, { message: RULE.imageRange })
+      .describe(kindWords('image_upload')),
   } satisfies Record<AskQuestionKind, z.ZodType>;
 }
 
@@ -320,15 +357,24 @@ export function askQuestionIdsUnique(questions: readonly { id: string }[]): bool
   return new Set(questions.map((q) => q.id)).size === questions.length;
 }
 
+/** The questions of one card, from `min` to `max` of them, each with its own id. */
+export function askQuestionList<Q extends { id: string }>(
+  question: z.ZodType<Q>,
+  { min, max }: { min: number; max: number },
+) {
+  return z
+    .array(question)
+    .min(min)
+    .max(max)
+    .refine(askQuestionIdsUnique, { message: RULE.uniqueQuestions })
+    .describe(labelText('ask.questions_field'));
+}
+
 const askCard = z.strictObject({
   title: text,
   prompt: text.optional(),
   submitLabel: text.optional(),
-  questions: z
-    .array(askQuestion)
-    .min(1)
-    .max(ASK_MAX_QUESTIONS)
-    .refine(askQuestionIdsUnique, { message: RULE.uniqueQuestions }),
+  questions: askQuestionList(askQuestion, { min: 1, max: ASK_MAX_QUESTIONS }),
 });
 true satisfies Equals<z.infer<typeof askCard>, AskCard>;
 /** The schema a card parses against. */
@@ -363,7 +409,6 @@ export function askMapOptions<A, B>(
     case 'date':
       return question;
     case 'confirm':
-      return { ...question, options: [map(question.options[0]), map(question.options[1])] };
     case 'single_select':
     case 'multi_select':
     case 'entity_picker':

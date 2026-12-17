@@ -284,7 +284,7 @@ A claim that has no confirmed outcome (`ToolOperationUncertainty`) never becomes
 
 Use `ask_user_question` when the model should stop and ask the user a few questions before it goes on, for example which plants a repotting plan covers and how much time the user has. The user answers them on one card instead of in a chat back and forth.
 
-The model writes a card of up to 12 questions. Each question has a kind (`ASK_QUESTION_KINDS`): `text`, `textarea`, `confirm`, `single_select`, `multi_select`, `entity_picker`, `scale`, `number`, `date`, `ranking`, `allocation`, `constraint_list`, or `image_upload`. The call completes as awaiting the user (`awaiting_user_input`, kind `questions`), and the turn ends. The user's answers arrive as their next turn.
+The model writes a card of up to 12 questions. Each question has a kind (`ASK_QUESTION_KINDS`): `text`, `textarea`, `confirm`, `single_select`, `multi_select`, `entity_picker`, `scale`, `number`, `date`, `ranking`, `allocation`, `constraint_list`, or `image_upload`. The model reads what each kind is for and its rules in the tool's schema (`ask.kind_*` labels): a `confirm` has exactly two options, and an `entity_picker` option the model writes needs a `description`. The call completes as awaiting the user (`awaiting_user_input`, kind `questions`), and the turn ends. The user's answers arrive as their next turn.
 
 Register the tool with `askUserQuestionTool`, and allow it on the profile like any tool:
 
@@ -307,7 +307,7 @@ Every setting is optional:
 | `questions` | `{ min, max }`: how many questions one call may ask. | 1 to 12 |
 | `resolve` | One resolver per kind of id, so the model can name an option by an id (see below). | none |
 | `agentDecides`, `somethingElse`, `skip` | Whether the user may leave a question to the model, answer in their own words, or skip the card. The card says which in `allows`. | `true` |
-| `name`, `description` | The tool's name and what the model reads about it. | `ask_user_question` |
+| `name`, `description` | The tool's name and what the model reads about it. The default description names "Something else" and "You decide" only when the card offers them. | `ask_user_question` |
 
 An option can name one of your objects by id, such as a plant, instead of words. Give a resolver for that kind of id. The resolver gets the ids and the call's `ToolContext`, and returns what the user sees for each id that this user may see. An id it leaves out refuses the call, and the model reads why (`ask.unknown_ref`). The model cannot write the words of a resolved option. `returns` picks what the model reads back: its id only, by default.
 

@@ -94,7 +94,7 @@ export const LABEL_AREAS = [
   {
     prefix: 'ask',
     title: 'Questions',
-    note: 'The answers to ask_user_question, as the model reads them.',
+    note: 'ask_user_question as the model reads it: what each question kind is for, and the answers.',
     audience: 'model',
   },
   {

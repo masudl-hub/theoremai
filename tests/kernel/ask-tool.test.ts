@@ -1,4 +1,6 @@
 import { assertEquals, assertRejects, assertThrows } from '@std/assert';
+import { z } from 'zod';
+import { labelText } from '../../src/guardrails/labels.ts';
 import { TheoremError } from '../../src/guardrails/theorem-error.ts';
 import {
   ASK_QUESTION_KINDS,
@@ -178,4 +180,61 @@ Deno.test('ask tool: written options pass through, and the host renames the tool
   const output = (await handle({}, written)) as { card: unknown; resolved: unknown[] };
   assertEquals(output.card, written);
   assertEquals(output.resolved, []);
+});
+
+Deno.test('ask tool: the model reads what each kind is for, and each kind keeps its own rules', () => {
+  const schema = askCardInputSchema();
+  const shape = JSON.stringify(z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' }));
+  for (const kind of ASK_QUESTION_KINDS) {
+    assertEquals(
+      shape.includes(JSON.stringify(labelText(`ask.kind_${kind}`)).slice(1, -1)),
+      true,
+      kind,
+    );
+  }
+  const confirm = (options: { id: string; label: string }[]) => ({
+    title: 'Repot',
+    questions: [{ id: 'now', kind: 'confirm', label: 'Repot now?', options }],
+  });
+  const yes = { id: 'yes', label: 'Repot now' };
+  const no = { id: 'no', label: 'Wait' };
+  assertEquals(schema.safeParse(confirm([yes, no])).success, true);
+  assertEquals(schema.safeParse(confirm([yes])).success, false);
+  assertEquals(
+    schema.safeParse(confirm([yes, no, { id: 'maybe', label: 'Maybe' }])).success,
+    false,
+  );
+  const picker = (described: boolean) => ({
+    title: 'Which plant?',
+    questions: [
+      {
+        id: 'which',
+        kind: 'entity_picker',
+        label: 'Which?',
+        options: ['Figgy', 'Monty'].map((label) => ({
+          id: label.toLowerCase(),
+          label,
+          ...(described ? { description: `${label} in the window` } : {}),
+        })),
+      },
+    ],
+  });
+  assertEquals(schema.safeParse(picker(true)).success, true);
+  const bare = schema.safeParse(picker(false));
+  assertEquals(bare.success, false);
+  assertEquals(
+    bare.error?.issues.every((issue) => issue.path.slice(0, 3).join('.') === 'questions.0.options'),
+    true,
+  );
+  const twice = { ...written, questions: [written.questions[0], written.questions[0]] };
+  assertEquals(schema.safeParse(twice).error?.issues[0].message, 'Each question needs its own id');
+});
+
+Deno.test('ask tool: the description names only the choices the card adds', () => {
+  const both = askUserQuestionTool({}).description;
+  assertEquals(both.includes('Something else') && both.includes('You decide'), true);
+  const neither = askUserQuestionTool({ somethingElse: false, agentDecides: false }).description;
+  assertEquals(neither.includes('Something else') || neither.includes('You decide'), false);
+  const own = askUserQuestionTool({ agentDecides: false }).description;
+  assertEquals(own.includes('Something else') && !own.includes('You decide'), true);
 });

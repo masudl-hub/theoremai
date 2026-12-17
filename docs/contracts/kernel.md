@@ -1777,6 +1777,7 @@ On a turn that answers by tool:
 - The answer tool's call is not a tool call to the host. Its drafts go out as `structured_draft`, read at `reply_structured`. Its input is the `structured` event.
 - The call ends the turn. Other calls in the same step do not run.
 - The step that `turnBehaviour.atStepLimit: 'answer'` leaves without tools still has the answer tool.
+- No provider holds the answer tool's input to the schema, so `outputs.validation` checks every value against it: a value of the wrong type, such as a list written as text, a value outside an enum, or a key the schema does not take, fails at its path (`field 'claims': …`) and is repaired like a failed field check.
 - A turn that ends without the call is repaired while `outputs.validation.maxRetries` has a retry left. The repair's rejection is the label `structured.answer_missing`. With no retry left, the turn fails with a `bad_response` error and the stop `answer_missing`. The provider answered, so the stop does not blame it.
 - A call the output limit cuts off is repaired as below. The repair carries the call's input as the model wrote it.
 - The tool's description is the label `structured.answer_tool`.
@@ -2509,8 +2510,12 @@ Beyond compaction rules (above), `registerProfile` / `defineProfile` assert:
   without another event after that terminal.
 
 
-Runtime structured validation uses `outputs.validation.fields` keyed by dotted
-paths; failures can trigger repair turns via `input.repair`.
+Runtime structured validation checks the reply against its JSON Schema: each
+required field is present, then every present value fits the schema (its type,
+enum and keys, read with zod's `fromJSONSchema`; an absent value is reported only
+as missing). It then runs `outputs.validation.fields`, keyed by dotted paths.
+Failures can trigger repair turns via `input.repair`; with no retry left, the
+`structured` event carries them in `failed`.
 
 **Item rules.** `outputs.validation.items` holds a check for the items of one
 list, keyed by the list's dotted path (`claims`). `registerProfile` refuses a

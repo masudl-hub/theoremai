@@ -35,6 +35,17 @@ export function modalityCounts(
   return Object.keys(counts).length > 0 ? counts : undefined;
 }
 
+/** Two lists of shares by modality, added together; `undefined` when both are. */
+export function addCounts(
+  a: Record<string, number> | undefined,
+  b: Record<string, number> | undefined,
+): Record<string, number> | undefined {
+  if (!a || !b) return a ?? b;
+  const sum = { ...a };
+  for (const [modality, count] of Object.entries(b)) sum[modality] = (sum[modality] ?? 0) + count;
+  return sum;
+}
+
 export function byModality(
   input: Record<string, number> | undefined,
   output: Record<string, number> | undefined,

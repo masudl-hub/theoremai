@@ -620,8 +620,35 @@ Deno.test('prices: a modality with its own rate bills its share, the rest of the
       input: 10,
       output: 10,
       total: 20,
-      byModality: { output: { image: 50 } },
+      byModality: { input: { text: 10 }, output: { image: 50 } },
     })?.usd,
     (10 * 1 + 10 * 30) / 1e6,
   );
+});
+
+Deno.test('prices: input tokens of unknown modality leave the call unpriced where the input rate depends on it', () => {
+  const table = {
+    checked: '2026-12-16',
+    models: {
+      live: { input: 1, output: 4, cachedInput: 0.1, byModality: { input: { audio: 3 } } },
+      flat: { input: 1, output: 4 },
+    },
+  };
+  // probed 16/12/2026: gemini-4-live lists 46 text of a 71-token prompt
+  const remainder = { input: 71, output: 10, total: 81, byModality: { input: { text: 46 } } };
+  assertEquals(costFromPrices(table, 'live', remainder), undefined);
+  assertEquals(costFromPrices(table, 'live', { input: 71, output: 10, total: 81 }), undefined);
+  // a cached share of unknown modality: the uncached rest's modality is unknown too
+  assertEquals(
+    costFromPrices(table, 'live', {
+      input: 100,
+      output: 0,
+      cached: 60,
+      total: 100,
+      byModality: { input: { text: 50, audio: 50 }, cached: { text: 40 } },
+    }),
+    undefined,
+  );
+  // one rate for every modality: the modality cannot change the price
+  assertEquals(costFromPrices(table, 'flat', remainder)?.usd, (71 * 1 + 10 * 4) / 1e6);
 });

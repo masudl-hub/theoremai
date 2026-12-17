@@ -27,7 +27,7 @@ import {
 import { liveBuiltinTool } from '../builtins.ts';
 import { groundingFromLiveMetadata } from '../grounding.ts';
 import { GEMINI_LIVE_WS_URL } from '../urls.ts';
-import { byModality, modalityCounts } from '../usage.ts';
+import { addCounts, byModality, modalityCounts } from '../usage.ts';
 
 export function buildGeminiLiveWebSocketUrl(apiKey: string): string {
   return `${GEMINI_LIVE_WS_URL}?key=${encodeURIComponent(apiKey)}`;
@@ -474,7 +474,8 @@ export function parseGeminiLiveMessage(raw: unknown): ParsedLiveMessage {
  * response alone; the prompt count grows because each response re-reads the session.
  * Probe (gemini-3.1-flash-live-preview, 22/09/2026): `thoughtsTokenCount` sits outside
  * `responseTokenCount` and `totalTokenCount`, so it is added to output.
- * `toolUsePromptTokenCount` (not seen in that probe) is added to input, as on Interactions.
+ * `toolUsePromptTokenCount` (not seen in that probe) is added to input, as on Interactions, and its
+ * `toolUsePromptTokensDetails` to input's shares (aistudio.google.com/api-reference/live).
  */
 export function extractLiveUsageTokens(metadata: Record<string, unknown>): TurnTokens | undefined {
   const prompt = usageCount(metadata.promptTokenCount);
@@ -488,7 +489,10 @@ export function extractLiveUsageTokens(metadata: Record<string, unknown>): TurnT
     toolUse,
     cached: usageCount(metadata.cachedContentTokenCount),
     byModality: byModality(
-      modalityCounts(metadata.promptTokensDetails, 'tokenCount'),
+      addCounts(
+        modalityCounts(metadata.promptTokensDetails, 'tokenCount'),
+        modalityCounts(metadata.toolUsePromptTokensDetails, 'tokenCount'),
+      ),
       modalityCounts(metadata.responseTokensDetails, 'tokenCount'),
       modalityCounts(metadata.cacheTokensDetails, 'tokenCount'),
     ),

@@ -8,9 +8,10 @@ export interface Rates {
   /**
    * Rates for one modality's share of a side, keyed as `TurnTokens.byModality` keys it (`audio`,
    * `image`, …). A share with no rate here is billed at the side's own rate. `cachedInput` prices
-   * the cached share by modality, read from `TurnTokens.byModality.cached`; a call whose cached
-   * tokens come with no such split is left unpriced. A price with no `cachedInput` at all bills
-   * cached tokens as input, at the `input` rates.
+   * the cached share by modality, read from `TurnTokens.byModality.cached`. Where a side's rate
+   * depends on the modality, a call whose shares do not account for every token of that side is
+   * left unpriced. A price with no `cachedInput` at all bills cached tokens as input, at the
+   * `input` rates.
    */
   byModality?: {
     input?: Readonly<Record<string, number>>;
@@ -84,9 +85,20 @@ function uncachedShares(
   );
 }
 
+/** Whether the shares, by modality, account for every one of `count` tokens. */
+function typesKnown(count: number, shares: Record<string, number> | undefined): boolean {
+  if (count === 0) return true;
+  return Object.values(shares ?? {}).reduce((sum, share) => sum + share, 0) === count;
+}
+
+function hasModalityRates(rates: Readonly<Record<string, number>> | undefined): boolean {
+  return Object.keys(rates ?? {}).length > 0;
+}
+
 /**
- * The cost of one call from its tokens, or nothing for a model the table doesn't price, or for
- * cached tokens the provider did not split by modality when the model's cached rate depends on it.
+ * The cost of one call from its tokens, or nothing for a model the table doesn't price. Nothing,
+ * too, when the model's input or cached rate depends on the modality and the provider's shares do
+ * not account for every input or cached token: a token of unknown type has no known price.
  */
 export function costFromPrices(
   table: PriceTable,
@@ -100,8 +112,13 @@ export function costFromPrices(
   // why: a price with no cached rate bills a cached token as any other input token.
   const cached = rates.cachedInput === undefined ? 0 : Math.min(tokens.cached ?? 0, tokens.input);
   const cachedShares = cached > 0 ? tokens.byModality?.cached : undefined;
-  // invariant: no guessed rate. Cached tokens with no split, on a price whose cached rate differs by modality, leave the call unpriced.
-  if (cached > 0 && !cachedShares && Object.keys(rates.byModality?.cachedInput ?? {}).length > 0)
+  const modalInput = hasModalityRates(rates.byModality?.input);
+  // invariant: no guessed rate. A token whose modality is unknown, where the rate depends on it, leaves the call unpriced.
+  if (modalInput && !typesKnown(tokens.input, tokens.byModality?.input)) return undefined;
+  if (
+    (modalInput || hasModalityRates(rates.byModality?.cachedInput)) &&
+    !typesKnown(cached, cachedShares)
+  )
     return undefined;
   const usd =
     (sideUsd(cached, rates.cachedInput ?? 0, rates.byModality?.cachedInput, cachedShares) +

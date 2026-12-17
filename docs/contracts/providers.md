@@ -447,6 +447,7 @@ The kernel controls transient retries and quota fallback for every protocol.
 ## Google Interactions
 
 Use `geminiProvider` with the `geminiInteractions` protocol for Gemini text, image, and speech.
+Every JSON Schema sent to Gemini, a tool's parameters and a structured reply's schema, writes each `const` as a one-value `enum` (`geminiSchema`). Gemini ignores `const` and guesses the value (probed 2026-12-16). `geminiLive` does the same for its tools.
 Its options contain `store` and `persistViaInteractionId`. Its `googleMaps` builtin takes a `location` from the request's `builtInArgs`.
 The provider signs each request with the key in the `x-goog-api-key` header. Its connection takes an optional `host`.
 

@@ -206,10 +206,14 @@ Deno.test('historyStep treats an empty parts array as absent and falls back to c
   });
 });
 
-Deno.test('jsonResponseFormat wraps a schema in a text/json response format entry', () => {
-  const schema = { type: 'object' };
+Deno.test('jsonResponseFormat wraps a schema in a text/json response format entry, const as a one-value enum', () => {
+  const schema = { type: 'object', properties: { kind: { const: 'answer' } } };
   assertEquals(jsonResponseFormat(schema), [
-    { type: 'text', mimeType: 'application/json', schema },
+    {
+      type: 'text',
+      mimeType: 'application/json',
+      schema: { type: 'object', properties: { kind: { enum: ['answer'] } } },
+    },
   ]);
 });
 
@@ -424,7 +428,7 @@ Deno.test('applyOptionalRequestFields maps builtins to their Interactions wire t
   assertEquals(camel.tools, [{ type: 'google_search' }, { type: 'url_context' }]);
 });
 
-Deno.test('applyOptionalRequestFields merges codeExecution builtin with dynamic function tools', () => {
+Deno.test('applyOptionalRequestFields merges codeExecution builtin with dynamic function tools, const as a one-value enum', () => {
   const req = baseReq({
     builtins: googleBuiltins('codeExecution', 'googleSearch'),
     wireTools: [
@@ -432,7 +436,7 @@ Deno.test('applyOptionalRequestFields merges codeExecution builtin with dynamic 
         description: 'Fetch order state',
         parameters: {
           type: 'object',
-          properties: { orderId: { type: 'string' } },
+          properties: { orderId: { type: 'string' }, scope: { type: 'string', const: 'mine' } },
           required: ['orderId'],
         },
       }),
@@ -449,7 +453,7 @@ Deno.test('applyOptionalRequestFields merges codeExecution builtin with dynamic 
       description: 'Fetch order state',
       parameters: {
         type: 'object',
-        properties: { orderId: { type: 'string' } },
+        properties: { orderId: { type: 'string' }, scope: { type: 'string', enum: ['mine'] } },
         required: ['orderId'],
       },
     },

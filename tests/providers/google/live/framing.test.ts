@@ -907,7 +907,7 @@ Deno.test('extractLiveUsageTokens adds the tool-use prompt shares to input by mo
   );
 });
 
-Deno.test('wireFunctionDeclaration sends the JSON Schema as it is, as parametersJsonSchema', () => {
+Deno.test('wireFunctionDeclaration sends the JSON Schema as parametersJsonSchema, const as a one-value enum', () => {
   const wired = wireFunctionDeclaration({
     type: 'function',
     name: 'think_deeply',
@@ -917,6 +917,7 @@ Deno.test('wireFunctionDeclaration sends the JSON Schema as it is, as parameters
       properties: {
         question: { type: 'string' },
         mode: { type: ['string', 'null'] },
+        part: { type: 'string', const: 'display_name' },
       },
       required: ['question'],
     },
@@ -927,6 +928,7 @@ Deno.test('wireFunctionDeclaration sends the JSON Schema as it is, as parameters
     properties: {
       question: { type: 'string' },
       mode: { type: ['string', 'null'] },
+      part: { type: 'string', enum: ['display_name'] },
     },
     required: ['question'],
   });

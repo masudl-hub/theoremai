@@ -397,6 +397,8 @@ if (asked) {
 - The page sends only `answers`. The server finds the card in its own copy of the conversation, checks the answers again, and writes the message's text from them (`askResponseText`). A `text` or `parts` sent beside them is refused.
 - The model reads that text. The saved transcript keeps the answers typed on the message's `user-text` block, as `answers`.
 - Only a conversation the server keeps can be answered. In a stateless chat the only copy of the card is the page's, so the server refuses answers with `session.answers_closed`, as it does answers to a card that is no longer open.
+- A host that saves each message itself (`intake`) gets a message of answers with no `text`. `sent.answersText` is its words, checked against the open card: save them as the message's words, and keep `sent.message.answers` on its `user-text` block.
+- With `tools.showData: false` the card still reaches the page: it is the one output a person gets.
 
 ### Messages the host saved
 
@@ -770,7 +772,7 @@ async function received(sessionId: string, text: string, ref: string | undefined
 | Method | Use |
 | --- | --- |
 | `message(at, { ref?, input, context?, generation?, abandon?, saved? })` | Posts the person's message and runs the reply. |
-| `checkMessage(at, { ref?, input, context?, abandon? })` | Throws what `message` throws before it runs anything, and changes nothing. Call it before your app saves a message itself. |
+| `checkMessage(at, { ref?, input, context?, abandon? })` | Throws what `message` throws before it runs anything, and changes nothing. Call it before your app saves a message itself. For a message of answers it returns `answersText`, their words as the model reads them (`CheckedMessage`). |
 | `answer(at, body)` | Answers a call that a paused reply waits on. |
 | `wake(at, { ref })` | Runs a reply to no message, for items that arrived since the model last ran. |
 | `followUp(at, { ref, hold })` | Runs the next reply to no message, under the hold of a run that ended `continue`. |
@@ -860,7 +862,7 @@ The save that `intake` calls in this example is your function. In one write, it 
 | `landsAs` | Each id a reply names the message by: the id of its inbox item, of its inject on a `stage` line, and of each of its blocks. |
 | `hold`, `blocks` | With `opened`: the hold your write took, and the message as transcript blocks. The handler passes them to `message` as `saved`. |
 
-The handler checks the message before it calls `intake`, with the core's `checkMessage`. A message with no `id`, with content the profile does not take, or to a conversation the session cannot read is refused, and `intake` is not called.
+The handler checks the message before it calls `intake`, with the core's `checkMessage`. A message with no `id`, with content the profile does not take, or to a conversation the session cannot read is refused, and `intake` is not called. A message of answers that does not answer the open card is refused the same way. One that does reaches `intake` with `sent.answersText`, its words: see [Answer a card of questions](#answer-a-card-of-questions).
 
 To refuse a message yourself, throw from `intake`. Name the reason, and give its words in the profile's `labels`:
 

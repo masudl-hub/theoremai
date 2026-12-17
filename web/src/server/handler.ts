@@ -278,10 +278,12 @@ export type TheoremHandlerOptions<Item extends InboxItem = InboxItem> = ReplyWir
    * under `sent.id` one time, and in the same write takes the conversation in your `inbox` when
    * no reply holds it. `sent.ref` is the page's ref of the conversation, when it has one. Needs
    * `inbox`. Without it, a steer goes to Theorem's own inbox of the reply that runs in this process.
+   * A message of answers (`message.answers`) has no `text`: `sent.answersText` is its words, as the
+   * model reads them, checked against the card the conversation waits on.
    */
   intake?: (
     at: CoreContext,
-    sent: { id: string; ref?: string; message: TheoremTurnInput },
+    sent: { id: string; ref?: string; message: TheoremTurnInput; answersText?: string },
   ) => Promise<MessageIntake>;
   /**
    * Tool credentials by session. Your OAuth callback route saves the token here
@@ -726,9 +728,14 @@ async function savedMessage(
   at: CoreContext,
   sent: { id: string; message: Pick<MessageArgs, 'ref' | 'input' | 'context' | 'abandon'> },
 ): Promise<MessageIntake> {
-  await core.checkMessage(at, sent.message);
+  const { answersText } = await core.checkMessage(at, sent.message);
   const { ref, input } = sent.message;
-  return intake(at, { id: sent.id, ...(ref === undefined ? {} : { ref }), message: input });
+  return intake(at, {
+    id: sent.id,
+    ...(ref === undefined ? {} : { ref }),
+    message: input,
+    ...(answersText === undefined ? {} : { answersText }),
+  });
 }
 
 /** The line that tells the page the app saved its message, and how a reply names it. */

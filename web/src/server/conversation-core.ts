@@ -1394,14 +1394,16 @@ async function checkMessage<Item extends InboxItem>(
   ctx: CoreState<Item>,
   at: CoreContext,
   args: Pick<MessageArgs, 'ref' | 'input' | 'context' | 'abandon'>,
-): Promise<void> {
-  const { host } = messageHost(ctx, at, args, await askedFor(ctx, at, args));
-  if (!host) return;
+): Promise<CheckedMessage> {
+  const { posted, host } = messageHost(ctx, at, args, await askedFor(ctx, at, args));
+  if (!host) return {};
   const conversation =
     args.ref === undefined
       ? emptyConversation()
       : (await openState(host, args.ref, { kind: 'none' })).conversation;
   requireWalkAway(conversation, args.abandon);
+  const { text } = posted.draft;
+  return args.input.answers && text !== undefined ? { answersText: text } : {};
 }
 
 /** What a reply that runs under a hold of a run's own inbox reads. */
@@ -1824,18 +1826,26 @@ export type FollowUpArgs = {
   input?: Pick<TurnInput, 'options' | 'context'>;
 };
 
+/**
+ * What `checkMessage` found of a message it lets through. `answersText`: for a message of answers
+ * (`input.answers`), them in words as the model reads them, checked against the card the
+ * conversation waits on. An app that saves the message itself saves these as its words.
+ */
+export type CheckedMessage = { answersText?: string };
+
 /** A conversation's runs, with no HTTP request. Each run's lines end with how it ended. */
 export type ConversationCore = {
   /** The person's message: it posts, and its reply runs. */
   message(at: CoreContext, args: MessageArgs): Promise<Reply>;
   /**
    * Throws what `message` throws for `args` before it runs anything, and changes nothing: for an
-   * app that saves the message itself, to call before that save.
+   * app that saves the message itself, to call before that save. A message of answers comes back
+   * with its words (`CheckedMessage`).
    */
   checkMessage(
     at: CoreContext,
     args: Pick<MessageArgs, 'ref' | 'input' | 'context' | 'abandon'>,
-  ): Promise<void>;
+  ): Promise<CheckedMessage>;
   /** The person's answer to a paused call; the reply goes on once no call waits. */
   answer(at: CoreContext, body: TheoremInvokeRequest): Promise<Reply>;
   /** A reply to no message, for items that arrived since the model last ran. */

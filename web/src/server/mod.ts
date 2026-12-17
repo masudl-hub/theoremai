@@ -51,6 +51,7 @@ export {
 } from './conversation.ts';
 export type {
   AppInbox,
+  CheckedMessage,
   ContinueChoice,
   ConversationCore,
   FollowUpArgs,

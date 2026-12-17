@@ -857,6 +857,25 @@ Deno.test('extractLiveUsageTokens adds tool-use prompt tokens to input and keeps
   );
 });
 
+Deno.test('extractLiveUsageTokens keeps the cached share by modality from cacheTokensDetails', () => {
+  assertEquals(
+    extractLiveUsageTokens({
+      promptTokenCount: 1000,
+      responseTokenCount: 50,
+      cachedContentTokenCount: 600,
+      promptTokensDetails: [
+        { modality: 'TEXT', tokenCount: 700 },
+        { modality: 'AUDIO', tokenCount: 300 },
+      ],
+      cacheTokensDetails: [
+        { modality: 'TEXT', tokenCount: 400 },
+        { modality: 'AUDIO', tokenCount: 200 },
+      ],
+    })?.byModality,
+    { input: { text: 700, audio: 300 }, cached: { text: 400, audio: 200 } },
+  );
+});
+
 Deno.test('wireFunctionDeclaration sends the JSON Schema as it is, as parametersJsonSchema', () => {
   const wired = wireFunctionDeclaration({
     type: 'function',

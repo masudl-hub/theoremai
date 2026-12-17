@@ -1,4 +1,4 @@
-import { assertEquals, assertRejects, assertThrows } from '@std/assert';
+import { assertAlmostEquals, assertEquals, assertRejects, assertThrows } from '@std/assert';
 import { z } from 'zod';
 import { TheoremError } from '../../../src/guardrails/error.ts';
 import type { JsonObject } from '../../../src/kernel/json.ts';
@@ -558,6 +558,35 @@ Deno.test('prices: a prefix covers its ids, long prompts take the higher rate, c
     4000 / 1e6,
   );
   assertEquals(costFromPrices(table, 'other', { input: 1, output: 1, total: 2 }), undefined);
+});
+
+Deno.test('prices: a cached modality bills at its cached rate, and only once', () => {
+  const table = {
+    checked: '2026-12-16',
+    models: {
+      live: {
+        input: 1,
+        output: 4,
+        cachedInput: 0.1,
+        byModality: { input: { audio: 3 }, cachedInput: { audio: 0.5 } },
+      },
+      nocache: { input: 1, output: 4, byModality: { input: { audio: 3 } } },
+    },
+  };
+  const tokens = {
+    input: 1000,
+    output: 0,
+    cached: 600,
+    total: 1000,
+    byModality: { input: { audio: 700, text: 300 }, cached: { audio: 500, text: 100 } },
+  };
+  // cached: 500 audio × 0.5 + 100 text × 0.1; the rest: 200 audio × 3 + 200 text × 1
+  assertAlmostEquals(
+    costFromPrices(table, 'live', tokens)?.usd ?? 0,
+    (500 * 0.5 + 100 * 0.1 + 200 * 3 + 200 * 1) / 1e6,
+  );
+  // no cached rate: every input token at the input rates, cached or not
+  assertAlmostEquals(costFromPrices(table, 'nocache', tokens)?.usd ?? 0, (700 * 3 + 300 * 1) / 1e6);
 });
 
 Deno.test('prices: a modality with its own rate bills its share, the rest of the side the plain rate', () => {

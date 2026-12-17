@@ -89,6 +89,14 @@ Deno.test('sumTokens sums a modality only when every call reported it', () => {
   );
 });
 
+Deno.test('sumTokens sums the cached share by modality when every call reported it', () => {
+  const total = sumTokens([
+    { input: 20, output: 5, cached: 10, total: 25, byModality: { cached: { audio: 10 } } },
+    { input: 30, output: 5, cached: 4, total: 35, byModality: { cached: { audio: 4 } } },
+  ]);
+  assertEquals(total?.byModality, { cached: { audio: 14 } });
+});
+
 Deno.test('sumTokens sums grounding per tool over the calls that reported it', () => {
   const total = sumTokens([
     {

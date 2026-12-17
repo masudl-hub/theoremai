@@ -308,10 +308,15 @@ export interface TurnTokens {
   unknownMedia?: { input?: number; output?: number };
   /**
    * Provider-reported shares of each side by modality (`text`, `image`,
-   * `audio`, …, lower-case). Providers list only some modalities, so the
+   * `audio`, …, lower-case), and `cached`, the share of `cached` by modality
+   * (inside `input`'s shares). Providers list only some modalities, so the
    * shares need not add up to the side. Absent = not reported.
    */
-  byModality?: { input?: Record<string, number>; output?: Record<string, number> };
+  byModality?: {
+    input?: Record<string, number>;
+    output?: Record<string, number>;
+    cached?: Record<string, number>;
+  };
   grounding?: TurnGroundingCount[];
 }
 const turnTokens = z.object({
@@ -331,6 +336,7 @@ const turnTokens = z.object({
     .object({
       input: z.record(z.string(), z.number()).optional(),
       output: z.record(z.string(), z.number()).optional(),
+      cached: z.record(z.string(), z.number()).optional(),
     })
     .optional(),
   grounding: z.array(turnGroundingCount).optional(),

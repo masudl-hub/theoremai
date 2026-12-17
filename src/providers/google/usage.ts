@@ -2,10 +2,12 @@
  * Google usage lists, in the spellings the wire sends:
  *
  * - Interactions: `input_tokens_by_modality` / `output_tokens_by_modality`,
- *   `[{ modality: 'text', tokens }]`; `grounding_tool_count`,
+ *   `[{ modality: 'text', tokens }]`; `cached_tokens_by_modality` in the same
+ *   shape on a cache hit (probed 2026-12-16, gemini-3.1-flash-lite); `grounding_tool_count`,
  *   `[{ type, count, search_query_count }]`.
  * - Live: `promptTokensDetails` / `responseTokensDetails`,
- *   `[{ modality: 'TEXT', tokenCount }]`.
+ *   `[{ modality: 'TEXT', tokenCount }]`; `cacheTokensDetails` in the same shape
+ *   on a cache hit (probed 2026-12-16, gemini-live-1).
  *
  * Both list only some modalities (Live listed 126 text of 144 prompt tokens;
  * an image reply listed 1,120 image of 1,378 output tokens), so the shares
@@ -14,7 +16,7 @@
 
 import { asRecord } from '../../kernel/engine/record.ts';
 import { usageCount } from '../../kernel/engine/usage.ts';
-import type { TurnGroundingCount } from '../../kernel/types.ts';
+import type { TurnGroundingCount, TurnTokens } from '../../kernel/types.ts';
 
 export function modalityCounts(
   raw: unknown,
@@ -36,9 +38,14 @@ export function modalityCounts(
 export function byModality(
   input: Record<string, number> | undefined,
   output: Record<string, number> | undefined,
-): { input?: Record<string, number>; output?: Record<string, number> } | undefined {
-  if (!input && !output) return undefined;
-  return { ...(input ? { input } : {}), ...(output ? { output } : {}) };
+  cached?: Record<string, number>,
+): TurnTokens['byModality'] {
+  if (!input && !output && !cached) return undefined;
+  return {
+    ...(input ? { input } : {}),
+    ...(output ? { output } : {}),
+    ...(cached ? { cached } : {}),
+  };
 }
 
 export function groundingCounts(raw: unknown): TurnGroundingCount[] | undefined {

@@ -490,6 +490,7 @@ export function extractLiveUsageTokens(metadata: Record<string, unknown>): TurnT
     byModality: byModality(
       modalityCounts(metadata.promptTokensDetails, 'tokenCount'),
       modalityCounts(metadata.responseTokensDetails, 'tokenCount'),
+      modalityCounts(metadata.cacheTokensDetails, 'tokenCount'),
     ),
   });
 }

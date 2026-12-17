@@ -7,11 +7,14 @@ export interface Rates {
   cachedInput?: number;
   /**
    * Rates for one modality's share of a side, keyed as `TurnTokens.byModality` keys it (`audio`,
-   * `image`, …). A share with no rate here is billed at the side's own rate.
+   * `image`, …). A share with no rate here is billed at the side's own rate. `cachedInput` prices
+   * the cached share by modality, read from `TurnTokens.byModality.cached`; a price with no
+   * `cachedInput` at all bills cached tokens as input, at the `input` rates.
    */
   byModality?: {
     input?: Readonly<Record<string, number>>;
     output?: Readonly<Record<string, number>>;
+    cachedInput?: Readonly<Record<string, number>>;
   };
 }
 
@@ -66,6 +69,20 @@ function sideUsd(
   return usd + rest * rate;
 }
 
+/** Each modality's input share less its cached share, so a cached token is billed once. */
+function uncachedShares(
+  input: Record<string, number> | undefined,
+  cached: Record<string, number> | undefined,
+): Record<string, number> | undefined {
+  if (!input || !cached) return input;
+  return Object.fromEntries(
+    Object.entries(input).map(([modality, count]) => [
+      modality,
+      Math.max(0, count - (cached[modality] ?? 0)),
+    ]),
+  );
+}
+
 /** The cost of one call from its tokens, or nothing for a model the table doesn't price. */
 export function costFromPrices(
   table: PriceTable,
@@ -76,14 +93,16 @@ export function costFromPrices(
   if (!price) return undefined;
   const rates =
     price.longContext && tokens.input > price.longContext.above ? price.longContext : price;
-  const cached = Math.min(tokens.cached ?? 0, tokens.input);
+  // why: a price with no cached rate bills a cached token as any other input token.
+  const cached = rates.cachedInput === undefined ? 0 : Math.min(tokens.cached ?? 0, tokens.input);
+  const cachedShares = cached > 0 ? tokens.byModality?.cached : undefined;
   const usd =
-    (cached * (rates.cachedInput ?? rates.input) +
+    (sideUsd(cached, rates.cachedInput ?? 0, rates.byModality?.cachedInput, cachedShares) +
       sideUsd(
         tokens.input - cached,
         rates.input,
         rates.byModality?.input,
-        tokens.byModality?.input,
+        uncachedShares(tokens.byModality?.input, cachedShares),
       ) +
       sideUsd(tokens.output, rates.output, rates.byModality?.output, tokens.byModality?.output)) /
     PER;

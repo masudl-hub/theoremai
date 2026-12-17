@@ -74,7 +74,7 @@ function sumCost(calls: TurnTokens[]): TurnCost | undefined {
  * that modality: a partial sum would read as exact and be wrong.
  */
 function sumByModality(calls: TurnTokens[]): TurnTokens['byModality'] {
-  const sides: TurnTokenSide[] = ['input', 'output'];
+  const sides = ['input', 'output', 'cached'] as const;
   const summed: NonNullable<TurnTokens['byModality']> = {};
   for (const side of sides) {
     const [first, ...rest] = calls.map((call) => call.byModality?.[side]);

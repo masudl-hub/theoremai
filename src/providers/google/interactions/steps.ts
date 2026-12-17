@@ -180,6 +180,7 @@ function interactionsUsageTokens(raw: unknown): TurnTokens | undefined {
     byModality: byModality(
       modalityCounts(usage.input_tokens_by_modality, 'tokens'),
       modalityCounts(usage.output_tokens_by_modality, 'tokens'),
+      modalityCounts(usage.cached_tokens_by_modality, 'tokens'),
     ),
     grounding: groundingCounts(usage.grounding_tool_count),
   });

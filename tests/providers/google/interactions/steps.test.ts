@@ -252,6 +252,26 @@ Deno.test('interactions steps: Interactions usage keeps per-modality shares and 
   });
 });
 
+Deno.test('interactions steps: Interactions usage keeps the cached share by modality', () => {
+  // Recorded shape (16/12/2026, gemini-3.1-flash-lite, an implicit cache hit).
+  const event = extractTokenEvent(
+    completed({
+      total_tokens: 15093,
+      total_input_tokens: 15092,
+      input_tokens_by_modality: [{ modality: 'text', tokens: 15092 }],
+      total_cached_tokens: 12263,
+      cached_tokens_by_modality: [{ modality: 'text', tokens: 12263 }],
+      total_output_tokens: 1,
+      total_tool_use_tokens: 0,
+      total_thought_tokens: 0,
+    }),
+  );
+  assertEquals(event?.tokens.byModality, {
+    input: { text: 15092 },
+    cached: { text: 12263 },
+  });
+});
+
 Deno.test('interactions steps: Interactions cached tokens stay inside input', () => {
   const event = extractTokenEvent(
     completed({

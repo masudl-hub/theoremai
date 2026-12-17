@@ -210,6 +210,11 @@ function joinsAtEnd(
   return endsOnCallEnd(last.blocks) ? true : undefined;
 }
 
+/** Whether a block is the person's answers to a card, which show under the call that asked. */
+export function carriesAnswers(block: TranscriptBlock | undefined): boolean {
+  return block?.kind === 'user-text' && block.answers !== undefined;
+}
+
 /** `block` on the turn before it when it joins that turn, else as a turn of its own. */
 function placeBlock(
   groups: TranscriptTurnGroup[],
@@ -220,7 +225,14 @@ function placeBlock(
 ): void {
   const isUser = isUserTranscriptBlock(block);
   const last = groups.at(-1);
-  const before = last?.blocks.at(-1);
+  // why: Answers given while the reply still ran are steered into it: it took them and goes on,
+  // so they are part of that reply.
+  if (last?.kind === 'assistant' && !closed && carriesAnswers(block)) {
+    last.blocks.push(block);
+    return;
+  }
+  // why: The reply goes on after answers it took, so what follows is weighed against the reply.
+  const before = last?.blocks.findLast((b) => !(last.kind === 'assistant' && carriesAnswers(b)));
   const atEnd = last && before ? joinsAtEnd(last, before, block, closed, keyOf) : undefined;
   const together = atEnd ?? !(keyOf && before && !sameTurnKey(before, block, keyOf));
   if (last && joinsTurn(last, isUser) && !breaks?.has(block.id) && together) {
@@ -234,7 +246,8 @@ function placeBlock(
  * Blocks as turns: neighbours from the same side share one, unless a block is
  * in `breaks`, which always starts its own, or `keyOf` gives them different
  * keys. A message whose turn stopped short is closed: the next message starts
- * its own turn.
+ * its own turn. Answers to a card that the reply took while it ran
+ * (`carriesAnswers`) stay in that reply's turn.
  */
 export function groupTranscriptBlocks(
   blocks: readonly TranscriptBlock[],
@@ -362,7 +375,10 @@ export function composeAssistantTurn(
   blocks: readonly TranscriptBlock[],
   options?: ComposeAssistantTurnOptions,
 ): ComposedAssistantTurn {
-  const visible = blocks.filter((block) => !isHiddenTranscriptBlock(block));
+  // why: Answers the reply took show under the call that asked (`carriesAnswers`).
+  const visible = blocks.filter(
+    (block) => !isHiddenTranscriptBlock(block) && !carriesAnswers(block),
+  );
   // why: One card at a time: the gate answered next. The step's later gates wait in the trace.
   const nextGate = visible.find(isGatedTool);
   const gatedTools = nextGate ? [nextGate] : [];

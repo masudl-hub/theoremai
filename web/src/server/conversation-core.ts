@@ -41,6 +41,7 @@ import {
   type AwaitingToolContext,
   askedIn,
   type ComposerProfileInterface,
+  foldTurnEvents,
   interfaceFromProfile,
   refuseInterfacePick,
   type TranscriptBlock,
@@ -741,7 +742,8 @@ function heldLines<Item extends InboxItem>(
   reply: (held: HeldRun<Item>, ref: () => string | null) => AsyncIterable<ReplyLine>,
 ): Reply {
   const holding = holdingOf(ctx, at, host, opened);
-  const feed = (lines: Reply) => fed(ctx, at, opened.conversation.id, lines);
+  const feed = (lines: Reply) =>
+    fed(ctx, at, opened.conversation.id, noted(ctx.own.replies, opened.conversation.id, lines));
   return feed(
     sent<ReplyLine, RunEnd>(async (send) => {
       const run = await holding.run(start, (held) => reply(held, holding.ref), send);
@@ -810,6 +812,37 @@ async function* fed<Item extends InboxItem>(
       await tell(() => feed.end(conversation, reply));
       await tell(() => notifier?.publish(at.sessionId));
     }
+  }
+}
+
+/**
+ * `lines`, with the reply's tool calls and stage lines kept under `conversation` while it runs, so
+ * a message of answers sent into the reply is checked against the card the reply asked.
+ * invariant: A run that yields no line keeps nothing and drops nothing, so a run that found the
+ * chat held never drops the events of the reply that holds it.
+ */
+async function* noted(replies: OwnInbox['replies'], conversation: string, lines: Reply): Reply {
+  let events: TurnEvent[] | undefined;
+  let over = false;
+  try {
+    for (;;) {
+      const next = await lines.next();
+      if (next.done) {
+        over = true;
+        return next.value;
+      }
+      if (!events) {
+        events = [];
+        replies.set(conversation, events);
+      }
+      const line = next.value;
+      // why: A card and the person's message that closes it are a tool line and a stage line.
+      if (line.type === 'tool' || line.type === 'stage') events.push(line);
+      yield line;
+    }
+  } finally {
+    if (!over) await lines.return({ outcome: 'released' }).catch(() => undefined);
+    if (events && replies.get(conversation) === events) replies.delete(conversation);
   }
 }
 
@@ -1348,20 +1381,22 @@ async function messageOpened<Item extends InboxItem>(
 }
 
 /**
- * The card a message of answers answers, from the newest blocks of the conversation it posts on.
- * `null` for any other message, and where there is no stored conversation to read it from: a
- * stateless chat's card is the browser's copy, so its answers are refused.
+ * The card a message of answers answers: from the newest blocks of the conversation it posts on,
+ * then the lines of the reply this process runs on it, which its save does not hold yet. `null`
+ * for any other message, and where there is no stored conversation to read it from: a stateless
+ * chat's card is the browser's copy, so its answers are refused.
  */
 async function askedFor<Item extends InboxItem>(
   ctx: CoreState<Item>,
   at: CoreContext,
-  args: Pick<MessageArgs, 'ref' | 'input'>,
+  args: { ref?: string; input: Pick<TheoremTurnInput, 'answers'> },
 ): Promise<AwaitingToolContext | null> {
   if (!args.input.answers || args.ref === undefined) return null;
   const host = conversationHost(ctx, at);
   if (!host) return null;
   const { conversation } = await openState(host, args.ref, { kind: 'newest' });
-  return askedIn(conversation.transcript);
+  const running = ctx.own.replies.get(conversation.id) ?? [];
+  return askedIn([...conversation.transcript, ...foldTurnEvents(running, { idPrefix: 'running' })]);
 }
 
 /** The message as it posts, and the host of the conversation it posts on; none in a stateless chat. */
@@ -1932,8 +1967,20 @@ export function createConversationCore<Item extends InboxItem = InboxItem>(
           "a steer goes through `intake`: the app's inbox holds the message",
         );
       }
-      postedMessage(chatInterface(state.chat), args.input, undefined, state.chat.refText);
-      const message = personMessageOf(args, state.chat.refText);
+      const ref = 'ref' in args ? args.ref : undefined;
+      const asked = await askedFor(state, at, { ref, input: args.input });
+      const { draft } = postedMessage(
+        chatInterface(state.chat),
+        args.input,
+        undefined,
+        state.chat.refText,
+        asked,
+      );
+      const message = personMessageOf(
+        args,
+        state.chat.refText,
+        args.input.answers ? draft.text : undefined,
+      );
       const arrive = async (conversation: string) => {
         if (!state.own.stop.running(ownKey(at.sessionId, conversation))) return false;
         await arrivePersonMessage(

@@ -519,7 +519,8 @@ function DateField({ question, answer, onAnswer }: AskFieldProps<'date'>) {
 /**
  * The ranked options in their order, then the rest. One list, each row its option's own, so a row
  * that is ranked, moved or let go glides to its new place on the theme's move curve, and the rows
- * it passes glide the other way.
+ * it passes glide the other way. A row keeps its words and its height whether ranked or not, so
+ * ranking one moves rows and nothing else: the card keeps its size.
  */
 function RankingField({ question, answer, onAnswer, xstyle }: AskFieldProps<'ranking'>) {
   const t = useLabels();
@@ -553,6 +554,7 @@ function RankingField({ question, answer, onAnswer, xstyle }: AskFieldProps<'ran
               itemKey={id}
               data-ask-fill="filled"
               label={option?.label ?? id}
+              description={option?.description}
               startContent={<Place n={at + 1} />}
               endContent={
                 <IconButton

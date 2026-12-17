@@ -26,7 +26,7 @@ import { Token } from '@astryxdesign/core/Token';
 import { Tooltip as HoverTip } from '@astryxdesign/core/Tooltip';
 import { VStack } from '@astryxdesign/core/VStack';
 import type { ErrorKind, LabelOverrides, ToolFailure } from '@theoremjs/agents';
-import type { UserPart, UserRef } from '@theoremjs/agents/interface';
+import type { ComposerPendingMessage, UserPart, UserRef } from '@theoremjs/agents/interface';
 import { askedIn, awaitingOf, stopText, type TranscriptBlock } from '@theoremjs/agents/interface';
 import type { JsonObject } from '@theoremjs/agents/kernel';
 import {
@@ -58,6 +58,7 @@ import {
   assistantTurnCopyText,
   assistantTurnTiming,
   type ComposeAssistantTurnOptions,
+  carriesAnswers,
   composeAssistantTurn,
   endedOperations,
   groupTranscriptBlocks,
@@ -138,6 +139,11 @@ export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
    * sending, or Not sent with why, Retry and Edit.
    */
   outgoing?: readonly OutgoingMessage[];
+  /**
+   * The messages waiting to send (`useTheoremChat().pendingMessages`). A card's answers among them
+   * show under the call that asked, sending; the composer shows the others.
+   */
+  pendingMessages?: readonly ComposerPendingMessage[];
   /** Retry on a Not sent message: send it again (`useTheoremChat().controller.retry`); Retry is off without it. */
   onRetry?: (id: string) => void;
   /** Edit on a Not sent message: back to the composer (`useTheoremChat().controller.edit`). */
@@ -2135,6 +2141,7 @@ function ChatTranscriptBody({
   streaming = false,
   delivery,
   outgoing,
+  pendingMessages,
   onRetry,
   onEdit,
   onToolDecision,
@@ -2173,14 +2180,16 @@ function ChatTranscriptBody({
         groups.flatMap((group) =>
           group.kind === 'user'
             ? [{ blocks: group.blocks, stopped: stopText(group.stop, group.blocks, labels) }]
-            : [],
+            : // why: Answers the reply took while it ran are in its turn (`groupTranscriptBlocks`).
+              group.blocks.filter(carriesAnswers).map((block) => ({ blocks: [block] })),
         ),
         outgoing,
+        pendingMessages,
       ),
       open: askedIn(blocks)?.callId,
       labels,
     }),
-    [groups, blocks, outgoing, labels],
+    [groups, blocks, outgoing, pendingMessages, labels],
   );
   const turns = transcriptTurns({
     groups,

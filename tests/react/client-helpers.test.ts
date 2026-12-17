@@ -471,6 +471,41 @@ Deno.test('groupTranscriptBlocks closes a message whose turn was stopped', () =>
   assertEquals(groups[2]?.kind === 'assistant' && groups[2].stop, { kind: 'completed' });
 });
 
+Deno.test('groupTranscriptBlocks keeps answers the reply took in its turn', () => {
+  const answers = { callId: 'c1', status: 'skipped' as const };
+  const steered = groupTranscriptBlocks([
+    { id: 'u', kind: 'user-text', text: 'Plan my shelf' },
+    { id: 'a', kind: 'text', text: 'While you answer, a note.' },
+    { id: 'n', kind: 'user-text', text: 'Skipped', answers },
+    { id: 'b', kind: 'text', text: 'You skipped it.' },
+    { id: 'd', kind: 'turn-done', stop: { kind: 'completed' }, workedMs: 5, endedAt: 9 },
+  ]);
+  assertEquals(
+    steered.map((group) => [group.key, group.kind, group.blocks.map((block) => block.id)]),
+    [
+      ['u', 'user', ['u']],
+      ['a', 'assistant', ['a', 'n', 'b']],
+    ],
+  );
+  assertEquals(steered[1]?.kind === 'assistant' && steered[1].workedMs, 5);
+  assertEquals(
+    composeAssistantTurn(steered[1]?.blocks ?? []).body.map((block) => block.id),
+    ['a', 'b'],
+    'the answers show under the call that asked, not in the reply',
+  );
+  const after = groupTranscriptBlocks([
+    { id: 'a', kind: 'text', text: 'Answer when you can.' },
+    { id: 'd', kind: 'turn-done', stop: { kind: 'completed' } },
+    { id: 'n', kind: 'user-text', text: 'Skipped', answers },
+    { id: 'b', kind: 'text', text: 'You skipped it.' },
+  ]);
+  assertEquals(
+    after.map((group) => group.key),
+    ['a', 'n', 'b'],
+    'answers after the reply ended start the next turn',
+  );
+});
+
 Deno.test('inkWaveDriver and computeInkBarTargets calculate animations', () => {
   assertEquals(inkWaveDriver('disconnected', false, 0, 0), 'idle');
   assertEquals(inkWaveDriver('connecting', false, 0, 0), 'connecting');

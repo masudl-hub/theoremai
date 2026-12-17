@@ -18,6 +18,7 @@ import {
 } from '../guardrails/event-schemas.ts';
 import type { ErrorKind } from '../guardrails/theorem-error.ts';
 import { type JsonObject, type JsonValue, jsonObjectSchema, jsonValueSchema } from './json.ts';
+import { type AskResponse, askResponseSchema } from './tools/ask/answers.ts';
 import {
   type AskAllows,
   type AskCard,
@@ -221,6 +222,8 @@ export interface InjectedMessages {
   host?: JsonObject;
   /** {@linkcode StageInject.userParts}: its `user-text` block keeps them. */
   userParts?: UserPart[];
+  /** {@linkcode StageInject.answers}: its `user-text` block keeps them. */
+  answers?: AskResponse;
 }
 
 /** Why a turn or live utterance ended. */
@@ -1453,6 +1456,7 @@ const TURN_EVENTS = {
           messages: z.array(turnHistoryMessage),
           host: jsonObjectSchema.optional(),
           userParts: z.array(userPartSchema).optional(),
+          answers: askResponseSchema.optional(),
         }),
       )
       .min(1)

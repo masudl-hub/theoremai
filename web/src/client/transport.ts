@@ -256,14 +256,17 @@ export type TheoremSteerRequest =
       turnId: string;
       /** The client's id for this steer; the turn's `stage` event names it in `injected` once it lands. */
       id: string;
-      /** The message, as a `/turn` posts one. The host makes the user message the model reads. */
-      input: Pick<TheoremTurnInput, 'text' | 'parts' | 'attachments' | 'voice'>;
+      /**
+       * The message, as a `/turn` posts one. The host makes the user message the model reads; the
+       * words of `answers` it writes from the card the reply holds.
+       */
+      input: Pick<TheoremTurnInput, 'text' | 'parts' | 'attachments' | 'voice' | 'answers'>;
       /** The ref of the conversation the turn replies in, when the page has one. */
       conversation?: string;
     }
   | {
       id: string;
-      input: Pick<TheoremTurnInput, 'text' | 'parts' | 'attachments' | 'voice'>;
+      input: Pick<TheoremTurnInput, 'text' | 'parts' | 'attachments' | 'voice' | 'answers'>;
       conversation: string;
     };
 const steerInput = theoremTurnInput.pick({
@@ -271,6 +274,7 @@ const steerInput = theoremTurnInput.pick({
   parts: true,
   attachments: true,
   voice: true,
+  answers: true,
 });
 const theoremSteerRequest = z.union([
   z.object({

@@ -374,7 +374,7 @@ await chat.submit();
 - Your `prepare` reads `turn.input.parts`. The page can send any `kind` and `id`, so check that this person may use what they name.
 - The model reads the text, not the parts. Earlier messages reach the model as text.
 - A queued, stashed, steered, or restored message keeps its parts, and so does the saved transcript.
-- With your own `intake`, call `personMessageOf(steer, refText)` to build the message.
+- With your own `intake`, call `personMessageOf(steer, refText, answersText)` to build the message. For a steer of a card's answers, pass `sent.answersText` as `answersText`.
 
 ### Answer a card of questions
 
@@ -394,11 +394,11 @@ if (asked) {
 
 - To build your own card, keep an `AskDraft` with `askDraftStart`, `askDraftAnswer`, `askDraftClear` and `askDraftGo`. `askDraftQuestion` is the question on screen, `askDraftAction` what the main button does (`agent_decides`, `next` or `submit`), `askDraftDecide` leaves the question to the agent, `askDraftIssues` says what does not fit yet, and `askDraftResponse` or `askSkipped` is what you send. For "Something else", `askOwnWords(answer)` is the person's own words in an answer, and `askWithOwnWords(question, answer, text)` is the answer with them: beside their pick, or alone when they picked nothing.
 - `answer` checks the answers against the card first (`askResponseIssues`) and sends nothing when they do not fit: it returns their issues. It returns `null` when no card waits.
-- Answers given while the reply runs wait in the queue as answers, and go once it ends. They have no Edit (`isEditable` is `false`, and `restorePending` leaves them where they are): to change them, remove them, and the card opens again.
-- The page sends only `answers`. The server finds the card in its own copy of the conversation, checks the answers again, and writes the message's text from them (`askResponseText`). A `text` or `parts` sent beside them is refused.
+- Answers given while the reply runs steer it: they go with `transport.steer`, the reply reads them at its next step, and it goes on in the same reply. In a stateless chat they wait in the queue and go once the reply ends. They have no Edit (`isEditable` is `false`, and `restorePending` leaves them where they are), and the composer's tray does not show them: the transcript shows them under the call that asked, sending.
+- The page sends only `answers`. The server finds the card in its own copy of the conversation, or in the reply that runs on it now, checks the answers again, and writes the message's text from them (`askResponseText`). A `text` or `parts` sent beside them is refused.
 - The model reads that text. The saved transcript keeps the answers typed on the message's `user-text` block, as `answers`.
 - Only a conversation the server keeps can be answered. In a stateless chat the only copy of the card is the page's, so the server refuses answers with `session.answers_closed`, as it does answers to a card that is no longer open.
-- A host that saves each message itself (`intake`) gets a message of answers with no `text`. `sent.answersText` is its words, checked against the open card: save them as the message's words, and keep `sent.message.answers` on its `user-text` block.
+- A host that saves each message itself (`intake`) gets a message of answers with no `text`, from a `/turn` or a `/steer`. `sent.answersText` is its words, checked against the open card: save them as the message's words, and keep `sent.message.answers` on its `user-text` block. A stage handler that hands the message to the reply passes them as the inject's `answers`.
 - With `tools.showData: false` the card still reaches the page: it is the one output a person gets.
 
 ### Messages the host saved
@@ -897,6 +897,8 @@ The inbox is named as follows:
 | --- | --- | --- |
 | A stored chat | The conversation id, and the session. | Process memory, and the session store for the ended calls. |
 | A chat that keeps no conversation (`providerContinuation.history: 'stateless'`) | The run: the `turnId` the page sent, and the session. | Process memory, for as long as the run lasts. |
+
+A steer can carry a card's `answers` in place of words. The server writes their words from the card the running reply asked, which it reads from that reply's lines in process memory until the reply's save holds it, and the `user-text` block keeps them typed.
 
 A page that has a conversation steers and stops by `{ conversation }`. The page's own turn also answers to its `turnId` while it runs, so a steer or stop that names only the turn reaches the same inbox. Both inboxes live in process memory, so a steer must reach the process that runs the reply. A message that waits when a stateless run ends is lost with the run, and the page sends it again. A steer with no reply running is refused with `session.turn_ended`.
 

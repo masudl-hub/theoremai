@@ -716,6 +716,7 @@ export type TheoremChatTranscriptProps<Host extends JsonObject = JsonObject> = O
   | 'streaming'
   | 'delivery'
   | 'outgoing'
+  | 'pendingMessages'
   | 'onRetry'
   | 'onEdit'
   | 'answering'
@@ -770,6 +771,7 @@ export function TheoremChatTranscript<Host extends JsonObject = JsonObject>({
       streaming={chat.streaming}
       delivery={chat.delivery}
       outgoing={chat.outgoing}
+      pendingMessages={chat.pendingMessages}
       // why: While the host holds sends, a Not sent message waits with Retry off; Edit still works.
       onRetry={chat.held ? undefined : (id) => void chat.controller.retry(id)}
       onEdit={(id) => void chat.controller.edit(id)}

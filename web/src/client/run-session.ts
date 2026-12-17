@@ -19,6 +19,7 @@ import {
   type EncodedBlob,
   isUnknownConversation,
   type TheoremTransport,
+  type TheoremTurnInput,
   type TheoremTurnRequest,
 } from './transport.ts';
 import {
@@ -126,6 +127,20 @@ type PreparedTurnOutcome =
       encodedVoice?: EncodedBlob[];
     };
 
+/**
+ * What a message says, as a turn or a steer posts it.
+ * invariant: A message of answers sends only them; the host writes its text from its own card.
+ */
+export function saidOf(
+  draft: Pick<UserTurnDraft, 'text' | 'parts' | 'answers'>,
+): Pick<TheoremTurnInput, 'text' | 'parts' | 'answers'> {
+  if (draft.answers) return { answers: draft.answers };
+  return {
+    ...(draft.text?.trim() ? { text: draft.text } : {}),
+    ...(draft.parts ? { parts: draft.parts } : {}),
+  };
+}
+
 /** A run that never went out: nothing streamed, and the message did not post. */
 function unsent(session: InterfaceTurnSession, failure: TurnFailure): RunOutcome {
   return { session, events: [], posted: false, failure };
@@ -150,13 +165,7 @@ async function streamPreparedTurn(
     args.iface,
     args.session,
     {
-      // invariant: A message of answers sends only them; the host writes its text from its own card.
-      ...(args.prepared.draft.answers
-        ? { answers: args.prepared.draft.answers }
-        : {
-            ...(args.prepared.draft.text ? { text: args.prepared.draft.text } : {}),
-            ...(args.prepared.draft.parts ? { parts: args.prepared.draft.parts } : {}),
-          }),
+      ...saidOf(args.prepared.draft),
       ...(args.encodedAttachments?.length ? { attachments: args.encodedAttachments } : {}),
       ...(args.encodedVoice?.length ? { voice: args.encodedVoice } : {}),
     },

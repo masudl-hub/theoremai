@@ -978,6 +978,41 @@ Deno.test('applyStageResult: an inject carries the host values the app gave it',
   }
 });
 
+Deno.test("applyStageResult: an inject carries the person's answers, typed", () => {
+  const messages = [{ role: 'user' as const, content: 'When: Fall' }];
+  const answers = {
+    callId: 'call-1',
+    status: 'answered' as const,
+    answers: [
+      {
+        questionId: 'when',
+        kind: 'single_select' as const,
+        mode: 'answered' as const,
+        value: 'fall',
+      },
+    ],
+  };
+  const applied = applyStageResult({
+    stage: 'post_tool',
+    injectAllowed: true,
+    result: { injects: [{ id: 'a', messages, answers }] },
+  });
+  assertEquals(applied.warnings, []);
+  assertEquals(injectedStageEvent('post_tool', applied.injects ?? [])?.injected, [
+    { id: 'a', messages, answers },
+  ]);
+  const refused = applyStageResult({
+    stage: 'post_tool',
+    injectAllowed: true,
+    result: { injects: [{ id: 'a', messages, answers: { callId: 'call-1' } }] },
+  });
+  assertEquals(refused.injects, undefined);
+  assertEquals(
+    refused.warnings.map((w) => [w.code, w.field]),
+    [['inject_answers_invalid', 'injects']],
+  );
+});
+
 Deno.test('applyStageResult: injects pass the gates an inject passes', () => {
   const result = { injects: [{ id: 'a', messages: [{ role: 'user', content: 'one' }] }] };
   for (const [input, code] of [

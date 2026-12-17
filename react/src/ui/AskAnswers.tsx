@@ -9,7 +9,7 @@ import {
   askAnswerText,
   type LabelOverrides,
 } from '@theoremjs/agents';
-import type { TranscriptBlock } from '@theoremjs/agents/interface';
+import type { ComposerPendingMessage, TranscriptBlock } from '@theoremjs/agents/interface';
 import type { OutgoingMessage } from '@theoremjs/web/client';
 import { useLabels } from './labels-provider.tsx';
 import { type MediaViewerItem, useMediaViewer } from './media-viewer.tsx';
@@ -36,12 +36,13 @@ export function answersOf(blocks: readonly TranscriptBlock[]): AskResponse | und
 
 /**
  * Each card's answers by the call that asked: the person's messages the host has first, then those
- * on their way that it does not have yet.
+ * on their way that it does not have yet, sent or waiting (`pending`) to steer the reply.
  * invariant: A card is answered once, so a call has at most one such message.
  */
 export function askSentByCall(
   messages: readonly { blocks: readonly TranscriptBlock[]; stopped?: string | undefined }[],
   outgoing: readonly OutgoingMessage[] = [],
+  pending: readonly Pick<ComposerPendingMessage, 'id' | 'draft'>[] = [],
 ): ReadonlyMap<string, AskSent> {
   const sent = new Map<string, AskSent>();
   for (const { blocks, stopped } of messages) {
@@ -67,6 +68,11 @@ export function askSentByCall(
             reason: message.failure.error,
           },
     );
+  }
+  for (const message of pending) {
+    const response = message.draft.answers;
+    if (!response || sent.has(response.callId)) continue;
+    sent.set(response.callId, { response, delivery: 'sending', messageId: message.id });
   }
   return sent;
 }

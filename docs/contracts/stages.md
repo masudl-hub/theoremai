@@ -296,9 +296,13 @@ warning. An entry that is a person's message with refs can carry
 `userParts`, that message's [typed parts](./kernel.md#typed-message-parts).
 The `injected` entry and the person's transcript block carry them, with their
 text redacted as the message is. Parts that are not text and refs refuse all
-the injects with an `inject_user_parts_invalid` warning. Where
+the injects with an `inject_user_parts_invalid` warning. An entry that is the
+person's answers to a card of questions can carry `answers`, the typed
+response; its messages hold them in words. The `injected` entry and the
+person's `user-text` block carry them. A value that is not a response refuses
+all the injects with an `inject_answers_invalid` warning. Where
 the messages land in the conversation — not when the handler returns — the
-kernel emits `{ type: 'stage', stage, callId?, toolName?, injected: [{ id, messages, host?, userParts? }] }`
+kernel emits `{ type: 'stage', stage, callId?, toolName?, injected: [{ id, messages, host?, userParts?, answers? }] }`
 naming the injects that landed at that stage, each with the messages it added as the model reads
 them (after the `injected` guardrails), and `released` when a draft
 dropped (see 7). An inject that never lands (a

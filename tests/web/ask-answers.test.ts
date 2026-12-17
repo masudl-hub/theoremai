@@ -167,7 +167,7 @@ Deno.test('the card stays asked while the reply goes on with other tools', () =>
  * A reply that asks the card once, then answers in words, on a handler the test drives as a page
  * would. With `goesOn`, the reply calls another tool after the card and writes before it ends.
  */
-function askingApp(options: { stateless?: boolean; goesOn?: boolean } = {}) {
+function askingApp(options: { stateless?: boolean; goesOn?: boolean; holds?: Promise<void> } = {}) {
   const histories: (TurnHistoryMessage[] | undefined)[] = [];
   let calls = 0;
   const model: TurnModel = {
@@ -190,6 +190,7 @@ function askingApp(options: { stateless?: boolean; goesOn?: boolean } = {}) {
           yield { type: 'done' as const, stop: { kind: 'tool' as const } };
           return;
         }
+        if (calls === 2) await options.holds;
         if (options.goesOn && calls === 2) {
           yield {
             type: 'tool' as const,
@@ -296,6 +297,68 @@ Deno.test('answers to a closed card, with words of their own, or that do not fit
   await refused({ answers });
 });
 
+/** A reply that asked the card and goes on, held until `release`, and the call id it gave the card. */
+async function asking(transport: ReturnType<typeof askingApp>['transport']) {
+  const seen = { ref: '', callId: '' };
+  let shown = () => {};
+  const asked = new Promise<void>((resolve) => {
+    shown = resolve;
+  });
+  const line: ChatLineSink = (event) => {
+    if (event.type === 'conversation') seen.ref = event.ref;
+    if (event.type !== 'tool' || event.tool.phase !== 'complete') return;
+    seen.callId = event.tool.callId;
+    shown();
+  };
+  const reply = transport.turn({ input: { text: 'Plan a trip' } }, line);
+  await asked;
+  return { ...seen, reply };
+}
+
+Deno.test('answers given while the reply runs steer it, in words the host writes from its card', async () => {
+  let release = () => {};
+  const holds = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const { transport, histories } = askingApp({ holds });
+  const { ref, callId, reply } = await asking(transport);
+  const answers = answerTo(callId);
+  await transport.steer({ conversation: ref, id: 'answers-1', input: { answers } });
+  release();
+  await reply;
+  const words = askResponseText(CARD, answers);
+  assert(
+    JSON.stringify(histories.at(-1)).includes(JSON.stringify(words).slice(1, -1)),
+    'the reply reads the answers in words',
+  );
+  const { transcript } = await transport.conversation({ conversation: ref });
+  const sent = transcript.filter((block) => block.kind === 'user-text');
+  assertEquals(sent.length, 2, 'the answers land in the reply, not as a message after it');
+  const [, answered] = sent;
+  assert(answered?.kind === 'user-text');
+  assertEquals([answered.text, answered.answers], [words, answers]);
+  assertEquals(askedIn(transcript), null, 'the card is answered');
+});
+
+Deno.test('answers steered into a reply are checked against the card it asked', async () => {
+  let release = () => {};
+  const holds = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const { transport } = askingApp({ holds });
+  const { ref, callId, reply } = await asking(transport);
+  const steer = (input: { answers: AskResponse; text?: string }) =>
+    transport.steer({ conversation: ref, id: crypto.randomUUID(), input });
+  const other = await assertRejects(() =>
+    steer({ answers: { ...answerTo(callId), callId: 'call-9' } }),
+  );
+  assert(isTheoremStreamError(other));
+  assertEquals(other.copy, { key: 'error.request' }, 'answers to another call do not fit');
+  await assertRejects(() => steer({ answers: answerTo(callId), text: 'mine' }));
+  release();
+  await reply;
+});
+
 Deno.test('a chat the host does not keep has no card to check answers against', async () => {
   const { transport } = askingApp({ stateless: true });
   const { line } = refOf();
@@ -305,6 +368,61 @@ Deno.test('a chat the host does not keep has no card to check answers against', 
   assert(isTheoremStreamError(error));
   assertEquals(error.copy, { key: 'session.answers_closed' });
 });
+
+Deno.test('answers given while a kept reply runs steer it, and nothing waits once it ends', async () => {
+  let release = () => {};
+  const holds = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const { transport, histories } = askingApp({ holds });
+  const chat = createChatController({ transport, iface: keptInterface() });
+  const shown = new Promise<void>((resolve) => {
+    const stop = chat.subscribe(() => {
+      if (!chat.getState().asked) return;
+      stop();
+      resolve();
+    });
+  });
+  const running = chat.sendText('Plan a trip');
+  await shown;
+  const { asked } = chat.getState();
+  assert(asked && chat.getState().streaming);
+  const answers = answerTo(asked.callId);
+  const answering = chat.answer(answers);
+  assertEquals(chat.getState().asked, null, 'the card closes once its answers are on their way');
+  await answering;
+  release();
+  await running;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  const state = chat.getState();
+  assertEquals(state.pendingMessages, [], 'nothing waits once the reply ends');
+  assertEquals(state.outgoing, []);
+  const sent = state.blocks.filter((block) => block.kind === 'user-text');
+  assertEquals(
+    sent.map((block) => (block.kind === 'user-text' ? (block.answers ?? null) : null)),
+    [null, answers],
+    'the answers land in the reply that asked',
+  );
+  assertEquals(histories.length, 3, 'one reply: it asks, goes on, and reads the answers');
+  assertEquals(state.blocks.filter((block) => block.kind === 'turn-done').length, 1);
+});
+
+/** The page's interface for the profile `askingApp` serves, kept by the host. */
+function keptInterface(): ComposerProfileInterface {
+  const iface = interfaceFromProfile(
+    defineProfile({
+      id: 'ask-answers',
+      type: 'text',
+      identity: { handle: 'helper', system: 'You reply.' },
+      models: { stub: { protocol: 'scripted', provider: 'scripted', apiId: 'stub-model' } },
+      tools: { allow: ['ask_user_question', 'stub_tool'] },
+      inputs: { text: true },
+    }),
+    defaultKernelScope.tools,
+  );
+  if (iface.type !== 'text') throw new Error('expected a text interface');
+  return iface;
+}
 
 function statelessInterface(): ComposerProfileInterface {
   const iface = interfaceFromProfile(

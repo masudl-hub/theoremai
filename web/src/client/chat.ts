@@ -53,6 +53,7 @@ import {
   type RunOutcome,
   resumeInterfaceTool,
   type StreamView,
+  saidOf,
   streamInterfaceDraftTurn,
   streamInterfaceWake,
   userBlocksOfDraft,
@@ -615,8 +616,7 @@ function steerInput(draft: UserTurnDraft): TheoremSteerRequest['input'] {
   const attachments = extractInlineEncodedAttachments(draft.attachments);
   const voice = extractInlineEncodedAttachments(draft.voice);
   return {
-    ...(draft.text?.trim() ? { text: draft.text } : {}),
-    ...(draft.parts ? { parts: draft.parts } : {}),
+    ...saidOf(draft),
     ...(attachments ? { attachments } : {}),
     ...(voice ? { voice } : {}),
   };
@@ -1691,7 +1691,9 @@ class Chat implements ChatController {
   /**
    * Sends `draft` as `id`. It shows in the transcript at once, sending, and joins the host's
    * transcript once the host has it; one the host never took stays, Not sent, to retry or edit.
-   * While a reply runs or waits on a gate it can't go: it waits in the queue instead.
+   * While a reply runs or waits on a gate it can't go: it waits in the queue instead. Answers to
+   * a card the running reply asked steer that reply, which goes on with them, where the host keeps
+   * the conversation.
    */
   async #sendOut(
     id: string,
@@ -1704,7 +1706,10 @@ class Chat implements ChatController {
     // why: Send now has stopped what ran already; a reply stopped elsewhere may still read as running until it lets go.
     if (!options.now && (this.#busy || (this.#state.phase !== 'idle' && !options.walkAway))) {
       this.#set({ outgoing: others });
-      await this.pend(createComposerPendingMessage({ kind: 'queue', draft, id }));
+      // why: Only a host that keeps the conversation holds the card to check answers against.
+      const steers = draft.answers && keepsConversation(iface) && this.#steerTarget();
+      const kind = steers ? 'steer' : 'queue';
+      await this.pend(createComposerPendingMessage({ kind, draft, id }));
       return;
     }
     const kept = this.#state.outgoing.find((m) => m.id === id);

@@ -364,17 +364,14 @@ function PendingActions(props: PendingRowProps) {
   const remove = t('@theorem.composer.pending.remove');
   return (
     <HStack gap={0.5}>
-      {/* why: Answers change on their card, which opens again once they are removed. */}
-      {isEditable(message) ? (
-        <IconButton
-          label={edit}
-          tooltip={edit}
-          size="sm"
-          variant="ghost"
-          icon={icon(Icons.edit)}
-          onClick={() => props.onRestore(message.id)}
-        />
-      ) : null}
+      <IconButton
+        label={edit}
+        tooltip={edit}
+        size="sm"
+        variant="ghost"
+        icon={icon(Icons.edit)}
+        onClick={() => props.onRestore(message.id)}
+      />
       {message.kind === 'stash' ? (
         <IconButton
           label={queue}
@@ -935,14 +932,16 @@ function composerTray(
   stagedFiles: ReturnType<typeof useStagedFiles>,
   onVoiceRemove: () => void,
 ): ComposerTray | undefined {
+  // why: A card's answers on their way show under the call that asked, not with the messages.
+  const pendingMessages = props.pendingMessages.filter(isEditable);
   const summary = composerDrawerSummary({
-    pendingMessages: props.pendingMessages,
+    pendingMessages,
     attachmentCount: props.pendingFiles.length + props.pendingVoice.length,
   });
   if (!summary) return undefined;
   const content = (
     <PendingDrawerContent
-      messages={props.pendingMessages}
+      messages={pendingMessages}
       {...stagedFiles}
       voiceFiles={props.pendingVoice}
       pendingActions={{

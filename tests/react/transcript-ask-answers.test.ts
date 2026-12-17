@@ -111,6 +111,33 @@ Deno.test("a card's answers hang under the call that asked, not in a message of 
   }
 });
 
+Deno.test('answers the reply took while it ran keep it one reply', () => {
+  const after = { id: 'a3', kind: 'text', text: 'You chose mint.' };
+  const done = { id: 'd1', kind: 'turn-done', stop: { kind: 'completed' }, workedMs: 36_000 };
+  const text = words(drawn([asked, said, answersBlock(answered), after, done]));
+  assertEquals(text.split(' Orchid ').length - 1, 1, text);
+  assertEquals(text.split('Worked for').length - 1, 1, text);
+  assert(text.indexOf('The card is open.') < text.indexOf('You chose mint.'), text);
+  const later = words(drawn([asked, { ...done, id: 'd0' }, answersBlock(answered), after, done]));
+  assertEquals(later.split(' Orchid ').length - 1, 2, 'answers after the reply ended get a reply');
+});
+
+Deno.test('a running reply that took answers is drawn once, under one key', () => {
+  const warned: string[] = [];
+  const error = console.error;
+  console.error = (...args: unknown[]) => warned.push(args.map(String).join(' '));
+  try {
+    const text = words(drawn([asked, said, answersBlock(answered)], { streaming: true }));
+    assertEquals(text.split(' Orchid ').length - 1, 1, text);
+  } finally {
+    console.error = error;
+  }
+  assertEquals(
+    warned.filter((line) => line.includes('same key')),
+    [],
+  );
+});
+
 Deno.test('a picture answer is drawn as a picture, not in words', () => {
   const html = drawn([asked, answersBlock(answered)]);
   const list = html.slice(html.indexOf('data-ask-answers'));
@@ -156,6 +183,24 @@ Deno.test('answers on their way show under the call as sending', () => {
         at: Date.now() + 60_000,
         blocks: [answersBlock(answered)],
         status: 'sending',
+      },
+    ],
+  });
+  const text = words(html);
+  assert(text.includes('Asked you 2 questions'), text);
+  assertEquals(text.split('Which herb first?').length - 1, 1, text);
+  assert(html.includes('aria-label="Message sending"'), text);
+});
+
+Deno.test('answers waiting to steer the reply show under the call as sending', () => {
+  const html = drawn([asked, said], {
+    pendingMessages: [
+      {
+        id: 'm1',
+        kind: 'steer',
+        draft: { text: 'Which herb first? Mint', answers: answered },
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
       },
     ],
   });

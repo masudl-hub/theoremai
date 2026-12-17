@@ -10,6 +10,7 @@ import { guardrailAttributes } from './engine/turn-trace.ts';
 import { hookFailed } from './hook-failure.ts';
 import { type JsonObject, jsonObjectSchema, jsonValueSchema } from './json.ts';
 import type { TurnStop } from './stop.ts';
+import { type AskResponse, askResponseSchema } from './tools/ask/answers.ts';
 import type { ModelToolResult, ToolFailure, ToolGate } from './tools/types.ts';
 import type {
   AwaitingUserInput,
@@ -169,6 +170,11 @@ export interface StageInject {
    * keeps. The words pass the same guardrails as the messages. The model never reads them.
    */
   userParts?: UserPart[];
+  /**
+   * When this inject is the person's answers to a card of questions: the answers, typed, which its
+   * `user-text` block keeps. The messages hold them in words, as the model reads them.
+   */
+  answers?: AskResponse;
 }
 
 /** What a stage handler returns: what it asks the turn to do. */
@@ -295,6 +301,8 @@ export interface InjectUnit {
   host?: JsonObject;
   /** {@linkcode StageInject.userParts}. */
   userParts?: UserPart[];
+  /** {@linkcode StageInject.answers}. */
+  answers?: AskResponse;
   /** {@linkcode StageResult.released}: the reply text the user has when this inject lands. */
   released?: number;
   /** {@linkcode StageResult.promote}: the tools the model may call once this inject lands. */
@@ -536,13 +544,32 @@ function namedInjectUnit(
   if (!messages) return undefined;
   const parts = userPartsOf(entry.userParts, warnings);
   if (!parts) return undefined;
-  if (entry.host === undefined) return { id, messages, ...parts };
+  const answers = answersOf(entry.answers, warnings);
+  if (!answers) return undefined;
+  if (entry.host === undefined) return { id, messages, ...parts, ...answers };
   const host = jsonObjectSchema.safeParse(entry.host);
   if (!host.success) {
     warn(warnings, 'inject_host_invalid', 'injects', 'an injects entry host must be a JSON object'); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     return undefined;
   }
-  return { id, messages, host: host.data, ...parts };
+  return { id, messages, host: host.data, ...parts, ...answers };
+}
+
+/** An entry's `answers` as its unit keeps them; a warning and `undefined` when they are not answers. */
+function answersOf(
+  value: unknown,
+  warnings: StageApplyWarning[],
+): Pick<InjectUnit, 'answers'> | undefined {
+  if (value === undefined) return {};
+  const parsed = askResponseSchema.safeParse(value);
+  if (parsed.success) return { answers: parsed.data };
+  warn(
+    warnings,
+    'inject_answers_invalid',
+    'injects',
+    'an injects entry answers must be a response to a card of questions', // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+  );
+  return undefined;
 }
 
 /** An entry's `userParts` as its unit keeps them; a warning and `undefined` when they are not parts. */
@@ -1011,6 +1038,7 @@ export function injectedStageEvent(
             messages: unit.messages,
             ...(unit.host === undefined ? {} : { host: unit.host }),
             ...(unit.userParts === undefined ? {} : { userParts: unit.userParts }),
+            ...(unit.answers === undefined ? {} : { answers: unit.answers }),
           },
         ],
   );

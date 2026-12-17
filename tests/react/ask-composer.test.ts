@@ -216,6 +216,36 @@ Deno.test('a number question shows a likely number, and − and + count from it'
   await drawn.close();
 });
 
+Deno.test('a ranked row keeps its words, so ranking moves rows and nothing else', async () => {
+  const ranking: AskCard = {
+    title: 't',
+    questions: [
+      {
+        id: 'tasks',
+        kind: 'ranking',
+        label: 'Most urgent first',
+        options: [
+          { id: 'water', label: 'Water', description: 'Check the soil first.' },
+          { id: 'mist', label: 'Mist', description: 'Spray the leaves.' },
+        ],
+      },
+    ],
+  };
+  const drawn = composer('stacked');
+  await drawn.render(askOf(ranking));
+  const rows = () => [...drawn.host.querySelectorAll('[data-ask-fill]')];
+  await act(() => (rows()[1] as HTMLElement).click());
+  assertEquals(
+    rows().map((row) => [row.getAttribute('data-ask-fill'), row.textContent?.includes('Spray')]),
+    [
+      ['filled', true],
+      ['plain', false],
+    ],
+  );
+  assert(rows()[1]?.textContent?.includes('Check the soil first.'));
+  await drawn.close();
+});
+
 Deno.test('a card opens on the draft it is given, answers and all', async () => {
   const html = await draw(CARD, {
     defaultDraft: {

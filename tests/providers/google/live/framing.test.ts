@@ -205,6 +205,27 @@ Deno.test('buildGeminiLiveSetupMessage seeds historyConfig only when history is 
   assertEquals(setupMsg.setup.historyConfig?.initialHistoryInClientContent, true);
 });
 
+Deno.test('buildGeminiLiveSetupMessage leaves historyConfig out for gemini-live-1, which refuses it', () => {
+  for (const apiId of ['gemini-live-1', 'models/gemini-live-1']) {
+    const setupMsg = buildGeminiLiveSetupMessage({
+      model: 'gemini-live-1',
+      apiId,
+      temperature: 0.7,
+      maxOutputTokens: 2048,
+      system: 'You are a helpful live assistant.',
+      builtins: [],
+      thinking: 'low',
+      input: [],
+      structured: null,
+      image: null,
+      history: [{ role: 'user', content: 'prior turn' }],
+      context: ['what the call knows'],
+      live: { voice: 'Puck' },
+    }) as { setup: Record<string, unknown> };
+    assertEquals('historyConfig' in setupMsg.setup, false, apiId);
+  }
+});
+
 Deno.test('buildGeminiLiveSetupMessage declares builtins as their own tools and functions together', () => {
   const req: ModelRequest = {
     model: 'gemini-3.1-flash-live-preview',

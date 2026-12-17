@@ -1,9 +1,11 @@
 import { assertEquals } from '@std/assert';
 import {
+  askedIn,
   blockWithoutToolData,
   eventWithoutToolData,
   type TranscriptBlock,
 } from '../../src/interface/mod.ts';
+import type { AwaitingUserInput } from '../../src/kernel/turn-events.ts';
 import type { TurnEvent } from '../../src/kernel/types.ts';
 
 const CALL = { name: 'delete_photo', callId: 'c1', at: 1 } as const;
@@ -64,6 +66,64 @@ Deno.test('a completed call keeps its label and the media it sent, not its outpu
       ],
     }),
   );
+});
+
+const ASKING: AwaitingUserInput = {
+  status: 'awaiting_user_input',
+  kind: 'questions',
+  prompt: 'Which plant first?',
+  card: {
+    title: 'Which plant first?',
+    questions: [
+      {
+        id: 'first',
+        kind: 'single_select',
+        label: 'Which plant first?',
+        options: [
+          { id: 'fern', label: 'Boston fern' },
+          { id: 'fig', label: 'Fiddle-leaf fig' },
+        ],
+      },
+    ],
+  },
+  allows: { agentDecides: true, somethingElse: true, skip: true },
+};
+
+Deno.test('a call that asks the person keeps its card, and loses what the model reads back', () => {
+  const asked = tool({
+    name: 'ask_user_question',
+    callId: 'c2',
+    at: 1,
+    phase: 'complete',
+    output: { ...ASKING, resolved: [{ ref: { kind: 'plant', id: 'fern' }, label: 'Boston fern' }] },
+    readBack: 'asked which plant first',
+  });
+  assertEquals(
+    eventWithoutToolData(asked),
+    tool({ name: 'ask_user_question', callId: 'c2', at: 1, phase: 'complete', output: ASKING }),
+  );
+});
+
+Deno.test('a saved call that asks the person still opens its card for them', () => {
+  const block: TranscriptBlock = {
+    id: 'b2',
+    kind: 'tool',
+    tool: {
+      name: 'ask_user_question',
+      callId: 'c2',
+      arguments: { title: 'Which plant first?' },
+      state: { ...CALL, callId: 'c2', phase: 'complete', output: { ...ASKING, resolved: [] } },
+    },
+  };
+  const shown = blockWithoutToolData(block);
+  assertEquals(shown && askedIn([shown]), {
+    name: 'ask_user_question',
+    callId: 'c2',
+    arguments: {},
+    prompt: 'Which plant first?',
+    card: ASKING.card,
+    allows: ASKING.allows,
+  });
 });
 
 Deno.test('an approval keeps its wording and loses the arguments it was prepared with', () => {

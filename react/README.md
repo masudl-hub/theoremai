@@ -962,7 +962,7 @@ These rules apply:
 - A reply has its values once it is saved. The chat reads the conversation again when each reply ends, so the slot gets the values then, and gets the same values after a reload. While the reply streams, `host` is empty.
 - A reply that waits on a gate has no values until it ends: its blocks reach `beforeSave` in the save after the person answers.
 - A profile that keeps no conversation (`'stateless'`) saves no reply, so `host` is always empty. Draw from `blocks` there.
-- With `tools.showData: false`, each tool call in `blocks` has `null` output and `{}` arguments, as the transcript shows it. The `host` values are unchanged.
+- With `tools.showData: false`, each tool call in `blocks` has `null` output and `{}` arguments, as the transcript shows it. A call that asks the person a card of questions keeps that card as its output, so the card still opens. The `host` values are unchanged.
 
 ### Draw beside a message's time
 

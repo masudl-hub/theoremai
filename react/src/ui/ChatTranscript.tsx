@@ -29,8 +29,14 @@ import type { ErrorKind, LabelOverrides, ToolFailure } from '@theoremjs/agents';
 import type { UserPart, UserRef } from '@theoremjs/agents/interface';
 import { stopText, type TranscriptBlock } from '@theoremjs/agents/interface';
 import type { JsonObject } from '@theoremjs/agents/kernel';
-import type { AnsweringGate, ChatState, OutgoingMessage } from '@theoremjs/web/client';
-import { citationsFromBlock, type SourceCitation } from '@theoremjs/web/client';
+import {
+  type AnsweringGate,
+  type ChatState,
+  citationsFromBlock,
+  isEditable,
+  type OutgoingMessage,
+  type SourceCitation,
+} from '@theoremjs/web/client';
 import {
   type CSSProperties,
   createContext,
@@ -277,7 +283,8 @@ const NotSentActions = createContext<{ retry?: (id: string) => void; edit(id: st
 });
 
 /** A message the host never took: its id, and why it didn't go, worded. */
-type NotSentNotice = { id: string; reason: string };
+/** A Not sent message's row: its id, why, and whether Edit can put it back in the composer. */
+type NotSentNotice = { id: string; reason: string; isEditable: boolean };
 
 /** When a reply shows its name (`ChatTranscriptProps.nameAppears`). */
 const NameTiming = createContext<NameAppears>('at-start');
@@ -470,10 +477,11 @@ function Stopped({ label }: { label: string }) {
 /**
  * A message the host never took: its status row in the failed state, under the message where a
  * sent one shows Sent and its time. A warning mark and Not sent, with Retry and Edit beside them,
- * then why on a line of its own. No time or copy button: it was never sent. It shows whether or
- * not the message is hovered, as what to do next.
+ * then why on a line of its own; answers to a card have Retry only, since the card is open again.
+ * No time or copy button: it was never sent. It shows whether or not the message is hovered, as
+ * what to do next.
  */
-function NotSent({ id, reason }: NotSentNotice) {
+function NotSent({ id, reason, isEditable: editable }: NotSentNotice) {
   const t = useLabels();
   const actions = useContext(NotSentActions);
   return (
@@ -488,9 +496,11 @@ function NotSent({ id, reason }: NotSentNotice) {
             <Link type="supporting" isDisabled={!actions.retry} onClick={() => actions.retry?.(id)}>
               {t('@theorem.transcript.retry')}
             </Link>
-            <Link type="supporting" onClick={() => actions.edit(id)}>
-              {t('@theorem.transcript.edit')}
-            </Link>
+            {editable ? (
+              <Link type="supporting" onClick={() => actions.edit(id)}>
+                {t('@theorem.transcript.edit')}
+              </Link>
+            ) : null}
           </HStack>
         }
       />
@@ -2286,7 +2296,13 @@ function outgoingRow(message: OutgoingMessage): ReactElement {
       at={message.at}
       {...(message.status === 'sending'
         ? { status: 'sending' as const }
-        : { notSent: { id: message.id, reason: message.failure.error } })}
+        : {
+            notSent: {
+              id: message.id,
+              reason: message.failure.error,
+              isEditable: isEditable(message),
+            },
+          })}
       isNewest
     />
   );

@@ -26,6 +26,7 @@ export {
   type ChatState,
   type ChatUpdate,
   createChatController,
+  isEditable,
   keptOutgoing,
   keptPending,
   type MessageDelivery,

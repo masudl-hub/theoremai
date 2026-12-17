@@ -175,7 +175,7 @@ To draw your own figures like the trace panel does, `@theoremjs/react/ui` also e
 | `initialFiles` | The files that the composer starts with, staged to send. The component reads them once, when it mounts. |
 | `initialVoice` | The voice notes that the composer starts with, staged to send. The component reads them once, when it mounts. |
 | `initialPending` | The messages that the composer starts with set aside: queued, stashed, or steering, as `createComposerPendingMessage` from `@theoremjs/agents/interface` makes them, or as `keptPending` kept them before a reload. A queued one sends once the chat has read the conversation and is idle. The component reads them once, when it mounts. |
-| `initialNotSent` | The messages that the transcript starts with Not sent, as `keptOutgoing` kept them before a reload. Each shows with Retry and Edit. One still on its way when the page closed waits until the chat has read the conversation. The component reads them once, when it mounts. |
+| `initialNotSent` | The messages that the transcript starts with Not sent, as `keptOutgoing` kept them before a reload. Each shows with Retry and Edit; answers to a card show with Retry only, since the card is open again. One still on its way when the page closed waits until the chat has read the conversation. The component reads them once, when it mounts. |
 | `sentIdOf` | Returns the id a message was sent under, from the `host` of a block your app saved. A message on its way or Not sent leaves as soon as the host's copy shows. |
 | `chatRef` | Sends a message, stops a reply, or focuses the composer from your code. See below. |
 | `composer` | `false` leaves the composer out. The chat is the transcript alone, and your own control sends through `chatRef`. Default: `true`. |

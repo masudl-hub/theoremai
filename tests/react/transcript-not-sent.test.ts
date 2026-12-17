@@ -113,6 +113,29 @@ Deno.test('a Not sent message shows after the transcript with why, Retry and Edi
   await view.close();
 });
 
+Deno.test('answers to a card that were not sent offer Retry only: they change on the card', async () => {
+  const answers = { callId: 'call-1', status: 'skipped' };
+  const view = await drawn([
+    {
+      id: 'm1',
+      draft: { text: 'I skipped these questions.', answers },
+      at: later,
+      blocks: [{ id: 'a1', kind: 'user-text', text: 'I skipped these questions.', answers }],
+      status: 'not_sent',
+      failure,
+    },
+  ]);
+  const text = view.host.textContent ?? '';
+  assert(text.includes('Not sentRetryOrchid could not be reached.'), text);
+  assertEquals(
+    [...view.host.querySelectorAll('button')].some((b) => b.textContent === 'Edit'),
+    false,
+  );
+  await view.press('Retry');
+  assertEquals(view.retried, ['m1']);
+  await view.close();
+});
+
 Deno.test('a message on its way shows sending, with no Retry or Edit', async () => {
   const view = await drawn([
     {

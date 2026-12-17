@@ -28,7 +28,7 @@ import {
   askDraftStart,
   askSkipped,
 } from '../../web/src/client/ask-draft.ts';
-import { createChatController } from '../../web/src/client/chat.ts';
+import { createChatController, isEditable } from '../../web/src/client/chat.ts';
 import {
   type ChatLineSink,
   createHttpTransport,
@@ -360,7 +360,7 @@ Deno.test('the page holds the open card, and sends the answers alone as the next
   assertEquals(await chat.answer(ANSWERED), null);
 });
 
-Deno.test('answers the host never takes stay Not sent, the card opens again, and Retry sends them', async () => {
+Deno.test('answers the host never takes stay Not sent, the card opens again, and Retry, not Edit, sends them', async () => {
   const host = askingApp();
   const sent: TheoremTurnRequest[] = [];
   let down = false;
@@ -389,6 +389,10 @@ Deno.test('answers the host never takes stay Not sent, the card opens again, and
     [askResponseText(CARD, answers), answers],
   );
   assertEquals(chat.getState().asked?.callId, asked.callId);
+  assertEquals(isEditable(message), false);
+  await chat.edit(message.id);
+  assertEquals(chat.getState().outgoing, [message], 'Edit leaves answers where they are');
+  assertEquals(chat.getState().draftText, '');
   down = false;
   await chat.retry(message.id);
   assertEquals(sent.at(-1)?.input, { answers });

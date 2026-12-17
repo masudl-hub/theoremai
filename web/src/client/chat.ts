@@ -189,6 +189,14 @@ export type OutgoingMessage = {
 } & ({ status: 'sending' } | { status: 'not_sent'; failure: ClientFailure });
 
 /**
+ * Whether a Not sent message can go back to the composer (`edit`). Answers to a card cannot:
+ * the card opens again beside them, where they change, so they offer Retry only.
+ */
+export function isEditable(message: Pick<OutgoingMessage, 'draft'>): boolean {
+  return message.draft.answers === undefined;
+}
+
+/**
  * A message the host does not have, as a page keeps it across a reload: `state.outgoing`'s,
  * without its blocks. `failure` is why it was not sent. A message still on its way when the page
  * closed has none: once the chat has read the conversation it leaves if the host has it
@@ -348,7 +356,8 @@ export type ChatController = {
   retry(id: string): Promise<void>;
   /**
    * Takes a Not sent message out of the transcript and puts it back in the composer. What the
-   * composer holds is stashed first, so nothing typed is lost.
+   * composer holds is stashed first, so nothing typed is lost. Answers to a card stay where they
+   * are (`isEditable`): they change on the card.
    */
   edit(id: string): Promise<void>;
   /** Moves a stashed message into the queue. At idle, the queue starts sending. */
@@ -1187,7 +1196,7 @@ class Chat implements ChatController {
 
   edit = async (id: string): Promise<void> => {
     const message = this.#state.outgoing.find((m) => m.id === id);
-    if (message?.status !== 'not_sent') return;
+    if (message?.status !== 'not_sent' || !isEditable(message)) return;
     try {
       await this.#restore(composerFieldsFromDraft(message.draft));
       this.#set({ outgoing: this.#state.outgoing.filter((m) => m.id !== id) });

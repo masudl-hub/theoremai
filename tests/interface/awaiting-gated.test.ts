@@ -48,8 +48,11 @@ Deno.test('awaitingFromEvents: reads the card ask_user_question awaits', () => {
         },
       },
     },
+    { type: 'tool', tool: { name: 'lookup', callId: 'b1', arguments: {} } },
+    { type: 'tool', tool: { name: 'lookup', callId: 'b1', at: 1, phase: 'complete', output: {} } },
     { type: 'done', stop: { kind: 'completed' } },
   ];
+  // why: The reply goes on with another call after the card; the card still waits.
   const awaiting = awaitingFromEvents(events);
   assertEquals(awaiting?.name, 'ask_user_question');
   assertEquals(awaiting?.callId, 'a1');

@@ -189,11 +189,18 @@ export type OutgoingMessage = {
 } & ({ status: 'sending' } | { status: 'not_sent'; failure: ClientFailure });
 
 /**
- * Whether a Not sent message can go back to the composer (`edit`). Answers to a card cannot:
- * the card opens again beside them, where they change, so they offer Retry only.
+ * Whether a Not sent or pending message can go back to the composer (`edit`, `restorePending`).
+ * Answers to a card cannot: the card opens again once they are not on their way, and they change
+ * there, so a Not sent one offers Retry only.
  */
 export function isEditable(message: Pick<OutgoingMessage, 'draft'>): boolean {
   return message.draft.answers === undefined;
+}
+
+/** Whether answers to a card wait in the queue or are sending. Not sent ones are not on their way. */
+function answersOnTheirWay(state: Pick<ChatState, 'outgoing' | 'pendingMessages'>): boolean {
+  const sending = state.outgoing.filter((m) => m.status === 'sending');
+  return [...sending, ...state.pendingMessages].some((m) => !isEditable(m));
 }
 
 /**
@@ -275,8 +282,9 @@ export type ChatState = {
    */
   waitingGate: GatedToolContext | null;
   /**
-   * The card of questions the conversation waits on: the last call of the last reply, when it
-   * asked the person. `null` while a reply streams, and once the person has written since.
+   * The card of questions the conversation waits on: the last call that asked the person since
+   * they last wrote (`askedIn`). It shows as soon as it is asked, while the reply goes on. `null`
+   * while its answers are queued or sending, and once the person has written since.
    */
   asked: AwaitingToolContext | null;
   session: InterfaceTurnSession;
@@ -346,7 +354,10 @@ export type ChatController = {
    */
   sendNow(source?: ComposerPendingMessage): Promise<void>;
   menuAction(action: ComposerMenuAction): void;
-  /** Puts a pending message back in the composer. What the composer holds is stashed first. */
+  /**
+   * Puts a pending message back in the composer. What the composer holds is stashed first.
+   * Answers to a card stay queued (`isEditable`); removing them opens the card again.
+   */
   restorePending(id: string): Promise<void>;
   /**
    * Sends a Not sent message again under its id, so a host that has it already keeps one copy.
@@ -1179,7 +1190,7 @@ class Chat implements ChatController {
 
   restorePending = async (id: string): Promise<void> => {
     const message = this.#state.pendingMessages.find((m) => m.id === id);
-    if (!message || message.saved) return;
+    if (!message || message.saved || !isEditable(message)) return;
     try {
       await this.#takeBack(message);
     } catch (err) {
@@ -1370,7 +1381,8 @@ class Chat implements ChatController {
     next.phase = running ? 'streaming' : next.session.gatedTool ? 'gated' : 'idle';
     const gate = next.session.gatedTool;
     next.waitingGate = next.phase === 'gated' && gate && gate.gateKind !== 'page' ? gate : null;
-    next.asked = next.phase === 'idle' ? askedIn(next.blocks) : null;
+    // why: The card shows once it is asked, while the reply goes on, and closes once its answers are on their way.
+    next.asked = answersOnTheirWay(next) ? null : askedIn([...next.blocks, ...next.streamBlocks]);
     this.#state = next;
     if (this.#flushQueued) return;
     this.#flushQueued = true;

@@ -427,7 +427,7 @@ If the person sends a new message while a gate is open, the server cancels the o
 
 ### Questions
 
-When a reply ends on `ask_user_question`, the composer becomes the card of questions (`AskComposer`). It shows one question at a time: its words and the line under them, its field, and an empty "Something else…" field for the person's own words. The main button leaves the question to the agent ("You decide") while it has no answer, then reads Next, then sends from the last question. Back and the progress (`1/3`) show on a card of more than one question; the close button skips the card. Choices are filled rows, each with the digit key that picks it.
+When a reply asks with `ask_user_question`, the composer grows into the card of questions: the same surface, eased to the card's size, while the reply may still run beside it with its stop. It shows one question at a time: its words and the line under them, its field, and an empty "Something else…" field for the person's own words. The main button leaves the question to the agent ("You decide") while it has no answer, then reads Next, then sends from the last question. Back and the progress (`1/3`) show on a card of more than one question; the close button skips the card. Choices are filled rows, each with the digit key that picks it.
 
 The card shows only what the tool's settings allow: no "You decide", "Something else" or skip where they are off. The answers go as the person's next message (`chat.answer`); the server checks them against its own copy of the card.
 
@@ -450,11 +450,11 @@ const looks = stylex.create({ heading: { letterSpacing: '-0.02em' } });
 
 - `fields` draws a kind of question your own way. Each field gets `AskFieldProps`: the question, its answer so far, `onAnswer`, and `invalid`. `ASK_FIELDS` holds Theorem's.
 - `slots` draws `heading`, `progress`, `skip`, `somethingElse`, `back` or `primary` your own way. Each gets `AskSlotProps`. `AskHeading`, `AskProgress`, `AskSkip`, `AskSomethingElse`, `AskBack` and `AskPrimary` are Theorem's, to wrap or reuse.
-- `xstyle` takes StyleX styles by part (`AskPart`): `composer`, `heading`, `description`, `progress`, `field`, `option`, `somethingElse`, `skip`, `back`, `primary`.
+- `xstyle` takes StyleX styles by part (`AskPart`): `header`, `heading`, `description`, `progress`, `field`, `option`, `somethingElse`, `skip`, `back`, `primary`.
 - Every word is a label under `@theorem.ask.*`; see [Wording](#wording).
 - `defaultDraft` opens the card on a draft you kept, and `onDraftChange` tells you of each change, so a half-answered card survives a reload.
 - `uploadImage` turns a picture into your own address for it. Without it, an `image_upload` question cannot be answered.
-- `ask={false}` keeps the composer, and the person answers in words. Outside `TheoremChat`, draw `AskComposer` with `asked={chat.asked}` and `onAnswer={chat.handleAnswer}`.
+- `ask={false}` keeps the composer, and the person answers in words. Outside `TheoremChat`, give `TheoremChatComposer` the same `ask`.
 
 ## Other profile types
 
@@ -858,7 +858,7 @@ function Dock({ chat, iface }) {
 }
 ```
 
-`TheoremChatComposer` takes `layout`, `icons`, `pills`, `anotherDevice`, `trayChevron`, `placeholder`, `inputRef`, `inputComponent`, `triggers`, `refText`, `renderRef`, `emptyAction`, `renderStatus`, `renderPillWords`, and `footnote`. Pass it the `refText` you gave `useTheoremChat`. `TheoremChatTranscript` takes the props of `ChatTranscript` that the chat does not give: `handle`, `emptyState`, `dividers`, `usage`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `toolFailureReasonKinds`, `showWorkStatus`, `showResumedNotice`, `nameAppears`, `renderRef`, `turnKeyOf`, `turnTimeOf`, `loadEarlierWithin`, `drawWithin`, and `slots`. Its `handle` is the handle of the profile when you leave it out. `placeBlocks` places blocks of your own among the chat's, such as a live call's lines that your store does not hold yet (see `liveCaptionLines`): it gets the chat's blocks and answers the blocks to draw. Keep it stable with `useCallback`. The chat never holds, sends, or saves your blocks. Put both pieces inside one `TheoremSurface`. It takes what `TheoremChat` takes for the look and the media: `theme`, `mode`, `labels`, `detectCodeLanguage`, `media`, `resolveMedia`, and `mediaViewer`.
+`TheoremChatComposer` takes `ask`, `layout`, `icons`, `pills`, `anotherDevice`, `trayChevron`, `placeholder`, `inputRef`, `inputComponent`, `triggers`, `refText`, `renderRef`, `emptyAction`, `renderStatus`, `renderPillWords`, and `footnote`. Pass it the `refText` you gave `useTheoremChat`. `TheoremChatTranscript` takes the props of `ChatTranscript` that the chat does not give: `handle`, `emptyState`, `dividers`, `usage`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `toolFailureReasonKinds`, `showWorkStatus`, `showResumedNotice`, `nameAppears`, `renderRef`, `turnKeyOf`, `turnTimeOf`, `loadEarlierWithin`, `drawWithin`, and `slots`. Its `handle` is the handle of the profile when you leave it out. `placeBlocks` places blocks of your own among the chat's, such as a live call's lines that your store does not hold yet (see `liveCaptionLines`): it gets the chat's blocks and answers the blocks to draw. Keep it stable with `useCallback`. The chat never holds, sends, or saves your blocks. Put both pieces inside one `TheoremSurface`. It takes what `TheoremChat` takes for the look and the media: `theme`, `mode`, `labels`, `detectCodeLanguage`, `media`, `resolveMedia`, and `mediaViewer`.
 
 Use `pills` to show your own notice in the pill row of the `row` layout, for example "New from your agent" while the chat is closed. Each pill is `{ id, label, icon?, onSelect? }`. It comes after the working pill and the background calls, and looks like them. The icon goes before the words. A click calls `onSelect`. A pill without `onSelect` only shows.
 

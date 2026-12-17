@@ -106,10 +106,21 @@ Deno.test('ask: a question refuses what its kind does not take', () => {
     { ...QUESTIONS.image_upload, max: 13 },
     { ...QUESTIONS.text, id: 'has space' },
     { ...QUESTIONS.text, kind: 'paragraph' },
+    { ...QUESTIONS.number, placeholder: 'days' },
   ];
   for (const question of refused) {
     assertEquals(askQuestionSchema.safeParse(question).success, false, JSON.stringify(question));
   }
+});
+
+Deno.test('ask: words left blank are left out', () => {
+  const blank = askQuestionSchema.parse({ ...QUESTIONS.text, description: '', placeholder: '  ' });
+  assertEquals(JSON.parse(JSON.stringify(blank)), QUESTIONS.text);
+  const card = askCardSchema.parse({
+    title: 'x',
+    questions: [{ ...QUESTIONS.text, description: ' Why ' }],
+  });
+  assertEquals(card.questions[0]?.description, 'Why');
 });
 
 Deno.test('ask: a card needs one to twelve questions, each with its own id', () => {

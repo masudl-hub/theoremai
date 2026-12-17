@@ -144,8 +144,30 @@ Deno.test('the open card is the last call of the last reply, until the person wr
   assertEquals(askedIn([{ id: 'u1', kind: 'user-text', text: 'Hi' }]), null);
 });
 
-/** A reply that asks the card once, then answers in words, on a handler the test drives as a page would. */
-function askingApp(options: { stateless?: boolean } = {}) {
+Deno.test('the card stays asked while the reply goes on with other tools', () => {
+  const lookup = {
+    id: 'tool-call-2',
+    kind: 'tool',
+    tool: {
+      callId: 'call-2',
+      name: 'lookup',
+      arguments: {},
+      state: { callId: 'call-2', at: 1, phase: 'complete', output: { found: 3 } },
+    },
+  } as TranscriptBlock;
+  const asked = [
+    { id: 'u1', kind: 'user-text', text: 'Plan it' },
+    askBlock('call-1'),
+    lookup,
+  ] as TranscriptBlock[];
+  assertEquals(askedIn(asked)?.callId, 'call-1');
+});
+
+/**
+ * A reply that asks the card once, then answers in words, on a handler the test drives as a page
+ * would. With `goesOn`, the reply calls another tool after the card and writes before it ends.
+ */
+function askingApp(options: { stateless?: boolean; goesOn?: boolean } = {}) {
   const histories: (TurnHistoryMessage[] | undefined)[] = [];
   let calls = 0;
   const model: TurnModel = {
@@ -168,6 +190,14 @@ function askingApp(options: { stateless?: boolean } = {}) {
           yield { type: 'done' as const, stop: { kind: 'tool' as const } };
           return;
         }
+        if (options.goesOn && calls === 2) {
+          yield {
+            type: 'tool' as const,
+            tool: { name: 'stub_tool', callId: 'call-2', arguments: {} },
+          };
+          yield { type: 'done' as const, stop: { kind: 'tool' as const } };
+          return;
+        }
         yield { type: 'text' as const, text: 'ok' };
         yield { type: 'done' as const, stop: { kind: 'completed' as const } };
       })(),
@@ -181,7 +211,7 @@ function askingApp(options: { stateless?: boolean } = {}) {
       ...(options.stateless ? { providerContinuation: { history: 'stateless' as const } } : {}),
       identity: { handle: 'helper', system: 'You reply.' },
       models: { stub: { protocol: 'scripted', provider: 'scripted', apiId: 'stub-model' } },
-      tools: { allow: ['ask_user_question'] },
+      tools: { allow: ['ask_user_question', 'stub_tool'] },
       inputs: { text: true },
       guardrails: { detect: 'ignore' },
     },
@@ -361,6 +391,77 @@ Deno.test('the page holds the open card, and sends the answers alone as the next
   assertEquals([said.text, said.answers], [askResponseText(CARD, ANSWERED), ANSWERED]);
   assertEquals(chat.getState().asked, null);
   assertEquals(await chat.answer(ANSWERED), null);
+});
+
+Deno.test('a reply goes on with other work after the card, and its answers are still taken', async () => {
+  const host = askingApp({ goesOn: true });
+  const iface = await host.transport.describe();
+  assert(iface.type === 'text');
+  const chat = createChatController({ transport: host.transport, iface });
+  await chat.sendText('Plan a trip');
+  const tools = chat
+    .getState()
+    .blocks.flatMap((block) => (block.kind === 'tool' ? [block.tool.name] : []));
+  assertEquals(tools, ['ask_user_question', 'stub_tool'], 'the reply ran on after the card');
+  const asked = chat.getState().asked;
+  assert(asked);
+  const sent = await chat.answer(answerTo(asked.callId));
+  assert(sent && 'blocks' in sent, JSON.stringify(sent));
+  assertEquals(chat.getState().failure, null);
+  assertEquals(chat.getState().asked, null);
+});
+
+Deno.test('the card shows while the reply runs, and answers given then wait for its end', async () => {
+  const requests: TheoremTurnRequest[] = [];
+  let finish = () => {};
+  const unused = () => Promise.reject(new Error('unused'));
+  const transport: TheoremTransport = {
+    turn: (request, line) => {
+      requests.push(request);
+      if (requests.length > 1) {
+        line({ type: 'done', stop: { kind: 'completed' } });
+        return Promise.resolve();
+      }
+      for (const event of ASKING.slice(0, -1)) line(event);
+      line({ type: 'text', text: 'Meanwhile, I am looking at flights.' });
+      return new Promise<void>((resolve) => {
+        finish = () => {
+          line({ type: 'done', stop: { kind: 'completed' } });
+          resolve();
+        };
+      });
+    },
+    steer: unused,
+    stop: () => Promise.resolve(),
+    invoke: unused,
+    describe: unused,
+    conversation: unused,
+    rewind: unused,
+  };
+  const chat = createChatController({ transport, iface: statelessInterface() });
+  // why: The chat draws a stream once a frame, so the card shows on the change that draws it.
+  const shown = new Promise<void>((resolve) => {
+    const stop = chat.subscribe(() => {
+      if (!chat.getState().asked) return;
+      stop();
+      resolve();
+    });
+  });
+  const running = chat.sendText('Plan a trip');
+  await shown;
+  assert(chat.getState().streaming);
+  assertEquals(chat.getState().asked?.callId, 'call-1', 'the card shows once it is asked');
+  await chat.answer(ANSWERED);
+  assertEquals(chat.getState().asked, null, 'the card closes once its answers wait');
+  const [waiting] = chat.getState().pendingMessages;
+  assert(waiting, 'the answers wait');
+  assertEquals(waiting.draft.answers, ANSWERED);
+  assertEquals(isEditable(waiting), false);
+  assertEquals(requests.length, 1, 'the answers wait for the reply to end');
+  finish();
+  await running;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assertEquals(requests[1]?.input, { answers: ANSWERED });
 });
 
 Deno.test('answers the host never takes stay Not sent, the card opens again, and Retry, not Edit, sends them', async () => {

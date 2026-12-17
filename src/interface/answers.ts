@@ -7,7 +7,7 @@ import {
 } from '../kernel/tools/ask/answers.ts';
 import { askResponseText } from '../kernel/tools/ask/words.ts';
 import { type AwaitingToolContext, awaitingOf } from './session.ts';
-import type { ToolCall, TranscriptBlock, UserTurnDraft } from './types.ts';
+import type { TranscriptBlock, UserTurnDraft } from './types.ts';
 
 const PERSON_KINDS: ReadonlySet<TranscriptBlock['kind']> = new Set([
   'user-text',
@@ -16,20 +16,19 @@ const PERSON_KINDS: ReadonlySet<TranscriptBlock['kind']> = new Set([
 ]);
 
 /**
- * The card the conversation is waiting on: the last call of the last reply, when it completed
- * asking the user. `null` once the person has written since, or when the reply asked nothing.
+ * The card the conversation is waiting on: the last call since the person last wrote that
+ * completed asking them. The reply may go on after it, with words or other calls, while the card
+ * waits. `null` once the person has written since, or when nothing was asked.
  */
 export function askedIn(blocks: readonly TranscriptBlock[]): AwaitingToolContext | null {
-  let last: ToolCall | undefined;
   for (let at = blocks.length - 1; at >= 0; at--) {
     const block = blocks[at];
     if (!block || PERSON_KINDS.has(block.kind)) break;
-    if (block.kind === 'tool' && block.tool.state?.phase === 'complete') {
-      last = block.tool;
-      break;
-    }
+    if (block.kind !== 'tool' || block.tool.state?.phase !== 'complete') continue;
+    const asked = awaitingOf(block.tool);
+    if (asked) return asked;
   }
-  return awaitingOf(last);
+  return null;
 }
 
 /** A response as the person's next message, or why it does not answer the card. */

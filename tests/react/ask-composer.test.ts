@@ -1,15 +1,13 @@
+/// <reference lib="dom" />
 import { assert, assertEquals } from '@std/assert';
 import type { AskCard } from '../../mod.ts';
+import { installDom, loadReact } from '../fixtures/react-page.ts';
 
-// why: Specifiers held in values keep the type check off the React tree, which has its own.
-const load = (path: string) => import(path);
-const react = '../../react/node_modules';
-const React = await load(`${react}/react/index.js`);
-const { renderToStaticMarkup } = await load(`${react}/react-dom/server.node.js`);
-const { AskComposer, AskHeading } = await load('../../react/src/ui/AskComposer.tsx');
-const { createElement } = React.default ?? React;
-// why: The .tsx under test transpiles to the classic JSX runtime, which reads this global.
-Object.assign(globalThis, { React: React.default ?? React });
+installDom();
+const { React, createRoot, source } = await loadReact();
+const { ChatComposerBar } = await source('ui/ChatComposerBar.tsx');
+const { AskHeading } = await source('ui/AskComposer.tsx');
+const { act, createElement } = React;
 
 const CARD: AskCard = {
   title: 'Your trip',
@@ -30,7 +28,42 @@ const CARD: AskCard = {
 
 const ALLOWS = { agentDecides: true, somethingElse: true, skip: true };
 
-function draw(card: AskCard, more: Record<string, unknown> = {}): string {
+const IFACE = { identity: { handle: 'helper' }, inputs: { text: true } };
+
+/** The composer, as the props it is given draw it; `ask` makes it the card. */
+function composer(layout: 'stacked' | 'row') {
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const render = (ask: Record<string, unknown> | undefined, more: Record<string, unknown> = {}) =>
+    act(() =>
+      root.render(
+        createElement(ChatComposerBar, {
+          iface: IFACE,
+          layout,
+          pendingFiles: [],
+          pendingVoice: [],
+          pendingMessages: [],
+          issues: [],
+          failure: null,
+          isStreaming: false,
+          draftText: '',
+          onDraftTextChange: () => {},
+          onPendingFilesChange: () => {},
+          onPendingVoiceChange: () => {},
+          onSubmit: () => {},
+          ask,
+          ...more,
+        }),
+      ),
+    );
+  const close = async () => {
+    await act(() => root.unmount());
+    host.remove();
+  };
+  return { host, render, close };
+}
+
+function askOf(card: AskCard, more: Record<string, unknown> = {}) {
   const asked = {
     name: 'ask_user_question',
     callId: 'call-1',
@@ -40,11 +73,19 @@ function draw(card: AskCard, more: Record<string, unknown> = {}): string {
     allows: ALLOWS,
     ...((more.asked as object) ?? {}),
   };
-  return renderToStaticMarkup(createElement(AskComposer, { onAnswer: () => {}, ...more, asked }));
+  return { onAnswer: () => {}, ...more, asked };
 }
 
-Deno.test('the card shows one question, its subtitle and numbered choices, and no kind', () => {
-  const html = draw(CARD);
+async function draw(card: AskCard, more: Record<string, unknown> = {}): Promise<string> {
+  const drawn = await composer('stacked');
+  await drawn.render(askOf(card, more));
+  const html = drawn.host.innerHTML;
+  await drawn.close();
+  return html;
+}
+
+Deno.test('the card shows one question, its subtitle and numbered choices, and no kind', async () => {
+  const html = await draw(CARD);
   assert(html.includes('When do you go?'));
   assert(html.includes('The season decides the route.'));
   assert(!html.includes('Who comes?'));
@@ -55,23 +96,23 @@ Deno.test('the card shows one question, its subtitle and numbered choices, and n
   assert(!html.includes('astryx-kbd') && !html.includes('<kbd'));
 });
 
-Deno.test("the count and close sit in the question's own row", () => {
-  const html = draw(CARD);
+Deno.test("the count and close sit in the question's own row", async () => {
+  const html = await draw(CARD);
   const heading = html.indexOf('When do you go?');
   const count = html.indexOf('1/2');
   const choices = html.indexOf('Spring');
   assert(heading < count && count < choices);
 });
 
-Deno.test('the main button leaves an unanswered question to the agent, and skip shows', () => {
-  const html = draw(CARD);
+Deno.test('the main button leaves an unanswered question to the agent, and skip shows', async () => {
+  const html = await draw(CARD);
   assert(html.includes('You decide'));
   assert(html.includes('Skip and continue'));
   assert(html.includes('Something else…'));
 });
 
-Deno.test('what the card does not allow, it does not show', () => {
-  const html = draw(CARD, {
+Deno.test('what the card does not allow, it does not show', async () => {
+  const html = await draw(CARD, {
     asked: { allows: { agentDecides: false, somethingElse: false, skip: false } },
   });
   assert(!html.includes('You decide'));
@@ -80,20 +121,20 @@ Deno.test('what the card does not allow, it does not show', () => {
   assert(!html.includes('Something else'));
 });
 
-Deno.test('a one-question card sends from its first question, with its own button words', () => {
+Deno.test('a one-question card sends from its first question, with its own button words', async () => {
   const card: AskCard = {
     title: 'One',
     submitLabel: 'Plan it',
     questions: [{ id: 'who', kind: 'text', label: 'Who comes?' }],
   };
-  const html = draw(card, { asked: { allows: { ...ALLOWS, agentDecides: false } } });
+  const html = await draw(card, { asked: { allows: { ...ALLOWS, agentDecides: false } } });
   assert(html.includes('Plan it'));
   assert(!html.includes('1/1'));
   assert(!html.includes('Something else'));
 });
 
-Deno.test('a host draws a kind and a slot its own way', () => {
-  const html = draw(CARD, {
+Deno.test('a host draws a kind and a slot its own way', async () => {
+  const html = await draw(CARD, {
     fields: { single_select: () => createElement('p', null, 'my picker') },
     slots: {
       heading: (props: { question: { label: string } }) =>
@@ -107,7 +148,7 @@ Deno.test('a host draws a kind and a slot its own way', () => {
   assert(!html.includes('1/2'));
 });
 
-Deno.test('every kind draws', () => {
+Deno.test('every kind draws', async () => {
   const option = (id: string) => ({ id, label: id.toUpperCase() });
   const kinds: AskCard['questions'] = [
     { id: 'a', kind: 'text', label: 'A' },
@@ -132,14 +173,14 @@ Deno.test('every kind draws', () => {
     { id: 'm', kind: 'image_upload', label: 'M', min: 1, max: 3 },
   ];
   for (const question of kinds) {
-    const html = draw({ title: 't', questions: [question] });
+    const html = await draw({ title: 't', questions: [question] });
     assert(html.includes(`>${question.label}<`), question.kind);
   }
   assertEquals(typeof AskHeading, 'function');
 });
 
-Deno.test('a card opens on the draft it is given, answers and all', () => {
-  const html = draw(CARD, {
+Deno.test('a card opens on the draft it is given, answers and all', async () => {
+  const html = await draw(CARD, {
     defaultDraft: {
       step: 1,
       answers: { who: { questionId: 'who', kind: 'text', mode: 'answered', value: 'Two of us' } },
@@ -150,4 +191,50 @@ Deno.test('a card opens on the draft it is given, answers and all', () => {
   assert(html.includes('Two of us'));
   assert(html.includes('← back'));
   assert(html.includes('Send answers'));
+});
+
+Deno.test('the composer is the card: one surface, the same element, in either layout', async () => {
+  for (const [layout, surface] of [
+    ['stacked', '.astryx-chat-composer'],
+    ['row', '.theorem-composer-surface'],
+  ] as const) {
+    const drawn = await composer(layout);
+    await drawn.render(undefined);
+    const before = drawn.host.querySelector(surface);
+    assert(before, layout);
+    assert(!before.hasAttribute('data-theorem-ask'));
+    await drawn.render(askOf(CARD));
+    const asked = drawn.host.querySelector(surface);
+    assertEquals(asked, before, `${layout}: the card is the composer grown, not another one`);
+    assert(asked?.hasAttribute('data-theorem-ask'));
+    assert(drawn.host.textContent?.includes('When do you go?'));
+    await drawn.render(undefined);
+    assertEquals(drawn.host.querySelector(surface), before);
+    assert(!before.hasAttribute('data-theorem-ask'));
+    await drawn.close();
+  }
+});
+
+Deno.test('answers waiting to go have no Edit: they change on their card', async () => {
+  const waiting = (id: string, draft: Record<string, unknown>) => ({
+    id,
+    kind: 'queue',
+    draft,
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  const drawn = await composer('stacked');
+  await drawn.render(undefined, {
+    isStreaming: true,
+    pendingMessages: [
+      waiting('words', { text: 'And the soil?' }),
+      waiting('answers', {
+        text: 'When do you go?\nFall',
+        answers: { callId: 'call-1', status: 'skipped' },
+      }),
+    ],
+  });
+  const edits = drawn.host.querySelectorAll('button[aria-label="Edit"]');
+  assertEquals(edits.length, 1);
+  await drawn.close();
 });

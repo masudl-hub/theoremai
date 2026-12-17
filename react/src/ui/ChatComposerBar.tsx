@@ -44,6 +44,7 @@ import {
   composerHasPayload,
   composerShortcut,
   composerShowsEmptyAction,
+  isEditable,
   resolveComposerHint,
 } from '@theoremjs/web/client';
 import {
@@ -66,6 +67,7 @@ import {
   isAnotherDeviceConnected,
   useAnotherDeviceCapture,
 } from './AnotherDeviceCaptureDialog.tsx';
+import { type ComposerAsk, useAskCard } from './AskComposer.tsx';
 import {
   ChatComposerRow,
   type ComposerPill,
@@ -76,6 +78,7 @@ import {
   FOOTNOTE_STACK,
 } from './ChatComposerRow.tsx';
 import { ComposerControls, ComposerSelector } from './ComposerControls.tsx';
+import { ComposerMorph } from './ComposerMorph.tsx';
 import { useEditorRefs } from './composer-refs.tsx';
 import { Icons, type TheoremIconGlyph } from './icons.ts';
 import { composerDrawerLabel, type LabelText, type ToolLabelCase } from './labels.ts';
@@ -117,6 +120,11 @@ export type ComposerInputComponent = ComponentType<ComponentProps<typeof ChatCom
 
 export type ChatComposerBarProps = {
   iface: ComposerProfileInterface;
+  /**
+   * The card of questions the conversation waits on. While there is one, the composer is the
+   * card: the same surface, grown to it (`useAskCard`). The reply may still run beside it.
+   */
+  ask?: ComposerAsk;
   /** How a background pill's tool label is cased; see `ChatTranscriptProps.toolLabelCase`. */
   toolLabelCase?: ToolLabelCase;
   /** Default `stacked`. */
@@ -354,14 +362,17 @@ function PendingActions(props: PendingRowProps) {
   const remove = t('@theorem.composer.pending.remove');
   return (
     <HStack gap={0.5}>
-      <IconButton
-        label={edit}
-        tooltip={edit}
-        size="sm"
-        variant="ghost"
-        icon={icon(Icons.edit)}
-        onClick={() => props.onRestore(message.id)}
-      />
+      {/* why: Answers change on their card, which opens again once they are removed. */}
+      {isEditable(message) ? (
+        <IconButton
+          label={edit}
+          tooltip={edit}
+          size="sm"
+          variant="ghost"
+          icon={icon(Icons.edit)}
+          onClick={() => props.onRestore(message.id)}
+        />
+      ) : null}
       {message.kind === 'stash' ? (
         <IconButton
           label={queue}
@@ -1115,10 +1126,27 @@ function LiveComposerBarBody(props: LiveComposerBarProps) {
 
 function ChatComposerBarBody(props: ChatComposerBarProps) {
   const parts = useComposerParts(props);
+  const card = useAskCard(props.ask);
   return props.layout === 'row' ? (
-    <RowComposerBar props={props} parts={parts} />
+    <RowComposerBar props={props} parts={parts} card={card} />
   ) : (
-    <StackedComposerBar props={props} parts={parts} />
+    <StackedComposerBar props={props} parts={parts} card={card} />
+  );
+}
+
+type AskCard = ReturnType<typeof useAskCard>;
+
+/**
+ * What Astryx's composer holds above its controls: the text field, or the card's question, eased
+ * between them. Its controls line stays in both. A profile that takes no text has no field, so its
+ * card opens without the ease.
+ */
+function stackedContent(parts: ComposerBarParts, card: AskCard): ReactNode {
+  if (!card && !parts.input) return parts.input;
+  return (
+    <ComposerMorph state={card ? card.step : 'compose'}>
+      {card ? card.body : parts.input}
+    </ComposerMorph>
   );
 }
 
@@ -1268,9 +1296,11 @@ type ComposerBarParts = ReturnType<typeof useComposerParts>;
 function RowComposerBar({
   props,
   parts,
+  card,
 }: {
   props: ChatComposerBarProps;
   parts: ComposerBarParts;
+  card: AskCard;
 }) {
   // why: Stop lives on the working pill, so the button only sends; while a reply runs or a
   // step waits, a draft opens the send menu instead (Enter still queues).
@@ -1283,11 +1313,12 @@ function RowComposerBar({
       pills={parts.pills}
       renderPillWords={props.renderPillWords}
       onStop={props.onStop}
-      hint={parts.hintNode}
+      hint={card ? undefined : parts.hintNode}
       tray={parts.tray}
       trayChevron={props.trayChevron}
       attach={parts.attach}
-      input={parts.input}
+      input={card ? card.body : parts.input}
+      card={card && { back: card.back, primary: card.primary, step: card.step }}
       editorRef={parts.editorRef}
       draftText={props.draftText}
       controls={parts.controls}
@@ -1314,7 +1345,7 @@ function RowComposerBar({
           />
         )
       }
-      status={parts.status}
+      status={card ? card.status : parts.status}
       renderStatus={props.renderStatus}
     />
   );
@@ -1324,24 +1355,29 @@ function RowComposerBar({
 function StackedComposerBar({
   props,
   parts,
+  card,
 }: {
   props: ChatComposerBarProps;
   parts: ComposerBarParts;
+  card: AskCard;
 }) {
   const isStopShown = parts.primary === 'stop';
-  const hostStatus = parts.status && props.renderStatus?.(parts.status);
+  const status = card ? card.status : parts.status;
+  const hostStatus = status && props.renderStatus?.(status);
   const composer = (
     <ChatComposer
       // why: No keyboard focus ring on the composer (product choice): zero Astryx's
       // focus-outline token for this subtree. The editor still shows its caret.
       style={NO_FOCUS_RING}
+      // why: The theme lays the card out on the composer's own surface by this mark.
+      {...(card ? { 'data-theorem-ask': '' } : {})}
       value={props.draftText}
       onChange={parts.onDraftTextChange}
-      onSubmit={parts.runPrimary}
+      onSubmit={card ? card.onPrimary : parts.runPrimary}
       onStop={props.onStop}
-      isStopShown={isStopShown}
+      isStopShown={!card && isStopShown}
       placeholder={parts.placeholder}
-      input={parts.input}
+      input={stackedContent(parts, card)}
       drawer={
         parts.tray && (
           <ChatComposerDrawer count={parts.tray.count} label={parts.tray.label}>
@@ -1349,23 +1385,34 @@ function StackedComposerBar({
           </ChatComposerDrawer>
         )
       }
-      headerActions={parts.attach}
-      headerContext={parts.hintNode}
-      footerActions={parts.controls}
-      // why: Astryx: sendActions render to the left of the send button, at size="md".
+      headerActions={card ? undefined : parts.attach}
+      headerContext={card ? undefined : parts.hintNode}
+      footerActions={card ? card.back : parts.controls}
+      // why: Astryx: sendActions render to the left of the send button, at size="md". While the
+      // card shows, the reply may still run, so its stop stands beside the main button.
       sendActions={
-        <>
-          <SendMenu actions={parts.menuActions} phase={props.phase} onAction={props.onMenuAction} />
-          {parts.record}
-        </>
+        card ? (
+          isStopShown && <ChatSendButton isStopShown onStop={props.onStop} />
+        ) : (
+          <>
+            <SendMenu
+              actions={parts.menuActions}
+              phase={props.phase}
+              onAction={props.onMenuAction}
+            />
+            {parts.record}
+          </>
+        )
       }
       sendButton={
-        props.emptyAction !== undefined &&
-        composerShowsEmptyAction({
-          hasPayload: parts.hasPayload,
-          primary: parts.primary,
-          opensMenu: false,
-        }) ? (
+        card ? (
+          card.primary
+        ) : props.emptyAction !== undefined &&
+          composerShowsEmptyAction({
+            hasPayload: parts.hasPayload,
+            primary: parts.primary,
+            opensMenu: false,
+          }) ? (
           props.emptyAction
         ) : (
           <ChatSendButton
@@ -1376,15 +1423,15 @@ function StackedComposerBar({
           />
         )
       }
-      status={props.renderStatus ? undefined : parts.status}
+      status={props.renderStatus ? undefined : status}
     />
   );
-  // why: Astryx's composer draws only its own status, so the host's goes under it, where Astryx's sits.
-  if (!hostStatus) return composer;
+  // why: Astryx's composer draws only its own status, so the host's goes under it, where Astryx's
+  // sits. The same box holds the composer with a status or without, so one never remounts it.
   return (
     <VStack gap={2} width="100%">
       {composer}
-      {hostStatus}
+      {hostStatus || null}
     </VStack>
   );
 }

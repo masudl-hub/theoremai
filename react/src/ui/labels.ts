@@ -704,10 +704,6 @@ export const THEOREM_UI_CATALOG = {
     defaultMessage: 'Remove',
     description: 'Takes a choice out of a ranking.',
   },
-  '@theorem.ask.not_ranked': {
-    defaultMessage: 'Not ranked yet',
-    description: "Above a ranking question's choices the person has not ranked.",
-  },
   '@theorem.ask.placed': {
     defaultMessage: 'Placed',
     description: 'Above an allocation question: how much is given out.',

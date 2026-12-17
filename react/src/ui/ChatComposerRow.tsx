@@ -19,6 +19,7 @@ import {
 } from 'react';
 import type { BackgroundJob } from '../client/transcript-groups.ts';
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
+import { ComposerMorph } from './ComposerMorph.tsx';
 import { Icons, noIcon, useTheoremIcons } from './icons.ts';
 import { liveDuration, toolLabelText, toolNameLabel } from './labels.ts';
 import { useLabels, useToolLabelCase } from './labels-provider.tsx';
@@ -101,6 +102,11 @@ export type ComposerRowParts = {
   record?: ReactNode;
   /** The send button, or the send menu while a reply runs. */
   action: ReactNode;
+  /**
+   * The card of questions the composer is while one waits: the question stands in `input`, on a
+   * line of its own, with Back and the main button under it in place of the controls.
+   */
+  card?: { back: ReactNode; primary: ReactNode; step: string } | null;
   status?: ChatComposerStatus;
   /** Draws the status in place of Theorem's card. */
   renderStatus?: (status: ChatComposerStatus) => ReactNode;
@@ -471,28 +477,48 @@ const ROW_SURFACE: CSSProperties = {
   '--_button-radius': `max(var(--radius-element), calc(${RADIUS} - ${PADDING}))`,
 } as CSSProperties;
 
-/** The surface: attach, the field, then the controls, the mic, and send. */
+/**
+ * The surface: attach, the field, then the controls, the mic, and send. As the card of
+ * questions, the question takes the field's line and Back and the main button the controls'.
+ */
 function RowSurface(
-  props: Pick<ComposerRowParts, 'attach' | 'input' | 'controls' | 'record' | 'action'> & {
+  props: Pick<ComposerRowParts, 'attach' | 'input' | 'controls' | 'record' | 'action' | 'card'> & {
     stacked: boolean;
   },
 ) {
-  const attach = props.attach ? <StackItem>{props.attach}</StackItem> : null;
+  const { card } = props;
+  const attach = props.attach && !card ? <StackItem>{props.attach}</StackItem> : null;
   return (
-    <Card elevation="none" className="theorem-composer-surface" style={ROW_SURFACE}>
+    <Card
+      elevation="none"
+      className="theorem-composer-surface"
+      style={ROW_SURFACE}
+      // why: The theme lays the card out on the composer's own surface by this mark.
+      {...(card ? { 'data-theorem-ask': '' } : {})}
+    >
       {/* invariant: One flex row that wraps; stacking only changes the field's width, so the layout reshapes in place. */}
-      <HStack gap={1} wrap="wrap" vAlign="end">
-        {props.stacked ? null : attach}
-        <RowField input={props.input} stacked={props.stacked} />
-        {props.stacked ? attach : null}
-        <StackItem size={props.stacked ? 'fill' : 'static'}>
-          <HStack gap={1} vAlign="center" hAlign="end">
-            {props.controls}
-            {props.record}
-            {props.action}
-          </HStack>
-        </StackItem>
-      </HStack>
+      {/* why: The whole line eases as the composer grows into the card, its new line of buttons too. */}
+      <ComposerMorph state={card ? card.step : 'compose'}>
+        <HStack gap={1} wrap="wrap" vAlign="end">
+          {props.stacked ? null : attach}
+          <RowField input={props.input} stacked={props.stacked} />
+          {props.stacked ? attach : null}
+          <StackItem size={props.stacked ? 'fill' : 'static'}>
+            {card ? (
+              <HStack gap={1} vAlign="center" hAlign="between">
+                {card.back}
+                {card.primary}
+              </HStack>
+            ) : (
+              <HStack gap={1} vAlign="center" hAlign="end">
+                {props.controls}
+                {props.record}
+                {props.action}
+              </HStack>
+            )}
+          </StackItem>
+        </HStack>
+      </ComposerMorph>
     </Card>
   );
 }
@@ -541,7 +567,8 @@ function RowStatus({ status, renderStatus }: Pick<ComposerRowParts, 'status' | '
  * app's own pills; then the tray, then the composer's problem.
  */
 export function ChatComposerRow(props: ComposerRowParts) {
-  const stacked = useWrapped(props.editorRef, props.draftText);
+  const wrapped = useWrapped(props.editorRef, props.draftText);
+  const stacked = wrapped || Boolean(props.card);
   return (
     <VStack gap={0} width="100%" className="theorem-composer-row" style={{ gap: GAP }}>
       <PillRow
@@ -557,6 +584,7 @@ export function ChatComposerRow(props: ComposerRowParts) {
       <RowStatus status={props.status} renderStatus={props.renderStatus} />
       <RowSurface
         stacked={stacked}
+        card={props.card}
         attach={props.attach}
         input={props.input}
         controls={props.controls}

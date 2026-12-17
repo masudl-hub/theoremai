@@ -378,7 +378,7 @@ await chat.submit();
 
 ### Answer a card of questions
 
-When the last reply ended on an `ask_user_question` call, `chat.getState().asked` holds its card: `callId`, `card` (the questions, every option resolved), and `allows` (whether the person may skip, leave a question to the model, or answer in their own words). It is `null` while a reply streams, and once the person has written since.
+Once a reply asks with `ask_user_question`, `chat.getState().asked` holds its card: `callId`, `card` (the questions, every option resolved), and `allows` (whether the person may skip, leave a question to the model, or answer in their own words). It holds the card while the reply goes on with other work. It is `null` once the person has written since, and while answers to the card wait to go or are sending.
 
 ```ts
 const { asked } = chat.getState();
@@ -394,6 +394,7 @@ if (asked) {
 
 - To build your own card, keep an `AskDraft` with `askDraftStart`, `askDraftAnswer`, `askDraftClear` and `askDraftGo`. `askDraftQuestion` is the question on screen, `askDraftAction` what the main button does (`agent_decides`, `next` or `submit`), `askDraftDecide` leaves the question to the agent, `askDraftIssues` says what does not fit yet, and `askDraftResponse` or `askSkipped` is what you send. For "Something else", `askOwnWords(answer)` is the person's own words in an answer, and `askWithOwnWords(question, answer, text)` is the answer with them: beside their pick, or alone when they picked nothing.
 - `answer` checks the answers against the card first (`askResponseIssues`) and sends nothing when they do not fit: it returns their issues. It returns `null` when no card waits.
+- Answers given while the reply runs wait in the queue as answers, and go once it ends. They have no Edit (`isEditable` is `false`, and `restorePending` leaves them where they are): to change them, remove them, and the card opens again.
 - The page sends only `answers`. The server finds the card in its own copy of the conversation, checks the answers again, and writes the message's text from them (`askResponseText`). A `text` or `parts` sent beside them is refused.
 - The model reads that text. The saved transcript keeps the answers typed on the message's `user-text` block, as `answers`.
 - Only a conversation the server keeps can be answered. In a stateless chat the only copy of the card is the page's, so the server refuses answers with `session.answers_closed`, as it does answers to a card that is no longer open.

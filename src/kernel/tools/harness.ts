@@ -20,6 +20,7 @@ import {
   askDescribedOptionSchema,
   askIdSchema,
   askMapOptions,
+  askOptionalText,
   askQuestionList,
   askQuestionSchemas,
   askWrittenOptionSchema,
@@ -136,7 +137,7 @@ function describeTool(allows: AskAllows): string {
   ];
   return [
     // labels-exempt: tool description the model reads; the host replaces it with `description`
-    'Ask the user a few questions in one card, when their answers would change what you do next. The card stands where the user types; their answers arrive as their next message.',
+    'Ask the user a few questions in one card, when their answers would change what you do next. The card shows where the user types as soon as you call this, so do not repeat its questions in your reply. Their answers arrive as their next message. Until then, you may go on with work that does not depend on them.',
     ...(added.length > 0
       ? // labels-exempt: tool description the model reads; the host replaces it with `description`
         [`The card adds ${added.join(' and ')} by itself, so do not add options for those.`]
@@ -200,8 +201,8 @@ export function askCardInputSchema(config: AskUserQuestionConfig = {}): z.ZodTyp
   const question = rest.length === 0 ? first : z.discriminatedUnion('kind', [first, ...rest]);
   return z.strictObject({
     title: z.string().trim().min(1),
-    prompt: z.string().trim().min(1).optional(),
-    submitLabel: z.string().trim().min(1).optional(),
+    prompt: askOptionalText,
+    submitLabel: askOptionalText,
     questions: askQuestionList(question as z.ZodType<AskQuestionInput>, questionBounds(config)),
   });
 }

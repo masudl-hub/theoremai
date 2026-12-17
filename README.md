@@ -282,9 +282,9 @@ A claim that has no confirmed outcome (`ToolOperationUncertainty`) never becomes
 
 ### Ask the user
 
-Use `ask_user_question` when the model should stop and ask the user a few questions before it goes on, for example which plants a repotting plan covers and how much time the user has. The user answers them on one card instead of in a chat back and forth.
+Use `ask_user_question` when the model needs a few answers from the user before it goes on, for example which plants a repotting plan covers and how much time the user has. The user answers them on one card instead of in a chat back and forth.
 
-The model writes a card of up to 12 questions. Each question has a kind (`ASK_QUESTION_KINDS`): `text`, `textarea`, `confirm`, `single_select`, `multi_select`, `entity_picker`, `scale`, `number`, `date`, `ranking`, `allocation`, `constraint_list`, or `image_upload`. The model reads what each kind is for and its rules in the tool's schema (`ask.kind_*` labels): a `confirm` has exactly two options, and an `entity_picker` option the model writes needs a `description`. The call completes as awaiting the user (`awaiting_user_input`, kind `questions`), and the turn ends. The user's answers arrive as their next turn.
+The model writes a card of up to 12 questions. Each question has a kind (`ASK_QUESTION_KINDS`): `text`, `textarea`, `confirm`, `single_select`, `multi_select`, `entity_picker`, `scale`, `number`, `date`, `ranking`, `allocation`, `constraint_list`, or `image_upload`. The model reads what each kind is for and its rules in the tool's schema (`ask.kind_*` labels): a `confirm` has exactly two options, and an `entity_picker` option the model writes needs a `description`. The call completes as awaiting the user (`awaiting_user_input`, kind `questions`), and the page shows the card at once. The model may go on with work that does not need the answers, and ends its reply when it is done. The user's answers arrive as their next turn.
 
 Register the tool with `askUserQuestionTool`, and allow it on the profile like any tool:
 

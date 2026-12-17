@@ -117,9 +117,12 @@ function gatedToolFromEvents(events: readonly TurnEvent[]): GatedToolContext | n
   return gatedToolsFromEvents(events)[0] ?? null;
 }
 
-/** The tool call a turn paused on to ask the user, or `null`. */
+/**
+ * The last call of a turn that completed asking the user, or `null`. The turn may go on after it
+ * with other calls; the card still waits (as `askedIn` reads it from a transcript).
+ */
 function awaitingFromEvents(events: readonly TurnEvent[]): AwaitingToolContext | null {
-  return awaitingOf(findLast(toolCallsOf(events), (c) => c.state?.phase === 'complete'));
+  return awaitingOf(findLast(toolCallsOf(events), (call) => awaitingOf(call) !== null));
 }
 
 /** `call` as the card it asks, when it completed with an `awaiting_user_input` output. */

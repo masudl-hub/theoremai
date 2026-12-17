@@ -49,6 +49,17 @@ const ASK_ALLOCATION_BOXES = { min: 4, max: 16 } as const;
 export const ASK_SCALE_STOPS = 5;
 
 const text = z.string().trim().min(1);
+/**
+ * Words the model may leave out. Blank is left out too.
+ * probed 2026-12-17: a model wrote `"description": ""` for a question it gave no line, and the
+ * card was refused for it.
+ */
+export const askOptionalText = z
+  .string()
+  .trim()
+  .transform((words) => words || undefined)
+  .pipe(text.optional())
+  .optional();
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 /** A question or option id: short, and safe to write in a key. */
 export const askIdSchema: z.ZodType<string> = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
@@ -63,7 +74,7 @@ const askWrittenOption = z
   .strictObject({
     id: askIdSchema,
     label: text,
-    description: text.optional(),
+    description: askOptionalText,
   })
   .describe(labelText('ask.written_option'));
 true satisfies Equals<z.infer<typeof askWrittenOption>, AskWrittenOption>;
@@ -95,7 +106,7 @@ export interface AskOptionImage {
 const askOptionImage = z.strictObject({
   uri: text,
   mimeType: text,
-  alt: text.optional(),
+  alt: askOptionalText,
 });
 true satisfies Equals<z.infer<typeof askOptionImage>, AskOptionImage>;
 
@@ -113,7 +124,7 @@ export interface AskOption {
 const askOption = z.strictObject({
   id: z.string().min(1),
   label: text,
-  description: text.optional(),
+  description: askOptionalText,
   image: askOptionImage.optional(),
   ref: z.strictObject({ kind: askIdSchema, id: z.string().min(1) }).optional(),
 });
@@ -146,7 +157,6 @@ export type AskQuestionOf<O> =
       min: number;
       max: number;
       step: number;
-      placeholder?: string;
     })
   | (AskQuestionBase & { kind: 'date'; min?: string; max?: string })
   | (AskQuestionBase & { kind: 'ranking'; options: O[] })
@@ -198,16 +208,16 @@ export function askQuestionSchemas<O extends AskOptionInput | AskOption>(
   option: z.ZodType<O>,
   pickerOption: z.ZodType<O> = option,
 ) {
-  const base = { id: askIdSchema, label: text, description: text.optional() };
+  const base = { id: askIdSchema, label: text, description: askOptionalText };
   const optionsOf = (one: z.ZodType<O>, min: number, max: number) =>
     z.array(one).min(min).max(max).refine(uniqueOptions, { message: RULE.uniqueOptions });
   const options = optionsOf(option, 2, ASK_MAX_OPTIONS);
   return {
     text: z
-      .strictObject({ ...base, kind: z.literal('text'), placeholder: text.optional() })
+      .strictObject({ ...base, kind: z.literal('text'), placeholder: askOptionalText })
       .describe(kindWords('text')),
     textarea: z
-      .strictObject({ ...base, kind: z.literal('textarea'), placeholder: text.optional() })
+      .strictObject({ ...base, kind: z.literal('textarea'), placeholder: askOptionalText })
       .describe(kindWords('textarea')),
     confirm: z
       .strictObject({ ...base, kind: z.literal('confirm'), options: optionsOf(option, 2, 2) })
@@ -240,7 +250,6 @@ export function askQuestionSchemas<O extends AskOptionInput | AskOption>(
         min: z.number().finite(),
         max: z.number().finite(),
         step: z.number().finite().positive(),
-        placeholder: text.optional(),
       })
       .refine((q) => q.min < q.max && q.step <= q.max - q.min, { message: RULE.numberRange })
       .describe(kindWords('number')),
@@ -357,8 +366,8 @@ export function askQuestionList<Q extends { id: string }>(
 
 const askCard = z.strictObject({
   title: text,
-  prompt: text.optional(),
-  submitLabel: text.optional(),
+  prompt: askOptionalText,
+  submitLabel: askOptionalText,
   questions: askQuestionList(askQuestion, { min: 1, max: ASK_MAX_QUESTIONS }),
 });
 true satisfies Equals<z.infer<typeof askCard>, AskCard>;

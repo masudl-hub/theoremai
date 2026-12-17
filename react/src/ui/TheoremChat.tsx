@@ -44,7 +44,7 @@ import {
 } from '../hooks/use-theorem-chat.ts';
 import { useTheoremInterface } from '../hooks/use-theorem-interface.ts';
 import type { AnotherDeviceCaptureOptions } from './AnotherDeviceCaptureDialog.tsx';
-import { AskComposer, type AskComposerOptions } from './AskComposer.tsx';
+import type { AskComposerOptions } from './AskComposer.tsx';
 import type { ComposerInputComponent } from './ChatComposerBar.tsx';
 import { ChatComposerBar, type ComposerLayout } from './ChatComposerBar.tsx';
 import type { ComposerPill, ComposerPillWords, ComposerTrayChevron } from './ChatComposerRow.tsx';
@@ -202,9 +202,9 @@ export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
    */
   composer?: boolean;
   /**
-   * The card of questions that stands in for the composer while the last reply waits on the
-   * person's answers (`ask_user_question`): its fields, slots, styles and picture upload; see
-   * {@link AskComposerProps}. `false` keeps the composer, and the person answers in words.
+   * The card of questions the composer grows into once the reply asks the person
+   * (`ask_user_question`), while the reply may go on: its fields, slots, styles and picture
+   * upload. `false` keeps the composer, and the person answers in words.
    */
   ask?: false | AskComposerOptions;
   /**
@@ -341,12 +341,17 @@ export type TheoremChatComposerProps = {
   anotherDevice?: AnotherDeviceCaptureOptions;
   /** How a background pill's tool label is cased; see `TheoremChatProps.toolLabelCase`. */
   toolLabelCase?: ToolLabelCase;
+  /**
+   * The card of questions, when the conversation waits on one (`chat.asked`): the composer grows
+   * into it and back. `false` keeps the composer, and the person answers in words.
+   */
+  ask?: AskComposerOptions | false;
 };
 
 /**
  * The composer bound to a chat: drafts, files, voice, the pending queue, send and stop, and the
- * working pill on the chat's turn clock. Place it anywhere; `TheoremChat` is built from it and
- * `TheoremChatTranscript`.
+ * working pill on the chat's turn clock, and the card of questions it grows into. Place it
+ * anywhere; `TheoremChat` is built from it and `TheoremChatTranscript`.
  */
 export function TheoremChatComposer({
   chat,
@@ -366,10 +371,23 @@ export function TheoremChatComposer({
   footnote,
   toolLabelCase,
   anotherDevice,
+  ask,
 }: TheoremChatComposerProps) {
   const { draftText, draftParts } = useChatDraft(chat.controller);
+  const { asked, handleAnswer } = chat;
   return (
     <ChatComposerBar
+      ask={
+        ask !== false && asked
+          ? {
+              ...ask,
+              asked,
+              onAnswer: (response) => {
+                void handleAnswer(response);
+              },
+            }
+          : undefined
+      }
       emptyAction={emptyAction}
       renderStatus={renderStatus}
       renderPillWords={renderPillWords}
@@ -465,21 +483,11 @@ function ChatBodyComposer({
   chat: TheoremChatState;
   inputRef: Ref<ChatComposerInputHandle>;
 }) {
-  if ((body.composer ?? true) && chat.asked && body.ask !== false)
-    return (
-      <AskComposer
-        {...body.ask}
-        asked={chat.asked}
-        sending={chat.streaming}
-        onAnswer={(response) => {
-          void chat.handleAnswer(response);
-        }}
-      />
-    );
   if (body.composer ?? true)
     return (
       <TheoremChatComposer
         chat={chat}
+        ask={body.ask}
         iface={body.iface}
         placeholder={body.placeholder}
         inputRef={inputRef}

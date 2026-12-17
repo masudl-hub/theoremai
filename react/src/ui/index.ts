@@ -54,9 +54,7 @@ export {
 export {
   ASK_FIELDS,
   AskBack,
-  AskComposer,
   type AskComposerOptions,
-  type AskComposerProps,
   type AskFieldProps,
   type AskFields,
   AskHeading,
@@ -70,6 +68,7 @@ export {
   type AskSlots,
   AskSomethingElse,
   type AskXStyles,
+  type ComposerAsk,
 } from './AskComposer.tsx';
 export { theoremTheme } from './built/theorem.js';
 export {

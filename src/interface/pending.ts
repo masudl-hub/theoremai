@@ -81,6 +81,8 @@ function cloneUserTurnDraft(draft: UserTurnDraft): UserTurnDraft {
   return {
     ...(draft.text !== undefined ? { text: draft.text } : {}),
     ...(draft.parts ? { parts: draft.parts.map((part) => ({ ...part })) } : {}),
+    // invariant: Answers to a card stay answers while they wait, so they go as the card's answers.
+    ...(draft.answers ? { answers: structuredClone(draft.answers) } : {}),
     ...(draft.attachments ? { attachments: draft.attachments.map((a) => ({ ...a })) } : {}),
     ...(draft.voice ? { voice: draft.voice.map((a) => ({ ...a })) } : {}),
   };

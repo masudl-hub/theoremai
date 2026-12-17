@@ -1,6 +1,6 @@
 import { createReorderable, type ISODateString } from '@astryxdesign/core';
 import { Button } from '@astryxdesign/core/Button';
-import { CheckboxInput } from '@astryxdesign/core/CheckboxInput';
+import { CheckboxListItem } from '@astryxdesign/core/CheckboxList';
 import { DateInput } from '@astryxdesign/core/DateInput';
 import { FileInput } from '@astryxdesign/core/FileInput';
 import { Grid } from '@astryxdesign/core/Grid';
@@ -25,6 +25,7 @@ import {
   type AskQuestion,
   type AskQuestionKind,
   type AskResponse,
+  type AskSomethingElseKind,
   askNumberStart,
   askTakesSomethingElse,
 } from '@theoremjs/agents';
@@ -85,7 +86,10 @@ export type AskFieldProps<K extends AskQuestionKind = AskQuestionKind> = {
   answer: AskAnswerOf<K> | undefined;
   /** Gives the question its answer; `null` takes it away. */
   onAnswer: (answer: AskAnswer | null) => void;
-  /** Whether the person tried to go on while the answer did not fit. */
+  /**
+   * Whether the person tried to go on while the answer did not fit. With no answer at all the card
+   * says so; with one that does not fit, the field shows why, as Theorem's count what is left.
+   */
   invalid: boolean;
   uploadImage?: AskImageUpload;
   xstyle: AskXStyles;
@@ -153,15 +157,33 @@ export type ComposerAsk = AskComposerOptions & {
   onAnswer: (response: AskResponse) => void;
 };
 
-/**
- * A choice's place, in the plain filled square the rows and ranks carry. An option not ranked yet
- * has the square empty, so its words stand where a ranked one's do.
- */
-function Place({ n }: { n?: number }) {
+/** A choice's number, in the plain filled square a single choice's rows carry: its digit key. */
+function Place({ n }: { n: number }) {
   return (
     <span data-ask-place="">
       <Text type="supporting" hasTabularNumbers>
-        {n ?? ''}
+        {n}
+      </Text>
+    </span>
+  );
+}
+
+/** A field's quiet count or range, or, once the person tried to go on, why the answer does not fit. */
+function Note({ isWrong, children }: { isWrong: boolean; children: ReactNode }) {
+  const note = (
+    <Text type="supporting" color={isWrong ? 'inherit' : 'secondary'} hasTabularNumbers>
+      {children}
+    </Text>
+  );
+  return isWrong ? <span data-ask-why="">{note}</span> : note;
+}
+
+/** A ranked option's place in the ranking: its number, plain. */
+function Rank({ n }: { n: number }) {
+  return (
+    <span data-ask-rank="">
+      <Text type="supporting" color="secondary" hasTabularNumbers>
+        {n}
       </Text>
     </span>
   );
@@ -209,11 +231,29 @@ export function AskSkip({ asked, onSkip, xstyle }: AskSlotProps) {
   );
 }
 
+/**
+ * Where "Something else" starts its words under each kind's field: where the rows' words start
+ * (`row`), after a single choice's numbers (`place`), or at the field's edge (`edge`).
+ */
+const SOMETHING_ELSE_INSET: Record<AskSomethingElseKind, 'row' | 'place' | 'edge'> = {
+  confirm: 'row',
+  single_select: 'place',
+  multi_select: 'row',
+  entity_picker: 'row',
+  scale: 'edge',
+  number: 'edge',
+  date: 'row',
+  ranking: 'row',
+  allocation: 'edge',
+  constraint_list: 'edge',
+};
+
 export function AskSomethingElse(props: AskSlotProps) {
   const t = useLabels();
-  if (!props.asked.allows.somethingElse || !askTakesSomethingElse(props.question.kind)) return null;
+  const { kind } = props.question;
+  if (!props.asked.allows.somethingElse || !askTakesSomethingElse(kind)) return null;
   return (
-    <VStack data-ask-bare="" xstyle={props.xstyle.somethingElse}>
+    <VStack data-ask-bare={SOMETHING_ELSE_INSET[kind]} xstyle={props.xstyle.somethingElse}>
       <TextInput
         label={t('@theorem.ask.something_else')}
         isLabelHidden={!props.ownWordsLabel}
@@ -292,20 +332,27 @@ function PickField({
     onAnswer({ questionId, kind, mode: 'answered', value: id });
   };
   useNumberKeys(question.options, pick);
+  // why: A single choice's rows are filled and numbered by their digit key. An entity picker's are
+  // plain, as a list of things is; only the picked one fills, with a check at its end.
+  const numbered = question.kind === 'single_select';
   return (
     <List density="compact" xstyle={xstyle.field}>
-      {question.options.map((option, at) => (
-        <ListItem
-          key={option.id}
-          data-ask-fill={option.id === picked ? 'picked' : 'filled'}
-          label={option.label}
-          description={option.description}
-          startContent={at < 9 ? <Place n={at + 1} /> : null}
-          isSelected={option.id === picked}
-          onClick={() => pick(option.id)}
-          xstyle={xstyle.option}
-        />
-      ))}
+      {question.options.map((option, at) => {
+        const isPicked = option.id === picked;
+        return (
+          <ListItem
+            key={option.id}
+            data-ask-fill={isPicked ? 'picked' : numbered ? 'filled' : 'plain'}
+            label={option.label}
+            description={option.description}
+            startContent={numbered && at < 9 ? <Place n={at + 1} /> : null}
+            endContent={!numbered && isPicked ? <Icons.askPicked /> : null}
+            isSelected={isPicked}
+            onClick={() => pick(option.id)}
+            xstyle={xstyle.option}
+          />
+        );
+      })}
     </List>
   );
 }
@@ -344,22 +391,19 @@ function MultiField({ question, answer, onAnswer, xstyle }: AskFieldProps<'multi
   };
   useNumberKeys(question.options, toggle);
   return (
-    <VStack gap={1} xstyle={xstyle.field}>
+    <List density="compact" xstyle={xstyle.field}>
       {question.options.map((option) => (
-        <div
+        <CheckboxListItem
           key={option.id}
           data-ask-fill={picked.includes(option.id) ? 'filled' : 'plain'}
-          data-ask-pad=""
-        >
-          <CheckboxInput
-            label={option.label}
-            description={option.description}
-            value={picked.includes(option.id)}
-            onChange={() => toggle(option.id)}
-          />
-        </div>
+          label={option.label}
+          description={option.description}
+          isChecked={picked.includes(option.id)}
+          onCheck={() => toggle(option.id)}
+          xstyle={xstyle.option}
+        />
       ))}
-    </VStack>
+    </List>
   );
 }
 
@@ -393,11 +437,11 @@ function ScaleField({ question, answer, onAnswer, xstyle }: AskFieldProps<'scale
   const stops = Array.from({ length: ASK_SCALE_STOPS }, (_, at) => at + 1);
   return (
     <VStack gap={2} xstyle={xstyle.field}>
-      <HStack justify="between" gap={4} data-ask-anchors="">
-        <Text type="supporting" color="secondary">
+      <HStack justify="between" gap={4}>
+        <Text type="supporting" size="2xs" color="secondary">
           {question.minLabel}
         </Text>
-        <Text type="supporting" color="secondary">
+        <Text type="supporting" size="2xs" color="secondary">
           {question.maxLabel}
         </Text>
       </HStack>
@@ -456,7 +500,7 @@ function Stepper(props: {
   );
 }
 
-function NumberField({ question, answer, onAnswer, xstyle }: AskFieldProps<'number'>) {
+function NumberField({ question, answer, onAnswer, invalid, xstyle }: AskFieldProps<'number'>) {
   const t = useLabels();
   const value = answer?.mode === 'answered' ? answer.value : undefined;
   const start = askNumberStart(question);
@@ -487,9 +531,9 @@ function NumberField({ question, answer, onAnswer, xstyle }: AskFieldProps<'numb
           />
         </VStack>
       </Stepper>
-      <Text type="supporting" color="secondary" hasTabularNumbers>
+      <Note isWrong={invalid}>
         {t('@theorem.ask.range', { min: question.min, max: question.max })}
-      </Text>
+      </Note>
     </VStack>
   );
 }
@@ -517,10 +561,18 @@ function DateField({ question, answer, onAnswer }: AskFieldProps<'date'>) {
 }
 
 /**
- * The ranked options in their order, then the rest. One list, each row its option's own, so a row
- * that is ranked, moved or let go glides to its new place on the theme's move curve, and the rows
- * it passes glide the other way. A row keeps its words and its height whether ranked or not, so
- * ranking one moves rows and nothing else: the card keeps its size.
+ * The line between the ranked options and the rest. Its key is a number, so no option id (a
+ * string) can be it.
+ */
+const NOT_RANKED_LINE = 0;
+
+/**
+ * The ranked options in their order, under a filled row each, then the line "Not ranked yet", then
+ * the rest, each dashed. One list, each row its option's own, so a row that is ranked, moved or
+ * let go glides to its new place on the theme's move curve, and the rows it passes glide the other
+ * way. While both sides hold options, every option drags, and the rows above the line are the
+ * ranking: dragging one across the line ranks it or lets it go. A row keeps its words and its
+ * height either side, so ranking one moves rows and nothing else.
  */
 function RankingField({ question, answer, onAnswer, xstyle }: AskFieldProps<'ranking'>) {
   const t = useLabels();
@@ -528,64 +580,84 @@ function RankingField({ question, answer, onAnswer, xstyle }: AskFieldProps<'ran
   const animatedLayout = useAnimatedLayout({ containerRef: areaRef });
   const ranked = answer?.mode === 'answered' ? answer.value : [];
   const byId = new Map(question.options.map((option) => [option.id, option]));
-  const rest = question.options.filter((option) => !ranked.includes(option.id));
+  const rest = question.options.filter((option) => !ranked.includes(option.id)).map((o) => o.id);
+  const lined = ranked.length > 0 && rest.length > 0;
+  const order: (string | number)[] = [...ranked, ...(lined ? [NOT_RANKED_LINE] : []), ...rest];
   const rank = (value: string[]) =>
     onAnswer(
       value.length ? { questionId: question.id, kind: 'ranking', mode: 'answered', value } : null,
     );
-  const reorderable = createReorderable<string>({
-    isReorderable: (key) => ranked.includes(key),
+  const reorderable = createReorderable<string | number>({
+    isReorderable: (key) => key !== NOT_RANKED_LINE && (lined || ranked.includes(String(key))),
     onReorder: ({ key, to }) => {
-      const others = ranked.filter((id) => id !== key);
-      const at = Math.min(to, others.length);
-      rank([...others.slice(0, at), key, ...others.slice(at)]);
+      const moved = order.filter((k) => k !== key);
+      moved.splice(to, 0, key);
+      const line = moved.indexOf(NOT_RANKED_LINE);
+      rank((line < 0 ? moved : moved.slice(0, line)).map(String));
     },
   });
+  const row = (id: string) => {
+    const option = byId.get(id);
+    const at = ranked.indexOf(id);
+    const shared = {
+      itemKey: id,
+      label: option?.label ?? id,
+      description: option?.description,
+      xstyle: xstyle.option,
+    };
+    return at >= 0 ? (
+      <ListItem
+        key={id}
+        {...shared}
+        data-ask-fill="filled"
+        startContent={<Rank n={at + 1} />}
+        endContent={
+          <IconButton
+            icon={<Icons.remove />}
+            label={t('@theorem.ask.remove')}
+            variant="ghost"
+            size="sm"
+            data-ask-remove=""
+            onClick={() => rank(ranked.filter((r) => r !== id))}
+          />
+        }
+      />
+    ) : (
+      <ListItem key={id} {...shared} data-ask-fill="open" onClick={() => rank([...ranked, id])} />
+    );
+  };
   return (
     <VStack ref={areaRef} xstyle={xstyle.field}>
       <List density="compact" reorderable={reorderable} animatedLayout={animatedLayout}>
         {/* invariant: One array, so a row keeps its element as it is ranked or let go. */}
-        {[...ranked, ...rest.map((option) => option.id)].map((id) => {
-          const option = byId.get(id);
-          const at = ranked.indexOf(id);
-          return at >= 0 ? (
+        {order.map((key) =>
+          key === NOT_RANKED_LINE ? (
             <ListItem
-              key={id}
-              itemKey={id}
-              data-ask-fill="filled"
-              label={option?.label ?? id}
-              description={option?.description}
-              startContent={<Place n={at + 1} />}
-              endContent={
-                <IconButton
-                  icon={<Icons.remove />}
-                  label={t('@theorem.ask.remove')}
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => rank(ranked.filter((r) => r !== id))}
-                />
+              key="not-ranked"
+              itemKey={NOT_RANKED_LINE}
+              data-ask-line=""
+              label={
+                <Text type="supporting" size="2xs" color="secondary">
+                  {t('@theorem.ask.not_ranked')}
+                </Text>
               }
-              xstyle={xstyle.option}
             />
           ) : (
-            <ListItem
-              key={id}
-              itemKey={id}
-              data-ask-fill="plain"
-              label={option?.label ?? id}
-              description={option?.description}
-              startContent={<Place />}
-              onClick={() => rank([...ranked, id])}
-              xstyle={xstyle.option}
-            />
-          );
-        })}
+            row(String(key))
+          ),
+        )}
       </List>
     </VStack>
   );
 }
 
-function AllocationField({ question, answer, onAnswer, xstyle }: AskFieldProps<'allocation'>) {
+function AllocationField({
+  question,
+  answer,
+  onAnswer,
+  invalid,
+  xstyle,
+}: AskFieldProps<'allocation'>) {
   const t = useLabels();
   const given = answer?.mode === 'answered' ? answer.value : {};
   const placed = Object.values(given).reduce((sum, amount) => sum + amount, 0);
@@ -599,9 +671,11 @@ function AllocationField({ question, answer, onAnswer, xstyle }: AskFieldProps<'
   return (
     <VStack gap={3} xstyle={xstyle.field}>
       <HStack justify="between">
-        <Text type="supporting" color="secondary">
-          {t('@theorem.ask.placed')}
-        </Text>
+        <Note isWrong={invalid}>
+          {invalid
+            ? t('@theorem.ask.left', { left: question.total - placed })
+            : t('@theorem.ask.placed')}
+        </Note>
         <Text type="supporting" hasTabularNumbers>
           {t('@theorem.ask.placed_of', { placed, total: question.total })}
         </Text>
@@ -704,6 +778,7 @@ function ImageField({
   answer,
   onAnswer,
   uploadImage,
+  invalid,
   xstyle,
 }: AskFieldProps<'image_upload'>) {
   const t = useLabels();
@@ -747,9 +822,7 @@ function ImageField({
           {t('@theorem.ask.images_count', { count: images.length, max: question.max })}
         </Text>
         {question.min > 0 ? (
-          <Text type="supporting" color="secondary" hasTabularNumbers>
-            {t('@theorem.ask.images_required', { min: question.min })}
-          </Text>
+          <Note isWrong={invalid}>{t('@theorem.ask.images_required', { min: question.min })}</Note>
         ) : null}
       </HStack>
       {places.map((place) => {
@@ -976,9 +1049,11 @@ function askCardParts({
     ),
     back: draw('back', AskBack),
     primary: draw('primary', AskPrimary),
-    status: invalid.has(question.id)
-      ? { type: 'error', message: t('@theorem.ask.invalid') }
-      : undefined,
+    // why: With no answer the card asks for one; an answer that does not fit, its field shows why.
+    status:
+      invalid.has(question.id) && answer === undefined
+        ? { type: 'error', message: t('@theorem.ask.invalid') }
+        : undefined,
     onPrimary,
     step: `${asked.callId}:${draft.step}`,
   };

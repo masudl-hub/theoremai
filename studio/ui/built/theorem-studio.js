@@ -325,6 +325,19 @@ export const theoremStudioTheme = {
     "item": {
       "selected": {
         "--color-text-secondary": "light-dark(#474747, #c6c6c6)"
+      },
+      "base": {
+        ":where([data-theorem-ask] [data-ask-fill])": {
+          "paddingBlock": "8px",
+          "--text-body-size": "14px",
+          "--text-body-leading": "20px",
+          "--text-supporting-size": "12px",
+          "--text-supporting-leading": "16px"
+        },
+        ":where([data-theorem-ask] [data-ask-line])": {
+          "paddingBlockStart": "12px",
+          "paddingBlockEnd": "4px"
+        }
       }
     },
     "tree-list-item": {
@@ -360,6 +373,22 @@ export const theoremStudioTheme = {
       "variant:destructive": {
         "backgroundColor": "var(--color-error-muted)",
         "color": "var(--color-on-error-muted)"
+      },
+      "base": {
+        ":where([data-theorem-ask] :is([data-ask-close], [data-ask-step=\"sm\"], [data-ask-remove]))": {
+          "padding": "0"
+        },
+        ":where([data-theorem-ask] [data-ask-back])": {
+          "padding": "8px"
+        },
+        ":where([data-theorem-ask] [data-ask-primary])": {
+          "paddingBlock": "8px",
+          "paddingInline": "16px"
+        },
+        ":where([data-theorem-ask] [data-ask-pair] *)": {
+          "paddingBlock": "4px",
+          "paddingInline": "8px"
+        }
       }
     },
     "badge": {
@@ -474,12 +503,10 @@ export const theoremStudioTheme = {
           "width": "24px",
           "height": "24px",
           "minWidth": "24px",
-          "padding": "0",
           "borderRadius": "4px"
         },
         ":where([data-theorem-ask]) [data-ask-back]": {
           "fontSize": "13px",
-          "padding": "8px",
           "height": "auto",
           "backgroundColor": "transparent",
           "color": "var(--color-text-secondary)",
@@ -494,9 +521,7 @@ export const theoremStudioTheme = {
         },
         ":where([data-theorem-ask]) [data-ask-primary]": {
           "fontSize": "13px",
-          "height": "32px",
-          "paddingBlock": "8px",
-          "paddingInline": "16px"
+          "height": "32px"
         },
         ":where([data-theorem-ask]) :is(.astryx-text-input, .astryx-number-input, .astryx-text-area, .astryx-date-input, .astryx-file-input)": {
           "borderColor": "transparent",
@@ -509,20 +534,18 @@ export const theoremStudioTheme = {
         },
         ":where([data-theorem-ask]) [data-ask-bare] .astryx-text-input": {
           "backgroundColor": "transparent",
-          "paddingInline": "8px",
-          "minHeight": "36px"
+          "borderStyle": "none",
+          "minHeight": "36px",
+          "--text-body-size": "14px",
+          "--text-body-leading": "20px"
         },
         ":where([data-theorem-ask]) [data-ask-underline] .astryx-text-input": {
           "backgroundColor": "transparent",
-          "paddingInline": "0",
           "borderRadius": "0",
           "borderBottomColor": "var(--color-border)"
         },
         ":where([data-theorem-ask]) [data-ask-fill]": {
-          "borderRadius": "8px",
-          "paddingBlock": "8px",
-          "paddingInline": "8px",
-          "gap": "8px"
+          "borderRadius": "8px"
         },
         ":where([data-theorem-ask]) [role=\"list\"] > [data-ask-fill] + [data-ask-fill]": {
           "marginTop": "4px"
@@ -532,6 +555,24 @@ export const theoremStudioTheme = {
         },
         ":where([data-theorem-ask]) [data-ask-fill=\"picked\"]": {
           "backgroundColor": "light-dark(oklch(0 0 0 / 14%), oklch(1 0 0 / 16%))"
+        },
+        ":where([data-theorem-ask]) [data-ask-fill=\"open\"]": {
+          "outline": "1px dashed var(--color-border)",
+          "outlineOffset": "-1px"
+        },
+        ":where([data-theorem-ask]) [data-ask-remove]": {
+          "width": "20px",
+          "height": "20px",
+          "minWidth": "20px",
+          "borderRadius": "4px"
+        },
+        ":where([data-theorem-ask]) [data-ask-rank]": {
+          "display": "inline-flex",
+          "justifyContent": "center",
+          "minWidth": "16px"
+        },
+        ":where([data-theorem-ask]) [data-ask-why]": {
+          "color": "var(--color-error)"
         },
         ":where([data-theorem-ask]) [data-ask-place]": {
           "display": "inline-flex",
@@ -543,7 +584,6 @@ export const theoremStudioTheme = {
           "backgroundColor": "light-dark(oklch(0 0 0 / 6%), oklch(1 0 0 / 8%))"
         },
         ":where([data-theorem-ask]) [data-ask-pair]": {
-          "padding": "2px",
           "gap": "2px",
           "borderRadius": "8px",
           "marginTop": "0"
@@ -551,12 +591,7 @@ export const theoremStudioTheme = {
         ":where([data-theorem-ask]) [data-ask-pair] .astryx-button": {
           "borderRadius": "6px",
           "height": "auto",
-          "paddingBlock": "4px",
-          "paddingInline": "8px",
           "fontSize": "12px"
-        },
-        ":where([data-theorem-ask]) [data-ask-anchors]": {
-          "fontSize": "11px"
         },
         ":where([data-theorem-ask]) [data-ask-stops] .astryx-button": {
           "height": "32px",
@@ -573,7 +608,6 @@ export const theoremStudioTheme = {
           "width": "24px",
           "height": "24px",
           "minWidth": "24px",
-          "padding": "0",
           "borderRadius": "4px"
         },
         ":where([data-theorem-ask]) [data-ask-box]": {
@@ -684,6 +718,27 @@ export const theoremStudioTheme = {
         }
       }
     },
+    "stack": {
+      "base": {
+        ":where([data-theorem-ask] [data-ask-pair])": {
+          "padding": "2px"
+        }
+      }
+    },
+    "text-input": {
+      "base": {
+        ":where([data-theorem-ask] [data-ask-bare=\"row\"] *)": {
+          "paddingInline": "8px"
+        },
+        ":where([data-theorem-ask] [data-ask-bare=\"place\"] *)": {
+          "paddingInlineStart": "40px",
+          "paddingInlineEnd": "8px"
+        },
+        ":where([data-theorem-ask] :is([data-ask-bare=\"edge\"], [data-ask-underline]) *)": {
+          "paddingInline": "0"
+        }
+      }
+    },
     "chat-composer": {
       "base": {
         ":where(*) > div": {
@@ -728,12 +783,10 @@ export const theoremStudioTheme = {
           "width": "24px",
           "height": "24px",
           "minWidth": "24px",
-          "padding": "0",
           "borderRadius": "4px"
         },
         ":where([data-theorem-ask]) [data-ask-back]": {
           "fontSize": "13px",
-          "padding": "8px",
           "height": "auto",
           "backgroundColor": "transparent",
           "color": "var(--color-text-secondary)",
@@ -748,9 +801,7 @@ export const theoremStudioTheme = {
         },
         ":where([data-theorem-ask]) [data-ask-primary]": {
           "fontSize": "13px",
-          "height": "32px",
-          "paddingBlock": "8px",
-          "paddingInline": "16px"
+          "height": "32px"
         },
         ":where([data-theorem-ask]) :is(.astryx-text-input, .astryx-number-input, .astryx-text-area, .astryx-date-input, .astryx-file-input)": {
           "borderColor": "transparent",
@@ -763,20 +814,18 @@ export const theoremStudioTheme = {
         },
         ":where([data-theorem-ask]) [data-ask-bare] .astryx-text-input": {
           "backgroundColor": "transparent",
-          "paddingInline": "8px",
-          "minHeight": "36px"
+          "borderStyle": "none",
+          "minHeight": "36px",
+          "--text-body-size": "14px",
+          "--text-body-leading": "20px"
         },
         ":where([data-theorem-ask]) [data-ask-underline] .astryx-text-input": {
           "backgroundColor": "transparent",
-          "paddingInline": "0",
           "borderRadius": "0",
           "borderBottomColor": "var(--color-border)"
         },
         ":where([data-theorem-ask]) [data-ask-fill]": {
-          "borderRadius": "8px",
-          "paddingBlock": "8px",
-          "paddingInline": "8px",
-          "gap": "8px"
+          "borderRadius": "8px"
         },
         ":where([data-theorem-ask]) [role=\"list\"] > [data-ask-fill] + [data-ask-fill]": {
           "marginTop": "4px"
@@ -786,6 +835,24 @@ export const theoremStudioTheme = {
         },
         ":where([data-theorem-ask]) [data-ask-fill=\"picked\"]": {
           "backgroundColor": "light-dark(oklch(0 0 0 / 14%), oklch(1 0 0 / 16%))"
+        },
+        ":where([data-theorem-ask]) [data-ask-fill=\"open\"]": {
+          "outline": "1px dashed var(--color-border)",
+          "outlineOffset": "-1px"
+        },
+        ":where([data-theorem-ask]) [data-ask-remove]": {
+          "width": "20px",
+          "height": "20px",
+          "minWidth": "20px",
+          "borderRadius": "4px"
+        },
+        ":where([data-theorem-ask]) [data-ask-rank]": {
+          "display": "inline-flex",
+          "justifyContent": "center",
+          "minWidth": "16px"
+        },
+        ":where([data-theorem-ask]) [data-ask-why]": {
+          "color": "var(--color-error)"
         },
         ":where([data-theorem-ask]) [data-ask-place]": {
           "display": "inline-flex",
@@ -797,7 +864,6 @@ export const theoremStudioTheme = {
           "backgroundColor": "light-dark(oklch(0 0 0 / 6%), oklch(1 0 0 / 8%))"
         },
         ":where([data-theorem-ask]) [data-ask-pair]": {
-          "padding": "2px",
           "gap": "2px",
           "borderRadius": "8px",
           "marginTop": "0"
@@ -805,12 +871,7 @@ export const theoremStudioTheme = {
         ":where([data-theorem-ask]) [data-ask-pair] .astryx-button": {
           "borderRadius": "6px",
           "height": "auto",
-          "paddingBlock": "4px",
-          "paddingInline": "8px",
           "fontSize": "12px"
-        },
-        ":where([data-theorem-ask]) [data-ask-anchors]": {
-          "fontSize": "11px"
         },
         ":where([data-theorem-ask]) [data-ask-stops] .astryx-button": {
           "height": "32px",
@@ -827,7 +888,6 @@ export const theoremStudioTheme = {
           "width": "24px",
           "height": "24px",
           "minWidth": "24px",
-          "padding": "0",
           "borderRadius": "4px"
         },
         ":where([data-theorem-ask]) [data-ask-box]": {

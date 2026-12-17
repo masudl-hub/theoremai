@@ -13,8 +13,9 @@ import { tablerIcons } from './icons.ts';
 /**
  * The question card's look, by the parts `useAskCard` marks. It holds on the composer's surface in
  * either layout: Astryx's composer (`chat-composer`) and the row's surface (`card`), each marked
- * `data-theorem-ask` while it is the card. Choices are filled rows, 8px inside and 4px apart;
- * corners are square-ish and nothing has an outline.
+ * `data-theorem-ask` while it is the card. Choices are Astryx's compact list rows, 4px apart: a single
+ * choice's filled, an entity's and a multiple choice's plain until picked, a ranking's not ranked
+ * yet dashed. Corners are square-ish. Padding is in `ASK_CARD_PADDING`, not here.
  */
 const ASK_CARD = {
   ':where([data-theorem-ask]) [data-ask-heading]': {
@@ -35,13 +36,11 @@ const ASK_CARD = {
     width: '24px',
     height: '24px',
     minWidth: '24px',
-    padding: '0',
     borderRadius: '4px',
   },
   // why: Back is a plain link in the main button's type: muted, brighter on hover, no fill.
   ':where([data-theorem-ask]) [data-ask-back]': {
     fontSize: '13px',
-    padding: '8px',
     height: 'auto',
     backgroundColor: 'transparent',
     color: 'var(--color-text-secondary)',
@@ -55,8 +54,6 @@ const ASK_CARD = {
   ':where([data-theorem-ask]) [data-ask-primary]': {
     fontSize: '13px',
     height: '32px',
-    paddingBlock: '8px',
-    paddingInline: '16px',
   },
   ':where([data-theorem-ask]) :is(.astryx-text-input, .astryx-number-input, .astryx-text-area, .astryx-date-input, .astryx-file-input)':
     {
@@ -67,25 +64,21 @@ const ASK_CARD = {
       boxShadow: 'none',
     },
   ':where([data-theorem-ask]) .astryx-text-area-control': { backgroundColor: 'transparent' },
-  // why: "Something else" is its placeholder alone, its words on the rows' 8px inset.
+  // why: "Something else" is its placeholder alone, with no box, in the rows' type.
   ':where([data-theorem-ask]) [data-ask-bare] .astryx-text-input': {
     backgroundColor: 'transparent',
-    paddingInline: '8px',
+    borderStyle: 'none',
     minHeight: '36px',
+    '--text-body-size': '14px',
+    '--text-body-leading': '20px',
   },
   ':where([data-theorem-ask]) [data-ask-underline] .astryx-text-input': {
     backgroundColor: 'transparent',
-    paddingInline: '0',
     borderRadius: '0',
     borderBottomColor: 'var(--color-border)',
   },
-  // why: A choice is a filled row, 8px inside and 4px from the next; the picked one fills deeper.
-  ':where([data-theorem-ask]) [data-ask-fill]': {
-    borderRadius: '8px',
-    paddingBlock: '8px',
-    paddingInline: '8px',
-    gap: '8px',
-  },
+  // why: A choice is a row of Astryx's list, 4px from the next.
+  ':where([data-theorem-ask]) [data-ask-fill]': { borderRadius: '8px' },
   // why: Only rows down a list are spaced so; side by side, a margin would make one shorter.
   ':where([data-theorem-ask]) [role="list"] > [data-ask-fill] + [data-ask-fill]': {
     marginTop: '4px',
@@ -96,7 +89,27 @@ const ASK_CARD = {
   ':where([data-theorem-ask]) [data-ask-fill="picked"]': {
     backgroundColor: 'light-dark(oklch(0 0 0 / 14%), oklch(1 0 0 / 16%))',
   },
-  // why: A choice's number is a plain filled square, not a keyboard key; a rank's is its digit.
+  // why: An option not ranked yet is a dashed outline drawn inside its row, so ranking it changes
+  // its fill and not its size.
+  ':where([data-theorem-ask]) [data-ask-fill="open"]': {
+    outline: '1px dashed var(--color-border)',
+    outlineOffset: '-1px',
+  },
+  // why: A ranked row's Remove is its glyph, so the row keeps a one-line row's 36px.
+  ':where([data-theorem-ask]) [data-ask-remove]': {
+    width: '20px',
+    height: '20px',
+    minWidth: '20px',
+    borderRadius: '4px',
+  },
+  ':where([data-theorem-ask]) [data-ask-rank]': {
+    display: 'inline-flex',
+    justifyContent: 'center',
+    minWidth: '16px',
+  },
+  // why: What is wrong with an answer, said by its field where the person looks.
+  ':where([data-theorem-ask]) [data-ask-why]': { color: 'var(--color-error)' },
+  // why: A choice's number is a plain filled square, not a keyboard key.
   ':where([data-theorem-ask]) [data-ask-place]': {
     display: 'inline-flex',
     alignItems: 'center',
@@ -106,9 +119,8 @@ const ASK_CARD = {
     borderRadius: '4px',
     backgroundColor: 'light-dark(oklch(0 0 0 / 6%), oklch(1 0 0 / 8%))',
   },
-  // why: Soft and Hard are one square group, 2px inside, not pills in a pill.
+  // why: Soft and Hard are one square group, not pills in a pill.
   ':where([data-theorem-ask]) [data-ask-pair]': {
-    padding: '2px',
     gap: '2px',
     borderRadius: '8px',
     marginTop: '0',
@@ -116,11 +128,8 @@ const ASK_CARD = {
   ':where([data-theorem-ask]) [data-ask-pair] .astryx-button': {
     borderRadius: '6px',
     height: 'auto',
-    paddingBlock: '4px',
-    paddingInline: '8px',
     fontSize: '12px',
   },
-  ':where([data-theorem-ask]) [data-ask-anchors]': { fontSize: '11px' },
   ':where([data-theorem-ask]) [data-ask-stops] .astryx-button': {
     height: '32px',
     borderRadius: '4px',
@@ -136,7 +145,6 @@ const ASK_CARD = {
     width: '24px',
     height: '24px',
     minWidth: '24px',
-    padding: '0',
     borderRadius: '4px',
   },
   ':where([data-theorem-ask]) [data-ask-box]': {
@@ -163,6 +171,54 @@ const ASK_CARD = {
     fontVariantNumeric: 'tabular-nums',
   },
   ':where([data-theorem-ask]) [data-ask-drop] .astryx-file-input': { borderStyle: 'none' },
+} as const;
+
+/**
+ * The card's padding, each on the component that draws the part, as `:where(...)` on that
+ * component. why: Astryx turns a padding in the `card` block into the card's own padding, its
+ * descendants' included, so in the row layout a padding in `ASK_CARD` would never reach its part.
+ */
+const ASK_CARD_PADDING = {
+  button: {
+    ':where([data-theorem-ask] :is([data-ask-close], [data-ask-step="sm"], [data-ask-remove]))': {
+      padding: '0',
+    },
+    ':where([data-theorem-ask] [data-ask-back])': { padding: '8px' },
+    ':where([data-theorem-ask] [data-ask-primary])': { paddingBlock: '8px', paddingInline: '16px' },
+    ':where([data-theorem-ask] [data-ask-pair] *)': { paddingBlock: '4px', paddingInline: '8px' },
+  },
+  // why: The card's lists are compact, for Astryx's small checkbox, and their rows roomier, in the
+  // card's 14px type: a row of one line is 36px, 40px with a number, as the approved frames draw
+  // them. The line over the options not ranked yet sits nearer them than the ranked rows.
+  item: {
+    ':where([data-theorem-ask] [data-ask-fill])': {
+      paddingBlock: '8px',
+      '--text-body-size': '14px',
+      '--text-body-leading': '20px',
+      '--text-supporting-size': '12px',
+      '--text-supporting-leading': '16px',
+    },
+    ':where([data-theorem-ask] [data-ask-line])': {
+      paddingBlockStart: '12px',
+      paddingBlockEnd: '4px',
+    },
+  },
+  stack: {
+    ':where([data-theorem-ask] [data-ask-pair])': { padding: '2px' },
+  },
+  // why: "Something else" starts its words where its kind's field starts them
+  // (`SOMETHING_ELSE_INSET`): a row's 8px inset, or after a single choice's 24px number and its
+  // 8px gap, or the field's edge; a typed answer's words start at the line's edge.
+  'text-input': {
+    ':where([data-theorem-ask] [data-ask-bare="row"] *)': { paddingInline: '8px' },
+    ':where([data-theorem-ask] [data-ask-bare="place"] *)': {
+      paddingInlineStart: '40px',
+      paddingInlineEnd: '8px',
+    },
+    ':where([data-theorem-ask] :is([data-ask-bare="edge"], [data-ask-underline]) *)': {
+      paddingInline: '0',
+    },
+  },
 } as const;
 
 export const theoremTheme: DefinedTheme = defineTheme({
@@ -240,6 +296,10 @@ export const theoremTheme: DefinedTheme = defineTheme({
         },
       },
     },
+    button: { base: ASK_CARD_PADDING.button },
+    item: { base: ASK_CARD_PADDING.item },
+    stack: { base: ASK_CARD_PADDING.stack },
+    'text-input': { base: ASK_CARD_PADDING['text-input'] },
     // why: A card that waits on the user sits in the transcript as a turn of its
     // own, so it takes the surface of the user's message bubble.
     card: {

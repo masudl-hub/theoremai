@@ -120,6 +120,7 @@ const DEFAULT_ICONS = {
   askAddImage: IconPhotoUp,
   askLess: IconMinus,
   askMore: IconPlus,
+  askPicked: IconCheck,
   attach: IconPaperclip,
   attachThisDevice: IconUpload,
   back: IconArrowLeft,

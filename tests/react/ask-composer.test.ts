@@ -239,10 +239,94 @@ Deno.test('a ranked row keeps its words, so ranking moves rows and nothing else'
     rows().map((row) => [row.getAttribute('data-ask-fill'), row.textContent?.includes('Spray')]),
     [
       ['filled', true],
-      ['plain', false],
+      ['open', false],
     ],
   );
   assert(rows()[1]?.textContent?.includes('Check the soil first.'));
+  await drawn.close();
+});
+
+const PLANTS = [
+  { id: 'monstera', label: 'Monstera' },
+  { id: 'pothos', label: 'Pothos' },
+  { id: 'fig', label: 'Fig' },
+];
+
+/** One question with more after it, so the main button is Next. */
+function oneOf(question: AskCard['questions'][number]): AskCard {
+  return { title: 't', questions: [question, { id: 'after', kind: 'text', label: 'After' }] };
+}
+
+async function press(host: HTMLElement, selector: string, at = 0) {
+  await act(() => host.querySelectorAll<HTMLElement>(selector)[at]?.click());
+}
+
+Deno.test('a ranking puts a Not ranked yet line between the ranked and the rest', async () => {
+  const drawn = composer('stacked');
+  await drawn.render(
+    askOf(oneOf({ id: 'r', kind: 'ranking', label: 'Rank them', options: PLANTS })),
+  );
+  const line = () => drawn.host.querySelector('[data-ask-line]');
+  assertEquals(line(), null, 'with nothing ranked, no line');
+  await press(drawn.host, '[data-ask-fill]', 1);
+  assertEquals(line()?.textContent, 'Not ranked yet');
+  const rows = [...drawn.host.querySelectorAll('[data-theorem-ask] li')].map(
+    (row) => row.getAttribute('data-ask-fill') ?? 'line',
+  );
+  assertEquals(rows, ['filled', 'line', 'open', 'open']);
+  await press(drawn.host, '[data-ask-fill="open"]');
+  await press(drawn.host, '[data-ask-fill="open"]');
+  assertEquals(line(), null, 'with all ranked, no line');
+  await drawn.close();
+});
+
+Deno.test('several choices are checkbox rows, a picked one filled', async () => {
+  const drawn = composer('stacked');
+  await drawn.render(
+    askOf(oneOf({ id: 'm', kind: 'multi_select', label: 'Which?', options: PLANTS })),
+  );
+  const boxes = () => [...drawn.host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+  assertEquals(boxes().length, 3);
+  await act(() => boxes()[1]?.click());
+  assertEquals(
+    [...drawn.host.querySelectorAll('[data-ask-fill]')].map((row) =>
+      row.getAttribute('data-ask-fill'),
+    ),
+    ['plain', 'filled', 'plain'],
+  );
+  await drawn.close();
+});
+
+Deno.test('a picked entity has a check and no number', async () => {
+  const drawn = composer('stacked');
+  await drawn.render(
+    askOf(oneOf({ id: 'e', kind: 'entity_picker', label: 'Which shelf?', options: PLANTS })),
+  );
+  assertEquals(drawn.host.querySelector('[data-ask-place]'), null);
+  const svgs = () => drawn.host.querySelectorAll('[data-ask-fill] svg').length;
+  assertEquals(svgs(), 0);
+  await press(drawn.host, '[data-ask-fill]', 1);
+  assertEquals(drawn.host.querySelector('[data-ask-fill="picked"]')?.textContent, 'Pothos');
+  assertEquals(svgs(), 1);
+  await drawn.close();
+});
+
+Deno.test('a budget not all placed says how much is left, at its count, and nothing else', async () => {
+  const drawn = composer('stacked');
+  await drawn.render(
+    askOf(
+      oneOf({ id: 'a', kind: 'allocation', label: 'Spend', options: PLANTS, total: 100, step: 10 }),
+      { asked: { allows: { ...ALLOWS, agentDecides: false } } },
+    ),
+  );
+  await press(drawn.host, 'button[aria-label="More"]');
+  await press(drawn.host, '[data-ask-primary]');
+  assert(drawn.host.textContent?.includes('Spend'), 'the card stays on the question');
+  assertEquals(drawn.host.querySelector('[data-ask-why]')?.textContent, '90 left to place');
+  assert(
+    !drawn.host.textContent?.includes('Answer this to go on.'),
+    'the card adds no line of its own',
+  );
   await drawn.close();
 });
 
@@ -256,7 +340,8 @@ Deno.test('a card opens on the draft it is given, answers and all', async () => 
   assert(html.includes('Who comes?'));
   assert(html.includes('2/2'));
   assert(html.includes('Two of us'));
-  assert(html.includes('← back'));
+  assert(html.includes('>Back<'));
+  assert(!html.includes('←'));
   assert(html.includes('Send answers'));
 });
 

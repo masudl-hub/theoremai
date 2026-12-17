@@ -641,9 +641,8 @@ export const THEOREM_UI_CATALOG = {
     description: 'The question card button that skips the questions.',
   },
   '@theorem.ask.back': {
-    defaultMessage: '← back',
-    description:
-      "The question card's link to the question before, worded as the app's other back links.",
+    defaultMessage: 'Back',
+    description: "The question card's link to the question before.",
   },
   '@theorem.ask.next': {
     defaultMessage: 'Next',
@@ -684,7 +683,7 @@ export const THEOREM_UI_CATALOG = {
   },
   '@theorem.ask.invalid': {
     defaultMessage: 'Answer this to go on.',
-    description: "Under a question whose answer doesn't fit yet, after the person tried to go on.",
+    description: 'Under a question with no answer yet, after the person tried to go on.',
   },
 
   '@theorem.ask.less': {
@@ -703,6 +702,16 @@ export const THEOREM_UI_CATALOG = {
   '@theorem.ask.remove': {
     defaultMessage: 'Remove',
     description: 'Takes a choice out of a ranking.',
+  },
+  '@theorem.ask.not_ranked': {
+    defaultMessage: 'Not ranked yet',
+    description: 'In a ranking question, the line between the ranked choices and the rest.',
+  },
+  '@theorem.ask.left': {
+    defaultMessage: '{left} left to place',
+    description:
+      'In an allocation question, in place of "Placed", after the person tried to go on with some still to give out.',
+    params: ['left'],
   },
   '@theorem.ask.placed': {
     defaultMessage: 'Placed',

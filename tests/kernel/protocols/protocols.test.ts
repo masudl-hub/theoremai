@@ -585,6 +585,11 @@ Deno.test('prices: a cached modality bills at its cached rate, and only once', (
     costFromPrices(table, 'live', tokens)?.usd ?? 0,
     (500 * 0.5 + 100 * 0.1 + 200 * 3 + 200 * 1) / 1e6,
   );
+  // cached tokens with no split by modality, on a cached rate that depends on it: unpriced
+  assertEquals(
+    costFromPrices(table, 'live', { input: 1000, output: 0, cached: 600, total: 1000 }),
+    undefined,
+  );
   // no cached rate: every input token at the input rates, cached or not
   assertAlmostEquals(costFromPrices(table, 'nocache', tokens)?.usd ?? 0, (700 * 3 + 300 * 1) / 1e6);
 });

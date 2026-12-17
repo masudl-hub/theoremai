@@ -734,7 +734,7 @@ Meanings follow the OpenTelemetry GenAI conventions on every provider:
 | `thinking` | Reasoning share of `output`, counted even when thought text is not streamed |
 | `toolUse` | Provider tool-use share of `input` |
 | `cached` / `cacheWrite` | Cache-read / cache-write shares of `input` |
-| `byModality` | Provider-reported shares by modality (`text`, `audio`, `image`, …): `input`, `output`, and `cached`, the share of `cached` by modality. A price table bills each share at its own rate, a cached share at its cached rate (`Rates.byModality.cachedInput`) |
+| `byModality` | Provider-reported shares by modality (`text`, `audio`, `image`, …): `input`, `output`, and `cached`, the share of `cached` by modality. A price table bills each share at its own rate, a cached share at its cached rate (`Rates.byModality.cachedInput`). Cached tokens with no split, where the cached rate depends on the modality, leave `cost` unset |
 | `cost` | Cost in US dollars (`usd`; OpenRouter also `upstreamUsd`; `partial` only on a `sumTokens` total). `estimated` is set when the provider stated no cost and its price table gave one |
 | `estimated` | Sides (`'input'` / `'output'`) the provider did not report; absent = both reported |
 | `unknownMedia` | Per side, media parts an estimated side leaves out (no verified rule) |

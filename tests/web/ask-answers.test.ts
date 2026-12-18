@@ -51,14 +51,14 @@ const CARD: AskCard = {
   questions: [
     {
       id: 'when',
-      kind: 'single_select',
+      kind: 'select',
       label: 'When?',
       options: [
         { id: 'spring', label: 'Spring' },
         { id: 'fall', label: 'Fall' },
       ],
     },
-    { id: 'who', kind: 'text', label: 'Who comes?' },
+    { id: 'who', kind: 'textarea', label: 'Who comes?' },
   ],
 };
 const ASKED: AskAsked = {
@@ -70,8 +70,8 @@ const ANSWERED: AskResponse = {
   callId: 'call-1',
   status: 'answered',
   answers: [
-    { questionId: 'when', kind: 'single_select', mode: 'answered', value: 'fall' },
-    { questionId: 'who', kind: 'text', mode: 'agent_decides' },
+    { questionId: 'when', kind: 'select', mode: 'answered', value: ['fall'] },
+    { questionId: 'who', kind: 'textarea', mode: 'agent_decides' },
   ],
 };
 
@@ -88,8 +88,8 @@ Deno.test('a response answers only its own call, in the ways the card allows', (
   const ownWords: AskResponse = {
     ...ANSWERED,
     answers: [
-      { questionId: 'when', kind: 'single_select', mode: 'something_else', text: 'Winter' },
-      { questionId: 'who', kind: 'text', mode: 'answered', value: 'Two of us' },
+      { questionId: 'when', kind: 'select', mode: 'something_else', text: 'Winter' },
+      { questionId: 'who', kind: 'textarea', mode: 'answered', value: 'Two of us' },
     ],
   };
   assertEquals(askResponseIssues(ASKED, ownWords), [{ questionId: 'when', code: 'not_allowed' }]);
@@ -246,8 +246,8 @@ function answerTo(callId: string): AskResponse {
     callId,
     status: 'answered',
     answers: [
-      { questionId: 'when', kind: 'single_select', mode: 'answered', value: 'fall' },
-      { questionId: 'who', kind: 'text', mode: 'answered', value: 'Two of us' },
+      { questionId: 'when', kind: 'select', mode: 'answered', value: ['fall'] },
+      { questionId: 'who', kind: 'textarea', mode: 'answered', value: 'Two of us' },
     ],
   };
 }
@@ -288,8 +288,8 @@ Deno.test('answers to a closed card, with words of their own, or that do not fit
     callId,
     status: 'answered',
     answers: [
-      { questionId: 'when', kind: 'single_select', mode: 'answered', value: 'winter' },
-      { questionId: 'who', kind: 'text', mode: 'answered', value: 'Two of us' },
+      { questionId: 'when', kind: 'select', mode: 'answered', value: ['winter'] },
+      { questionId: 'who', kind: 'textarea', mode: 'answered', value: 'Two of us' },
     ],
   };
   await refused({ answers: unknownOption });
@@ -634,9 +634,9 @@ Deno.test('a draft walks the card: leave it to the agent, go on, then send', () 
   assertEquals(askDraftAction(ASKED, draft), 'agent_decides');
   draft = askDraftAnswer(draft, {
     questionId: 'when',
-    kind: 'single_select',
+    kind: 'select',
     mode: 'answered',
-    value: 'fall',
+    value: ['fall'],
   });
   assertEquals(askDraftAction(ASKED, draft), 'next');
   draft = askDraftGo(ASKED, draft, 9);
@@ -658,9 +658,9 @@ Deno.test('without "You decide", the main button goes on or sends, and the issue
   assertEquals(askDraftIssues(asked, draft, 'when'), [{ questionId: 'when', code: 'missing' }]);
   const wrong = askDraftAnswer(draft, {
     questionId: 'when',
-    kind: 'single_select',
+    kind: 'select',
     mode: 'answered',
-    value: 'winter',
+    value: ['winter'],
   });
   assertEquals(askDraftIssues(asked, wrong, 'when'), [
     { questionId: 'when', code: 'unknown_option' },
@@ -674,9 +674,9 @@ Deno.test("the person's own words go beside a pick, stand alone without one, and
   assert(when && who);
   const fall: AskAnswer = {
     questionId: 'when',
-    kind: 'single_select',
+    kind: 'select',
     mode: 'answered',
-    value: 'fall',
+    value: ['fall'],
   };
   const added = askWithOwnWords(when, fall, 'Late fall');
   assertEquals(added, { ...fall, somethingElse: 'Late fall' });
@@ -685,20 +685,20 @@ Deno.test("the person's own words go beside a pick, stand alone without one, and
   const alone = askWithOwnWords(when, undefined, 'Winter');
   assertEquals(alone, {
     questionId: 'when',
-    kind: 'single_select',
+    kind: 'select',
     mode: 'something_else',
     text: 'Winter',
   });
   assertEquals(askOwnWords(alone ?? undefined), 'Winter');
   assertEquals(askWithOwnWords(when, alone ?? undefined, ''), null);
-  const decided: AskAnswer = { questionId: 'when', kind: 'single_select', mode: 'agent_decides' };
+  const decided: AskAnswer = { questionId: 'when', kind: 'select', mode: 'agent_decides' };
   assertEquals(askWithOwnWords(when, decided, ''), null);
   assertEquals(askOwnWords(decided), '');
   assertEquals(askOwnWords(undefined), '');
-  // why: a text question is its own words already, so it takes no "Something else".
+  // why: a written answer is its own words already, so it takes no "Something else".
   const typed: AskAnswer = {
     questionId: 'who',
-    kind: 'text',
+    kind: 'textarea',
     mode: 'answered',
     value: 'Two of us',
   };

@@ -29,6 +29,12 @@ const askImage = z.strictObject({
 });
 true satisfies Equals<z.infer<typeof askImage>, AskImage>;
 
+/** The days a `date` answer picks, from `start` to `end`. */
+export interface AskDates {
+  start: string;
+  end: string;
+}
+
 /** Which options a `constraint_list` answer marks hard (never break) and soft (prefer). */
 export interface AskConstraints {
   hard: string[];
@@ -37,15 +43,14 @@ export interface AskConstraints {
 
 /** The value of an answer, by its question's kind. Option ids name the question's options. */
 export interface AskAnswerValues {
-  text: string;
   textarea: string;
-  single_select: string;
-  multi_select: string[];
+  /** The ids picked: one, or one or more when the question takes `multiple`. */
+  select: string[];
   /** A stop from 1 to {@linkcode ASK_SCALE_STOPS}. */
   scale: number;
   number: number;
-  /** `YYYY-MM-DD`. */
-  date: string;
+  /** `YYYY-MM-DD` each. One date is a start and an end that are the same day. */
+  date: AskDates;
   /** Option ids, most important first. */
   ranking: string[];
   /** Amount per option id; the amounts add up to the question's `total`. */
@@ -92,15 +97,14 @@ export type AskAnswer = { [K in AskQuestionKind]: AskAnswerOf<K> }[AskQuestionKi
 const words = z.string().trim().min(1);
 const optionId = z.string().min(1);
 const optionIds = z.array(optionId).min(1);
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 const values = {
-  text: words,
   textarea: words,
-  single_select: optionId,
-  multi_select: optionIds,
+  select: optionIds,
   scale: z.number().int().min(1).max(ASK_SCALE_STOPS),
   number: z.number().finite(),
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  date: z.strictObject({ start: isoDay, end: isoDay }),
   ranking: optionIds,
   allocation: z.record(optionId, z.number().int().min(0)),
   constraint_list: z.strictObject({ hard: z.array(optionId), soft: z.array(optionId) }),
@@ -166,6 +170,10 @@ export const ASK_ISSUE_CODES = [
   'unknown_option',
   /** An option is named twice, or in both lists of a constraint answer. */
   'repeated_option',
+  /** More than one option picked where the question takes one. */
+  'one_option',
+  /** A range that ends before it starts, or two days where the question takes one date. */
+  'date_span',
   /** A number or date outside the question's range, or off its step. */
   'out_of_range',
   /** Allocation amounts that are off its step or do not add up to its total. */
@@ -192,15 +200,28 @@ function namesOptions(ids: readonly string[], known: ReadonlySet<string>): AskIs
   return null;
 }
 
+function selectIssue(
+  question: AskQuestion,
+  value: readonly string[],
+  known: ReadonlySet<string>,
+): AskIssueCode | null {
+  if (question.kind !== 'select') return 'kind_mismatch';
+  if (!question.multiple && value.length > 1) return 'one_option';
+  return namesOptions(value, known);
+}
+
 function numberIssue(question: AskQuestion, value: number): AskIssueCode | null {
   if (question.kind !== 'number') return 'kind_mismatch';
   return askNumberFits(question, value) ? null : 'out_of_range';
 }
 
-function dateIssue(question: AskQuestion, value: string): AskIssueCode | null {
+function dateIssue(question: AskQuestion, value: AskDates): AskIssueCode | null {
   if (question.kind !== 'date') return 'kind_mismatch';
-  const after = question.min !== undefined && value < question.min;
-  const before = question.max !== undefined && value > question.max;
+  if (value.end < value.start || (!question.range && value.end !== value.start)) {
+    return 'date_span';
+  }
+  const after = question.min !== undefined && value.start < question.min;
+  const before = question.max !== undefined && value.end > question.max;
   return after || before ? 'out_of_range' : null;
 }
 
@@ -240,13 +261,11 @@ function valueIssue(question: AskQuestion, answer: AskAnswer): AskIssueCode | nu
   if (answer.mode !== 'answered') return null;
   const known = new Set(askChoicesOf(question).map((option) => option.id));
   switch (answer.kind) {
-    case 'text':
     case 'textarea':
     case 'scale':
       return null;
-    case 'single_select':
-      return known.has(answer.value) ? null : 'unknown_option';
-    case 'multi_select':
+    case 'select':
+      return selectIssue(question, answer.value, known);
     case 'ranking':
       return namesOptions(answer.value, known);
     case 'number':

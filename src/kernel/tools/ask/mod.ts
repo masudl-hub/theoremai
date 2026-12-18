@@ -6,6 +6,7 @@ export type {
   AskAnswerValues,
   AskAsked,
   AskConstraints,
+  AskDates,
   AskImage,
   AskIssue,
   AskIssueCode,

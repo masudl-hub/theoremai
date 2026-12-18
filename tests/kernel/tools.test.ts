@@ -1088,7 +1088,7 @@ Deno.test('permission granted alone does not answer ask_user_question', async ()
   const awaiting = await invokeRegisteredTool({
     profile: 'ask_user_resume_bot',
     name: 'ask_user_question',
-    input: { title: 'q', questions: [{ id: 'q', kind: 'text', label: 'q' }] },
+    input: { title: 'q', questions: [{ id: 'q', kind: 'textarea', label: 'q' }] },
   });
   const first = lastTool(awaiting, 'ask_user_question');
   assertEquals(first?.phase, 'complete');
@@ -1104,7 +1104,7 @@ Deno.test('permission granted alone does not answer ask_user_question', async ()
   const fakeResume = await invokeRegisteredTool({
     profile: 'ask_user_resume_bot',
     name: 'ask_user_question',
-    input: { title: 'q', questions: [{ id: 'q', kind: 'text', label: 'q' }] },
+    input: { title: 'q', questions: [{ id: 'q', kind: 'textarea', label: 'q' }] },
     resume: { granted: true },
   });
   const second = lastTool(fakeResume, 'ask_user_question');
@@ -1705,7 +1705,7 @@ Deno.test('post_tool deny of an awaiting result clears awaiting and outputRaw', 
     prompt: 'Which one?',
     card: {
       title: 'Which one?',
-      questions: [{ id: 'q', label: 'Which one?', kind: 'text' as const }],
+      questions: [{ id: 'q', label: 'Which one?', kind: 'textarea' as const }],
     },
     allows: { agentDecides: true, somethingElse: true, skip: true },
   };

@@ -27,7 +27,7 @@ Deno.test('gatedToolFromEvents: reads gate phase', () => {
 Deno.test('awaitingFromEvents: reads the card ask_user_question awaits', () => {
   const card = {
     title: 'Pick one',
-    questions: [{ id: 'q', kind: 'text' as const, label: 'Which?' }],
+    questions: [{ id: 'q', kind: 'textarea' as const, label: 'Which?' }],
   };
   const allows = { agentDecides: true, somethingElse: true, skip: false };
   const events: TurnEvent[] = [

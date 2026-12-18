@@ -8,6 +8,7 @@ export type {
   AskAsked,
   AskCard,
   AskConstraints,
+  AskDates,
   AskImage,
   AskIssue,
   AskIssueCode,

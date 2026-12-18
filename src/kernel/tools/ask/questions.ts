@@ -4,10 +4,8 @@ import type { Equals } from '../../util/exact-type.ts';
 
 /** Every kind of question `ask_user_question` can put to the user. */
 export const ASK_QUESTION_KINDS = [
-  'text',
   'textarea',
-  'single_select',
-  'multi_select',
+  'select',
   'scale',
   'number',
   'date',
@@ -21,8 +19,7 @@ export type AskQuestionKind = (typeof ASK_QUESTION_KINDS)[number];
 
 /** The kinds whose answer the user may give, or add to, in their own words ("Something else"). */
 export const ASK_SOMETHING_ELSE_KINDS = [
-  'single_select',
-  'multi_select',
+  'select',
   'scale',
   'number',
   'date',
@@ -132,10 +129,13 @@ export interface AskQuestionBase {
 
 /** The questions, by kind, with options of type `O`. */
 export type AskQuestionOf<O> =
-  | (AskQuestionBase & { kind: 'text'; placeholder?: string })
   | (AskQuestionBase & { kind: 'textarea'; placeholder?: string })
-  | (AskQuestionBase & { kind: 'single_select'; options: O[] })
-  | (AskQuestionBase & { kind: 'multi_select'; options: O[] })
+  | (AskQuestionBase & {
+      kind: 'select';
+      options: O[];
+      /** The user may pick more than one option. Without it, they pick one. */
+      multiple?: boolean;
+    })
   | (AskQuestionBase & { kind: 'scale'; minLabel: string; maxLabel: string })
   | (AskQuestionBase & {
       kind: 'number';
@@ -145,7 +145,13 @@ export type AskQuestionOf<O> =
       /** The number the empty field shows, a likely answer; from min to max, on a step. */
       placeholder?: number;
     })
-  | (AskQuestionBase & { kind: 'date'; min?: string; max?: string })
+  | (AskQuestionBase & {
+      kind: 'date';
+      min?: string;
+      max?: string;
+      /** The user picks a start and an end date. Without it, they pick one date. */
+      range?: boolean;
+    })
   | (AskQuestionBase & { kind: 'ranking'; options: O[] })
   | (AskQuestionBase & { kind: 'allocation'; options: O[]; total: number; step: number })
   | (AskQuestionBase & { kind: 'constraint_list'; options: O[] })
@@ -197,18 +203,17 @@ export function askQuestionSchemas<O extends AskOptionInput | AskOption>(option:
     z.array(one).min(min).max(max).refine(uniqueOptions, { message: RULE.uniqueOptions });
   const options = optionsOf(option, 2, ASK_MAX_OPTIONS);
   return {
-    text: z
-      .strictObject({ ...base, kind: z.literal('text'), placeholder: askOptionalText })
-      .describe(kindWords('text')),
     textarea: z
       .strictObject({ ...base, kind: z.literal('textarea'), placeholder: askOptionalText })
       .describe(kindWords('textarea')),
-    single_select: z
-      .strictObject({ ...base, kind: z.literal('single_select'), options })
-      .describe(kindWords('single_select')),
-    multi_select: z
-      .strictObject({ ...base, kind: z.literal('multi_select'), options })
-      .describe(kindWords('multi_select')),
+    select: z
+      .strictObject({
+        ...base,
+        kind: z.literal('select'),
+        options,
+        multiple: z.boolean().optional(),
+      })
+      .describe(kindWords('select')),
     scale: z
       .strictObject({
         ...base,
@@ -237,6 +242,7 @@ export function askQuestionSchemas<O extends AskOptionInput | AskOption>(option:
         kind: z.literal('date'),
         min: isoDate.optional(),
         max: isoDate.optional(),
+        range: z.boolean().optional(),
       })
       .refine((q) => !q.min || !q.max || q.min <= q.max, { message: RULE.dateRange })
       .describe(kindWords('date')),
@@ -277,10 +283,8 @@ export function askQuestionSchemas<O extends AskOptionInput | AskOption>(option:
 
 const shown = askQuestionSchemas(askOption);
 const askQuestion = z.discriminatedUnion('kind', [
-  shown.text,
   shown.textarea,
-  shown.single_select,
-  shown.multi_select,
+  shown.select,
   shown.scale,
   shown.number,
   shown.date,
@@ -388,14 +392,12 @@ export function askMapOptions<A, B>(
   map: (option: A) => B,
 ): AskQuestionOf<B> {
   switch (question.kind) {
-    case 'text':
     case 'textarea':
     case 'scale':
     case 'number':
     case 'date':
       return question;
-    case 'single_select':
-    case 'multi_select':
+    case 'select':
     case 'ranking':
     case 'allocation':
     case 'constraint_list':

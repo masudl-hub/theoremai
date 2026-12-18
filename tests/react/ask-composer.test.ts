@@ -14,7 +14,7 @@ const CARD: AskCard = {
   questions: [
     {
       id: 'when',
-      kind: 'single_select',
+      kind: 'select',
       label: 'When do you go?',
       description: 'The season decides the route.',
       options: [
@@ -22,7 +22,7 @@ const CARD: AskCard = {
         { id: 'fall', label: 'Fall' },
       ],
     },
-    { id: 'who', kind: 'text', label: 'Who comes?' },
+    { id: 'who', kind: 'textarea', label: 'Who comes?' },
   ],
 };
 
@@ -92,7 +92,7 @@ Deno.test('the card shows one question, its subtitle and numbered choices, and n
   assert(html.includes('1/2'));
   assert(html.includes('Spring') && html.includes('Fall'));
   assert(html.includes('>1<') && html.includes('>2<'));
-  assert(!html.includes('single_select') && !html.includes('single select'));
+  assert(!html.includes('select') && !html.includes('single select'));
   assert(!html.includes('astryx-kbd') && !html.includes('<kbd'));
 });
 
@@ -125,7 +125,7 @@ Deno.test('a one-question card sends from its first question, with its own butto
   const card: AskCard = {
     title: 'One',
     submitLabel: 'Plan it',
-    questions: [{ id: 'who', kind: 'text', label: 'Who comes?' }],
+    questions: [{ id: 'who', kind: 'textarea', label: 'Who comes?' }],
   };
   const html = await draw(card, { asked: { allows: { ...ALLOWS, agentDecides: false } } });
   assert(html.includes('Plan it'));
@@ -135,7 +135,7 @@ Deno.test('a one-question card sends from its first question, with its own butto
 
 Deno.test('a host draws a kind and a slot its own way', async () => {
   const html = await draw(CARD, {
-    fields: { single_select: () => createElement('p', null, 'my picker') },
+    fields: { select: () => createElement('p', null, 'my picker') },
     slots: {
       heading: (props: { question: { label: string } }) =>
         createElement('h2', null, `Q: ${props.question.label}`),
@@ -151,13 +151,14 @@ Deno.test('a host draws a kind and a slot its own way', async () => {
 Deno.test('every kind draws', async () => {
   const option = (id: string) => ({ id, label: id.toUpperCase() });
   const kinds: AskCard['questions'] = [
-    { id: 'a', kind: 'text', label: 'A' },
+    { id: 'a', kind: 'textarea', label: 'A' },
     { id: 'b', kind: 'textarea', label: 'B' },
-    { id: 'd', kind: 'single_select', label: 'D', options: [option('x'), option('y')] },
-    { id: 'e', kind: 'multi_select', label: 'E', options: [option('x'), option('y')] },
+    { id: 'd', kind: 'select', label: 'D', options: [option('x'), option('y')] },
+    { id: 'e', kind: 'select', multiple: true, label: 'E', options: [option('x'), option('y')] },
     { id: 'g', kind: 'scale', label: 'G', minLabel: 'low', maxLabel: 'high' },
     { id: 'h', kind: 'number', label: 'H', min: 0, max: 10, step: 1 },
     { id: 'i', kind: 'date', label: 'I', min: '2026-01-01' },
+    { id: 'i2', kind: 'date', label: 'I2', range: true },
     { id: 'j', kind: 'ranking', label: 'J', options: [option('x'), option('y')] },
     {
       id: 'k',
@@ -252,7 +253,7 @@ const PLANTS = [
 
 /** One question with more after it, so the main button is Next. */
 function oneOf(question: AskCard['questions'][number]): AskCard {
-  return { title: 't', questions: [question, { id: 'after', kind: 'text', label: 'After' }] };
+  return { title: 't', questions: [question, { id: 'after', kind: 'textarea', label: 'After' }] };
 }
 
 async function press(host: HTMLElement, selector: string, at = 0) {
@@ -281,7 +282,7 @@ Deno.test('a ranking puts a Not ranked yet line between the ranked and the rest'
 Deno.test('several choices are checkbox rows, a picked one filled', async () => {
   const drawn = composer('stacked');
   await drawn.render(
-    askOf(oneOf({ id: 'm', kind: 'multi_select', label: 'Which?', options: PLANTS })),
+    askOf(oneOf({ id: 'm', kind: 'select', multiple: true, label: 'Which?', options: PLANTS })),
   );
   const boxes = () => [...drawn.host.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
   assertEquals(boxes().length, 3);
@@ -301,8 +302,8 @@ Deno.test('every list of options shows the line an option has, and none when it 
     { id: 'pothos', label: 'Pothos' },
   ];
   const listed: AskCard['questions'] = [
-    { id: 'a', kind: 'single_select', label: 'A', options: lined },
-    { id: 'b', kind: 'multi_select', label: 'B', options: lined },
+    { id: 'a', kind: 'select', label: 'A', options: lined },
+    { id: 'b', kind: 'select', multiple: true, label: 'B', options: lined },
     { id: 'c', kind: 'ranking', label: 'C', options: lined },
     { id: 'd', kind: 'allocation', label: 'D', options: lined, total: 100, step: 10 },
     { id: 'e', kind: 'constraint_list', label: 'E', options: lined },
@@ -338,7 +339,9 @@ Deno.test('a card opens on the draft it is given, answers and all', async () => 
   const html = await draw(CARD, {
     defaultDraft: {
       step: 1,
-      answers: { who: { questionId: 'who', kind: 'text', mode: 'answered', value: 'Two of us' } },
+      answers: {
+        who: { questionId: 'who', kind: 'textarea', mode: 'answered', value: 'Two of us' },
+      },
     },
   });
   assert(html.includes('Who comes?'));

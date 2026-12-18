@@ -54,7 +54,7 @@ const ASK_CARD = {
     fontSize: '13px',
     height: '32px',
   },
-  ':where([data-theorem-ask]) :is(.astryx-text-input, .astryx-number-input, .astryx-text-area, .astryx-date-input, .astryx-file-input)':
+  ':where([data-theorem-ask]) :is(.astryx-text-input, .astryx-number-input, .astryx-text-area, .astryx-file-input)':
     {
       borderColor: 'transparent',
       backgroundColor: 'var(--color-neutral)',
@@ -70,11 +70,6 @@ const ASK_CARD = {
     minHeight: '36px',
     '--text-body-size': '14px',
     '--text-body-leading': '20px',
-  },
-  ':where([data-theorem-ask]) [data-ask-underline] .astryx-text-input': {
-    backgroundColor: 'transparent',
-    borderRadius: '0',
-    borderBottomColor: 'var(--color-border)',
   },
   // why: A choice is a row of Astryx's list, 4px from the next.
   ':where([data-theorem-ask]) [data-ask-fill]': { borderRadius: '8px' },
@@ -214,10 +209,14 @@ const ASK_CARD_PADDING = {
       paddingInlineStart: '40px',
       paddingInlineEnd: '8px',
     },
-    ':where([data-theorem-ask] :is([data-ask-bare="edge"], [data-ask-underline]) *)': {
-      paddingInline: '0',
-    },
+    ':where([data-theorem-ask] [data-ask-bare="edge"] *)': { paddingInline: '0' },
   },
+} as const;
+
+/** Where a calendar band's first and last day end it: at the day's circle, not its cell. */
+const CALENDAR_BAND_ENDS = {
+  'start:start': { insetInlineStart: 'calc(50% - var(--size-element-sm) / 2)' },
+  'end:end': { insetInlineEnd: 'calc(50% - var(--size-element-sm) / 2)' },
 } as const;
 
 export const theoremTheme: DefinedTheme = defineTheme({
@@ -234,6 +233,12 @@ export const theoremTheme: DefinedTheme = defineTheme({
       '0 4px 6px light-dark(oklch(0 0 0 / 10%), oklch(0 0 0 / 50%)), 0 12px 24px light-dark(oklch(0 0 0 / 15%), oklch(0 0 0 / 70%))',
   },
   components: {
+    // why: A range's band, and the band a hover previews, begin and end at their day's circle
+    // (--size-element-sm wide). Astryx insets them 2px from the day's cell, which is the circle only
+    // while the calendar keeps its own width; a wider calendar, as on the ask card, widens the cells
+    // and the band ran past the circles.
+    'calendar-range': CALENDAR_BAND_ENDS,
+    'calendar-range-preview': CALENDAR_BAND_ENDS,
     // why: Media keeps a margin from the viewport edges, over a lighter scrim than
     // Astryx's shared --color-overlay (dialogs keep theirs).
     lightbox: {

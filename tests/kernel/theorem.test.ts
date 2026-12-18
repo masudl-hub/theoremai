@@ -432,7 +432,7 @@ Deno.test('disallowed tool cannot run', async () => {
   const events = await invokeRegisteredTool({
     profile: 'pinned',
     name: 'ask_user_question',
-    input: { title: 'q', questions: [{ id: 'q', kind: 'text', label: 'q' }] },
+    input: { title: 'q', questions: [{ id: 'q', kind: 'textarea', label: 'q' }] },
   });
   assertEquals(lastTool(events, 'ask_user_question')?.phase, 'error');
 });
@@ -444,7 +444,7 @@ Deno.test('ask_user_question completes with awaiting when allowed', async () => 
   const events = await invokeRegisteredTool({
     profile: 'ask_user_bot',
     name: 'ask_user_question',
-    input: { title: 'q', questions: [{ id: 'q', kind: 'text', label: 'q' }] },
+    input: { title: 'q', questions: [{ id: 'q', kind: 'textarea', label: 'q' }] },
   });
   const toolEv = lastTool(events, 'ask_user_question');
   assertEquals(toolEv?.phase, 'complete');
@@ -462,7 +462,7 @@ Deno.test('invokeTool ask_user_question is denied until allowed', async () => {
   const events = await invokeRegisteredTool({
     profile: 'pinned',
     name: 'ask_user_question',
-    input: { title: 'q', questions: [{ id: 'q', kind: 'text', label: 'q' }] },
+    input: { title: 'q', questions: [{ id: 'q', kind: 'textarea', label: 'q' }] },
   });
   const toolEv = lastTool(events, 'ask_user_question');
   assertEquals(toolEv?.phase, 'error');
@@ -514,7 +514,7 @@ Deno.test('ask_user_question validates its card', async () => {
   const badPrompt = await invokeRegisteredTool({
     profile: 'ask_user_validate_bot',
     name: 'ask_user_question',
-    input: { title: '  ', questions: [{ id: 'q', kind: 'text', label: 'q' }] },
+    input: { title: '  ', questions: [{ id: 'q', kind: 'textarea', label: 'q' }] },
   });
   assertEquals(lastOf(badPrompt, 'tool')?.tool?.phase, 'error');
 });
@@ -536,7 +536,7 @@ Deno.test('provider tool call is dispatched', async () => {
       type: 'tool',
       tool: {
         name: 'ask_user_question',
-        arguments: { title: 'q', questions: [{ id: 'q', kind: 'text', label: 'q' }] },
+        arguments: { title: 'q', questions: [{ id: 'q', kind: 'textarea', label: 'q' }] },
         callId: 'call_ask_user',
       },
     };

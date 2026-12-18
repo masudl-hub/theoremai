@@ -443,7 +443,7 @@ const looks = stylex.create({ heading: { letterSpacing: '-0.02em' } });
   ask={{
     uploadImage: async (file) => ({ uri: await saveToMyStorage(file), mimeType: file.type }),
     somethingElseLabel: true,
-    fields: { single_select: MyPlantPicker },
+    fields: { select: MyPlantPicker },
     slots: { progress: () => null },
     xstyle: { heading: looks.heading },
   }}

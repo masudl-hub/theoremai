@@ -413,6 +413,7 @@ export type {
   AskCard,
   AskCardInput,
   AskConstraints,
+  AskDates,
   AskImage,
   AskIssue,
   AskIssueCode,

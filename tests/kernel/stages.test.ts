@@ -986,9 +986,9 @@ Deno.test("applyStageResult: an inject carries the person's answers, typed", () 
     answers: [
       {
         questionId: 'when',
-        kind: 'single_select' as const,
+        kind: 'select' as const,
         mode: 'answered' as const,
-        value: 'fall',
+        value: ['fall'],
       },
     ],
   };

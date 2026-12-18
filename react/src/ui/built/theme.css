@@ -662,7 +662,7 @@
     height: 32px;
   }
 
-  .astryx-card:where([data-theorem-ask]) :is(.astryx-text-input, .astryx-number-input, .astryx-text-area, .astryx-date-input, .astryx-file-input) {
+  .astryx-card:where([data-theorem-ask]) :is(.astryx-text-input, .astryx-number-input, .astryx-text-area, .astryx-file-input) {
     border-color: transparent;
     background-color: var(--color-neutral);
     border-radius: 8px;
@@ -688,21 +688,6 @@
     min-height: 36px;
     --text-body-size: 14px;
     --text-body-leading: 20px;
-  }
-
-  .astryx-card:where([data-theorem-ask]) [data-ask-underline] .astryx-text-input {
-    background-color: transparent;
-    border-radius: 0;
-    border-bottom-color: var(--color-border);
-    --_card-radius: 0;
-    --_container-radius-top-left: 0;
-    --_container-radius-top-right: 0;
-    --_container-radius-bottom-right: 0;
-    --_container-radius-bottom-left: 0;
-    --_container-radius-start-start: initial;
-    --_container-radius-start-end: initial;
-    --_container-radius-end-start: initial;
-    --_container-radius-end-end: initial;
   }
 
   .astryx-card:where([data-theorem-ask]) [data-ask-fill] {
@@ -962,6 +947,22 @@
     --astryx-section-padding: var(--spacing-3);
   }
 
+  .astryx-calendar-range[data-start="start"] {
+    inset-inline-start: calc(50% - var(--size-element-sm) / 2);
+  }
+
+  .astryx-calendar-range[data-end="end"] {
+    inset-inline-end: calc(50% - var(--size-element-sm) / 2);
+  }
+
+  .astryx-calendar-range-preview[data-start="start"] {
+    inset-inline-start: calc(50% - var(--size-element-sm) / 2);
+  }
+
+  .astryx-calendar-range-preview[data-end="end"] {
+    inset-inline-end: calc(50% - var(--size-element-sm) / 2);
+  }
+
   .astryx-lightbox {
     padding: var(--spacing-12);
   }
@@ -1007,7 +1008,7 @@
     padding-inline-end: 8px;
   }
 
-  .astryx-text-input:where([data-theorem-ask] :is([data-ask-bare="edge"], [data-ask-underline]) *) {
+  .astryx-text-input:where([data-theorem-ask] [data-ask-bare="edge"] *) {
     padding-inline: 0;
   }
 
@@ -1095,7 +1096,7 @@
     height: 32px;
   }
 
-  .astryx-chat-composer:where([data-theorem-ask]) :is(.astryx-text-input, .astryx-number-input, .astryx-text-area, .astryx-date-input, .astryx-file-input) {
+  .astryx-chat-composer:where([data-theorem-ask]) :is(.astryx-text-input, .astryx-number-input, .astryx-text-area, .astryx-file-input) {
     border-color: transparent;
     background-color: var(--color-neutral);
     border-radius: 8px;
@@ -1113,13 +1114,6 @@
     min-height: 36px;
     --text-body-size: 14px;
     --text-body-leading: 20px;
-  }
-
-  .astryx-chat-composer:where([data-theorem-ask]) [data-ask-underline] .astryx-text-input {
-    background-color: transparent;
-    border-radius: 0;
-    border-bottom-color: var(--color-border);
-    --_chat-composer-radius: 0;
   }
 
   .astryx-chat-composer:where([data-theorem-ask]) [data-ask-fill] {

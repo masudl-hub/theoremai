@@ -1,7 +1,7 @@
 import { createReorderable, type ISODateString } from '@astryxdesign/core';
 import { Button } from '@astryxdesign/core/Button';
+import { Calendar } from '@astryxdesign/core/Calendar';
 import { CheckboxListItem } from '@astryxdesign/core/CheckboxList';
-import { DateInput } from '@astryxdesign/core/DateInput';
 import { FileInput } from '@astryxdesign/core/FileInput';
 import { Grid } from '@astryxdesign/core/Grid';
 import { HStack } from '@astryxdesign/core/HStack';
@@ -20,6 +20,7 @@ import {
   ASK_SCALE_STOPS,
   type AskAnswer,
   type AskAnswerOf,
+  type AskDates,
   type AskImage,
   type AskOption,
   type AskQuestion,
@@ -250,11 +251,11 @@ export function AskSkip({ asked, onSkip, xstyle }: AskSlotProps) {
 
 /**
  * Where "Something else" starts its words under each kind's field: where the rows' words start
- * (`row`), after a single choice's numbers (`place`), or at the field's edge (`edge`).
+ * (`row`), after a single choice's numbers (`place`), or at the field's edge (`edge`). A select
+ * that takes `multiple` draws check rows, so its words start where the rows' words do.
  */
 const SOMETHING_ELSE_INSET: Record<AskSomethingElseKind, 'row' | 'place' | 'edge'> = {
-  single_select: 'place',
-  multi_select: 'row',
+  select: 'place',
   scale: 'edge',
   number: 'edge',
   date: 'row',
@@ -265,10 +266,12 @@ const SOMETHING_ELSE_INSET: Record<AskSomethingElseKind, 'row' | 'place' | 'edge
 
 export function AskSomethingElse(props: AskSlotProps) {
   const t = useLabels();
-  const { kind } = props.question;
-  if (!props.asked.allows.somethingElse || !askTakesSomethingElse(kind)) return null;
+  const { question } = props;
+  if (!props.asked.allows.somethingElse || !askTakesSomethingElse(question.kind)) return null;
+  const inset =
+    question.kind === 'select' && question.multiple ? 'row' : SOMETHING_ELSE_INSET[question.kind];
   return (
-    <VStack data-ask-bare={SOMETHING_ELSE_INSET[kind]} xstyle={props.xstyle.somethingElse}>
+    <VStack data-ask-bare={inset} xstyle={props.xstyle.somethingElse}>
       <TextInput
         label={t('@theorem.ask.something_else')}
         isLabelHidden={!props.ownWordsLabel}
@@ -335,11 +338,16 @@ function useNumberKeys(options: readonly AskOption[], pick: (id: string) => void
   }, [options, pick]);
 }
 
+/** A select's field: numbered rows to pick one, or check rows when it takes `multiple`. */
+function SelectField(props: AskFieldProps<'select'>) {
+  return props.question.multiple ? <MultiField {...props} /> : <PickField {...props} />;
+}
+
 /** A single choice's rows, filled and numbered by their digit key. */
-function PickField({ question, answer, onAnswer, xstyle }: AskFieldProps<'single_select'>) {
-  const picked = answer?.mode === 'answered' ? answer.value : undefined;
+function PickField({ question, answer, onAnswer, xstyle }: AskFieldProps<'select'>) {
+  const picked = answer?.mode === 'answered' ? answer.value[0] : undefined;
   const pick = (id: string) =>
-    onAnswer({ questionId: question.id, kind: 'single_select', mode: 'answered', value: id });
+    onAnswer({ questionId: question.id, kind: 'select', mode: 'answered', value: [id] });
   useNumberKeys(question.options, pick);
   return (
     <List density="compact" xstyle={xstyle.field}>
@@ -362,14 +370,13 @@ function PickField({ question, answer, onAnswer, xstyle }: AskFieldProps<'single
   );
 }
 
-function MultiField({ question, answer, onAnswer, xstyle }: AskFieldProps<'multi_select'>) {
+/** A select that takes `multiple`: check rows, each toggled by its digit key. */
+function MultiField({ question, answer, onAnswer, xstyle }: AskFieldProps<'select'>) {
   const picked = answer?.mode === 'answered' ? answer.value : [];
   const toggle = (id: string) => {
     const value = picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id];
     onAnswer(
-      value.length
-        ? { questionId: question.id, kind: 'multi_select', mode: 'answered', value }
-        : null,
+      value.length ? { questionId: question.id, kind: 'select', mode: 'answered', value } : null,
     );
   };
   useNumberKeys(question.options, toggle);
@@ -390,28 +397,26 @@ function MultiField({ question, answer, onAnswer, xstyle }: AskFieldProps<'multi
   );
 }
 
-function WordsField({ question, answer, onAnswer, invalid }: AskFieldProps<'text' | 'textarea'>) {
+function WordsField({ question, answer, onAnswer, invalid }: AskFieldProps<'textarea'>) {
   const t = useLabels();
   const [typed, setTyped] = useState(answer?.mode === 'answered' ? answer.value : '');
   const onChange = (value: string) => {
     setTyped(value);
-    const { id: questionId, kind } = question;
-    onAnswer(value.trim() ? { questionId, kind, mode: 'answered', value } : null);
+    onAnswer(
+      value.trim() ? { questionId: question.id, kind: 'textarea', mode: 'answered', value } : null,
+    );
   };
-  const shared = {
-    label: question.label,
-    isLabelHidden: true,
-    placeholder: question.placeholder ?? t('@theorem.ask.answer'),
-    value: typed,
-    onChange,
-    ...(invalid ? { status: { type: 'error' as const } } : {}),
-  };
-  return question.kind === 'textarea' ? (
-    <TextArea {...shared} rows={4} hasAutoFocus />
-  ) : (
-    <VStack data-ask-underline="">
-      <TextInput {...shared} hasAutoFocus />
-    </VStack>
+  return (
+    <TextArea
+      label={question.label}
+      isLabelHidden
+      placeholder={question.placeholder ?? t('@theorem.ask.answer')}
+      value={typed}
+      onChange={onChange}
+      {...(invalid ? { status: { type: 'error' as const } } : {})}
+      rows={4}
+      hasAutoFocus
+    />
   );
 }
 
@@ -527,18 +532,36 @@ function isIsoDate(value: string | undefined): value is ISODateString {
   return value !== undefined && ISO_DATE.test(value);
 }
 
-function DateField({ question, answer, onAnswer }: AskFieldProps<'date'>) {
-  return (
-    <DateInput
-      label={question.label}
-      isLabelHidden
-      hasClear
-      value={answer?.mode === 'answered' && isIsoDate(answer.value) ? answer.value : undefined}
-      {...(isIsoDate(question.min) ? { min: question.min } : {})}
-      {...(isIsoDate(question.max) ? { max: question.max } : {})}
-      onChange={(value) =>
-        onAnswer(value ? { questionId: question.id, kind: 'date', mode: 'answered', value } : null)
-      }
+/**
+ * A date question's field: a month the user picks a day on, or a start and an end when it takes
+ * `range`. A pick replaces the last, as a picked option does.
+ */
+function DateField({ question, answer, onAnswer, xstyle }: AskFieldProps<'date'>) {
+  const picked = answer?.mode === 'answered' ? answer.value : undefined;
+  const { start, end } = picked ?? {};
+  const pick = (value: AskDates) =>
+    onAnswer({ questionId: question.id, kind: 'date', mode: 'answered', value });
+  const bounds = {
+    ...(isIsoDate(question.min) ? { min: question.min } : {}),
+    ...(isIsoDate(question.max) ? { max: question.max } : {}),
+  };
+  return question.range ? (
+    <Calendar
+      mode="range"
+      aria-label={question.label}
+      value={isIsoDate(start) && isIsoDate(end) ? { start, end } : null}
+      {...bounds}
+      onChange={pick}
+      xstyle={xstyle.field}
+    />
+  ) : (
+    <Calendar
+      mode="single"
+      aria-label={question.label}
+      value={isIsoDate(start) ? start : null}
+      {...bounds}
+      onChange={(day) => pick({ start: day, end: day })}
+      xstyle={xstyle.field}
     />
   );
 }
@@ -852,10 +875,8 @@ function ImageField({
 
 /** The field Theorem draws for each kind of question. */
 export const ASK_FIELDS: { [K in AskQuestionKind]: ComponentType<AskFieldProps<K>> } = {
-  text: (props) => <WordsField {...props} />,
-  textarea: (props) => <WordsField {...props} />,
-  single_select: PickField,
-  multi_select: MultiField,
+  textarea: WordsField,
+  select: SelectField,
   scale: ScaleField,
   number: NumberField,
   date: DateField,

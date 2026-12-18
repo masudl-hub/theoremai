@@ -334,17 +334,15 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
   'ask.images': 'Told to the model for the pictures an image answer holds. Takes {count}.',
   'ask.scale':
     'Told to the model for a scale answer. Takes {value}, {stops}, {minLabel} and {maxLabel}.',
+  'ask.date_range':
+    'Told to the model for a date answer that spans days. Takes {start} and {end}, each YYYY-MM-DD.',
   'ask.skipped': 'Told to the model when the user skipped an ask_user_question card.',
   'ask.unknown_ref':
     'Told to the model when ask_user_question names an option by an id its resolver does not give. Takes {kind} and {id}.',
-  'ask.kind_text':
-    "What the model reads on ask_user_question's text question kind. Read when the tool registers, so a profile's labels do not change it.",
   'ask.kind_textarea':
     "What the model reads on ask_user_question's textarea question kind. Read when the tool registers, so a profile's labels do not change it.",
-  'ask.kind_single_select':
-    "What the model reads on ask_user_question's single_select question kind. Read when the tool registers, so a profile's labels do not change it.",
-  'ask.kind_multi_select':
-    "What the model reads on ask_user_question's multi_select question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_select':
+    "What the model reads on ask_user_question's select question kind. Read when the tool registers, so a profile's labels do not change it.",
   'ask.kind_scale':
     "What the model reads on ask_user_question's scale question kind. Read when the tool registers, so a profile's labels do not change it.",
   'ask.kind_number':

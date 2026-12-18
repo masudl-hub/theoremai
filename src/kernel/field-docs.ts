@@ -835,6 +835,8 @@ export const OPTION_DOCS: Readonly<
     missing: 'A question has no answer.',
     unknown_option: 'The answer names an option the question does not offer.',
     repeated_option: 'An option is named twice, or in both lists of a constraint answer.',
+    one_option: 'More than one option picked where the question takes one.',
+    date_span: 'A range that ends before it starts, or two days where the question takes one date.',
     out_of_range: "A number or date outside the question's range, or off its step.",
     total_mismatch: 'Allocation amounts that are off its step or do not add up to its total.',
     empty: 'A constraint answer that marks no option.',

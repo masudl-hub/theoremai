@@ -17,7 +17,7 @@ const card = {
   questions: [
     {
       id: 'herb',
-      kind: 'single_select',
+      kind: 'select',
       label: 'Which herb first?',
       options: [
         { id: 'basil', label: 'Basil' },
@@ -57,7 +57,7 @@ const answered = {
   callId: 'c1',
   status: 'answered',
   answers: [
-    { questionId: 'herb', kind: 'single_select', mode: 'answered', value: 'mint' },
+    { questionId: 'herb', kind: 'select', mode: 'answered', value: ['mint'] },
     {
       questionId: 'spot',
       kind: 'image_upload',

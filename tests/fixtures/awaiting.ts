@@ -7,7 +7,7 @@ export const AWAITING_QUESTIONS = {
   prompt: 'Your name?',
   card: {
     title: 'Your name?',
-    questions: [{ id: 'name', label: 'Your name?', kind: 'text' as const }],
+    questions: [{ id: 'name', label: 'Your name?', kind: 'textarea' as const }],
   },
   allows: { agentDecides: true, somethingElse: true, skip: true },
 };

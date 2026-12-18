@@ -331,7 +331,7 @@ const CARD: AskCard = {
   questions: [
     {
       id: 'when',
-      kind: 'single_select',
+      kind: 'select',
       label: 'When?',
       options: [
         { id: 'now', label: 'This weekend' },
@@ -379,7 +379,7 @@ Deno.test("a message of answers reaches the app's save with their words, checked
   const answers: AskResponse = {
     callId: 'ask-1',
     status: 'answered',
-    answers: [{ questionId: 'when', kind: 'single_select', mode: 'answered', value: 'later' }],
+    answers: [{ questionId: 'when', kind: 'select', mode: 'answered', value: ['later'] }],
   };
   await made.run((onLine) =>
     made.transport.turn({ id: 'm2', conversation: made.refOf(), input: { answers } }, onLine),

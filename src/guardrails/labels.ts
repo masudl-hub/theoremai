@@ -214,13 +214,12 @@ export const LABEL_KEYS = [
   'ask.soft',
   'ask.images',
   'ask.scale',
+  'ask.date_range',
   'ask.skipped',
   'ask.answer',
   'ask.unknown_ref',
-  'ask.kind_text',
   'ask.kind_textarea',
-  'ask.kind_single_select',
-  'ask.kind_multi_select',
+  'ask.kind_select',
   'ask.kind_scale',
   'ask.kind_number',
   'ask.kind_date',
@@ -690,29 +689,28 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'ask.soft': 'Soft: {options}',
   'ask.images': (params) => (Number(params.count) === 1 ? '1 image' : `${params.count} images`),
   'ask.scale': '{value} of {stops}, from {minLabel} to {maxLabel}',
+  'ask.date_range': '{start} to {end}',
   'ask.skipped': 'The user skipped the questions.',
   'ask.answer': '{question}\n{answer}',
   'ask.unknown_ref': 'No {kind} has the id {id} that this user can see. Ask about one they have.',
-  'ask.kind_text':
-    'One line the user writes. placeholder: a hint in the empty field. Answer: their words.',
   'ask.kind_textarea':
-    'A few lines the user writes. placeholder: a hint in the empty field. Answer: their words.',
-  'ask.kind_single_select': 'The user picks one of 2 to 12 options. Answer: its id.',
-  'ask.kind_multi_select': 'The user picks any of 2 to 12 options. Answer: their ids.',
+    'The user writes in their own words, from a name or a number to a few lines. placeholder: a hint in the empty field, such as an example answer. Answer: their words.',
+  'ask.kind_select':
+    'The user picks one of 2 to 12 options, or any number of them when multiple is true. A yes or no is two options. Answer: the label of each option picked.',
   'ask.kind_scale':
-    'The user sets a stop from 1 to 5 between two ends: minLabel names 1, maxLabel names 5. Answer: the stop.',
+    'The user sets a stop from 1 to 5 between two ends: minLabel names 1, maxLabel names 5. Answer: the stop out of 5, with both ends.',
   'ask.kind_number':
     'The user types a number, or sets it with minus and plus, from min to max in steps of step. min must be below max, and step no more than max minus min. placeholder: the number the empty field shows, a likely answer from min to max; without one it shows 0, or min when 0 is out of range. Answer: the number.',
   'ask.kind_date':
-    'The user picks a date. min and max, each YYYY-MM-DD and optional, bound it, and min must not be after max. Answer: the date, YYYY-MM-DD.',
+    'The user picks a date, or a start and an end date when range is true. min and max, each YYYY-MM-DD and optional, bound it, and min must not be after max. Answer: the date as YYYY-MM-DD, or a range as its start to its end.',
   'ask.kind_ranking':
-    'The user puts 2 to 12 options in order. Answer: their ids, most important first.',
+    'The user puts 2 to 12 options in order. Answer: their labels in order, most important first.',
   'ask.kind_allocation':
-    'The user splits total across 2 to 12 options, in boxes of step each. step must divide total into 4 to 16 boxes, as total 100 and step 10. Answer: an amount per option id, adding up to total.',
+    'The user splits total across 2 to 12 options, in boxes of step each. step must divide total into 4 to 16 boxes, as total 100 and step 10. Answer: the label and amount of each option; an option given nothing is left out.',
   'ask.kind_constraint_list':
-    'The user marks each of 2 to 12 options hard (it must hold) or soft (prefer it). Answer: the ids marked hard and the ids marked soft.',
+    'The user marks each of 2 to 12 options hard (it must hold) or soft (prefer it). Answer: the labels marked hard, then the labels marked soft.',
   'ask.kind_image_upload':
-    'The user uploads photos: at least min and at most max, up to 12. slots, optional, names 2 to 12 places to put them, such as one per plant; without slots, one place takes them all. Answer: the photos.',
+    'The user uploads photos: at least min and at most max, up to 12. slots, optional, names 2 to 12 places to put them, such as one per plant; without slots, one place takes them all. Answer: how many photos the user gave.',
   'ask.written_option':
     'An option in your words: label names it, and description, optional, is one line under it. Each option of a question has its own id.',
   'ask.ref_option':
@@ -779,6 +777,7 @@ const LABEL_PLACEHOLDERS: Partial<Record<LabelKey, readonly string[]>> = {
   'ask.soft': ['options'],
   'ask.images': ['count'],
   'ask.scale': ['value', 'stops', 'minLabel', 'maxLabel'],
+  'ask.date_range': ['start', 'end'],
   'ask.answer': ['question', 'answer'],
   'ask.unknown_ref': ['kind', 'id'],
   'protocol.not_served': ['provider', 'protocol'],

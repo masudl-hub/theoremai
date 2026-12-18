@@ -12,15 +12,15 @@ function valueText(question: AskQuestion, answer: AskAnswer, labels?: LabelOverr
   if (answer.mode !== 'answered') return '';
   const label = (id: string) => optionLabel(question, id);
   switch (answer.kind) {
-    case 'text':
     case 'textarea':
-    case 'date':
       return answer.value;
+    case 'date':
+      return answer.value.start === answer.value.end
+        ? answer.value.start
+        : labelText('ask.date_range', { start: answer.value.start, end: answer.value.end }, labels);
     case 'number':
       return String(answer.value);
-    case 'single_select':
-      return label(answer.value);
-    case 'multi_select':
+    case 'select':
       return answer.value.map(label).join(LIST);
     case 'ranking':
       return answer.value.map((id, at) => `${at + 1}. ${label(id)}`).join(LIST);

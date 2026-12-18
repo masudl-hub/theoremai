@@ -38,7 +38,7 @@ const written = {
   questions: [
     {
       id: 'time',
-      kind: 'single_select',
+      kind: 'select',
       label: 'How long?',
       options: [
         { id: 'hour', label: 'An hour' },
@@ -54,7 +54,7 @@ function handle(config: Parameters<typeof askUserQuestionTool>[0], input: unknow
 }
 
 Deno.test('ask tool: the input offers only the kinds the host keeps', () => {
-  const schema = askCardInputSchema({ kinds: { single_select: false } });
+  const schema = askCardInputSchema({ kinds: { select: false } });
   assertEquals(schema.safeParse(written).success, false);
   assertEquals(askCardInputSchema().safeParse(written).success, true);
   assertThrows(
@@ -70,7 +70,7 @@ Deno.test('ask tool: the host bounds how many questions a call asks', () => {
   const one = askCardInputSchema({ questions: { max: 1 } });
   const two = {
     ...written,
-    questions: [written.questions[0], { id: 'why', kind: 'text', label: 'Why?' }],
+    questions: [written.questions[0], { id: 'why', kind: 'textarea', label: 'Why?' }],
   };
   assertEquals(one.safeParse(two).success, false);
   assertEquals(askCardInputSchema().safeParse(two).success, true);
@@ -83,7 +83,7 @@ Deno.test('ask tool: an option by id is in the input only for the kinds the host
     questions: [
       {
         id: 'which',
-        kind: 'single_select',
+        kind: 'select',
         label: 'Which?',
         options: [{ ref: { kind: 'plant', id: 'pl_1' } }, { ref: { kind: 'plant', id: 'pl_2' } }],
       },
@@ -108,7 +108,7 @@ Deno.test('ask tool: a call awaits the user with every option resolved, and the 
       questions: [
         {
           id: 'which',
-          kind: 'single_select',
+          kind: 'select',
           label: 'Which?',
           options: [{ ref: { kind: 'plant', id: 'pl_1' } }, { ref: { kind: 'plant', id: 'pl_2' } }],
         },
@@ -154,7 +154,7 @@ Deno.test('ask tool: an id the resolver does not give refuses the call, naming i
           questions: [
             {
               id: 'which',
-              kind: 'single_select',
+              kind: 'select',
               label: 'Which?',
               options: [
                 { ref: { kind: 'plant', id: 'pl_1' } },
@@ -194,7 +194,7 @@ Deno.test('ask tool: the model reads what each kind is for, and each kind keeps 
   }
   const choice = (options: { id: string; label: string; description?: string }[]) => ({
     title: 'Repot',
-    questions: [{ id: 'now', kind: 'single_select', label: 'Repot now?', options }],
+    questions: [{ id: 'now', kind: 'select', label: 'Repot now?', options }],
   });
   const now = { id: 'now', label: 'Repot now', description: 'The roots are out the bottom.' };
   const wait = { id: 'wait', label: 'Wait' };

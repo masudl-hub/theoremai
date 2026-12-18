@@ -520,7 +520,7 @@ export const theoremTheme = {
           "fontSize": "13px",
           "height": "32px"
         },
-        ":where([data-theorem-ask]) :is(.astryx-text-input, .astryx-number-input, .astryx-text-area, .astryx-date-input, .astryx-file-input)": {
+        ":where([data-theorem-ask]) :is(.astryx-text-input, .astryx-number-input, .astryx-text-area, .astryx-file-input)": {
           "borderColor": "transparent",
           "backgroundColor": "var(--color-neutral)",
           "borderRadius": "8px",
@@ -535,11 +535,6 @@ export const theoremTheme = {
           "minHeight": "36px",
           "--text-body-size": "14px",
           "--text-body-leading": "20px"
-        },
-        ":where([data-theorem-ask]) [data-ask-underline] .astryx-text-input": {
-          "backgroundColor": "transparent",
-          "borderRadius": "0",
-          "borderBottomColor": "var(--color-border)"
         },
         ":where([data-theorem-ask]) [data-ask-fill]": {
           "borderRadius": "8px"
@@ -672,6 +667,22 @@ export const theoremTheme = {
         "padding": "var(--spacing-3)"
       }
     },
+    "calendar-range": {
+      "start:start": {
+        "insetInlineStart": "calc(50% - var(--size-element-sm) / 2)"
+      },
+      "end:end": {
+        "insetInlineEnd": "calc(50% - var(--size-element-sm) / 2)"
+      }
+    },
+    "calendar-range-preview": {
+      "start:start": {
+        "insetInlineStart": "calc(50% - var(--size-element-sm) / 2)"
+      },
+      "end:end": {
+        "insetInlineEnd": "calc(50% - var(--size-element-sm) / 2)"
+      }
+    },
     "lightbox": {
       "base": {
         "padding": "var(--spacing-12)",
@@ -726,7 +737,7 @@ export const theoremTheme = {
           "paddingInlineStart": "40px",
           "paddingInlineEnd": "8px"
         },
-        ":where([data-theorem-ask] :is([data-ask-bare=\"edge\"], [data-ask-underline]) *)": {
+        ":where([data-theorem-ask] [data-ask-bare=\"edge\"] *)": {
           "paddingInline": "0"
         }
       }
@@ -795,7 +806,7 @@ export const theoremTheme = {
           "fontSize": "13px",
           "height": "32px"
         },
-        ":where([data-theorem-ask]) :is(.astryx-text-input, .astryx-number-input, .astryx-text-area, .astryx-date-input, .astryx-file-input)": {
+        ":where([data-theorem-ask]) :is(.astryx-text-input, .astryx-number-input, .astryx-text-area, .astryx-file-input)": {
           "borderColor": "transparent",
           "backgroundColor": "var(--color-neutral)",
           "borderRadius": "8px",
@@ -810,11 +821,6 @@ export const theoremTheme = {
           "minHeight": "36px",
           "--text-body-size": "14px",
           "--text-body-leading": "20px"
-        },
-        ":where([data-theorem-ask]) [data-ask-underline] .astryx-text-input": {
-          "backgroundColor": "transparent",
-          "borderRadius": "0",
-          "borderBottomColor": "var(--color-border)"
         },
         ":where([data-theorem-ask]) [data-ask-fill]": {
           "borderRadius": "8px"

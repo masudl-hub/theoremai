@@ -77,7 +77,7 @@ const ASKING: AwaitingUserInput = {
     questions: [
       {
         id: 'first',
-        kind: 'single_select',
+        kind: 'select',
         label: 'Which plant first?',
         options: [
           { id: 'fern', label: 'Boston fern' },

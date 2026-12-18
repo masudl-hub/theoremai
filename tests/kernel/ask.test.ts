@@ -23,18 +23,19 @@ const fig = { id: 'fig', label: 'Fiddle-leaf fig' };
 const fern = { id: 'fern', label: 'Fern' };
 
 /** One valid question of every kind, in kind order. */
-const QUESTIONS: Record<AskQuestion['kind'], AskQuestion> = {
-  text: { id: 'goal', kind: 'text', label: 'What should the plan get you to?' },
-  textarea: { id: 'leave', kind: 'textarea', label: 'Anything to leave alone?' },
-  single_select: {
+/** One question of each kind, a select that takes `multiple`, and a date that takes `range`. */
+const QUESTIONS: Record<AskQuestion['kind'] | 'select_multiple' | 'date_range', AskQuestion> = {
+  textarea: { id: 'goal', kind: 'textarea', label: 'What should the plan get you to?' },
+  select: {
     id: 'mix',
-    kind: 'single_select',
+    kind: 'select',
     label: 'Pick the soil mix?',
     options: [yes, no],
   },
-  multi_select: {
+  select_multiple: {
     id: 'which',
-    kind: 'multi_select',
+    kind: 'select',
+    multiple: true,
     label: 'Which plants?',
     options: [pothos, fig, fern],
   },
@@ -47,6 +48,7 @@ const QUESTIONS: Record<AskQuestion['kind'], AskQuestion> = {
   },
   number: { id: 'pots', kind: 'number', label: 'Spare pots?', min: 0, max: 12, step: 1 },
   date: { id: 'by', kind: 'date', label: 'Done by?', min: '2027-01-01' },
+  date_range: { id: 'away', kind: 'date', label: 'When are you away?', range: true },
   ranking: { id: 'rank', kind: 'ranking', label: 'Rank these', options: [pothos, fig, fern] },
   allocation: {
     id: 'split',
@@ -80,7 +82,7 @@ Deno.test('ask: every kind parses, and a card holds twelve of them', () => {
     assertEquals(askQuestionSchema.safeParse(QUESTIONS[kind]).success, true, kind);
   }
   const extra = Array.from({ length: 12 - card.questions.length }, (_, at) => ({
-    ...QUESTIONS.text,
+    ...QUESTIONS.textarea,
     id: `more${at}`,
   }));
   const twelve = { ...card, questions: [...card.questions, ...extra] };
@@ -89,11 +91,14 @@ Deno.test('ask: every kind parses, and a card holds twelve of them', () => {
 
 Deno.test('ask: a question refuses what its kind does not take', () => {
   const refused: unknown[] = [
-    { ...QUESTIONS.text, options: [yes, no] },
-    { ...QUESTIONS.single_select, options: [pothos] },
-    { ...QUESTIONS.single_select, options: [pothos, { id: 'pothos', label: 'Again' }] },
-    { ...QUESTIONS.single_select, kind: 'confirm' },
-    { ...QUESTIONS.single_select, kind: 'entity_picker' },
+    { ...QUESTIONS.textarea, options: [yes, no] },
+    { ...QUESTIONS.select, options: [pothos] },
+    { ...QUESTIONS.select, options: [pothos, { id: 'pothos', label: 'Again' }] },
+    { ...QUESTIONS.select, kind: 'confirm' },
+    { ...QUESTIONS.select, kind: 'entity_picker' },
+    { ...QUESTIONS.select, kind: 'single_select' },
+    { ...QUESTIONS.select, kind: 'multi_select' },
+    { ...QUESTIONS.select, multiple: 'yes' },
     { ...QUESTIONS.scale, minLabel: undefined },
     { ...QUESTIONS.number, min: 5, max: 5 },
     { ...QUESTIONS.number, step: 0 },
@@ -103,8 +108,9 @@ Deno.test('ask: a question refuses what its kind does not take', () => {
     { ...QUESTIONS.allocation, step: 5 },
     { ...QUESTIONS.image_upload, min: 5, max: 4 },
     { ...QUESTIONS.image_upload, max: 13 },
-    { ...QUESTIONS.text, id: 'has space' },
-    { ...QUESTIONS.text, kind: 'paragraph' },
+    { ...QUESTIONS.textarea, id: 'has space' },
+    { ...QUESTIONS.textarea, kind: 'paragraph' },
+    { ...QUESTIONS.textarea, kind: 'text' },
     { ...QUESTIONS.number, placeholder: 'days' },
     { ...QUESTIONS.number, placeholder: 13 },
     { ...QUESTIONS.number, placeholder: 2.5 },
@@ -124,38 +130,47 @@ Deno.test("ask: a number question shows the model's number, else 0, else its lea
 });
 
 Deno.test('ask: words left blank are left out', () => {
-  const blank = askQuestionSchema.parse({ ...QUESTIONS.text, description: '', placeholder: '  ' });
-  assertEquals(JSON.parse(JSON.stringify(blank)), QUESTIONS.text);
+  const blank = askQuestionSchema.parse({
+    ...QUESTIONS.textarea,
+    description: '',
+    placeholder: '  ',
+  });
+  assertEquals(JSON.parse(JSON.stringify(blank)), QUESTIONS.textarea);
   const card = askCardSchema.parse({
     title: 'x',
-    questions: [{ ...QUESTIONS.text, description: ' Why ' }],
+    questions: [{ ...QUESTIONS.textarea, description: ' Why ' }],
   });
   assertEquals(card.questions[0]?.description, 'Why');
 });
 
 Deno.test('ask: a card needs one to twelve questions, each with its own id', () => {
   assertEquals(askCardSchema.safeParse({ title: 'x', questions: [] }).success, false);
-  const twice = { title: 'x', questions: [QUESTIONS.text, QUESTIONS.text] };
+  const twice = { title: 'x', questions: [QUESTIONS.textarea, QUESTIONS.textarea] };
   assertEquals(askCardSchema.safeParse(twice).success, false);
-  const many = Array.from({ length: 13 }, (_, at) => ({ ...QUESTIONS.text, id: `q${at}` }));
+  const many = Array.from({ length: 13 }, (_, at) => ({ ...QUESTIONS.textarea, id: `q${at}` }));
   assertEquals(askCardSchema.safeParse({ title: 'x', questions: many }).success, false);
 });
 
 /** A fitting answer to every question of `card`, in kind order. */
 const ANSWERS: AskAnswer[] = [
-  { questionId: 'goal', kind: 'text', mode: 'answered', value: 'A repotted shelf' },
-  { questionId: 'leave', kind: 'textarea', mode: 'agent_decides' },
-  { questionId: 'mix', kind: 'single_select', mode: 'answered', value: 'yes' },
+  { questionId: 'goal', kind: 'textarea', mode: 'answered', value: 'A repotted shelf' },
+  { questionId: 'mix', kind: 'select', mode: 'answered', value: ['yes'] },
   {
     questionId: 'which',
-    kind: 'multi_select',
+    kind: 'select',
     mode: 'answered',
     value: ['pothos', 'fig'],
     somethingElse: 'And the fern',
   },
   { questionId: 'roots', kind: 'scale', mode: 'answered', value: 4 },
-  { questionId: 'pots', kind: 'number', mode: 'answered', value: 3 },
+  { questionId: 'pots', kind: 'number', mode: 'agent_decides' },
   { questionId: 'by', kind: 'date', mode: 'something_else', text: 'After the frost' },
+  {
+    questionId: 'away',
+    kind: 'date',
+    mode: 'answered',
+    value: { start: '2027-03-01', end: '2027-03-14' },
+  },
   { questionId: 'rank', kind: 'ranking', mode: 'answered', value: ['fig', 'pothos'] },
   { questionId: 'split', kind: 'allocation', mode: 'answered', value: { pothos: 60, fig: 40 } },
   {
@@ -180,14 +195,14 @@ Deno.test('ask: every kind and mode of answer parses', () => {
 });
 
 Deno.test('ask: own words only on the kinds that take them', () => {
-  for (const kind of ['text', 'textarea', 'image_upload'] as const) {
+  for (const kind of ['textarea', 'image_upload'] as const) {
     assertEquals(askTakesSomethingElse(kind), false);
     const own = { questionId: 'q', kind, mode: 'something_else', text: 'mine' };
     assertEquals(askAnswerSchema.safeParse(own).success, false, kind);
   }
   const added = {
     questionId: 'goal',
-    kind: 'text',
+    kind: 'textarea',
     mode: 'answered',
     value: 'x',
     somethingElse: 'y',
@@ -198,16 +213,17 @@ Deno.test('ask: own words only on the kinds that take them', () => {
 Deno.test('ask: an answer of the wrong shape does not parse', () => {
   const refused: unknown[] = [
     { questionId: 'roots', kind: 'scale', mode: 'answered', value: 6 },
-    { questionId: 'which', kind: 'multi_select', mode: 'answered', value: [] },
+    { questionId: 'which', kind: 'select', mode: 'answered', value: [] },
     { questionId: 'by', kind: 'date', mode: 'answered', value: 'March 13' },
+    { questionId: 'by', kind: 'date', mode: 'answered', value: { start: '2027-03-13' } },
     {
       questionId: 'photos',
       kind: 'image_upload',
       mode: 'answered',
       value: [{ uri: 'x', mimeType: 'text/plain' }],
     },
-    { questionId: 'goal', kind: 'text', mode: 'answered', value: '   ' },
-    { questionId: 'goal', kind: 'text', mode: 'answered', value: 'x', extra: true },
+    { questionId: 'goal', kind: 'textarea', mode: 'answered', value: '   ' },
+    { questionId: 'goal', kind: 'textarea', mode: 'answered', value: 'x', extra: true },
   ];
   for (const answer of refused) {
     assertEquals(askAnswerSchema.safeParse(answer).success, false, JSON.stringify(answer));
@@ -219,9 +235,14 @@ function issuesFor(answer: AskAnswer): string[] {
   return askAnswerIssues(card, [...others, answer]).map((issue) => issue.code);
 }
 
+/** One date, as a date answer holds it. */
+function day(date: string) {
+  return { start: date, end: date };
+}
+
 Deno.test('ask: answers that do not fit their card name the reason', () => {
   assertEquals(
-    issuesFor({ questionId: 'mix', kind: 'single_select', mode: 'answered', value: 'maybe' }),
+    issuesFor({ questionId: 'mix', kind: 'select', mode: 'answered', value: ['maybe'] }),
     ['unknown_option'],
   );
   assertEquals(
@@ -235,8 +256,26 @@ Deno.test('ask: answers that do not fit their card name the reason', () => {
     'out_of_range',
   ]);
   assertEquals(
-    issuesFor({ questionId: 'by', kind: 'date', mode: 'answered', value: '2026-12-31' }),
+    issuesFor({ questionId: 'by', kind: 'date', mode: 'answered', value: day('2026-12-31') }),
     ['out_of_range'],
+  );
+  assertEquals(
+    issuesFor({
+      questionId: 'by',
+      kind: 'date',
+      mode: 'answered',
+      value: { start: '2027-03-01', end: '2027-03-14' },
+    }),
+    ['date_span'],
+  );
+  assertEquals(
+    issuesFor({
+      questionId: 'away',
+      kind: 'date',
+      mode: 'answered',
+      value: { start: '2027-03-14', end: '2027-03-01' },
+    }),
+    ['date_span'],
   );
   assertEquals(
     issuesFor({
@@ -288,8 +327,12 @@ Deno.test('ask: answers that do not fit their card name the reason', () => {
     ['image_count'],
   );
   assertEquals(
-    issuesFor({ questionId: 'mix', kind: 'multi_select', mode: 'answered', value: ['yes'] }),
+    issuesFor({ questionId: 'mix', kind: 'ranking', mode: 'answered', value: ['yes'] }),
     ['kind_mismatch'],
+  );
+  assertEquals(
+    issuesFor({ questionId: 'mix', kind: 'select', mode: 'answered', value: ['yes', 'no'] }),
+    ['one_option'],
   );
   const missing = askAnswerIssues(card, ANSWERS.slice(1));
   assertEquals(missing, [{ questionId: 'goal', code: 'missing' }]);
@@ -311,10 +354,11 @@ Deno.test('ask: the model reads each answer in words', () => {
     if (!answer || !question) throw new Error(questionId);
     return askAnswerText(question, answer);
   };
-  assertEquals(text('leave'), 'You decide');
+  assertEquals(text('pots'), 'You decide');
   assertEquals(text('mix'), 'Yes');
   assertEquals(text('which'), 'Golden pothos, Fiddle-leaf fig. Something else: And the fern');
   assertEquals(text('by'), 'Something else: After the frost');
+  assertEquals(text('away'), '2027-03-01 to 2027-03-14');
   assertEquals(text('roots'), '4 of 5, from Room to spare to Roots out');
   assertEquals(text('rank'), '1. Fiddle-leaf fig, 2. Golden pothos');
   assertEquals(text('split'), 'Golden pothos 60, Fiddle-leaf fig 40');
@@ -323,9 +367,9 @@ Deno.test('ask: the model reads each answer in words', () => {
 });
 
 Deno.test('ask: a response reads in card order, or as skipped, and labels reword it', () => {
-  const answered = { callId: 'c1', status: 'answered' as const, answers: [ANSWERS[2], ANSWERS[0]] };
+  const answered = { callId: 'c1', status: 'answered' as const, answers: [ANSWERS[1], ANSWERS[0]] };
   assertEquals(askResponseSchema.safeParse(answered).success, true);
-  const small: AskCard = { title: 'x', questions: [QUESTIONS.text, QUESTIONS.single_select] };
+  const small: AskCard = { title: 'x', questions: [QUESTIONS.textarea, QUESTIONS.select] };
   assertEquals(
     askResponseText(small, answered),
     'What should the plan get you to?\nA repotted shelf\n\nPick the soil mix?\nYes',

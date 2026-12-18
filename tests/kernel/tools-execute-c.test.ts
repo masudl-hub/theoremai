@@ -27,7 +27,7 @@ import { TAKE_OUT_INBOUND } from '../fixtures/take-out.ts';
 const ASKED = {
   kind: 'questions' as const,
   prompt: 'which?',
-  card: { title: 'which?', questions: [{ id: 'q', label: 'Which?', kind: 'text' as const }] },
+  card: { title: 'which?', questions: [{ id: 'q', label: 'Which?', kind: 'textarea' as const }] },
   allows: { agentDecides: true, somethingElse: true, skip: true },
 };
 

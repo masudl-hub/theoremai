@@ -386,7 +386,7 @@ if (asked) {
   const sent = await chat.answer({
     callId: asked.callId,
     status: 'answered',
-    answers: [{ questionId: 'when', kind: 'single_select', mode: 'answered', value: 'fall' }],
+    answers: [{ questionId: 'when', kind: 'select', mode: 'answered', value: ['fall'] }],
   });
   if (sent && 'issues' in sent) console.warn(sent.issues);
 }

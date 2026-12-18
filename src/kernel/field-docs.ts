@@ -840,8 +840,9 @@ export const OPTION_DOCS: Readonly<
     out_of_range: "A number or date outside the question's range, or off its step.",
     total_mismatch: 'Allocation amounts that are off its step or do not add up to its total.',
     empty: 'A constraint answer that marks no option.',
-    upload_count:
-      'Fewer or more files than the question takes, or one put in a slot it does not have.',
+    upload_count: 'Fewer or more files than the question takes.',
+    upload_slot:
+      'A file put in a slot the question does not have, or in none where the question has slots.',
     unknown_attachment:
       'An answer names a file the message does not have, one that is not a photo or video, or one another answer names.',
     unnamed_attachment: 'The message has a file no answer names.',

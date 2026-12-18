@@ -19,7 +19,7 @@ import {
  */
 export interface AskUpload {
   attachment: number;
-  /** The slot it was put in, when the question has slots. */
+  /** The slot it was put in: given exactly when the question has slots. */
   slotId?: string;
 }
 const askUpload = z.strictObject({
@@ -179,8 +179,10 @@ export const ASK_ISSUE_CODES = [
   'total_mismatch',
   /** A constraint answer that marks no option. */
   'empty',
-  /** Fewer or more files than the question takes, or one put in a slot it does not have. */
+  /** Fewer or more files than the question takes. */
   'upload_count',
+  /** A file put in a slot the question does not have, or in none where the question has slots. */
+  'upload_slot',
   /** An answer names a file the message does not have, one that is not a photo or video, or one another answer names. */
   'unknown_attachment',
   /** The message has a file no answer names. */
@@ -254,9 +256,14 @@ function uploadIssue(
   known: ReadonlySet<string>,
 ): AskIssueCode | null {
   if (question.kind !== 'media_upload') return 'kind_mismatch';
-  const slotted = value.every((upload) => upload.slotId === undefined || known.has(upload.slotId));
-  const counted = value.length >= question.min && value.length <= question.max;
-  return counted && slotted ? null : 'upload_count';
+  // invariant: a question with slots puts each file in one of them, so its answer words each file under a slot.
+  const slotted = value.every((upload) =>
+    question.slots
+      ? upload.slotId !== undefined && known.has(upload.slotId)
+      : upload.slotId === undefined,
+  );
+  if (!slotted) return 'upload_slot';
+  return value.length >= question.min && value.length <= question.max ? null : 'upload_count';
 }
 
 /** What is wrong with a value for `question`, or `null` when it fits. */
@@ -332,7 +339,7 @@ export interface AskSentFile {
   mimeType: string;
 }
 
-/** Whether an upload takes a file of `mimeType`, or a pattern such as `image/*`: a photo or a video. */
+/** Whether an upload takes a file of `mimeType`: a photo or a video. */
 export function askUploadTakes(mimeType: string): boolean {
   return /^(image|video)\//.test(mimeType);
 }

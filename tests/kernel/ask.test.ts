@@ -330,7 +330,17 @@ Deno.test('ask: answers that do not fit their card name the reason', () => {
       mode: 'answered',
       value: [{ attachment: 0, slotId: 'fern' }],
     }),
-    ['upload_count'],
+    ['upload_slot'],
+  );
+  // A file in no slot, where the question has slots, would answer without the model reading of it.
+  assertEquals(
+    issuesFor({
+      questionId: 'photos',
+      kind: 'media_upload',
+      mode: 'answered',
+      value: [{ attachment: 0 }],
+    }),
+    ['upload_slot'],
   );
   assertEquals(
     issuesFor({ questionId: 'mix', kind: 'ranking', mode: 'answered', value: ['yes'] }),

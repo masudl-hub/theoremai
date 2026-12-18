@@ -214,7 +214,10 @@ Deno.test('ask tool: every field of the card says what it is, and names no one',
   const schema = askCardInputSchema({ resolve: { plant } });
   const fields: string[] = [];
   const walk = (node: unknown, at: string) => {
-    if (Array.isArray(node)) return node.forEach((item) => walk(item, at));
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item, at);
+      return;
+    }
     if (typeof node !== 'object' || node === null) return;
     const record = node as Record<string, unknown>;
     const properties = (record.properties ?? {}) as Record<string, Record<string, unknown>>;

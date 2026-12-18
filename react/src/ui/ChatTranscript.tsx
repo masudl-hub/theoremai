@@ -312,6 +312,7 @@ const AppSlots = createContext<
     | 'signIn'
     | 'askAnswers'
     | 'askDate'
+    | 'sources'
   >
 >({});
 /** Whether the reply being drawn is on its way. */
@@ -1746,19 +1747,39 @@ function TurnStatus(props: {
   );
 }
 
+/** A row of sources as the app's `sources` slot draws it: Theorem's own when left out, nothing for `null`. */
+function SourcesPart(props: {
+  row: Extract<BodyRow, { kind: 'sources' }>;
+  message: readonly TranscriptBlock[];
+  streaming: boolean;
+}) {
+  const slot = useContext(AppSlots).sources;
+  const standard = <Sources citations={props.row.citations} />;
+  if (slot === undefined) return standard;
+  if (slot === null) return null;
+  const { citations, blocks } = props.row;
+  return (
+    <>{slot({ citations, blocks, message: props.message, streaming: props.streaming }, standard)}</>
+  );
+}
+
 function BodyRowView({
   row,
+  message,
   streaming,
   imageOutput,
 }: {
   row: BodyRow;
+  /** The reply's blocks, for the `sources` slot. */
+  message: readonly TranscriptBlock[];
   streaming: boolean;
   imageOutput?: ImageOutput;
 }) {
   if (row.kind === 'block') return <BodyBlock block={row.block} streaming={streaming} />;
   if (row.kind === 'tools') return <ToolRun blocks={row.blocks} />;
   if (row.kind === 'ask') return <AskRun block={row.block} />;
-  if (row.kind === 'sources') return <Sources citations={row.citations} />;
+  if (row.kind === 'sources')
+    return <SourcesPart row={row} message={message} streaming={streaming} />;
   if (imageOutput) return <GeneratedGallery items={row.items} ratio={imageOutput.ratio} />;
   return <MediaGallery items={row.items} />;
 }
@@ -1926,6 +1947,7 @@ const AssistantTurn = memo(function AssistantTurn(props: AssistantTurnProps) {
               <Fragment key={key}>
                 <BodyRowView
                   row={row}
+                  message={props.blocks}
                   streaming={props.streaming && i === rows.length - 1}
                   imageOutput={props.imageOutput}
                 />

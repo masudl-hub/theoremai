@@ -157,6 +157,8 @@ export type {
   ChatReplySlot,
   ChatSignIn,
   ChatSignInSlot,
+  ChatSourceRow,
+  ChatSourcesSlot,
   ChatStatusSlot,
   ChatToolCallList,
   ChatToolCallRow,

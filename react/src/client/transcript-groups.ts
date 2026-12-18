@@ -232,6 +232,17 @@ export function takenAnswers(blocks: readonly TranscriptBlock[]): TranscriptBloc
   return taken;
 }
 
+/** How many of `blocks`' last blocks are answers the reply took, with their files (`takenAnswers`). */
+function takenAtEnd(blocks: readonly TranscriptBlock[]): number {
+  let end = blocks.length;
+  for (let at = end - 1; at >= 0; at--) {
+    const block = blocks[at];
+    if (carriesAnswers(block)) end = at;
+    else if (block?.kind !== 'user-attachment') break;
+  }
+  return blocks.length - end;
+}
+
 /** `block` on the turn before it when it joins that turn, else as a turn of its own. */
 function placeBlock(
   groups: TranscriptTurnGroup[],
@@ -242,19 +253,17 @@ function placeBlock(
 ): void {
   const isUser = isUserTranscriptBlock(block);
   const last = groups.at(-1);
-  const taken = new Set(last?.kind === 'assistant' ? takenAnswers(last.blocks).flat() : []);
+  // why: Only the reply's last blocks bear on this one, so only they are read, not the whole reply.
+  const taken = last?.kind === 'assistant' ? takenAtEnd(last.blocks) : 0;
   // why: Answers given while the reply still ran are steered into it: it took them, and the files
   // they name, and goes on, so they are part of that reply.
-  const prior = last?.blocks.at(-1);
-  const takes =
-    carriesAnswers(block) ||
-    (block.kind === 'user-attachment' && prior !== undefined && taken.has(prior));
+  const takes = carriesAnswers(block) || (block.kind === 'user-attachment' && taken > 0);
   if (last?.kind === 'assistant' && !closed && takes) {
     last.blocks.push(block);
     return;
   }
   // why: The reply goes on after answers it took, so what follows is weighed against the reply.
-  const before = last?.blocks.findLast((b) => !taken.has(b));
+  const before = last?.blocks.at(-1 - taken);
   const atEnd = last && before ? joinsAtEnd(last, before, block, closed, keyOf) : undefined;
   const together = atEnd ?? !(keyOf && before && !sameTurnKey(before, block, keyOf));
   if (last && joinsTurn(last, isUser) && !breaks?.has(block.id) && together) {

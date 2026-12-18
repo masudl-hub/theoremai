@@ -1080,7 +1080,7 @@ class Chat implements ChatController {
     if (this.#taking || !composerHasPayload(fields.text, fields.files, fields.voice)) return;
     this.#taking = true;
     this.#set({ issues: [] });
-    const { iface, refText } = this.#options;
+    const { iface } = this.#options;
     try {
       const draft = await encodeComposerDraft({
         text: fields.text,
@@ -1088,17 +1088,7 @@ class Chat implements ChatController {
         pendingFiles: fields.files,
         pendingVoice: fields.voice,
       });
-      const checked =
-        check && iface
-          ? (await import('./prepare-turn.ts')).projectUserTurn(iface, draft, refText)
-          : null;
-      if (checked && !checked.ok) {
-        this.#set({
-          issues: checked.issues,
-          failure: clientFailure(attachmentsRefused(checked.issues), iface?.labels),
-        });
-        return;
-      }
+      if (check && !(await this.#profileTakes(draft))) return;
       if (sameFields(this.#composerFields(), fields)) this.#set(this.#clearedComposer());
       return draft;
     } catch (err) {
@@ -1107,6 +1097,22 @@ class Chat implements ChatController {
     } finally {
       this.#taking = false;
     }
+  }
+
+  /**
+   * Whether the profile takes `draft` as the person's message (`projectUserTurn`); when it does
+   * not, the composer shows its issues and why, as for a message it refuses.
+   */
+  async #profileTakes(draft: UserTurnDraft): Promise<boolean> {
+    const { iface, refText } = this.#options;
+    if (!iface) return true;
+    const checked = (await import('./prepare-turn.ts')).projectUserTurn(iface, draft, refText);
+    if (checked.ok) return true;
+    this.#set({
+      issues: checked.issues,
+      failure: clientFailure(attachmentsRefused(checked.issues), iface.labels),
+    });
+    return false;
   }
 
   pend = async (pended: ComposerPendingMessage): Promise<void> => {
@@ -1372,7 +1378,7 @@ class Chat implements ChatController {
     response: AskResponse,
     files: readonly File[] = [],
   ): Promise<SentTurn | { issues: AskIssue[] } | null> => {
-    const { iface, refText } = this.#options;
+    const { iface } = this.#options;
     const { asked } = this.#state;
     if (!iface || !asked) return null;
     // invariant: The card closes as it is answered, while its files are read, so it is answered once.
@@ -1388,18 +1394,7 @@ class Chat implements ChatController {
       }
       const answered = answersDraft(asked, response, attachments, iface.labels);
       if (!answered.ok) return { issues: answered.issues };
-      const checked = (await import('./prepare-turn.ts')).projectUserTurn(
-        iface,
-        answered.draft,
-        refText,
-      );
-      if (!checked.ok) {
-        this.#set({
-          issues: checked.issues,
-          failure: clientFailure(attachmentsRefused(checked.issues), iface.labels),
-        });
-        return { blocks: [] };
-      }
+      if (!(await this.#profileTakes(answered.draft))) return { blocks: [] };
       const before = this.#state.blocks.length;
       // why: The answers' message takes over from here: it is on its way, so the card stays closed.
       this.#answering = false;

@@ -168,9 +168,13 @@ function AnsweredFiles({
   files: readonly SentFile[];
   label: string;
 }) {
-  const named = uploads.flatMap((upload) => files[upload.attachment] ?? []);
-  const { srcs, references } = useSentFileSrcs(named);
-  const shown = named.flatMap((file, index): { item: MediaViewerItem; index: number }[] => {
+  // invariant: each file keeps the place its upload names, which is its key: an answer names a file once.
+  const named = uploads.flatMap(({ attachment }) => {
+    const file = files[attachment];
+    return file ? [{ file, attachment }] : [];
+  });
+  const { srcs, references } = useSentFileSrcs(named.map(({ file }) => file));
+  const shown = named.flatMap(({ file }, index): { item: MediaViewerItem; index: number }[] => {
     const src = srcs[index];
     const type = file.mimeType.startsWith('video/') ? 'video' : 'image';
     const reference = references[index];
@@ -180,13 +184,12 @@ function AnsweredFiles({
   const viewer = useMediaViewer(shown.map(({ item }) => item));
   return (
     <HStack gap={2}>
-      {named.map((file, index) => {
+      {named.map(({ file, attachment }, index) => {
         const src = srcs[index];
         const photo = file.mimeType.startsWith('image/');
         return (
           <Thumbnail
-            // invariant: an answer names each of its message's files once, so its place is its key.
-            key={uploads[index]?.attachment ?? index}
+            key={attachment}
             {...(photo && src ? { src } : {})}
             alt={file.name || label}
             label={file.name || label}

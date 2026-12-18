@@ -152,7 +152,9 @@ export type ChatOptions = {
    * its draft and files, sends, queues and steers nothing, `sendText` answers `null`, and queued
    * messages wait. The composer shows the hold's words. Set it from what the host knows before a
    * send, such as a plan's limit already reached; a send the host refuses anyway fails as any
-   * refusal does. Lifting it sends the queue on.
+   * refusal does. Lifting it sends nothing on its own: the person sends what was stashed. Answers to
+   * the open card are not held: the host asked for them, and one that refuses them anyway refuses
+   * them as any message.
    */
   held?: ChatHold;
 };
@@ -971,7 +973,7 @@ class Chat implements ChatController {
     if (held?.message !== this.#state.held?.message) patch.held = held;
     // invariant: Nothing sends on its own once a hold lifts: what waited to send is stashed, and the person sends it.
     if (held !== null && this.#state.held === null) {
-      patch.pendingMessages = stashedForHold(this.#state.pendingMessages);
+      patch.pendingMessages = stashedForHold(held, this.#state.pendingMessages);
     }
     if (Object.keys(patch).length > 0) this.#set(patch);
   };
@@ -1117,7 +1119,9 @@ class Chat implements ChatController {
 
   pend = async (pended: ComposerPendingMessage): Promise<void> => {
     // invariant: While the host holds sends, a message to send is stashed: the person sends it once the hold lifts.
-    const message = this.#state.held ? { ...pended, kind: 'stash' as const } : pended;
+    const message = holds(this.#state.held, pended)
+      ? { ...pended, kind: 'stash' as const }
+      : pended;
     this.#set({
       pendingMessages: orderComposerPendingMessages([...this.#state.pendingMessages, message]),
     });
@@ -1216,7 +1220,7 @@ class Chat implements ChatController {
   retry = async (id: string): Promise<void> => {
     const message = this.#state.outgoing.find((m) => m.id === id);
     // why: While the host holds sends, the message stays Not sent; nothing reaches the host.
-    if (message?.status !== 'not_sent' || this.#state.held) return;
+    if (message?.status !== 'not_sent' || holds(this.#state.held, message)) return;
     await this.#sendOut(id, message.draft);
   };
 
@@ -1644,8 +1648,8 @@ class Chat implements ChatController {
 
   /** Sends the next queued message once the chat is idle, when the run that ended allowed it. */
   #drain(): void {
-    // why: Held, the queue stays armed, and goes once the host lifts the hold.
-    if (this.#state.held || this.#state.phase !== 'idle' || !this.#drainArmed) return;
+    // why: Held, only answers stay queued (`holds`): the rest is stashed, and the person sends it.
+    if (this.#state.phase !== 'idle' || !this.#drainArmed) return;
     // why: A steer whose request is out may be refused, and then it is the next to send.
     if (this.#steering.size > 0) return;
     this.#drainArmed = false;
@@ -2245,13 +2249,23 @@ class Chat implements ChatController {
   }
 }
 
+/** Whether the host's hold keeps `message` from sending: every message but answers to the card. */
+function holds(held: ChatHold | null, message: { draft: UserTurnDraft }): boolean {
+  return held !== null && message.draft.answers === undefined;
+}
+
 /**
  * A held chat's pending messages: each that waited to send (queued or steered, and not yet saved by
- * the host) is stashed, so the person sends it once the hold lifts.
+ * the host) is stashed, so the person sends it once the hold lifts. Answers to the card still go.
  */
-function stashedForHold(messages: readonly ComposerPendingMessage[]): ComposerPendingMessage[] {
+function stashedForHold(
+  held: ChatHold,
+  messages: readonly ComposerPendingMessage[],
+): ComposerPendingMessage[] {
   return orderComposerPendingMessages(
-    messages.map((m) => (m.kind === 'stash' || m.saved ? m : { ...m, kind: 'stash' as const })),
+    messages.map((m) =>
+      m.kind === 'stash' || m.saved || !holds(held, m) ? m : { ...m, kind: 'stash' as const },
+    ),
   );
 }
 

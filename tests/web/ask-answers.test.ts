@@ -31,7 +31,7 @@ import {
   askSkipped,
   askWithOwnWords,
 } from '../../web/src/client/ask-draft.ts';
-import { createChatController, isEditable } from '../../web/src/client/chat.ts';
+import { type ChatHold, createChatController, isEditable } from '../../web/src/client/chat.ts';
 import {
   type ChatLineSink,
   createHttpTransport,
@@ -594,7 +594,11 @@ Deno.test('a reply goes on with other work after the card, and its answers are s
   assertEquals(chat.getState().asked, null);
 });
 
-Deno.test('the card shows while the reply runs, and answers given then wait for its end', async () => {
+/**
+ * A chat whose first reply asks the card and runs on until `finish`, and the requests it sent: every
+ * later reply ends at once. `shown` settles once the card shows.
+ */
+function askWhileRunning(options: { held?: ChatHold } = {}) {
   const requests: TheoremTurnRequest[] = [];
   let finish = () => {};
   const unused = () => Promise.reject(new Error('unused'));
@@ -621,7 +625,8 @@ Deno.test('the card shows while the reply runs, and answers given then wait for 
     conversation: unused,
     rewind: unused,
   };
-  const chat = createChatController({ transport, iface: statelessInterface() });
+  const iface = statelessInterface();
+  const chat = createChatController({ transport, iface });
   // why: The chat draws a stream once a frame, so the card shows on the change that draws it.
   const shown = new Promise<void>((resolve) => {
     const stop = chat.subscribe(() => {
@@ -631,6 +636,13 @@ Deno.test('the card shows while the reply runs, and answers given then wait for 
     });
   });
   const running = chat.sendText('Plan a trip');
+  // why: A hold set before the send would hold the first message too.
+  if (options.held) chat.update({ transport, iface, held: options.held });
+  return { chat, requests, shown, running, finish: () => finish() };
+}
+
+Deno.test('the card shows while the reply runs, and answers given then wait for its end', async () => {
+  const { chat, requests, shown, running, finish } = askWhileRunning();
   await shown;
   assert(chat.getState().streaming);
   assertEquals(chat.getState().asked?.callId, 'call-1', 'the card shows once it is asked');
@@ -645,6 +657,23 @@ Deno.test('the card shows while the reply runs, and answers given then wait for 
   await running;
   await new Promise((resolve) => setTimeout(resolve, 0));
   assertEquals(requests[1]?.input, { answers: ANSWERED });
+});
+
+Deno.test("the host's hold on sends holds no answers: the host asked for them", async () => {
+  const { chat, requests, shown, running, finish } = askWhileRunning({
+    held: { message: 'You have no messages left today.' },
+  });
+  await shown;
+  await chat.answer(ANSWERED);
+  assertEquals(
+    chat.getState().pendingMessages.map((m) => m.kind),
+    ['queue'],
+  );
+  finish();
+  await running;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assertEquals(requests[1]?.input, { answers: ANSWERED }, 'held, the answers still go');
+  assertEquals(chat.getState().held?.message, 'You have no messages left today.');
 });
 
 Deno.test('answers the host never takes stay Not sent, the card opens again, and Retry, not Edit, sends them', async () => {

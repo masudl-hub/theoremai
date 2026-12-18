@@ -164,6 +164,13 @@ export type ChatComposerBarProps = {
    * stashes, the draft and files stay, and the hold's words show as the composer's status.
    */
   held?: ChatHold | null;
+  /**
+   * The host's own status, such as a plan's limit about to be reached: shown as the composer's
+   * status, and sends go on as before. A failure and a hold show ahead of it; files and a voice
+   * note the composer could not take wait behind it, so clear it to show them. An `error` is drawn
+   * as an alert, a `warning` as a status. Omit or `null` for none.
+   */
+  notice?: ChatComposerStatus | null;
   failure: ClientFailure | null;
   selectedModel?: string;
   selectedEffort?: string;
@@ -206,8 +213,8 @@ export type ChatComposerBarProps = {
    */
   emptyAction?: ReactNode;
   /**
-   * Draws the composer's problem: a send that failed (`error`), or files and a voice note it
-   * could not take (`warning`). Give the node its own `role`: `alert` for an error, `status` for
+   * Draws the composer's status: a send that failed (`error`), the host's hold or `notice`, or
+   * files and a voice note it could not take (`warning`). Give the node its own `role`: `alert` for an error, `status` for
    * a warning. Omit to keep Theorem's: in `row`, a card over the surface; in `stacked`, Astryx's.
    */
   renderStatus?: (status: ChatComposerStatus) => ReactNode;
@@ -576,6 +583,7 @@ function GenerationSelect(props: {
 function composerStatus(args: {
   failure: ClientFailure | null;
   held: ChatHold | null;
+  notice: ChatComposerStatus | null;
   issues: readonly AttachmentValidationIssue[];
   voiceFailure: VoiceFailure | null;
   labels: LabelOverrides;
@@ -583,6 +591,9 @@ function composerStatus(args: {
   if (args.failure) return { type: 'error', message: args.failure.error };
   // why: A hold says why nothing can send, so it shows before what a send would have refused.
   if (args.held) return { type: 'warning', message: args.held.message };
+  // why: The host's notice is its own to clear; it sits behind a failure and a hold, which stop
+  // sends, and ahead of what one send refused.
+  if (args.notice) return args.notice;
   const warning = [
     ...args.issues.map((issue) => attachmentIssueText(issue, args.labels)),
     args.voiceFailure?.error,
@@ -1292,6 +1303,7 @@ function useComposerParts(props: ChatComposerBarProps) {
     status: composerStatus({
       failure: props.failure,
       held: props.held ?? null,
+      notice: props.notice ?? null,
       issues: [...props.issues, ...stagingIssues],
       voiceFailure: voice.failure,
       labels: iface.labels,

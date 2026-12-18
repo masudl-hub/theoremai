@@ -162,6 +162,53 @@ Deno.test('a failure shows ahead of the hold', async () => {
   await drawn.close();
 });
 
+Deno.test("the host's notice is the status, and its draft still sends", async () => {
+  const sent: string[] = [];
+  const drawn = await row({
+    notice: { type: 'warning', message: 'Two messages left today.' },
+    phase: 'idle',
+    draftText: 'One more question',
+    onSubmit: () => sent.push('sent'),
+  });
+  const card = drawn.status();
+  assertEquals(card?.dataset.status, 'warning');
+  assertEquals(card?.textContent, 'Two messages left today.');
+  const send = drawn.host.querySelector<HTMLButtonElement>('button[aria-label="Send"]');
+  assert(send);
+  assert(!send.disabled && send.getAttribute('aria-disabled') !== 'true');
+  await act(() => send.click());
+  assertEquals(sent, ['sent']);
+  await drawn.close();
+});
+
+Deno.test("a failure and a hold show ahead of the host's notice, and it shows ahead of refused files", async () => {
+  const notice = { type: 'warning', message: 'Notice.' };
+  const failed = await row({ notice, held: { message: 'Held.' }, failure: { error: 'No.' } });
+  assertEquals(failed.status()?.textContent, 'No.');
+  await failed.close();
+  const held = await row({ notice, held: { message: 'Held.' } });
+  assertEquals(held.status()?.textContent, 'Held.');
+  await held.close();
+  const refused = await row({ notice, issues: [ISSUE] });
+  assertEquals(refused.status()?.textContent, 'Notice.');
+  await refused.close();
+});
+
+Deno.test("the host's notice reaches its own status in both layouts", async () => {
+  for (const layout of ['row', 'stacked']) {
+    const drawnStatus: unknown[] = [];
+    const renderStatus = (status: { message?: string }) => {
+      drawnStatus.push(status);
+      return h('p', { 'data-host-status': '' }, status.message);
+    };
+    const notice = { type: 'error', message: 'Your plan ends today.' };
+    const drawn = await row({ layout, notice, renderStatus });
+    assertEquals(drawn.host.querySelector('[data-host-status]')?.textContent, notice.message);
+    assertEquals(drawnStatus.at(-1), notice);
+    await drawn.close();
+  }
+});
+
 Deno.test('no problem draws no card', async () => {
   const drawn = await row({});
   assertEquals(drawn.status(), null);

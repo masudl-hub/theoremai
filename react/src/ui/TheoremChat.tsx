@@ -225,12 +225,14 @@ export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
   renderRef?: (ref: UserRef) => ReactNode;
   /** Stands in for the send button while the composer is empty; see `ChatComposerBarProps.emptyAction`. */
   composerEmptyAction?: ReactNode;
-  /** Draws the composer's problem in place of Theorem's; see `ChatComposerBarProps.renderStatus`. */
+  /** Draws the composer's status in place of Theorem's; see `ChatComposerBarProps.renderStatus`. */
   renderComposerStatus?: (status: ChatComposerStatus) => ReactNode;
   /** Draws the words of the composer's pills; see `ChatComposerBarProps.renderPillWords`. */
   renderComposerPillWords?: (said: ComposerPillWords) => ReactNode;
   /** The line under the composer; see `ChatComposerBarProps.footnote`. */
   composerFootnote?: ReactNode;
+  /** The host's own status over the composer, which holds no send; see `ChatComposerBarProps.notice`. */
+  composerNotice?: ChatComposerStatus | null;
   /** Photos and videos taken on another device; see `ChatComposerBarProps.anotherDevice`. */
   anotherDevice?: AnotherDeviceCaptureOptions;
   /**
@@ -331,12 +333,14 @@ export type TheoremChatComposerProps = {
   trayChevron?: ComposerTrayChevron;
   /** Stands in for the send button while the composer is empty; see `ChatComposerBarProps.emptyAction`. */
   emptyAction?: ReactNode;
-  /** Draws the composer's problem in place of Theorem's; see `ChatComposerBarProps.renderStatus`. */
+  /** Draws the composer's status in place of Theorem's; see `ChatComposerBarProps.renderStatus`. */
   renderStatus?: (status: ChatComposerStatus) => ReactNode;
   /** Draws the words of the composer's pills; see `ChatComposerBarProps.renderPillWords`. */
   renderPillWords?: (said: ComposerPillWords) => ReactNode;
   /** The line under the composer; see `ChatComposerBarProps.footnote`. */
   footnote?: ReactNode;
+  /** The host's own status, which holds no send; see `ChatComposerBarProps.notice`. */
+  notice?: ChatComposerStatus | null;
   /** Photos and videos taken on another device; see `ChatComposerBarProps.anotherDevice`. */
   anotherDevice?: AnotherDeviceCaptureOptions;
   /** How a background pill's tool label is cased; see `TheoremChatProps.toolLabelCase`. */
@@ -369,6 +373,7 @@ export function TheoremChatComposer({
   renderStatus,
   renderPillWords,
   footnote,
+  notice,
   toolLabelCase,
   anotherDevice,
   ask,
@@ -392,6 +397,7 @@ export function TheoremChatComposer({
       renderStatus={renderStatus}
       renderPillWords={renderPillWords}
       footnote={footnote}
+      notice={notice}
       anotherDevice={anotherDevice}
       toolLabelCase={toolLabelCase}
       iface={iface}
@@ -501,6 +507,7 @@ function ChatBodyComposer({
         renderStatus={body.renderComposerStatus}
         renderPillWords={body.renderComposerPillWords}
         footnote={body.composerFootnote}
+        notice={body.composerNotice}
         anotherDevice={body.anotherDevice}
       />
     );

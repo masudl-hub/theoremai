@@ -11,7 +11,7 @@ import {
   projectForModel,
   registerTool,
 } from '../../src/kernel/mod.ts';
-import { askCardInputSchema } from '../../src/kernel/tools/harness.ts';
+import { askCardInputSchema, showAskCard } from '../../src/kernel/tools/harness.ts';
 import type { ToolContext } from '../../src/kernel/tools/types.ts';
 
 const ctx = { profile: { labels: {} }, host: { keeper: 'k1' } } as unknown as ToolContext;
@@ -171,6 +171,59 @@ Deno.test('ask tool: an id the resolver does not give refuses the call, naming i
     error.message,
     'No plant has the id pl_9 that this user can see. Ask about one they have.',
   );
+});
+
+Deno.test('ask tool: a host running the call itself shows the card with its own context, and words an unknown id', async () => {
+  const shop: AskOptionResolver<{ shops: Record<string, string> }> = {
+    resolve: (ids, own) =>
+      ids.flatMap((id) => (own.shops[id] ? [{ id, label: own.shops[id] }] : [])),
+  };
+  const asking = (id: string) => ({
+    title: 'Where?',
+    questions: [
+      {
+        id: 'where',
+        kind: 'select' as const,
+        label: 'Which shop?',
+        options: [{ ref: { kind: 'shop', id } }, { id: 'none', label: 'Neither' }],
+      },
+    ],
+  });
+  const own = { shops: { s1: 'Green Corner' } };
+  const shown = await showAskCard(asking('s1'), { resolve: { shop } }, own);
+  assertEquals(shown.status, 'shown');
+  assertEquals(isAwaitingUserInput(shown.status === 'shown' ? shown.output : null), true);
+  assertEquals(
+    shown.status === 'shown' && shown.output.card.questions[0].kind === 'select'
+      ? shown.output.card.questions[0].options[0].label
+      : null,
+    'Green Corner',
+  );
+  assertEquals(await showAskCard(asking('s9'), { resolve: { shop } }, own), {
+    status: 'unknown_ref',
+    ref: { kind: 'shop', id: 's9' },
+  });
+});
+
+Deno.test('ask tool: every field of the card says what it is, and names no one', () => {
+  const schema = askCardInputSchema({ resolve: { plant } });
+  const fields: string[] = [];
+  const walk = (node: unknown, at: string) => {
+    if (Array.isArray(node)) return node.forEach((item) => walk(item, at));
+    if (typeof node !== 'object' || node === null) return;
+    const record = node as Record<string, unknown>;
+    const properties = (record.properties ?? {}) as Record<string, Record<string, unknown>>;
+    for (const [name, property] of Object.entries(properties)) {
+      const fixed = property.const !== undefined;
+      if (!fixed && typeof property.description !== 'string') fields.push(`${at}${name}`);
+      walk(property, `${at}${name}.`);
+    }
+    for (const nested of [record.items, record.anyOf, record.oneOf]) walk(nested, at);
+  };
+  const json = z.toJSONSchema(schema, { io: 'input', unrepresentable: 'any' });
+  walk(json, '');
+  assertEquals(fields, []);
+  assertEquals(/\buser|person\b/i.test(JSON.stringify(json)), false);
 });
 
 Deno.test('ask tool: written options pass through, and the host renames the tool', async () => {

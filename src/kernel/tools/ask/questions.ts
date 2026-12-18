@@ -65,9 +65,9 @@ export interface AskWrittenOption {
 }
 const askWrittenOption = z
   .strictObject({
-    id: askIdSchema,
-    label: text,
-    description: askOptionalText,
+    id: askIdSchema.describe(labelText('ask.field_option_id')),
+    label: text.describe(labelText('ask.field_option_label')),
+    description: askOptionalText.describe(labelText('ask.field_option_description')),
   })
   .describe(labelText('ask.written_option'));
 true satisfies Equals<z.infer<typeof askWrittenOption>, AskWrittenOption>;
@@ -188,7 +188,7 @@ function uniqueOptions<O extends AskOptionInput | AskOption>(options: readonly O
   return new Set(options.map(askOptionKey)).size === options.length;
 }
 
-/** What the model reads on a question of `kind`: what it is for, its fields' rules, and its answer. */
+/** What the model reads on a question of `kind`: what it asks for, and its answer. Each field says its own rules. */
 function kindWords(kind: AskQuestionKind): string {
   return labelText(`ask.kind_${kind}`);
 }
@@ -198,38 +198,51 @@ function kindWords(kind: AskQuestionKind): string {
  * from these with the model's option schema, and the card from them with the shown option's schema.
  */
 export function askQuestionSchemas<O extends AskOptionInput | AskOption>(option: z.ZodType<O>) {
-  const base = { id: askIdSchema, label: text, description: askOptionalText };
+  const base = {
+    id: askIdSchema.describe(labelText('ask.field_question_id')),
+    label: text.describe(labelText('ask.field_question_label')),
+    description: askOptionalText.describe(labelText('ask.field_question_description')),
+  };
   const optionsOf = (one: z.ZodType<O>, min: number, max: number) =>
     z.array(one).min(min).max(max).refine(uniqueOptions, { message: RULE.uniqueOptions });
-  const options = optionsOf(option, 2, ASK_MAX_OPTIONS);
+  const options = optionsOf(option, 2, ASK_MAX_OPTIONS).describe(labelText('ask.field_options'));
+  const slots = optionsOf(option, 2, ASK_MAX_OPTIONS).describe(labelText('ask.field_slots'));
   return {
     textarea: z
-      .strictObject({ ...base, kind: z.literal('textarea'), placeholder: askOptionalText })
+      .strictObject({
+        ...base,
+        kind: z.literal('textarea'),
+        placeholder: askOptionalText.describe(labelText('ask.field_textarea_placeholder')),
+      })
       .describe(kindWords('textarea')),
     select: z
       .strictObject({
         ...base,
         kind: z.literal('select'),
         options,
-        multiple: z.boolean().optional(),
+        multiple: z.boolean().optional().describe(labelText('ask.field_multiple')),
       })
       .describe(kindWords('select')),
     scale: z
       .strictObject({
         ...base,
         kind: z.literal('scale'),
-        minLabel: text,
-        maxLabel: text,
+        minLabel: text.describe(labelText('ask.field_min_label')),
+        maxLabel: text.describe(labelText('ask.field_max_label')),
       })
       .describe(kindWords('scale')),
     number: z
       .strictObject({
         ...base,
         kind: z.literal('number'),
-        min: z.number().finite(),
-        max: z.number().finite(),
-        step: z.number().finite().positive(),
-        placeholder: z.number().finite().optional(),
+        min: z.number().finite().describe(labelText('ask.field_number_min')),
+        max: z.number().finite().describe(labelText('ask.field_number_max')),
+        step: z.number().finite().positive().describe(labelText('ask.field_number_step')),
+        placeholder: z
+          .number()
+          .finite()
+          .optional()
+          .describe(labelText('ask.field_number_placeholder')),
       })
       .refine((q) => q.min < q.max && q.step <= q.max - q.min, { message: RULE.numberRange })
       .refine((q) => q.placeholder === undefined || askNumberFits(q, q.placeholder), {
@@ -240,9 +253,9 @@ export function askQuestionSchemas<O extends AskOptionInput | AskOption>(option:
       .strictObject({
         ...base,
         kind: z.literal('date'),
-        min: isoDate.optional(),
-        max: isoDate.optional(),
-        range: z.boolean().optional(),
+        min: isoDate.optional().describe(labelText('ask.field_date_min')),
+        max: isoDate.optional().describe(labelText('ask.field_date_max')),
+        range: z.boolean().optional().describe(labelText('ask.field_range')),
       })
       .refine((q) => !q.min || !q.max || q.min <= q.max, { message: RULE.dateRange })
       .describe(kindWords('date')),
@@ -254,8 +267,8 @@ export function askQuestionSchemas<O extends AskOptionInput | AskOption>(option:
         ...base,
         kind: z.literal('allocation'),
         options,
-        total: z.number().int().positive(),
-        step: z.number().int().positive(),
+        total: z.number().int().positive().describe(labelText('ask.field_total')),
+        step: z.number().int().positive().describe(labelText('ask.field_allocation_step')),
       })
       .refine(
         (q) =>
@@ -272,9 +285,19 @@ export function askQuestionSchemas<O extends AskOptionInput | AskOption>(option:
       .strictObject({
         ...base,
         kind: z.literal('media_upload'),
-        min: z.number().int().min(0).max(ASK_MAX_UPLOADS),
-        max: z.number().int().min(1).max(ASK_MAX_UPLOADS),
-        slots: options.optional(),
+        min: z
+          .number()
+          .int()
+          .min(0)
+          .max(ASK_MAX_UPLOADS)
+          .describe(labelText('ask.field_upload_min')),
+        max: z
+          .number()
+          .int()
+          .min(1)
+          .max(ASK_MAX_UPLOADS)
+          .describe(labelText('ask.field_upload_max')),
+        slots: slots.optional(),
       })
       .refine((q) => q.min <= q.max, { message: RULE.uploadRange })
       .describe(kindWords('media_upload')),

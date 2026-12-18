@@ -60,17 +60,24 @@ export {
 } from './execute.ts';
 export type {
   AskCardInput,
+  AskCardInputSchema,
+  AskCardShown,
   AskOptionResolver,
   AskResolvedField,
   AskResolvedOption,
   AskResolvedReadBack,
+  AskUnknownRef,
   AskUserQuestionConfig,
   AskUserQuestionOutput,
+  AskUserQuestionOutputSchema,
   AskUserQuestionToolDef,
 } from './harness.ts';
 export {
+  askCardInputSchema,
+  askUserQuestionOutputSchema,
   askUserQuestionTool,
   registerHarnessTools,
+  showAskCard,
 } from './harness.ts';
 export { formatToolFailureForModel, formatToolResult } from './model-text.ts';
 export { toolOutputPartSchema } from './output-parts.ts';

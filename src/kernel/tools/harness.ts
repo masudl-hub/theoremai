@@ -51,20 +51,24 @@ const askResolvedOption = z.strictObject({
 export type AskResolvedField = 'label' | 'description';
 
 /**
- * Turns ids the model named into what the user sees. It gets the call's context, and gives an
- * entry for every id the user may see; an id it leaves out refuses the call.
+ * Turns ids the model named into what the user sees. It gets the context the card is shown in
+ * (`C`: the call's, unless the host shows the card itself with {@linkcode showAskCard}), and gives
+ * an entry for every id the user may see; an id it leaves out refuses the card.
  */
-export interface AskOptionResolver {
+export interface AskOptionResolver<C = ToolContext> {
   resolve: (
     ids: readonly string[],
-    ctx: ToolContext,
+    ctx: C,
   ) => readonly AskResolvedOption[] | Promise<readonly AskResolvedOption[]>;
   /** What the model reads back of a resolved option. Default: its id only. */
   returns?: readonly AskResolvedField[];
 }
 
-/** How a host shapes `ask_user_question`. Everything is optional; leave it out to keep the default. */
-export interface AskUserQuestionConfig {
+/**
+ * How a host shapes `ask_user_question`. Everything is optional; leave it out to keep the default.
+ * `C` is the context its resolvers get: the call's, unless the host shows the card itself.
+ */
+export interface AskUserQuestionConfig<C = ToolContext> {
   /** The tool's name. Default: `ask_user_question`. */
   name?: string;
   /** What the model reads about the tool, in place of the default. */
@@ -74,7 +78,7 @@ export interface AskUserQuestionConfig {
   /** How many questions one call may ask. Default: 1 to 12. */
   questions?: { min?: number; max?: number };
   /** One resolver per kind of id the model may name an option by. Without any, options are written. */
-  resolve?: Readonly<Record<string, AskOptionResolver>>;
+  resolve?: Readonly<Record<string, AskOptionResolver<C>>>;
   /** Whether the user may leave a question to the model ("You decide"). Default: true. */
   agentDecides?: boolean;
   /** Whether the user may answer in their own words ("Something else"). Default: true. */
@@ -110,7 +114,7 @@ export interface AskResolvedReadBack {
   description?: string;
 }
 
-const askUserQuestionOutput = z.strictObject({
+const askUserQuestionOutput: AskUserQuestionOutputSchema = z.strictObject({
   status: z.literal(AWAITING_USER_INPUT_STATUS),
   kind: z.literal('questions'),
   prompt: z.string().min(1),
@@ -125,6 +129,21 @@ const askUserQuestionOutput = z.strictObject({
   ),
 });
 true satisfies Equals<z.infer<typeof askUserQuestionOutput>, AskUserQuestionOutput>;
+
+/** The schema of what `ask_user_question` returns, as an object a host can build its own answer schema on. */
+export type AskUserQuestionOutputSchema = z.ZodObject<
+  {
+    status: z.ZodLiteral<typeof AWAITING_USER_INPUT_STATUS>;
+    kind: z.ZodLiteral<'questions'>;
+    prompt: z.ZodString;
+    card: z.ZodType<AskCard>;
+    allows: z.ZodType<AskAllows>;
+    resolved: z.ZodArray<z.ZodType<AskResolvedReadBack>>;
+  },
+  z.core.$strict
+>;
+/** The schema of what `ask_user_question` returns. */
+export const askUserQuestionOutputSchema: AskUserQuestionOutputSchema = askUserQuestionOutput;
 
 /** The default description, saying only what this card lets the user do. */
 function describeTool(allows: AskAllows): string {
@@ -146,7 +165,7 @@ function describeTool(allows: AskAllows): string {
   ].join(' ');
 }
 
-function enabledKinds(config: AskUserQuestionConfig): AskQuestionKind[] {
+function enabledKinds<C>(config: AskUserQuestionConfig<C>): AskQuestionKind[] {
   const kinds = ASK_QUESTION_KINDS.filter((kind) => config.kinds?.[kind] !== false);
   if (kinds.length === 0) {
     throw new TheoremError('config', 'ask_user_question needs at least one kind'); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
@@ -154,7 +173,7 @@ function enabledKinds(config: AskUserQuestionConfig): AskQuestionKind[] {
   return kinds;
 }
 
-function questionBounds(config: AskUserQuestionConfig): { min: number; max: number } {
+function questionBounds<C>(config: AskUserQuestionConfig<C>): { min: number; max: number } {
   const min = config.questions?.min ?? 1;
   const max = config.questions?.max ?? ASK_MAX_QUESTIONS;
   if (
@@ -179,26 +198,41 @@ function optionInputSchema(
   for (const kind of refKinds) askIdSchema.parse(kind);
   const ref = z
     .strictObject({
-      ref: z.strictObject({
-        kind: z.enum(refKinds as [string, ...string[]]),
-        id: z.string().min(1),
-      }),
+      ref: z
+        .strictObject({
+          kind: z.enum(refKinds as [string, ...string[]]).describe(labelText('ask.field_ref_kind')),
+          id: z.string().min(1).describe(labelText('ask.field_ref_id')),
+        })
+        .describe(labelText('ask.field_ref')),
     })
     .describe(labelText('ask.ref_option'));
   return z.union([written, ref]);
 }
 
+/** The schema of the card the model writes, as an object a host can wrap with its own input rules. */
+export type AskCardInputSchema = z.ZodObject<
+  {
+    title: z.ZodString;
+    prompt: typeof askOptionalText;
+    submitLabel: typeof askOptionalText;
+    questions: z.ZodType<AskQuestionInput[]>;
+  },
+  z.core.$strict
+>;
+
 /** The schema of the card the model writes, with only the kinds and id kinds the host offers. */
-export function askCardInputSchema(config: AskUserQuestionConfig = {}): z.ZodType<AskCardInput> {
+export function askCardInputSchema<C = ToolContext>(
+  config: AskUserQuestionConfig<C> = {},
+): AskCardInputSchema {
   const refKinds = Object.keys(config.resolve ?? {});
   const schemas = askQuestionSchemas(optionInputSchema(refKinds, askWrittenOptionSchema));
   const [first, ...rest] = enabledKinds(config).map((kind) => schemas[kind]);
   // why: one kind needs no union; more go by `kind`, so a bad question is blamed on its own kind.
   const question = rest.length === 0 ? first : z.discriminatedUnion('kind', [first, ...rest]);
   return z.strictObject({
-    title: z.string().trim().min(1),
-    prompt: askOptionalText,
-    submitLabel: askOptionalText,
+    title: z.string().trim().min(1).describe(labelText('ask.field_title')),
+    prompt: askOptionalText.describe(labelText('ask.field_prompt')),
+    submitLabel: askOptionalText.describe(labelText('ask.field_submit_label')),
     questions: askQuestionList(question as z.ZodType<AskQuestionInput>, questionBounds(config)),
   });
 }
@@ -210,11 +244,17 @@ function optionsOf(question: AskQuestionInput): readonly AskOptionInput[] {
 
 type Resolved = Map<string, Map<string, AskResolvedOption>>;
 
-async function resolveRefs(
+/** An id the model named that its host did not give: no such object the user may see. */
+export interface AskUnknownRef {
+  kind: string;
+  id: string;
+}
+
+async function resolveRefs<C>(
   questions: readonly AskQuestionInput[],
-  resolvers: Readonly<Record<string, AskOptionResolver>>,
-  ctx: ToolContext,
-): Promise<Resolved> {
+  resolvers: Readonly<Record<string, AskOptionResolver<C>>>,
+  ctx: C,
+): Promise<Resolved | AskUnknownRef> {
   const wanted = new Map<string, Set<string>>();
   for (const question of questions) {
     for (const option of optionsOf(question)) {
@@ -231,12 +271,7 @@ async function resolveRefs(
     const given = resolver ? await resolver.resolve(list, ctx) : [];
     const byId = new Map(given.map((entry) => [entry.id, askResolvedOption.parse(entry)]));
     const unknown = list.find((id) => !byId.has(id));
-    if (unknown !== undefined) {
-      throw new TheoremError(
-        'not_found',
-        labelText('ask.unknown_ref', { kind, id: unknown }, ctx.profile.labels),
-      );
-    }
+    if (unknown !== undefined) return { kind, id: unknown };
     resolved.set(kind, byId);
   }
   return resolved;
@@ -257,9 +292,9 @@ function shown(option: AskOptionInput, resolved: Resolved): AskOption {
   };
 }
 
-function readBack(
+function readBack<C>(
   resolved: Resolved,
-  resolvers: Readonly<Record<string, AskOptionResolver>>,
+  resolvers: Readonly<Record<string, AskOptionResolver<C>>>,
 ): AskResolvedReadBack[] {
   return [...resolved].flatMap(([kind, entries]) => {
     const fields = new Set(resolvers[kind]?.returns ?? []);
@@ -272,6 +307,49 @@ function readBack(
   });
 }
 
+/** The card as the user sees it, or the first id its host did not give. */
+export type AskCardShown =
+  | { status: 'shown'; output: AskUserQuestionOutput }
+  | { status: 'unknown_ref'; ref: AskUnknownRef };
+
+function allowsOf<C>(config: AskUserQuestionConfig<C>): AskAllows {
+  return {
+    agentDecides: config.agentDecides ?? true,
+    somethingElse: config.somethingElse ?? true,
+    skip: config.skip ?? true,
+  };
+}
+
+/**
+ * Shows `card` as `config` shapes it: each option named by id resolved in `ctx`, the context the
+ * host's resolvers read. What `ask_user_question` runs, for a host that runs the tool's call itself
+ * (its own handler, audit and answer) with `askCardInputSchema(config)` as its input. An id a
+ * resolver does not give comes back as `unknown_ref`, for the host to word.
+ */
+export async function showAskCard<C>(
+  card: AskCardInput,
+  config: AskUserQuestionConfig<C>,
+  ctx: C,
+): Promise<AskCardShown> {
+  const resolvers = config.resolve ?? {};
+  const resolved = await resolveRefs(card.questions, resolvers, ctx);
+  if (!(resolved instanceof Map)) return { status: 'unknown_ref', ref: resolved };
+  const questions = card.questions.map((question) =>
+    askMapOptions(question, (option) => shown(option, resolved)),
+  );
+  return {
+    status: 'shown',
+    output: {
+      status: AWAITING_USER_INPUT_STATUS,
+      kind: 'questions',
+      prompt: card.prompt ?? card.title,
+      card: { ...card, questions },
+      allows: allowsOf(config),
+      resolved: readBack(resolved, resolvers),
+    },
+  };
+}
+
 /** The `ask_user_question` tool as {@linkcode askUserQuestionTool} makes it, ready for `registerTool`. */
 export type AskUserQuestionToolDef = FunctionToolInput<AskCardInput, AskUserQuestionOutput> & {
   handler: (card: AskCardInput, ctx: ToolContext) => Promise<AskUserQuestionOutput>;
@@ -282,37 +360,28 @@ export type AskUserQuestionToolDef = FunctionToolInput<AskCardInput, AskUserQues
  * the call completes as awaiting the user, and the answers arrive as the user's next turn.
  */
 export function askUserQuestionTool(config: AskUserQuestionConfig = {}): AskUserQuestionToolDef {
-  const resolvers = config.resolve ?? {};
-  const input = askCardInputSchema(config);
-  const allows: AskAllows = {
-    agentDecides: config.agentDecides ?? true,
-    somethingElse: config.somethingElse ?? true,
-    skip: config.skip ?? true,
-  };
   return {
     type: 'function',
     name: config.name ?? 'ask_user_question',
-    description: config.description ?? describeTool(allows),
+    description: config.description ?? describeTool(allowsOf(config)),
     category: 'conversation',
     access: 'read-only',
     paths: ['*'],
     loadTier: 'T0',
     permission: 'auto',
-    input,
+    input: askCardInputSchema(config),
     output: askUserQuestionOutput,
     handler: async (card, ctx) => {
-      const resolved = await resolveRefs(card.questions, resolvers, ctx);
-      const questions = card.questions.map((question) =>
-        askMapOptions(question, (option) => shown(option, resolved)),
+      const shown = await showAskCard(card, config, ctx);
+      if (shown.status === 'shown') return shown.output;
+      throw new TheoremError(
+        'not_found',
+        labelText(
+          'ask.unknown_ref',
+          { kind: shown.ref.kind, id: shown.ref.id },
+          ctx.profile.labels,
+        ),
       );
-      return {
-        status: AWAITING_USER_INPUT_STATUS,
-        kind: 'questions',
-        prompt: card.prompt ?? card.title,
-        card: { ...card, questions },
-        allows,
-        resolved: readBack(resolved, resolvers),
-      };
     },
   };
 }

@@ -364,6 +364,64 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     "What the model reads on an option that names one of the host's objects by id, offered only with resolvers. Read when the tool registers, so a profile's labels do not change it.",
   'ask.questions_field':
     "What the model reads on ask_user_question's questions field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_title':
+    "What the model reads on ask_user_question's the card's title field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_prompt':
+    "What the model reads on ask_user_question's the card's prompt field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_submit_label':
+    "What the model reads on ask_user_question's the card's submitLabel field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_question_id':
+    "What the model reads on ask_user_question's a question's id field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_question_label':
+    "What the model reads on ask_user_question's a question's label field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_question_description':
+    "What the model reads on ask_user_question's a question's description field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_options':
+    "What the model reads on ask_user_question's a question's options field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_option_id':
+    "What the model reads on ask_user_question's a written option's id field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_option_label':
+    "What the model reads on ask_user_question's a written option's label field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_option_description':
+    "What the model reads on ask_user_question's a written option's description field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_ref':
+    "What the model reads on ask_user_question's an option's ref field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_ref_kind':
+    "What the model reads on ask_user_question's an option's ref.kind field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_ref_id':
+    "What the model reads on ask_user_question's an option's ref.id field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_textarea_placeholder':
+    "What the model reads on ask_user_question's a textarea question's placeholder field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_multiple':
+    "What the model reads on ask_user_question's a select question's multiple field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_min_label':
+    "What the model reads on ask_user_question's a scale question's minLabel field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_max_label':
+    "What the model reads on ask_user_question's a scale question's maxLabel field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_number_min':
+    "What the model reads on ask_user_question's a number question's min field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_number_max':
+    "What the model reads on ask_user_question's a number question's max field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_number_step':
+    "What the model reads on ask_user_question's a number question's step field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_number_placeholder':
+    "What the model reads on ask_user_question's a number question's placeholder field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_date_min':
+    "What the model reads on ask_user_question's a date question's min field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_date_max':
+    "What the model reads on ask_user_question's a date question's max field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_range':
+    "What the model reads on ask_user_question's a date question's range field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_total':
+    "What the model reads on ask_user_question's an allocation question's total field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_allocation_step':
+    "What the model reads on ask_user_question's an allocation question's step field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_slots':
+    "What the model reads on ask_user_question's a media_upload question's slots field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_upload_min':
+    "What the model reads on ask_user_question's a media_upload question's min field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_upload_max':
+    "What the model reads on ask_user_question's a media_upload question's max field. Read when the tool registers, so a profile's labels do not change it.",
   'ask.answer':
     'Told to the model for each answer of an ask_user_question card. Takes {question} and {answer}.',
   'tool.awaiting_user':

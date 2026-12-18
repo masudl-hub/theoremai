@@ -575,9 +575,6 @@ export const theoremStudioTheme = {
           "backgroundColor": "transparent",
           "color": "var(--color-text-primary)"
         },
-        ":where([data-theorem-ask]) [data-ask-back]:disabled": {
-          "opacity": "0.4"
-        },
         ":where([data-theorem-ask]) [data-ask-primary]": {
           "fontSize": "13px",
           "height": "32px"
@@ -865,9 +862,6 @@ export const theoremStudioTheme = {
         ":where([data-theorem-ask]) [data-ask-back]:hover": {
           "backgroundColor": "transparent",
           "color": "var(--color-text-primary)"
-        },
-        ":where([data-theorem-ask]) [data-ask-back]:disabled": {
-          "opacity": "0.4"
         },
         ":where([data-theorem-ask]) [data-ask-primary]": {
           "fontSize": "13px",

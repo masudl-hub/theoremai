@@ -712,10 +712,6 @@
     color: var(--color-text-primary);
   }
 
-  .astryx-card:where([data-theorem-ask]) [data-ask-back]:disabled {
-    opacity: 0.4;
-  }
-
   .astryx-card:where([data-theorem-ask]) [data-ask-primary] {
     font-size: 13px;
     height: 32px;
@@ -1144,10 +1140,6 @@
   .astryx-chat-composer:where([data-theorem-ask]) [data-ask-back]:hover {
     background-color: transparent;
     color: var(--color-text-primary);
-  }
-
-  .astryx-chat-composer:where([data-theorem-ask]) [data-ask-back]:disabled {
-    opacity: 0.4;
   }
 
   .astryx-chat-composer:where([data-theorem-ask]) [data-ask-primary] {

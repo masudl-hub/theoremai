@@ -142,6 +142,11 @@ Deno.test('ask tool: a call awaits the user with every option resolved, and the 
   const seen = projectForModel(def, output);
   assertEquals(JSON.stringify(seen).includes('media://pl_1'), false);
   assertEquals(JSON.stringify(seen).includes('Figgy'), true);
+  // A host that writes its own finding on every result (an app's tool runner) does not say the
+  // waiting call is done: the waiting line is the one finding.
+  const wrapped = projectForModel(def, { ...(output as object), finding: 'Completed.' });
+  assertEquals(wrapped.finding, projectForModel(def, output).finding);
+  assertEquals(JSON.stringify(wrapped).includes('Completed.'), false);
 });
 
 Deno.test('ask tool: an id the resolver does not give refuses the call, naming it', async () => {

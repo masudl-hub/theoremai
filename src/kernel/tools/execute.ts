@@ -228,13 +228,16 @@ export function projectForModel(
   if (tool.exposeToModel === false) return hiddenResult(media, labels);
   const seen = outputForModel(tool.outputSchema, output);
   if (isAwaitingUserInput(output)) {
+    // invariant: the waiting line is the one finding; a host's own `finding` beside it would say the call is done.
+    const lean = leanToolResultData(seen);
+    const { finding: _done, ...data } = isRecord(lean) ? lean : {};
     return {
       finding: labelText(
         'tool.awaiting_user',
         { kind: output.kind, prompt: output.prompt },
         labels,
       ),
-      data: leanToolResultData(seen),
+      data,
     };
   }
   const lean = leanToolResultData(seen);

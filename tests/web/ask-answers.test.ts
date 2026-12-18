@@ -27,6 +27,7 @@ import {
   askDraftQuestion,
   askDraftSend,
   askDraftStart,
+  askDraftUpload,
   askOwnWords,
   askSkipped,
   askWithOwnWords,
@@ -743,6 +744,31 @@ Deno.test('a draft walks the card: leave it to the agent, go on, then send', () 
   assertEquals(askDraftSend(ASKED, draft), { response: ANSWERED, files: [] });
   assertEquals(askDraftClear(draft, 'who').answers.who, undefined);
   assertEquals(askSkipped(ASKED), { response: { callId: 'call-1', status: 'skipped' }, files: [] });
+});
+
+Deno.test('a draft keeps only the photos an answer names, each numbered by its place', () => {
+  const [pots] = PHOTOS.questions;
+  assert(pots?.kind === 'media_upload');
+  const file = (name: string) => new File(['x'], name, { type: 'image/png' });
+  const [a, b, c] = [file('a.png'), file('b.png'), file('c.png')];
+  let draft = askDraftUpload(askDraftStart(), pots, [a, b, c]);
+  assertEquals(draft.files, [a, b, c]);
+  draft = askDraftAnswer(draft, {
+    questionId: 'pots',
+    kind: 'media_upload',
+    mode: 'answered',
+    value: [{ attachment: 2 }],
+  });
+  assertEquals(draft.files, [c], 'a photo no answer names is let go');
+  assertEquals(draft.answers.pots, {
+    questionId: 'pots',
+    kind: 'media_upload',
+    mode: 'answered',
+    value: [{ attachment: 0 }],
+  });
+  draft = askDraftUpload(draft, pots, [a]);
+  assertEquals(draft.files, [c, a]);
+  assertEquals(askDraftClear(draft, 'pots').files, [], 'a cleared answer lets its photos go');
 });
 
 Deno.test('without "You decide", the main button goes on or sends, and the issues say why not', () => {

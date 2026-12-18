@@ -18,7 +18,7 @@ export type AskDraft = {
   /** The question on screen, by its place in the card. */
   step: number;
   answers: Readonly<Record<string, AskAnswer>>;
-  /** Kept in the order picked; one no answer names any more is left out when the card is sent. */
+  /** Kept in the order picked, and only while an answer names them. */
   files: readonly File[];
 };
 
@@ -42,15 +42,52 @@ export function askDraftQuestion(asked: AskAsked, draft: AskDraft): AskQuestion 
   return question;
 }
 
+/**
+ * `answers` with `files` cut to those an upload names, in the order picked, and each upload
+ * numbered by its file's new place: a photo taken out of every answer is let go.
+ */
+function namedFiles(
+  answers: Readonly<Record<string, AskAnswer>>,
+  files: readonly File[],
+): Pick<AskDraft, 'answers' | 'files'> {
+  const named = new Set(
+    Object.values(answers).flatMap((answer) =>
+      answer.mode === 'answered' && answer.kind === 'media_upload'
+        ? answer.value.map((upload) => upload.attachment)
+        : [],
+    ),
+  );
+  const kept = files.flatMap((file, at) => (named.has(at) ? [{ file, at }] : []));
+  const placeOf = new Map(kept.map(({ at }, place) => [at, place]));
+  const renumbered = Object.fromEntries(
+    Object.entries(answers).map(([id, answer]) => [
+      id,
+      answer.mode === 'answered' && answer.kind === 'media_upload'
+        ? {
+            ...answer,
+            value: answer.value.map((upload) => ({
+              ...upload,
+              attachment: placeOf.get(upload.attachment) ?? upload.attachment,
+            })),
+          }
+        : answer,
+    ]),
+  );
+  return { answers: renumbered, files: kept.map(({ file }) => file) };
+}
+
 /** `draft` with `answer` given, in place of any answer its question had. */
 export function askDraftAnswer(draft: AskDraft, answer: AskAnswer): AskDraft {
-  return { ...draft, answers: { ...draft.answers, [answer.questionId]: answer } };
+  return {
+    ...draft,
+    ...namedFiles({ ...draft.answers, [answer.questionId]: answer }, draft.files),
+  };
 }
 
 /** `draft` with no answer to `questionId`. */
 export function askDraftClear(draft: AskDraft, questionId: string): AskDraft {
   const { [questionId]: _cleared, ...answers } = draft.answers;
-  return { ...draft, answers };
+  return { ...draft, ...namedFiles(answers, draft.files) };
 }
 
 /** `draft` on the question at `step`, held to the card. */

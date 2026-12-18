@@ -400,6 +400,26 @@ Deno.test("a message of answers reaches the app's save with their words, checked
   assertEquals(made.intakes, ['m1', 'm2'], 'answers that do not fit are refused before the save');
 });
 
+Deno.test("answers to a conversation with no open card are refused before the app's save", async () => {
+  const made = app();
+  await made.run((onLine) => made.transport.turn({ id: 'm1', input: { text: 'Plan it' } }, onLine));
+  const answers: AskResponse = {
+    callId: 'ask-1',
+    status: 'answered',
+    answers: [{ questionId: 'when', kind: 'select', mode: 'answered', value: ['later'] }],
+  };
+  const error = await assertRejects(
+    () =>
+      made.run((onLine) =>
+        made.transport.turn({ id: 'm2', conversation: made.refOf(), input: { answers } }, onLine),
+      ),
+    TheoremStreamError,
+  );
+  assertEquals(error.copy, { key: 'session.answers_closed' });
+  // why: an app may treat a saved message of answers apart (Orchid does not count it on a plan), so answers nothing asked for never reach its save.
+  assertEquals(made.intakes, ['m1']);
+});
+
 Deno.test('a message with no id, or to a conversation the host does not know, is refused before the app saves it', async () => {
   const { transport, run, intakes } = app();
   await assertRejects(() => run((onLine) => transport.turn({ input: { text: 'hello' } }, onLine)));

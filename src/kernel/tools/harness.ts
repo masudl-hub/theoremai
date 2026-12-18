@@ -17,7 +17,6 @@ import {
   type AskWrittenOption,
   askAllowsSchema,
   askCardSchema,
-  askDescribedOptionSchema,
   askIdSchema,
   askMapOptions,
   askOptionalText,
@@ -192,10 +191,7 @@ function optionInputSchema(
 /** The schema of the card the model writes, with only the kinds and id kinds the host offers. */
 export function askCardInputSchema(config: AskUserQuestionConfig = {}): z.ZodType<AskCardInput> {
   const refKinds = Object.keys(config.resolve ?? {});
-  const schemas = askQuestionSchemas(
-    optionInputSchema(refKinds, askWrittenOptionSchema),
-    optionInputSchema(refKinds, askDescribedOptionSchema),
-  );
+  const schemas = askQuestionSchemas(optionInputSchema(refKinds, askWrittenOptionSchema));
   const [first, ...rest] = enabledKinds(config).map((kind) => schemas[kind]);
   // why: one kind needs no union; more go by `kind`, so a bad question is blamed on its own kind.
   const question = rest.length === 0 ? first : z.discriminatedUnion('kind', [first, ...rest]);

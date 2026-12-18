@@ -18,9 +18,7 @@ function valueText(question: AskQuestion, answer: AskAnswer, labels?: LabelOverr
       return answer.value;
     case 'number':
       return String(answer.value);
-    case 'confirm':
     case 'single_select':
-    case 'entity_picker':
       return label(answer.value);
     case 'multi_select':
       return answer.value.map(label).join(LIST);

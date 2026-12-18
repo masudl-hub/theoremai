@@ -6,10 +6,8 @@ import type { Equals } from '../../util/exact-type.ts';
 export const ASK_QUESTION_KINDS = [
   'text',
   'textarea',
-  'confirm',
   'single_select',
   'multi_select',
-  'entity_picker',
   'scale',
   'number',
   'date',
@@ -23,10 +21,8 @@ export type AskQuestionKind = (typeof ASK_QUESTION_KINDS)[number];
 
 /** The kinds whose answer the user may give, or add to, in their own words ("Something else"). */
 export const ASK_SOMETHING_ELSE_KINDS = [
-  'confirm',
   'single_select',
   'multi_select',
-  'entity_picker',
   'scale',
   'number',
   'date',
@@ -80,11 +76,6 @@ const askWrittenOption = z
 true satisfies Equals<z.infer<typeof askWrittenOption>, AskWrittenOption>;
 /** The schema an option written in words parses against. */
 export const askWrittenOptionSchema: z.ZodType<AskWrittenOption> = askWrittenOption;
-
-/** The schema of a written option that must say a line about itself (`entity_picker`). */
-export const askDescribedOptionSchema: z.ZodType<AskWrittenOption> = askWrittenOption
-  .extend({ description: text })
-  .describe(labelText('ask.written_option'));
 
 /**
  * An option the model names by one of the host's objects. The host's resolver for `kind` gives
@@ -143,14 +134,8 @@ export interface AskQuestionBase {
 export type AskQuestionOf<O> =
   | (AskQuestionBase & { kind: 'text'; placeholder?: string })
   | (AskQuestionBase & { kind: 'textarea'; placeholder?: string })
-  | (AskQuestionBase & {
-      kind: 'confirm';
-      /** Exactly two: the user's two answers, in your words. */
-      options: O[];
-    })
   | (AskQuestionBase & { kind: 'single_select'; options: O[] })
   | (AskQuestionBase & { kind: 'multi_select'; options: O[] })
-  | (AskQuestionBase & { kind: 'entity_picker'; options: O[] })
   | (AskQuestionBase & { kind: 'scale'; minLabel: string; maxLabel: string })
   | (AskQuestionBase & {
       kind: 'number';
@@ -205,12 +190,8 @@ function kindWords(kind: AskQuestionKind): string {
 /**
  * The zod schema for each question kind, built over one option schema. The tool builds its input
  * from these with the model's option schema, and the card from them with the shown option's schema.
- * `pickerOption` is the option an `entity_picker` takes, where it asks more than `option` does.
  */
-export function askQuestionSchemas<O extends AskOptionInput | AskOption>(
-  option: z.ZodType<O>,
-  pickerOption: z.ZodType<O> = option,
-) {
+export function askQuestionSchemas<O extends AskOptionInput | AskOption>(option: z.ZodType<O>) {
   const base = { id: askIdSchema, label: text, description: askOptionalText };
   const optionsOf = (one: z.ZodType<O>, min: number, max: number) =>
     z.array(one).min(min).max(max).refine(uniqueOptions, { message: RULE.uniqueOptions });
@@ -222,22 +203,12 @@ export function askQuestionSchemas<O extends AskOptionInput | AskOption>(
     textarea: z
       .strictObject({ ...base, kind: z.literal('textarea'), placeholder: askOptionalText })
       .describe(kindWords('textarea')),
-    confirm: z
-      .strictObject({ ...base, kind: z.literal('confirm'), options: optionsOf(option, 2, 2) })
-      .describe(kindWords('confirm')),
     single_select: z
       .strictObject({ ...base, kind: z.literal('single_select'), options })
       .describe(kindWords('single_select')),
     multi_select: z
       .strictObject({ ...base, kind: z.literal('multi_select'), options })
       .describe(kindWords('multi_select')),
-    entity_picker: z
-      .strictObject({
-        ...base,
-        kind: z.literal('entity_picker'),
-        options: optionsOf(pickerOption, 2, ASK_MAX_OPTIONS),
-      })
-      .describe(kindWords('entity_picker')),
     scale: z
       .strictObject({
         ...base,
@@ -308,10 +279,8 @@ const shown = askQuestionSchemas(askOption);
 const askQuestion = z.discriminatedUnion('kind', [
   shown.text,
   shown.textarea,
-  shown.confirm,
   shown.single_select,
   shown.multi_select,
-  shown.entity_picker,
   shown.scale,
   shown.number,
   shown.date,
@@ -425,10 +394,8 @@ export function askMapOptions<A, B>(
     case 'number':
     case 'date':
       return question;
-    case 'confirm':
     case 'single_select':
     case 'multi_select':
-    case 'entity_picker':
     case 'ranking':
     case 'allocation':
     case 'constraint_list':

@@ -341,14 +341,10 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     "What the model reads on ask_user_question's text question kind. Read when the tool registers, so a profile's labels do not change it.",
   'ask.kind_textarea':
     "What the model reads on ask_user_question's textarea question kind. Read when the tool registers, so a profile's labels do not change it.",
-  'ask.kind_confirm':
-    "What the model reads on ask_user_question's confirm question kind. Read when the tool registers, so a profile's labels do not change it.",
   'ask.kind_single_select':
     "What the model reads on ask_user_question's single_select question kind. Read when the tool registers, so a profile's labels do not change it.",
   'ask.kind_multi_select':
     "What the model reads on ask_user_question's multi_select question kind. Read when the tool registers, so a profile's labels do not change it.",
-  'ask.kind_entity_picker':
-    "What the model reads on ask_user_question's entity_picker question kind. Read when the tool registers, so a profile's labels do not change it.",
   'ask.kind_scale':
     "What the model reads on ask_user_question's scale question kind. Read when the tool registers, so a profile's labels do not change it.",
   'ask.kind_number':

@@ -178,6 +178,23 @@ function Note({ isWrong, children }: { isWrong: boolean; children: ReactNode }) 
   return isWrong ? <span data-ask-why="">{note}</span> : note;
 }
 
+/**
+ * An option's name and, when it has one, its line, where the option is not a list row (a row
+ * draws its own): a budget's share, a requirement, a place for photos.
+ */
+function OptionWords({ label, description }: { label: string; description?: string }) {
+  return (
+    <VStack gap={0}>
+      <Text>{label}</Text>
+      {description ? (
+        <Text type="supporting" color="secondary">
+          {description}
+        </Text>
+      ) : null}
+    </VStack>
+  );
+}
+
 /** A ranked option's place in the ranking: its number, plain. */
 function Rank({ n }: { n: number }) {
   return (
@@ -236,10 +253,8 @@ export function AskSkip({ asked, onSkip, xstyle }: AskSlotProps) {
  * (`row`), after a single choice's numbers (`place`), or at the field's edge (`edge`).
  */
 const SOMETHING_ELSE_INSET: Record<AskSomethingElseKind, 'row' | 'place' | 'edge'> = {
-  confirm: 'row',
   single_select: 'place',
   multi_select: 'row',
-  entity_picker: 'row',
   scale: 'edge',
   number: 'edge',
   date: 'row',
@@ -320,21 +335,12 @@ function useNumberKeys(options: readonly AskOption[], pick: (id: string) => void
   }, [options, pick]);
 }
 
-function PickField({
-  question,
-  answer,
-  onAnswer,
-  xstyle,
-}: AskFieldProps<'single_select' | 'entity_picker'>) {
+/** A single choice's rows, filled and numbered by their digit key. */
+function PickField({ question, answer, onAnswer, xstyle }: AskFieldProps<'single_select'>) {
   const picked = answer?.mode === 'answered' ? answer.value : undefined;
-  const pick = (id: string) => {
-    const { kind, id: questionId } = question;
-    onAnswer({ questionId, kind, mode: 'answered', value: id });
-  };
+  const pick = (id: string) =>
+    onAnswer({ questionId: question.id, kind: 'single_select', mode: 'answered', value: id });
   useNumberKeys(question.options, pick);
-  // why: A single choice's rows are filled and numbered by their digit key. An entity picker's are
-  // plain, as a list of things is; only the picked one fills, with a check at its end.
-  const numbered = question.kind === 'single_select';
   return (
     <List density="compact" xstyle={xstyle.field}>
       {question.options.map((option, at) => {
@@ -342,11 +348,10 @@ function PickField({
         return (
           <ListItem
             key={option.id}
-            data-ask-fill={isPicked ? 'picked' : numbered ? 'filled' : 'plain'}
+            data-ask-fill={isPicked ? 'picked' : 'filled'}
             label={option.label}
             description={option.description}
-            startContent={numbered && at < 9 ? <Place n={at + 1} /> : null}
-            endContent={!numbered && isPicked ? <Icons.askPicked /> : null}
+            startContent={at < 9 ? <Place n={at + 1} /> : null}
             isSelected={isPicked}
             onClick={() => pick(option.id)}
             xstyle={xstyle.option}
@@ -354,28 +359,6 @@ function PickField({
         );
       })}
     </List>
-  );
-}
-
-function ConfirmField({ question, answer, onAnswer, xstyle }: AskFieldProps<'confirm'>) {
-  const picked = answer?.mode === 'answered' ? answer.value : undefined;
-  const pick = (id: string) =>
-    onAnswer({ questionId: question.id, kind: 'confirm', mode: 'answered', value: id });
-  useNumberKeys(question.options, pick);
-  return (
-    <Grid columns={2} gap={2} xstyle={xstyle.field}>
-      {question.options.map((option) => (
-        <ListItem
-          key={option.id}
-          data-ask-fill={option.id === picked ? 'picked' : 'filled'}
-          label={option.label}
-          description={option.description}
-          isSelected={option.id === picked}
-          onClick={() => pick(option.id)}
-          xstyle={xstyle.option}
-        />
-      ))}
-    </Grid>
   );
 }
 
@@ -686,7 +669,7 @@ function AllocationField({
         return (
           <VStack key={option.id} gap={2} xstyle={xstyle.option}>
             <HStack justify="between" align="center" gap={3}>
-              <Text>{option.label}</Text>
+              <OptionWords label={option.label} description={option.description} />
               <Stepper
                 value={amount}
                 step={question.step}
@@ -752,14 +735,7 @@ function ConstraintField({ question, answer, onAnswer, xstyle }: AskFieldProps<'
     <VStack gap={2} xstyle={xstyle.field}>
       {question.options.map((option) => (
         <HStack key={option.id} justify="between" align="center" gap={3} xstyle={xstyle.option}>
-          <VStack gap={0}>
-            <Text>{option.label}</Text>
-            {option.description ? (
-              <Text type="supporting" color="secondary">
-                {option.description}
-              </Text>
-            ) : null}
-          </VStack>
+          <OptionWords label={option.label} description={option.description} />
           <HStack gap={1} data-ask-fill="filled" data-ask-pair="">
             {choice(option.id, 'soft')}
             {choice(option.id, 'hard')}
@@ -830,8 +806,8 @@ function ImageField({
         return (
           <VStack key={place.id} gap={2} xstyle={xstyle.option}>
             {question.slots ? (
-              <HStack gap={2} align="center">
-                <Text weight="medium">{place.label}</Text>
+              <HStack gap={2} align="start">
+                <OptionWords label={place.label} description={place.description} />
                 <Text type="supporting" color="secondary" hasTabularNumbers>
                   {here.length}
                 </Text>
@@ -878,9 +854,7 @@ function ImageField({
 export const ASK_FIELDS: { [K in AskQuestionKind]: ComponentType<AskFieldProps<K>> } = {
   text: (props) => <WordsField {...props} />,
   textarea: (props) => <WordsField {...props} />,
-  confirm: ConfirmField,
-  single_select: (props) => <PickField {...props} />,
-  entity_picker: (props) => <PickField {...props} />,
+  single_select: PickField,
   multi_select: MultiField,
   scale: ScaleField,
   number: NumberField,

@@ -1164,11 +1164,11 @@ reference's `uri` is never added.
 ### Ask the user: `ask_user_question`
 
 `src/kernel/tools/harness.ts` makes the tool; `src/kernel/tools/ask/` holds the card, the answers and their words.
-It replaced `ask_user` (confirm, choice, text) on Dec 14, 2026 (BONS-120). Those three are `confirm`, `single_select` and `text` now.
+It replaced `ask_user` (confirm, choice, text) on Dec 14, 2026 (BONS-120). Those three are `single_select` (a confirm is one of two options) and `text` now.
 
 | Piece | Owner | Rule |
 | --- | --- | --- |
-| Card input | `askUserQuestionTool(config).input` | One strict schema per kind, only the kinds `config.kinds` keeps. An option is written (`id`, `label`) or a `ref` whose `kind` is a key of `config.resolve`; with no resolvers there is no `ref`. |
+| Card input | `askUserQuestionTool(config).input` | One strict schema per kind, only the kinds `config.kinds` keeps. An option is written (`id`, `label`, and an optional `description`, one line under it) or a `ref` whose `kind` is a key of `config.resolve`; with no resolvers there is no `ref`. |
 | Resolution | the handler | Each `ref` kind's resolver runs once per call with the call's `ToolContext`. An id it does not return fails the call `not_found` with `ask.unknown_ref`. A resolved option's id is `kind:id`. |
 | Output | `AskUserQuestionOutput` | `awaiting_user_input`, kind `questions`, `card` (`exposeToModel: false`), `allows`, and `resolved`: per `ref`, the fields its resolver `returns`. |
 | Answers | `askResponseSchema`, `askResponseIssues` | One answer per question, keyed by `questionId` and `kind`; `mode` is `answered`, `agent_decides`, or `something_else` (only `ASK_SOMETHING_ELSE_KINDS`). One list of issues (`ASK_ISSUE_CODES`): a response names the waiting call (`wrong_call`), skips only where `allows.skip` (`skip_not_allowed`), and leaves a question to the model or answers in its own words only where `allows` says (`not_allowed`). |

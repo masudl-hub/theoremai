@@ -39,10 +39,8 @@ export interface AskConstraints {
 export interface AskAnswerValues {
   text: string;
   textarea: string;
-  confirm: string;
   single_select: string;
   multi_select: string[];
-  entity_picker: string;
   /** A stop from 1 to {@linkcode ASK_SCALE_STOPS}. */
   scale: number;
   number: number;
@@ -98,10 +96,8 @@ const optionIds = z.array(optionId).min(1);
 const values = {
   text: words,
   textarea: words,
-  confirm: optionId,
   single_select: optionId,
   multi_select: optionIds,
-  entity_picker: optionId,
   scale: z.number().int().min(1).max(ASK_SCALE_STOPS),
   number: z.number().finite(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -248,9 +244,7 @@ function valueIssue(question: AskQuestion, answer: AskAnswer): AskIssueCode | nu
     case 'textarea':
     case 'scale':
       return null;
-    case 'confirm':
     case 'single_select':
-    case 'entity_picker':
       return known.has(answer.value) ? null : 'unknown_option';
     case 'multi_select':
     case 'ranking':

@@ -219,10 +219,8 @@ export const LABEL_KEYS = [
   'ask.unknown_ref',
   'ask.kind_text',
   'ask.kind_textarea',
-  'ask.kind_confirm',
   'ask.kind_single_select',
   'ask.kind_multi_select',
-  'ask.kind_entity_picker',
   'ask.kind_scale',
   'ask.kind_number',
   'ask.kind_date',
@@ -699,12 +697,8 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
     'One line the user writes. placeholder: a hint in the empty field. Answer: their words.',
   'ask.kind_textarea':
     'A few lines the user writes. placeholder: a hint in the empty field. Answer: their words.',
-  'ask.kind_confirm':
-    'A yes or no in your own two words: options holds exactly 2, such as "Repot now" and "Wait". Answer: the id of the one picked.',
   'ask.kind_single_select': 'The user picks one of 2 to 12 options. Answer: its id.',
   'ask.kind_multi_select': 'The user picks any of 2 to 12 options. Answer: their ids.',
-  'ask.kind_entity_picker':
-    'The user picks one of 2 to 12 things, each shown with a line about it: an option you write needs a description. Answer: its id.',
   'ask.kind_scale':
     'The user sets a stop from 1 to 5 between two ends: minLabel names 1, maxLabel names 5. Answer: the stop.',
   'ask.kind_number':
@@ -719,7 +713,8 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
     'The user marks each of 2 to 12 options hard (it must hold) or soft (prefer it). Answer: the ids marked hard and the ids marked soft.',
   'ask.kind_image_upload':
     'The user uploads photos: at least min and at most max, up to 12. slots, optional, names 2 to 12 places to put them, such as one per plant; without slots, one place takes them all. Answer: the photos.',
-  'ask.written_option': 'An option in your words. Each option of a question has its own id.',
+  'ask.written_option':
+    'An option in your words: label names it, and description, optional, is one line under it. Each option of a question has its own id.',
   'ask.ref_option':
     "One of the host's objects, by its id. The user sees the host's own name, line and picture for it, so write no label.",
   'ask.questions_field': 'The questions, one card. Each question has its own id.',

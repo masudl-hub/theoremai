@@ -14,8 +14,7 @@ import { tablerIcons } from './icons.ts';
  * The question card's look, by the parts `useAskCard` marks. It holds on the composer's surface in
  * either layout: Astryx's composer (`chat-composer`) and the row's surface (`card`), each marked
  * `data-theorem-ask` while it is the card. Choices are Astryx's compact list rows, 4px apart: a single
- * choice's filled, an entity's and a multiple choice's plain until picked, a ranking's not ranked
- * yet dashed. Corners are square-ish. Padding is in `ASK_CARD_PADDING`, not here.
+ * choice's filled, a multiple choice's plain until picked, a ranking's not ranked yet dashed. Corners are square-ish. Padding is in `ASK_CARD_PADDING`, not here.
  */
 const ASK_CARD = {
   ':where([data-theorem-ask]) [data-ask-heading]': {

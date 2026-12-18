@@ -26,24 +26,17 @@ const fern = { id: 'fern', label: 'Fern' };
 const QUESTIONS: Record<AskQuestion['kind'], AskQuestion> = {
   text: { id: 'goal', kind: 'text', label: 'What should the plan get you to?' },
   textarea: { id: 'leave', kind: 'textarea', label: 'Anything to leave alone?' },
-  confirm: { id: 'mix', kind: 'confirm', label: 'Pick the soil mix?', options: [yes, no] },
   single_select: {
-    id: 'time',
+    id: 'mix',
     kind: 'single_select',
-    label: 'How much time?',
-    options: [pothos, fig],
+    label: 'Pick the soil mix?',
+    options: [yes, no],
   },
   multi_select: {
     id: 'which',
     kind: 'multi_select',
     label: 'Which plants?',
     options: [pothos, fig, fern],
-  },
-  entity_picker: {
-    id: 'shelf',
-    kind: 'entity_picker',
-    label: 'Which shelf?',
-    options: [pothos, fig],
   },
   scale: {
     id: 'roots',
@@ -79,14 +72,18 @@ const QUESTIONS: Record<AskQuestion['kind'], AskQuestion> = {
   },
 };
 
-/** Every kind on one card: one more question than a card the model sends may hold, to test answers. */
+/** Every kind on one card, to test answers. */
 const card: AskCard = { title: 'Repot the shelf', questions: Object.values(QUESTIONS) };
 
 Deno.test('ask: every kind parses, and a card holds twelve of them', () => {
   for (const kind of ASK_QUESTION_KINDS) {
     assertEquals(askQuestionSchema.safeParse(QUESTIONS[kind]).success, true, kind);
   }
-  const twelve = { ...card, questions: card.questions.slice(0, 12) };
+  const extra = Array.from({ length: 12 - card.questions.length }, (_, at) => ({
+    ...QUESTIONS.text,
+    id: `more${at}`,
+  }));
+  const twelve = { ...card, questions: [...card.questions, ...extra] };
   assertEquals(askCardSchema.safeParse(twelve).success, true);
 });
 
@@ -95,7 +92,8 @@ Deno.test('ask: a question refuses what its kind does not take', () => {
     { ...QUESTIONS.text, options: [yes, no] },
     { ...QUESTIONS.single_select, options: [pothos] },
     { ...QUESTIONS.single_select, options: [pothos, { id: 'pothos', label: 'Again' }] },
-    { ...QUESTIONS.confirm, options: [yes, no, fig] },
+    { ...QUESTIONS.single_select, kind: 'confirm' },
+    { ...QUESTIONS.single_select, kind: 'entity_picker' },
     { ...QUESTIONS.scale, minLabel: undefined },
     { ...QUESTIONS.number, min: 5, max: 5 },
     { ...QUESTIONS.number, step: 0 },
@@ -147,19 +145,17 @@ Deno.test('ask: a card needs one to twelve questions, each with its own id', () 
 const ANSWERS: AskAnswer[] = [
   { questionId: 'goal', kind: 'text', mode: 'answered', value: 'A repotted shelf' },
   { questionId: 'leave', kind: 'textarea', mode: 'agent_decides' },
-  { questionId: 'mix', kind: 'confirm', mode: 'answered', value: 'yes' },
-  { questionId: 'time', kind: 'single_select', mode: 'something_else', text: 'Two hours' },
-  { questionId: 'which', kind: 'multi_select', mode: 'answered', value: ['pothos', 'fig'] },
+  { questionId: 'mix', kind: 'single_select', mode: 'answered', value: 'yes' },
   {
-    questionId: 'shelf',
-    kind: 'entity_picker',
+    questionId: 'which',
+    kind: 'multi_select',
     mode: 'answered',
-    value: 'fig',
-    somethingElse: 'Or the sill',
+    value: ['pothos', 'fig'],
+    somethingElse: 'And the fern',
   },
   { questionId: 'roots', kind: 'scale', mode: 'answered', value: 4 },
   { questionId: 'pots', kind: 'number', mode: 'answered', value: 3 },
-  { questionId: 'by', kind: 'date', mode: 'answered', value: '2027-03-13' },
+  { questionId: 'by', kind: 'date', mode: 'something_else', text: 'After the frost' },
   { questionId: 'rank', kind: 'ranking', mode: 'answered', value: ['fig', 'pothos'] },
   { questionId: 'split', kind: 'allocation', mode: 'answered', value: { pothos: 60, fig: 40 } },
   {
@@ -225,7 +221,7 @@ function issuesFor(answer: AskAnswer): string[] {
 
 Deno.test('ask: answers that do not fit their card name the reason', () => {
   assertEquals(
-    issuesFor({ questionId: 'mix', kind: 'confirm', mode: 'answered', value: 'maybe' }),
+    issuesFor({ questionId: 'mix', kind: 'single_select', mode: 'answered', value: 'maybe' }),
     ['unknown_option'],
   );
   assertEquals(
@@ -292,7 +288,7 @@ Deno.test('ask: answers that do not fit their card name the reason', () => {
     ['image_count'],
   );
   assertEquals(
-    issuesFor({ questionId: 'mix', kind: 'single_select', mode: 'answered', value: 'yes' }),
+    issuesFor({ questionId: 'mix', kind: 'multi_select', mode: 'answered', value: ['yes'] }),
     ['kind_mismatch'],
   );
   const missing = askAnswerIssues(card, ANSWERS.slice(1));
@@ -317,9 +313,8 @@ Deno.test('ask: the model reads each answer in words', () => {
   };
   assertEquals(text('leave'), 'You decide');
   assertEquals(text('mix'), 'Yes');
-  assertEquals(text('time'), 'Something else: Two hours');
-  assertEquals(text('which'), 'Golden pothos, Fiddle-leaf fig');
-  assertEquals(text('shelf'), 'Fiddle-leaf fig. Something else: Or the sill');
+  assertEquals(text('which'), 'Golden pothos, Fiddle-leaf fig. Something else: And the fern');
+  assertEquals(text('by'), 'Something else: After the frost');
   assertEquals(text('roots'), '4 of 5, from Room to spare to Roots out');
   assertEquals(text('rank'), '1. Fiddle-leaf fig, 2. Golden pothos');
   assertEquals(text('split'), 'Golden pothos 60, Fiddle-leaf fig 40');
@@ -330,7 +325,7 @@ Deno.test('ask: the model reads each answer in words', () => {
 Deno.test('ask: a response reads in card order, or as skipped, and labels reword it', () => {
   const answered = { callId: 'c1', status: 'answered' as const, answers: [ANSWERS[2], ANSWERS[0]] };
   assertEquals(askResponseSchema.safeParse(answered).success, true);
-  const small: AskCard = { title: 'x', questions: [QUESTIONS.text, QUESTIONS.confirm] };
+  const small: AskCard = { title: 'x', questions: [QUESTIONS.text, QUESTIONS.single_select] };
   assertEquals(
     askResponseText(small, answered),
     'What should the plan get you to?\nA repotted shelf\n\nPick the soil mix?\nYes',

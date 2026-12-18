@@ -120,7 +120,7 @@ Deno.test('answers to a card that were not sent offer Retry only: they change on
     questions: [
       {
         id: 'sun',
-        kind: 'confirm',
+        kind: 'single_select',
         label: 'Does it get afternoon sun?',
         options: [
           { id: 'yes', label: 'Yes' },

@@ -153,10 +153,8 @@ Deno.test('every kind draws', async () => {
   const kinds: AskCard['questions'] = [
     { id: 'a', kind: 'text', label: 'A' },
     { id: 'b', kind: 'textarea', label: 'B' },
-    { id: 'c', kind: 'confirm', label: 'C', options: [option('yes'), option('no')] },
     { id: 'd', kind: 'single_select', label: 'D', options: [option('x'), option('y')] },
     { id: 'e', kind: 'multi_select', label: 'E', options: [option('x'), option('y')] },
-    { id: 'f', kind: 'entity_picker', label: 'F', options: [option('x'), option('y')] },
     { id: 'g', kind: 'scale', label: 'G', minLabel: 'low', maxLabel: 'high' },
     { id: 'h', kind: 'number', label: 'H', min: 0, max: 10, step: 1 },
     { id: 'i', kind: 'date', label: 'I', min: '2026-01-01' },
@@ -297,18 +295,24 @@ Deno.test('several choices are checkbox rows, a picked one filled', async () => 
   await drawn.close();
 });
 
-Deno.test('a picked entity has a check and no number', async () => {
-  const drawn = composer('stacked');
-  await drawn.render(
-    askOf(oneOf({ id: 'e', kind: 'entity_picker', label: 'Which shelf?', options: PLANTS })),
-  );
-  assertEquals(drawn.host.querySelector('[data-ask-place]'), null);
-  const svgs = () => drawn.host.querySelectorAll('[data-ask-fill] svg').length;
-  assertEquals(svgs(), 0);
-  await press(drawn.host, '[data-ask-fill]', 1);
-  assertEquals(drawn.host.querySelector('[data-ask-fill="picked"]')?.textContent, 'Pothos');
-  assertEquals(svgs(), 1);
-  await drawn.close();
+Deno.test('every list of options shows the line an option has, and none when it has none', async () => {
+  const lined = [
+    { id: 'monstera', label: 'Monstera', description: 'By the window' },
+    { id: 'pothos', label: 'Pothos' },
+  ];
+  const listed: AskCard['questions'] = [
+    { id: 'a', kind: 'single_select', label: 'A', options: lined },
+    { id: 'b', kind: 'multi_select', label: 'B', options: lined },
+    { id: 'c', kind: 'ranking', label: 'C', options: lined },
+    { id: 'd', kind: 'allocation', label: 'D', options: lined, total: 100, step: 10 },
+    { id: 'e', kind: 'constraint_list', label: 'E', options: lined },
+    { id: 'f', kind: 'image_upload', label: 'F', min: 1, max: 2, slots: lined },
+  ];
+  for (const question of listed) {
+    const html = await draw({ title: 't', questions: [question] });
+    assertEquals(html.split('By the window').length - 1, 1, question.kind);
+    assert(html.includes('Pothos'), question.kind);
+  }
 });
 
 Deno.test('a budget not all placed says how much is left, at its count, and nothing else', async () => {

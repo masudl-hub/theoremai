@@ -83,7 +83,7 @@ Deno.test('ask tool: an option by id is in the input only for the kinds the host
     questions: [
       {
         id: 'which',
-        kind: 'entity_picker',
+        kind: 'single_select',
         label: 'Which?',
         options: [{ ref: { kind: 'plant', id: 'pl_1' } }, { ref: { kind: 'plant', id: 'pl_2' } }],
       },
@@ -108,7 +108,7 @@ Deno.test('ask tool: a call awaits the user with every option resolved, and the 
       questions: [
         {
           id: 'which',
-          kind: 'entity_picker',
+          kind: 'single_select',
           label: 'Which?',
           options: [{ ref: { kind: 'plant', id: 'pl_1' } }, { ref: { kind: 'plant', id: 'pl_2' } }],
         },
@@ -192,40 +192,21 @@ Deno.test('ask tool: the model reads what each kind is for, and each kind keeps 
       kind,
     );
   }
-  const confirm = (options: { id: string; label: string }[]) => ({
+  const choice = (options: { id: string; label: string; description?: string }[]) => ({
     title: 'Repot',
-    questions: [{ id: 'now', kind: 'confirm', label: 'Repot now?', options }],
+    questions: [{ id: 'now', kind: 'single_select', label: 'Repot now?', options }],
   });
-  const yes = { id: 'yes', label: 'Repot now' };
-  const no = { id: 'no', label: 'Wait' };
-  assertEquals(schema.safeParse(confirm([yes, no])).success, true);
-  assertEquals(schema.safeParse(confirm([yes])).success, false);
-  assertEquals(
-    schema.safeParse(confirm([yes, no, { id: 'maybe', label: 'Maybe' }])).success,
-    false,
-  );
-  const picker = (described: boolean) => ({
-    title: 'Which plant?',
-    questions: [
-      {
-        id: 'which',
-        kind: 'entity_picker',
-        label: 'Which?',
-        options: ['Figgy', 'Monty'].map((label) => ({
-          id: label.toLowerCase(),
-          label,
-          ...(described ? { description: `${label} in the window` } : {}),
-        })),
-      },
-    ],
-  });
-  assertEquals(schema.safeParse(picker(true)).success, true);
-  const bare = schema.safeParse(picker(false));
-  assertEquals(bare.success, false);
-  assertEquals(
-    bare.error?.issues.every((issue) => issue.path.slice(0, 3).join('.') === 'questions.0.options'),
-    true,
-  );
+  const now = { id: 'now', label: 'Repot now', description: 'The roots are out the bottom.' };
+  const wait = { id: 'wait', label: 'Wait' };
+  assertEquals(schema.safeParse(choice([now, wait])).success, true, 'two, with a line or not');
+  assertEquals(schema.safeParse(choice([wait])).success, false, 'one is no choice');
+  for (const gone of ['confirm', 'entity_picker']) {
+    const asked = {
+      ...choice([now, wait]),
+      questions: [{ ...choice([now, wait]).questions[0], kind: gone }],
+    };
+    assertEquals(schema.safeParse(asked).success, false, gone);
+  }
   const twice = { ...written, questions: [written.questions[0], written.questions[0]] };
   assertEquals(schema.safeParse(twice).error?.issues[0].message, 'Each question needs its own id');
 });

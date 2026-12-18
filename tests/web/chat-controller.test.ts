@@ -1699,6 +1699,31 @@ Deno.test('a hold stashes what waited to send, and nothing sends on its own once
   host.turns[0].end();
 });
 
+Deno.test('a reply that ends while the host holds sends sends nothing it queued: the queue drains only what the hold lets go', async () => {
+  const host = heldHost();
+  const iface = textInterface();
+  const options = { transport: host.transport, iface };
+  const chat = createChatController(options);
+  const running = chat.sendText('Plan a trip');
+  await waitUntil(() => host.turns.length === 1);
+  await chat.pend(createComposerPendingMessage({ kind: 'queue', draft: { text: 'Before' } }));
+  chat.update({ ...options, held: { message: 'Held.' } });
+  await chat.pend(createComposerPendingMessage({ kind: 'queue', draft: { text: 'During' } }));
+
+  host.turns[0].line({ type: 'done', stop: { kind: 'completed' } });
+  host.turns[0].end();
+  await running;
+  await settle();
+  assertEquals(host.turns.length, 1, 'held, the end of the reply sends nothing queued');
+  assertEquals(
+    chat.getState().pendingMessages.map((m) => [m.draft.text, m.kind]),
+    [
+      ['Before', 'stash'],
+      ['During', 'stash'],
+    ],
+  );
+});
+
 /** Waits, a turn of the event loop at a time, until `done` holds. */
 async function waitUntil(done: () => boolean): Promise<void> {
   for (let i = 0; i < 50 && !done(); i++) await settle();

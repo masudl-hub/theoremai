@@ -284,14 +284,15 @@ export function AskSomethingElse(props: AskSlotProps) {
   );
 }
 
+/** Back to the question before; the first question has none, so it draws nothing. */
 export function AskBack({ step, onBack, xstyle }: AskSlotProps) {
   const t = useLabels();
+  if (step === 0) return null;
   return (
     <Button
       label={t('@theorem.ask.back')}
       variant="ghost"
       data-ask-back=""
-      isDisabled={step === 0}
       onClick={onBack}
       xstyle={xstyle.back}
     />

@@ -104,6 +104,18 @@ Deno.test("the count and close sit in the question's own row", async () => {
   assert(heading < count && count < choices);
 });
 
+Deno.test('the first question has no Back, and the row marks the question and its buttons as two lines', async () => {
+  assert(!(await draw(CARD)).includes('>Back<'));
+  const drawn = await composer('row');
+  await drawn.render(askOf(CARD));
+  const surface = drawn.host.querySelector('.theorem-composer-surface');
+  assert(surface?.querySelector('[data-ask-lines]'), 'the question and the buttons are two lines');
+  assert(!surface?.querySelector('[data-ask-back]'));
+  await drawn.close();
+  const later = await draw(CARD, { defaultDraft: { step: 1, answers: {} } });
+  assert(later.includes('>Back<'));
+});
+
 Deno.test('the main button leaves an unanswered question to the agent, and skip shows', async () => {
   const html = await draw(CARD);
   assert(html.includes('You decide'));

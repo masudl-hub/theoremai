@@ -49,7 +49,6 @@ const ASK_CARD = {
     backgroundColor: 'transparent',
     color: 'var(--color-text-primary)',
   },
-  ':where([data-theorem-ask]) [data-ask-back]:disabled': { opacity: '0.4' },
   ':where([data-theorem-ask]) [data-ask-primary]': {
     fontSize: '13px',
     height: '32px',

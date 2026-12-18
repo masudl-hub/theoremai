@@ -163,7 +163,9 @@ export function AskAnswersList({
   if (response.status === 'skipped') {
     return (
       <VStack data-ask-answers="">
-        <Text color="secondary">{t('@theorem.ask.skipped')}</Text>
+        <Text type="supporting" color="secondary">
+          {t('@theorem.ask.skipped')}
+        </Text>
       </VStack>
     );
   }

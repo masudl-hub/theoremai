@@ -499,13 +499,14 @@ function RowSurface(
       {/* invariant: One flex row that wraps; stacking only changes the field's width, so the layout reshapes in place. */}
       {/* why: The whole line eases as the composer grows into the card, its new line of buttons too. */}
       <ComposerMorph state={card ? card.step : 'compose'}>
-        <HStack gap={1} wrap="wrap" vAlign="end">
+        {/* why: As the card, the question's line and the buttons' are two groups a theme spaces by `data-ask-lines`. */}
+        <HStack gap={1} wrap="wrap" vAlign="end" {...(card ? { 'data-ask-lines': '' } : {})}>
           {props.stacked ? null : attach}
           <RowField input={props.input} stacked={props.stacked} />
           {props.stacked ? attach : null}
           <StackItem size={props.stacked ? 'fill' : 'static'}>
             {card ? (
-              <HStack gap={1} vAlign="center" hAlign="between">
+              <HStack gap={1} vAlign="center" hAlign={card.back ? 'between' : 'end'}>
                 {card.back}
                 {card.primary}
               </HStack>

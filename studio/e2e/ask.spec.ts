@@ -1,5 +1,5 @@
-import { composer, expect, open, release, seen, send, test } from './drive.ts';
 import type { Page } from '@playwright/test';
+import { composer, expect, open, release, seen, send, test } from './drive.ts';
 
 /** The card the model writes: one of each step the person takes, with "You decide" on the last. */
 const CARD = {

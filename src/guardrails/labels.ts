@@ -757,7 +757,7 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
     "One of the host's objects, by its id. The card shows the host's own name, line and picture for it, so write no label.",
   'ask.questions_field': 'The questions, one card. Each question has its own id.',
   'ask.field_title':
-    'What the questions are about, in a few words that follow "about", such as "your repotting weekend".',
+    'What the questions are about, in a few words that read mid-sentence after "about", such as "your repotting weekend".',
   'ask.field_prompt': 'One line before the first question. Without it, the title stands alone.',
   'ask.field_submit_label':
     'The words on the button that sends the answers. Without them, the card uses its own.',

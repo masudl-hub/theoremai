@@ -211,7 +211,7 @@ function joinsAtEnd(
 }
 
 /** Whether a block is the person's answers to a card, which show under the call that asked. */
-export function carriesAnswers(block: TranscriptBlock | undefined): boolean {
+function carriesAnswers(block: TranscriptBlock | undefined): boolean {
   return block?.kind === 'user-text' && block.answers !== undefined;
 }
 

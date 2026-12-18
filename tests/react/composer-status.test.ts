@@ -194,6 +194,28 @@ Deno.test("a failure and a hold show ahead of the host's notice, and it shows ah
   await refused.close();
 });
 
+Deno.test("the host's notice shows ahead of a voice note the composer could not take", async () => {
+  const file = new File(['x'], 'leaf.png', { type: 'image/png' });
+  const voiceIface = {
+    ...iface,
+    inputs: { ...iface.inputs, maxFiles: 1, voice: { accept: ['audio/webm'] } },
+  };
+  const refusedVoice = async (extra: Record<string, unknown>) => {
+    const drawn = await row({ iface: voiceIface, pendingFiles: [file], ...extra });
+    const record = drawn.host.querySelector<HTMLButtonElement>('button[aria-label="Record voice"]');
+    assert(record);
+    await act(() => record.click());
+    return drawn;
+  };
+  const alone = await refusedVoice({});
+  assertEquals(alone.status()?.dataset.status, 'warning');
+  assert(alone.status()?.textContent);
+  await alone.close();
+  const noticed = await refusedVoice({ notice: { type: 'warning', message: 'Notice.' } });
+  assertEquals(noticed.status()?.textContent, 'Notice.');
+  await noticed.close();
+});
+
 Deno.test("the host's notice reaches its own status in both layouts", async () => {
   for (const layout of ['row', 'stacked']) {
     const drawnStatus: unknown[] = [];

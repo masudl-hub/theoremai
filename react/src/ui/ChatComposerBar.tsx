@@ -214,8 +214,9 @@ export type ChatComposerBarProps = {
   emptyAction?: ReactNode;
   /**
    * Draws the composer's status: a send that failed (`error`), the host's hold or `notice`, or
-   * files and a voice note it could not take (`warning`). Give the node its own `role`: `alert` for an error, `status` for
-   * a warning. Omit to keep Theorem's: in `row`, a card over the surface; in `stacked`, Astryx's.
+   * files and a voice note it could not take (`warning`). Give the node its own `role`: `alert`
+   * for an error, `status` for a warning. Omit to keep Theorem's: in `row`, a card over the
+   * surface; in `stacked`, Astryx's.
    */
   renderStatus?: (status: ChatComposerStatus) => ReactNode;
   /**

@@ -128,7 +128,6 @@ const askUserQuestionOutput: AskUserQuestionOutputSchema = z.strictObject({
     }),
   ),
 });
-true satisfies Equals<z.infer<typeof askUserQuestionOutput>, AskUserQuestionOutput>;
 
 /** The schema of what `ask_user_question` returns, as an object a host can build its own answer schema on. */
 export type AskUserQuestionOutputSchema = z.ZodObject<
@@ -142,6 +141,8 @@ export type AskUserQuestionOutputSchema = z.ZodObject<
   },
   z.core.$strict
 >;
+// invariant: the hand-written schema type parses to exactly the output type.
+true satisfies Equals<z.output<AskUserQuestionOutputSchema>, AskUserQuestionOutput>;
 /** The schema of what `ask_user_question` returns. */
 export const askUserQuestionOutputSchema: AskUserQuestionOutputSchema = askUserQuestionOutput;
 
@@ -219,6 +220,8 @@ export type AskCardInputSchema = z.ZodObject<
   },
   z.core.$strict
 >;
+// invariant: the hand-written schema type parses to exactly the card the model writes.
+true satisfies Equals<z.output<AskCardInputSchema>, AskCardInput>;
 
 /** The schema of the card the model writes, with only the kinds and id kinds the host offers. */
 export function askCardInputSchema<C = ToolContext>(
@@ -372,13 +375,13 @@ export function askUserQuestionTool(config: AskUserQuestionConfig = {}): AskUser
     input: askCardInputSchema(config),
     output: askUserQuestionOutput,
     handler: async (card, ctx) => {
-      const shown = await showAskCard(card, config, ctx);
-      if (shown.status === 'shown') return shown.output;
+      const opened = await showAskCard(card, config, ctx);
+      if (opened.status === 'shown') return opened.output;
       throw new TheoremError(
         'not_found',
         labelText(
           'ask.unknown_ref',
-          { kind: shown.ref.kind, id: shown.ref.id },
+          { kind: opened.ref.kind, id: opened.ref.id },
           ctx.profile.labels,
         ),
       );

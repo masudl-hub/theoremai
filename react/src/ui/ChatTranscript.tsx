@@ -96,6 +96,7 @@ import { type MediaViewerItem, useMediaViewer } from './media-viewer.tsx';
 import type {
   ChatAskAnswers,
   ChatAskAnswersSlot,
+  ChatAskDateSlot,
   ChatMessageDetails,
   ChatReply,
   ChatSignIn,
@@ -310,6 +311,7 @@ const AppSlots = createContext<
     | 'loadingEarlier'
     | 'signIn'
     | 'askAnswers'
+    | 'askDate'
   >
 >({});
 /** Whether the reply being drawn is on its way. */
@@ -1443,26 +1445,29 @@ function ToolRun({ blocks }: { blocks: readonly ToolRowBlock[] }) {
 
 /**
  * A call that asked the person, and their answers under it. While its card waits, the row says
- * what it asks ("Asking you 3 questions") and waits as a gate does; once answered, what it asked,
- * then the answers (the `askAnswers` slot). Answers on their way show Sending, or Not sent with
+ * what it asks about, from the card's title ("Asking about your repotting weekend"), and waits as
+ * a gate does; once answered, what it asked about, then the answers (the `askAnswers` slot). Answers on their way show Sending, or Not sent with
  * Retry, under them: they are the person's message, drawn here instead of as a bubble.
  */
 function AskRun({ block }: { block: ToolBlock }) {
   const t = useLabels();
   const shows = useToolRowShows();
   const { sent, open, labels } = useContext(AskState);
-  const { askAnswers } = useContext(AppSlots);
+  const { askAnswers, askDate } = useContext(AppSlots);
   const { tool } = block;
   const asked = awaitingOf(tool);
   const answers = sent.get(tool.callId);
   // why: The call completes as soon as it shows the card; the row has no length of its own to say.
   const { duration: _instant, ...row } = toolCallItem(t, tool, shows);
   const waiting = answers === undefined && open === tool.callId;
-  const count = asked?.card.questions.length ?? 0;
-  const name = toolLabelText(
-    t(waiting ? '@theorem.ask.row_asking' : '@theorem.ask.row_asked', { count }),
-    shows.labelCase,
-  );
+  const name = asked
+    ? toolLabelText(
+        t(waiting ? '@theorem.ask.row_asking' : '@theorem.ask.row_asked', {
+          title: asked.card.title,
+        }),
+        shows.labelCase,
+      )
+    : row.name;
   const shown: ChatToolCallRow = { ...row, name, ...(waiting ? { status: 'pending' } : {}) };
   return (
     <VStack gap={2} width="100%">
@@ -1470,6 +1475,7 @@ function AskRun({ block }: { block: ToolBlock }) {
       {asked && answers ? (
         <AskAnswers
           slot={askAnswers}
+          dateText={askDate}
           shown={{
             tool,
             card: asked.card,
@@ -1488,10 +1494,12 @@ function AskRun({ block }: { block: ToolBlock }) {
 /** A card's answers: the app's (`askAnswers`), or Theorem's. */
 function AskAnswers({
   slot,
+  dateText,
   shown,
   labels,
 }: {
   slot: ChatAskAnswersSlot | undefined;
+  dateText: ChatAskDateSlot | undefined;
   shown: ChatAskAnswers;
   labels: LabelOverrides | undefined;
 }) {
@@ -1501,6 +1509,7 @@ function AskAnswers({
       response={shown.response}
       files={shown.files}
       labels={labels}
+      dateText={dateText}
     />
   );
   if (slot === undefined) return standard;

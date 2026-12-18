@@ -1,9 +1,12 @@
 import { HStack } from '@astryxdesign/core/HStack';
+import { useLocale } from '@astryxdesign/core/i18n';
 import { Text } from '@astryxdesign/core/Text';
 import { Thumbnail } from '@astryxdesign/core/Thumbnail';
 import { VStack } from '@astryxdesign/core/VStack';
 import {
+  type AskAnswer,
   type AskCard,
+  type AskQuestion,
   type AskResponse,
   type AskUpload,
   askAnswerText,
@@ -15,9 +18,10 @@ import type {
   TranscriptBlock,
 } from '@theoremjs/agents/interface';
 import type { OutgoingMessage } from '@theoremjs/web/client';
+import { useMemo } from 'react';
 import { useLabels } from './labels-provider.tsx';
 import { type MediaViewerItem, useMediaViewer } from './media-viewer.tsx';
-import type { ChatAskAnswers } from './reply-slot.ts';
+import type { ChatAskAnswers, ChatAskDateSlot } from './reply-slot.ts';
 import { type SentFile, useSentFileSrcs } from './sent-files.ts';
 
 /** A card's answers as the transcript has them: sent, or still on their way. */
@@ -109,23 +113,53 @@ export function askSentByCall(
   return sent;
 }
 
+/** How a picked date reads to the person: `dateText`, or the locale's, read as a calendar day. */
+function useAskDateText(dateText: ChatAskDateSlot | undefined): ChatAskDateSlot {
+  const locale = useLocale();
+  return useMemo(() => {
+    if (dateText) return dateText;
+    // why: A bare date is a calendar day, parsed at UTC midnight: read it in UTC, or it slips a day west of Greenwich.
+    const format = new Intl.DateTimeFormat(locale, {
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+    return (date) => format.format(new Date(date));
+  }, [dateText, locale]);
+}
+
 /**
  * The person's answers under the call that asked: each question, quiet, over its answer in the
- * words the model reads (`askAnswerText`), photos and videos as thumbnails from the message's
- * `files`; or one line that they skipped.
+ * words the model reads (`askAnswerText`), save a date, which reads as people read dates
+ * (`dateText`); photos and videos as thumbnails from the message's `files`; or one line that
+ * they skipped.
  */
 export function AskAnswersList({
   card,
   response,
   files,
   labels,
+  dateText,
 }: {
   card: AskCard;
   response: AskResponse;
   files: readonly SentFile[];
   labels?: LabelOverrides;
+  /** How a picked date reads; see `ChatAskDateSlot`. Default: the locale's. */
+  dateText?: ChatAskDateSlot;
 }) {
   const t = useLabels();
+  const readDate = useAskDateText(dateText);
+  const words = (question: AskQuestion, answer: AskAnswer): string => {
+    if (answer.mode !== 'answered' || answer.kind !== 'date')
+      return askAnswerText(question, answer, labels);
+    const { start, end } = answer.value;
+    return start === end
+      ? readDate(start)
+      : t('@theorem.ask.answer_date_range', { start: readDate(start), end: readDate(end) });
+  };
   if (response.status === 'skipped') {
     return (
       <VStack data-ask-answers="">
@@ -149,7 +183,7 @@ export function AskAnswersList({
             {uploads ? (
               <AnsweredFiles uploads={uploads} files={files} label={question.label} />
             ) : (
-              <Text>{askAnswerText(question, answer, labels)}</Text>
+              <Text>{words(question, answer)}</Text>
             )}
           </VStack>,
         ];

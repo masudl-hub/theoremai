@@ -345,7 +345,7 @@ export const askAllowsSchema: z.ZodType<AskAllows> = askAllows;
 
 /** The card the user answers: the questions, with every option resolved. */
 export interface AskCard {
-  /** A few words naming what the questions are for. */
+  /** What the questions are about, in a few words that follow "about", such as "your repotting weekend". */
   title: string;
   /** One line before the first question. */
   prompt?: string;

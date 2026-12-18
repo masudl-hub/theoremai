@@ -189,6 +189,13 @@ export type ChatAskAnswersSlot =
   | null
   | ((answers: ChatAskAnswers, standard: ReactNode) => ReactNode);
 
+/**
+ * How a date the person picked reads in a card's answers, given as YYYY-MM-DD; a range reads its
+ * two days with `@theorem.ask.answer_date_range`. Left out, Theorem reads it in the locale: the
+ * weekday, day, month and year.
+ */
+export type ChatAskDateSlot = (date: string) => string;
+
 /** What the app draws in the transcript's slots. */
 export type ChatTranscriptSlots<Host extends JsonObject = JsonObject> = {
   /** Under each reply, inside its message. */
@@ -208,6 +215,8 @@ export type ChatTranscriptSlots<Host extends JsonObject = JsonObject> = {
   signIn?: ChatSignInSlot;
   /** In place of a card's answers under the call that asked; see {@link ChatAskAnswersSlot}. */
   askAnswers?: ChatAskAnswersSlot;
+  /** How a date reads in a card's answers; see {@link ChatAskDateSlot}. */
+  askDate?: ChatAskDateSlot;
   /** In place of the Markdown of a reply's words and thoughts. */
   markdown?: ChatMarkdownSlot;
   /**

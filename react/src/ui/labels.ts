@@ -733,14 +733,22 @@ export const THEOREM_UI_CATALOG = {
     params: ['min'],
   },
   '@theorem.ask.row_asking': {
-    defaultMessage: '{count, plural, one {Asking you # question} other {Asking you # questions}}',
-    description: 'The row of the call that asked, while its card waits for the person.',
-    params: ['count'],
+    defaultMessage: 'Asking about {title}',
+    description:
+      'The row of the call that asked, while its card waits for the person: the card\'s title, which follows "about".',
+    params: ['title'],
   },
   '@theorem.ask.row_asked': {
-    defaultMessage: '{count, plural, one {Asked you # question} other {Asked you # questions}}',
-    description: 'The row of the call that asked, once the card has an answer or was skipped.',
-    params: ['count'],
+    defaultMessage: 'Asked about {title}',
+    description:
+      'The row of the call that asked, once the card has an answer or was skipped: the card\'s title, which follows "about".',
+    params: ['title'],
+  },
+  '@theorem.ask.answer_date_range': {
+    defaultMessage: '{start} to {end}',
+    description:
+      'A range of days the person picked, under the call that asked: each day as `askDate` reads it.',
+    params: ['start', 'end'],
   },
   '@theorem.ask.skipped': {
     defaultMessage: 'Skipped',

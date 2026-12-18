@@ -13,7 +13,7 @@ Object.assign(globalThis, { React: React.default ?? React });
 const prompt = { id: 'u1', kind: 'user-text', text: 'Plan my shelf' };
 
 const card = {
-  title: 'Your herb shelf',
+  title: 'your herb shelf',
   questions: [
     {
       id: 'herb',
@@ -109,7 +109,7 @@ const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' 
 
 Deno.test('a card still open says it is asking, and shows no answers', () => {
   const html = drawn([asked, said]);
-  assert(words(html).includes('Asking you 2 questions'), words(html));
+  assert(words(html).includes('Asking about your herb shelf'), words(html));
   assert(html.includes('aria-label="Loading"'));
   assertEquals(html.includes('data-ask-answers'), false);
 });
@@ -118,14 +118,14 @@ Deno.test("a card's answers hang under the call that asked, not in a message of 
   for (const stepLayout of ['trace', 'inline']) {
     const html = drawn([asked, said, answersBlock(answered)], { stepLayout });
     const text = words(html);
-    assert(text.includes('Asked you 2 questions'), `${stepLayout}: ${text}`);
+    assert(text.includes('Asked about your herb shelf'), `${stepLayout}: ${text}`);
     assert(text.includes('Which herb first? Mint'), `${stepLayout}: the question over its answer`);
     assertEquals(text.includes('Basil'), false);
     assertEquals(html.includes('aria-label="Loading"'), false);
     // why: The answers' own words are drawn once, under the call, never again as a bubble.
     assertEquals(text.split('Which herb first?').length - 1, 1, `${stepLayout}: ${text}`);
     assert(
-      text.indexOf('Asked you 2 questions') < text.indexOf('The card is open.'),
+      text.indexOf('Asked about your herb shelf') < text.indexOf('The card is open.'),
       `${stepLayout}: the call's row stays where it was asked`,
     );
   }
@@ -189,14 +189,48 @@ Deno.test('answers the running reply took keep their photo and video with them',
 Deno.test('a skipped card says Skipped under its call', () => {
   const html = drawn([asked, answersBlock({ callId: 'c1', status: 'skipped' })]);
   const text = words(html);
-  assert(text.includes('Asked you 2 questions Skipped'), text);
+  assert(text.includes('Asked about your herb shelf Skipped'), text);
   assertEquals(text.includes('Which herb first?'), false);
 });
 
-Deno.test('one question is worded as one', () => {
-  const one = structuredClone(asked);
-  one.tool.state.output.card.questions = [card.questions[0]];
-  assert(words(drawn([one])).includes('Asking you 1 question '));
+Deno.test("the row says what the card asks about, in the card's title", () => {
+  const other = structuredClone(asked);
+  other.tool.state.output.card.title = 'your balcony';
+  assert(words(drawn([other])).includes('Asking about your balcony'));
+});
+
+/** A card of one range of days, answered Saturday 19 to Sunday 20 December 2026. */
+const datesAsked = structuredClone(asked);
+const datesCard: Record<string, unknown> = datesAsked.tool.state.output.card;
+datesCard.questions = [{ id: 'weekend', kind: 'date', label: 'Which weekend?', range: true }];
+const datesAnswered = answersBlock({
+  callId: 'c1',
+  status: 'answered',
+  answers: [
+    {
+      questionId: 'weekend',
+      kind: 'date',
+      mode: 'answered',
+      value: { start: '2026-12-19', end: '2026-12-20' },
+    },
+  ],
+});
+
+Deno.test('a picked range reads as days, each on its own calendar day, never as the model reads it', () => {
+  const text = words(drawn([datesAsked, datesAnswered]));
+  assert(text.includes('Which weekend?'), text);
+  assert(
+    text.includes('Sat') && text.includes('19') && text.includes('Sun') && text.includes('20'),
+    text,
+  );
+  assertEquals(text.includes('2026-12-19'), false);
+});
+
+Deno.test("the app's askDate words each picked day", () => {
+  const text = words(
+    drawn([datesAsked, datesAnswered], { slots: { askDate: (date: string) => `day ${date}` } }),
+  );
+  assert(text.includes('day 2026-12-19 to day 2026-12-20'), text);
 });
 
 Deno.test("the app's askAnswers part stands in for the answers, or hides them", () => {
@@ -210,7 +244,7 @@ Deno.test("the app's askAnswers part stands in for the answers, or hides them", 
   assert(words(own).includes('answered and sent'));
   assertEquals(own.includes('data-ask-answers'), false);
   const none = drawn(blocks, { slots: { askAnswers: null } });
-  assert(words(none).includes('Asked you 2 questions'));
+  assert(words(none).includes('Asked about your herb shelf'));
   assertEquals(words(none).includes('Which herb first?'), false);
 });
 
@@ -227,7 +261,7 @@ Deno.test('answers on their way show under the call as sending', () => {
     ],
   });
   const text = words(html);
-  assert(text.includes('Asked you 2 questions'), text);
+  assert(text.includes('Asked about your herb shelf'), text);
   assertEquals(text.split('Which herb first?').length - 1, 1, text);
   assert(html.includes('aria-label="Message sending"'), text);
 });
@@ -245,7 +279,7 @@ Deno.test('answers waiting to steer the reply show under the call as sending', (
     ],
   });
   const text = words(html);
-  assert(text.includes('Asked you 2 questions'), text);
+  assert(text.includes('Asked about your herb shelf'), text);
   assertEquals(text.split('Which herb first?').length - 1, 1, text);
   assert(html.includes('aria-label="Message sending"'), text);
 });

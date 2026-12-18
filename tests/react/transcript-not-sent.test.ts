@@ -116,7 +116,7 @@ Deno.test('a Not sent message shows after the transcript with why, Retry and Edi
 Deno.test('answers to a card that were not sent offer Retry only: they change on the card', async () => {
   const answers = { callId: 'call-1', status: 'skipped' };
   const card = {
-    title: 'Light',
+    title: 'your light',
     questions: [
       {
         id: 'sun',
@@ -168,7 +168,7 @@ Deno.test('answers to a card that were not sent offer Retry only: they change on
   const text = view.host.textContent ?? '';
   // why: The answers hang under the call that asked, not in a message of the person's own.
   assert(
-    text.includes('Asked you 1 questionSkippedNot sentRetryOrchid could not be reached.'),
+    text.includes('Asked about your lightSkippedNot sentRetryOrchid could not be reached.'),
     text,
   );
   assertEquals(text.includes('I skipped these questions.'), false);

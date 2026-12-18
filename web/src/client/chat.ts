@@ -27,6 +27,7 @@ import {
   type InterfaceTurnSession,
   moveComposerPendingWithinKind,
   orderComposerPendingMessages,
+  type PendingAttachment,
   promoteComposerPendingKind,
   type RefText,
   removeComposerPendingMessage,
@@ -399,10 +400,16 @@ export type ChatController = {
    */
   sendText(text: string, options?: SendTextOptions): Promise<SentTurn | null>;
   /**
-   * Sends the person's answers to `asked` as their next message, and resolves once the reply is
-   * done. The issues, and nothing sent, when they do not answer it; `null` when no card waits.
+   * Sends the person's answers to `asked` as their next message, with `files`, the photos and
+   * videos its uploads name by place, as the message's own files; resolves once the reply is done.
+   * The card closes as it is answered. The issues, and nothing sent, when they do not answer it; no
+   * blocks, and `failure` says why, when the files cannot be read or the profile refuses them;
+   * `null` when no card waits.
    */
-  answer(response: AskResponse): Promise<SentTurn | { issues: AskIssue[] } | null>;
+  answer(
+    response: AskResponse,
+    files?: readonly File[],
+  ): Promise<SentTurn | { issues: AskIssue[] } | null>;
 };
 
 /**
@@ -680,6 +687,8 @@ class Chat implements ChatController {
   #ownPosted = 0;
   /** The composer's message is being checked to send: another send waits until it has left. */
   #taking = false;
+  /** A card was answered and its files are being read: the card stays closed meanwhile. */
+  #answering = false;
   /** The Not sent messages the chat started with have been drawn. */
   #drewInitial = false;
   /** The ids of the messages the chat started with that were still on its way when the page closed. */
@@ -1359,15 +1368,49 @@ class Chat implements ChatController {
     return { blocks: this.#state.blocks.slice(before) };
   };
 
-  answer = async (response: AskResponse): Promise<SentTurn | { issues: AskIssue[] } | null> => {
-    const { iface } = this.#options;
+  answer = async (
+    response: AskResponse,
+    files: readonly File[] = [],
+  ): Promise<SentTurn | { issues: AskIssue[] } | null> => {
+    const { iface, refText } = this.#options;
     const { asked } = this.#state;
     if (!iface || !asked) return null;
-    const answered = answersDraft(asked, response, iface.labels);
-    if (!answered.ok) return { issues: answered.issues };
-    const before = this.#state.blocks.length;
-    await this.#sendOut(newId(), answered.draft);
-    return { blocks: this.#state.blocks.slice(before) };
+    // invariant: The card closes as it is answered, while its files are read, so it is answered once.
+    this.#answering = true;
+    this.#set({ issues: [] });
+    try {
+      let attachments: PendingAttachment[];
+      try {
+        ({ attachments = [] } = await encodeComposerDraft({ text: '', pendingFiles: files }));
+      } catch (err) {
+        this.#set({ failure: clientFailure(err, iface.labels) });
+        return { blocks: [] };
+      }
+      const answered = answersDraft(asked, response, attachments, iface.labels);
+      if (!answered.ok) return { issues: answered.issues };
+      const checked = (await import('./prepare-turn.ts')).projectUserTurn(
+        iface,
+        answered.draft,
+        refText,
+      );
+      if (!checked.ok) {
+        this.#set({
+          issues: checked.issues,
+          failure: clientFailure(attachmentsRefused(checked.issues), iface.labels),
+        });
+        return { blocks: [] };
+      }
+      const before = this.#state.blocks.length;
+      // why: The answers' message takes over from here: it is on its way, so the card stays closed.
+      this.#answering = false;
+      await this.#sendOut(newId(), answered.draft);
+      return { blocks: this.#state.blocks.slice(before) };
+    } finally {
+      if (this.#answering) {
+        this.#answering = false;
+        this.#set({});
+      }
+    }
   };
 
   #set(patch: Partial<ChatState>): void {
@@ -1382,7 +1425,10 @@ class Chat implements ChatController {
     const gate = next.session.gatedTool;
     next.waitingGate = next.phase === 'gated' && gate && gate.gateKind !== 'page' ? gate : null;
     // why: The card shows once it is asked, while the reply goes on, and closes once its answers are on their way.
-    next.asked = answersOnTheirWay(next) ? null : askedIn([...next.blocks, ...next.streamBlocks]);
+    next.asked =
+      this.#answering || answersOnTheirWay(next)
+        ? null
+        : askedIn([...next.blocks, ...next.streamBlocks]);
     this.#state = next;
     if (this.#flushQueued) return;
     this.#flushQueued = true;

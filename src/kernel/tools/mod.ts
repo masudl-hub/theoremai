@@ -9,7 +9,6 @@ export type {
   AskCard,
   AskConstraints,
   AskDates,
-  AskImage,
   AskIssue,
   AskIssueCode,
   AskOption,
@@ -22,8 +21,10 @@ export type {
   AskQuestionOf,
   AskRefOption,
   AskResponse,
+  AskSentFile,
   AskSomethingElse,
   AskSomethingElseKind,
+  AskUpload,
   AskWrittenOption,
 } from './ask/mod.ts';
 export {
@@ -39,6 +40,7 @@ export {
   askResponseSchema,
   askResponseText,
   askTakesSomethingElse,
+  askUploadTakes,
 } from './ask/mod.ts';
 export type {
   CredentialQuery,

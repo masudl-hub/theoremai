@@ -382,8 +382,8 @@ export function TheoremChatComposer({
           ? {
               ...ask,
               asked,
-              onAnswer: (response) => {
-                void handleAnswer(response);
+              onAnswer: ({ response, files }) => {
+                void handleAnswer(response, files);
               },
             }
           : undefined

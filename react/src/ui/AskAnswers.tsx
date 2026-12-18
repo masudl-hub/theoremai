@@ -4,21 +4,27 @@ import { Thumbnail } from '@astryxdesign/core/Thumbnail';
 import { VStack } from '@astryxdesign/core/VStack';
 import {
   type AskCard,
-  type AskImage,
   type AskResponse,
+  type AskUpload,
   askAnswerText,
   type LabelOverrides,
 } from '@theoremjs/agents';
-import type { ComposerPendingMessage, TranscriptBlock } from '@theoremjs/agents/interface';
+import type {
+  ComposerPendingMessage,
+  PendingAttachment,
+  TranscriptBlock,
+} from '@theoremjs/agents/interface';
 import type { OutgoingMessage } from '@theoremjs/web/client';
 import { useLabels } from './labels-provider.tsx';
 import { type MediaViewerItem, useMediaViewer } from './media-viewer.tsx';
 import type { ChatAskAnswers } from './reply-slot.ts';
-import { useResolvedMediaList } from './tool-media.tsx';
+import { type SentFile, useSentFileSrcs } from './sent-files.ts';
 
 /** A card's answers as the transcript has them: sent, or still on their way. */
 export type AskSent = {
   response: AskResponse;
+  /** The message's files, which the response's uploads name by place. */
+  files: readonly SentFile[];
   delivery: ChatAskAnswers['delivery'];
   /** The message that carries them, for Retry while they are not sent. */
   messageId?: string;
@@ -28,10 +34,27 @@ export type AskSent = {
   stopped?: string;
 };
 
-/** The answers a message carries, when the message is nothing but a card's answers. */
-export function answersOf(blocks: readonly TranscriptBlock[]): AskResponse | undefined {
-  const [only, ...rest] = blocks;
-  return rest.length === 0 && only?.kind === 'user-text' ? only.answers : undefined;
+/**
+ * The answers a message carries, and its files, when the message is nothing but a card's answers
+ * and the photos and videos they name.
+ */
+export function answersOf(
+  blocks: readonly TranscriptBlock[],
+): { response: AskResponse; files: SentFile[] } | undefined {
+  const [first, ...rest] = blocks;
+  const response = first?.kind === 'user-text' ? first.answers : undefined;
+  if (!response) return undefined;
+  const files = rest.flatMap((block) => (block.kind === 'user-attachment' ? [block] : []));
+  return files.length === rest.length ? { response, files } : undefined;
+}
+
+/** A draft's files as the answers row draws them: their bytes, while the page has them. */
+function draftFiles(attachments: readonly PendingAttachment[] = []): SentFile[] {
+  return attachments.map(({ name, mimeType, data }) => ({
+    name,
+    mimeType,
+    ...(data === undefined ? {} : { data }),
+  }));
 }
 
 /**
@@ -46,10 +69,12 @@ export function askSentByCall(
 ): ReadonlyMap<string, AskSent> {
   const sent = new Map<string, AskSent>();
   for (const { blocks, stopped } of messages) {
-    const response = answersOf(blocks);
-    if (!response) continue;
+    const answered = answersOf(blocks);
+    if (!answered) continue;
+    const { response, files } = answered;
     sent.set(response.callId, {
       response,
+      files,
       delivery: 'sent',
       ...(stopped !== undefined ? { stopped } : {}),
     });
@@ -57,12 +82,14 @@ export function askSentByCall(
   for (const message of outgoing) {
     const response = message.draft.answers;
     if (!response || sent.has(response.callId)) continue;
+    const files = draftFiles(message.draft.attachments);
     sent.set(
       response.callId,
       message.status === 'sending'
-        ? { response, delivery: 'sending', messageId: message.id }
+        ? { response, files, delivery: 'sending', messageId: message.id }
         : {
             response,
+            files,
             delivery: 'not_sent',
             messageId: message.id,
             reason: message.failure.error,
@@ -72,22 +99,30 @@ export function askSentByCall(
   for (const message of pending) {
     const response = message.draft.answers;
     if (!response || sent.has(response.callId)) continue;
-    sent.set(response.callId, { response, delivery: 'sending', messageId: message.id });
+    sent.set(response.callId, {
+      response,
+      files: draftFiles(message.draft.attachments),
+      delivery: 'sending',
+      messageId: message.id,
+    });
   }
   return sent;
 }
 
 /**
  * The person's answers under the call that asked: each question, quiet, over its answer in the
- * words the model reads (`askAnswerText`), pictures as thumbnails; or one line that they skipped.
+ * words the model reads (`askAnswerText`), photos and videos as thumbnails from the message's
+ * `files`; or one line that they skipped.
  */
 export function AskAnswersList({
   card,
   response,
+  files,
   labels,
 }: {
   card: AskCard;
   response: AskResponse;
+  files: readonly SentFile[];
   labels?: LabelOverrides;
 }) {
   const t = useLabels();
@@ -104,15 +139,15 @@ export function AskAnswersList({
       {card.questions.flatMap((question) => {
         const answer = byQuestion.get(question.id);
         if (!answer) return [];
-        const images =
-          answer.mode === 'answered' && answer.kind === 'image_upload' ? answer.value : undefined;
+        const uploads =
+          answer.mode === 'answered' && answer.kind === 'media_upload' ? answer.value : undefined;
         return [
           <VStack key={question.id} gap={0.5}>
             <Text type="supporting" color="secondary">
               {question.label}
             </Text>
-            {images ? (
-              <AnsweredImages images={images} label={question.label} />
+            {uploads ? (
+              <AnsweredFiles uploads={uploads} files={files} label={question.label} />
             ) : (
               <Text>{askAnswerText(question, answer, labels)}</Text>
             )}
@@ -123,25 +158,38 @@ export function AskAnswersList({
   );
 }
 
-/** The pictures an answer holds, as thumbnails that open the viewer. */
-function AnsweredImages({ images, label }: { images: readonly AskImage[]; label: string }) {
-  const srcs = useResolvedMediaList(
-    images.map((image) => ({ type: 'image', mimeType: image.mimeType, uri: image.uri })),
-  );
-  const shown = images.flatMap((image, index): { item: MediaViewerItem; index: number }[] => {
+/** The files an upload answer names, as thumbnails that open the viewer; a video shows its name. */
+function AnsweredFiles({
+  uploads,
+  files,
+  label,
+}: {
+  uploads: readonly AskUpload[];
+  files: readonly SentFile[];
+  label: string;
+}) {
+  const named = uploads.flatMap((upload) => files[upload.attachment] ?? []);
+  const { srcs, references } = useSentFileSrcs(named);
+  const shown = named.flatMap((file, index): { item: MediaViewerItem; index: number }[] => {
     const src = srcs[index];
-    return src ? [{ item: { type: 'image', src, alt: image.name ?? label }, index }] : [];
+    const type = file.mimeType.startsWith('video/') ? 'video' : 'image';
+    const reference = references[index];
+    if (!src) return [];
+    return [{ item: { type, src, alt: file.name, ...(reference ? { reference } : {}) }, index }];
   });
   const viewer = useMediaViewer(shown.map(({ item }) => item));
   return (
     <HStack gap={2}>
-      {images.map((image, index) => {
+      {named.map((file, index) => {
         const src = srcs[index];
+        const photo = file.mimeType.startsWith('image/');
         return (
           <Thumbnail
-            key={image.uri}
-            {...(src ? { src } : {})}
-            alt={image.name ?? label}
+            // invariant: an answer names each of its message's files once, so its place is its key.
+            key={uploads[index]?.attachment ?? index}
+            {...(photo && src ? { src } : {})}
+            alt={file.name || label}
+            label={file.name || label}
             isLoading={src === undefined}
             onClick={() =>
               viewer.open(

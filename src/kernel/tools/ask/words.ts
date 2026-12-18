@@ -1,11 +1,32 @@
 import { type LabelOverrides, labelText } from '../../../guardrails/labels.ts';
-import type { AskAnswer, AskResponse } from './answers.ts';
+import type { AskAnswer, AskResponse, AskUpload } from './answers.ts';
 import { ASK_SCALE_STOPS, type AskCard, type AskQuestion, askChoicesOf } from './questions.ts';
 
 const LIST = ', ';
 
 function optionLabel(question: AskQuestion, id: string): string {
   return askChoicesOf(question).find((option) => option.id === id)?.label ?? id;
+}
+
+/** Which of the message's files, counted from 1 as the model reads them, `uploads` names. */
+function filesText(uploads: readonly AskUpload[], labels?: LabelOverrides): string {
+  const files = uploads.map((upload) => String(upload.attachment + 1)).join(LIST);
+  return labelText('ask.files', { count: uploads.length, files }, labels);
+}
+
+/** An upload answer's files, under each slot's label when the question has slots. */
+function uploadText(
+  question: AskQuestion,
+  uploads: readonly AskUpload[],
+  labels?: LabelOverrides,
+): string {
+  if (question.kind !== 'media_upload' || !question.slots) return filesText(uploads, labels);
+  return question.slots
+    .flatMap((slot) => {
+      const here = uploads.filter((upload) => upload.slotId === slot.id);
+      return here.length ? [`${slot.label}: ${filesText(here, labels)}`] : [];
+    })
+    .join('; ');
 }
 
 function valueText(question: AskQuestion, answer: AskAnswer, labels?: LabelOverrides): string {
@@ -53,8 +74,8 @@ function valueText(question: AskQuestion, answer: AskAnswer, labels?: LabelOverr
       ]
         .filter(Boolean)
         .join('. ');
-    case 'image_upload':
-      return labelText('ask.images', { count: answer.value.length }, labels);
+    case 'media_upload':
+      return uploadText(question, answer.value, labels);
   }
 }
 

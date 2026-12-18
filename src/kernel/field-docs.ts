@@ -840,8 +840,11 @@ export const OPTION_DOCS: Readonly<
     out_of_range: "A number or date outside the question's range, or off its step.",
     total_mismatch: 'Allocation amounts that are off its step or do not add up to its total.',
     empty: 'A constraint answer that marks no option.',
-    image_count:
-      'Fewer or more images than the question takes, or one put in a slot it does not have.',
+    upload_count:
+      'Fewer or more files than the question takes, or one put in a slot it does not have.',
+    unknown_attachment:
+      'An answer names a file the message does not have, one that is not a photo or video, or one another answer names.',
+    unnamed_attachment: 'The message has a file no answer names.',
     not_allowed: '"You decide" or "Something else" where the card does not allow it.',
   },
   AUTH_UNAUTHENTICATED_POLICIES: {

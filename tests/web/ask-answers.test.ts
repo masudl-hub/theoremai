@@ -25,7 +25,7 @@ import {
   askDraftGo,
   askDraftIssues,
   askDraftQuestion,
-  askDraftResponse,
+  askDraftSend,
   askDraftStart,
   askOwnWords,
   askSkipped,
@@ -42,7 +42,7 @@ import {
 } from '../../web/src/client/transport.ts';
 import { createMemoryConversationStore, createTheoremHandler } from '../../web/src/server/mod.ts';
 import '../fixtures/test-host.ts';
-import { HOST_BINDINGS } from '../fixtures/models.ts';
+import { CHAT_MEDIA_LIMITS, HOST_BINDINGS } from '../fixtures/models.ts';
 import { fixtureHostOptions } from '../fixtures/registered-runner.ts';
 import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
 
@@ -76,15 +76,15 @@ const ANSWERED: AskResponse = {
 };
 
 Deno.test('a response answers only its own call, in the ways the card allows', () => {
-  assertEquals(askResponseIssues(ASKED, ANSWERED), []);
-  assertEquals(askResponseIssues(ASKED, { ...ANSWERED, callId: 'call-2' }), [
+  assertEquals(askResponseIssues(ASKED, ANSWERED, []), []);
+  assertEquals(askResponseIssues(ASKED, { ...ANSWERED, callId: 'call-2' }, []), [
     { code: 'wrong_call' },
   ]);
-  assertEquals(askResponseIssues(ASKED, { callId: 'call-1', status: 'skipped' }), [
+  assertEquals(askResponseIssues(ASKED, { callId: 'call-1', status: 'skipped' }, []), [
     { code: 'skip_not_allowed' },
   ]);
   const allowsSkip = { ...ASKED, allows: { ...ASKED.allows, skip: true } };
-  assertEquals(askResponseIssues(allowsSkip, { callId: 'call-1', status: 'skipped' }), []);
+  assertEquals(askResponseIssues(allowsSkip, { callId: 'call-1', status: 'skipped' }, []), []);
   const ownWords: AskResponse = {
     ...ANSWERED,
     answers: [
@@ -92,18 +92,20 @@ Deno.test('a response answers only its own call, in the ways the card allows', (
       { questionId: 'who', kind: 'textarea', mode: 'answered', value: 'Two of us' },
     ],
   };
-  assertEquals(askResponseIssues(ASKED, ownWords), [{ questionId: 'when', code: 'not_allowed' }]);
+  assertEquals(askResponseIssues(ASKED, ownWords, []), [
+    { questionId: 'when', code: 'not_allowed' },
+  ]);
   const noDeciding = { ...ASKED, allows: { ...ASKED.allows, agentDecides: false } };
-  assertEquals(askResponseIssues(noDeciding, ANSWERED), [
+  assertEquals(askResponseIssues(noDeciding, ANSWERED, []), [
     { questionId: 'who', code: 'not_allowed' },
   ]);
 });
 
 Deno.test('answers become the message: their words for the model, and typed for the page', () => {
-  const answered = answersDraft(ASKED, ANSWERED);
+  const answered = answersDraft(ASKED, ANSWERED, []);
   assert(answered.ok);
   assertEquals(answered.draft, { text: askResponseText(CARD, ANSWERED), answers: ANSWERED });
-  const refused = answersDraft(ASKED, { ...ANSWERED, callId: 'call-2' });
+  const refused = answersDraft(ASKED, { ...ANSWERED, callId: 'call-2' }, []);
   assertEquals(refused, { ok: false, issues: [{ code: 'wrong_call' }] });
 });
 
@@ -167,7 +169,18 @@ Deno.test('the card stays asked while the reply goes on with other tools', () =>
  * A reply that asks the card once, then answers in words, on a handler the test drives as a page
  * would. With `goesOn`, the reply calls another tool after the card and writes before it ends.
  */
-function askingApp(options: { stateless?: boolean; goesOn?: boolean; holds?: Promise<void> } = {}) {
+function askingApp(
+  options: {
+    stateless?: boolean;
+    goesOn?: boolean;
+    holds?: Promise<void>;
+    /** The card the reply asks. Default: `CARD`. */
+    card?: AskCard;
+    /** The files the profile takes. Default: none. */
+    accept?: string[];
+  } = {},
+) {
+  const card = options.card ?? CARD;
   const histories: (TurnHistoryMessage[] | undefined)[] = [];
   let calls = 0;
   const model: TurnModel = {
@@ -182,8 +195,8 @@ function askingApp(options: { stateless?: boolean; goesOn?: boolean; holds?: Pro
               name: 'ask_user_question',
               callId: 'call-1',
               arguments: {
-                title: CARD.title,
-                questions: CARD.questions.map((question) => ({ ...question })),
+                title: card.title,
+                questions: card.questions.map((question) => ({ ...question })),
               },
             },
           };
@@ -213,7 +226,12 @@ function askingApp(options: { stateless?: boolean; goesOn?: boolean; holds?: Pro
       identity: { handle: 'helper', system: 'You reply.' },
       models: { stub: { protocol: 'scripted', provider: 'scripted', apiId: 'stub-model' } },
       tools: { allow: ['ask_user_question', 'stub_tool'] },
-      inputs: { text: true },
+      inputs: {
+        text: true,
+        ...(options.accept
+          ? { attachments: { accept: options.accept }, ...CHAT_MEDIA_LIMITS }
+          : {}),
+      },
       guardrails: { detect: 'ignore' },
     },
     provider: () => fixtureHostOptions(model),
@@ -252,13 +270,13 @@ function answerTo(callId: string): AskResponse {
   };
 }
 
-/** A conversation the host keeps, waiting on the card, and the call id the host gave it. */
-async function waiting(transport: ReturnType<typeof askingApp>['transport']) {
+/** A conversation the host keeps, waiting on `card`, and the call id the host gave it. */
+async function waiting(transport: ReturnType<typeof askingApp>['transport'], card = CARD) {
   const { seen, line } = refOf();
   await transport.turn({ input: { text: 'Plan a trip' } }, line);
   const asked = askedIn((await transport.conversation({ conversation: seen.ref })).transcript);
   assert(asked);
-  assertEquals(asked.card, CARD);
+  assertEquals(asked.card, card);
   return { ref: seen.ref, line, callId: asked.callId };
 }
 
@@ -274,6 +292,53 @@ Deno.test("the host writes the answers' words from its own card, and keeps them 
   const sent = transcript.filter((block) => block.kind === 'user-text').at(-1);
   assert(sent?.kind === 'user-text');
   assertEquals([sent.text, sent.answers], [words, answers]);
+});
+
+const PHOTOS: AskCard = {
+  title: 'Your shelf',
+  questions: [{ id: 'pots', kind: 'media_upload', label: 'Show each pot', min: 1, max: 4 }],
+};
+
+Deno.test('the photos and videos an upload names reach the model with the answers', async () => {
+  const { transport, histories } = askingApp({ card: PHOTOS, accept: ['image/*', 'video/*'] });
+  const { ref, line, callId } = await waiting(transport, PHOTOS);
+  const answers: AskResponse = {
+    callId,
+    status: 'answered',
+    answers: [
+      {
+        questionId: 'pots',
+        kind: 'media_upload',
+        mode: 'answered',
+        value: [{ attachment: 0 }, { attachment: 1 }],
+      },
+    ],
+  };
+  const attachments = [
+    { name: 'fern.png', mimeType: 'image/png', data: btoa('png') },
+    { name: 'fern.mp4', mimeType: 'video/mp4', data: btoa('mp4') },
+  ];
+  const refused = (input: Parameters<typeof transport.turn>[0]['input']) =>
+    assertRejects(() => transport.turn({ conversation: ref, input }, line));
+  await refused({ answers });
+  await refused({
+    answers,
+    attachments: [...attachments, { name: 'spare.png', mimeType: 'image/png', data: btoa('png') }],
+  });
+  const before = histories.length;
+  await transport.turn({ conversation: ref, input: { answers, attachments } }, line);
+  const said = histories[before]?.at(-1);
+  assertEquals(
+    said?.parts?.map((part) => part.type),
+    ['text', 'image', 'video'],
+  );
+  assert(JSON.stringify(said).includes('Files 1, 2 of this message'));
+  const { transcript } = await transport.conversation({ conversation: ref });
+  const files = transcript.filter((block) => block.kind === 'user-attachment');
+  assertEquals(
+    files.map((block) => block.kind === 'user-attachment' && block.mimeType),
+    ['image/png', 'video/mp4'],
+  );
 });
 
 Deno.test('answers to a closed card, with words of their own, or that do not fit, are refused', async () => {
@@ -646,9 +711,9 @@ Deno.test('a draft walks the card: leave it to the agent, go on, then send', () 
   assertEquals(draft.step, 1);
   assertEquals(askDraftAction(ASKED, draft), 'submit');
   assertEquals(askDraftIssues(ASKED, draft), []);
-  assertEquals(askDraftResponse(ASKED, draft), ANSWERED);
+  assertEquals(askDraftSend(ASKED, draft), { response: ANSWERED, files: [] });
   assertEquals(askDraftClear(draft, 'who').answers.who, undefined);
-  assertEquals(askSkipped(ASKED), { callId: 'call-1', status: 'skipped' });
+  assertEquals(askSkipped(ASKED), { response: { callId: 'call-1', status: 'skipped' }, files: [] });
 });
 
 Deno.test('without "You decide", the main button goes on or sends, and the issues say why not', () => {

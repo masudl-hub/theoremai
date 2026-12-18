@@ -7,7 +7,7 @@ import {
 } from '../kernel/tools/ask/answers.ts';
 import { askResponseText } from '../kernel/tools/ask/words.ts';
 import { type AwaitingToolContext, awaitingOf } from './session.ts';
-import type { TranscriptBlock, UserTurnDraft } from './types.ts';
+import type { PendingAttachment, TranscriptBlock, UserTurnDraft } from './types.ts';
 
 const PERSON_KINDS: ReadonlySet<TranscriptBlock['kind']> = new Set([
   'user-text',
@@ -37,19 +37,25 @@ export type AnswersDraftResult =
   | { ok: false; issues: AskIssue[] };
 
 /**
- * `response` as the person's next message: its text is the answers in words (`askResponseText`,
- * with the profile's `labels`), which the model reads, and `answers` keeps them typed. Refused with
- * its issues when it does not answer `asked`.
+ * `response` as the person's next message, sent with `attachments`, the photos and videos its
+ * uploads name by place: its text is the answers in words (`askResponseText`, with the profile's
+ * `labels`), which the model reads beside the files, and `answers` keeps them typed. Refused with
+ * its issues when it does not answer `asked`, or when an upload and the files do not pair.
  */
 export function answersDraft(
   asked: AskAsked,
   response: AskResponse,
+  attachments: readonly PendingAttachment[],
   labels?: LabelOverrides,
 ): AnswersDraftResult {
-  const issues = askResponseIssues(asked, response);
+  const issues = askResponseIssues(asked, response, attachments);
   if (issues.length) return { ok: false, issues };
   return {
     ok: true,
-    draft: { text: askResponseText(asked.card, response, labels), answers: response },
+    draft: {
+      text: askResponseText(asked.card, response, labels),
+      answers: response,
+      ...(attachments.length ? { attachments: [...attachments] } : {}),
+    },
   };
 }

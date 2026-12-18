@@ -204,7 +204,7 @@ export function askCardInputSchema(config: AskUserQuestionConfig = {}): z.ZodTyp
 }
 
 function optionsOf(question: AskQuestionInput): readonly AskOptionInput[] {
-  if (question.kind === 'image_upload') return question.slots ?? [];
+  if (question.kind === 'media_upload') return question.slots ?? [];
   return 'options' in question ? question.options : [];
 }
 

@@ -331,7 +331,8 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     'Told to the model for an ask_user_question answer the user gave in their own words. Takes {text}.',
   'ask.hard': 'Told to the model for the options a constraint answer marks hard. Takes {options}.',
   'ask.soft': 'Told to the model for the options a constraint answer marks soft. Takes {options}.',
-  'ask.images': 'Told to the model for the pictures an image answer holds. Takes {count}.',
+  'ask.files':
+    'Told to the model for the photos and videos an upload answer holds: which files of the message they are, by number. Takes {count} and {files}.',
   'ask.scale':
     'Told to the model for a scale answer. Takes {value}, {stops}, {minLabel} and {maxLabel}.',
   'ask.date_range':
@@ -355,8 +356,8 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     "What the model reads on ask_user_question's allocation question kind. Read when the tool registers, so a profile's labels do not change it.",
   'ask.kind_constraint_list':
     "What the model reads on ask_user_question's constraint_list question kind. Read when the tool registers, so a profile's labels do not change it.",
-  'ask.kind_image_upload':
-    "What the model reads on ask_user_question's image_upload question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_media_upload':
+    "What the model reads on ask_user_question's media_upload question kind. Read when the tool registers, so a profile's labels do not change it.",
   'ask.written_option':
     "What the model reads on an option it writes in words. Read when the tool registers, so a profile's labels do not change it.",
   'ask.ref_option':

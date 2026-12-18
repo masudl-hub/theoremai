@@ -19,7 +19,12 @@ import { Token } from '@astryxdesign/core/Token';
 import { Tooltip as HoverTip } from '@astryxdesign/core/Tooltip';
 import { isImeKeyEvent } from '@astryxdesign/core/utils';
 import { VStack } from '@astryxdesign/core/VStack';
-import { attachmentIssueText, type LabelOverrides, labelText } from '@theoremjs/agents';
+import {
+  askUploadTakes,
+  attachmentIssueText,
+  type LabelOverrides,
+  labelText,
+} from '@theoremjs/agents';
 import type { RefText, UserPart, UserRef } from '@theoremjs/agents/interface';
 import {
   type AttachmentValidationIssue,
@@ -1127,7 +1132,10 @@ function LiveComposerBarBody(props: LiveComposerBarProps) {
 
 function ChatComposerBarBody(props: ChatComposerBarProps) {
   const parts = useComposerParts(props);
-  const card = useAskCard(props.ask);
+  const card = useAskCard(
+    props.ask,
+    (props.iface.inputs.attachments?.accept ?? []).filter(askUploadTakes),
+  );
   return props.layout === 'row' ? (
     <RowComposerBar props={props} parts={parts} card={card} />
   ) : (

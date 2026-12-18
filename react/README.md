@@ -431,7 +431,7 @@ When a reply asks with `ask_user_question`, the composer grows into the card of 
 
 The card shows only what the tool's settings allow: no "You decide", "Something else" or skip where they are off. The answers go as the person's next message (`chat.answer`); the server checks them against its own copy of the card.
 
-In the transcript, the call that asked stays in the open, not folded with the reply's other steps. Its row says "Asking you 3 questions" while the card waits and "Asked you 3 questions" after (`@theorem.ask.row_asking`, `@theorem.ask.row_asked`). The answers hang under it, each question over its answer, a picture as a picture, or "Skipped". They are not drawn again as a message of the person's own. While they are on their way the row shows Sending, and answers your app never took show Not sent with Retry. The `askAnswers` slot draws them your own way; see [Draw the name, the calls, and the words yourself](#draw-the-name-the-calls-and-the-words-yourself).
+In the transcript, the call that asked stays in the open, not folded with the reply's other steps. Its row says "Asking you 3 questions" while the card waits and "Asked you 3 questions" after (`@theorem.ask.row_asking`, `@theorem.ask.row_asked`). The answers hang under it, each question over its answer, a photo as a picture and a video by its name, or "Skipped". They are not drawn again as a message of the person's own. While they are on their way the row shows Sending, and answers your app never took show Not sent with Retry. The `askAnswers` slot draws them your own way; see [Draw the name, the calls, and the words yourself](#draw-the-name-the-calls-and-the-words-yourself).
 
 ```tsx
 import * as stylex from '@stylexjs/stylex';
@@ -441,7 +441,6 @@ const looks = stylex.create({ heading: { letterSpacing: '-0.02em' } });
 <TheoremChat
   transport={transport}
   ask={{
-    uploadImage: async (file) => ({ uri: await saveToMyStorage(file), mimeType: file.type }),
     somethingElseLabel: true,
     fields: { select: MyPlantPicker },
     slots: { progress: () => null },
@@ -455,7 +454,7 @@ const looks = stylex.create({ heading: { letterSpacing: '-0.02em' } });
 - `xstyle` takes StyleX styles by part (`AskPart`): `header`, `heading`, `description`, `progress`, `field`, `option`, `somethingElse`, `skip`, `back`, `primary`.
 - Every word is a label under `@theorem.ask.*`; see [Wording](#wording).
 - `defaultDraft` opens the card on a draft you kept, and `onDraftChange` tells you of each change, so a half-answered card survives a reload.
-- `uploadImage` turns a picture into your own address for it. Without it, an `image_upload` question cannot be answered, and its place for pictures says so.
+- An upload question (`media_upload`) takes the photos and videos the profile's messages take (`inputs.attachments.accept`); with none, its place for files says so. They go with the answers as the message's own files (`chat.answer(response, files)`), so the model sees them.
 - `ask={false}` keeps the composer, and the person answers in words. Outside `TheoremChat`, give `TheoremChatComposer` the same `ask`.
 
 ## Other profile types
@@ -1037,7 +1036,7 @@ Six more `slots` stand in for parts the transcript draws. Use them to change how
 | `markdown` | The Markdown of a reply's words and thoughts. | What the transcript gives Astryx's `Markdown`, its `children` and `isStreaming` among them. |
 | `status` | The words of a reply's work status ("Working for 12s", then "Worked for 22s"). With a trace, they are the trigger that opens it. | `{ words, streaming }`. Its type is `ChatTurnStatus`. |
 | `signIn` | A sign-in the reply asks for: the ask while the call waits, then the line once the person signed in. | The sign-in (`ChatSignIn`), then Theorem's part, to keep, wrap, or replace. `state: 'asking'` has `tool`, `gate`, `answering` (`'auth'`, `'deny'` or `null`), `authenticate(secret?)` and `decline()`. `state: 'signed-in'` has `tool` and `signedIn`. Return `null` from it, or pass `signIn: null`, to show nothing. |
-| `askAnswers` | A card's answers, under the row of the call that asked: each question over its answer, or one line that the person skipped. They take the place of a message of the person's own. | The answers (`ChatAskAnswers`: `tool`, `card`, `response`, and `delivery`: `'sent'`, `'sending'` or `'not_sent'`), then Theorem's part, to keep, wrap, or replace. Pass `askAnswers: null` to show nothing. Sending and Not sent with Retry show under it either way. |
+| `askAnswers` | A card's answers, under the row of the call that asked: each question over its answer, or one line that the person skipped. They take the place of a message of the person's own. | The answers (`ChatAskAnswers`: `tool`, `card`, `response`, `files`, the photos and videos its uploads name by place (`SentFile`), and `delivery`: `'sent'`, `'sending'` or `'not_sent'`), then Theorem's part, to keep, wrap, or replace. Pass `askAnswers: null` to show nothing. Sending and Not sent with Retry show under it either way. |
 
 `streaming` is `true` while the reply is on its way. A call's `key` is its operation id, or its call id. It stays the same from the live reply to the saved one.
 

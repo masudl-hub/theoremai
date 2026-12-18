@@ -212,7 +212,7 @@ export const LABEL_KEYS = [
   'ask.something_else',
   'ask.hard',
   'ask.soft',
-  'ask.images',
+  'ask.files',
   'ask.scale',
   'ask.date_range',
   'ask.skipped',
@@ -226,7 +226,7 @@ export const LABEL_KEYS = [
   'ask.kind_ranking',
   'ask.kind_allocation',
   'ask.kind_constraint_list',
-  'ask.kind_image_upload',
+  'ask.kind_media_upload',
   'ask.written_option',
   'ask.ref_option',
   'ask.questions_field',
@@ -687,7 +687,10 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'ask.something_else': 'Something else: {text}',
   'ask.hard': 'Hard: {options}',
   'ask.soft': 'Soft: {options}',
-  'ask.images': (params) => (Number(params.count) === 1 ? '1 image' : `${params.count} images`),
+  'ask.files': (params) =>
+    Number(params.count) === 1
+      ? `File ${params.files} of this message`
+      : `Files ${params.files} of this message`,
   'ask.scale': '{value} of {stops}, from {minLabel} to {maxLabel}',
   'ask.date_range': '{start} to {end}',
   'ask.skipped': 'The user skipped the questions.',
@@ -709,8 +712,8 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
     'The user splits total across 2 to 12 options, in boxes of step each. step must divide total into 4 to 16 boxes, as total 100 and step 10. Answer: the label and amount of each option; an option given nothing is left out.',
   'ask.kind_constraint_list':
     'The user marks each of 2 to 12 options hard (it must hold) or soft (prefer it). Answer: the labels marked hard, then the labels marked soft.',
-  'ask.kind_image_upload':
-    'The user uploads photos: at least min and at most max, up to 12. slots, optional, names 2 to 12 places to put them, such as one per plant; without slots, one place takes them all. Answer: how many photos the user gave.',
+  'ask.kind_media_upload':
+    'The user gives photos or videos: at least min and at most max, up to 12. slots, optional, names 2 to 12 places to put them, such as one per plant; without slots, one place takes them all. Answer: which files of the message, by number, the user gave, under each slot.',
   'ask.written_option':
     'An option in your words: label names it, and description, optional, is one line under it. Each option of a question has its own id.',
   'ask.ref_option':
@@ -775,7 +778,7 @@ const LABEL_PLACEHOLDERS: Partial<Record<LabelKey, readonly string[]>> = {
   'ask.something_else': ['text'],
   'ask.hard': ['options'],
   'ask.soft': ['options'],
-  'ask.images': ['count'],
+  'ask.files': ['count', 'files'],
   'ask.scale': ['value', 'stops', 'minLabel', 'maxLabel'],
   'ask.date_range': ['start', 'end'],
   'ask.answer': ['question', 'answer'],

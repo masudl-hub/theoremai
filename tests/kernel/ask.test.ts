@@ -1,8 +1,10 @@
 import { assert, assertEquals } from '@std/assert';
 import {
   type AskAnswer,
+  type AskResponse,
   askAnswerIssues,
   askAnswerSchema,
+  askResponseIssues,
   askResponseSchema,
 } from '../../src/kernel/tools/ask/answers.ts';
 import {
@@ -64,9 +66,9 @@ const QUESTIONS: Record<AskQuestion['kind'] | 'select_multiple' | 'date_range', 
     label: 'What must hold?',
     options: [pothos, fig],
   },
-  image_upload: {
+  media_upload: {
     id: 'photos',
-    kind: 'image_upload',
+    kind: 'media_upload',
     label: 'Show each pot',
     min: 1,
     max: 4,
@@ -106,8 +108,8 @@ Deno.test('ask: a question refuses what its kind does not take', () => {
     { ...QUESTIONS.allocation, step: 30 },
     { ...QUESTIONS.allocation, step: 50 },
     { ...QUESTIONS.allocation, step: 5 },
-    { ...QUESTIONS.image_upload, min: 5, max: 4 },
-    { ...QUESTIONS.image_upload, max: 13 },
+    { ...QUESTIONS.media_upload, min: 5, max: 4 },
+    { ...QUESTIONS.media_upload, max: 13 },
     { ...QUESTIONS.textarea, id: 'has space' },
     { ...QUESTIONS.textarea, kind: 'paragraph' },
     { ...QUESTIONS.textarea, kind: 'text' },
@@ -181,9 +183,13 @@ const ANSWERS: AskAnswer[] = [
   },
   {
     questionId: 'photos',
-    kind: 'image_upload',
+    kind: 'media_upload',
     mode: 'answered',
-    value: [{ uri: 'media://1', mimeType: 'image/heic', slotId: 'fig' }],
+    value: [
+      { attachment: 0, slotId: 'fig' },
+      { attachment: 1, slotId: 'fig' },
+      { attachment: 2, slotId: 'pothos' },
+    ],
   },
 ];
 
@@ -195,7 +201,7 @@ Deno.test('ask: every kind and mode of answer parses', () => {
 });
 
 Deno.test('ask: own words only on the kinds that take them', () => {
-  for (const kind of ['textarea', 'image_upload'] as const) {
+  for (const kind of ['textarea', 'media_upload'] as const) {
     assertEquals(askTakesSomethingElse(kind), false);
     const own = { questionId: 'q', kind, mode: 'something_else', text: 'mine' };
     assertEquals(askAnswerSchema.safeParse(own).success, false, kind);
@@ -218,9 +224,9 @@ Deno.test('ask: an answer of the wrong shape does not parse', () => {
     { questionId: 'by', kind: 'date', mode: 'answered', value: { start: '2027-03-13' } },
     {
       questionId: 'photos',
-      kind: 'image_upload',
+      kind: 'media_upload',
       mode: 'answered',
-      value: [{ uri: 'x', mimeType: 'text/plain' }],
+      value: [{ attachment: -1 }],
     },
     { questionId: 'goal', kind: 'textarea', mode: 'answered', value: '   ' },
     { questionId: 'goal', kind: 'textarea', mode: 'answered', value: 'x', extra: true },
@@ -314,17 +320,17 @@ Deno.test('ask: answers that do not fit their card name the reason', () => {
     ['repeated_option'],
   );
   assertEquals(
-    issuesFor({ questionId: 'photos', kind: 'image_upload', mode: 'answered', value: [] }),
-    ['image_count'],
+    issuesFor({ questionId: 'photos', kind: 'media_upload', mode: 'answered', value: [] }),
+    ['upload_count'],
   );
   assertEquals(
     issuesFor({
       questionId: 'photos',
-      kind: 'image_upload',
+      kind: 'media_upload',
       mode: 'answered',
-      value: [{ uri: 'media://1', mimeType: 'image/png', slotId: 'fern' }],
+      value: [{ attachment: 0, slotId: 'fern' }],
     }),
-    ['image_count'],
+    ['upload_count'],
   );
   assertEquals(
     issuesFor({ questionId: 'mix', kind: 'ranking', mode: 'answered', value: ['yes'] }),
@@ -347,6 +353,38 @@ Deno.test('ask: answers that do not fit their card name the reason', () => {
   );
 });
 
+Deno.test('ask: uploads pair with the photos and videos of their message', () => {
+  const asked = {
+    callId: 'c1',
+    card,
+    allows: { skip: true, agentDecides: true, somethingElse: true },
+  };
+  const answered = { callId: 'c1', status: 'answered' as const, answers: ANSWERS };
+  const codes = (files: string[], response: AskResponse = answered) =>
+    askResponseIssues(
+      asked,
+      response,
+      files.map((mimeType) => ({ mimeType })),
+    ).map((issue) => issue.code);
+  assertEquals(codes(['image/heic', 'video/mp4', 'image/png']), []);
+  assertEquals(codes(['image/heic', 'video/mp4']), ['unknown_attachment']);
+  assertEquals(codes(['image/heic', 'application/pdf', 'image/png']), ['unknown_attachment']);
+  assertEquals(codes(['image/heic', 'video/mp4', 'image/png', 'image/png']), [
+    'unnamed_attachment',
+  ]);
+  const twice = ANSWERS.map((answer) =>
+    answer.kind === 'media_upload' && answer.mode === 'answered'
+      ? { ...answer, value: [...answer.value, { attachment: 0, slotId: 'pothos' }] }
+      : answer,
+  );
+  assertEquals(codes(['image/heic', 'video/mp4', 'image/png'], { ...answered, answers: twice }), [
+    'unknown_attachment',
+  ]);
+  const skipped = { callId: 'c1', status: 'skipped' as const };
+  assertEquals(codes([], skipped), []);
+  assertEquals(codes(['image/png'], skipped), ['unnamed_attachment']);
+});
+
 Deno.test('ask: the model reads each answer in words', () => {
   const text = (questionId: string) => {
     const answer = ANSWERS.find((each) => each.questionId === questionId);
@@ -363,7 +401,10 @@ Deno.test('ask: the model reads each answer in words', () => {
   assertEquals(text('rank'), '1. Fiddle-leaf fig, 2. Golden pothos');
   assertEquals(text('split'), 'Golden pothos 60, Fiddle-leaf fig 40');
   assertEquals(text('hold'), 'Hard: Golden pothos. Soft: Fiddle-leaf fig');
-  assertEquals(text('photos'), '1 image');
+  assertEquals(
+    text('photos'),
+    'Golden pothos: File 3 of this message; Fiddle-leaf fig: Files 1, 2 of this message',
+  );
 });
 
 Deno.test('ask: a response reads in card order, or as skipped, and labels reword it', () => {

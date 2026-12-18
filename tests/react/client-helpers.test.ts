@@ -863,7 +863,7 @@ Deno.test('composeAssistantTurn keeps a call that asked the person in the open, 
           prompt: 'Light',
           card: {
             title: 'Light',
-            questions: [{ id: 'sun', kind: 'text', label: 'Where does the sun fall?' }],
+            questions: [{ id: 'sun', kind: 'textarea', label: 'Where does the sun fall?' }],
           },
           allows: { agentDecides: true, somethingElse: true, skip: true },
           resolved: [],

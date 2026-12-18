@@ -21,12 +21,11 @@ import {
   type AskAnswer,
   type AskAnswerOf,
   type AskDates,
-  type AskImage,
   type AskOption,
   type AskQuestion,
   type AskQuestionKind,
-  type AskResponse,
   type AskSomethingElseKind,
+  type AskUpload,
   askNumberStart,
   askTakesSomethingElse,
 } from '@theoremjs/agents';
@@ -34,6 +33,7 @@ import type { AwaitingToolContext } from '@theoremjs/agents/interface';
 import {
   type AskDraft,
   type AskDraftAction,
+  type AskSend,
   askDraftAction,
   askDraftAnswer,
   askDraftClear,
@@ -41,8 +41,9 @@ import {
   askDraftGo,
   askDraftIssues,
   askDraftQuestion,
-  askDraftResponse,
+  askDraftSend,
   askDraftStart,
+  askDraftUpload,
   askOwnWords,
   askSkipped,
   askWithOwnWords,
@@ -77,9 +78,6 @@ export type AskPart =
 /** StyleX styles for the card's parts, by part. */
 export type AskXStyles = Partial<Record<AskPart, StyleXStyles>>;
 
-/** Turns a picture the person picked into the app's own address for it. */
-export type AskImageUpload = (file: File) => Promise<Pick<AskImage, 'uri' | 'mimeType'>>;
-
 /** What a question's field is given. `K` is the question's kind. */
 export type AskFieldProps<K extends AskQuestionKind = AskQuestionKind> = {
   question: Extract<AskQuestion, { kind: K }>;
@@ -92,7 +90,12 @@ export type AskFieldProps<K extends AskQuestionKind = AskQuestionKind> = {
    * says so; with one that does not fit, the field shows why, as Theorem's count what is left.
    */
   invalid: boolean;
-  uploadImage?: AskImageUpload;
+  /** Every photo and video picked on the card, which an upload answer names by place. */
+  files: readonly File[];
+  /** Keeps `files` picked for the question, in `slotId` when it has slots, and names them in its answer. */
+  onUpload: (files: File[], slotId?: string) => void;
+  /** The photo and video types the message may carry, from the profile: none, and nothing can be added. */
+  accept: readonly string[];
   xstyle: AskXStyles;
 };
 
@@ -134,8 +137,6 @@ export type AskSlots = {
 
 /** What a host sets of the card, beside what the chat gives it. */
 export type AskComposerOptions = {
-  /** Turns a picture into the app's own address for it. Without it, an `image_upload` question cannot be answered. */
-  uploadImage?: AskImageUpload;
   /** Show "Something else" above its field. Default: the placeholder alone. */
   somethingElseLabel?: boolean;
   /** Draw a kind of question your own way. */
@@ -154,8 +155,8 @@ export type AskComposerOptions = {
 export type ComposerAsk = AskComposerOptions & {
   /** The card the conversation waits on: `chat.asked`. */
   asked: AwaitingToolContext;
-  /** Sends the person's response: their answers, or that they skipped. */
-  onAnswer: (response: AskResponse) => void;
+  /** Sends the person's response, their answers or that they skipped, with the files its uploads name. */
+  onAnswer: (sent: AskSend) => void;
 };
 
 /** A choice's number, in the plain filled square a single choice's rows carry: its digit key. */
@@ -769,63 +770,56 @@ function ConstraintField({ question, answer, onAnswer, xstyle }: AskFieldProps<'
   );
 }
 
-/** A picture the person picked: the address the app gave it, and a preview of it. */
-type Picked = { image: AskImage; preview: string };
+/** A preview of each picked file that is a photo, made once per file and let go with it. */
+function usePhotoPreviews(files: readonly File[]): ReadonlyMap<File, string> {
+  const [previews, setPreviews] = useState<ReadonlyMap<File, string>>(new Map());
+  useEffect(() => {
+    const made = new Map(
+      files.flatMap((file) =>
+        file.type.startsWith('image/') ? [[file, URL.createObjectURL(file)] as const] : [],
+      ),
+    );
+    setPreviews(made);
+    return () => {
+      for (const url of made.values()) URL.revokeObjectURL(url);
+    };
+  }, [files]);
+  return previews;
+}
 
-function ImageField({
+function MediaField({
   question,
   answer,
   onAnswer,
-  uploadImage,
+  files,
+  onUpload,
+  accept,
   invalid,
   xstyle,
-}: AskFieldProps<'image_upload'>) {
+}: AskFieldProps<'media_upload'>) {
   const t = useLabels();
-  const [previews, setPreviews] = useState<readonly Picked[]>([]);
-  const [loading, setLoading] = useState(false);
+  const previews = usePhotoPreviews(files);
   const places = question.slots ?? [{ id: '', label: question.label }];
-  const images = answer?.mode === 'answered' ? answer.value : [];
-  const preview = (image: AskImage) => previews.find((p) => p.image.uri === image.uri)?.preview;
-  const keep = (value: AskImage[]) =>
+  const uploads = answer?.mode === 'answered' ? answer.value : [];
+  const canAdd = accept.length > 0;
+  const keep = (value: AskUpload[]) =>
     onAnswer(
       value.length
-        ? { questionId: question.id, kind: 'image_upload', mode: 'answered', value }
+        ? { questionId: question.id, kind: 'media_upload', mode: 'answered', value }
         : null,
     );
-  const add = async (slot: string, picked: File[]) => {
-    if (!uploadImage) return;
-    setLoading(true);
-    try {
-      const added = await Promise.all(
-        picked.map(
-          async (file): Promise<Picked> => ({
-            image: {
-              ...(await uploadImage(file)),
-              name: file.name,
-              ...(slot ? { slotId: slot } : {}),
-            },
-            preview: URL.createObjectURL(file),
-          }),
-        ),
-      );
-      setPreviews((now) => [...now, ...added]);
-      keep([...images, ...added.map((a) => a.image)].slice(0, question.max));
-    } finally {
-      setLoading(false);
-    }
-  };
   return (
     <VStack gap={3} xstyle={xstyle.field}>
       <HStack justify="between">
         <Text type="supporting" color="secondary" hasTabularNumbers>
-          {t('@theorem.ask.images_count', { count: images.length, max: question.max })}
+          {t('@theorem.ask.files_count', { count: uploads.length, max: question.max })}
         </Text>
         {question.min > 0 ? (
-          <Note isWrong={invalid}>{t('@theorem.ask.images_required', { min: question.min })}</Note>
+          <Note isWrong={invalid}>{t('@theorem.ask.files_required', { min: question.min })}</Note>
         ) : null}
       </HStack>
       {places.map((place) => {
-        const here = images.filter((image) => (image.slotId ?? '') === place.id);
+        const here = uploads.filter((upload) => (upload.slotId ?? '') === place.id);
         return (
           <VStack key={place.id} gap={2} xstyle={xstyle.option}>
             {question.slots ? (
@@ -838,14 +832,19 @@ function ImageField({
             ) : null}
             {here.length ? (
               <HStack gap={2}>
-                {here.map((image) => (
-                  <Thumbnail
-                    key={image.uri}
-                    src={preview(image)}
-                    alt={image.name ?? place.label}
-                    onRemove={() => keep(images.filter((i) => i !== image))}
-                  />
-                ))}
+                {here.map((upload) => {
+                  const file = files[upload.attachment];
+                  const src = file && previews.get(file);
+                  return (
+                    <Thumbnail
+                      key={upload.attachment}
+                      {...(src ? { src } : {})}
+                      alt={file?.name ?? place.label}
+                      label={file?.name ?? place.label}
+                      onRemove={() => keep(uploads.filter((u) => u !== upload))}
+                    />
+                  );
+                })}
               </HStack>
             ) : null}
             <VStack data-ask-drop="">
@@ -853,17 +852,16 @@ function ImageField({
                 label={place.label}
                 isLabelHidden
                 mode="dropzone"
-                placeholder={t(uploadImage ? '@theorem.ask.drop_images' : '@theorem.ask.no_images')}
-                accept="image/*"
+                placeholder={t(canAdd ? '@theorem.ask.drop_files' : '@theorem.ask.no_files')}
+                accept={accept.join(',')}
                 isMultiple
-                maxFiles={Math.max(question.max - images.length, 1)}
+                maxFiles={Math.max(question.max - uploads.length, 1)}
                 value={null}
                 onChange={(picked) => {
                   const list = picked === null ? [] : Array.isArray(picked) ? picked : [picked];
-                  void add(place.id, list);
+                  if (list.length) onUpload(list, place.id || undefined);
                 }}
-                isLoading={loading}
-                isDisabled={!uploadImage || images.length >= question.max}
+                isDisabled={!canAdd || uploads.length >= question.max}
               />
             </VStack>
           </VStack>
@@ -883,7 +881,7 @@ export const ASK_FIELDS: { [K in AskQuestionKind]: ComponentType<AskFieldProps<K
   ranking: RankingField,
   allocation: AllocationField,
   constraint_list: ConstraintField,
-  image_upload: ImageField,
+  media_upload: MediaField,
 };
 
 /** The field of the question on screen: the host's for its kind, or Theorem's. */
@@ -929,7 +927,14 @@ export type AskCardParts = {
  * a main button that leaves the question to the agent, goes on, or sends. `null` without a card.
  * Every part is a slot, a style and a label. The draft starts again for each card.
  */
-export function useAskCard(ask: ComposerAsk | undefined): AskCardParts | null {
+/**
+ * The card's parts while `ask` holds one. `accept` is the photo and video types the profile's
+ * messages take (`inputs.attachments.accept`), which an upload question takes.
+ */
+export function useAskCard(
+  ask: ComposerAsk | undefined,
+  accept: readonly string[],
+): AskCardParts | null {
   const t = useLabels();
   const [held, setHeld] = useState<AskCardState | null>(null);
   const goesOn = useRef<(() => void) | null>(null);
@@ -951,7 +956,7 @@ export function useAskCard(ask: ComposerAsk | undefined): AskCardParts | null {
     event.preventDefault();
     setTimeout(() => goesOn.current?.(), 0);
   };
-  const parts = ask && card ? askCardParts({ t, ask, card, setHeld, onKeyDown }) : null;
+  const parts = ask && card ? askCardParts({ t, ask, accept, card, setHeld, onKeyDown }) : null;
   useLayoutEffect(() => {
     goesOn.current = parts?.onPrimary ?? null;
   });
@@ -962,12 +967,14 @@ export function useAskCard(ask: ComposerAsk | undefined): AskCardParts | null {
 function askCardParts({
   t,
   ask,
+  accept,
   card,
   setHeld,
   onKeyDown,
 }: {
   t: ReturnType<typeof useLabels>;
   ask: ComposerAsk;
+  accept: readonly string[];
   card: AskCardState;
   setHeld: Dispatch<SetStateAction<AskCardState | null>>;
   onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void;
@@ -997,7 +1004,7 @@ function askCardParts({
       return update((now) => ({ draft: askDraftGo(asked, now.draft, now.draft.step + 1) }));
     }
     const wrong = askDraftIssues(asked, draft).flatMap((issue) => issue.questionId ?? []);
-    if (wrong.length === 0) return onAnswer(askDraftResponse(asked, draft));
+    if (wrong.length === 0) return onAnswer(askDraftSend(asked, draft));
     const first = asked.card.questions.findIndex((q) => wrong.includes(q.id));
     update((now) => ({ draft: askDraftGo(asked, now.draft, first), invalid: new Set(wrong) }));
   };
@@ -1035,7 +1042,12 @@ function askCardParts({
               answerWith(askWithOwnWords(question, next ?? undefined, slot.ownWords))
             }
             invalid={invalid.has(question.id)}
-            uploadImage={ask.uploadImage}
+            files={draft.files}
+            onUpload={(picked, slotId) =>
+              question.kind === 'media_upload' &&
+              update((now) => ({ draft: askDraftUpload(now.draft, question, picked, slotId) }))
+            }
+            accept={accept}
             xstyle={xstyle}
           />
           {draw('somethingElse', AskSomethingElse)}

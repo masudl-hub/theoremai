@@ -4,6 +4,7 @@ import type { MarkdownPluginEntry } from '@astryxdesign/core/Markdown/plugins';
 import type { ToolCall, TranscriptBlock } from '@theoremjs/agents/interface';
 import type { AskCard, AskResponse, JsonObject, ToolGate } from '@theoremjs/agents/kernel';
 import type { ReactNode } from 'react';
+import type { SentFile } from './sent-files.ts';
 
 /** A reply as the transcript's `reply` slot is given it. `Host` is the type of the app's own values. */
 export type ChatReply<Host extends JsonObject = JsonObject> = {
@@ -173,6 +174,8 @@ export type ChatAskAnswers = {
   card: AskCard;
   /** Their answers, or that they skipped the card. */
   response: AskResponse;
+  /** The photos and videos their message carries, which an upload answer names by place. */
+  files: readonly SentFile[];
   /** `sent` once the host has them; `sending` and `not_sent` while it does not. */
   delivery: 'sent' | 'sending' | 'not_sent';
 };

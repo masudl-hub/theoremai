@@ -58,7 +58,6 @@ export {
   type AskFieldProps,
   type AskFields,
   AskHeading,
-  type AskImageUpload,
   type AskPart,
   AskPrimary,
   AskProgress,
@@ -166,6 +165,7 @@ export type {
   ChatTurnStatus,
 } from './reply-slot.ts';
 export { InPlace, PaneLayout, PanePanel, Prose, RaisedPane } from './SidePanel.tsx';
+export type { SentFile } from './sent-files.ts';
 export {
   DEFAULT_CHAT_MAX_WIDTH,
   TheoremChat,

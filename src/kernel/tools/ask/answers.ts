@@ -13,21 +13,20 @@ import {
   askTakesSomethingElse,
 } from './questions.ts';
 
-/** A picture the user gave, by the host's own address for it: never its bytes. */
-export interface AskImage {
-  uri: string;
-  mimeType: string;
-  name?: string;
+/**
+ * A photo or video the user gave, by its place among the files of the message that answers
+ * (`TurnInput.attachments`), counted from 0: never its bytes or an address of its own.
+ */
+export interface AskUpload {
+  attachment: number;
   /** The slot it was put in, when the question has slots. */
   slotId?: string;
 }
-const askImage = z.strictObject({
-  uri: z.string().min(1),
-  mimeType: z.string().regex(/^image\//),
-  name: z.string().min(1).optional(),
+const askUpload = z.strictObject({
+  attachment: z.number().int().min(0),
   slotId: z.string().min(1).optional(),
 });
-true satisfies Equals<z.infer<typeof askImage>, AskImage>;
+true satisfies Equals<z.infer<typeof askUpload>, AskUpload>;
 
 /** The days a `date` answer picks, from `start` to `end`. */
 export interface AskDates {
@@ -56,7 +55,7 @@ export interface AskAnswerValues {
   /** Amount per option id; the amounts add up to the question's `total`. */
   allocation: Record<string, number>;
   constraint_list: AskConstraints;
-  image_upload: AskImage[];
+  media_upload: AskUpload[];
 }
 
 /** An answer with a value. A kind that takes the user's own words may carry them too. */
@@ -108,7 +107,7 @@ const values = {
   ranking: optionIds,
   allocation: z.record(optionId, z.number().int().min(0)),
   constraint_list: z.strictObject({ hard: z.array(optionId), soft: z.array(optionId) }),
-  image_upload: z.array(askImage),
+  media_upload: z.array(askUpload),
 } satisfies { [K in AskQuestionKind]: z.ZodType<AskAnswerValues[K]> };
 
 function answerSchemas(kind: AskQuestionKind): z.ZodType[] {
@@ -180,8 +179,12 @@ export const ASK_ISSUE_CODES = [
   'total_mismatch',
   /** A constraint answer that marks no option. */
   'empty',
-  /** Fewer or more images than the question takes, or one put in a slot it does not have. */
-  'image_count',
+  /** Fewer or more files than the question takes, or one put in a slot it does not have. */
+  'upload_count',
+  /** An answer names a file the message does not have, one that is not a photo or video, or one another answer names. */
+  'unknown_attachment',
+  /** The message has a file no answer names. */
+  'unnamed_attachment',
   /** "You decide" or "Something else" where the card does not allow it. */
   'not_allowed',
 ] as const;
@@ -245,15 +248,15 @@ function constraintIssue(value: AskConstraints, known: ReadonlySet<string>): Ask
   return namesOptions([...hard, ...soft], known);
 }
 
-function imageIssue(
+function uploadIssue(
   question: AskQuestion,
-  value: readonly AskImage[],
+  value: readonly AskUpload[],
   known: ReadonlySet<string>,
 ): AskIssueCode | null {
-  if (question.kind !== 'image_upload') return 'kind_mismatch';
-  const slotted = value.every((image) => image.slotId === undefined || known.has(image.slotId));
+  if (question.kind !== 'media_upload') return 'kind_mismatch';
+  const slotted = value.every((upload) => upload.slotId === undefined || known.has(upload.slotId));
   const counted = value.length >= question.min && value.length <= question.max;
-  return counted && slotted ? null : 'image_count';
+  return counted && slotted ? null : 'upload_count';
 }
 
 /** What is wrong with a value for `question`, or `null` when it fits. */
@@ -276,8 +279,8 @@ function valueIssue(question: AskQuestion, answer: AskAnswer): AskIssueCode | nu
       return allocationIssue(question, answer.value, known);
     case 'constraint_list':
       return constraintIssue(answer.value, known);
-    case 'image_upload':
-      return imageIssue(question, answer.value, known);
+    case 'media_upload':
+      return uploadIssue(question, answer.value, known);
   }
 }
 
@@ -324,14 +327,56 @@ function allowedIssue(answer: AskAnswer, allows: AskAllows): AskIssue | null {
   return refused ? { questionId: answer.questionId, code: 'not_allowed' } : null;
 }
 
+/** A file of the message that answers: what kind of file it is. */
+export interface AskSentFile {
+  mimeType: string;
+}
+
+/** Whether an upload takes a file of `mimeType`, or a pattern such as `image/*`: a photo or a video. */
+export function askUploadTakes(mimeType: string): boolean {
+  return /^(image|video)\//.test(mimeType);
+}
+
 /**
- * Every way `response` does not answer `asked`: the call it names, a skip the card does not allow,
- * an answer mode it does not allow, and each answer that does not fit (`askAnswerIssues`). Empty
- * when it answers.
+ * How the answers' uploads fit the message's `files`: each names a photo or video of the message
+ * that no other names, and every file of the message is named. A skip names none.
  */
-export function askResponseIssues(asked: AskAsked, response: AskResponse): AskIssue[] {
+function attachmentIssues(response: AskResponse, files: readonly AskSentFile[]): AskIssue[] {
+  const named = new Set<number>();
+  const issues: AskIssue[] = [];
+  for (const answer of response.status === 'answered' ? response.answers : []) {
+    if (answer.kind !== 'media_upload' || answer.mode !== 'answered') continue;
+    for (const { attachment } of answer.value) {
+      const file = files[attachment];
+      if (named.has(attachment) || !file || !askUploadTakes(file.mimeType)) {
+        issues.push({ questionId: answer.questionId, code: 'unknown_attachment' });
+      }
+      named.add(attachment);
+    }
+  }
+  const unnamed = files.some((_, at) => !named.has(at));
+  return unnamed ? [...issues, { code: 'unnamed_attachment' }] : issues;
+}
+
+/**
+ * Every way `response`, sent with `files`, does not answer `asked`: the call it names, a skip the
+ * card does not allow, an answer mode it does not allow, each answer that does not fit
+ * (`askAnswerIssues`), and uploads that do not pair with the message's files. Empty when it answers.
+ */
+export function askResponseIssues(
+  asked: AskAsked,
+  response: AskResponse,
+  files: readonly AskSentFile[],
+): AskIssue[] {
   if (response.callId !== asked.callId) return [{ code: 'wrong_call' }];
-  if (response.status === 'skipped') return asked.allows.skip ? [] : [{ code: 'skip_not_allowed' }];
+  if (response.status === 'skipped') {
+    const skip = asked.allows.skip ? [] : [{ code: 'skip_not_allowed' as const }];
+    return [...skip, ...attachmentIssues(response, files)];
+  }
   const refused = response.answers.flatMap((answer) => allowedIssue(answer, asked.allows) ?? []);
-  return [...refused, ...askAnswerIssues(asked.card, response.answers)];
+  return [
+    ...refused,
+    ...askAnswerIssues(asked.card, response.answers),
+    ...attachmentIssues(response, files),
+  ];
 }

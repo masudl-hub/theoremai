@@ -1,6 +1,7 @@
 export {
   type AskDraft,
   type AskDraftAction,
+  type AskSend,
   askDraftAction,
   askDraftAnswer,
   askDraftClear,
@@ -8,8 +9,9 @@ export {
   askDraftGo,
   askDraftIssues,
   askDraftQuestion,
-  askDraftResponse,
+  askDraftSend,
   askDraftStart,
+  askDraftUpload,
   askOwnWords,
   askSkipped,
   askWithOwnWords,

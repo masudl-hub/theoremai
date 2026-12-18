@@ -169,7 +169,7 @@ Deno.test('every kind draws', async () => {
       step: 10,
     },
     { id: 'l', kind: 'constraint_list', label: 'L', options: [option('x'), option('y')] },
-    { id: 'm', kind: 'image_upload', label: 'M', min: 1, max: 3 },
+    { id: 'm', kind: 'media_upload', label: 'M', min: 1, max: 3 },
   ];
   for (const question of kinds) {
     const html = await draw({ title: 't', questions: [question] });
@@ -178,18 +178,27 @@ Deno.test('every kind draws', async () => {
   assertEquals(typeof AskHeading, 'function');
 });
 
-Deno.test('an image question says so when the app gives the card no way to keep pictures', async () => {
+Deno.test("an upload question takes the photos and videos the profile's messages take, or says it can't", async () => {
   const photo: AskCard = {
     title: 'The spot',
-    questions: [{ id: 'spot', kind: 'image_upload', label: 'A photo of the spot', min: 1, max: 1 }],
+    questions: [{ id: 'spot', kind: 'media_upload', label: 'A photo of the spot', min: 1, max: 1 }],
   };
   const without = await draw(photo);
-  assert(without.includes("Pictures can't be added here"));
-  assert(!without.includes('Drop images here'));
-  const able = await draw(photo, {
-    uploadImage: () => Promise.resolve({ uri: 'media/spot.png', mimeType: 'image/png' }),
+  assert(without.includes("Photos and videos can't be added here"));
+  assert(!without.includes('Drop photos or videos here'));
+  const drawn = composer('stacked');
+  await drawn.render(askOf(photo), {
+    iface: {
+      ...IFACE,
+      inputs: { text: true, attachments: { accept: ['image/*', 'video/*', 'text/plain'] } },
+    },
   });
-  assert(able.includes('Drop images here'));
+  assert(drawn.host.innerHTML.includes('Drop photos or videos here'));
+  assertEquals(
+    drawn.host.querySelector('input[type="file"]')?.getAttribute('accept'),
+    'image/*,video/*',
+  );
+  await drawn.close();
 });
 
 Deno.test('a number question shows a likely number, and − and + count from it', async () => {
@@ -307,7 +316,7 @@ Deno.test('every list of options shows the line an option has, and none when it 
     { id: 'c', kind: 'ranking', label: 'C', options: lined },
     { id: 'd', kind: 'allocation', label: 'D', options: lined, total: 100, step: 10 },
     { id: 'e', kind: 'constraint_list', label: 'E', options: lined },
-    { id: 'f', kind: 'image_upload', label: 'F', min: 1, max: 2, slots: lined },
+    { id: 'f', kind: 'media_upload', label: 'F', min: 1, max: 2, slots: lined },
   ];
   for (const question of listed) {
     const html = await draw({ title: 't', questions: [question] });

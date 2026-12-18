@@ -24,7 +24,7 @@ const card = {
         { id: 'mint', label: 'Mint' },
       ],
     },
-    { id: 'spot', kind: 'image_upload', label: 'A photo of the spot', min: 1, max: 1 },
+    { id: 'spot', kind: 'media_upload', label: 'A photo of the spot', min: 1, max: 2 },
   ],
 };
 
@@ -60,9 +60,9 @@ const answered = {
     { questionId: 'herb', kind: 'select', mode: 'answered', value: ['mint'] },
     {
       questionId: 'spot',
-      kind: 'image_upload',
+      kind: 'media_upload',
       mode: 'answered',
-      value: [{ type: 'image', mimeType: 'image/png', uri: 'media/spot.png' }],
+      value: [{ attachment: 0 }, { attachment: 1 }],
     },
   ],
 };
@@ -72,6 +72,26 @@ const answersBlock = (answers: unknown) => ({
   text: 'Which herb first? Mint',
   answers,
 });
+
+/** The photo and the video the answers message carries, which its upload names by place. */
+const spotFiles = [
+  {
+    id: 'u2-f1',
+    kind: 'user-attachment',
+    name: 'spot.png',
+    mimeType: 'image/png',
+    sizeBytes: 3,
+    data: btoa('png'),
+  },
+  {
+    id: 'u2-f2',
+    kind: 'user-attachment',
+    name: 'spot.mp4',
+    mimeType: 'video/mp4',
+    sizeBytes: 3,
+    data: btoa('mp4'),
+  },
+];
 
 function drawn(blocks: readonly unknown[], props: Record<string, unknown> = {}): string {
   return renderToStaticMarkup(
@@ -138,12 +158,32 @@ Deno.test('a running reply that took answers is drawn once, under one key', () =
   );
 });
 
-Deno.test('a picture answer is drawn as a picture, not in words', () => {
-  const html = drawn([asked, answersBlock(answered)]);
+Deno.test("an upload's photo and video are drawn once, under their question, from the message's files", () => {
+  const html = drawn([asked, answersBlock(answered), ...spotFiles]);
   const list = html.slice(html.indexOf('data-ask-answers'));
   assert(list.includes('A photo of the spot'));
-  assertEquals(words(list).includes('media/spot.png'), false);
-  assert(/astryx-thumbnail/.test(list), list);
+  assertEquals(html.split(`data:image/png;base64,${btoa('png')}`).length - 1, 1, html);
+  assertEquals(list.match(/class="astryx-thumbnail /g)?.length, 2, list);
+  assert(list.includes('spot.mp4'), list);
+  assertEquals(
+    html.split('aria-label="Message from user"').length - 1,
+    1,
+    'no message of their own',
+  );
+});
+
+Deno.test('answers the running reply took keep their photo and video with them', () => {
+  const after = { id: 'a3', kind: 'text', text: 'Thanks, the spot gets morning sun.' };
+  const html = drawn([asked, said, answersBlock(answered), ...spotFiles, after], {
+    streaming: true,
+  });
+  const list = html.slice(html.indexOf('data-ask-answers'));
+  assertEquals(list.match(/class="astryx-thumbnail /g)?.length, 2, list);
+  assertEquals(
+    html.split('aria-label="Message from user"').length - 1,
+    1,
+    'no message of their own',
+  );
 });
 
 Deno.test('a skipped card says Skipped under its call', () => {

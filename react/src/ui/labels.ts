@@ -722,14 +722,14 @@ export const THEOREM_UI_CATALOG = {
     description: 'How much of an allocation question is given out, of its total.',
     params: ['placed', 'total'],
   },
-  '@theorem.ask.images_count': {
+  '@theorem.ask.files_count': {
     defaultMessage: '{count} of {max}',
-    description: 'How many pictures an image question holds, of the most it takes.',
+    description: 'How many photos and videos an upload question holds, of the most it takes.',
     params: ['count', 'max'],
   },
-  '@theorem.ask.images_required': {
+  '@theorem.ask.files_required': {
     defaultMessage: '{min} required',
-    description: 'The fewest pictures an image question takes.',
+    description: 'The fewest photos and videos an upload question takes.',
     params: ['min'],
   },
   '@theorem.ask.row_asking': {
@@ -747,14 +747,14 @@ export const THEOREM_UI_CATALOG = {
     description:
       'Under the call that asked, in place of the answers, when the person skipped the card.',
   },
-  '@theorem.ask.drop_images': {
-    defaultMessage: 'Drop images here',
-    description: "An image question's empty place for pictures.",
+  '@theorem.ask.drop_files': {
+    defaultMessage: 'Drop photos or videos here',
+    description: "An upload question's empty place for photos and videos.",
   },
-  '@theorem.ask.no_images': {
-    defaultMessage: "Pictures can't be added here",
+  '@theorem.ask.no_files': {
+    defaultMessage: "Photos and videos can't be added here",
     description:
-      "An image question's place for pictures when the app gives the card no `uploadImage`.",
+      "An upload question's place for files when the chat's profile takes no photos or videos.",
   },
 
   '@theorem.gate.approval.title': {

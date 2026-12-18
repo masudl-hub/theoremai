@@ -10,19 +10,27 @@ import {
   askTakesSomethingElse,
 } from '@theoremjs/agents';
 
-/** A card being answered: the question on screen, and the answers given so far, by question id. */
+/**
+ * A card being answered: the question on screen, the answers given so far by question id, and
+ * every photo and video picked, which an upload answer names by its place in `files`.
+ */
 export type AskDraft = {
   /** The question on screen, by its place in the card. */
   step: number;
   answers: Readonly<Record<string, AskAnswer>>;
+  /** Kept in the order picked; one no answer names any more is left out when the card is sent. */
+  files: readonly File[];
 };
+
+/** What the card sends: the response, and the files its uploads name, which go as the message's own. */
+export type AskSend = { response: AskResponse; files: File[] };
 
 /** What the card's main button does on the question on screen. */
 export type AskDraftAction = 'agent_decides' | 'next' | 'submit';
 
 /** A card with no answers, on its first question. */
 export function askDraftStart(): AskDraft {
-  return { step: 0, answers: {} };
+  return { step: 0, answers: {}, files: [] };
 }
 
 /** The question on screen. */
@@ -51,15 +59,55 @@ export function askDraftGo(asked: AskAsked, draft: AskDraft, step: number): AskD
   return { ...draft, step: Math.min(Math.max(step, 0), last) };
 }
 
-/** The draft's answers as a response to `asked`: each answer given, in the card's order. */
-export function askDraftResponse(asked: AskAsked, draft: AskDraft): AskResponse {
-  const answers = asked.card.questions.flatMap((question) => draft.answers[question.id] ?? []);
-  return { callId: asked.callId, status: 'answered', answers };
+/**
+ * `draft` with `files` picked for `question`, in `slotId` when its question has slots: kept with
+ * the draft's files and named by the question's answer, which holds at most the question's `max`.
+ */
+export function askDraftUpload(
+  draft: AskDraft,
+  question: Extract<AskQuestion, { kind: 'media_upload' }>,
+  files: readonly File[],
+  slotId?: string,
+): AskDraft {
+  const before = draft.answers[question.id];
+  const held = before?.mode === 'answered' && before.kind === 'media_upload' ? before.value : [];
+  const added = files
+    .slice(0, Math.max(question.max - held.length, 0))
+    .map((_, at) => ({ attachment: draft.files.length + at, ...(slotId ? { slotId } : {}) }));
+  const value = [...held, ...added];
+  const kept = { ...draft, files: [...draft.files, ...files.slice(0, added.length)] };
+  return askDraftAnswer(kept, {
+    questionId: question.id,
+    kind: 'media_upload',
+    mode: 'answered',
+    value,
+  });
 }
 
-/** The response that skips `asked`. */
-export function askSkipped(asked: AskAsked): AskResponse {
-  return { callId: asked.callId, status: 'skipped' };
+/**
+ * The draft as the card sends it to `asked`: each answer given, in the card's order, and the files
+ * its uploads name, renumbered by their place among those files.
+ */
+export function askDraftSend(asked: AskAsked, draft: AskDraft): AskSend {
+  const files: File[] = [];
+  const answers = asked.card.questions.flatMap((question): AskAnswer[] => {
+    const answer = draft.answers[question.id];
+    if (answer?.kind !== 'media_upload' || answer.mode !== 'answered')
+      return answer ? [answer] : [];
+    const value = answer.value.flatMap((upload) => {
+      const file = draft.files[upload.attachment];
+      if (!file) return [];
+      files.push(file);
+      return [{ ...upload, attachment: files.length - 1 }];
+    });
+    return [{ ...answer, value }];
+  });
+  return { response: { callId: asked.callId, status: 'answered', answers }, files };
+}
+
+/** What the card sends to skip `asked`: no answers, and no files. */
+export function askSkipped(asked: AskAsked): AskSend {
+  return { response: { callId: asked.callId, status: 'skipped' }, files: [] };
 }
 
 /**
@@ -67,7 +115,12 @@ export function askSkipped(asked: AskAsked): AskResponse {
  * `questionId`, only that question's issues: empty once its answer fits.
  */
 export function askDraftIssues(asked: AskAsked, draft: AskDraft, questionId?: string): AskIssue[] {
-  const issues = askResponseIssues(asked, askDraftResponse(asked, draft));
+  const { response, files } = askDraftSend(asked, draft);
+  const issues = askResponseIssues(
+    asked,
+    response,
+    files.map((file) => ({ mimeType: file.type })),
+  );
   return questionId === undefined
     ? issues
     : issues.filter((issue) => issue.questionId === questionId);

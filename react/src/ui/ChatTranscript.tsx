@@ -58,7 +58,6 @@ import {
   assistantTurnCopyText,
   assistantTurnTiming,
   type ComposeAssistantTurnOptions,
-  carriesAnswers,
   composeAssistantTurn,
   endedOperations,
   groupTranscriptBlocks,
@@ -70,6 +69,7 @@ import {
   type TraceItem,
   type TranscriptTurnGroup,
   type TurnUsage,
+  takenAnswers,
   toolCallLabel,
   workStatus,
 } from '../client/transcript-groups.ts';
@@ -104,6 +104,7 @@ import type {
 } from './reply-slot.ts';
 import { keyedByContent } from './row-keys.ts';
 import { ShapedData } from './ShapedData.tsx';
+import { dataUrl, sentReference, useSentFileSrcs } from './sent-files.ts';
 import { sameShape, useStable } from './stable.ts';
 import { ApprovalCard, SignedInLine, SignInAsk, type ToolDecision } from './ToolGateCard.tsx';
 import {
@@ -112,7 +113,6 @@ import {
   type ToolMediaShown,
   toolMediaShows,
   useResolvedMedia,
-  useResolvedMediaList,
   useToolMedia,
 } from './tool-media.tsx';
 import { transcriptBlockCopyText } from './transcript-copy-text.ts';
@@ -697,10 +697,6 @@ function turnNotice(error?: string, stopped?: string, resumed?: string): ReactNo
   return undefined;
 }
 
-function dataUrl(mimeType: string, data?: string): string | undefined {
-  return data === undefined ? undefined : `data:${mimeType};base64,${data}`;
-}
-
 const RenderRef = createContext<ChatTranscriptProps['renderRef']>(undefined);
 
 /** The message's words, with each ref as the host draws it. */
@@ -774,13 +770,7 @@ function isSentPicture(block: TranscriptBlock): block is SentPictureBlock {
  * holds its picture's place while it is found and read, or when it cannot be shown.
  */
 function SentPictures({ blocks }: { blocks: readonly SentPictureBlock[] }) {
-  const references = blocks.map((block) =>
-    block.uri === undefined ? undefined : savedReference(block, block.uri),
-  );
-  const resolved = useResolvedMediaList(references);
-  const srcs = blocks.map((block, i) =>
-    block.uri === undefined ? (dataUrl(block.mimeType, block.data) ?? null) : resolved[i],
-  );
+  const { srcs, references } = useSentFileSrcs(blocks);
   const shown = blocks.flatMap((block, i) => {
     const src = srcs[i];
     const reference = references[i];
@@ -827,12 +817,7 @@ function UserFile({ block }: { block: UserFileBlock }) {
 
 /** The reference a file the app saved is found by. */
 function savedReference(block: UserFileBlock, uri: string): MediaReference {
-  return {
-    type: block.type ?? (block.kind === 'user-voice' ? 'audio' : 'document'),
-    mimeType: block.mimeType,
-    uri,
-    ...(block.metadata ? { metadata: block.metadata } : {}),
-  };
+  return sentReference(block, uri, block.kind === 'user-voice' ? 'audio' : 'document');
 }
 
 /** A file the app saved, as its resolver shows it; the named file while it resolves, or when nothing does. */
@@ -1485,7 +1470,13 @@ function AskRun({ block }: { block: ToolBlock }) {
       {asked && answers ? (
         <AskAnswers
           slot={askAnswers}
-          shown={{ tool, card: asked.card, response: answers.response, delivery: answers.delivery }}
+          shown={{
+            tool,
+            card: asked.card,
+            response: answers.response,
+            files: answers.files,
+            delivery: answers.delivery,
+          }}
           labels={labels}
         />
       ) : null}
@@ -1504,7 +1495,14 @@ function AskAnswers({
   shown: ChatAskAnswers;
   labels: LabelOverrides | undefined;
 }) {
-  const standard = <AskAnswersList card={shown.card} response={shown.response} labels={labels} />;
+  const standard = (
+    <AskAnswersList
+      card={shown.card}
+      response={shown.response}
+      files={shown.files}
+      labels={labels}
+    />
+  );
   if (slot === undefined) return standard;
   return slot?.(shown, standard) ?? null;
 }
@@ -2381,7 +2379,7 @@ function useAskState(
           group.kind === 'user'
             ? [{ blocks: group.blocks, stopped: stopText(group.stop, group.blocks, labels) }]
             : // why: Answers the reply took while it ran are in its turn (`groupTranscriptBlocks`).
-              group.blocks.filter(carriesAnswers).map((block) => ({ blocks: [block] })),
+              takenAnswers(group.blocks).map((taken) => ({ blocks: taken })),
         ),
         outgoing,
         pendingMessages,

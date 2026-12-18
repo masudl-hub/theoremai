@@ -7,13 +7,19 @@ export type {
   AskAsked,
   AskConstraints,
   AskDates,
-  AskImage,
   AskIssue,
   AskIssueCode,
   AskResponse,
+  AskSentFile,
   AskSomethingElse,
+  AskUpload,
 } from './answers.ts';
-export { ASK_ISSUE_CODES, askResponseIssues, askResponseSchema } from './answers.ts';
+export {
+  ASK_ISSUE_CODES,
+  askResponseIssues,
+  askResponseSchema,
+  askUploadTakes,
+} from './answers.ts';
 export type {
   AskAllows,
   AskCard,

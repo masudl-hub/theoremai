@@ -985,7 +985,8 @@ function pendingOf(blob: EncodedBlob): PendingAttachment {
 
 /**
  * The person's answers as their message's words: refused when the conversation waits on no card
- * (`asked`), when the message also sends words of its own, or when they do not answer the card.
+ * (`asked`), when the message also sends words of its own, or when they do not answer the card
+ * with the message's files, the photos and videos its uploads name.
  */
 function answeredText(
   iface: ComposerProfileInterface,
@@ -1004,7 +1005,12 @@ function answeredText(
       copy: { key: 'session.answers_closed' },
     });
   }
-  const answered = answersDraft(asked, input.answers, iface.labels);
+  const answered = answersDraft(
+    asked,
+    input.answers,
+    (input.attachments ?? []).map(pendingOf),
+    iface.labels,
+  );
   if (!answered.ok) {
     // labels-exempt: internal diagnostic; the user reads error.request
     throw new TheoremError(

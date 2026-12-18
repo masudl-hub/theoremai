@@ -12,7 +12,7 @@ export const ASK_QUESTION_KINDS = [
   'ranking',
   'allocation',
   'constraint_list',
-  'image_upload',
+  'media_upload',
 ] as const;
 /** One of {@linkcode ASK_QUESTION_KINDS}. */
 export type AskQuestionKind = (typeof ASK_QUESTION_KINDS)[number];
@@ -34,8 +34,8 @@ export type AskSomethingElseKind = (typeof ASK_SOMETHING_ELSE_KINDS)[number];
 export const ASK_MAX_QUESTIONS = 12;
 /** The most options one question can offer. */
 const ASK_MAX_OPTIONS = 12;
-/** The most images one `image_upload` question can take. */
-const ASK_MAX_IMAGES = 12;
+/** The most photos and videos one `media_upload` question can take. */
+const ASK_MAX_UPLOADS = 12;
 /** The fewest and most boxes an `allocation` question draws: `total / step`. */
 const ASK_ALLOCATION_BOXES = { min: 4, max: 16 } as const;
 /** The stops on a `scale` question: 1 to 5. */
@@ -156,10 +156,10 @@ export type AskQuestionOf<O> =
   | (AskQuestionBase & { kind: 'allocation'; options: O[]; total: number; step: number })
   | (AskQuestionBase & { kind: 'constraint_list'; options: O[] })
   | (AskQuestionBase & {
-      kind: 'image_upload';
+      kind: 'media_upload';
       min: number;
       max: number;
-      /** Named places to put pictures, such as one per plant. Without slots, one place takes them all. */
+      /** Named places to put photos and videos, such as one per plant. Without slots, one place takes them all. */
       slots?: O[];
     });
 
@@ -175,7 +175,7 @@ const RULE = {
   numberPlaceholder: 'placeholder must be from min to max, on a step from min', // labels-exempt: model-facing schema issue, read with the tool's input error
   dateRange: 'min must not be after max', // labels-exempt: model-facing schema issue, read with the tool's input error
   allocationStep: `step must divide total into ${ASK_ALLOCATION_BOXES.min} to ${ASK_ALLOCATION_BOXES.max} boxes`, // labels-exempt: model-facing schema issue, read with the tool's input error
-  imageRange: 'min must not be above max', // labels-exempt: model-facing schema issue, read with the tool's input error
+  uploadRange: 'min must not be above max', // labels-exempt: model-facing schema issue, read with the tool's input error
   uniqueQuestions: 'Each question needs its own id', // labels-exempt: model-facing schema issue, read with the tool's input error
 } as const;
 
@@ -268,16 +268,16 @@ export function askQuestionSchemas<O extends AskOptionInput | AskOption>(option:
     constraint_list: z
       .strictObject({ ...base, kind: z.literal('constraint_list'), options })
       .describe(kindWords('constraint_list')),
-    image_upload: z
+    media_upload: z
       .strictObject({
         ...base,
-        kind: z.literal('image_upload'),
-        min: z.number().int().min(0).max(ASK_MAX_IMAGES),
-        max: z.number().int().min(1).max(ASK_MAX_IMAGES),
+        kind: z.literal('media_upload'),
+        min: z.number().int().min(0).max(ASK_MAX_UPLOADS),
+        max: z.number().int().min(1).max(ASK_MAX_UPLOADS),
         slots: options.optional(),
       })
-      .refine((q) => q.min <= q.max, { message: RULE.imageRange })
-      .describe(kindWords('image_upload')),
+      .refine((q) => q.min <= q.max, { message: RULE.uploadRange })
+      .describe(kindWords('media_upload')),
   } satisfies Record<AskQuestionKind, z.ZodType>;
 }
 
@@ -291,7 +291,7 @@ const askQuestion = z.discriminatedUnion('kind', [
   shown.ranking,
   shown.allocation,
   shown.constraint_list,
-  shown.image_upload,
+  shown.media_upload,
 ]);
 true satisfies Equals<z.infer<typeof askQuestion>, AskQuestion>;
 /** The schema a shown question parses against. */
@@ -380,13 +380,13 @@ export function askTakesSomethingElse(kind: AskQuestionKind): kind is AskSomethi
   return (ASK_SOMETHING_ELSE_KINDS as readonly string[]).includes(kind);
 }
 
-/** The options of a question, or its slots for `image_upload`: what an answer may name. */
+/** The options of a question, or its slots for `media_upload`: what an answer may name. */
 export function askChoicesOf(question: AskQuestion): readonly AskOption[] {
-  if (question.kind === 'image_upload') return question.slots ?? [];
+  if (question.kind === 'media_upload') return question.slots ?? [];
   return 'options' in question ? question.options : [];
 }
 
-/** `question` with each option (and each slot of an `image_upload`) turned by `map`. */
+/** `question` with each option (and each slot of a `media_upload`) turned by `map`. */
 export function askMapOptions<A, B>(
   question: AskQuestionOf<A>,
   map: (option: A) => B,
@@ -402,7 +402,7 @@ export function askMapOptions<A, B>(
     case 'allocation':
     case 'constraint_list':
       return { ...question, options: question.options.map(map) };
-    case 'image_upload': {
+    case 'media_upload': {
       const { slots, ...rest } = question;
       return slots ? { ...rest, slots: slots.map(map) } : rest;
     }

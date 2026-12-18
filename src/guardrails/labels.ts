@@ -326,8 +326,8 @@ export type LabelKey = (typeof LABEL_KEYS)[number];
 
 /**
  * The keys a browser client words or writes: what the user reads (errors,
- * attachment and voice problems, session states) and the tool lines the client
- * puts into history. Only these overrides travel to the browser; the rest
+ * attachment and voice problems, session states), the tool lines the client
+ * puts into history, and the words of a card's answers, which the client writes. Only these overrides travel to the browser; the rest
  * (repair prompts, canary, taint, egress) stay on the host.
  */
 export const CLIENT_LABEL_KEYS = [
@@ -366,6 +366,15 @@ export const CLIENT_LABEL_KEYS = [
   'session.sign_in',
   'session.gate_expired',
   'session.answers_closed',
+  'ask.agent_decides',
+  'ask.something_else',
+  'ask.hard',
+  'ask.soft',
+  'ask.files',
+  'ask.scale',
+  'ask.date_range',
+  'ask.skipped',
+  'ask.answer',
   'session.turn_ended',
   'session.reply_unreachable',
   'session.reply_lost',

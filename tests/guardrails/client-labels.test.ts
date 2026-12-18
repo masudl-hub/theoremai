@@ -2,6 +2,7 @@ import { assertEquals } from '@std/assert';
 import { attachmentIssueText, CLIENT_LABEL_KEYS, overrideLabels, resetLabels } from '../../mod.ts';
 import { clientLabels } from '../../src/guardrails/labels.ts';
 import { attachmentIssues } from '../../src/kernel/registry/attachments.ts';
+import { askResponseText } from '../../src/kernel/tools/ask/words.ts';
 
 Deno.test('clientLabels sends only client keys, the profile over the process override', () => {
   overrideLabels({ 'error.timeout': 'Process timeout.', 'error.network': 'Process network.' });
@@ -20,6 +21,15 @@ Deno.test('clientLabels sends only client keys, the profile over the process ove
   } finally {
     resetLabels();
   }
+});
+
+Deno.test("a profile's words for a card's answers reach the client that writes them", () => {
+  const labels = clientLabels({ 'ask.skipped': 'The keeper skipped the questions.' });
+  const card = { title: 'Repotting', questions: [] };
+  assertEquals(
+    askResponseText(card, { callId: 'c1', status: 'skipped' }, labels),
+    'The keeper skipped the questions.',
+  );
 });
 
 Deno.test('clientLabels is empty without overrides', () => {

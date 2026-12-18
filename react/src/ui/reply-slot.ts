@@ -196,20 +196,24 @@ export type ChatAskAnswersSlot =
  * weekday, day, month and year.
  */
 export type ChatAskDateSlot = (date: string) => string;
-/** A reply's row of sources, as the transcript's `sources` slot is given it. */
+/**
+ * A row of sources in a reply, as the transcript's `sources` slot is given it. A reply's sources
+ * are one row under its words; with `bodyKindPlacement={{}}` they stay where they were cited,
+ * a row for each run of them.
+ */
 export type ChatSourceRow = {
   /** The row's sources, in the order they were cited, as Theorem's chips draw them. */
   citations: readonly SourceCitation[];
   /** The neighbouring citation blocks the row draws. */
   blocks: readonly TranscriptBlock[];
-  /** The reply's blocks, in order, its `turn-done` blocks too: the calls the sources came from among them. */
+  /** The reply's blocks, in order: the calls the sources came from among them. */
   message: readonly TranscriptBlock[];
   /** `true` while the reply is on its way. */
   streaming: boolean;
 };
 
 /**
- * Draws a reply's row of sources. Left out, Theorem draws its own: a chip for each source that
+ * Draws each row of sources in a reply. Left out, Theorem draws its own: a chip for each source that
  * fits the row, then one that opens the rest. `null` draws nothing. A function gets the row and
  * Theorem's part, to keep, wrap, or replace.
  */

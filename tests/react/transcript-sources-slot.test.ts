@@ -1,5 +1,7 @@
 import { assert, assertEquals } from '@std/assert';
 
+// why: A slot's argument and what it draws show in the static markup, as transcript-ask-answers
+// tests its slot; nothing here needs a DOM.
 // why: Specifiers held in values keep the type check off the React tree, which has its own.
 const load = (path: string) => import(path);
 const react = '../../react/node_modules';
@@ -25,7 +27,8 @@ const cited = {
     { type: 'web', title: 'Winter light', uri: 'https://light.example/winter' },
   ],
 };
-const reply = [call, words, cited];
+const done = { id: 'd1', kind: 'turn-done', stop: { kind: 'completed' }, workedMs: 1, endedAt: 1 };
+const reply = [call, words, cited, done];
 
 type Row = {
   citations: readonly { title: string; href?: string; site?: string }[];
@@ -34,11 +37,17 @@ type Row = {
   streaming: boolean;
 };
 
-function draw(slots?: Record<string, unknown>): string {
+function draw(
+  slots?: Record<string, unknown>,
+  blocks = reply,
+  streaming = false,
+  inline = false,
+): string {
   return renderToStaticMarkup(
     createElement(ChatTranscript, {
-      blocks: [prompt, ...reply],
-      streaming: false,
+      blocks: [prompt, ...blocks],
+      streaming,
+      ...(inline ? { bodyKindPlacement: {} } : {}),
       handle: 'Orchid',
       ...(slots ? { slots } : {}),
     }),
@@ -94,4 +103,50 @@ Deno.test('a null slot draws no sources', () => {
   const html = draw({ sources: null });
   assert(!html.includes('Rooting cuttings'));
   assert(html.includes('Callus the cut ends first.'));
+});
+
+Deno.test('the slot is told the reply is still on its way', () => {
+  const seen: Row[] = [];
+  draw(
+    {
+      sources: (row: Row) => {
+        seen.push(row);
+        return null;
+      },
+    },
+    [call, words, cited],
+    true,
+  );
+  assertEquals(
+    seen.map((row) => row.streaming),
+    [true],
+  );
+});
+
+/** A reply that cites, says more, and cites again. */
+const more = { id: 'a4', kind: 'text', text: 'Then pot them up.' };
+const later = {
+  id: 'a5',
+  kind: 'citation',
+  sources: [{ type: 'web', title: 'Potting mix', uri: 'https://soil.example/mix' }],
+};
+const twice = [words, cited, more, later, done];
+
+/** The runs of sources the slot is called with, each by its blocks' ids. */
+function runsOf(inline: boolean): string[][] {
+  const seen: Row[] = [];
+  const keep = (row: Row) => {
+    seen.push(row);
+    return null;
+  };
+  draw({ sources: keep }, twice, false, inline);
+  return seen.map((row) => row.blocks.map((b) => b.id));
+}
+
+Deno.test("a reply's sources are one row under its words, so the slot is called once", () => {
+  assertEquals(runsOf(false), [['a3', 'a5']]);
+});
+
+Deno.test('with citations kept in place, the slot is called once for each run of them', () => {
+  assertEquals(runsOf(true), [['a3'], ['a5']]);
 });

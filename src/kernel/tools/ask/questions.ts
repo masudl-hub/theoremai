@@ -41,13 +41,18 @@ const ASK_ALLOCATION_BOXES = { min: 4, max: 16 } as const;
 /** The stops on a `scale` question: 1 to 5. */
 export const ASK_SCALE_STOPS = 5;
 
-const text = z.string().trim().min(1);
+const text: z.ZodString = z.string().trim().min(1);
 /**
  * Words the model may leave out. Blank is left out too.
  * probed 2026-12-17: a model wrote `"description": ""` for a question it gave no line, and the
  * card was refused for it.
  */
-export const askOptionalText = z
+export const askOptionalText: z.ZodOptional<
+  z.ZodPipe<
+    z.ZodPipe<z.ZodString, z.ZodTransform<string | undefined, string>>,
+    z.ZodOptional<z.ZodString>
+  >
+> = z
   .string()
   .trim()
   .transform((words) => words || undefined)

@@ -37,7 +37,7 @@ const ASK_MAX_OPTIONS = 12;
 /** The most photos and videos one `media_upload` question can take. */
 const ASK_MAX_UPLOADS = 12;
 /** The fewest and most boxes an `allocation` question draws: `total / step`. */
-const ASK_ALLOCATION_BOXES = { min: 4, max: 16 } as const;
+const ASK_ALLOCATION_BOXES = { min: 4, max: 20 } as const;
 /** The stops on a `scale` question: 1 to 5. */
 export const ASK_SCALE_STOPS = 5;
 

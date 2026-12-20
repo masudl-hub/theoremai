@@ -107,7 +107,7 @@ Deno.test('ask: a question refuses what its kind does not take', () => {
     { ...QUESTIONS.date, min: '2027-02-01', max: '2027-01-01' },
     { ...QUESTIONS.allocation, step: 30 },
     { ...QUESTIONS.allocation, step: 50 },
-    { ...QUESTIONS.allocation, step: 5 },
+    { ...QUESTIONS.allocation, step: 4 },
     { ...QUESTIONS.media_upload, min: 5, max: 4 },
     { ...QUESTIONS.media_upload, max: 13 },
     { ...QUESTIONS.textarea, id: 'has space' },

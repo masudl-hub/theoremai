@@ -272,6 +272,34 @@ Deno.test('ask tool: the model reads what each kind is for, and each kind keeps 
   assertEquals(schema.safeParse(twice).error?.issues[0].message, 'Each question needs its own id');
 });
 
+Deno.test('ask tool: a split of 100 takes steps of 5, and the step says which sizes fit', () => {
+  const split = (step: number) =>
+    askCardInputSchema().safeParse({
+      title: 'Repot',
+      questions: [
+        {
+          id: 'budget',
+          kind: 'allocation',
+          label: 'Split it?',
+          options: [
+            { id: 'pots', label: 'Pots' },
+            { id: 'soil', label: 'Soil' },
+          ],
+          total: 100,
+          step,
+        },
+      ],
+    });
+  for (const step of [5, 10, 20, 25]) assertEquals(split(step).success, true, String(step));
+  for (const step of [4, 50]) {
+    assertEquals(
+      split(step).error?.issues[0].message,
+      'step must divide total into 4 to 20 boxes',
+      String(step),
+    );
+  }
+});
+
 Deno.test('ask tool: the description names only the choices the card adds', () => {
   const both = askUserQuestionTool({}).description;
   assertEquals(both.includes('Something else') && both.includes('You decide'), true);

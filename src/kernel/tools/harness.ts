@@ -231,6 +231,9 @@ export function askCardInputSchema<C = ToolContext>(
   const schemas = askQuestionSchemas(optionInputSchema(refKinds, askWrittenOptionSchema));
   const [first, ...rest] = enabledKinds(config).map((kind) => schemas[kind]);
   // why: one kind needs no union; more go by `kind`, so a bad question is blamed on its own kind.
+  // probed 2026-12-18: with each question keyed by its kind instead, `{ date: { id, label } }`, GLM 5.3
+  // Flash on Friendli and Together left questions out, repeated them or made one up: 2 of 10 cards
+  // asked what they should, against 10 of 10 with a `kind` field.
   const question = rest.length === 0 ? first : z.discriminatedUnion('kind', [first, ...rest]);
   return z.strictObject({
     title: z.string().trim().min(1).describe(labelText('ask.field_title')),

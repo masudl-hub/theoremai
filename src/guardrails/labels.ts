@@ -786,7 +786,7 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'ask.field_range': 'True to pick a start and an end date. Without it, one date is picked.',
   'ask.field_total': 'The amount to split across the options, such as 100.',
   'ask.field_allocation_step':
-    'The size of each box. It must divide total into 4 to 16 boxes, as 10 for a total of 100.',
+    'How much one tap of plus adds. Coarse on purpose: a tenth of total is usual, as 10 for 100; a sixteenth is the least and a quarter the most. It must divide total evenly.',
   'ask.field_slots':
     'Named places to put the files, such as one per plant, each with its own id. Without them, one place takes them all.',
   'ask.field_upload_min':

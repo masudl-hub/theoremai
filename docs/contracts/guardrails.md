@@ -130,6 +130,12 @@ messages the model did not write — with the reply's own detector
 turn, while prompt echo, the boundary note, thought omission, and trace
 scrubbing go on as before.
 
+That scan reads words, not media. The bytes of a photo, a sound or a document
+(`mimeType` and `data`) are left out, here and where a turn notes the URLs and
+destinations it was given. A text file is read. Everything found this way is
+allowed in the reply, so leaving bytes out never lets a leak through: a canary
+inside a photo does not count as given, and a reply that repeats it is a leak.
+
 ## Egress
 
 What Theorem reads in a reply is `guardrails.detect` (see [Detect](#detect)):

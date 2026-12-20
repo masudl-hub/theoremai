@@ -1401,10 +1401,10 @@ A tool with `keepsMedia: false` gives the coordinator its outcome without media 
 `TurnRequest`, `SessionRequest`, and `InvokeToolRequest` carry this service. Profiles and provider options do not.
 Nested agent turns inherit it. Each child tool action receives its own operation ID.
 `ToolOperationIdentity` binds both IDs, the profile, the tool, and an accepted invocation hash.
-Its optional `invocation` contains `SavedToolInvocation`. New body claims retain accepted data and final prepared input.
+Its optional `invocation` contains `SavedToolInvocation`. New body claims retain the accepted `input` and the final prepared input. They do not retain the chat, its media, or the tool list.
 `toolInvocationHash` rejects non-JSON values and returns a canonical SHA-256 digest.
 The session boundary uses the same digest for checkpoint ownership and browser result receipts.
-The accepted data determines the hash. Preparation does not change that identity.
+The hash covers all the accepted data: the input, the resume, the tool list, and the turn's context with its media. Preparation does not change that identity.
 `preparedInput` records the validated input after preparation hooks. Unsupported object classes refuse dispatch before the body.
 `savedToolInvocationSchema` validates JSON evidence. Older records without evidence remain readable.
 A host can withhold their results when current access requires unavailable evidence.

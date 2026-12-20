@@ -21,6 +21,7 @@ export type TerminalToolEvent = TurnEventOf<'tool'> & {
 };
 
 export interface SavedToolInvocation {
+  /** What the call was accepted with: its `input`, before preparation. */
   accepted: JsonObject;
   preparedInput: JsonValue;
 }

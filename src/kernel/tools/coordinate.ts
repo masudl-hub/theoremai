@@ -672,7 +672,8 @@ export function keepsMediaOf(tool: RegisteredTool | undefined): boolean | undefi
 export async function* coordinateTool(
   coordinator: ToolExecutionCoordinator | undefined,
   identity: Omit<ToolOperationIdentity, 'invocationHash'>,
-  invocation: unknown,
+  /** All the call was accepted with. The hash covers it whole; only `input` is saved. */
+  invocation: { input: unknown; resume: unknown; snapshot: unknown; context: unknown },
   signal: AbortSignal | undefined,
   run: ToolRun,
   authorizeReplay: ((outcome?: ToolOperationOutcome) => void | Promise<void>) | undefined,
@@ -687,8 +688,10 @@ export async function* coordinateTool(
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
   if (!coordinator) return yield* run(undefined, { signal });
   const { detach, labels, settle } = call;
-  const accepted = jsonObjectSchema.parse(operationWireValue(invocation));
-  const operation = { ...identity, invocationHash: await toolInvocationHash(accepted) };
+  // why: The context holds the chat and its photos, so a record that kept it grew past what a
+  // store can write, and a call whose record is not written does not run.
+  const accepted = jsonObjectSchema.parse(operationWireValue({ input: invocation.input }));
+  const operation = { ...identity, invocationHash: await toolInvocationHash(invocation) };
   const detached = detach ? detaching(detach, signal) : undefined;
   const trigger = detached?.trigger;
   const callSignal = trigger ? trigger.signal : signal;

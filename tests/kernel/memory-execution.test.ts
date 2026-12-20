@@ -107,3 +107,56 @@ Deno.test('a page-answered tool dispatches against a memory coordinator', async 
   assert(phases.includes('dispatch'), `phases: ${phases.join(',')}`);
   assert(phases.includes('complete'), `phases: ${phases.join(',')}`);
 });
+
+Deno.test('a saved call keeps its input, not the chat and its photos, and its hash still covers them', async () => {
+  const id = 'saved_call_without_chat';
+  registerTool({
+    type: 'function',
+    name: id,
+    description: 'Look a plant up',
+    category: 'test',
+    access: 'read-only',
+    permission: 'auto',
+    loadTier: 'T0',
+    paths: ['*'],
+    input: z.object({ plant: z.string() }),
+    output: z.object({ text: z.string() }),
+    handler: ({ plant }) => ({ text: plant }),
+  });
+  registerProfile({ type: 'host', id, tools: { allow: [id] } });
+  const begun = async (photo: string): Promise<ToolOperationIdentity> => {
+    const memory = createMemoryToolExecution();
+    const claims: ToolOperationIdentity[] = [];
+    const stream = invokeTool({
+      profile: id,
+      name: id,
+      input: { plant: 'Alocasia' },
+      turnInput: {
+        text: 'Could we try that again?',
+        history: [
+          { role: 'user', parts: [{ type: 'image', mimeType: 'image/jpeg', data: photo }] },
+        ],
+      },
+      execution: {
+        ...memory,
+        begin: (operation) => {
+          claims.push(operation);
+          return memory.begin(operation);
+        },
+      },
+    });
+    for await (const _event of stream) {
+      // Read to the end, so the call settles.
+    }
+    const [claim] = claims;
+    assert(claim);
+    return claim;
+  };
+  const first = await begun('A'.repeat(4_000));
+  const second = await begun('B'.repeat(4_000));
+  assertEquals(first.invocation, {
+    accepted: { input: { plant: 'Alocasia' } },
+    preparedInput: { plant: 'Alocasia' },
+  });
+  assert(first.invocationHash !== second.invocationHash);
+});

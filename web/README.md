@@ -614,7 +614,8 @@ createTheoremConversationCore({
 ### Share session authority
 
 Use one shared `TheoremSessionStore` when requests can reach several server instances.
-New execution claims retain accepted request data and final prepared input under `operation.invocation`.
+New execution claims retain the accepted `input` and the final prepared input under `operation.invocation`.
+They do not retain the chat or its media, so a record stays small in a chat with photos.
 Use this data in `authorizeToolReplay` to check current access to the affected resource.
 Older records can lack this evidence. Refuse disclosure if your access check needs it.
 It holds approvals and provider checkpoint ownership. Tool credentials use the separate `credentialStore`.

@@ -7,6 +7,7 @@ import {
   type ToolOperationOutcome,
   type ToolOperationReply,
 } from '@theoremjs/agents';
+import type { HeldSession } from './session-authority.ts';
 import {
   detachedReply,
   type SessionToolOperation,
@@ -118,89 +119,115 @@ function movedInbox(state: TheoremSessionState): void {
 export function sessionToolCoordinator(
   store: {
     readonly capacity?: { maxOutcomeBytes: number };
-    read(id: string): Promise<TheoremSessionState>;
-    mutate<T>(id: string, change: (state: TheoremSessionState) => T): Promise<T>;
+    read(id: string, held?: HeldSession): Promise<TheoremSessionState>;
+    mutate<T>(
+      id: string,
+      change: (state: TheoremSessionState) => T,
+      held?: HeldSession,
+    ): Promise<T>;
   },
   sessionId: string,
 ): ToolExecutionCoordinator {
+  // why: A turn's calls write one after another, so each starts from the state the last one saved.
+  const held: HeldSession = {};
   return {
     ...(store.capacity ? { maxOutcomeBytes: store.capacity.maxOutcomeBytes } : {}),
     async lookup(identity) {
       // why: A lookup changes nothing, so it reads and takes no revision from the writers.
-      return existingResult(checkedRecord(await store.read(sessionId), identity));
+      return existingResult(checkedRecord(await store.read(sessionId, held), identity));
     },
     begin(identity) {
       const claimToken = crypto.randomUUID();
       const startedAt = Date.now();
-      return store.mutate(sessionId, (state) => {
-        const record = checkedRecord(state, identity);
-        const existing = existingResult(record);
-        if (existing) return existing;
-        state.operations[identity.operationId] = {
-          ...identity,
-          status: 'running',
-          claimToken,
-          startedAt,
-        };
-        return { kind: 'acquired', claimToken };
-      });
+      return store.mutate(
+        sessionId,
+        (state) => {
+          const record = checkedRecord(state, identity);
+          const existing = existingResult(record);
+          if (existing) return existing;
+          state.operations[identity.operationId] = {
+            ...identity,
+            status: 'running',
+            claimToken,
+            startedAt,
+          };
+          return { kind: 'acquired', claimToken };
+        },
+        held,
+      );
     },
     detach(claim, reply) {
-      return store.mutate(sessionId, (state) => {
-        const record = checkedClaim(state, claim);
-        if (record.status !== 'running')
-          // labels-exempt: internal diagnostic; the user reads tool.execution_uncertain
-          unavailable(
-            `Tool operation ${claim.operationId} is ${record.status}, so it cannot detach`,
-          );
-        state.operations[claim.operationId] = {
-          ...claim,
-          invocation: record.invocation,
-          ...(record.pageGrant ? { pageGrant: record.pageGrant } : {}),
-          status: 'background',
-          reply,
-          startedAt: record.startedAt,
-          detachedAt: Date.now(),
-        };
-      });
+      return store.mutate(
+        sessionId,
+        (state) => {
+          const record = checkedClaim(state, claim);
+          if (record.status !== 'running')
+            // labels-exempt: internal diagnostic; the user reads tool.execution_uncertain
+            unavailable(
+              `Tool operation ${claim.operationId} is ${record.status}, so it cannot detach`,
+            );
+          state.operations[claim.operationId] = {
+            ...claim,
+            invocation: record.invocation,
+            ...(record.pageGrant ? { pageGrant: record.pageGrant } : {}),
+            status: 'background',
+            reply,
+            startedAt: record.startedAt,
+            detachedAt: Date.now(),
+          };
+        },
+        held,
+      );
     },
     settle(claim, outcome) {
-      return store.mutate(sessionId, (state) => {
-        const record = checkedClaim(state, claim);
-        saveOutcome(state, { ...claim, invocation: record.invocation }, outcome);
-      });
+      return store.mutate(
+        sessionId,
+        (state) => {
+          const record = checkedClaim(state, claim);
+          saveOutcome(state, { ...claim, invocation: record.invocation }, outcome);
+        },
+        held,
+      );
     },
     settleNotStarted(identity, outcome) {
-      return store.mutate(sessionId, (state) => {
-        const record = checkedRecord(state, identity);
-        if (record && record.status !== 'ready')
-          unavailable(
-            // labels-exempt: internal diagnostic; the user reads tool.execution_uncertain
-            `Tool operation ${identity.operationId} is ${record.status}, so it cannot settle as not started`,
-          );
-        if (outcome.effects !== 'not_started')
-          unavailable(
-            // labels-exempt: internal diagnostic; the user reads tool.execution_uncertain
-            `A not-started settlement of ${identity.operationId} has effects ${outcome.effects}`,
-          );
-        saveOutcome(state, identity, outcome);
-      });
+      return store.mutate(
+        sessionId,
+        (state) => {
+          const record = checkedRecord(state, identity);
+          if (record && record.status !== 'ready')
+            unavailable(
+              // labels-exempt: internal diagnostic; the user reads tool.execution_uncertain
+              `Tool operation ${identity.operationId} is ${record.status}, so it cannot settle as not started`,
+            );
+          if (outcome.effects !== 'not_started')
+            unavailable(
+              // labels-exempt: internal diagnostic; the user reads tool.execution_uncertain
+              `A not-started settlement of ${identity.operationId} has effects ${outcome.effects}`,
+            );
+          saveOutcome(state, identity, outcome);
+        },
+        held,
+      );
     },
     markUncertain(claim, reason) {
-      return store.mutate(sessionId, (state) => {
-        const record = checkedClaim(state, claim);
-        const reply = detachedReply(record);
-        state.operations[claim.operationId] = {
-          ...claim,
-          invocation: record.invocation,
-          ...(record.pageGrant ? { pageGrant: record.pageGrant } : {}),
-          ...(reply ? { reply } : {}),
-          status: 'uncertain',
-          reason,
-          detectedAt: Date.now(),
-        };
-        if (reply) movedInbox(state);
-      });
+      return store.mutate(
+        sessionId,
+        (state) => {
+          const record = checkedClaim(state, claim);
+          const reply = detachedReply(record);
+          state.operations[claim.operationId] = {
+            ...claim,
+            invocation: record.invocation,
+            ...(record.pageGrant ? { pageGrant: record.pageGrant } : {}),
+            ...(reply ? { reply } : {}),
+            status: 'uncertain',
+            reason,
+            detectedAt: Date.now(),
+          };
+          if (reply) movedInbox(state);
+        },
+        held,
+      );
     },
   };
 }

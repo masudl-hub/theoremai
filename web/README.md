@@ -650,8 +650,9 @@ Historical events can omit operation IDs for display. They cannot authorize a ne
 
 The handler validates versioned state and retries a conflicting transition at most eight times.
 Before each retry it waits a short random time, from 5 ms at first up to 200 ms.
-In one process, writes to one session take turns when they go through the same session store object. Give every handler and session boundary in a process that one object. Then only another process can make a write conflict.
+In one process, writes to one session take turns when they go through the same session store object. Give every handler and session boundary in a process that one object. Then only another process can use up a write's eight tries.
 A lookup of a tool operation only reads, and a change that leaves the state as stored calls no `compareAndSwap`. Neither one makes a new revision.
+Within one turn, a tool call's write starts from the state the turn last read or wrote, without a new `load`. If another write has landed since, `compareAndSwap` refuses it. The handler then loads the session and starts its eight tries, with no wait before the first.
 When the session is still busy after eight tries, the change is not saved and the user reads `session.busy`.
 It does not run tools inside this retry loop. Invalid state fails; it does not become an empty session.
 The previous session `load`/`save` contract is not supported. Existing unversioned state and versions 1 or 2 require an explicit host migration.

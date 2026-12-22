@@ -1412,6 +1412,7 @@ The hash covers all the accepted data: the input, the resume, the tool list, and
 A host can withhold their results when current access requires unavailable evidence.
 `lookup` checks the exact operation identity before preparation hooks run. It does not acquire a body claim.
 A settled lookup returns saved read-back only after current tool eligibility and disclosure checks.
+Those checks count the request's `promoted` tools as visible, as the run does.
 `authorizeToolReplay` checks current profile eligibility and saved disclosure without calling handlers or preparation hooks.
 If current output rules require redaction or refusal, replay fails closed. The saved action remains settled.
 Host replay callbacks also check current resource access. Running or uncertain lookups refuse execution.

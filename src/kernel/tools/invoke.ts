@@ -460,7 +460,7 @@ type InvokeStep = Pick<
   ToolStageSupport,
   'stepCalls' | 'wait' | 'bodyEnded' | 'spent' | 'steers' | 'changeTools'
 > & {
-  /** The tools the calls may use: a step's other calls change the list for the next step only. */
+  /** The tools a call may use: a step's other calls change the list for the next step only. */
   visible: readonly ToolId[];
 };
 
@@ -479,9 +479,10 @@ function runCall(
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
   const operationId = request.operationId ?? crypto.randomUUID();
   const step: InvokeStep = {
-    visible: [...snapshot.visible],
     changeTools: (_stage, change) => changeTurnTools(registry.tools, snapshot, change),
     ...given,
+    // why: A run and the check on its saved result read one list, with the request's `promoted` on it.
+    visible: [...(given?.visible ?? snapshot.visible), ...(request.promoted ?? [])],
   };
   const tool = registry.tools.get(request.name);
   const agents = invokeAgentCaller(registry, request, canaries);
@@ -660,7 +661,7 @@ async function* invokePrepared(
   return yield* executeRegisteredTool(
     invokeRegisteredCall(registry, request, profile, snapshot, callId, {
       stages,
-      visible: [...step.visible, ...(request.promoted ?? [])],
+      visible: step.visible,
       agents,
       beginBody,
       openSpan,

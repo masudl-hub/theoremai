@@ -2362,6 +2362,42 @@ Deno.test('runSession executeTool sends the guarded text a turn sends, never the
   assertEquals(String(settled.outputModel?.modelText).includes('123-45-6789'), false);
   await h.close();
 });
+Deno.test('a live call sends what a tool made for the person once it completes, and again in its place', async () => {
+  clearProfiles();
+  resetTools();
+  registerTool({
+    type: 'function',
+    name: 'live_draw_note',
+    description: 'draws a note',
+    category: 'test',
+    access: 'read-only',
+    paths: ['*'],
+    loadTier: 'T0',
+    permission: 'auto',
+    clientRenderable: { input: ['source'] },
+    input: z.object({ source: z.string() }),
+    output: z.object({ ok: z.boolean() }),
+    handler: () => ({ ok: true }),
+  });
+  const h = await openToolSession(['live_draw_note']);
+  await h.modelCalls({ id: 'c1', name: 'live_draw_note', args: { replaces: 0, source: 'v1' } });
+  await h.session.executeTool({ callId: h.id('c1') });
+  await h.modelCalls({ id: 'c2', name: 'live_draw_note', args: { replaces: 1, source: 'v2' } });
+  await h.session.executeTool({ callId: h.id('c2') });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assertEquals(
+    h.events.flatMap((event) =>
+      event.type === 'client_renderable'
+        ? [{ callId: event.callId, replaces: event.replaces, content: event.content }]
+        : [],
+    ),
+    [
+      { callId: h.id('c1'), replaces: undefined, content: { source: 'v1' } },
+      { callId: h.id('c2'), replaces: h.id('c1'), content: { source: 'v2' } },
+    ],
+  );
+  await h.close();
+});
 Deno.test('runSession executeTool answers at the reply and settles to the host alone', async () => {
   clearProfiles();
   resetTools();

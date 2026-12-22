@@ -5,7 +5,7 @@
 
 import { runTurn } from '../fixtures/registered-runner.ts';
 import '../fixtures/test-host.ts';
-import { assertEquals } from '@std/assert';
+import { assertEquals, assertThrows } from '@std/assert';
 import { z } from 'zod';
 import { TEST_OPENAI_KEY } from '../../src/guardrails/corpus/secrets.ts';
 import type { DetectSpec } from '../../src/guardrails/detectors.ts';
@@ -287,4 +287,31 @@ Deno.test('the model is asked for the number first, before the fields it writes 
     'label',
     'source',
   ]);
+});
+
+Deno.test('a tool that cannot keep what it declares for the person is refused when it registers', () => {
+  const declare = (over: Record<string, unknown>) =>
+    registerTool({
+      type: 'function',
+      name: 'draw_wrong',
+      description: 'Draws.',
+      category: 'test',
+      access: 'read-only',
+      paths: ['*'],
+      loadTier: 'T0',
+      permission: 'auto',
+      clientRenderable: { input: ['source'] },
+      input: z.object({ source: z.string() }),
+      output: z.object({ ok: z.boolean() }),
+      handler: () => ({ ok: true }),
+      ...over,
+    });
+  assertThrows(() => declare({ clientRenderable: { input: ['sorce'] } }), Error, 'sorce');
+  assertThrows(() => declare({ clientRenderable: { output: ['card'] } }), Error, 'card');
+  assertThrows(() => declare({ background: 'always' }), Error, 'background');
+  assertThrows(
+    () => declare({ input: z.object({ source: z.string(), replaces: z.string() }) }),
+    Error,
+    'replaces',
+  );
 });

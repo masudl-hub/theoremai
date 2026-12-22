@@ -19,7 +19,7 @@ import {
 } from 'react';
 import type { BackgroundJob } from '../client/transcript-groups.ts';
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
-import { ComposerMorph } from './ComposerMorph.tsx';
+import { ComposerFold, ComposerMorph } from './ComposerMorph.tsx';
 import { Icons, noIcon, useTheoremIcons } from './icons.ts';
 import { liveDuration, toolLabelText, toolNameLabel } from './labels.ts';
 import { useLabels, useToolLabelCase } from './labels-provider.tsx';
@@ -474,36 +474,23 @@ const ROW_SURFACE: CSSProperties = {
   borderRadius: RADIUS,
   background: FILL,
   boxShadow: SHADOW,
-  padding: PADDING,
+  // why: The padding is the content's, so the app's recorder reaches the surface's edges.
+  padding: 0,
   // why: As in ChatComposer: buttons follow the shell's curve, so send and the send menu are round.
   '--_button-radius': `max(var(--radius-element), calc(${RADIUS} - ${PADDING}))`,
 } as CSSProperties;
-
-/** why: The app's recorder is the surface while it stands, so it reaches the surface's edges. */
-const RECORDER_SURFACE: CSSProperties = { ...ROW_SURFACE, padding: 0, overflow: 'clip' };
-
-/** The surface while the person records, as the app draws it: nothing else of the row stands in it. */
-function RowRecorder({ children }: { children: ReactNode }) {
-  return (
-    <Card
-      elevation="none"
-      className="theorem-composer-surface"
-      data-recording=""
-      style={RECORDER_SURFACE}
-    >
-      {children}
-    </Card>
-  );
-}
+const ROW_CONTENT: CSSProperties = { padding: PADDING };
 
 /**
  * The surface: attach, the field, then the controls, the mic, and send. As the card of
- * questions, the question takes the field's line and Back and the main button the controls'.
+ * questions, the question takes the field's line and Back and the main button the controls'. While
+ * the person records with the app's own recorder, that covers it all.
  */
 function RowSurface(
-  props: Pick<ComposerRowParts, 'attach' | 'input' | 'controls' | 'record' | 'action' | 'card'> & {
-    stacked: boolean;
-  },
+  props: Pick<
+    ComposerRowParts,
+    'attach' | 'input' | 'controls' | 'record' | 'action' | 'card' | 'recorder'
+  > & { stacked: boolean },
 ) {
   const { card } = props;
   const attach = props.attach && !card ? <StackItem>{props.attach}</StackItem> : null;
@@ -516,8 +503,12 @@ function RowSurface(
       {...(card ? { 'data-theorem-ask': '' } : {})}
     >
       {/* invariant: One flex row that wraps; stacking only changes the field's width, so the layout reshapes in place. */}
-      {/* why: The whole line eases as the composer grows into the card, its new line of buttons too. */}
-      <ComposerMorph state={card ? card.step : 'compose'}>
+      {/* why: The whole line eases as the composer grows into the card or the recorder, its buttons too. */}
+      <ComposerMorph
+        state={card ? card.step : 'compose'}
+        cover={props.recorder}
+        contentStyle={ROW_CONTENT}
+      >
         {/* why: As the card, the question's line and the buttons' are two groups a theme spaces by `data-ask-lines`. */}
         <HStack gap={1} wrap="wrap" vAlign="end" {...(card ? { 'data-ask-lines': '' } : {})}>
           {props.stacked ? null : attach}
@@ -600,21 +591,20 @@ export function ChatComposerRow(props: ComposerRowParts) {
         onStop={props.onStop}
         hint={props.hint}
       />
-      {props.tray ? <RowTray tray={props.tray} chevron={props.trayChevron ?? 'swap'} /> : null}
+      <ComposerFold item={props.tray} gap={GAP} radius={TRAY_RADIUS}>
+        {(tray) => <RowTray tray={tray} chevron={props.trayChevron ?? 'swap'} />}
+      </ComposerFold>
       <RowStatus status={props.status} renderStatus={props.renderStatus} />
-      {props.recorder ? (
-        <RowRecorder>{props.recorder}</RowRecorder>
-      ) : (
-        <RowSurface
-          stacked={stacked}
-          card={props.card}
-          attach={props.attach}
-          input={props.input}
-          controls={props.controls}
-          record={props.record}
-          action={props.action}
-        />
-      )}
+      <RowSurface
+        stacked={stacked}
+        card={props.card}
+        recorder={props.recorder}
+        attach={props.attach}
+        input={props.input}
+        controls={props.controls}
+        record={props.record}
+        action={props.action}
+      />
     </VStack>
   );
 }

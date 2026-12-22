@@ -132,15 +132,83 @@ Deno.test("the app's recorder takes the composer's place in both layouts, and it
     assert(Math.abs(Date.now() - voice.since) < 5_000);
     assertEquals(document.activeElement, drawn.button('My stop'));
     assertEquals(drawn.button('Stop recording'), undefined);
-    assertEquals(drawn.host.querySelector('[contenteditable]'), null);
+    const field = drawn.host.querySelector('[contenteditable]');
+    assert(field, "the draft's field stays");
+    assert(field.closest('[inert]'), 'the draft waits under the recorder, out of reach');
     await drawn.press('My stop');
     assertEquals(drawn.staged.length, 1);
     assert(drawn.staged[0]?.type.startsWith('audio/webm'));
     assertEquals(drawn.button('My stop'), undefined);
-    assertEquals(drawn.host.querySelector('[contenteditable]')?.textContent, 'Look at this');
+    assertEquals(drawn.host.querySelector('[contenteditable]'), field);
+    assertEquals(field.textContent, 'Look at this');
+    assertEquals(field.closest('[inert]'), null);
     assertEquals(document.activeElement, drawn.button('Record voice'));
     await drawn.close();
   }
+});
+
+/** A page that can move: a theme with a duration, and each animation held until `finish`. */
+function moving() {
+  const held = new Set<{ onfinish: (() => void) | null; cancel: () => void }>();
+  Object.assign(Element.prototype, {
+    animate: () => {
+      const animation = { onfinish: null, cancel: () => held.delete(animation) };
+      held.add(animation);
+      return animation;
+    },
+    getAnimations: () => [...held],
+  });
+  const theme = document.head.appendChild(document.createElement('style'));
+  theme.textContent = '* { --duration-medium: 200ms }';
+  return {
+    finish: () =>
+      act(() => {
+        for (const animation of [...held]) {
+          held.delete(animation);
+          animation.onfinish?.();
+        }
+      }),
+    [Symbol.dispose]: () => {
+      Reflect.deleteProperty(Element.prototype, 'animate');
+      Reflect.deleteProperty(Element.prototype, 'getAnimations');
+      theme.remove();
+    },
+  };
+}
+
+Deno.test('a recorder on its way out is out of reach, and gone once it has eased away', async () => {
+  using page = moving();
+  const drawn = await composer();
+  await drawn.press('Record voice');
+  await page.finish();
+  await drawn.press('My stop');
+  assert(drawn.button('My stop')?.closest('[inert]'), 'its stop, pressed again, would record');
+  assertEquals(document.activeElement, drawn.button('Record voice'));
+  await page.finish();
+  assertEquals(drawn.button('My stop'), undefined);
+  await drawn.close();
+});
+
+Deno.test('recording again before the recorder has eased away brings it back', async () => {
+  using page = moving();
+  const drawn = await composer();
+  await drawn.press('Record voice');
+  await drawn.press('My stop');
+  await drawn.press('Record voice');
+  await page.finish();
+  assertEquals(drawn.button('My stop')?.closest('[inert]'), null);
+  assertEquals(document.activeElement, drawn.button('My stop'));
+  await drawn.close();
+});
+
+Deno.test('the tray keeps its last note while it folds away', async () => {
+  using page = moving();
+  const drawn = await composer({ pendingVoice: [NOTE] });
+  await drawn.render({ pendingVoice: [] });
+  assert(drawn.button('My note audio/webm')?.closest('[inert]'));
+  await page.finish();
+  assertEquals(drawn.button('My note audio/webm'), undefined);
+  await drawn.close();
 });
 
 Deno.test("the recorder reads the microphone's level each frame, and the composer is not drawn again", async () => {

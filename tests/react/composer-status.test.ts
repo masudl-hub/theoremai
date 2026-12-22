@@ -81,8 +81,10 @@ async function row(extra: Record<string, unknown>) {
     /** The class of each part of the row, top to bottom. */
     order: () =>
       [...(host.querySelector('.theorem-composer-row')?.children ?? [])].map((part) =>
-        ['tray', 'status', 'surface'].find((name) =>
-          part.classList.contains(`theorem-composer-${name}`),
+        ['tray', 'status', 'surface'].find(
+          (name) =>
+            part.matches(`.theorem-composer-${name}`) ||
+            part.querySelector(`:scope > div > .theorem-composer-${name}`),
         ),
       ),
     close: async () => {

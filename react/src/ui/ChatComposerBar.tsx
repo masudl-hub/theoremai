@@ -978,27 +978,32 @@ function useFileStaging(
 /** The record button, when the profile takes voice. */
 function ComposerRecordButton({
   hasVoice,
+  recording,
   voice,
   buttonRef,
 }: {
   hasVoice: boolean;
+  recording: boolean;
   voice: ReturnType<typeof useComposerVoice>;
   buttonRef: React.Ref<HTMLButtonElement>;
 }) {
   if (!hasVoice) return null;
   return (
     <RecordButton
-      recording={voice.recording}
+      recording={recording}
       onToggle={() => void voice.toggleRecording()}
       buttonRef={buttonRef}
     />
   );
 }
 
+/** why: The recorder fills the surface as it changes height (`ComposerMorph`). */
+const RECORDER_FILL: React.CSSProperties = { display: 'grid' };
+
 /**
  * What the app draws while the person records, and the record button it takes the place of.
- * why: The record button goes as the app's recorder comes, and comes back as it goes, so the focus
- * would fall to the page each time; it moves to the recorder's stop, then back to the button.
+ * why: The app's recorder covers the record button, so the focus would fall to the page as it comes
+ * and as it goes; it moves to the recorder's stop, then back to the button.
  */
 function useHostRecorder(
   voice: ReturnType<typeof useComposerVoice>,
@@ -1016,7 +1021,7 @@ function useHostRecorder(
   }, [isShown]);
   const recorder =
     voice.recordingSince !== null && renderVoice ? (
-      <div ref={recorderRef}>
+      <div ref={recorderRef} style={RECORDER_FILL}>
         {renderVoice({
           state: 'recording',
           since: voice.recordingSince,
@@ -1248,15 +1253,14 @@ function ChatComposerBarBody(props: ChatComposerBarProps) {
 type AskCard = ReturnType<typeof useAskCard>;
 
 /**
- * What Astryx's composer holds above its controls: the text field, or the card's question, eased
- * between them. Its controls line stays in both. A profile that takes no text has no field, so its
+ * What Astryx's composer holds above its controls: the text field, the card's question, or the
+ * app's recorder, eased between them. Its controls line stays in both. A profile that takes no text has no field, so its
  * card opens without the ease.
  */
 function stackedContent(parts: ComposerBarParts, card: AskCard): ReactNode {
-  if (parts.recorder) return <ComposerMorph state="recording">{parts.recorder}</ComposerMorph>;
-  if (!card && !parts.input) return parts.input;
+  if (!card && !parts.recorder && !parts.input) return parts.input;
   return (
-    <ComposerMorph state={card ? card.step : 'compose'}>
+    <ComposerMorph state={card ? card.step : 'compose'} cover={parts.recorder}>
       {card ? card.body : parts.input}
     </ComposerMorph>
   );
@@ -1327,8 +1331,10 @@ function useComposerParts(props: ChatComposerBarProps) {
   };
   const { stageFiles, stagingIssues } = useFileStaging(pendingFiles, inputs, props);
   const anotherDevice = useAnotherDeviceParts(props, stageFiles);
-  const placeholder = useComposerPlaceholder(props, voice.recording);
   const { recorder, recordRef } = useHostRecorder(voice, props.renderVoice);
+  // why: Under the app's own recorder the composer fades as it was, and says nothing of recording.
+  const isRecordingHere = voice.recording && !recorder;
+  const placeholder = useComposerPlaceholder(props, isRecordingHere);
   return {
     ...actions,
     runPrimary,
@@ -1393,7 +1399,12 @@ function useComposerParts(props: ChatComposerBarProps) {
       />
     ),
     record: (
-      <ComposerRecordButton hasVoice={Boolean(inputs.voice)} voice={voice} buttonRef={recordRef} />
+      <ComposerRecordButton
+        hasVoice={Boolean(inputs.voice)}
+        recording={isRecordingHere}
+        voice={voice}
+        buttonRef={recordRef}
+      />
     ),
     /** What the app draws while the person records; none keeps the composer. */
     recorder,

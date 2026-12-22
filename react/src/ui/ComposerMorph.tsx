@@ -39,19 +39,18 @@ function opacityNow(element: HTMLElement, atRest: number): number {
 }
 
 /**
- * How far along the change what leaves is gone, and what arrives begins, so that neither is read
- * through the other: they share the same places, as stop and attach do.
+ * How far along the change what leaves is gone and what arrives begins: they share the same places,
+ * as stop and attach do, so neither is read through the other.
  */
-const LEFT_BY = 0.5;
-const ARRIVES_FROM = 0.3;
+const HANDOVER = 0.4;
 const leaving = (from: number): Keyframe[] => [
   { opacity: from },
-  { opacity: 0, offset: LEFT_BY },
+  { opacity: 0, offset: HANDOVER },
   { opacity: 0 },
 ];
 const arriving = (from: number): Keyframe[] => [
   { opacity: from },
-  { opacity: from, offset: ARRIVES_FROM },
+  { opacity: from, offset: HANDOVER },
   { opacity: 1 },
 ];
 /** With nothing leaving to wait for. */

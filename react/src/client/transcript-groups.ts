@@ -345,19 +345,26 @@ const isOver = ({ tool }: ToolBlock) =>
   tool.state?.phase === 'error' ||
   tool.state?.phase === 'cancel';
 
+/** A call that failed, as one still to be made: its row reads as the item being worked on. */
+function asStillToMake({ tool: { state: _failed, ...tool }, ...block }: ToolBlock): ToolBlock {
+  return { ...block, tool };
+}
+
 /** The call an item's row shows: the one at work, else the last that made it, else the last. */
 function callOfItem(calls: readonly ToolBlock[], streaming: boolean): ToolBlock | undefined {
+  const last = calls.at(-1);
   return (
     calls.findLast((call) => !isOver(call)) ??
     calls.findLast(({ tool }) => tool.state?.phase === 'complete') ??
-    (streaming ? undefined : calls.at(-1))
+    (streaming && last ? asStillToMake(last) : last)
   );
 }
 
 /**
  * A reply's blocks with one call for each item its calls drew for the person, where the first of
- * them stands. A call that failed does not show while the reply goes on, since the next may draw
- * the item; when the reply ends with none that did, the last one shows.
+ * them stands. A call that failed reads as still at work while the reply goes on, since the next
+ * may draw the item, and its row keeps its place; when the reply ends with none that did, the last
+ * one shows that it failed.
  */
 export function withOneCallPerItem(
   blocks: readonly TranscriptBlock[],

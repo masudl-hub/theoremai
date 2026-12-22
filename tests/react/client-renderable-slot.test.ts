@@ -90,11 +90,19 @@ const callsShown = (calls: TranscriptBlock[], streaming: boolean): string[] =>
 
 Deno.test('an item has one row: the call at work, else the last that passed', () => {
   const failed = draws('a', 'error');
-  assertEquals(callsShown([failed], true), [], 'a failure does not show while the reply goes on');
   assertEquals(callsShown([failed, draws('b', 'running', 'a')], true), ['b']);
   assertEquals(callsShown([failed, draws('b', 'complete', 'a')], false), ['b']);
   assertEquals(callsShown([draws('a', 'complete'), draws('b', 'error', 'a')], false), ['a']);
   assertEquals(callsShown([failed, draws('b', 'error', 'a')], false), ['b'], 'nothing passed');
+});
+
+Deno.test('a failed call keeps its row while the reply goes on, as still at work', () => {
+  const rows = (streaming: boolean) =>
+    withOneCallPerItem([draws('a', 'error')], streaming).map((block) =>
+      block.kind === 'tool' ? [block.tool.callId, block.tool.state?.phase] : [],
+    );
+  assertEquals(rows(true), [['a', undefined]]);
+  assertEquals(rows(false), [['a', 'error']], 'the reply ended with nothing drawn');
 });
 
 Deno.test('items drawn side by side keep a row each, and other calls keep theirs', () => {

@@ -1094,7 +1094,7 @@ const drawMade: ChatClientRenderableSlot = (block) => {
 - The block keeps its `id` while it is drawn again, so your component stays mounted.
 - A reply can hold several. Each one stands after the call that first drew it.
 - After a reload, the block has the same `content`.
-- With the slot, an item has one row for its calls, however many times the model drew it: the call at work, or else the last one that passed. A call that fails has no row while the reply continues. If the reply ends and no call passed, the last one shows that it failed. Without the slot, each call has its own row.
+- With the slot, an item has one row for its calls, however many times the model drew it: the call at work, or else the last one that passed. While the reply continues, a call that failed keeps its row, which reads as still at work, because the model can draw the item again. If the reply ends and no call passed, the last one shows that it failed. Without the slot, each call has its own row.
 - `block.content` holds the fields as the tool declared them. Theorem does not check their type again on the page.
 - The card of questions is not passed to this slot: the composer draws it.
 

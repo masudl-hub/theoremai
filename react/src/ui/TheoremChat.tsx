@@ -45,7 +45,7 @@ import {
 import { useTheoremInterface } from '../hooks/use-theorem-interface.ts';
 import type { AnotherDeviceCaptureOptions } from './AnotherDeviceCaptureDialog.tsx';
 import type { AskComposerOptions } from './AskComposer.tsx';
-import type { ComposerInputComponent } from './ChatComposerBar.tsx';
+import type { ComposerInputComponent, ComposerVoice } from './ChatComposerBar.tsx';
 import { ChatComposerBar, type ComposerLayout } from './ChatComposerBar.tsx';
 import type { ComposerPill, ComposerPillWords, ComposerTrayChevron } from './ChatComposerRow.tsx';
 import { ChatTranscript, type ChatTranscriptProps } from './ChatTranscript.tsx';
@@ -229,6 +229,8 @@ export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
   renderComposerStatus?: (status: ChatComposerStatus) => ReactNode;
   /** Draws the words of the composer's pills; see `ChatComposerBarProps.renderPillWords`. */
   renderComposerPillWords?: (said: ComposerPillWords) => ReactNode;
+  /** Draws the composer's voice note, recording and waiting; see `ChatComposerBarProps.renderVoice`. */
+  renderComposerVoice?: (voice: ComposerVoice) => ReactNode;
   /** The line under the composer; see `ChatComposerBarProps.footnote`. */
   composerFootnote?: ReactNode;
   /** The host's own status over the composer, which holds no send; see `ChatComposerBarProps.notice`. */
@@ -337,6 +339,8 @@ export type TheoremChatComposerProps = {
   renderStatus?: (status: ChatComposerStatus) => ReactNode;
   /** Draws the words of the composer's pills; see `ChatComposerBarProps.renderPillWords`. */
   renderPillWords?: (said: ComposerPillWords) => ReactNode;
+  /** Draws the composer's voice note, recording and waiting; see `ChatComposerBarProps.renderVoice`. */
+  renderVoice?: (voice: ComposerVoice) => ReactNode;
   /** The line under the composer; see `ChatComposerBarProps.footnote`. */
   footnote?: ReactNode;
   /** The host's own status, which holds no send; see `ChatComposerBarProps.notice`. */
@@ -372,6 +376,7 @@ export function TheoremChatComposer({
   emptyAction,
   renderStatus,
   renderPillWords,
+  renderVoice,
   footnote,
   notice,
   toolLabelCase,
@@ -396,6 +401,7 @@ export function TheoremChatComposer({
       emptyAction={emptyAction}
       renderStatus={renderStatus}
       renderPillWords={renderPillWords}
+      renderVoice={renderVoice}
       footnote={footnote}
       notice={notice}
       anotherDevice={anotherDevice}
@@ -506,6 +512,7 @@ function ChatBodyComposer({
         emptyAction={body.composerEmptyAction}
         renderStatus={body.renderComposerStatus}
         renderPillWords={body.renderComposerPillWords}
+        renderVoice={body.renderComposerVoice}
         footnote={body.composerFootnote}
         notice={body.composerNotice}
         anotherDevice={body.anotherDevice}

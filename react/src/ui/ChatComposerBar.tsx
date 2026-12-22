@@ -56,6 +56,7 @@ import {
   type ChangeEvent,
   type ComponentProps,
   type ComponentType,
+  Fragment,
   type ReactNode,
   useEffect,
   useMemo,
@@ -64,6 +65,7 @@ import {
 } from 'react';
 import { stageComposerFiles } from '../client/composer-attachments.ts';
 import type { BackgroundJob } from '../client/transcript-groups.ts';
+import type { InkWaveLevels } from '../components/InkWaveform.tsx';
 import { useComposerVoice, type VoiceFailure } from '../components/use-composer-voice.ts';
 import { useEditorSelection } from '../components/use-editor-selection.ts';
 import {
@@ -111,6 +113,27 @@ export type OptionChoices = {
   values: Readonly<Record<string, string>>;
   onChange: (name: string, value: string) => void;
 };
+
+/** The composer's voice note, as `renderVoice` is given it: one being recorded, or one that waits to send. */
+export type ComposerVoice =
+  | {
+      state: 'recording';
+      /** When the recording started (`Date.now()`). */
+      since: number;
+      /** The microphone's level in `input`, 0 to 1, read each frame; `output` stays 0. */
+      levelsRef: React.RefObject<InkWaveLevels>;
+      /** Ends the recording; the note then waits to send. */
+      onStop: () => void;
+    }
+  | {
+      state: 'waiting';
+      /** The address it plays from, until it is sent or removed. */
+      src: string;
+      /** The recording's type, such as `audio/webm`; left out when the file has none. */
+      mimeType?: string;
+      /** Takes the note out of the composer. */
+      onRemove: () => void;
+    };
 
 /**
  * How the composer is laid out. `stacked` (default): Astryx's composer, the field above a row of
@@ -224,6 +247,14 @@ export type ChatComposerBarProps = {
    * pill keeps its words for screen readers. Omit to keep Theorem's.
    */
   renderPillWords?: (said: ComposerPillWords) => ReactNode;
+  /**
+   * Draws the composer's voice note. While the person records, what it draws takes the composer's
+   * place: in `row` the whole surface, in `stacked` the field and the record button. It must hold
+   * the control that calls `onStop`: Theorem draws none beside it, and puts the focus on its first
+   * button. A note that waits to send is drawn in the tray, with the control that calls `onRemove`.
+   * Omit to keep Theorem's: the record button turns to stop, and a small waveform waits.
+   */
+  renderVoice?: (voice: ComposerVoice) => ReactNode;
   /**
    * The line under the composer, the app's own: a notice such as `@theorem.composer.ai_notice`,
    * a count, or both side by side. It is one line, at the composer's start, always the same height
@@ -616,6 +647,7 @@ function PendingDrawerContent(props: {
   pendingActions: Omit<Parameters<typeof PendingRow>[0], 'message' | 'moves'>;
   onAttachmentRemove: (index: number) => void;
   onVoiceRemove: () => void;
+  renderVoice: ChatComposerBarProps['renderVoice'];
 }) {
   return (
     <VStack gap={2} width="100%">
@@ -641,13 +673,17 @@ function PendingDrawerContent(props: {
           {props.voiceFiles.map((file, index) => {
             const src = props.voiceUrls[index];
             // why: An empty src makes the browser fetch the page again; a note draws once it has its URL.
-            return src === undefined ? null : (
-              <VoiceNote
-                key={`voice:${file.name}`}
-                src={src}
-                mimeType={file.type || undefined}
-                onRemove={props.onVoiceRemove}
-              />
+            if (src === undefined) return null;
+            const note = {
+              src,
+              mimeType: file.type || undefined,
+              onRemove: props.onVoiceRemove,
+            };
+            const key = `voice:${file.name}`;
+            return props.renderVoice ? (
+              <Fragment key={key}>{props.renderVoice({ state: 'waiting', ...note })}</Fragment>
+            ) : (
+              <VoiceNote key={key} {...note} />
             );
           })}
         </HStack>
@@ -838,11 +874,20 @@ function SendMenu({
   );
 }
 
-function RecordButton({ recording, onToggle }: { recording: boolean; onToggle: () => void }) {
+function RecordButton({
+  recording,
+  onToggle,
+  buttonRef,
+}: {
+  recording: boolean;
+  onToggle: () => void;
+  buttonRef: React.Ref<HTMLButtonElement>;
+}) {
   const t = useLabels();
   const label = t(recording ? '@theorem.composer.stop_recording' : '@theorem.composer.record');
   return (
     <IconButton
+      ref={buttonRef}
       label={label}
       tooltip={label}
       size="md"
@@ -934,12 +979,53 @@ function useFileStaging(
 function ComposerRecordButton({
   hasVoice,
   voice,
+  buttonRef,
 }: {
   hasVoice: boolean;
   voice: ReturnType<typeof useComposerVoice>;
+  buttonRef: React.Ref<HTMLButtonElement>;
 }) {
   if (!hasVoice) return null;
-  return <RecordButton recording={voice.recording} onToggle={() => void voice.toggleRecording()} />;
+  return (
+    <RecordButton
+      recording={voice.recording}
+      onToggle={() => void voice.toggleRecording()}
+      buttonRef={buttonRef}
+    />
+  );
+}
+
+/**
+ * What the app draws while the person records, and the record button it takes the place of.
+ * why: The record button goes as the app's recorder comes, and comes back as it goes, so the focus
+ * would fall to the page each time; it moves to the recorder's stop, then back to the button.
+ */
+function useHostRecorder(
+  voice: ReturnType<typeof useComposerVoice>,
+  renderVoice: ChatComposerBarProps['renderVoice'],
+) {
+  const recordRef = useRef<HTMLButtonElement | null>(null);
+  const recorderRef = useRef<HTMLDivElement | null>(null);
+  const isShown = voice.recordingSince !== null && renderVoice !== undefined;
+  const wasShown = useRef(false);
+  useEffect(() => {
+    if (isShown === wasShown.current) return;
+    wasShown.current = isShown;
+    const next = isShown ? recorderRef.current?.querySelector('button') : recordRef.current;
+    next?.focus();
+  }, [isShown]);
+  const recorder =
+    voice.recordingSince !== null && renderVoice ? (
+      <div ref={recorderRef}>
+        {renderVoice({
+          state: 'recording',
+          since: voice.recordingSince,
+          levelsRef: voice.levelsRef,
+          onStop: () => void voice.toggleRecording(),
+        })}
+      </div>
+    ) : undefined;
+  return { recorder, recordRef };
 }
 
 /** The tray of messages and files waiting to send; absent while nothing waits. */
@@ -970,6 +1056,7 @@ function composerTray(
       }}
       onAttachmentRemove={props.onAttachmentRemove}
       onVoiceRemove={onVoiceRemove}
+      renderVoice={props.renderVoice}
     />
   );
   return { count: summary.count, label: composerDrawerLabel(t, summary), content };
@@ -1144,10 +1231,13 @@ function LiveComposerBarBody(props: LiveComposerBarProps) {
 
 function ChatComposerBarBody(props: ChatComposerBarProps) {
   const parts = useComposerParts(props);
-  const card = useAskCard(
+  const askCard = useAskCard(
     props.ask,
     (props.iface.inputs.attachments?.accept ?? []).filter(askUploadTakes),
   );
+  // why: A card that opens mid-recording would take the app's stop control with it, and leave the
+  // microphone on; it opens once the recording ends.
+  const card = parts.recorder ? null : askCard;
   return props.layout === 'row' ? (
     <RowComposerBar props={props} parts={parts} card={card} />
   ) : (
@@ -1163,6 +1253,7 @@ type AskCard = ReturnType<typeof useAskCard>;
  * card opens without the ease.
  */
 function stackedContent(parts: ComposerBarParts, card: AskCard): ReactNode {
+  if (parts.recorder) return <ComposerMorph state="recording">{parts.recorder}</ComposerMorph>;
   if (!card && !parts.input) return parts.input;
   return (
     <ComposerMorph state={card ? card.step : 'compose'}>
@@ -1237,6 +1328,7 @@ function useComposerParts(props: ChatComposerBarProps) {
   const { stageFiles, stagingIssues } = useFileStaging(pendingFiles, inputs, props);
   const anotherDevice = useAnotherDeviceParts(props, stageFiles);
   const placeholder = useComposerPlaceholder(props, voice.recording);
+  const { recorder, recordRef } = useHostRecorder(voice, props.renderVoice);
   return {
     ...actions,
     runPrimary,
@@ -1300,7 +1392,11 @@ function useComposerParts(props: ChatComposerBarProps) {
         control={props.generationSelect}
       />
     ),
-    record: <ComposerRecordButton hasVoice={Boolean(inputs.voice)} voice={voice} />,
+    record: (
+      <ComposerRecordButton hasVoice={Boolean(inputs.voice)} voice={voice} buttonRef={recordRef} />
+    ),
+    /** What the app draws while the person records; none keeps the composer. */
+    recorder,
     status: composerStatus({
       failure: props.failure,
       held: props.held ?? null,
@@ -1345,6 +1441,7 @@ function RowComposerBar({
       draftText={props.draftText}
       controls={parts.controls}
       record={parts.record}
+      recorder={parts.recorder}
       action={
         props.emptyAction !== undefined &&
         composerShowsEmptyAction({
@@ -1422,7 +1519,7 @@ function StackedComposerBar({
               phase={props.phase}
               onAction={props.onMenuAction}
             />
-            {parts.record}
+            {parts.recorder ? null : parts.record}
           </>
         )
       }

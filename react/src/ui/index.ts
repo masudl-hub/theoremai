@@ -75,6 +75,7 @@ export {
   type ChatComposerBarProps,
   type ComposerInputComponent,
   type ComposerLayout,
+  type ComposerVoice,
   generationOptions,
   type LiveComposerBarProps,
 } from './ChatComposerBar.tsx';

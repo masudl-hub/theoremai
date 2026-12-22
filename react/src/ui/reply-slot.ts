@@ -225,6 +225,8 @@ export type ChatVoiceNote = {
   src: string;
   /** The recording's type, such as `audio/webm`; left out when a call's result does not say. */
   mimeType?: string;
+  /** Whose note it is: the person's, or the assistant's, in a reply or a call's result. */
+  from: 'user' | 'assistant';
 };
 
 /**

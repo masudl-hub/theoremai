@@ -45,7 +45,7 @@ const { act, createElement } = React.default ?? React;
 // why: The .tsx under test transpiles to the classic JSX runtime, which reads this global.
 Object.assign(globalThis, { React: React.default ?? React });
 
-type Voice = { src: string; mimeType: string };
+type Voice = { src: string; mimeType: string; from: 'user' | 'assistant' };
 
 const sent = { id: 'u1', kind: 'user-voice', name: 'a.webm', mimeType: 'audio/webm', data: 'AAAA' };
 const saved = {
@@ -70,10 +70,10 @@ const blocks = [sent, saved, spoken, spokenSaved, done];
 
 /** Each place a transcript draws a voice note, in order. */
 const NOTES: Voice[] = [
-  { src: 'data:audio/webm;base64,AAAA', mimeType: 'audio/webm' },
-  { src: 'https://files.example/saved:b', mimeType: 'audio/m4a' },
-  { src: 'data:audio/wav;base64,BBBB', mimeType: 'audio/wav' },
-  { src: 'https://files.example/saved:c', mimeType: 'audio/mpeg' },
+  { src: 'data:audio/webm;base64,AAAA', mimeType: 'audio/webm', from: 'user' },
+  { src: 'https://files.example/saved:b', mimeType: 'audio/m4a', from: 'user' },
+  { src: 'data:audio/wav;base64,BBBB', mimeType: 'audio/wav', from: 'assistant' },
+  { src: 'https://files.example/saved:c', mimeType: 'audio/mpeg', from: 'assistant' },
 ];
 
 const resolveMedia = ({ uri }: { uri: string }) => `https://files.example/${uri}`;
@@ -104,7 +104,7 @@ Deno.test("without the slot, each voice note is Theorem's", async () => {
   assertEquals(countOf(await draw(), '<audio'), NOTES.length);
 });
 
-Deno.test("the slot gets each note's address and type, and draws in its place", async () => {
+Deno.test("the slot gets each note's address, type and whose it is, and draws in its place", async () => {
   const seen = new Map<string, Voice>();
   const html = await draw({
     voice: (voice: Voice) => {
@@ -135,9 +135,10 @@ Deno.test('a null slot draws no voice note', async () => {
 
 Deno.test("a clip in a call's result takes the slot too, and is Theorem's outside a transcript", async () => {
   const result = createElement(ToolResult, { output: null, parts: clip });
-  const player = ({ mimeType }: Voice) => createElement('i', null, `Player ${mimeType}`);
+  const player = ({ mimeType, from }: Voice) =>
+    createElement('i', null, `Player ${mimeType} ${from}`);
   const inTranscript = await shown(createElement(VoiceSlot.Provider, { value: player }, result));
-  assert(inTranscript.includes('<i>Player audio/ogg</i>'));
+  assert(inTranscript.includes('<i>Player audio/ogg assistant</i>'));
   assert(!inTranscript.includes('<audio'));
   assert((await shown(result)).includes('<audio'));
 });

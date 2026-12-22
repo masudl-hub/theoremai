@@ -107,7 +107,7 @@ function ResultLead({
       ) : null}
       {keyedByContent(audio, (clip) => clip.src).map(({ item: clip, key }) => (
         <Arrive key={key}>
-          <VoicePart src={clip.src} mimeType={clip.mimeType} />
+          <VoicePart from="assistant" src={clip.src} mimeType={clip.mimeType} />
         </Arrive>
       ))}
       {references.map((reference) => (

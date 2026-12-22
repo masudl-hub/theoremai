@@ -442,7 +442,9 @@ function Parts({ parts }: { parts: readonly InteractionPart[] }) {
           );
         }
         if (part.type === 'audio') {
-          return <VoicePart key={key} src={partSrc(part)} mimeType={part.mimeType} />;
+          return (
+            <VoicePart key={key} from="assistant" src={partSrc(part)} mimeType={part.mimeType} />
+          );
         }
         return <Token key={key} label={part.mimeType} size="sm" />;
       })}

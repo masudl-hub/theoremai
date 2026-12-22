@@ -832,7 +832,7 @@ function SavedUserFile({ block, uri }: { block: UserFileBlock; uri: string }) {
 
 function UserFileView({ block, src }: { block: UserFileBlock; src: string | undefined }) {
   if (src && block.mimeType.startsWith('audio/')) {
-    return <VoicePart src={src} mimeType={block.mimeType} />;
+    return <VoicePart from="user" src={src} mimeType={block.mimeType} />;
   }
   return <Token label={block.name} description={block.mimeType} />;
 }
@@ -994,7 +994,7 @@ function MediaBlock({ block }: { block: MediaTranscriptBlock }) {
   }
   const src = mediaSrc(block);
   if (src && block.mimeType.startsWith('audio/')) {
-    return <VoicePart src={src} mimeType={block.mimeType} />;
+    return <VoicePart from="assistant" src={src} mimeType={block.mimeType} />;
   }
   return <Text color="secondary">{block.mimeType}</Text>;
 }
@@ -1007,7 +1007,7 @@ export function ReferencedMedia({ reference }: { reference: MediaReference }) {
   const t = useLabels();
   const src = useResolvedMedia(reference);
   if (src && reference.mimeType.startsWith('audio/')) {
-    return <VoicePart src={src} mimeType={reference.mimeType} />;
+    return <VoicePart from="assistant" src={src} mimeType={reference.mimeType} />;
   }
   const media = src ? viewerItem(t, src, reference.mimeType) : undefined;
   if (media)

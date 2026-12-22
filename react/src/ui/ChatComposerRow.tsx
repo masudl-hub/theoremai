@@ -107,6 +107,8 @@ export type ComposerRowParts = {
    * line of its own, with Back and the main button under it in place of the controls.
    */
   card?: { back: ReactNode; primary: ReactNode; step: string } | null;
+  /** What the app draws while the person records (`renderVoice`): it fills the whole surface. */
+  recorder?: ReactNode;
   status?: ChatComposerStatus;
   /** Draws the status in place of Theorem's card. */
   renderStatus?: (status: ChatComposerStatus) => ReactNode;
@@ -477,6 +479,23 @@ const ROW_SURFACE: CSSProperties = {
   '--_button-radius': `max(var(--radius-element), calc(${RADIUS} - ${PADDING}))`,
 } as CSSProperties;
 
+/** why: The app's recorder is the surface while it stands, so it reaches the surface's edges. */
+const RECORDER_SURFACE: CSSProperties = { ...ROW_SURFACE, padding: 0, overflow: 'clip' };
+
+/** The surface while the person records, as the app draws it: nothing else of the row stands in it. */
+function RowRecorder({ children }: { children: ReactNode }) {
+  return (
+    <Card
+      elevation="none"
+      className="theorem-composer-surface"
+      data-recording=""
+      style={RECORDER_SURFACE}
+    >
+      {children}
+    </Card>
+  );
+}
+
 /**
  * The surface: attach, the field, then the controls, the mic, and send. As the card of
  * questions, the question takes the field's line and Back and the main button the controls'.
@@ -583,15 +602,19 @@ export function ChatComposerRow(props: ComposerRowParts) {
       />
       {props.tray ? <RowTray tray={props.tray} chevron={props.trayChevron ?? 'swap'} /> : null}
       <RowStatus status={props.status} renderStatus={props.renderStatus} />
-      <RowSurface
-        stacked={stacked}
-        card={props.card}
-        attach={props.attach}
-        input={props.input}
-        controls={props.controls}
-        record={props.record}
-        action={props.action}
-      />
+      {props.recorder ? (
+        <RowRecorder>{props.recorder}</RowRecorder>
+      ) : (
+        <RowSurface
+          stacked={stacked}
+          card={props.card}
+          attach={props.attach}
+          input={props.input}
+          controls={props.controls}
+          record={props.record}
+          action={props.action}
+        />
+      )}
     </VStack>
   );
 }

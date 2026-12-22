@@ -117,7 +117,7 @@ import {
   useToolMedia,
 } from './tool-media.tsx';
 import { transcriptBlockCopyText } from './transcript-copy-text.ts';
-import { VoiceNote } from './VoiceNote.tsx';
+import { VoicePart, VoiceSlot } from './VoicePart.tsx';
 
 type ToolBlock = Extract<TranscriptBlock, { kind: 'tool' }>;
 /** A block that is a call's row: the call, or the end of one that went on in the background. */
@@ -832,7 +832,7 @@ function SavedUserFile({ block, uri }: { block: UserFileBlock; uri: string }) {
 
 function UserFileView({ block, src }: { block: UserFileBlock; src: string | undefined }) {
   if (src && block.mimeType.startsWith('audio/')) {
-    return <VoiceNote src={src} mimeType={block.mimeType} />;
+    return <VoicePart src={src} mimeType={block.mimeType} />;
   }
   return <Token label={block.name} description={block.mimeType} />;
 }
@@ -994,7 +994,7 @@ function MediaBlock({ block }: { block: MediaTranscriptBlock }) {
   }
   const src = mediaSrc(block);
   if (src && block.mimeType.startsWith('audio/')) {
-    return <VoiceNote src={src} mimeType={block.mimeType} />;
+    return <VoicePart src={src} mimeType={block.mimeType} />;
   }
   return <Text color="secondary">{block.mimeType}</Text>;
 }
@@ -1007,7 +1007,7 @@ export function ReferencedMedia({ reference }: { reference: MediaReference }) {
   const t = useLabels();
   const src = useResolvedMedia(reference);
   if (src && reference.mimeType.startsWith('audio/')) {
-    return <VoiceNote src={src} mimeType={reference.mimeType} />;
+    return <VoicePart src={src} mimeType={reference.mimeType} />;
   }
   const media = src ? viewerItem(t, src, reference.mimeType) : undefined;
   if (media)
@@ -2134,31 +2134,33 @@ export function ChatTranscript<Host extends JsonObject = JsonObject>(
   return (
     <TheoremLabelsProvider toolLabelCase={props.toolLabelCase}>
       <AppSlots.Provider value={slots}>
-        <ReplySlot.Provider value={replySlot}>
-          <DetailsSlot.Provider value={detailsSlot}>
-            <ShowUsage.Provider value={props.usage === true}>
-              <RenderRef.Provider value={props.renderRef}>
-                <ShowToolData.Provider value={props.showToolData !== false}>
-                  <ShowToolDurations.Provider value={props.showToolDurations !== false}>
-                    <ToolFailureReasonKinds.Provider value={failureKinds}>
-                      <ShowWorkStatus.Provider value={props.showWorkStatus !== false}>
-                        <ShowResumedNotice.Provider value={props.showResumedNotice !== false}>
-                          <NameTiming.Provider value={props.nameAppears ?? 'at-start'}>
-                            <ChatTranscriptBody
-                              {...props}
-                              turnKeyOf={turnKeyOf}
-                              turnTimeOf={turnTimeOf}
-                            />
-                          </NameTiming.Provider>
-                        </ShowResumedNotice.Provider>
-                      </ShowWorkStatus.Provider>
-                    </ToolFailureReasonKinds.Provider>
-                  </ShowToolDurations.Provider>
-                </ShowToolData.Provider>
-              </RenderRef.Provider>
-            </ShowUsage.Provider>
-          </DetailsSlot.Provider>
-        </ReplySlot.Provider>
+        <VoiceSlot.Provider value={slots.voice}>
+          <ReplySlot.Provider value={replySlot}>
+            <DetailsSlot.Provider value={detailsSlot}>
+              <ShowUsage.Provider value={props.usage === true}>
+                <RenderRef.Provider value={props.renderRef}>
+                  <ShowToolData.Provider value={props.showToolData !== false}>
+                    <ShowToolDurations.Provider value={props.showToolDurations !== false}>
+                      <ToolFailureReasonKinds.Provider value={failureKinds}>
+                        <ShowWorkStatus.Provider value={props.showWorkStatus !== false}>
+                          <ShowResumedNotice.Provider value={props.showResumedNotice !== false}>
+                            <NameTiming.Provider value={props.nameAppears ?? 'at-start'}>
+                              <ChatTranscriptBody
+                                {...props}
+                                turnKeyOf={turnKeyOf}
+                                turnTimeOf={turnTimeOf}
+                              />
+                            </NameTiming.Provider>
+                          </ShowResumedNotice.Provider>
+                        </ShowWorkStatus.Provider>
+                      </ToolFailureReasonKinds.Provider>
+                    </ShowToolDurations.Provider>
+                  </ShowToolData.Provider>
+                </RenderRef.Provider>
+              </ShowUsage.Provider>
+            </DetailsSlot.Provider>
+          </ReplySlot.Provider>
+        </VoiceSlot.Provider>
       </AppSlots.Provider>
     </TheoremLabelsProvider>
   );

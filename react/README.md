@@ -330,7 +330,7 @@ A tool can also return a **reference**: `{ type, mimeType, uri }`, such as a `gs
 
 In the transcript, a picture shows at half its width, at the picture's own shape, never cropped or stretched. A tall picture fills its column too, whole, as tall as its shape makes it. A picture never shows wider than its own pixel width, so a small picture is never blown up. Pictures shown together are a masonry of two columns, and each picture goes under the shorter column. Sent pictures sit at the right, a tool's at the left. Each file name holds its picture's place until the page has read the shapes of all the pictures in the group, so no picture moves as it loads. A video shows as a small square.
 
-A file the person sent works the same way after your app saves it. When you load a saved conversation, give the person's file as a `user-attachment` or `user-voice` block with `uri` and `type` in place of `data`, and your own values for the file in `metadata` if you need them. The chat shows it on the person's side through `resolveMedia`: a picture, a voice note to play, or the file name. A voice note that is not playing holds its wave still and asks the page for no frames, so a chat with many notes costs no time when they are paused.
+A file the person sent works the same way after your app saves it. When you load a saved conversation, give the person's file as a `user-attachment` or `user-voice` block with `uri` and `type` in place of `data`, and your own values for the file in `metadata` if you need them. The chat shows it on the person's side through `resolveMedia`: a picture, a voice note to play, or the file name. A voice note that is not playing holds its wave still and asks the page for no frames, so a chat with many notes costs no time when they are paused. To play voice notes in your own player, use `slots.voice` (see [Draw the name, the calls, and the words yourself](#draw-the-name-the-calls-and-the-words-yourself)).
 
 ### Your own media viewer
 
@@ -1028,7 +1028,7 @@ These rules apply:
 
 ### Draw the name, the calls, and the words yourself
 
-Seven more `slots` stand in for parts the transcript draws. Use them to change how a part looks or moves. Each one you leave out keeps the transcript's own.
+Nine more `slots` stand in for parts the transcript draws. Use them to change how a part looks or moves. Each one you leave out keeps the transcript's own.
 
 | Slot | Stands in for | Receives |
 | --- | --- | --- |
@@ -1040,6 +1040,7 @@ Seven more `slots` stand in for parts the transcript draws. Use them to change h
 | `askAnswers` | A card's answers, under the row of the call that asked: each question over its answer, or one line that the person skipped. They take the place of a message of the person's own. | The answers (`ChatAskAnswers`: `tool`, `card`, `response`, `files`, the photos and videos its uploads name by place (`SentFile`), and `delivery`: `'sent'`, `'sending'` or `'not_sent'`), then Theorem's part, to keep, wrap, or replace. Pass `askAnswers: null` to show nothing. Sending and Not sent with Retry show under it either way. |
 | `askDate` | How a date the person picked reads in a card's answers. | The day as YYYY-MM-DD; return its words. A range reads its two days with `@theorem.ask.answer_date_range`. Default: the locale's weekday, day, month and year. |
 | `sources` | Each row of sources in a reply: a chip for each source that fits, then one that opens the rest. A reply's sources are one row under its words; with `bodyKindPlacement={{}}`, a row for each run of them where they were cited. | The row (`ChatSourceRow`: `citations`, its sources as the chips draw them; `blocks`, the citation blocks it draws; `message`, the reply's blocks, the calls the sources came from among them; and `streaming`), then Theorem's part, to keep, wrap, or replace. Pass `sources: null` to show nothing. |
+| `voice` | Each voice note: one the person sent, one in a reply, and a clip in a call's result. A voice note that waits in the composer is not in the transcript and keeps Theorem's part. | The note (`ChatVoiceNote`: `src`, the address it plays from, and `mimeType`, left out when a call's result does not say it), then Theorem's part, to keep, wrap, or replace. Pass `voice: null` to show nothing. A saved file reaches the slot once `resolveMedia` returns its address; until then, the chat shows the file name. |
 
 `streaming` is `true` while the reply is on its way. A call's `key` is its operation id, or its call id. It stays the same from the live reply to the saved one.
 

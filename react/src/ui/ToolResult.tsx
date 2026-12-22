@@ -22,7 +22,7 @@ import { PageMediaViewer } from './media-viewer.tsx';
 import { keyedByContent } from './row-keys.ts';
 import { ShapedData } from './ShapedData.tsx';
 import { ChartCard } from './trace-patterns.tsx';
-import { VoiceNote } from './VoiceNote.tsx';
+import { VoicePart } from './VoicePart.tsx';
 
 const ToolResultChart = lazy(() =>
   import('./ToolResultCharts.tsx').then((module) => ({ default: module.ToolResultChart })),
@@ -107,7 +107,7 @@ function ResultLead({
       ) : null}
       {keyedByContent(audio, (clip) => clip.src).map(({ item: clip, key }) => (
         <Arrive key={key}>
-          <VoiceNote src={clip.src} mimeType={clip.mimeType} />
+          <VoicePart src={clip.src} mimeType={clip.mimeType} />
         </Arrive>
       ))}
       {references.map((reference) => (

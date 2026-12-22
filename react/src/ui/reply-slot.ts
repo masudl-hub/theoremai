@@ -219,6 +219,21 @@ export type ChatSourceRow = {
  */
 export type ChatSourcesSlot = null | ((sources: ChatSourceRow, standard: ReactNode) => ReactNode);
 
+/** A voice note as the transcript's `voice` slot is given it. */
+export type ChatVoiceNote = {
+  /** The address it plays from. For a file your app saved, it is what `resolveMedia` returned. */
+  src: string;
+  /** The recording's type, such as `audio/webm`; left out when a call's result does not say. */
+  mimeType?: string;
+};
+
+/**
+ * Draws each voice note in the transcript: one the person sent, one in a reply, and a clip in a
+ * call's result. Left out, Theorem draws its own: a small waveform that plays when it is pressed.
+ * `null` draws nothing. A function gets the note and Theorem's part, to keep, wrap, or replace.
+ */
+export type ChatVoiceSlot = null | ((voice: ChatVoiceNote, standard: ReactNode) => ReactNode);
+
 /** What the app draws in the transcript's slots. */
 export type ChatTranscriptSlots<Host extends JsonObject = JsonObject> = {
   /** Under each reply, inside its message. */
@@ -242,6 +257,8 @@ export type ChatTranscriptSlots<Host extends JsonObject = JsonObject> = {
   askDate?: ChatAskDateSlot;
   /** In place of a reply's row of sources; see {@link ChatSourcesSlot}. */
   sources?: ChatSourcesSlot;
+  /** In place of each voice note; see {@link ChatVoiceSlot}. */
+  voice?: ChatVoiceSlot;
   /** In place of the Markdown of a reply's words and thoughts. */
   markdown?: ChatMarkdownSlot;
   /**

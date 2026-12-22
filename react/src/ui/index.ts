@@ -165,6 +165,8 @@ export type {
   ChatToolCallsSlot,
   ChatTranscriptSlots,
   ChatTurnStatus,
+  ChatVoiceNote,
+  ChatVoiceSlot,
 } from './reply-slot.ts';
 export { InPlace, PaneLayout, PanePanel, Prose, RaisedPane } from './SidePanel.tsx';
 export type { SentFile } from './sent-files.ts';

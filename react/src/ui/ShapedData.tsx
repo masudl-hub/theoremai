@@ -43,7 +43,7 @@ import { useLabels } from './labels-provider.tsx';
 import { useMarkdownPlugins } from './markdown-plugins.tsx';
 import { type MediaViewerItem, useMediaViewer } from './media-viewer.tsx';
 import { keyedByContent } from './row-keys.ts';
-import { VoiceNote } from './VoiceNote.tsx';
+import { VoicePart } from './VoicePart.tsx';
 
 /**
  * Tool call data and structured replies drawn by their shape instead of as
@@ -442,7 +442,7 @@ function Parts({ parts }: { parts: readonly InteractionPart[] }) {
           );
         }
         if (part.type === 'audio') {
-          return <VoiceNote key={key} src={partSrc(part)} mimeType={part.mimeType} />;
+          return <VoicePart key={key} src={partSrc(part)} mimeType={part.mimeType} />;
         }
         return <Token key={key} label={part.mimeType} size="sm" />;
       })}

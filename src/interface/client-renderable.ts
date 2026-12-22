@@ -168,7 +168,8 @@ export function withoutClientRenderables(blocks: readonly TranscriptBlock[]): Tr
  * declarations `tools` holds now: a tool no longer registered shows nothing. Each item stands after
  * the call that first drew it and shows the last call that drew it. When a page starts after that
  * first call, the item stands at the first call the page holds. Run it before `blockWithoutToolData`,
- * which takes away what it reads. Blocks already there are built again, never doubled.
+ * which takes away what it reads. Blocks already there are built again, never doubled. An item has the
+ * `host` value of the call it stands after, so it stays in that call's reply.
  */
 export function withClientRenderables(
   blocks: readonly TranscriptBlock[],
@@ -192,6 +193,7 @@ export function withClientRenderables(
       name: tool.name,
       callId: tool.callId,
       content,
+      ...(root.host ? { host: root.host } : {}),
     });
   }
   return saved.flatMap((block) => {

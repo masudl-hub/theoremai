@@ -72,11 +72,13 @@ import {
   promptReplyKey,
   promptTime,
   type StepLayout,
+  type ToolBlock,
   type TraceItem,
   type TranscriptTurnGroup,
   type TurnUsage,
   takenAnswers,
   toolCallLabel,
+  withOneCallPerItem,
   workStatus,
 } from '../client/transcript-groups.ts';
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
@@ -125,7 +127,6 @@ import {
 import { transcriptBlockCopyText } from './transcript-copy-text.ts';
 import { VoicePart, VoiceSlot } from './VoicePart.tsx';
 
-type ToolBlock = Extract<TranscriptBlock, { kind: 'tool' }>;
 /** A block that is a call's row: the call, or the end of one that went on in the background. */
 type ToolRowBlock = Extract<TranscriptBlock, { kind: 'tool' | 'tool-end' }>;
 
@@ -1875,7 +1876,11 @@ const AssistantTurn = memo(function AssistantTurn(props: AssistantTurnProps) {
   const showResumed = useContext(ShowResumedNotice);
   const resumed = showResumed ? resumedNotice(props.blocks) : undefined;
   const elapsedMs = useTurnElapsed(props.streaming, props.startedAt, props.workedMs);
-  const { trace, gatedTools, body, hasTrace, hasSteps } = composeAssistantTurn(props.blocks, {
+  // why: Where the app draws the item, its row is about the item; without the slot, each call is all there is to see.
+  const worked = clientRenderable
+    ? withOneCallPerItem(props.blocks, props.streaming)
+    : props.blocks;
+  const { trace, gatedTools, body, hasTrace, hasSteps } = composeAssistantTurn(worked, {
     ...(props.bodyKindPlacement !== undefined
       ? { bodyKindPlacement: props.bodyKindPlacement }
       : {}),

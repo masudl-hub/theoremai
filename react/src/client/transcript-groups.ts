@@ -47,16 +47,19 @@ export type TranscriptTurnGroup =
       host?: NonNullable<TranscriptBlock['host']>[];
     };
 
+/** A call in a reply. */
+export type ToolBlock = Extract<TranscriptBlock, { kind: 'tool' }>;
+
 export type TraceItem =
   | { kind: 'reasoning'; id: string; text: string }
   | { kind: 'narration'; id: string; text: string }
-  | { kind: 'tool'; id: string; block: Extract<TranscriptBlock, { kind: 'tool' }> };
+  | { kind: 'tool'; id: string; block: ToolBlock };
 
 export type ComposedAssistantTurn = {
   /** Ordered reasoning / narration / tools for the disclosure. */
   trace: TraceItem[];
   /** Gate tools rendered as interactive cards outside the collapsed list. */
-  gatedTools: Extract<TranscriptBlock, { kind: 'tool' }>[];
+  gatedTools: ToolBlock[];
   /** Final answer segments (text / media / structured / grounding / evidence / error). */
   body: TranscriptBlock[];
   /** True when the disclosure control should appear. */
@@ -333,8 +336,56 @@ export function workStatus(args: {
   return args.hasSteps ? { phase: 'worked' } : null;
 }
 
-function isGatedTool(block: TranscriptBlock): block is Extract<TranscriptBlock, { kind: 'tool' }> {
+function isGatedTool(block: TranscriptBlock): block is ToolBlock {
   return block.kind === 'tool' && block.tool.state?.phase === 'gate';
+}
+
+const isOver = ({ tool }: ToolBlock) =>
+  tool.state?.phase === 'complete' ||
+  tool.state?.phase === 'error' ||
+  tool.state?.phase === 'cancel';
+
+/** The call an item's row shows: the one at work, else the last that made it, else the last. */
+function callOfItem(calls: readonly ToolBlock[], streaming: boolean): ToolBlock | undefined {
+  return (
+    calls.findLast((call) => !isOver(call)) ??
+    calls.findLast(({ tool }) => tool.state?.phase === 'complete') ??
+    (streaming ? undefined : calls.at(-1))
+  );
+}
+
+/**
+ * A reply's blocks with one call for each item its calls drew for the person, where the first of
+ * them stands. A call that failed does not show while the reply goes on, since the next may draw
+ * the item; when the reply ends with none that did, the last one shows.
+ */
+export function withOneCallPerItem(
+  blocks: readonly TranscriptBlock[],
+  streaming: boolean,
+): TranscriptBlock[] {
+  const items = new Map<string, ToolBlock[]>();
+  const itemOf = new Map<ToolBlock, string>();
+  // why: A call the model is still writing has no `renders`; the item it drafts names it.
+  const drafting = new Map<string, string>();
+  for (const [at, block] of blocks.entries()) {
+    const first = blocks[at - 1];
+    if (block.kind !== 'client-renderable' || first?.kind !== 'tool') continue;
+    drafting.set(block.callId, first.tool.renders?.replaces ?? first.tool.callId);
+  }
+  for (const block of blocks) {
+    if (block.kind !== 'tool') continue;
+    const { callId, renders } = block.tool;
+    const item = renders ? (renders.replaces ?? callId) : drafting.get(callId);
+    if (item === undefined) continue;
+    itemOf.set(block, item);
+    items.set(item, [...(items.get(item) ?? []), block]);
+  }
+  return blocks.flatMap((block) => {
+    const item = block.kind === 'tool' ? itemOf.get(block) : undefined;
+    const calls = item === undefined ? undefined : items.get(item);
+    if (!calls) return [block];
+    return calls[0] === block ? (callOfItem(calls, streaming) ?? []) : [];
+  });
 }
 
 /** The last call that folds: a call that asked the person stays in the open with the words around it. */

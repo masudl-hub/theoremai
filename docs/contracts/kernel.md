@@ -937,7 +937,7 @@ A function tool that makes something the person should see names its fields in `
 
 **Last good state.** While an item is drawn again, its block holds the last `content` that passed and the new `draft`. If the new call fails, the `draft` goes and the `content` stands. When the reply stops, an item that never passed goes.
 
-**Never saved.** A store keeps the calls, not the blocks. `withClientRenderables(blocks, tools)` builds the blocks again from the saved calls and the tools' declarations, so a renamed field or a tool no longer registered shows nothing in older conversations. `withoutClientRenderables` takes the blocks out before a save.
+**Never saved.** A store keeps the calls, not the blocks. `withClientRenderables(blocks, tools)` builds the blocks again from the saved calls and the tools' declarations, so a renamed field or a tool no longer registered shows nothing in older conversations. Each block gets the `host` value of the call it stands after. `withoutClientRenderables` takes the blocks out before a save.
 
 `tools.showData` does not apply to this content. `ask_user_question` declares its card this way (`{ output: ['status', 'kind', 'prompt', 'card', 'allows'] }`).
 

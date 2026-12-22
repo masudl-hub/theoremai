@@ -167,8 +167,15 @@ interface HostSpan {
  * boundary the detector reads, so it returns at once and does not wait on anything. If it throws,
  * or returns a span outside the text, the text does not cross. It also reads the text a trace
  * stores, where there is no `boundary`; a text it fails on there is stored as a placeholder.
+ *
+ * `tool` names the tool whose content for the person the text is (`clientRenderable`), so a host
+ * that knows the language its tool's content is written in reads what it says and not its syntax.
+ * The reply's own text has none.
  */
-type HostFind = (text: string, context: { boundary?: Boundary }) => readonly HostSpan[];
+type HostFind = (
+  text: string,
+  context: { boundary?: Boundary; tool?: string },
+) => readonly HostSpan[];
 
 /**
  * A detector of the host's own, under a key with a dot. It reads with `patterns`, `find`, or both,

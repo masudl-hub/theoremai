@@ -350,6 +350,43 @@ Deno.test('the model is asked for the number first, before the fields it writes 
   ]);
 });
 
+/** Blocks `id=`, as a host blocks its tools' own field names; in `draw_note` it is the drawing's syntax. */
+const NAMES: DetectSpec = {
+  'acme.names': {
+    label: 'Names',
+    at: { reply: 'block' },
+    find: (text, { tool }) => {
+      const read = tool === 'draw_note' ? text.replace(/(?<=<\w+ id)=/g, ' ') : text;
+      return [...read.matchAll(/\bid=/g)].map(({ index }) => ({ start: index, end: index + 3 }));
+    },
+  },
+};
+
+Deno.test("a host's detector knows whose content it reads, so markup is not taken for a leak", async () => {
+  const markup = `<leaf id='a'/>`.repeat(40);
+  const { events } = await reply([[draws('one', 0, markup)]], NAMES);
+  const source = eventsOf(events, 'client_renderable_draft')
+    .filter(({ field }) => field === 'source')
+    .map(({ text }) => text)
+    .join('');
+  assertEquals(source.length > 0 && markup.startsWith(source), true);
+  assertEquals(
+    eventsOf(events, 'client_renderable').map(({ content }) => content.source),
+    [markup],
+  );
+});
+
+Deno.test("what a host's detector finds in the words of a drawing still stops it, drafts included", async () => {
+  const markup = `<leaf id='a'/>`.repeat(40);
+  const { events } = await reply([[draws('one', 0, `${markup} id=7 ${markup}`)]], NAMES);
+  const source = eventsOf(events, 'client_renderable_draft')
+    .filter(({ field }) => field === 'source')
+    .map(({ text }) => text)
+    .join('');
+  assertEquals(source.includes('id=7'), false);
+  assertEquals(eventsOf(events, 'client_renderable'), []);
+});
+
 Deno.test('a call read again from its saved outcome still shows what it made, without running', async () => {
   let runs = 0;
   registerTool({

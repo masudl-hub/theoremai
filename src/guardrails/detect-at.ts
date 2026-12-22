@@ -95,6 +95,8 @@ interface DetectScope extends LeakScope, Pick<GuardrailContext, 'givenUrls' | 'o
   callable?: readonly string[];
   /** Set where a tool's output or error is read: `injection` also reads it for orders aimed at the agent. */
   fromTool?: boolean;
+  /** The tool whose content for the person is read (`clientRenderable`), for a host's `find`. */
+  tool?: string;
 }
 
 const NO_SCOPE: DetectScope = {};
@@ -282,9 +284,13 @@ function thrownType(err: unknown): string {
 }
 
 /** What a host's `find` matched in `text`, or how it failed. */
-function foundBy(find: HostFind, text: string, boundary?: Boundary): RedactSpan[] | FailedFind {
+function foundBy(
+  find: HostFind,
+  text: string,
+  context: Parameters<HostFind>[1] = {},
+): RedactSpan[] | FailedFind {
   try {
-    const spans = find(text, boundary ? { boundary } : {});
+    const spans = find(text, context);
     // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     const said = 'find returned no list of stretches inside the text';
     const outside = { signal: 'find_result', reason: said, summary: said } as const;
@@ -309,7 +315,12 @@ function foundBy(find: HostFind, text: string, boundary?: Boundary): RedactSpan[
   }
 }
 
-function hostReader(host: HostDetector, boundary: Boundary, chosen: Reader['chosen']): Reader {
+function hostReader(
+  host: HostDetector,
+  boundary: Boundary,
+  chosen: Reader['chosen'],
+  { tool }: DetectScope,
+): Reader {
   const rule = detectRule(host.id);
   return {
     key: host.id,
@@ -319,7 +330,7 @@ function hostReader(host: HostDetector, boundary: Boundary, chosen: Reader['chos
     spans(text) {
       const matched = hostSpans(text, host.matchers, 'host');
       if (!host.find) return matched;
-      const found = foundBy(host.find, text, boundary);
+      const found = foundBy(host.find, text, { boundary, ...(tool ? { tool } : {}) });
       if (!Array.isArray(found)) {
         const by = `Host detector '${host.id}'`;
         return { ...found, reason: `${by} ${found.reason}`, summary: `${by} ${found.summary}` };
@@ -362,7 +373,7 @@ function readersAt(
     });
   }
   for (const host of hostAt(boundary, detect)) {
-    readers.push(hostReader(host, boundary, host.actions[boundary] as Reader['chosen']));
+    readers.push(hostReader(host, boundary, host.actions[boundary] as Reader['chosen'], scope));
   }
   return keys ? readers.filter(({ key }) => keys.includes(key)) : readers;
 }

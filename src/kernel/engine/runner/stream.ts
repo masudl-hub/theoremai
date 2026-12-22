@@ -1,6 +1,11 @@
 import type { Boundary } from '../../../guardrails/boundaries.ts';
 import { isStreamedCanaryEvent, type StreamedReplyEvent } from '../../../guardrails/canary.ts';
-import { type Detection, detectEvent, leakScopeOf } from '../../../guardrails/detect-at.ts';
+import {
+  type Detection,
+  detectEvent,
+  leakScopeOf,
+  scopeOf,
+} from '../../../guardrails/detect-at.ts';
 import {
   eventLeak,
   isPromptLeakHit,
@@ -243,7 +248,12 @@ class RenderableDrafts {
       if (typeof value !== 'string') continue;
       const shown = call.fields.get(field) ?? {
         read: 0,
-        drafts: new DraftReader(() => createDraftGate(this.policy, this.context, 'reply')),
+        drafts: new DraftReader(() =>
+          createDraftGate(this.policy, this.context, 'reply', {
+            ...scopeOf(this.policy, this.context),
+            tool: name,
+          }),
+        ),
       };
       call.fields.set(field, shown);
       const piece = value.slice(shown.read);

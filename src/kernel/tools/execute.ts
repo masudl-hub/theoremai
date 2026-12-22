@@ -866,7 +866,7 @@ function* readRendered(
     guard.provenance,
     guard.policy,
     reply?.boundary ?? 'reply',
-    reply?.scope,
+    { ...reply?.scope, tool: tool.name },
   );
   if (read.event) yield { type: 'guardrail', guardrail: read.event };
   if (!isRecord(read.value)) return { withheld: blockedOutput(guard) };
@@ -1690,7 +1690,7 @@ function readArguments(
     provenance,
     policy,
     call.stages?.reply?.boundary ?? 'reply',
-    call.stages?.reply?.scope,
+    { ...call.stages?.reply?.scope, tool: call.name },
   );
   if (read.event) events.push(read.event);
   if (!isRecord(read.value)) return { events };

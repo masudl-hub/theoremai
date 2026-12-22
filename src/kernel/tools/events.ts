@@ -13,6 +13,7 @@ import { isRecord } from '../util/record.ts';
 import type { ToolAccess } from '../vocabulary.ts';
 import { accessOfParsed, toolAccessForCall } from './access.ts';
 import { fillActivityLabel, type LabelName, toolNameInWords } from './activity-label.ts';
+import type { ClientRenderableContent } from './client-renderable.ts';
 import { formatToolFailureForModel, formatToolResult } from './model-text.ts';
 import { inputForModel } from './model-view.ts';
 import type { ToolOperationClaim } from './operation.ts';
@@ -36,6 +37,10 @@ export type ToolCallBase = Pick<ToolPhaseEvent, 'name' | 'callId'> & {
    * the input; absent when the tool has no `request` label or a placeholder has no value.
    */
   request?: string;
+  /** What the call made for the person, set once the `reply` guardrails read it. */
+  content?: ClientRenderableContent;
+  /** What the model is told after the call's result: the number of the item it drew. */
+  itemNote?: string;
 };
 
 export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -138,9 +143,10 @@ export function toolCallRequestEvent(
     reasoning,
     stepId,
     stepCallCount,
+    item,
     activity,
     access,
-  }: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount'> & CallFacts = {},
+  }: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount' | 'item'> & CallFacts = {},
 ): TurnEventOf<'tool'> {
   return {
     type: 'tool',
@@ -154,8 +160,18 @@ export function toolCallRequestEvent(
       ...(reasoning?.length ? { reasoning } : {}),
       ...(stepId ? { stepId } : {}),
       ...(stepCallCount ? { stepCallCount } : {}),
+      ...(item ? { item } : {}),
     },
   };
+}
+
+/** What a completed call made for the person; nothing when it made none. */
+export function* clientRenderableEvents(
+  base: ToolCallBase,
+  content: ClientRenderableContent | undefined,
+): Generator<TurnEvent> {
+  if (!content || Object.keys(content).length === 0) return;
+  yield { type: 'client_renderable', callId: base.callId, name: base.name, content };
 }
 
 /** Unique: readers join a call's events by it. */

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { TheoremError } from '../../guardrails/error.ts';
 import { labelText } from '../../guardrails/labels.ts';
 import type { StepCall } from '../stages.ts';
+import { type ClientRenderable, REPLACES_FIELD, rendersInput } from './client-renderable.ts';
 import { zodJsonSchema } from './schema.ts';
 
 const FIELD = 'after';
@@ -16,12 +17,14 @@ const kernelFields = new WeakSet<z.ZodType>();
 /**
  * `input` with a field the kernel adds for the model. A tool's own field of that name is refused,
  * never replaced. A field the kernel added before stays, so a registered tool registers again.
+ * `place: 'first'` puts it before the tool's own fields, for a value read before they arrive.
  */
 export function withModelField<TIn>(
   name: string,
   input: z.ZodType<TIn>,
   field: string,
   shape: () => z.ZodType,
+  place: 'first' | 'last' = 'last',
 ): z.ZodType<TIn> {
   const added = () => {
     const made = shape();
@@ -37,7 +40,10 @@ export function withModelField<TIn>(
           `Tool '${name}' sets ${field}, and its input already has a field of that name`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
         );
       }
-      return schema.safeExtend({ [field]: added() });
+      const extended = schema.safeExtend({ [field]: added() });
+      if (place === 'last') return extended;
+      const { [field]: placed, ...own } = extended.shape;
+      return z.core.clone(extended, { ...extended.def, shape: { [field]: placed, ...own } });
     }
     if (schema instanceof z.ZodDiscriminatedUnion) {
       const options = (schema.options as z.ZodType[]).map(ordered);
@@ -63,16 +69,18 @@ export function withCallOrder<TIn>(name: string, input: z.ZodType<TIn>): z.ZodTy
 }
 
 /**
- * A registered tool's input schema as the tool declared it: without the `after` field the kernel
- * added for the model, and a union without the root `type` its JSON Schema was given. Registering
- * the tool again from it adds the field once, to the same union.
+ * A registered tool's input schema as the tool declared it: without the fields the kernel
+ * added for the model (`after`, and `replaces` on a tool whose arguments are for the person), and a union without the root `type` its JSON Schema was given. Registering
+ * the tool again from it adds each field once, to the same union.
  */
 export function declaredInputSchema(tool: {
   after?: boolean;
+  clientRenderable?: ClientRenderable;
   inputSchema: Record<string, unknown>;
 }): Record<string, unknown> {
   const declared = zodJsonSchema(tool.inputSchema);
-  return tool.after ? withoutField(declared, FIELD) : declared;
+  const unordered = tool.after ? withoutField(declared, FIELD) : declared;
+  return rendersInput(tool) ? withoutField(unordered, REPLACES_FIELD) : unordered;
 }
 
 function withoutField(schema: Record<string, unknown>, field: string): Record<string, unknown> {

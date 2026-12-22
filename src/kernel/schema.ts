@@ -681,6 +681,10 @@ export const EXTRA_FIELDS: Record<string, FieldMeta> = withFieldDocs({
     ...field("'page'", ['page']),
     unset: 'Its handler',
   },
+  'registerTool.clientRenderable': {
+    ...field('{ input: string[] } | { output: string[] }'),
+    unset: 'Nothing is made for the person',
+  },
   'registerTool.steps': {
     ...field('Record<string, ToolStepDef>'),
     unset: 'No steps',

@@ -32,8 +32,15 @@ import type {
 } from '../../../guardrails/types.ts';
 import { ANSWER_TOOL, answersByTool } from '../../answer-tool.ts';
 import { profileTurnOutputs } from '../../registry/profile-outputs.ts';
+import {
+  contentOf,
+  type RenderedItems,
+  renderedInputFields,
+  splitReplaces,
+} from '../../tools/client-renderable.ts';
 import { toolArgumentsBoundary } from '../../tools/execute.ts';
 import type { ToolRegistry } from '../../tools/registry.ts';
+import type { TurnEventOf } from '../../turn-events.ts';
 import type {
   ModelEvent,
   ModelRequest,
@@ -42,6 +49,7 @@ import type {
   TurnEvent,
   TurnModel,
 } from '../../types.ts';
+import { partialJsonObject } from '../../util/partial-json.ts';
 import type { CallTrace, StreamCheck } from '../turn-trace.ts';
 
 /** What the stream yields to the step runner: every provider event but `response`, which only the trace reads. */
@@ -161,12 +169,7 @@ class StructuredDrafts {
   private readonly generation: ShownGeneration;
 
   /** Reads the stream's own checks off what the step knows of the turn. */
-  constructor(
-    seen: Pick<
-      StreamArgs,
-      'profile' | 'generation' | 'privateSystem' | 'givenUrls' | 'canaryGiven' | 'ownTools'
-    >,
-  ) {
+  constructor(seen: SeenByChecks) {
     const policy = resolveGuardrailPolicy(seen.profile.guardrails);
     const context = streamContext(seen, policy);
     this.drafts = new DraftReader(() => createDraftGate(policy, context, 'reply_structured'));
@@ -193,6 +196,68 @@ class StructuredDrafts {
   *end(): Generator<TurnEvent> {
     const text = this.drafts.end();
     if (text) yield { type: 'structured_draft', text };
+  }
+}
+
+/** A call's arguments as the model has written them, and how much of each field the host has. */
+interface RenderableDraft {
+  written: string;
+  fields: Map<string, { read: number; drafts: DraftReader }>;
+}
+
+/**
+ * What the model's calls make for the person, field by field, as the model writes them
+ * (`clientRenderable`). Each text field is decoded and goes through a `reply` gate of its own.
+ * Nothing shows until `replaces` is whole, so a page knows what a draft draws again before its
+ * first piece; arguments written in another order show once the call completes. The text a gate
+ * still holds is not released, because the `client_renderable` event has all of it.
+ */
+class RenderableDrafts {
+  private readonly calls = new Map<string, RenderableDraft>();
+  private readonly policy: ResolvedGuardrailPolicy;
+  private readonly context: GuardrailContext;
+
+  constructor(
+    private readonly seen: SeenByChecks,
+    private readonly tools: ToolRegistry,
+    private readonly items: RenderedItems,
+  ) {
+    this.policy = resolveGuardrailPolicy(seen.profile.guardrails);
+    this.context = streamContext(seen, this.policy);
+  }
+
+  /** What `event`, already read as a tool's arguments, adds to its call's fields. */
+  async *draft({ callId, name, text }: TurnEventOf<'tool_draft'>): AsyncGenerator<TurnEvent> {
+    const tool = this.tools.get(name);
+    const declared = tool ? renderedInputFields(tool) : [];
+    if (!tool || declared.length === 0 || this.seen.generation.stream === false) return;
+    const call = this.calls.get(callId) ?? { written: '', fields: new Map() };
+    this.calls.set(callId, call);
+    call.written += text;
+    const { input, replaces } = splitReplaces(tool, partialJsonObject(call.written));
+    if (replaces === undefined || !this.items.takes(name, replaces)) return;
+    const content = contentOf(declared, input);
+    for (const field of declared) {
+      const value = content[field];
+      if (typeof value !== 'string') continue;
+      const shown = call.fields.get(field) ?? {
+        read: 0,
+        drafts: new DraftReader(() => createDraftGate(this.policy, this.context, 'reply')),
+      };
+      call.fields.set(field, shown);
+      const piece = value.slice(shown.read);
+      shown.read = value.length;
+      const safe = piece && (await shown.drafts.read(piece));
+      if (!safe) continue;
+      yield {
+        type: 'client_renderable_draft',
+        callId,
+        name,
+        ...(replaces === 0 ? {} : { replaces }),
+        field,
+        text: safe,
+      };
+    }
   }
 }
 
@@ -312,14 +377,13 @@ interface StreamArgs {
   answerTool?: boolean;
 }
 
+type SeenByChecks = Pick<
+  StreamArgs,
+  'profile' | 'generation' | 'privateSystem' | 'givenUrls' | 'canaryGiven' | 'ownTools'
+>;
+
 /** What the stream's checks know of the turn. */
-function streamContext(
-  args: Pick<
-    StreamArgs,
-    'profile' | 'generation' | 'privateSystem' | 'givenUrls' | 'canaryGiven' | 'ownTools'
-  >,
-  policy: ResolvedGuardrailPolicy,
-): GuardrailContext {
+function streamContext(args: SeenByChecks, policy: ResolvedGuardrailPolicy): GuardrailContext {
   const { profile, privateSystem, canaryGiven } = args;
   const { canary } = args.generation;
   return {
@@ -549,6 +613,7 @@ async function* yieldProviderEvents(args: StreamArgs): AsyncGenerator<StreamEven
 export type { OutboundStreamControl, StreamArgs };
 export {
   isWithheldOnBlock,
+  RenderableDrafts,
   StructuredDrafts,
   shouldSkipStreamEvent,
   shownToHost,

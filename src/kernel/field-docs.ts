@@ -541,6 +541,8 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'registerTool.background.afterMs':
     'Milliseconds the body runs before the model gets its reply. A body that ends sooner answers in the turn.',
   'registerTool.category': 'A label for grouping tools; nothing reads it yet.',
+  'registerTool.clientRenderable':
+    'The fields of a call that are made for the person, such as a drawing the model writes or a question the tool returns.',
   'registerTool.conflictsWith': 'The built-in tools a builtin tool cannot run beside.',
   'registerTool.cost':
     "What one call cost, read from its output and recorded on the call's execute_tool span; it never adds to the turn's tokens. A free call is estimated with usd 0. A throw, or a cost that is not one of the three shapes, is a cost_invalid warning and records unknown.",

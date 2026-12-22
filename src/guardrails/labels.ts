@@ -283,6 +283,9 @@ export const LABEL_KEYS = [
   'tool.after_unknown',
   'tool.wait_cycle',
   'tool.after_field',
+  'tool.replaces_field',
+  'tool.replaces_unknown',
+  'tool.renderable_number',
   'tool.background_field',
   'tool.background_started',
   'tool.late_result',
@@ -828,6 +831,12 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'tool.late_result': 'The {tool} call you started earlier has finished. This is what it returned:',
   'tool.after_field':
     'Names of other tools you call in this same step, as search_web, that must finish before this call starts; tool names, not call ids. Leave out to set no order.',
+  'tool.replaces_field':
+    'Write this first. 0 for something new, or the number of one you made earlier in this same reply to replace it.',
+  'tool.replaces_unknown':
+    "There is no number {number} from '{tool}' in this reply. Call {tool} again with replaces: 0 to make a new one.",
+  'tool.renderable_number':
+    'This is number {number} in this reply. To replace it, call {tool} again with replaces: {number}.',
   'tool.not_visible': "Tool '{tool}' is not visible this turn",
   'tool.builtin_not_enabled': "Builtin '{tool}' is not enabled this turn",
   'tool.provider_native':
@@ -929,6 +938,8 @@ const LABEL_PLACEHOLDERS: Partial<Record<LabelKey, readonly string[]>> = {
   'tool.not_loaded_t2': ['tool', 'loader'],
   'tool.wait_unknown': ['tool', 'calls'],
   'tool.after_unknown': ['tool', 'calls'],
+  'tool.replaces_unknown': ['tool', 'number'],
+  'tool.renderable_number': ['tool', 'number'],
   'tool.wait_cycle': ['tool', 'calls'],
   'tool.not_visible': TOOL,
   'tool.builtin_not_enabled': TOOL,

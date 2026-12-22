@@ -21,6 +21,7 @@ import type { GuardrailHit, TurnTaint } from '../../../guardrails/types.ts';
 import type { SpanHandle } from '../../../observability/trace-span.ts';
 import type { AgentCaller } from '../../tools/agent.ts';
 import type { ToolBackgroundSupport } from '../../tools/background.ts';
+import { RenderedItems } from '../../tools/client-renderable.ts';
 import { originOfTool } from '../../tools/execute.ts';
 import { NO_TURN_CALLS, type TurnCalls } from '../../tools/loop-guard.ts';
 import { isFramedToolFailure } from '../../tools/model-text.ts';
@@ -42,6 +43,7 @@ import type {
   TurnStop,
   TurnToolResult,
 } from '../../types.ts';
+import { partialJsonObject } from '../../util/partial-json.ts';
 import type { TurnInjectStage } from '../../vocabulary.ts';
 import type { RefusedMediaTry } from './refused-media.ts';
 import type { ItemFailure } from './schema-validation.ts';
@@ -123,6 +125,8 @@ interface StepExecutionState {
   taint?: TurnTaint;
   /** The model's calls so far this run, for the loop guard (`tools.loopGuard`). */
   calls: TurnCalls;
+  /** What this reply's tool calls have drawn for the person, by number. */
+  rendered: RenderedItems;
   /** The destinations the turn has read, by who wrote them, so a tool call's own are judged against them. */
   destinations: TurnDestinations;
   /** Every URL the model has been given this turn (`GuardrailContext.givenUrls`). */
@@ -216,6 +220,19 @@ function carryReplyReads(state: StepExecutionState, history: readonly TurnHistor
     const tool = message.name ? state.tools.get(message.name) : undefined;
     if (tool && !isRemoteOrigin(originOfTool(tool, state.tools))) {
       addGivenDestinations(state.destinations, message.content);
+    }
+  }
+}
+
+/** Numbers what the reply drew before it paused as the run before did, from the calls it made. */
+function carryRenderedItems(
+  state: StepExecutionState,
+  history: readonly TurnHistoryMessage[],
+): void {
+  for (const { tool_calls } of replyTail(history)) {
+    for (const { function: call } of tool_calls ?? []) {
+      const tool = state.tools.get(call.name);
+      if (tool) state.rendered.take(tool, partialJsonObject(call.arguments));
     }
   }
 }
@@ -335,6 +352,7 @@ function openTurnState(args: {
     resumes: 0,
     toolResults: [],
     calls: NO_TURN_CALLS,
+    rendered: new RenderedItems(),
     allEmittedEvents: args.allEmittedEvents ?? [],
     attemptEvents: [],
     released: '',
@@ -352,7 +370,9 @@ function openTurnState(args: {
   if (profile.type === 'text') {
     if (args.request && continuesReply(args.request)) {
       state.continuesReply = true;
-      carryReplyReads(state, args.request.input?.history ?? []);
+      const history = args.request.input?.history ?? [];
+      carryReplyReads(state, history);
+      carryRenderedItems(state, history);
     }
     const before = state.currentHistory.length;
     appendUserInput(state, generation.input);

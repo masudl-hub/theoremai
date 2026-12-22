@@ -1,5 +1,6 @@
 import { requestGivesCanary } from '../../../guardrails/canary.ts';
 import { addRequestDestinations, addResultDestinations } from '../../../guardrails/destinations.ts';
+import { scopeOf } from '../../../guardrails/detect-at.ts';
 import { TURN_REPLY } from '../../../guardrails/detect-reply.ts';
 import { addRequestUrls } from '../../../guardrails/egress-urls.ts';
 import { isAbortError, throwIfAborted } from '../../../guardrails/error.ts';
@@ -66,6 +67,7 @@ import { inStep, runSideBySide, stepOrder } from './step-order.ts';
 import {
   isWithheldOnBlock,
   type OutboundStreamControl,
+  RenderableDrafts,
   StructuredDrafts,
   yieldProviderEvents,
 } from './stream.ts';
@@ -272,12 +274,16 @@ function keepCutOffCall(
 async function* showToolDraft(
   event: TurnEventOf<'tool_draft'>,
   shown: StructuredDrafts,
+  rendered: RenderableDrafts,
   generation: ResolvedGeneration,
   buffer: { holdVisible: boolean },
 ): AsyncGenerator<TurnEvent> {
   if (buffer.holdVisible) return;
   if (event.name === ANSWER_TOOL && answersByTool(generation)) yield* shown.draft(event.text);
-  else yield event;
+  else {
+    yield event;
+    yield* rendered.draft(event);
+  }
 }
 
 /** What sets one model call's text apart from the reply text before it: a blank line. */
@@ -440,6 +446,7 @@ async function* executeAutonomousStep(
     ...(state.ownTools ? { ownTools: state.ownTools } : {}),
   };
   const shown = new StructuredDrafts({ ...seen, generation });
+  const rendered = new RenderableDrafts({ ...seen, generation }, state.tools, state.rendered);
 
   try {
     for await (const event of yieldProviderEvents({
@@ -466,7 +473,7 @@ async function* executeAutonomousStep(
         continue;
       }
       if (event.type === 'tool_draft') {
-        yield* showToolDraft(event, shown, generation, buffer);
+        yield* showToolDraft(event, shown, rendered, generation, buffer);
         continue;
       }
       // why: The model's history keeps what it wrote; only the reply the host gets is set apart.
@@ -788,7 +795,7 @@ function stepReply(outcome: StepOutcome): TurnHistoryMessage[] {
 function stepCallRequest(
   call: ToolCallBase & { shown: Record<string, unknown> },
   tools: StepExecutionState['tools'],
-  step: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount'>,
+  step: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount' | 'item'>,
   labelName: LabelName | undefined,
 ): TurnEventOf<'tool'> {
   const facts = callFacts(tools.get(call.name), call.shown, labelName);
@@ -825,18 +832,32 @@ async function* handleModelCalls(
     canaryGiven: state.canaryGiven,
     privateSystem: system.private,
   };
-  const calls = upstreamCalls.map((call) => ({
-    ...call,
-    operationId: crypto.randomUUID(),
-    // why: The host and every `pre_tool` see the call as its tool gets it.
-    shown: shownToolArguments({
-      tools: state.tools,
-      profile,
-      name: call.name,
-      input: call.arguments,
-      scope: leakScope,
+  const reply: ToolStageSupport['reply'] = {
+    boundary: 'reply',
+    scope: scopeOf(resolveGuardrailPolicy(profile.guardrails), {
+      ...leakScope,
+      givenUrls: state.givenUrls,
+      ...(state.ownTools ? { ownTools: state.ownTools } : {}),
+      ...(profile.labels ? { labels: profile.labels } : {}),
     }),
-  }));
+  };
+  const calls = upstreamCalls.map((call) => {
+    const tool = state.tools.get(call.name);
+    return {
+      ...call,
+      operationId: crypto.randomUUID(),
+      item: tool && state.rendered.take(tool, call.arguments),
+      // why: The host and every `pre_tool` see the call as its tool gets it.
+      shown: shownToolArguments({
+        tools: state.tools,
+        profile,
+        name: call.name,
+        input: call.arguments,
+        scope: leakScope,
+        stages: { reply },
+      }),
+    };
+  });
   for (const [index, call] of calls.entries()) {
     const request = stepCallRequest(
       call,
@@ -845,6 +866,7 @@ async function* handleModelCalls(
         ...(index === 0 && reasoning.length ? { reasoning } : {}),
         stepId,
         stepCallCount: calls.length,
+        ...(call.item ? { item: call.item } : {}),
       },
       labelName,
     );
@@ -871,6 +893,7 @@ async function* handleModelCalls(
     wait: order.wait,
     drafts: generation.stream !== false,
     changeTools: (_stage, request) => changeStepTools(state, profile, generation, request),
+    reply,
   };
   const turn = {
     step: state.stepCount,
@@ -896,6 +919,7 @@ async function* handleModelCalls(
         input: call.arguments,
         callId: call.callId,
         fromModel: true,
+        ...(call.item ? { item: call.item } : {}),
         ctx: {
           operationId: call.operationId,
           pageExecution: generation.pageExecution,

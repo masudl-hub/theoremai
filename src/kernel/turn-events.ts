@@ -797,6 +797,12 @@ export interface ToolCallRequest extends ToolEventBase {
    * wherever `stepId` is; absent with it.
    */
   stepCallCount?: number;
+  /**
+   * The number, in this reply, of the item this call draws for the person: a new one, or the one its
+   * `replaces` names. Absent for a tool whose arguments are not the person's (`clientRenderable`),
+   * and for a call that names an item the tool did not draw.
+   */
+  item?: number;
 }
 const toolCallRequest = z.object({
   ...toolEventBase,
@@ -807,6 +813,7 @@ const toolCallRequest = z.object({
   reasoning: z.array(reasoningPartSchema).optional(),
   stepId: z.string().min(1).optional(),
   stepCallCount: z.number().int().min(1).optional(),
+  item: z.number().int().min(1).optional(),
 });
 true satisfies Equals<z.infer<typeof toolCallRequest>, ToolCallRequest>;
 
@@ -1241,6 +1248,30 @@ export type TurnEvent =
    * runs. Sent only under `outputs.streaming.mode` `sse`.
    */
   | { type: 'tool_draft'; callId: string; name: string; text: string }
+  /**
+   * What a tool call makes for the person (`clientRenderable`), while the model writes it: the next
+   * piece of one text field, decoded, in order. `replaces` is the item it draws again, absent for a
+   * new one. The `client_renderable` that follows owns the content. Sent only under
+   * `outputs.streaming.mode` `sse`.
+   */
+  | {
+      type: 'client_renderable_draft';
+      callId: string;
+      name: string;
+      replaces?: number;
+      field: string;
+      text: string;
+    }
+  /**
+   * What a completed tool call made for the person: each field its tool names in
+   * `clientRenderable`, after the `reply` guardrails. A failed call sends none.
+   */
+  | {
+      type: 'client_renderable';
+      callId: string;
+      name: string;
+      content: Record<string, unknown>;
+    }
   | {
       type: 'tool';
       tool: ToolCallEvent;
@@ -1496,6 +1527,20 @@ const TURN_EVENTS = {
     name: z.string(),
     text: z.string(),
   }),
+  client_renderable_draft: z.object({
+    type: z.literal('client_renderable_draft'),
+    callId: z.string().min(1),
+    name: z.string(),
+    replaces: z.number().int().min(1).optional(),
+    field: z.string(),
+    text: z.string(),
+  }),
+  client_renderable: z.object({
+    type: z.literal('client_renderable'),
+    callId: z.string().min(1),
+    name: z.string(),
+    content: jsonObject,
+  }),
   tool: z.object({
     type: z.literal('tool'),
     tool: toolCallEvent,
@@ -1543,6 +1588,8 @@ const turnEvent = z.union([
     TURN_EVENTS.guardrail,
     TURN_EVENTS.stage,
     TURN_EVENTS.tool_draft,
+    TURN_EVENTS.client_renderable_draft,
+    TURN_EVENTS.client_renderable,
     TURN_EVENTS.tool,
     TURN_EVENTS.hook_failed,
     TURN_EVENTS.error,
@@ -1582,6 +1629,16 @@ function withoutLastCall(reply: readonly TurnEvent[]): TurnEvent[] {
   return [...reply.slice(0, start), ...reply.slice(start).filter((event) => !isReplyEvent(event))];
 }
 
+/** `reply` without the drafts of a call its model never finished; a call that arrived keeps its own. */
+function withoutLostDrafts(reply: readonly TurnEvent[]): TurnEvent[] {
+  const arrived = new Set(
+    reply.flatMap((event) => (event.type === 'tool' ? [event.tool.callId] : [])),
+  );
+  return reply.filter(
+    (event) => event.type !== 'client_renderable_draft' || arrived.has(event.callId),
+  );
+}
+
 /**
  * `reply` with only its first `released` characters of text: the text past them, and every
  * media and structured output that came after, are a draft the user never got.
@@ -1606,7 +1663,8 @@ function cutReply(reply: readonly TurnEvent[], released: number): TurnEvent[] {
  * `events` without the replies a retry threw away: each `attempt` drops the reply events
  * ({@linkcode isReplyEvent}) before it, back to the turn's start or its last `done`. A `stage` event
  * with `released` keeps only that much of the reply's text, and drops what followed it. A `resend`
- * whose reply was `retracted` drops the reply events of the call before it. Tool calls, a tool's
+ * whose reply was `retracted` drops the reply events of the call before it. Both
+ * also drop the drafts of a call that never arrived (`client_renderable_draft`). Tool calls, a tool's
  * citations (those with a `callId`), thoughts and everything else stay, since they happened.
  */
 export function keptReply(events: readonly TurnEvent[]): TurnEvent[] {
@@ -1615,13 +1673,13 @@ export function keptReply(events: readonly TurnEvent[]): TurnEvent[] {
   for (const event of events) {
     if (event.type === 'attempt') {
       const before = kept.splice(turnStart);
-      kept.push(...before.filter((each) => !isReplyEvent(each)));
+      kept.push(...withoutLostDrafts(before).filter((each) => !isReplyEvent(each)));
     }
     if (event.type === 'stage' && event.released !== undefined) {
       kept.push(...cutReply(kept.splice(turnStart), event.released));
     }
     if (event.type === 'resend' && event.reply === 'retracted') {
-      kept.push(...withoutLastCall(kept.splice(turnStart)));
+      kept.push(...withoutLostDrafts(withoutLastCall(kept.splice(turnStart))));
     }
     kept.push(event);
     if (event.type === 'done') turnStart = kept.length;

@@ -475,6 +475,12 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     'Put in front of a tool call result that a host gives from runTurn.lateResults. Takes {tool}.',
   'tool.after_field':
     "What the model reads on the after field of a tool that sets registerTool.after. Read when the tool registers, so a profile's labels do not change it.",
+  'tool.replaces_field':
+    "What the model reads on the replaces field of a tool that names input fields in registerTool.clientRenderable. Read when the tool registers, so a profile's labels do not change it.",
+  'tool.replaces_unknown':
+    'Told to the model when a call asks to replace something this tool did not make in this reply. Takes {tool} and {number}.',
+  'tool.renderable_number':
+    'Put after the result of a call that showed the person something the model can replace. Takes {tool} and {number}.',
   'tool.not_visible':
     'Told to the model when it calls a tool it cannot see this turn. Takes {tool}.',
   'tool.builtin_not_enabled':

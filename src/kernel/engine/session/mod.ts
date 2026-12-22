@@ -13,6 +13,7 @@ import {
   type TurnDestinations,
   turnDestinations,
 } from '../../../guardrails/destinations.ts';
+import { scopeOf } from '../../../guardrails/detect-at.ts';
 import {
   addHistoryUrls,
   addRequestUrls,
@@ -89,6 +90,7 @@ import {
   type ToolBackgroundService,
   type ToolBackgroundSupport,
 } from '../../tools/background.ts';
+import { RenderedItems } from '../../tools/client-renderable.ts';
 import { callFacts, failedActivity, failureEvent } from '../../tools/events.ts';
 import {
   answeredModelParts,
@@ -124,6 +126,7 @@ import {
   removeTurnTools,
   toolListSteps,
 } from '../../tools/resolve.ts';
+import type { ToolStageSupport } from '../../tools/stage-run.ts';
 import type {
   InvokeToolResume,
   ToolFailure,
@@ -278,6 +281,8 @@ type HeldCall = {
   operationId: string;
   name: string;
   arguments: Record<string, unknown>;
+  /** The item it draws for the person; see `ToolCallRequest.item`. */
+  item?: number;
   /**
    * `running` while `executeTool` runs it; a gated call waits for its decision. A `released` call
    * has already answered the model (a sign-in's pending note) and waits for its outcome.
@@ -940,6 +945,8 @@ function buildLiveSession(args: {
   let cycleTaint: TurnTaint | undefined;
   /** The model's calls this cycle, for the loop guard; a cycle starts clean, as a turn does. */
   let cycleCalls: TurnCalls = NO_TURN_CALLS;
+  /** What this cycle's calls have drawn for the person, by number. */
+  let cycleRendered = new RenderedItems();
   const history: TurnHistoryMessage[] = args.historySeed?.length
     ? (structuredClone(args.historySeed) as TurnHistoryMessage[])
     : [];
@@ -1395,9 +1402,12 @@ function buildLiveSession(args: {
       if (ev.type !== 'tool') continue;
       const tool = ev.tool;
       if (tool.phase === undefined) {
+        const registered = args.tools.get(tool.name);
+        const item = registered && cycleRendered.take(registered, tool.arguments);
         calls.set(tool.callId, {
           name: tool.name,
           arguments: tool.arguments,
+          ...(item ? { item } : {}),
           operationId: tool.operationId ?? crypto.randomUUID(),
           state: 'open',
         });
@@ -1980,6 +1990,7 @@ function buildLiveSession(args: {
     cycleStep += 1;
     cycleTaint = undefined;
     cycleCalls = NO_TURN_CALLS;
+    cycleRendered = new RenderedItems();
     destinations.remote.clear();
     cycleInjectIds = [];
     const waited = landDeferred('pre_turn');
@@ -2069,6 +2080,7 @@ function buildLiveSession(args: {
       input,
       callId,
       fromModel: resume === undefined,
+      ...(held.item ? { item: held.item } : {}),
       ctx: {
         operationId: held.operationId,
         sessionPermissions,
@@ -2101,6 +2113,7 @@ function buildLiveSession(args: {
         host,
         signal,
         changeTools: (_stage, request) => changeSessionTools(args.tools, snapshot, request),
+        reply: replyRead(),
       },
       scope: gate.context,
       openSpan: record.open,
@@ -2233,6 +2246,12 @@ function buildLiveSession(args: {
     return held;
   };
 
+  /** How what a call makes for the person is read: as this session's reply is. */
+  const replyRead = (): ToolStageSupport['reply'] => ({
+    boundary: 'live_reply',
+    scope: scopeOf(gate.policy, gate.context),
+  });
+
   /** The model's call as the host is shown it: its arguments as the tool gets them. */
   const asToolGetsIt = (event: TurnEvent): TurnEvent => {
     if (event.type !== 'tool' || event.tool.phase !== undefined) return event;
@@ -2243,13 +2262,16 @@ function buildLiveSession(args: {
       name,
       input,
       scope: gate.context,
+      stages: { reply: replyRead() },
     });
+    const item = calls.get(event.tool.callId)?.item;
     return {
       ...event,
       tool: {
         ...event.tool,
         arguments: shown,
         ...callFacts(args.tools.get(name), shown, labelName),
+        ...(item ? { item } : {}),
       },
     };
   };

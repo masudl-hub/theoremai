@@ -42,6 +42,7 @@ import type {
 } from '../vocabulary.ts';
 import type { LabelName, LabelTemplate } from './activity-label.ts';
 import type { ToolBackground, ToolBackgroundService } from './background.ts';
+import type { ClientRenderable } from './client-renderable.ts';
 import type { ToolCallCost } from './cost.ts';
 import type { StatedToolFailure } from './failed.ts';
 import type { ToolLive } from './live.ts';
@@ -457,6 +458,17 @@ export interface FunctionToolDef<TIn = unknown, TOut = unknown>
    * tool's steps are sent. `toolCallsOf` folds them into the call's `steps`.
    */
   steps?: Record<string, ToolStepDef>;
+  /**
+   * The fields of a call that are made for the person, such as a drawing the model writes or a
+   * question the tool returns.
+   *
+   * @remarks `{ input }` names argument fields, `{ output }` names output fields. The person gets
+   * them as a `client-renderable` block, with `tools.showData` on or off, and the `reply`
+   * guardrails read them. Argument text arrives as the model writes it. A tool that names `input`
+   * also takes a `replaces` number from the model: 0 for a new item, or the number of one from the
+   * same reply to draw again in its place. Not for a tool that sets `background`.
+   */
+  clientRenderable?: ClientRenderable;
   /**
    * How the tool gets its credential.
    *

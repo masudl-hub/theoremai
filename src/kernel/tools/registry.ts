@@ -8,6 +8,13 @@ import { activityLabelProblem } from './activity-label.ts';
 import { agentToolInputFor, agentToolOutput, agentToolProfile, normalizeAgent } from './agent.ts';
 import { assertBackgroundSetting, backgroundField, type ToolBackground } from './background.ts';
 import { withCallOrder, withModelField } from './call-order.ts';
+import {
+  REPLACES_FIELD,
+  renderedInputFields,
+  renderedOutputFields,
+  rendersInput,
+  replacesField,
+} from './client-renderable.ts';
 import { assertToolLive, type ToolLive } from './live.ts';
 import { createMcpSessionCache, type McpSessionCache } from './mcp-sessions.ts';
 import { assertModelMarks } from './model-view.ts';
@@ -302,7 +309,54 @@ function normalizeFunction<TIn = unknown, TOut = unknown>(
     );
   }
   assertSteps(def.name, def.steps);
-  return { ...def, handler, type: 'function', ...schemasFromZod(def) };
+  const schemas = schemasFromZod(def);
+  assertClientRenderable(def, schemas);
+  return { ...def, handler, type: 'function', ...schemas, ...schemaWithReplaces(def) };
+}
+
+/** The input schema the model gets for a tool whose arguments it can draw again. */
+function schemaWithReplaces(
+  def: Pick<FunctionToolDef, 'name' | 'input' | 'output' | 'clientRenderable'>,
+): { inputSchema?: JsonSchema } {
+  if (!rendersInput(def)) return {};
+  const input: z.ZodType = def.input;
+  const numbered = withModelField(def.name, input, REPLACES_FIELD, replacesField, 'first');
+  return { inputSchema: checkedSchemas(numbered, def.output).inputSchema };
+}
+
+/** Each field a tool shows is one it declares, and its call settles in the turn that shows it. */
+function assertClientRenderable(
+  def: Pick<FunctionToolDef, 'name' | 'clientRenderable' | 'background'>,
+  schemas: { inputSchema: JsonSchema; outputSchema: JsonSchema },
+): void {
+  if (!def.clientRenderable) return;
+  if ((def.background ?? 'never') !== 'never') {
+    throw new TheoremError(
+      'config',
+      `Tool '${def.name}' sets clientRenderable and background; what it shows belongs to its turn`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    );
+  }
+  const missing = [
+    ...renderedInputFields(def).filter((field) => !declaresField(schemas.inputSchema, field)),
+    ...renderedOutputFields(def).filter((field) => !declaresField(schemas.outputSchema, field)),
+  ];
+  if (missing.length > 0) {
+    throw new TheoremError(
+      'config',
+      `Tool '${def.name}' sets clientRenderable for fields its schema does not have: ${missing.join(', ')}`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    );
+  }
+}
+
+/** Whether an object schema, or an option of a union, has `field`. */
+function declaresField(schema: JsonSchema, field: string): boolean {
+  const { properties, oneOf, anyOf } = schema as Record<string, unknown>;
+  if (properties && typeof properties === 'object' && Object.hasOwn(properties, field)) return true;
+  return [oneOf, anyOf].some(
+    (options) =>
+      Array.isArray(options) &&
+      options.some((option) => declaresField(option as JsonSchema, field)),
+  );
 }
 
 /** Gives an `ask` tool the schema a turn with the service sends. */

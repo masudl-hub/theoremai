@@ -1,7 +1,9 @@
 import type { z } from 'zod';
+import type { DetectScope } from '../../guardrails/detect-at.ts';
 import { throwIfAborted } from '../../guardrails/error.ts';
 import { type LabelOverrides, labelText } from '../../guardrails/labels.ts';
 import { resolveGuardrailPolicy } from '../../guardrails/policy.ts';
+import type { ReplyBoundary } from '../../guardrails/progressive-yield.ts';
 import { checkTaintGate, toolCallEvent } from '../../guardrails/tool-result.ts';
 import type { Provenance, TaintVerdict, TurnTaint } from '../../guardrails/types.ts';
 import type { SpanHandle } from '../../observability/trace-span.ts';
@@ -64,6 +66,8 @@ export interface ToolStageSupport {
   wait?: StepWait;
   /** The host sees a handler's drafts: `outputs.streaming.mode` `sse`. Unset outside a turn's step. */
   drafts?: boolean;
+  /** How what a call makes for the person is read: as the turn's reply is. Unset outside a turn. */
+  reply?: { boundary: ReplyBoundary; scope: DetectScope };
   /** Told when the body has ended, before `post_tool` reads it. */
   bodyEnded?: () => void;
   /** Told what an agent tool's turn has spent so far. */

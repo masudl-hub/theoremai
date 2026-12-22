@@ -7,6 +7,7 @@ import { runTurn } from '../fixtures/registered-runner.ts';
 import '../fixtures/test-host.ts';
 import { assertEquals, assertThrows } from '@std/assert';
 import { z } from 'zod';
+import { createMemoryToolExecution } from '../../mod.ts';
 import { TEST_OPENAI_KEY } from '../../src/guardrails/corpus/secrets.ts';
 import type { DetectSpec } from '../../src/guardrails/detectors.ts';
 import {
@@ -287,6 +288,53 @@ Deno.test('the model is asked for the number first, before the fields it writes 
     'label',
     'source',
   ]);
+});
+
+Deno.test('a call read again from its saved outcome still shows what it made, without running', async () => {
+  let runs = 0;
+  registerTool({
+    type: 'function',
+    name: 'draw_once',
+    description: 'Draws once.',
+    category: 'test',
+    access: 'read-only',
+    paths: ['*'],
+    loadTier: 'T0',
+    permission: 'auto',
+    clientRenderable: { input: ['source'] },
+    input: z.object({ source: z.string() }),
+    output: z.object({ ok: z.boolean() }),
+    handler: () => {
+      runs += 1;
+      return { ok: true };
+    },
+  });
+  registerProfile(
+    defineProfile({
+      type: 'text',
+      id: 'draws_once',
+      identity: { handle: 'draws_once', system: 'You draw.' },
+      ...geminiModels('gemini35FlashLite'),
+      tools: { allow: ['draw_once'] },
+      inputs: { text: true },
+    }),
+  );
+  const call = {
+    profile: 'draws_once',
+    name: 'draw_once',
+    input: { source: 'a leaf' },
+    execution: createMemoryToolExecution(),
+    operationId: 'op_draw',
+    callId: 'call_draw',
+  };
+  const first = await Array.fromAsync(defaultKernelScope.invokeTool(call));
+  const again = await Array.fromAsync(defaultKernelScope.invokeTool(call));
+  assertEquals(runs, 1);
+  assertEquals(
+    eventsOf(first, 'client_renderable').map(({ content }) => content),
+    [{ source: 'a leaf' }],
+  );
+  assertEquals(eventsOf(again, 'client_renderable'), eventsOf(first, 'client_renderable'));
 });
 
 Deno.test('a tool that cannot keep what it declares for the person is refused when it registers', () => {

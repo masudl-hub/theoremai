@@ -538,7 +538,7 @@ async function* settleToolCall(args: {
   /** The output fields the tool makes for the person. */
   rendersOutput?: readonly string[];
 }): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
-  const { base, input, stages, provisional, guard, sources } = args;
+  const { base, stages, provisional, guard, sources } = args;
   const guarded = yield* 'failure' in provisional
     ? guard.failure(provisional.failure)
     : guard.result(provisional.modelResult);
@@ -566,14 +566,11 @@ async function* settleToolCall(args: {
   }
 
   if (!failure && args.rendersOutput?.length) {
-    const read = yield* guard.rendered(outputRaw);
-    if ('output' in read) outputRaw = read.output;
-    else {
-      failure = read.withheld;
-      outputRaw = undefined;
-      awaiting = false;
-      modelResult = frameToolFailure(failure);
-    }
+    ({ failure, outputRaw, modelResult, awaiting } = yield* renderedOf(guard, {
+      outputRaw,
+      modelResult,
+      awaiting,
+    }));
   }
   if (!failure) {
     modelResult = yield* citeAndShow({
@@ -586,31 +583,9 @@ async function* settleToolCall(args: {
   }
   modelResult = withItemNote(modelResult, base.itemNote);
   if (failure) {
-    yield failureEvent(
-      base,
-      {
-        ...failure,
-        message: String(yield* guard.shown(failure.message)),
-        ...(failure.details === undefined ? {} : { details: yield* guard.shown(failure.details) }),
-      },
-      formatToolResult(modelResult),
-    );
+    yield* settledFailure(base, guard, failure, modelResult);
   } else {
-    const shownOutput = shownFiles(yield* guard.shown(withFileTexts(outputRaw)), outputRaw);
-    yield completeEvent(base, {
-      input,
-      outputRaw: shownOutput,
-      modelResult,
-      parts: yield* guard.shownParts(modelResult.media ?? []),
-      labels: args.labels,
-      labelName: args.labelName,
-      ...(post?.labelFailed ? { labelFailed: true as const } : {}),
-      ...(args.loadedTools ? { loadedTools: args.loadedTools } : {}),
-    });
-    yield* clientRenderableEvents(
-      base,
-      base.content ?? contentOf(args.rendersOutput ?? [], shownOutput),
-    );
+    yield* settledComplete(args, { outputRaw, modelResult, labelFailed: post?.labelFailed });
   }
   return {
     modelResult,
@@ -639,6 +614,60 @@ type Revised = {
   modelResult: ModelToolResult;
   awaiting: boolean;
 };
+
+/** The call once what its output makes for the person is read: failed when that is withheld. */
+function* renderedOf(guard: ResultGuard, now: Revised): Generator<TurnEvent, Revised> {
+  const read = yield* guard.rendered(now.outputRaw);
+  if ('output' in read) return { ...now, outputRaw: read.output };
+  return {
+    failure: read.withheld,
+    outputRaw: undefined,
+    modelResult: frameToolFailure(read.withheld),
+    awaiting: false,
+  };
+}
+
+/** A completed call's event as the person may read it, then what it made for them. */
+function* settledComplete(
+  args: Parameters<typeof settleToolCall>[0],
+  settled: { outputRaw: unknown; modelResult: ModelToolResult; labelFailed?: boolean },
+): Generator<TurnEvent> {
+  const { base, guard } = args;
+  const { outputRaw, modelResult } = settled;
+  const shownOutput = shownFiles(yield* guard.shown(withFileTexts(outputRaw)), outputRaw);
+  yield completeEvent(base, {
+    input: args.input,
+    outputRaw: shownOutput,
+    modelResult,
+    parts: yield* guard.shownParts(modelResult.media ?? []),
+    labels: args.labels,
+    labelName: args.labelName,
+    ...(settled.labelFailed ? { labelFailed: true as const } : {}),
+    ...(args.loadedTools ? { loadedTools: args.loadedTools } : {}),
+  });
+  yield* clientRenderableEvents(
+    base,
+    base.content ?? contentOf(args.rendersOutput ?? [], shownOutput),
+  );
+}
+
+/** A failed call's event, with its message and details as the person may read them. */
+function* settledFailure(
+  base: ToolCallBase,
+  guard: ResultGuard,
+  failure: ToolFailure,
+  modelResult: ModelToolResult,
+): Generator<TurnEvent> {
+  yield failureEvent(
+    base,
+    {
+      ...failure,
+      message: String(yield* guard.shown(failure.message)),
+      ...(failure.details === undefined ? {} : { details: yield* guard.shown(failure.details) }),
+    },
+    formatToolResult(modelResult),
+  );
+}
 
 /** The host's post_tool stages on the call as it stands, and what their deny or `mutate` settles it with instead. */
 async function* postToolOf(
@@ -1668,7 +1697,6 @@ function readArguments(
   return { args: { ...args, ...read.value }, content: read.value, events };
 }
 
-/** Runs one registered tool call as a stream of turn events and returns how it settled; when `openSpan` is given the call is recorded as a tool span that ends with the outcome. */
 /**
  * A call's arguments as its tool gets them, which is what the call's first
  * event shows the host: a detector's placeholder where it redacts, and none
@@ -1684,6 +1712,7 @@ export function shownToolArguments(
     : {};
 }
 
+/** Runs one registered tool call as a stream of turn events and returns how it settled; when `openSpan` is given the call is recorded as a tool span that ends with the outcome. */
 export async function* executeRegisteredTool(
   args: RegisteredToolCall,
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {

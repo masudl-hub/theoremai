@@ -7,7 +7,7 @@ import {
   renderedInputFields,
   renderedOutputFields,
 } from '../kernel/tools/client-renderable.ts';
-import type { ToolCallEvent, TurnEventOf } from '../kernel/types.ts';
+import type { ToolCallEvent, TurnEvent, TurnEventOf } from '../kernel/types.ts';
 import { toolCallRanWith } from './tool-calls.ts';
 import type { ClientRenderableBlock, ToolBlock, ToolCall, TranscriptBlock } from './types.ts';
 
@@ -49,8 +49,21 @@ export class LiveRenderables {
     private readonly nextId: () => string,
   ) {}
 
+  /** What an event other than a call's own changes in the items. */
+  take(event: TurnEvent): void {
+    if (event.type === 'client_renderable_draft') this.draft(event);
+    else if (event.type === 'client_renderable') this.show(event);
+    else if (event.type === 'done' || event.type === 'error') this.stop();
+  }
+
   /** The next piece of a field a call is writing. */
-  draft({ callId, name, replaces, field, text }: TurnEventOf<'client_renderable_draft'>): void {
+  private draft({
+    callId,
+    name,
+    replaces,
+    field,
+    text,
+  }: TurnEventOf<'client_renderable_draft'>): void {
     const item = this.itemOf(callId, name, replaces);
     if (this.isBefore(callId, item.draftCall ?? item.contentCall)) return;
     const { block } = item;
@@ -61,7 +74,7 @@ export class LiveRenderables {
   }
 
   /** What a completed call made. */
-  show({ callId, name, replaces, content }: TurnEventOf<'client_renderable'>): void {
+  private show({ callId, name, replaces, content }: TurnEventOf<'client_renderable'>): void {
     const item = this.itemOf(callId, name, replaces);
     if (this.isBefore(callId, item.contentCall)) return;
     item.block.content = content;
@@ -84,7 +97,7 @@ export class LiveRenderables {
   }
 
   /** The reply stopped: only content that passed stays. */
-  stop(): void {
+  private stop(): void {
     for (const [root, item] of this.items) {
       this.dropDraft(item);
       if (item.contentCall) continue;

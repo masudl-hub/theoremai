@@ -379,12 +379,6 @@ function foldTurnEvents(
         appendToolParts(blocks, event.tool, idPrefix);
         renderables.call(event.tool);
         break;
-      case 'client_renderable_draft':
-        renderables.draft(event);
-        break;
-      case 'client_renderable':
-        renderables.show(event);
-        break;
       case 'structured_draft':
         upsertStructuredDraft(blocks, event.text, idPrefix);
         break;
@@ -414,7 +408,7 @@ function foldTurnEvents(
         for (const steer of event.injected ?? []) blocks.push(...injectedBlocks(steer, idPrefix));
         break;
       default: {
-        if (event.type === 'done' || event.type === 'error') renderables.stop();
+        renderables.take(event);
         const block = standaloneBlock(event, idPrefix);
         if (block) blocks.push(block);
       }

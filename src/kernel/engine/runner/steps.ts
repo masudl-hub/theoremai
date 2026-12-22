@@ -48,13 +48,13 @@ import type {
   TurnModel,
   TurnRequest,
   TurnStop,
-  TurnToolSnapshot,
 } from '../../types.ts';
 import { startCallTrace } from '../turn-trace.ts';
 import { canDropMedia, dropMedia, refusedReport, restoreMedia } from './refused-media.ts';
 import {
   applyStageInjects,
   applyTurnStage,
+  changeStepTools,
   type LateResultsAt,
   landLateResultsAt,
   recordReply,
@@ -81,7 +81,9 @@ function generationForProviderStep(
   state: StepExecutionState,
   answerOnly: boolean,
 ): ResolvedGeneration {
-  const forStep = { ...generation, history: modelHistory(state) };
+  // why: A stage can put a builtin on the list mid-turn, and that replaces the snapshot's array.
+  const { builtins } = generation.tools;
+  const forStep = { ...generation, builtins, history: modelHistory(state) };
   if (!answerOnly) return forStep;
   return { ...forStep, builtins: [], tools: { ...generation.tools, wire: [] } };
 }
@@ -731,7 +733,6 @@ async function* runPostStep(args: {
 function* applyToolSettlement(
   settlement: ToolExecuteSettlement,
   state: StepExecutionState,
-  snapshot: TurnToolSnapshot,
   call: ModelCall,
 ): Generator<TurnEvent, 'continue' | 'stop_cancelled' | 'gated' | 'ended'> {
   if (settlement.aborted) {
@@ -764,7 +765,7 @@ function* applyToolSettlement(
   }
   recordToolModelResult(state, call, settlement.modelResult);
   if (settlement.pendingInject) {
-    yield* applyStageInjects(state, snapshot, 'post_tool', settlement.pendingInject, {
+    yield* applyStageInjects(state, 'post_tool', settlement.pendingInject, {
       callId: call.callId,
       toolName: call.name,
     });
@@ -869,6 +870,7 @@ async function* handleModelCalls(
     stepCalls: calls.map((call) => ({ callId: call.callId, tool: call.name, input: call.shown })),
     wait: order.wait,
     drafts: generation.stream !== false,
+    changeTools: (_stage, request) => changeStepTools(state, profile, generation, request),
   };
   const turn = {
     step: state.stepCount,
@@ -926,7 +928,7 @@ async function* handleModelCalls(
   for (const [index, call] of calls.entries()) {
     const settlement = settlements[index];
     if (!settlement) continue;
-    const outcome = yield* applyToolSettlement(settlement, state, generation.tools, call);
+    const outcome = yield* applyToolSettlement(settlement, state, call);
     if (outcome === 'stop_cancelled') cancelled = true;
     if (outcome === 'gated') gated = true;
     if (outcome === 'ended') ended = true;
@@ -942,7 +944,7 @@ async function* handleModelCalls(
       stages.injectWouldExceedMaxSteps,
     );
     if (steers) {
-      yield* applyStageInjects(state, generation.tools, 'post_tool', steers.units);
+      yield* applyStageInjects(state, 'post_tool', steers.units);
       state.steers?.joined(steers.waiting);
     }
     // why: Late results land once a step too, after its steers, so a step's results stay together.

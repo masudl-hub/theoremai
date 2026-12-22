@@ -149,7 +149,6 @@ function applyTurnEventsToSession(
   let inputTokens = session.inputTokens;
   let historyTokens = session.historyTokens;
   let toolSnapshot = session.toolSnapshot;
-  let promotedToolIds = session.promotedToolIds;
 
   for (const event of events) {
     if (event.type === 'provider_checkpoint') providerState = event.providerState;
@@ -168,10 +167,6 @@ function applyTurnEventsToSession(
   if (snapshotFromDone) {
     toolSnapshot = snapshotFromDone;
   }
-  const newPromoted = promotedToolIdsFromEvents(events);
-  if (newPromoted.length > 0) {
-    promotedToolIds = [...new Set([...promotedToolIds, ...newPromoted])];
-  }
 
   const gated = gatedToolFromEvents(events);
   return {
@@ -182,7 +177,7 @@ function applyTurnEventsToSession(
     gatedTool: gated,
     awaitingTool: awaitingFromEvents(events),
     toolSnapshot,
-    promotedToolIds,
+    promotedToolIds: promotedToolIdsFromEvents(events, session.promotedToolIds),
   };
 }
 

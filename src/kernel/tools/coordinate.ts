@@ -3,7 +3,7 @@ import type { LabelOverrides } from '../../guardrails/labels.ts';
 import { settleable } from '../engine/runner/step-order.ts';
 import { hookCrashFailure, hookFailed } from '../hook-failure.ts';
 import { type JsonObject, jsonObjectSchema } from '../json.ts';
-import type { PostToolReached } from '../stages.ts';
+import type { PostToolReached, ToolCallListRequest } from '../stages.ts';
 import type { Source, ToolGate } from '../turn-events.ts';
 import type { TurnEvent, TurnTokens } from '../types.ts';
 import type {
@@ -31,6 +31,7 @@ import {
   unresolvedOperation,
   withoutMediaBytes,
 } from './operation.ts';
+import { applyToolLists, type ToolStageSupport } from './stage-run.ts';
 import { SteerQueue } from './steer.ts';
 import type { RegisteredTool, ToolFailure } from './types.ts';
 
@@ -62,6 +63,7 @@ export interface ToolCallHooks {
   spent?: (tokens: TurnTokens) => void;
   /** A detached agent call's steers, for its agent's own turn. */
   steers?: SteerQueue;
+  changeTools?: ToolStageSupport['changeTools'];
 }
 
 /** How a call the coordinator failed reaches `post_tool`. */
@@ -70,6 +72,7 @@ export interface SettleFailedCallFacts {
   callNotStarted: boolean;
   /** The turn's signal while the turn reads the call; none past the reply, where no turn stops it. */
   signal: AbortSignal | undefined;
+  changeTools?: ToolStageSupport['changeTools'];
 }
 
 /** Settles a failure the coordinator gives a call through the caller's own `post_tool`. */
@@ -142,14 +145,15 @@ function failedOutcome(
   base: { name: string; callId: string; operationId?: string },
   effects: ToolOperationOutcome['effects'],
   failure: ToolFailure,
-  tokens?: TurnTokens,
+  kept: { tokens?: TurnTokens; toolLists?: ToolCallListRequest[] },
 ): ToolOperationOutcome {
   const { name, callId, operationId } = base;
   const modelResult = formatToolFailureForModel(failure);
   const failed = failureEvent({ name, callId, ...(operationId ? { operationId } : {}) }, failure);
+  const { tokens, toolLists } = kept;
   const event = tokens ? { ...failed, tool: { ...failed.tool, tokens } } : failed;
   return toolOperationOutcomeSchema.parse(
-    operationWireValue({ event, effects, replay: { modelResult, failure } }),
+    operationWireValue({ event, effects, replay: { modelResult, failure, toolLists } }),
   );
 }
 
@@ -177,6 +181,8 @@ class CoordinatedExecution {
   private graceTimer?: ReturnType<typeof setTimeout>;
   /** `post_tool` already had the call: a later failure replaces its outcome without a second fire. */
   private postToolFired = false;
+  private toolLists: ToolCallListRequest[] = [];
+  private handedOff = false;
 
   constructor(
     private coordinator: ToolExecutionCoordinator,
@@ -186,7 +192,42 @@ class CoordinatedExecution {
     private turnSignal: AbortSignal | undefined,
     private signal?: AbortSignal,
     private trigger?: DetachTrigger,
+    private changeTurnTools?: ToolStageSupport['changeTools'],
   ) {}
+
+  /**
+   * The turn's `changeTools`, with each request kept for a replay. A call past its reply changes
+   * nothing: no turn reads the list it would change.
+   */
+  get changeTools(): ToolStageSupport['changeTools'] {
+    const change = this.changeTurnTools;
+    if (!change) return undefined;
+    return (stage, request) => {
+      if (this.handedOff) return { loaded: [], unloaded: [] };
+      const { promote, demote } = request;
+      this.toolLists.push({
+        stage,
+        ...(promote ? { promote } : {}),
+        ...(demote ? { demote } : {}),
+      });
+      return change(stage, request);
+    };
+  }
+
+  private get keptToolLists(): { toolLists?: ToolCallListRequest[] } {
+    return this.toolLists.length > 0 ? { toolLists: this.toolLists } : {};
+  }
+
+  /** Changes the tool list again as a saved call did, so the turn that reads it goes on as it would have. */
+  *reapply(toolLists: ToolCallListRequest[] = []): Generator<TurnEvent> {
+    const { callId, toolId: toolName } = this.operation;
+    for (const { stage, ...request } of toolLists) {
+      yield* applyToolLists({ changeTools: this.changeTurnTools }, stage, request, {
+        callId,
+        toolName,
+      });
+    }
+  }
 
   get callId(): string {
     return this.operation.callId;
@@ -273,6 +314,7 @@ class CoordinatedExecution {
         aborted,
         pendingInject,
         ended,
+        ...this.keptToolLists,
       },
     };
     const whole = toolOperationOutcomeSchema.parse(operationWireValue(outcome));
@@ -318,7 +360,9 @@ class CoordinatedExecution {
     if (!claim || !coordinator.detach || !trigger) {
       throw operationBroken('The tool detached with no claim'); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     }
-    const reply = detach.reply();
+    const { event, replay } = detach.reply();
+    const reply = { event, replay: { ...replay, ...this.keptToolLists } };
+    this.handedOff = true;
     const done = settleable<ToolBackgroundSettled>();
     const handle = {
       ...this.call(),
@@ -480,12 +524,20 @@ class CoordinatedExecution {
     emit: (event: TurnEvent) => Promise<void>,
   ): Promise<void> {
     if (this.postToolFired) {
-      const saved = failedOutcome(this.base(), 'unknown', failure, this.spent);
+      const saved = failedOutcome(this.base(), 'unknown', failure, {
+        tokens: this.spent,
+        ...this.keptToolLists,
+      });
       await this.save(saved);
       await emit(saved.event);
       return;
     }
-    const run = this.settle(failure, { reached: 'tool', callNotStarted: false, signal: undefined });
+    const run = this.settle(failure, {
+      reached: 'tool',
+      callNotStarted: false,
+      signal: undefined,
+      changeTools: this.changeTools,
+    });
     for (;;) {
       const next = await run.next();
       if (next.done) return await this.settleKept(next.value, emit);
@@ -517,7 +569,10 @@ class CoordinatedExecution {
       message: `The result of ${name} is ${bytes} bytes, more than the ${limit} bytes kept for one tool result`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
       details: { bytes, maxOutcomeBytes: limit },
     };
-    return failedOutcome(outcome.event.tool, outcome.effects, failure, outcome.event.tool.tokens);
+    return failedOutcome(outcome.event.tool, outcome.effects, failure, {
+      tokens: outcome.event.tool.tokens,
+      toolLists: outcome.replay.toolLists,
+    });
   }
 
   replay(error: ReplayedOperation): ToolOperationOutcome {
@@ -579,11 +634,16 @@ class CoordinatedExecution {
     const failure = hookCrashFailure(crashed.error, this.labels, this.claim !== undefined);
     const callNotStarted = this.claim === undefined;
     if (this.postToolFired) {
-      const outcome = failedOutcome(this.base(), 'unknown', failure, this.spent);
+      const outcome = failedOutcome(this.base(), 'unknown', failure, { tokens: this.spent });
       yield outcome.event;
       return outcome.replay;
     }
-    const run = this.settle(failure, { reached, callNotStarted, signal: this.turnSignal });
+    const run = this.settle(failure, {
+      reached,
+      callNotStarted,
+      signal: this.turnSignal,
+      changeTools: this.changeTools,
+    });
     for (;;) {
       const next = await run.next();
       if (next.done) return next.value;
@@ -684,6 +744,7 @@ export async function* coordinateTool(
     settle: SettleFailedCall;
     /** false: the tool set `keepsMedia: false`. */
     keepsMedia?: boolean;
+    changeTools?: ToolStageSupport['changeTools'];
   },
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
   if (!coordinator) return yield* run(undefined, { signal });
@@ -703,6 +764,7 @@ export async function* coordinateTool(
     signal,
     callSignal,
     trigger,
+    call.changeTools,
   );
   execution.labels = labels;
   execution.keepsMedia = call.keepsMedia !== false;
@@ -717,12 +779,14 @@ export async function* coordinateTool(
   if (known) {
     const saved = await replayed(execution, known, authorizeReplay);
     throwIfAborted(signal);
+    yield* execution.reapply(saved.replay.toolLists);
     yield saved.event;
     return saved.replay;
   }
   const iterator = run((input) => execution.beginBody(input), {
     signal: callSignal,
     spent: (tokens) => execution.spend(tokens),
+    ...(call.changeTools ? { changeTools: execution.changeTools } : {}),
     ...detached?.hooks,
   });
   let handedOff = false;
@@ -749,6 +813,7 @@ export async function* coordinateTool(
   } catch (error) {
     if (error instanceof ReplayedOperation || error instanceof ReplayedReply) {
       const saved = await replayed(execution, error, authorizeReplay);
+      yield* execution.reapply(saved.replay.toolLists);
       yield saved.event;
       return saved.replay;
     }

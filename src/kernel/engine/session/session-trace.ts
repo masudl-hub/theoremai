@@ -284,7 +284,7 @@ class LiveTrace {
   }
 
   /**
-   * A reopen for the tools a loader loaded: one `reconnect` span under the root, from the old
+   * A reopen for the tools a loader or a stage added: one `reconnect` span under the root, from the old
    * socket's close to the new socket's setup. `end` takes the reopen's failure, when it failed.
    */
   reconnect(loaded: readonly string[]): (failure?: unknown) => void {

@@ -32,9 +32,11 @@ import {
   pickMediaRecorderMime,
   prepareUserTurn,
   promotedToolIdsFromEvents,
+  replyCarriedFromEvents,
   resetBlockIds,
   sanitizeUserDraft,
   streamThoughtsEnabled,
+  toolSnapshotAfterEvents,
   toolSnapshotFromEvents,
   validateProfileInputs,
 } from '../../src/interface/mod.ts';
@@ -960,6 +962,69 @@ Deno.test('promotedToolIdsFromEvents collects loader loaded ids', () => {
     ),
   );
   assertEquals(ids, ['record_lookup', 'stub_tool']);
+});
+const wireOf = (name: string) => ({
+  type: 'function' as const,
+  name,
+  description: name,
+  parameters: {},
+});
+const listChange = (loaded: string[], unloaded: string[]): TurnEvent => ({
+  type: 'stage',
+  stage: 'post_tool',
+  callId: 'l1',
+  tools: { loaded: loaded.map(wireOf), unloaded },
+});
+const loaderDone = (...loaded: string[]) =>
+  callEvents(
+    { name: 'load_tools', callId: 'l1' },
+    {},
+    { phase: 'complete', output: { loaded }, loadedTools: loaded.map(wireOf) },
+  );
+Deno.test('promotedToolIdsFromEvents applies changes in order, from the ids it is given', () => {
+  assertEquals(
+    promotedToolIdsFromEvents(
+      [listChange(['b'], ['a']), listChange([], ['b']), listChange(['b'], [])],
+      ['a', 'c'],
+    ),
+    ['c', 'b'],
+  );
+  assertEquals(promotedToolIdsFromEvents([], ['a']), ['a']);
+});
+Deno.test("a tool the loader's own post_tool stage took off is not put back by its answer", () => {
+  assertEquals(promotedToolIdsFromEvents([listChange([], ['a']), ...loaderDone('a', 'b')]), ['b']);
+});
+Deno.test('toolSnapshotAfterEvents applies the changes a snapshot grants, and leaves it as it was', () => {
+  const before = {
+    path: 'chat',
+    sessionPermissions: [],
+    builtins: [],
+    gated: ['a', 'b'],
+    visible: ['a'],
+    executable: ['a'],
+    wire: [wireOf('a')],
+    onDemand: ['a', 'b'],
+  };
+  const after = toolSnapshotAfterEvents(before, [
+    ...loaderDone('b'),
+    listChange(['not_granted'], ['a']),
+  ]);
+  assertEquals(after, {
+    ...before,
+    visible: ['b'],
+    executable: ['b'],
+    wire: [wireOf('b')],
+  });
+  assertEquals(before.visible, ['a']);
+});
+Deno.test('replyCarriedFromEvents applies only what changed after the pause', () => {
+  const paused: TurnEvent = {
+    type: 'done',
+    stop: { kind: 'gate' },
+    tools: { builtins: [], gated: ['a', 'b'], visible: ['b'], executable: ['b'], wire: [] },
+  };
+  const carried = replyCarriedFromEvents([listChange(['a'], []), paused, listChange([], ['b'])]);
+  assertEquals(carried.promoted, []);
 });
 Deno.test('toolSnapshotFromEvents reads tools from gate done', () => {
   const snapshot = toolSnapshotFromEvents([

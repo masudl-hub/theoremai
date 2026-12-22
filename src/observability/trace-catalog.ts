@@ -399,6 +399,8 @@ const AFFORDANCES: Readonly<Record<StageAffordance, TraceOptionMeta>> = {
     label: 'Replaced context',
     doc: "Gave the host's new context for the next model step to read.",
   },
+  promote: { label: 'Added tools', doc: "Put tools on the model's list." },
+  demote: { label: 'Removed tools', doc: "Took tools off the model's list." },
 };
 
 const GUARDRAIL_STAGE_OPTIONS: Readonly<Record<GuardrailStage, TraceOptionMeta>> = {

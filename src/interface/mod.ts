@@ -133,6 +133,7 @@ export {
   promotedToolIdsFromEvents,
   type ReplyCarried,
   replyCarriedFromEvents,
+  toolSnapshotAfterEvents,
   toolSnapshotFromEvents,
 } from './tool-invoke.ts';
 export type {

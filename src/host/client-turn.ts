@@ -107,8 +107,12 @@ function stripMediaRefused(event: TurnEvent): TurnEvent {
   return rest;
 }
 
-/** A loader's declarations are for the process that runs the call, not for the page. */
+/** The declarations of added tools are for the process that runs the call, not for the page. */
 function stripLoadedTools(event: TurnEvent): TurnEvent {
+  if (event.type === 'stage' && event.tools) {
+    const { tools: _tools, ...stage } = event;
+    return stage;
+  }
   if (event.type !== 'tool' || event.tool.phase !== 'complete' || !event.tool.loadedTools) {
     return event;
   }

@@ -560,7 +560,11 @@ Deno.test('resolveTurnTools resolves no model builtins for host and decision pro
 
   const decision = as<Profile>({ id: 'd', type: 'decision' });
   const decided = resolveTurnTools(tools, decision, req(), 'm' as ModelId);
-  check(decided, { builtins: [], gated: [], visible: [], executable: [], wire: [] }, 'decision');
+  check(
+    decided,
+    { builtins: [], gated: [], visible: [], executable: [], wire: [], onDemand: [] },
+    'decision',
+  );
 
   const profile = as<Profile>({
     id: 'p',

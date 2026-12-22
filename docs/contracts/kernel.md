@@ -527,7 +527,8 @@ Text turns emit **stage** events and invoke optional `TurnRequest.onStage`
 the host's `context`);
 `before_end` before egress/validation
 finalize (inject may re-enter the step loop under `maxSteps`); terminal `done`;
-then `post_turn`. Inject requires `profileAllowsInject` (`allowSteering` on
+then `post_turn`. Every stage but `post_turn` can change the model's tool list with
+`promote` and `demote`. Inject requires `profileAllowsInject` (`allowSteering` on
 text). Invalid affordances yield a follow-up `stage` event with `stageWarnings`.
 AbortSignal / stage `abort` end with cancelled `done` then `post_turn`.
 `TurnRequest.onEvent` reads each event as it leaves `runTurn`, before the caller
@@ -575,7 +576,7 @@ Live sessions emit the same stage names around utterance cycles and
    `pre_tool` answers `waitFor`, or that names tools in `after`, starts its body once those
    calls settle ([stages.md](./stages.md#same-round-batch-rules)). The step ends when each has settled, or has its reply and goes on in the background ([Background tool calls](#background-tool-calls)).
    Each reads the turn's taint, destinations, and visible tools as they stood when the step
-   began, so a tool the `tools.t2Loader` loads can be called from the next step. After the step, each call's result is recorded in the order the
+   began, so a tool the `tools.t2Loader` loads, or a stage promotes, can be called from the next step. After the step, each call's result is recorded in the order the
    model made the calls, and its `post_tool` may inject. Gate (`stop.kind: 'gate'`) suspends the batch.
    When the model takes another step, `post_step` runs once the step's calls settle, and its
    `context` replaces the host's context the next step reads.
@@ -840,8 +841,9 @@ Tools, profiles, and structured schemas live in a kernel scope (see
 [Kernel scope](#kernel-scope)). A host with one tenant registers at startup into the
 default scope via `registerTool` or `registerTools`. Profiles declare **custom** tools on `tools.allow` and **provider builtins** on
 `models.*.builtInTools`. On `text` / `image` turns visibility is `loadTier` (T0 at
-turn start; T2 on demand, picked at turn start by `tools.t1Policy` or loaded
-mid-turn by `tools.t2Loader`). A `live` profile with a `t1Policy` or a `t2Loader`
+turn start; T2 on demand, picked at turn start by `tools.t1Policy`, loaded
+mid-turn by `tools.t2Loader`, or put on and taken off by a stage's
+[`promote` and `demote`](./stages.md#promote-and-demote)). A `live` profile with a `t1Policy` or a `t2Loader`
 tiers the same way: `t1Policy` runs once as the call opens, and a load reopens the
 socket (see [Live profile](#live-profile-type-live)). A `live` profile with
 neither wires every allowed tool (and every model builtin) at session setup
@@ -1342,8 +1344,8 @@ runTurn({
 // Host resume: preserve the issued callId and operationId, and snapshot from gate done.tools
 invokeTool({ profile, name: 'risky_tool', callId, operationId, input: {...}, resume: { granted: true }, snapshot, turnInput });
 // ask_user_question completes with awaiting_user_input; answers are a new user turn (not resume on same call_id)
-// T2 resume after loader: include `promoted: ['record_lookup']` (or rely on snapshot.visible when emitted on `done`)
-invokeTool({ profile, name: 'record_lookup', callId, operationId, input: {...}, resume: { granted: true }, snapshot, promoted: ['record_lookup'], turnInput });
+// A resumed call's own T2 tool needs no `promoted`: the model made the call while it had the tool. Pass `promoted` for the other tools the turn holds.
+invokeTool({ profile, name: 'record_lookup', callId, operationId, input: {...}, resume: { granted: true }, snapshot, turnInput });
 
 // Tool `preTool` returning `confirm` gates once; `resume.granted: true` skips preTool on the next invoke (same as `always_confirm` permission).
 // A host `pre_tool` `confirm` gates once too: the granted resume runs the stage again, and its `confirm` asks nothing more.
@@ -1851,13 +1853,15 @@ Gemini sets limits of its own. The kernel does not check them:
 
 #### Loading tools on a live call
 
-Use `t1Policy` and `t2Loader` on a live profile when it has many tools and each reply should carry only the ones it needs. A live socket fixes its tools at setup, so a load opens a new socket.
+Use `t1Policy` and `t2Loader` on a live profile when it has many tools and each reply should carry only the ones it needs. A live socket fixes its tools at setup, so a load opens a new socket. A stage's [`promote`](./stages.md#promote-and-demote) adds a tool the same way: read "the loader's answer" below as the answer of the call whose stage promoted the tool.
 
 1. Setup declares the T0 tools and the T2 tools that `t1Policy` picks. `t1Policy` runs once, as the call opens. A throw loads none and reports `hook_failed`.
 2. The model calls the `t2Loader` tool. The host runs it like any call.
 3. When the loader loads a tool that the socket does not declare, the session holds the loader's answer until the model's reply ends.
 4. The session closes the socket and opens one that declares the loaded tools. The new socket gets no resume handle. Its seed is the call so far: the history, the calls still running, and the open user line.
 5. The session sends the loader's answer, then every answer it held meanwhile, as ordinary tool responses.
+
+A promotion at `pre_turn` or `before_end` has no answer to send. At `before_end`, the session reopens after the reply ends. At `pre_turn`, it answers the open turn first, and holds no call's answer back for the reopen. When a stage takes the tool off again before the reopen starts, the session does not reopen.
 
 Everything the host sends after step 4 starts waits for the new socket and reaches it in order: audio, video, text, context, and tool answers. The reconnect bounds the wait; no other limit applies. Audio the old socket took but had not transcribed before it closed is lost.
 
@@ -1877,15 +1881,16 @@ A call where `accepted` is larger than `written` holds input that the model neve
 A **relay** is a process that opens the call from a `snapshot` and has another process run each call. Its registry may hold none of the tools. A load works there as follows:
 
 1. The owning process runs the loader with `invokeTool`. The loader's `complete` event carries `loadedTools`: the declarations of the tools it loaded, as the model is sent them.
-2. The relay hands those events, unchanged, to `answerToolCall`. The session declares `loadedTools` with no registry lookup. The in-process path and the relay share this step (`applyLoadedTools`).
-3. Every later `invokeTool` for this call passes `promoted`: the ids `promotedToolIdsFromEvents` reads from the loader's events. Without it, a loaded tool fails `not_loaded`.
+2. The relay hands those events, unchanged, to `answerToolCall`. The session declares `loadedTools` with no registry lookup. The in-process path and the relay share this step (`applyLoadedTools`). It also applies each `stage` event's `tools`: it declares `loaded` and takes off `unloaded`.
+3. Every later `invokeTool` for this call passes `promoted`: the ids `promotedToolIdsFromEvents(events, current)` returns, where `current` is the list before those events. It adds what the events loaded and takes off what they unloaded. Without `promoted`, a loaded tool fails `not_loaded`. A host that sends a `snapshot` to each run instead uses `toolSnapshotAfterEvents(snapshot, events)`, which returns the snapshot with the same changes.
 
-The session fails the loader call, and does not reopen, when the answer is not consistent:
+The session fails the call, and does not reopen, when its answer is not consistent:
 
 - An id the answer loaded and the snapshot grants has no declaration in `loadedTools`.
-- A declaration names a tool the answer did not load, that `tools.allow` does not list, or that the snapshot does not grant.
+- A loader's declaration names a tool the answer did not load.
+- A declaration, the loader's or a stage's, names a tool that `tools.allow` does not list or that the snapshot does not grant.
 
-`forClient` removes `loadedTools` from a visitor's copy. The builder's copy keeps it.
+`forClient` removes `loadedTools` and a stage's `tools` from a visitor's copy. The builder's copy keeps it.
 
 To resume a call, pass the ids loaded before as `promoted` to `prepareTurnToolSnapshot`. The snapshot then declares them. `runSession` refuses a non-empty `SessionRequest.promoted` together with a `snapshot`, with a `config` error.
 
@@ -2002,6 +2007,8 @@ On text turns the runner always yields `{ type: 'stage', stage }`:
 Inject applies only when `profileAllowsInject(profile)` (text + live when
 `allowSteering !== false`). Where a named inject lands, the runner yields
 `{ type: 'stage', stage, injected: [{ id, messages, host? }] }` (see [stages.md](stages.md)).
+`promote` and `demote` do not need `allowSteering`. A change to the tool list yields
+`{ type: 'stage', stage, tools: { loaded, unloaded } }`.
 
 A text turn's opening input (`input.text`, attachments, voice) has one owner:
 turn history. It becomes the last user message of history when the turn opens,
@@ -2779,8 +2786,8 @@ Live barrel: `src/kernel/mod.ts`. Type surface: `export type *` from
 | Stop / resume | `ProfileTurnBehaviourSpec`, `MediaTurnBehaviourSpec`, `ProfileTurnResumptionSpec`, `TurnContinueFrom`, `TurnStop`, `TurnStopKind`, `ContinueStopKind`, `CONTINUE_STOP_KINDS`, `AUTO_CONTINUE_DELAY_MS`, `DEFAULT_ALLOW_CONTINUE`, `DEFAULT_AUTO_CONTINUE`, `GenerationStopError`, `isContinueStopKind`, `isGenerationStopError`, `isResumeableStop`, `isUserCancelledStop`, `profileAllowsSteering`, `profileAllowsInject`, `profileTurnResumption`, `resendsFailedCalls`, `shouldAutoContinue`, `turnStopFromClientStreamEnd` |
 | Stages (target foundation) | `TURN_STAGES`, `TURN_INJECT_STAGES`, `STAGE_AFFORDANCES`, `STAGE_AFFORDANCE_MATRIX`, `TOOL_GATE_KINDS`, `AWAITING_USER_INPUT_KINDS`, `AWAITING_USER_INPUT_STATUS`, `applyStageResult`, `awaitingUserInputSchema`, `toolGateSchema`, `isTurnStage`, `isTurnInjectStage`, `isToolGateKind`, `isAwaitingUserInput`, `stageAllowsAffordance`, `stageEventFields`, `profileAllowsInject`, `StageAffordance`, `StageContext`, `StageResult`, `StageInject`, `StageMutate`, `StageMutateSubject`, `StageHandler`, `StageApplyInput`, `StageApplyOutput`, `StageApplyWarning`, `StageApplyWarningCode`, `StageEventExtra`, `PostToolReached`, `AwaitingUserInput`, `ToolGate` — see [`stages.md`](stages.md). Slices 1–3 landed on branch; publish when release cut matches docs. |
 | Message parts | `UserPart`, `UserRef`, `RefText`, `refIdText`, `textOfParts`, `messageParts`, `userPartSchema` |
-| Turn events | `TurnEvent`, `TurnEventOf`, `TurnEventType`, `CallDone`, `DoneFields`, `SessionEvent`, `SessionEventOf`, `TURN_EVENT_SCHEMAS` (each kind's schema, for a wire parser), `turnEventSchema`, `ToolOutputPart`, `ToolOutputMediaPart`, `ToolOutputRefPart`, `turnHistoryMessageSchema`, `turnToolSnapshotSchema`, `reasoningPartSchema`, `historyHash`, `turnDoneOf`, `keptReply`, `AttemptReason`, `ResendReply`, `InvalidField`, `z` (the zod these schemas are built with; compose them with it, since two copies of zod do not mix) |
-| Interface (headless) | `interfaceFromProfile`, `clientProfileInterface`, `interfaceFromProjected`, `profileInterfaceSchema`, `inputsFromSpec`, `attachmentAcceptAttr`, `validateProfileInputs`, `pickMediaRecorderMime`, `sanitizeUserDraft`, `prepareUserTurn`, `buildUserTurnBlocks`, `foldTurnEvents`, `foldConversationTurn`, `resetBlockIds`, `stopText`, `WORDED_STOP_KINDS`, `WordedStopKind`, `streamThoughtsEnabled`, `defaultInterfaceEffort`, `effortSelectEnabled`, `generationSelectEnabled`, `interfaceEffortOptions`, `interfaceModelOptions`, `MODEL_SELECT_MIN_MODELS`, `modelSelectEnabled`, `refuseInterfacePick`, `appendAssistantEventsToHistory`, `appendToolDenialToHistory`, `appendToolExchangeToHistory`, `appendUserDraftToHistory`, `historyFromTranscriptBlocks`, `toolReadBack`, `applyTurnEventsToSession`, `branchInterfaceTurnSession`, `emptyInterfaceTurnSession`, `gatedToolFromEvents`, `awaitingFromEvents`, `awaitingOf`, `askedIn`, `answersDraft`, `AnswersDraftResult`, `promotedToolIdsFromEvents`, `replyCarriedFromEvents`, `ReplyCarried`, `toolSnapshotFromEvents`, `gatedToolsFromEvents`, `toolCallsOf`, `applyToolEvent`, `argumentsSoFar`, `settlesToolCall`, `toolCallRanWith`, `withCallStep`, `profileShowsToolData`, `interfaceShowsToolData`, `eventWithoutToolData`, `blockWithoutToolData`, `appendPausedTurnToHistory`, `answerOpenToolCalls`, `assertOpenToolCalls`, `removeLandedSteers`, `saveComposerPendingMessage`, `takeSavedComposerPending`, `SettledToolCallEvent`, `ToolGateAuth`, `COMPOSER_PENDING_KINDS`, `cloneUserTurnDraft`, `composerPendingMoves`, `composerPendingPreview`, `consumeNextComposerQueue`, `consumeNextComposerSteer`, `convertSteersToFrontQueued`, `createComposerPendingMessage`, `moveComposerPendingWithinKind`, `orderComposerPendingMessages`, `promoteComposerPendingKind`, `removeComposerPendingMessage`, `resolveComposerMenuActions`, `resolveComposerPrimary`, `updateComposerPendingDraft`, `userDraftHasPayload`, `userDraftToSteerInject`, `hasRef`, `messageParts`, `refIdText`, `textOfParts`, `userPartSchema`, `UserPart`, `UserRef`, `RefText`, `AttachmentValidationCode`, `AttachmentValidationIssue`, `AttachmentValidationParams`, `AttachmentValidationResult`, `AwaitingToolContext`, `ComposerActionContext`, `ComposerInterfaceFields`, `ComposerMenuAction`, `ComposerPendingKind`, `ComposerPendingMessage`, `ComposerPrimaryAction`, `ComposerProfileInterface`, `ComposerRunPhase`, `CreateComposerPendingMessageArgs`, `FoldTurnEventsOptions`, `GatedToolContext`, `ImageProfileInterface`, `InterfaceEffortOption`, `InterfaceModelOption`, `LiveProfileInterface`, `ModelBindingView`, `PendingAttachment`, `PrepareUserTurnResult`, `ProfileGuardrailsView`, `ProfileObservabilityView`, `ProfileInputsInterface`, `ProfileInterface`, `ProfileOutputsView`, `ProfileToolsView`, `SpeechProfileInterface`, `TranscriptionProfileInterface`, `TextProfileInterface`, `TranscriptBlock`, `TranscriptBlockKind`, `ToolCall`, `ToolEndBlock`, `UserTurnDraft`, `UserTurnHistoryMedia`, `InterfaceTurnSession` |
+| Turn events | `TurnEvent`, `TurnEventOf`, `TurnEventType`, `CallDone`, `DoneFields`, `SessionEvent`, `SessionEventOf`, `TURN_EVENT_SCHEMAS` (each kind's schema, for a wire parser), `turnEventSchema`, `ToolOutputPart`, `ToolOutputMediaPart`, `ToolOutputRefPart`, `turnHistoryMessageSchema`, `ToolListChange`, `turnToolSnapshotSchema`, `reasoningPartSchema`, `historyHash`, `turnDoneOf`, `keptReply`, `AttemptReason`, `ResendReply`, `InvalidField`, `z` (the zod these schemas are built with; compose them with it, since two copies of zod do not mix) |
+| Interface (headless) | `interfaceFromProfile`, `clientProfileInterface`, `interfaceFromProjected`, `profileInterfaceSchema`, `inputsFromSpec`, `attachmentAcceptAttr`, `validateProfileInputs`, `pickMediaRecorderMime`, `sanitizeUserDraft`, `prepareUserTurn`, `buildUserTurnBlocks`, `foldTurnEvents`, `foldConversationTurn`, `resetBlockIds`, `stopText`, `WORDED_STOP_KINDS`, `WordedStopKind`, `streamThoughtsEnabled`, `defaultInterfaceEffort`, `effortSelectEnabled`, `generationSelectEnabled`, `interfaceEffortOptions`, `interfaceModelOptions`, `MODEL_SELECT_MIN_MODELS`, `modelSelectEnabled`, `refuseInterfacePick`, `appendAssistantEventsToHistory`, `appendToolDenialToHistory`, `appendToolExchangeToHistory`, `appendUserDraftToHistory`, `historyFromTranscriptBlocks`, `toolReadBack`, `applyTurnEventsToSession`, `branchInterfaceTurnSession`, `emptyInterfaceTurnSession`, `gatedToolFromEvents`, `awaitingFromEvents`, `awaitingOf`, `askedIn`, `answersDraft`, `AnswersDraftResult`, `promotedToolIdsFromEvents`, `toolSnapshotAfterEvents`, `replyCarriedFromEvents`, `ReplyCarried`, `toolSnapshotFromEvents`, `gatedToolsFromEvents`, `toolCallsOf`, `applyToolEvent`, `argumentsSoFar`, `settlesToolCall`, `toolCallRanWith`, `withCallStep`, `profileShowsToolData`, `interfaceShowsToolData`, `eventWithoutToolData`, `blockWithoutToolData`, `appendPausedTurnToHistory`, `answerOpenToolCalls`, `assertOpenToolCalls`, `removeLandedSteers`, `saveComposerPendingMessage`, `takeSavedComposerPending`, `SettledToolCallEvent`, `ToolGateAuth`, `COMPOSER_PENDING_KINDS`, `cloneUserTurnDraft`, `composerPendingMoves`, `composerPendingPreview`, `consumeNextComposerQueue`, `consumeNextComposerSteer`, `convertSteersToFrontQueued`, `createComposerPendingMessage`, `moveComposerPendingWithinKind`, `orderComposerPendingMessages`, `promoteComposerPendingKind`, `removeComposerPendingMessage`, `resolveComposerMenuActions`, `resolveComposerPrimary`, `updateComposerPendingDraft`, `userDraftHasPayload`, `userDraftToSteerInject`, `hasRef`, `messageParts`, `refIdText`, `textOfParts`, `userPartSchema`, `UserPart`, `UserRef`, `RefText`, `AttachmentValidationCode`, `AttachmentValidationIssue`, `AttachmentValidationParams`, `AttachmentValidationResult`, `AwaitingToolContext`, `ComposerActionContext`, `ComposerInterfaceFields`, `ComposerMenuAction`, `ComposerPendingKind`, `ComposerPendingMessage`, `ComposerPrimaryAction`, `ComposerProfileInterface`, `ComposerRunPhase`, `CreateComposerPendingMessageArgs`, `FoldTurnEventsOptions`, `GatedToolContext`, `ImageProfileInterface`, `InterfaceEffortOption`, `InterfaceModelOption`, `LiveProfileInterface`, `ModelBindingView`, `PendingAttachment`, `PrepareUserTurnResult`, `ProfileGuardrailsView`, `ProfileObservabilityView`, `ProfileInputsInterface`, `ProfileInterface`, `ProfileOutputsView`, `ProfileToolsView`, `SpeechProfileInterface`, `TranscriptionProfileInterface`, `TextProfileInterface`, `TranscriptBlock`, `TranscriptBlockKind`, `ToolCall`, `ToolEndBlock`, `UserTurnDraft`, `UserTurnHistoryMedia`, `InterfaceTurnSession` |
 | Attachments (kernel) | `attachmentIssues`, `attachmentIssueCopy`, `attachmentIssueText`, `attachmentsRefused`, `assertTurnAttachments`, `maxBytesForMime`, `requireMediaLimits`, `resolveMediaLimits`, `sanitizeCsvText`, `sanitizeTurnBlobs`, `AttachmentFacts`, `AttachmentRules` |
 
 ```theorem-evidence

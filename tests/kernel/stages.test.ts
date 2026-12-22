@@ -55,19 +55,31 @@ Deno.test('TURN_INJECT_STAGES excludes tool gates and post_turn', () => {
 Deno.test('STAGE_AFFORDANCE_MATRIX matches the contract table', () => {
   assertEquals(
     [...STAGE_AFFORDANCES],
-    ['inject', 'abort', 'deny', 'confirm', 'mutate', 'labelFailed', 'waitFor', 'end', 'context'],
+    [
+      'inject',
+      'abort',
+      'deny',
+      'confirm',
+      'mutate',
+      'labelFailed',
+      'waitFor',
+      'end',
+      'context',
+      'promote',
+      'demote',
+    ],
   );
-  assertEquals([...STAGE_AFFORDANCE_MATRIX.pre_turn], ['inject', 'abort']);
+  assertEquals([...STAGE_AFFORDANCE_MATRIX.pre_turn], ['inject', 'abort', 'promote', 'demote']);
   assertEquals(
     [...STAGE_AFFORDANCE_MATRIX.pre_tool],
-    ['abort', 'deny', 'confirm', 'mutate', 'waitFor'],
+    ['abort', 'deny', 'confirm', 'mutate', 'waitFor', 'promote', 'demote'],
   );
   assertEquals(
     [...STAGE_AFFORDANCE_MATRIX.post_tool],
-    ['inject', 'abort', 'deny', 'mutate', 'labelFailed', 'end'],
+    ['inject', 'abort', 'deny', 'mutate', 'labelFailed', 'end', 'promote', 'demote'],
   );
-  assertEquals([...STAGE_AFFORDANCE_MATRIX.post_step], ['context']);
-  assertEquals([...STAGE_AFFORDANCE_MATRIX.before_end], ['inject', 'abort']);
+  assertEquals([...STAGE_AFFORDANCE_MATRIX.post_step], ['context', 'promote', 'demote']);
+  assertEquals([...STAGE_AFFORDANCE_MATRIX.before_end], ['inject', 'abort', 'promote', 'demote']);
   assertEquals([...STAGE_AFFORDANCE_MATRIX.post_turn], []);
   assertEquals(stageAllowsAffordance('pre_tool', 'inject'), false);
   assertEquals(stageAllowsAffordance('post_turn', 'abort'), false);
@@ -884,7 +896,7 @@ Deno.test('applyStageResult: injectId names the inject; an unusable one refuses 
   );
 });
 
-Deno.test('applyStageResult: injects names each inject; released and promote ride the first', () => {
+Deno.test('applyStageResult: injects names each inject; released rides the first, promote is for the stage', () => {
   const applied = applyStageResult({
     stage: 'post_tool',
     injectAllowed: true,
@@ -899,9 +911,10 @@ Deno.test('applyStageResult: injects names each inject; released and promote rid
   });
   assertEquals(applied.inject, undefined);
   assertEquals(applied.injects, [
-    { id: 'a', messages: [{ role: 'user', content: 'one' }], released: 4, promote: ['tool_x'] },
+    { id: 'a', messages: [{ role: 'user', content: 'one' }], released: 4 },
     { id: 'b', messages: [{ role: 'user', content: 'two' }] },
   ]);
+  assertEquals(applied.promote, ['tool_x']);
   assertEquals(applied.warnings, []);
 });
 

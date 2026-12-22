@@ -1,5 +1,7 @@
 import { TheoremError } from '../../guardrails/error.ts';
+import type { ToolListRequest } from '../stages.ts';
 import { toolPathProblem } from '../system-lines.ts';
+import type { ToolListChange, TurnEvent } from '../turn-events.ts';
 import type {
   ModelId,
   ModelProfile,
@@ -246,6 +248,7 @@ export function resolveTurnTools(
     sessionPermissions: req.sessionPermissions,
     wire: buildWire(tools, visible, modelBackground),
     ...(modelBackground ? { modelBackground } : {}),
+    onDemand: gated.filter((id) => tools.get(id)?.loadTier === 'T2'),
   };
 }
 
@@ -277,6 +280,7 @@ export function cloneTurnToolSnapshot(state: TurnToolSnapshot): TurnToolSnapshot
     sessionPermissions: state.sessionPermissions ? [...state.sessionPermissions] : undefined,
     wire: state.wire.map((w) => ({ ...w, parameters: structuredClone(w.parameters) })),
     ...(state.modelBackground ? { modelBackground: state.modelBackground } : {}),
+    ...(state.onDemand ? { onDemand: [...state.onDemand] } : {}),
   };
 }
 
@@ -326,6 +330,75 @@ export async function expandT1Policy(
     throw new TheoremError('config', `Profile '${profile.id}' tools.t1Policy must return ToolId[]`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
   }
   promoteTurnTools(tools, state, selected);
+}
+
+/** Takes `ids` off the list, builtins too, and returns the ones that were on it. */
+export function removeTurnTools(state: TurnToolSnapshot, ids: readonly ToolId[]): ToolId[] {
+  const removed = [...new Set(ids)].filter(
+    (id) => state.visible.includes(id) || state.builtins.includes(id),
+  );
+  const stays = (id: ToolId) => !removed.includes(id);
+  state.visible = state.visible.filter(stays);
+  state.executable = state.executable.filter(stays);
+  state.builtins = state.builtins.filter(stays);
+  state.wire = state.wire.filter((wire) => stays(wire.name));
+  return removed;
+}
+
+/**
+ * Changes the turn's tool list as a stage's `promote` and `demote` ask, and returns what changed. A
+ * tool that is not on demand (`loadTier: 'T2'`), or that the turn may not call, is left as it is.
+ */
+export function changeTurnTools(
+  tools: ToolRegistry,
+  state: TurnToolSnapshot,
+  { promote = [], demote = [] }: ToolListRequest,
+): ToolListChange {
+  const visible = new Set(state.visible);
+  const { builtins } = state;
+  promoteTurnTools(tools, state, promote);
+  // why: A builtin put on the list takes off the ones it conflicts with.
+  const displaced = builtins.filter((id) => !state.builtins.includes(id));
+  const removed = removeTurnTools(
+    state,
+    // why: A process with no registry reads the tier from the snapshot.
+    demote.filter((id) => state.onDemand?.includes(id)),
+  );
+  return {
+    loaded: state.wire
+      .filter((wire) => !visible.has(wire.name))
+      .map((wire) => structuredClone(wire)),
+    unloaded: [...displaced, ...removed],
+  };
+}
+
+/** One change the events of a run report: ids put on the list, with any declarations sent, then taken off. */
+export interface ToolListStep {
+  loaded: ToolId[];
+  declared: WireFunctionTool[];
+  unloaded: ToolId[];
+}
+
+/**
+ * The tool list changes `events` report, in the order the run made them: a loader's `loaded` ids and
+ * a stage's `tools`. A loader promotes before its call's `post_tool`, and its `complete` event comes
+ * after, so what that stage took off is not put back.
+ */
+export function toolListSteps(events: readonly TurnEvent[]): ToolListStep[] {
+  const afterLoad = new Map<string, readonly ToolId[]>();
+  return events.flatMap((event): ToolListStep[] => {
+    if (event.type === 'stage' && event.tools) {
+      const { loaded, unloaded } = event.tools;
+      if (event.stage === 'post_tool' && event.callId) afterLoad.set(event.callId, unloaded);
+      return [{ loaded: loaded.map((wire) => wire.name), declared: loaded, unloaded }];
+    }
+    if (event.type !== 'tool' || event.tool.phase !== 'complete') return [];
+    const { callId, output, loadedTools = [] } = event.tool;
+    const removed = afterLoad.get(callId) ?? [];
+    const loaded = (extractLoadedIds(output) ?? []).filter((id) => !removed.includes(id));
+    const declared = loadedTools.filter((wire) => !removed.includes(wire.name));
+    return loaded.length || declared.length ? [{ loaded, declared, unloaded: [] }] : [];
+  });
 }
 
 /** Puts the T2 tools among `ids` that the turn may call on its list; any other id is left out. */
@@ -408,8 +481,8 @@ function resolveLoadedTools(
 }
 
 /**
- * Declare tools a loader loaded on the snapshot, from their declarations alone, so a process
- * without the tool registry promotes them as the process that ran the loader did.
+ * Declare the tools another run added on the snapshot, from their declarations alone, so a process
+ * without the tool registry promotes them as the process that ran the call did.
  */
 export function applyLoadedTools(
   state: TurnToolSnapshot,
@@ -422,7 +495,7 @@ export function applyLoadedTools(
         promoted: [],
         declared: [],
         ...promotionRefused(
-          `tools.t2Loader attempted to promote tool '${wire.name}' outside profile allow`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+          `tool '${wire.name}' cannot be added: it is outside profile allow`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
         ),
       };
     }
@@ -431,19 +504,28 @@ export function applyLoadedTools(
         promoted: [],
         declared: [],
         ...promotionRefused(
-          `tools.t2Loader attempted to promote tool '${wire.name}' that this session's snapshot does not grant`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+          `tool '${wire.name}' cannot be added: this session's snapshot does not grant it`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
         ),
       };
     }
   }
-  const promoted: ToolId[] = [];
+  declareTurnTools(state, declared);
+  return {
+    promoted: declared.map((wire) => wire.name),
+    declared: declared.map((wire) => structuredClone(wire)),
+  };
+}
+
+/** Puts tools on the list from their declarations, which the caller has checked the turn may call. */
+export function declareTurnTools(
+  state: TurnToolSnapshot,
+  declared: readonly WireFunctionTool[],
+): void {
   for (const wire of declared) {
     if (!state.visible.includes(wire.name)) state.visible.push(wire.name);
     if (!state.wire.some((w) => w.name === wire.name)) state.wire.push(structuredClone(wire));
     if (!state.executable.includes(wire.name)) state.executable.push(wire.name);
-    promoted.push(wire.name);
   }
-  return { promoted, declared: declared.map((wire) => structuredClone(wire)) };
 }
 
 function promotionRefused(message: string): { failure: ToolFailure } {

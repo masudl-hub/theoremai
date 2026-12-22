@@ -1097,7 +1097,7 @@ Deno.test('a tool is refused when the profile leaves it out or the turn did not 
     'not gated',
   );
 });
-Deno.test('a resumed T0 call needs no load, while any other unloaded tool is refused', async () => {
+Deno.test('a resumed call needs no load, while a fresh call to an unloaded tool is refused', async () => {
   registerFn('xb_t0_resume', { permission: 'always_confirm' });
   const snapshot = (name: string): TurnToolSnapshot => ({
     builtins: [],
@@ -1130,8 +1130,13 @@ Deno.test('a resumed T0 call needs no load, while any other unloaded tool is ref
     snapshot: snapshot('xb_t2_resume'),
     ctx: { resume: { granted: true } },
   });
+  check(bare(t2.settlement), { outputRaw: { finding: 'ok' } }, 'a resumed T2 call runs');
+  const freshT2 = await drain('xb_t2_resume', {
+    profile: makeProfile('xb_loader'),
+    snapshot: snapshot('xb_t2_resume'),
+  });
   check(
-    shapeFailure(t2.settlement),
+    shapeFailure(freshT2.settlement),
     {
       failure: {
         code: 'not_loaded',
@@ -1140,7 +1145,7 @@ Deno.test('a resumed T0 call needs no load, while any other unloaded tool is ref
       },
       callNotStarted: true,
     },
-    'a resumed T2 call is still unloaded',
+    'a fresh unloaded T2 call',
   );
 });
 Deno.test('a remote body settles by its outcome: a result, a failure, an abort, or a gate', async () => {

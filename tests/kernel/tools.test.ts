@@ -766,7 +766,7 @@ Deno.test('a T2 tool on a profile with no loader is not visible', async () => {
     labelText('tool.not_visible', { tool: 't2_not_loaded_probe' }),
   );
 });
-Deno.test('invokeTool resume cannot bypass T2 not_loaded without promoted', async () => {
+Deno.test('invokeTool resume runs a T2 tool that is off the list, and refuses one the profile does not allow', async () => {
   registerProfile(
     defineProfile({
       type: 'text',
@@ -786,9 +786,26 @@ Deno.test('invokeTool resume cannot bypass T2 not_loaded without promoted', asyn
     resume: { granted: true },
   });
   const toolEv = lastTool(events, 'record_lookup');
-  assertEquals(toolEv?.phase, 'error');
-  assertEquals(failureOf(toolEv)?.code, 'not_loaded');
-  assertEquals(failureOf(toolEv)?.kind, 'request');
+  assertEquals(toolEv?.phase, 'complete');
+  registerProfile(
+    defineProfile({
+      type: 'text',
+      identity: { handle: 'test', system: 'test' },
+      id: 't2_resume_outside_probe',
+      ...geminiModels('gemini35FlashLite'),
+      maxSteps: 1,
+      tools: { allow: [] },
+      inputs: { text: true },
+      guardrails: { quota: { perDay: 10 } },
+    }),
+  );
+  const outside = await invokeRegisteredTool({
+    profile: 't2_resume_outside_probe',
+    name: 'record_lookup',
+    input: { q: 'secret' },
+    resume: { granted: true },
+  });
+  assertEquals(lastTool(outside, 'record_lookup')?.phase, 'error');
 });
 Deno.test('invokeTool resume runs T2 when promoted ids are supplied', async () => {
   registerProfile(

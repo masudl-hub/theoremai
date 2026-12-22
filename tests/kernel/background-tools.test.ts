@@ -625,6 +625,47 @@ Deno.test('post_tool runs at the real end and its inject and abort are gone', as
   assertEquals(known.outcome.replay.pendingInject, undefined);
 });
 
+Deno.test('a detached call changes the tool list before its reply, and never after it', async () => {
+  const body = heldBody();
+  const later = (name: string) => jobTool({ name, loadTier: 'T2' });
+  const scope = scopeWith({ background: 'always', handler: body.handler }, [
+    later('later_one'),
+    later('later_two'),
+  ]);
+  const execution = createMemoryToolExecution();
+  const host = recording();
+  const model = caller(callJob());
+  const offered: string[][] = [];
+  const recorded: TurnModel = {
+    complete: (req, ...rest) => {
+      offered.push((req.wireTools ?? []).map((wire) => wire.name));
+      return model.complete(req, ...rest);
+    },
+  };
+  const events = await turn(scope, recorded, {
+    execution,
+    background: host.service,
+    onStage: ({ stage }) => {
+      if (stage === 'pre_tool') return { promote: ['later_one'] };
+      return stage === 'post_tool' ? { promote: ['later_two'], demote: ['later_one'] } : undefined;
+    },
+  });
+  const changed = (from: TurnEvent[]) =>
+    from.flatMap((e) =>
+      e.type === 'stage' && e.tools ? [e.tools.loaded.map((wire) => wire.name)] : [],
+    );
+  assertEquals(changed(events), [['later_one']]);
+  assertEquals(offered, [[TOOL], [TOOL, 'later_one']]);
+  const handle = host.handles[0];
+  assert(handle);
+  body.release.resolve({ done: 'late' });
+  await handle.done;
+  assertEquals(changed(host.sink), []);
+  const known = await execution.lookup(identity(handle));
+  assert(known?.kind === 'settled');
+  assertEquals(known.outcome.replay.toolLists, [{ stage: 'pre_tool', promote: ['later_one'] }]);
+});
+
 Deno.test('a detached call keeps the details post_tool put on its failure, on its event and its trace', async () => {
   const release = deferred<void>();
   const failure = { code: 'name_taken', kind: 'conflict', message: 'Ada is taken.' } as const;

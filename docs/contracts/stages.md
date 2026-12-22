@@ -57,11 +57,11 @@ ceiling on host side effects.
 
 | Stage | Fires | Inject? | Other affordances |
 | --- | --- | --- | --- |
-| `pre_turn` | Once per user turn / live utterance cycle, before model work for that cycle | if inject allowed | `abort` |
-| `pre_tool` | Per `callId`, after chosen, before body | no | `deny`, `confirm` (gate), `mutate`, `waitFor`, `abort` |
-| `post_tool` | Per `callId` that became a step (except the calls the [pipeline](#tool-execute-pipeline-frozen-order) says do not settle in the turn), after the body (success / fail / awaiting) or after the kernel refused the call before its tool had it, before the terminal `tool` event. For a call past its reply this is the real end, and `inject`, `abort`, and `end` are removed ([background tool calls](./kernel.md#background-tool-calls)) | if inject allowed | `deny`, `mutate`, `labelFailed`, `abort`, `end` (text turns) |
-| `post_step` | Text turns only. Once a step, after every call of the step settled, when the model takes another step: not after a step stopped, gated or ended, nor after the last step `maxSteps` allows. Before the step's steers and late results land | no | `context` |
-| `before_end` | About to end the turn / utterance cycle; host may extend | if inject allowed | `abort` |
+| `pre_turn` | Once per user turn / live utterance cycle, before model work for that cycle | if inject allowed | `abort`, `promote`, `demote` |
+| `pre_tool` | Per `callId`, after chosen, before body | no | `deny`, `confirm` (gate), `mutate`, `waitFor`, `abort`, `promote`, `demote` |
+| `post_tool` | Per `callId` that became a step (except the calls the [pipeline](#tool-execute-pipeline-frozen-order) says do not settle in the turn), after the body (success / fail / awaiting) or after the kernel refused the call before its tool had it, before the terminal `tool` event. For a call past its reply this is the real end, and `inject`, `abort`, `end`, `promote`, and `demote` are removed ([background tool calls](./kernel.md#background-tool-calls)) | if inject allowed | `deny`, `mutate`, `labelFailed`, `abort`, `end` (text turns), `promote`, `demote` |
+| `post_step` | Text turns only. Once a step, after every call of the step settled, when the model takes another step: not after a step stopped, gated or ended, nor after the last step `maxSteps` allows. Before the step's steers and late results land | no | `context`, `promote`, `demote` |
+| `before_end` | About to end the turn / utterance cycle; host may extend | if inject allowed | `abort`, `promote`, `demote` |
 | `post_turn` | After cycle-ending `done` | **never** (ignored) | observe only |
 
 ### Frozen types
@@ -138,7 +138,7 @@ interface StageResult {
   injectId?: string;
   /**
    * Several injects, each under its own id, in place of `inject` and `injectId`. They land
-   * together, in order. `released` and `promote` apply to them all.
+   * together, in order. `released` applies to them all.
    */
   /** `host` is the app's own values for the inject, a JSON object. The kernel carries it and never reads it. */
   injects?: { id: string; messages: TurnHistoryMessage[]; host?: JsonObject; userParts?: UserPart[] }[];
@@ -149,10 +149,15 @@ interface StageResult {
    */
   released?: number;
   /**
-   * With `inject`: tools the model may call once the inject lands. Only a T2 tool among the
-   * turn's gated tools goes on the list; any other id is left out.
+   * Every stage but post_turn: tools the model may call from its next step. Only a T2 tool among
+   * the turn's gated tools goes on the list; any other id is left out. It needs no inject.
    */
   promote?: ToolId[];
+  /**
+   * Every stage but post_turn: tools to take off the model's list. Only a T2 tool comes off. A
+   * tool named in both lists comes off.
+   */
+  demote?: ToolId[];
   abort?: boolean | { reason?: string };
   /**
    * pre_tool: refuse the call. post_tool: replace the result with this failure. `details`, a JSON
@@ -197,9 +202,11 @@ type StageHandler = (
 | `waitFor` | no | yes | no | no | no | no |
 | `end` | no | no | yes† | no | no | no |
 | `context` | no | no | no | yes | no | no |
+| `promote` / `demote` | yes‡ | yes‡ | yes‡ | yes | yes‡ | no |
 
 \*Only when `profileAllowsInject` / session inject gate is true; otherwise no-op.
 †Only in a text turn's tool step. A live session or `invokeTool` has no turn for it to end: `end` warns `end_not_allowed` there.
+‡An image or speech turn takes one model step, so both warn `tool_list_not_applied` there. For what a live call cannot do, see [`promote` and `demote`](#promote-and-demote).
 
 ### Attach points (locked)
 
@@ -223,7 +230,7 @@ Every stage run records one `theorem.stage` span event —
 `{ stage, affordance, hook_ms?, warnings? }` — on the span it belongs to:
 turn stages on the `invoke_agent` root, Live cycle stages on the session root,
 `pre_tool` / `post_tool` on that call's `execute_tool` span. `affordance` lists
-what the handlers applied (`inject`, `abort`, `deny`, `confirm`, `mutate`, `labelFailed`, `waitFor`, `end`, `context`;
+what the handlers applied (`inject`, `abort`, `deny`, `confirm`, `mutate`, `labelFailed`, `waitFor`, `end`, `context`, `promote`, `demote`;
 `[]` when nothing, or no handler ran); `hook_ms` is present only when handlers
 ran; `warnings` lists warning codes. See
 [observability.md](./observability.md#trace-records).
@@ -265,14 +272,10 @@ ran; `warnings` lists warning codes. See
    never drop. A value that is not a non-negative whole number warns
    `inject_released_invalid` and nothing drops. Live speaks as it goes, so it
    has nothing to drop and does not read `released`.
-8. `promote` with an inject: the tools the model may call once the inject
-   lands. Use it when the inject asks the model to act with a tool the turn
-   did not open with. When the inject lands, each id that is a T2 tool among
-   the turn's gated tools goes on the list, the same as an id from
-   `tools.t1Policy`. Any other id is left out without a warning. The model gets
-   the tools on its next step. A `promote` that is not a list of non-empty ids,
-   or a `promote` without an `inject`, warns `inject_promote_invalid` and
-   promotes nothing. An inject that does not land promotes nothing.
+8. An inject can ask the model to act with a tool the turn did not open with.
+   Return `promote` with it: the tool goes on the list before the model reads
+   the message. The two apply apart from each other. See
+   [`promote` and `demote`](#promote-and-demote).
 
 **Reply text across model calls.** Each model call writes as if it starts the
 message. When a call's first text follows reply text that ends without
@@ -362,6 +365,86 @@ the turn.
 - The request is unchanged. What the host saves of the turn keeps the context it
   sent.
 
+### `promote` and `demote`
+
+Use `promote` to give the model a tool when something in the turn shows that it
+needs one. Use `demote` to take a tool away when the model no longer needs it. For
+example, when a picture search fails, promote the tool that makes a picture.
+
+```ts
+if (ctx.stage === 'post_tool' && ctx.tool === 'search_media' && ctx.failure) {
+  return { promote: ['generate_media'] };
+}
+```
+
+**Which tools.** Both lists take tool ids. Only a T2 tool among the turn's gated
+tools goes on or comes off. The kernel leaves out any other id without a warning.
+So a stage cannot give the model a tool that `tools.allow` or the turn's path
+refuses, and it cannot remove a T0 tool. A live profile with neither
+`tools.t1Policy` nor `tools.t2Loader` opens with every tool, and `demote` can take
+off its T2 tools.
+
+**When it applies.**
+
+- The change applies from the model's next step. On a text turn, the calls the
+  model already made in the step still run.
+- The change lasts for the rest of the turn, or of the live call. The next turn
+  starts from its own list.
+- `demote` is not a ban. The loader or a later `promote` brings the tool back. To
+  refuse a call, return `deny`.
+- Neither list needs an `inject`. `turnBehaviour.allowSteering: false` stops
+  injects only. When an `inject` beside the list does not land, the list still
+  changes.
+- The change applies when the call it ran for is denied, fails, or stops at a gate.
+- A stage that returns `abort` changes no list.
+- A background call changes the list at `pre_tool`. Its `post_tool` runs past its
+  reply, when no turn reads the list, so both lists are removed there.
+
+**When two results disagree.**
+
+- In one result, and between the handlers of one stage, `demote` wins.
+- Between two calls of one step, the change that applies last wins.
+
+**A resumed call.** A call that stopped at a gate can run after its tool left the
+list. The kernel does not check the load again on a resumed call, because the
+model made the call while it had the tool. `tools.allow` still applies.
+
+**A saved call.** A coordinator's saved outcome keeps the lists the call's stages
+asked for, in `replay.toolLists`. A replay applies them again and runs no stage.
+
+**On a live call.** A socket fixes its tools when it opens, so a new tool needs a
+new socket. [Loading tools on a live call](./kernel.md#loading-tools-on-a-live-call)
+says when it opens.
+
+| Change | What the live call does |
+| --- | --- |
+| `promote` at `pre_tool` or `post_tool` | It reopens the socket after the reply ends. The call's answer goes to the new socket. |
+| `promote` at `before_end` | It reopens the socket after the reply ends. |
+| `promote` at `pre_turn` | It answers that turn first, then reopens the socket. The model has the tool from its next reply. |
+| `promote` of a tool the socket still declares | It does not reopen. The model can call the tool at once. |
+| `demote` | It refuses the tool at once with `not_loaded`, and does not reopen. The socket declares the tool until the next reopen. |
+
+A live call cannot do two things. Each gives the warning `tool_list_not_applied`:
+
+- Change a provider builtin.
+- Promote a tool at `pre_turn` or `before_end` when the process that holds the
+  socket does not have the tool in its registry. It can demote one.
+
+**Reporting.** When the list changes, the kernel yields a second `stage` event for
+that stage, before the call's terminal `tool` event:
+
+```ts
+{ type: 'stage', stage, callId?, toolName?, tools: { loaded, unloaded } }
+```
+
+`loaded` holds the declarations of the tools it put on the list. `unloaded` holds
+the ids it took off. A promoted builtin has no declaration, so `loaded` does not
+name it. When nothing changed, there is no event. `forClient` removes `tools` from
+a visitor's copy.
+
+A `promote` or `demote` that is not a list of non-empty ids warns
+`tool_list_invalid` and changes nothing.
+
 ### `abort`
 
 - Ends the turn (text) or the open cycle (live) with a cancelled `done`, then
@@ -398,7 +481,8 @@ tool stages.
 Applies to function, HTTP, and MCP tools on every execute path
 (`runTurn` tools, `invokeTool`, `LiveSession.executeTool`):
 
-1. Allow / path / visibility / load-tier checks.
+1. Allow / path / visibility / load-tier checks. A resumed call skips the
+   load-tier check ([a resumed call](#promote-and-demote)).
 2. `inspectToolArguments` / taint gate (**before** host stages).
 
 A call refused at 1 or 2, or one the kernel cannot run (no tool takes its

@@ -16,6 +16,7 @@ import type {
   AwaitingUserInput,
   InjectedMessages,
   StageApplyWarning,
+  ToolListChange,
   TurnEventOf,
 } from './turn-events.ts';
 import type { Profile, ToolId, TurnEvent, TurnHistoryMessage } from './types.ts';
@@ -28,7 +29,8 @@ export type { AwaitingUserInput, ToolGate };
 /**
  * What a stage handler can ask for: inject messages, abort, deny a tool call, ask for
  * confirmation, mutate it, label it failed, have it wait for other calls in its step, end
- * the turn once its step's calls settle, or replace the host's context the next step reads.
+ * the turn once its step's calls settle, replace the host's context the next step reads, or put
+ * tools on the model's list and take them off it.
  */
 export const STAGE_AFFORDANCES = [
   'inject',
@@ -40,6 +42,8 @@ export const STAGE_AFFORDANCES = [
   'waitFor',
   'end',
   'context',
+  'promote',
+  'demote',
 ] as const;
 /** One of {@linkcode STAGE_AFFORDANCES}. */
 export type StageAffordance = (typeof STAGE_AFFORDANCES)[number];
@@ -47,11 +51,28 @@ export type StageAffordance = (typeof STAGE_AFFORDANCES)[number];
 /** Inject still needs the inject gate at apply time. Empty = observe only. */
 export const STAGE_AFFORDANCE_MATRIX: Readonly<Record<TurnStage, readonly StageAffordance[]>> =
   Object.freeze({
-    pre_turn: Object.freeze(['inject', 'abort'] as const),
-    pre_tool: Object.freeze(['abort', 'deny', 'confirm', 'mutate', 'waitFor'] as const),
-    post_tool: Object.freeze(['inject', 'abort', 'deny', 'mutate', 'labelFailed', 'end'] as const),
-    post_step: Object.freeze(['context'] as const),
-    before_end: Object.freeze(['inject', 'abort'] as const),
+    pre_turn: Object.freeze(['inject', 'abort', 'promote', 'demote'] as const),
+    pre_tool: Object.freeze([
+      'abort',
+      'deny',
+      'confirm',
+      'mutate',
+      'waitFor',
+      'promote',
+      'demote',
+    ] as const),
+    post_tool: Object.freeze([
+      'inject',
+      'abort',
+      'deny',
+      'mutate',
+      'labelFailed',
+      'end',
+      'promote',
+      'demote',
+    ] as const),
+    post_step: Object.freeze(['context', 'promote', 'demote'] as const),
+    before_end: Object.freeze(['inject', 'abort', 'promote', 'demote'] as const),
     post_turn: Object.freeze([] as const),
   });
 
@@ -60,7 +81,6 @@ const STAGE_RESULT_KEYS = new Set<string>([
   'injectId',
   'injects',
   'released',
-  'promote',
 ]);
 
 /** A call the model made in this step, as the host was shown it. */
@@ -188,8 +208,8 @@ export interface StageResult {
   /**
    * Several injects, each under its own id, in place of `inject` and `injectId`. They land
    * together, in order, and the `stage` event names each one that landed. An entry with a blank
-   * id, an id another entry has, or no usable message refuses them all. `released` and `promote`
-   * are for all of them.
+   * id, an id another entry has, or no usable message refuses them all. `released` is for all
+   * of them.
    */
   injects?: StageInject[];
   /**
@@ -200,10 +220,20 @@ export interface StageResult {
    */
   released?: number;
   /**
-   * With `inject`: tools the model may call once the inject lands. Only a tool the turn could load
-   * goes on its list (`loadTier: 'T2'`, among the turn's gated tools); any other id is left out.
+   * Every stage but `post_turn`: tools the model may call from its next step. Only a tool the turn
+   * could load goes on its list (`loadTier: 'T2'`, among the turn's gated tools); any other id is
+   * left out. It needs no `inject`, and holds for the rest of the turn or live call even when an
+   * `inject` beside it does not land, or the call it ran for failed. An `abort` changes no list.
    */
   promote?: ToolId[];
+  /**
+   * Tools to take off the model's list, where and as `promote` puts them on it. Only a
+   * `loadTier: 'T2'` tool comes off. A tool named in both lists comes off, also when two handlers
+   * of one stage disagree. A text turn's calls already made in the step still run; a live call
+   * refuses the tool at once. It is no ban: a loader or a later `promote` brings the tool back. To
+   * refuse a call, use `deny`.
+   */
+  demote?: ToolId[];
   abort?: boolean | { reason?: string };
   /**
    * `pre_tool`: refuse the call. `post_tool`: replace the result with this failure.
@@ -305,12 +335,31 @@ export interface InjectUnit {
   answers?: AskResponse;
   /** {@linkcode StageResult.released}: the reply text the user has when this inject lands. */
   released?: number;
-  /** {@linkcode StageResult.promote}: the tools the model may call once this inject lands. */
+}
+
+/** The tools a handler puts on the model's list and takes off it; no id is in both. */
+export interface ToolListRequest {
+  /** {@linkcode StageResult.promote}. */
   promote?: ToolId[];
+  /** {@linkcode StageResult.demote}. */
+  demote?: ToolId[];
+}
+
+/** The stages a tool call fires. */
+export type ToolCallStage = Extract<TurnStage, 'pre_tool' | 'post_tool'>;
+
+/** A tool list request with the call's stage that made it, as a saved call keeps it. */
+export interface ToolCallListRequest extends ToolListRequest {
+  stage: ToolCallStage;
+}
+
+/** What a {@linkcode ToolListRequest} changed, and what of it the turn could not do. */
+export interface ToolListOutcome extends ToolListChange {
+  warnings?: StageApplyWarning[];
 }
 
 /** A stage handler's result after validation: the parts the turn will act on. */
-export interface StageApplyOutput {
+export interface StageApplyOutput extends ToolListRequest {
   inject?: InjectUnit;
   /** {@linkcode StageResult.injects}, in order. */
   injects?: InjectUnit[];
@@ -478,21 +527,6 @@ function injectReleased(raw: unknown, warnings: StageApplyWarning[]): number | u
   return undefined;
 }
 
-/** `promote` as a list of tool ids; anything else is a warning, and no tool is promoted. */
-function injectPromote(raw: unknown, warnings: StageApplyWarning[]): ToolId[] | undefined {
-  if (raw === undefined) return undefined;
-  if (Array.isArray(raw) && raw.every((id) => typeof id === 'string' && id.trim() !== '')) {
-    return raw;
-  }
-  warn(
-    warnings,
-    'inject_promote_invalid',
-    'promote',
-    'promote must be a list of tool ids; ignored', // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-  );
-  return undefined;
-}
-
 /** The inject's messages under its id; an unusable id refuses the inject whole. */
 function injectUnit(
   result: Record<string, unknown>,
@@ -501,12 +535,7 @@ function injectUnit(
   const messages = coerceHistoryMessages(result.inject, warnings);
   if (!messages) return undefined;
   const released = injectReleased(result.released, warnings);
-  const promote = injectPromote(result.promote, warnings);
-  const unit: InjectUnit = {
-    messages,
-    ...(released === undefined ? {} : { released }),
-    ...(promote === undefined ? {} : { promote }),
-  };
+  const unit: InjectUnit = { messages, ...(released === undefined ? {} : { released }) };
   if (result.injectId === undefined) return unit;
   if (typeof result.injectId === 'string' && result.injectId.trim()) {
     return { id: result.injectId, ...unit };
@@ -589,7 +618,7 @@ function userPartsOf(
   return undefined;
 }
 
-/** `injects` as units, the first carrying `released` and `promote`; one unusable entry refuses them all. */
+/** `injects` as units, the first carrying `released`; one unusable entry refuses them all. */
 function namedInjectUnits(
   result: Record<string, unknown>,
   warnings: StageApplyWarning[],
@@ -618,15 +647,7 @@ function namedInjectUnits(
   const [first, ...rest] = units;
   if (!first) return undefined;
   const released = injectReleased(result.released, warnings);
-  const promote = injectPromote(result.promote, warnings);
-  return [
-    {
-      ...first,
-      ...(released === undefined ? {} : { released }),
-      ...(promote === undefined ? {} : { promote }),
-    },
-    ...rest,
-  ];
+  return [{ ...first, ...(released === undefined ? {} : { released }) }, ...rest];
 }
 
 function applyInjectField(
@@ -641,9 +662,6 @@ function applyInjectField(
     }
     if (result.released !== undefined) {
       warn(out.warnings, 'inject_released_invalid', 'released', 'released without inject ignored'); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-    }
-    if (result.promote !== undefined) {
-      warn(out.warnings, 'inject_promote_invalid', 'promote', 'promote without inject ignored'); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     }
     return;
   }
@@ -886,6 +904,58 @@ function applyContextField(
   }
 }
 
+/** `result[field]` as a list of tool ids; anything else is a warning, and changes no list. */
+function toolListField(
+  result: Record<string, unknown>,
+  field: keyof ToolListRequest,
+  stage: TurnStage,
+  warnings: StageApplyWarning[],
+): ToolId[] | undefined {
+  const raw = result[field];
+  if (raw === undefined) return undefined;
+  if (!stageAllowsAffordance(stage, field)) {
+    warn(
+      warnings,
+      'affordance_not_allowed',
+      field,
+      `${field} is not allowed at stage ${stage}`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    );
+    return undefined;
+  }
+  if (Array.isArray(raw) && raw.every((id) => typeof id === 'string' && id.trim() !== '')) {
+    return raw;
+  }
+  warn(
+    warnings,
+    'tool_list_invalid',
+    field,
+    `${field} must be a list of tool ids; ignored`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+  );
+  return undefined;
+}
+
+/** The lists of `requests` as one. An id any of them takes off is not put on; an empty list is left out. */
+function joinToolLists(requests: readonly ToolListRequest[]): ToolListRequest {
+  const demote = [...new Set(requests.flatMap((request) => request.demote ?? []))];
+  const promote = [...new Set(requests.flatMap((request) => request.promote ?? []))].filter(
+    (id) => !demote.includes(id),
+  );
+  return {
+    ...(promote.length > 0 ? { promote } : {}),
+    ...(demote.length > 0 ? { demote } : {}),
+  };
+}
+
+function applyToolListFields(
+  result: Record<string, unknown>,
+  stage: TurnStage,
+  out: StageApplyOutput,
+): void {
+  const promote = toolListField(result, 'promote', stage, out.warnings);
+  const demote = toolListField(result, 'demote', stage, out.warnings);
+  Object.assign(out, joinToolLists([{ promote, demote }]));
+}
+
 /** Why a `post_tool` fire takes only `subject`, for a warning that says so. */
 const MUTATE_FIRE = { input: '', output: ': the call completed', details: ': the call failed' }; // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
 
@@ -973,6 +1043,7 @@ export function applyStageResult(input: StageApplyInput): StageApplyOutput {
   applyWaitForField(result, stage, out);
   applyEndField(result, input, out);
   applyContextField(result, input, out);
+  applyToolListFields(result, stage, out);
 
   if (out.deny && out.confirm) {
     warn(warnings, 'confirm_invalid', 'confirm', 'confirm ignored because deny is set'); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
@@ -993,6 +1064,7 @@ export type StageEventExtra = {
   injected?: InjectedMessages[];
   released?: number;
   contextReplaced?: true;
+  tools?: ToolListChange;
 };
 
 /** Build a stream `stage` event. Unknown extra keys are not copied. */
@@ -1011,7 +1083,33 @@ export function stageEventFields(
   if (extra.injected !== undefined) event.injected = extra.injected;
   if (extra.released !== undefined) event.released = extra.released;
   if (extra.contextReplaced) event.contextReplaced = true;
+  if (extra.tools !== undefined) event.tools = extra.tools;
   return event;
+}
+
+/**
+ * The `stage` events that report a stage's `promote` and `demote`: what the turn could not do, then
+ * what changed. Neither when there is nothing to report.
+ */
+export function toolListEvents(
+  stage: TurnStage,
+  outcome: ToolListOutcome,
+  extra?: Pick<StageEventExtra, 'callId' | 'toolName'>,
+): TurnEventOf<'stage'>[] {
+  const { loaded, unloaded, warnings = [] } = outcome;
+  return [
+    ...(warnings.length > 0
+      ? [{ ...stageEventFields(stage, extra), stageWarnings: warnings }]
+      : []),
+    ...(loaded.length > 0 || unloaded.length > 0
+      ? [stageEventFields(stage, { ...extra, tools: { loaded, unloaded } })]
+      : []),
+  ];
+}
+
+/** A `promote` or `demote` the turn has no way to carry out, in the words of `why`. */
+export function toolListNotApplied(field: keyof ToolListRequest, why: string): StageApplyWarning {
+  return { code: 'tool_list_not_applied', field, message: `${field} is ignored: ${why}` }; // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
 }
 
 export function injectMessages(units: readonly InjectUnit[]): TurnHistoryMessage[] {
@@ -1094,8 +1192,8 @@ function appliedAffordance(applied: RunStageOutput, key: StageAffordance): boole
 
 /**
  * Merge per-handler applied outputs in call order. Later scalars win, `inject`
- * lists concatenate, `waitFor` ids join, warnings accumulate. `deny` beats `confirm`
- * across handlers exactly as it does within one return.
+ * lists concatenate, `waitFor` ids and tool lists join, warnings accumulate. `deny` beats
+ * `confirm`, and `demote` beats `promote`, across handlers exactly as they do within one return.
  */
 function mergeApplied(parts: readonly StageApplyOutput[]): RunStageOutput {
   const out: RunStageOutput = { warnings: parts.flatMap((part) => part.warnings), inject: [] };
@@ -1111,6 +1209,7 @@ function mergeApplied(parts: readonly StageApplyOutput[]): RunStageOutput {
     if (part.inject) out.inject.push(part.inject);
     if (part.injects) out.inject.push(...part.injects);
   }
+  Object.assign(out, joinToolLists(parts));
   if (out.deny && out.confirm) {
     warn(out.warnings, 'confirm_invalid', 'confirm', 'confirm ignored because deny is set'); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     delete out.confirm;

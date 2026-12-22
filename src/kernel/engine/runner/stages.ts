@@ -18,10 +18,14 @@ import {
   sanitizeInjects,
   stageAllowsAffordance,
   stageEventFields,
+  type ToolListOutcome,
+  type ToolListRequest,
+  toolListEvents,
+  toolListNotApplied,
 } from '../../stages.ts';
 import { profileAllowsInject } from '../../stop.ts';
 import type { ToolOperationOutcome } from '../../tools/operation.ts';
-import { promoteTurnTools } from '../../tools/resolve.ts';
+import { changeTurnTools } from '../../tools/resolve.ts';
 import type { TurnEventOf } from '../../turn-events.ts';
 import type {
   Profile,
@@ -29,7 +33,6 @@ import type {
   TurnEvent,
   TurnHistoryMessage,
   TurnStage,
-  TurnToolSnapshot,
 } from '../../types.ts';
 import type { TurnInjectStage } from '../../vocabulary.ts';
 import { guardrailAttributes } from '../turn-trace.ts';
@@ -211,13 +214,28 @@ function* landStageContext(
 }
 
 /**
+ * Changes the turn's tool list as a stage asked, for its next model step. An image or speech turn
+ * has no next step to read it.
+ */
+export function changeStepTools(
+  state: StepExecutionState,
+  profile: Profile,
+  generation: ResolvedGeneration,
+  request: ToolListRequest,
+): ToolListOutcome {
+  if (profile.type === 'text') return changeTurnTools(state.tools, generation.tools, request);
+  const warnings = (['promote', 'demote'] as const)
+    .filter((field) => request[field])
+    .map((field) => toolListNotApplied(field, `a ${profile.type} turn takes one model step`)); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+  return { loaded: [], unloaded: [], warnings };
+}
+
+/**
  * Sanitized stage injects extend portable history. An inject whose host says the user has only
- * part of the attempt's reply drops the rest first (`StageResult.released`); the tools it brings
- * go on the turn's list as it lands (`StageResult.promote`).
+ * part of the attempt's reply drops the rest first (`StageResult.released`).
  */
 export function* applyStageInjects(
   state: StepExecutionState,
-  snapshot: TurnToolSnapshot,
   stage: TurnStage,
   units: readonly InjectUnit[],
   extra?: { callId?: string; toolName?: string },
@@ -226,11 +244,6 @@ export function* applyStageInjects(
   if (inject.length === 0) return 0;
   const released = dropDraft(state, releasedOf(units));
   state.currentHistory.push(...inject);
-  promoteTurnTools(
-    state.tools,
-    snapshot,
-    units.flatMap((unit) => unit.promote ?? []),
-  );
   const landed = injectedStageEvent(stage, units, {
     ...extra,
     ...(released === undefined ? {} : { released }),
@@ -327,7 +340,8 @@ export function* landLateResultsAt(
 
 /**
  * Runs a turn stage: the host's handler, then the steers waiting for the turn. Both land together,
- * the host's first; an abort lands neither. A `post_step` `context` lands as the handler returns.
+ * the host's first; an abort lands neither. A `post_step` `context` lands as the handler returns,
+ * and so does a change to the tool list, unless the handler aborts.
  */
 export async function* applyTurnStage(
   args: ApplyTurnStageArgs,
@@ -358,6 +372,13 @@ export async function* applyTurnStage(
       yield event;
     }
   }
+  if (!out.abort && (out.promote || out.demote)) {
+    const changed = changeStepTools(state, profile, generation, out);
+    for (const event of toolListEvents(call.stage, changed)) {
+      state.allEmittedEvents.push(event);
+      yield event;
+    }
+  }
   const steers = out.abort
     ? undefined
     : yield* steersToLand(state, profile, call.stage, call.injectWouldExceedMaxSteps);
@@ -377,7 +398,7 @@ export async function* applyTurnStage(
   if (reply && (injectMessages(units).length > 0 || late.length > 0)) {
     recordReply(state, reply, replyAt);
   }
-  const injectCount = yield* applyStageInjects(state, generation.tools, call.stage, units);
+  const injectCount = yield* applyStageInjects(state, call.stage, units);
   if (steers) state.steers?.joined(steers.waiting);
   const lateLanded = lateAt ? yield* landLateResultsAt(state, profile, late, lateAt) : false;
   return { abort: out.abort, injectCount, lateLanded, warnings: out.warnings };

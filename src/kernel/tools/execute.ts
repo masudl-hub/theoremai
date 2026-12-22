@@ -1250,8 +1250,8 @@ function registeredEligibilityFailure(args: {
     };
   }
   if (!(args.visible ?? snapshot.visible).includes(name)) {
-    const skipLoadCheck = continuing && tool.loadTier === 'T0';
-    if (!skipLoadCheck) {
+    // why: The model made a resumed call while its tool was on the list, and it may have left since.
+    if (!continuing) {
       return {
         code: 'not_loaded',
         kind: 'request',
@@ -1289,6 +1289,8 @@ export function authorizeToolReplay(args: {
   name: string;
   resume: ToolContext['resume'];
   snapshot?: TurnToolSnapshot;
+  /** The tools visible when the call began. */
+  visible?: readonly ToolId[];
   outcome?: ToolOperationOutcome;
 }): void {
   const tool = args.tools.get(args.name);
@@ -1581,6 +1583,8 @@ export async function* executeRegisteredTool(
     ctx: { ...args.ctx, operationId: args.ctx.operationId ?? crypto.randomUUID() },
   };
   const operationId = args.ctx.operationId ?? crypto.randomUUID();
+  // why: The call's own `demote` can take its tool off the list before a replay is checked.
+  const visible = args.ctx.turn?.visible ?? (args.snapshot && [...args.snapshot.visible]);
   const detach = planDetach({
     tool: args.tools.get(args.name),
     input: args.input,
@@ -1624,11 +1628,13 @@ export async function* executeRegisteredTool(
         name: args.name,
         resume: args.ctx.resume,
         snapshot: args.snapshot,
+        visible,
       }),
     {
       detach,
       labels: args.profile.labels,
       settle: (failure, how) => settleCoordinatedFailure(args, failure, how),
+      changeTools: args.stages?.changeTools,
       keepsMedia: keepsMediaOf(args.tools.get(args.name)),
     },
   );
@@ -1741,7 +1747,11 @@ export function settleCoordinatedFailure(
   how: SettleFailedCallFacts,
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
   const { profile, name, callId, snapshot } = args;
-  const stages = args.stages && { ...args.stages, signal: how.signal };
+  const stages = args.stages && {
+    ...args.stages,
+    signal: how.signal,
+    changeTools: how.changeTools,
+  };
   const tool = args.tools.get(name);
   const { safeInput, operationId, base } = callShape(args, tool);
   if (how.reached === 'early_failure') {

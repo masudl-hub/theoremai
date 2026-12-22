@@ -23,7 +23,7 @@ import { hookFailed } from '../hook-failure.ts';
 import type { KernelRegistry } from '../registry/kernel-registry.ts';
 import { pickModel } from '../registry/resolve.ts';
 import { type TurnEventOf, turnDoneOf } from '../turn-events.ts';
-import type { Profile, TurnEvent, TurnRequest } from '../types.ts';
+import type { Profile, ToolId, TurnEvent, TurnRequest } from '../types.ts';
 import type { AgentCaller } from './agent.ts';
 import {
   assertBackgroundCoordinator,
@@ -49,6 +49,7 @@ import {
 import type { ToolOperationClaim } from './operation.ts';
 import {
   applyT1Policy,
+  changeTurnTools,
   cloneTurnToolSnapshot,
   profileToolsParallel,
   promoteLoadedTools,
@@ -367,6 +368,7 @@ async function* invokeStepTraced(
       input: toolCallArguments(invoke.input),
     })),
     wait: order.wait,
+    visible: [...snapshot.visible],
   };
   let gated = false;
   try {
@@ -454,7 +456,13 @@ async function* invokeTraced(
 }
 
 /** The step a call runs in: the calls `pre_tool` sees and the wait its `waitFor` holds on. */
-type InvokeStep = Pick<ToolStageSupport, 'stepCalls' | 'wait' | 'bodyEnded' | 'spent' | 'steers'>;
+type InvokeStep = Pick<
+  ToolStageSupport,
+  'stepCalls' | 'wait' | 'bodyEnded' | 'spent' | 'steers' | 'changeTools'
+> & {
+  /** The tools the calls may use: a step's other calls change the list for the next step only. */
+  visible: readonly ToolId[];
+};
 
 /** One call, coordinated: replayed when its operation already ran, else executed. */
 function runCall(
@@ -467,9 +475,14 @@ function runCall(
   failBeforeTool: (end: Omit<ToolCallEnd, 'cost'>) => void,
   canaries: string[],
   background: ToolBackgroundSupport | undefined,
-  step?: InvokeStep,
+  given?: InvokeStep,
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
   const operationId = request.operationId ?? crypto.randomUUID();
+  const step: InvokeStep = {
+    visible: [...snapshot.visible],
+    changeTools: (_stage, change) => changeTurnTools(registry.tools, snapshot, change),
+    ...given,
+  };
   const tool = registry.tools.get(request.name);
   const agents = invokeAgentCaller(registry, request, canaries);
   const detach = planDetach({
@@ -515,6 +528,7 @@ function runCall(
           ...(hooks.bodyEnded ? { bodyEnded: hooks.bodyEnded } : {}),
           ...(hooks.spent ? { spent: hooks.spent } : {}),
           ...(hooks.steers ? { steers: hooks.steers } : {}),
+          ...(hooks.changeTools ? { changeTools: hooks.changeTools } : {}),
         },
       ),
     (outcome) =>
@@ -525,16 +539,19 @@ function runCall(
         name: request.name,
         resume: request.resume,
         snapshot,
+        visible: step.visible,
       }),
     {
       detach,
       labels: profile.labels,
       keepsMedia: keepsMediaOf(tool),
+      changeTools: step.changeTools,
       settle: (failure, how) => {
         const settling = { ...request, signal: how.signal };
         return settleCoordinatedFailure(
           invokeRegisteredCall(registry, settling, profile, snapshot, callId, {
             stages: invokeStages(settling, profile, step),
+            visible: step.visible,
             agents,
           }),
           failure,
@@ -549,7 +566,7 @@ function runCall(
 function invokeStages(
   request: InvokeToolRequest,
   profile: Profile,
-  step: InvokeStep | undefined,
+  { visible: _visible, ...step }: InvokeStep,
 ): ToolStageSupport {
   return {
     handlers: request.onStage ? [request.onStage] : [],
@@ -572,6 +589,7 @@ function invokeRegisteredCall(
   callId: string,
   run: {
     stages: ToolStageSupport;
+    visible: readonly ToolId[];
     agents: AgentCaller;
     beginBody?: (preparedInput: unknown) => Promise<ToolOperationClaim | undefined>;
     openSpan?: (name: string, attributes: TraceAttributes) => SpanHandle;
@@ -600,6 +618,7 @@ function invokeRegisteredCall(
       page: request.page,
       pageExecution: request.pageExecution,
       host: request.host,
+      turn: { step: run.stages.step, visible: run.visible },
     },
     snapshot,
     ...(run.openSpan ? { openSpan: run.openSpan } : {}),
@@ -616,8 +635,8 @@ async function* invokePrepared(
   openSpan: (name: string, attributes: TraceAttributes) => SpanHandle,
   failBeforeTool: (end: Omit<ToolCallEnd, 'cost'>) => void,
   agents: AgentCaller,
-  beginBody?: (preparedInput: unknown) => Promise<ToolOperationClaim | undefined>,
-  step?: InvokeStep,
+  beginBody: ((preparedInput: unknown) => Promise<ToolOperationClaim | undefined>) | undefined,
+  step: InvokeStep,
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
   const stages = invokeStages(request, profile, step);
   if (request.promoted?.length) {
@@ -641,6 +660,7 @@ async function* invokePrepared(
   return yield* executeRegisteredTool(
     invokeRegisteredCall(registry, request, profile, snapshot, callId, {
       stages,
+      visible: [...step.visible, ...(request.promoted ?? [])],
       agents,
       beginBody,
       openSpan,

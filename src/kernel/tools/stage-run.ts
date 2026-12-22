@@ -17,6 +17,10 @@ import {
   type StageResult,
   type StepCall,
   stageEventFields,
+  type ToolCallStage,
+  type ToolListOutcome,
+  type ToolListRequest,
+  toolListEvents,
 } from '../stages.ts';
 import type { Profile, TurnEvent, TurnHistoryMessage, TurnTokens } from '../types.ts';
 import type { ToolAccess } from '../vocabulary.ts';
@@ -72,6 +76,22 @@ export interface ToolStageSupport {
   spent?: (tokens: TurnTokens) => void;
   /** A detached agent call's steers, which its agent's own turn reads. */
   steers?: SteerQueue;
+  /**
+   * Changes the model's tool list as a handler asked, from its next step. Unset where no turn reads
+   * the list again: a call past its reply.
+   */
+  changeTools?: (stage: ToolCallStage, request: ToolListRequest) => ToolListOutcome;
+}
+
+/** Changes the tool list as the call's handlers asked, and reports it before the call goes on. */
+export function* applyToolLists(
+  stages: Pick<ToolStageSupport, 'changeTools'>,
+  stage: ToolCallStage,
+  request: ToolListRequest,
+  call: { callId: string; toolName: string },
+): Generator<TurnEvent> {
+  if (!stages.changeTools || !(request.promote || request.demote)) return;
+  yield* toolListEvents(stage, stages.changeTools(stage, request), call);
 }
 
 function defaultToolStageSupport(ctx: ToolContext): ToolStageSupport {
@@ -376,6 +396,7 @@ async function* runPreToolStages(args: {
   if (applied.abort) {
     return { ok: false, kind: 'aborted', aborted: applied.abort };
   }
+  yield* applyToolLists(stages, 'pre_tool', applied, { callId, toolName });
   if (applied.deny) {
     return {
       ok: false,
@@ -480,6 +501,7 @@ export async function* runPostToolStages(args: {
     callId,
     tool: toolName,
   });
+  if (!applied.abort) yield* applyToolLists(stages, 'post_tool', applied, { callId, toolName });
 
   return {
     ...(applied.abort !== undefined ? { abort: applied.abort } : {}),

@@ -709,6 +709,11 @@ export interface TurnToolSnapshot {
   wire: WireFunctionTool[];
   /** The request has a background service, so `ask` tools offer the `background` argument. */
   modelBackground?: boolean;
+  /**
+   * The gated tools that load on demand (`loadTier: 'T2'`), the only ones a stage's `demote` takes
+   * off the list. A session with no tool registry reads the tier here.
+   */
+  onDemand?: string[];
 }
 const turnToolSnapshot = z.object({
   builtins: z.array(z.string()),
@@ -719,10 +724,26 @@ const turnToolSnapshot = z.object({
   sessionPermissions: z.array(z.string()).optional(),
   wire: z.array(wireFunctionTool),
   modelBackground: z.boolean().optional(),
+  onDemand: z.array(z.string()).optional(),
 });
 true satisfies Equals<z.infer<typeof turnToolSnapshot>, TurnToolSnapshot>;
 /** The schema a tool snapshot parses against. */
 export const turnToolSnapshotSchema: z.ZodType<TurnToolSnapshot> = turnToolSnapshot;
+
+/** What a stage's `promote` and `demote` changed on the model's tool list. */
+export interface ToolListChange {
+  /** The declarations of the tools put on the list. A provider builtin has none, so none is here. */
+  loaded: WireFunctionTool[];
+  /** The ids of the tools taken off it. */
+  unloaded: string[];
+}
+const toolListChange = z.object({
+  loaded: z.array(wireFunctionTool),
+  unloaded: z.array(z.string()),
+});
+true satisfies Equals<z.infer<typeof toolListChange>, ToolListChange>;
+/** The schema a tool list change parses against. */
+export const toolListChangeSchema: z.ZodType<ToolListChange> = toolListChange;
 
 export interface ToolEventBase {
   name: string;
@@ -1208,6 +1229,11 @@ export type TurnEvent =
        * context in place of the old (`StageResult.context`).
        */
       contextReplaced?: true;
+      /**
+       * A `promote` or `demote` at this stage changed the model's tool list, from its next step. A
+       * live session given this event by `answerToolCall` changes its own list as it says.
+       */
+      tools?: ToolListChange;
       /** In a live call, the id `LiveSession.wake` returned for the turn this stage belongs to. */
       wake?: string;
     }
@@ -1463,6 +1489,7 @@ const TURN_EVENTS = {
       .optional(),
     released: z.number().int().nonnegative().optional(),
     contextReplaced: z.literal(true).optional(),
+    tools: toolListChange.optional(),
     wake: z.string().min(1).optional(),
   }),
   tool_draft: z.object({

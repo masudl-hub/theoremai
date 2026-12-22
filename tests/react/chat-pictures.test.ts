@@ -78,10 +78,17 @@ sizes.set(address(TALL), [420, 800]);
 
 /** What the page's viewer was opened on, newest last. */
 const opened: string[] = [];
+/** How many items the page's viewer was last given. */
+let walked = 0;
 const viewer = (props: { media: readonly { src: string }[]; index: number }) => {
+  walked = props.media.length;
   opened.push(props.media[props.index]?.src ?? '');
   return null;
 };
+
+/** Saved files by address, as the app's resolver finds them; an address not here has none. */
+const saved = new Map<string, string>();
+const resolveMedia = (reference: { uri: string }) => saved.get(reference.uri) ?? null;
 
 /** Draws `blocks` and finishes every read when `read` is set; returns the page and its end. */
 async function shown(blocks: unknown[], read = true) {
@@ -91,7 +98,7 @@ async function shown(blocks: unknown[], read = true) {
     root.render(
       h(
         ToolMediaProvider,
-        { mediaViewer: viewer },
+        { mediaViewer: viewer, resolveMedia },
         h(ChatTranscript, { handle: 'Orchid', blocks }),
       ),
     ),
@@ -303,5 +310,83 @@ Deno.test('a picture that cannot be read shows as its named file', async () => {
   ]);
   assertEquals(page.host.querySelector('img'), null);
   assert(page.host.textContent?.includes('broken.png'));
+  await page.end();
+});
+
+/** A picture or video a tool sent as a reference, which only the app's resolver can find. */
+const linked = (id: string, uri: string, type = 'image', mimeType = 'image/png') => ({
+  id,
+  kind: 'media',
+  mimeType,
+  uri,
+  type,
+  fromTool: true,
+  sent: true,
+});
+saved.set('app://tall.png', address(PORTRAIT));
+saved.set('app://wide.png', address(LANDSCAPE));
+saved.set('app://under.png', address(TALL));
+saved.set('app://clip.mp4', 'https://files.test/clip.mp4');
+const ASK = { id: 'u1', kind: 'user-text', text: 'Show me' };
+const picturesIn = (host: Element) =>
+  [...host.querySelectorAll('img')].filter((img) => img.src.startsWith('data:'));
+
+Deno.test('pictures a tool sent as references stand in one masonry and share one viewer', async () => {
+  const page = await shown([
+    ASK,
+    linked('m1', 'app://tall.png'),
+    linked('m2', 'app://wide.png'),
+    linked('m3', 'app://under.png'),
+  ]);
+  const pictures = picturesIn(page.host);
+  assertEquals(pictures.length, 3);
+  const bySrc = (data: string) => pictures.find((img) => img.src === address(data));
+  const [tall, wide, under] = [bySrc(PORTRAIT), bySrc(LANDSCAPE), bySrc(TALL)];
+  assert(tall && wide && under, 'all three show');
+  assertEquals([tall, wide, under].map(widthOf), Array(3).fill(CHAT_PICTURE_WIDTH));
+  assert(columnOf(tall) !== columnOf(wide), 'the first two start the two columns');
+  assert(columnOf(under) === columnOf(wide), 'the third goes under the shorter, wide one');
+  for (const picture of [tall, wide, under]) assert(await opens(picture), 'each opens on itself');
+  assertEquals(walked, 3, 'the viewer walks all three');
+  await page.end();
+});
+
+Deno.test('a picture in bytes and one sent as a reference stand together', async () => {
+  const page = await shown([
+    ASK,
+    { id: 'm1', kind: 'media', mimeType: 'image/png', data: PORTRAIT },
+    linked('m2', 'app://wide.png'),
+  ]);
+  const [tall, wide] = picturesIn(page.host);
+  assert(tall && wide, 'both show');
+  assert(columnOf(tall) !== columnOf(wide), 'each in a column of its own');
+  assert(columnOf(tall)?.parentElement === columnOf(wide)?.parentElement, 'side by side');
+  await page.end();
+});
+
+Deno.test('a reference nothing resolves stays named, and the pictures after it open on themselves', async () => {
+  const page = await shown([
+    ASK,
+    linked('m1', 'app://lost.png'),
+    linked('m2', 'app://tall.png'),
+    linked('m3', 'app://wide.png'),
+  ]);
+  assert(page.host.textContent?.includes('lost.png'), 'its file name shows');
+  const pictures = picturesIn(page.host);
+  assertEquals(pictures.length, 2);
+  for (const picture of pictures) assert(await opens(picture), 'each opens on itself');
+  assertEquals(walked, 2, 'the viewer walks only what can be shown');
+  await page.end();
+});
+
+Deno.test('a video sent as a reference shares the viewer with the pictures beside it', async () => {
+  const page = await shown([
+    ASK,
+    linked('m1', 'app://tall.png'),
+    linked('m2', 'app://clip.mp4', 'video', 'video/mp4'),
+  ]);
+  const [picture] = picturesIn(page.host);
+  assert(picture && (await opens(picture)), 'the picture opens on itself');
+  assertEquals(walked, 2, 'the viewer walks the picture and the video');
   await page.end();
 });

@@ -105,7 +105,7 @@ import type {
 } from './reply-slot.ts';
 import { keyedByContent } from './row-keys.ts';
 import { ShapedData } from './ShapedData.tsx';
-import { dataUrl, sentReference, useSentFileSrcs } from './sent-files.ts';
+import { type ChatFile, dataUrl, sentReference, useSentFileSrcs } from './sent-files.ts';
 import { sameShape, useStable } from './stable.ts';
 import { ApprovalCard, SignedInLine, SignInAsk, type ToolDecision } from './ToolGateCard.tsx';
 import {
@@ -768,46 +768,65 @@ function isSentPicture(block: TranscriptBlock): block is SentPictureBlock {
   return block.kind === 'user-attachment' && block.mimeType.startsWith('image/');
 }
 
+/** How a gallery shows one file, and what stands in its place (`named`) until it can be shown. */
+type GalleryFace = Pick<MediaViewerItem, 'type' | 'alt' | 'caption'> & { named: ReactNode };
+
+/** One file of a gallery: `src` is `undefined` while it is found, `null` when there is none. */
+type GalleryFile = GalleryFace & { src: string | null | undefined; saved: boolean };
+
+/**
+ * `files` shown together, bytes and saved files alike, with one viewer over all that can be shown.
+ * `open` takes a file's place among `files`.
+ */
+function useFileGallery<File extends ChatFile>(
+  files: readonly File[],
+  face: (file: File, reference: MediaReference | undefined) => GalleryFace,
+): { shown: GalleryFile[]; open: (index: number) => void; viewer: ReactNode } {
+  const { srcs, references } = useSentFileSrcs(files);
+  const shown = files.map((file, i) => ({
+    ...face(file, references[i]),
+    src: srcs[i],
+    saved: references[i] !== undefined,
+  }));
+  const inViewer = shown.flatMap(({ src, type, alt, caption }, i) => {
+    const reference = references[i];
+    if (!src) return [];
+    const item: MediaViewerItem = {
+      type,
+      src,
+      alt,
+      ...(caption === undefined ? {} : { caption }),
+      ...(reference ? { reference } : {}),
+    };
+    return [item];
+  });
+  const viewer = useMediaViewer(inViewer);
+  return {
+    shown,
+    open: (index) => viewer.open(shown.slice(0, index).filter(({ src }) => src).length),
+    viewer: viewer.element,
+  };
+}
+
 /**
  * Pictures the person sent together, as masonry at their side, sharing one viewer; each named file
  * holds its picture's place while it is found and read, or when it cannot be shown.
  */
 function SentPictures({ blocks }: { blocks: readonly SentPictureBlock[] }) {
-  const { srcs, references } = useSentFileSrcs(blocks);
-  const shown = blocks.flatMap((block, i) => {
-    const src = srcs[i];
-    const reference = references[i];
-    if (!src) return [];
-    const item: MediaViewerItem = {
-      type: 'image',
-      src,
-      alt: block.name,
-      caption: block.name,
-      ...(reference ? { reference } : {}),
-    };
-    return [{ item, index: i }];
-  });
-  const viewer = useMediaViewer(shown.map(({ item }) => item));
+  const { shown, open, viewer } = useFileGallery(blocks, (block) => ({
+    type: 'image',
+    alt: block.name,
+    caption: block.name,
+    named: <Token label={block.name} description={block.mimeType} />,
+  }));
   return (
     <>
       <ChatPictures
         justify="end"
-        items={blocks.map((block, i) => ({
-          src: srcs[i],
-          alt: block.name,
-          label: block.name,
-          named: <Token label={block.name} description={block.mimeType} />,
-        }))}
-        onOpen={(i) =>
-          viewer.open(
-            Math.max(
-              0,
-              shown.findIndex(({ index }) => index === i),
-            ),
-          )
-        }
+        items={shown.map(({ src, alt, named }) => ({ src, alt, label: alt, named }))}
+        onOpen={open}
       />
-      {viewer.element}
+      {viewer}
     </>
   );
 }
@@ -837,89 +856,96 @@ function UserFileView({ block, src }: { block: UserFileBlock; src: string | unde
   return <Token label={block.name} description={block.mimeType} />;
 }
 
-function mediaSrc(block: Extract<TranscriptBlock, { kind: 'media' }>): string | undefined {
-  return dataUrl(block.mimeType, block.data);
-}
-
-function viewerItem(t: LabelText, src: string, mimeType: string): MediaViewerItem | undefined {
-  if (mimeType.startsWith('image/'))
-    return { src, alt: t('@theorem.transcript.generated_image'), type: 'image' };
-  if (mimeType.startsWith('video/'))
-    return { src, alt: t('@theorem.transcript.generated_video'), type: 'video' };
-  return undefined;
-}
-
 type MediaTranscriptBlock = Extract<TranscriptBlock, { kind: 'media' }>;
 
-/** Media for the viewer; its Thumbnail shows the same picture. */
-type GalleryItem = { media: MediaViewerItem };
+/** Whether a file of this type shows in a gallery: a picture or a video. */
+export function showsInGallery(mimeType: string): boolean {
+  return mimeType.startsWith('image/') || mimeType.startsWith('video/');
+}
 
-/** Image or video media: shown as Thumbnails in a gallery row, not as its own body row. */
-function galleryItemOf(t: LabelText, block: TranscriptBlock): GalleryItem | undefined {
-  if (block.kind !== 'media') return undefined;
-  const src = mediaSrc(block);
-  const media = src ? viewerItem(t, src, block.mimeType) : undefined;
-  return media ? { media } : undefined;
+/** A picture or video of the reply that has bytes or a saved file to show: part of a gallery row. */
+function isGalleryBlock(block: TranscriptBlock): block is MediaTranscriptBlock {
+  return (
+    block.kind === 'media' &&
+    showsInGallery(block.mimeType) &&
+    (block.data !== undefined || block.uri !== undefined)
+  );
+}
+
+/** The reply's pictures and videos as a gallery: a saved one goes by its file name until it shows. */
+function useReplyGallery(files: readonly ChatFile[]) {
+  const t = useLabels();
+  return useFileGallery(files, (file, reference) => {
+    const isImage = file.mimeType.startsWith('image/');
+    const alt = t(
+      isImage ? '@theorem.transcript.generated_image' : '@theorem.transcript.generated_video',
+    );
+    return {
+      type: isImage ? 'image' : 'video',
+      alt,
+      named: reference ? <MediaFileToken reference={reference} /> : <Token label={alt} />,
+    };
+  });
+}
+
+/** A video as a small square that opens it; its name until it can be shown. */
+function GalleryVideo({ file, onOpen }: { file: GalleryFile; onOpen: () => void }) {
+  if (!file.src) return file.named;
+  return <Thumbnail alt={file.alt} label={file.alt} onClick={onOpen} />;
 }
 
 /**
  * Consecutive images and videos sharing one viewer, so its arrows walk them all: the images as
- * masonry at half the column each, the videos as Thumbnails under them. `named` shows in an image's
- * place while its shape is read, or when it cannot be; by default, its alt.
+ * masonry at half the column each, the videos as Thumbnails under them.
  */
-function MediaGallery({ items, named }: { items: GalleryItem[]; named?: ReactNode }) {
-  const lightbox = useMediaViewer(items.map((item) => item.media));
-  const pictures = items.flatMap(({ media }, index) => (media.type === 'image' ? [index] : []));
-  const videos = items.flatMap(({ media }, index) => (media.type === 'image' ? [] : [index]));
+export function MediaGallery({ files }: { files: readonly ChatFile[] }) {
+  const { shown, open, viewer } = useReplyGallery(files);
+  const placed = keyedByContent(shown, ({ src }) => src ?? '');
+  const pictures = placed.filter(({ item }) => item.type === 'image');
+  const videos = placed.filter(({ item }) => item.type === 'video');
   return (
     <VStack gap={2}>
       {pictures.length > 0 && (
         <ChatPictures
           justify="start"
-          items={pictures.map((index) => {
-            const { media } = items[index] ?? {};
-            return {
-              src: media?.src,
-              alt: media?.alt ?? '',
-              label: media?.alt ?? '',
-              named: named ?? <Token label={media?.alt ?? ''} />,
-            };
-          })}
-          onOpen={(i) => lightbox.open(pictures[i] ?? 0)}
+          items={pictures.map(({ item: { src, alt, named } }) => ({ src, alt, label: alt, named }))}
+          onOpen={(i) => open(pictures[i]?.index ?? 0)}
         />
       )}
       {videos.length > 0 && (
         <HStack gap={2} wrap="wrap">
-          {videos.map((index) => {
-            const { media } = items[index] ?? {};
-            return (
-              <Thumbnail
-                key={media?.src ?? index}
-                alt={media?.alt ?? ''}
-                label={media?.alt ?? ''}
-                onClick={() => lightbox.open(index)}
-              />
-            );
-          })}
+          {videos.map(({ item, index, key }) => (
+            <GalleryVideo key={key} file={item} onOpen={() => open(index)} />
+          ))}
         </HStack>
       )}
-      {lightbox.element}
+      {viewer}
     </VStack>
   );
 }
 
-/** One generated image at its own shape; the placeholder at the pinned ratio while its shape is read. */
-function GeneratedImage(props: { item: GalleryItem; ratio?: number; onOpen: () => void }) {
+/**
+ * One generated image at its own shape; until its shape is read, the placeholder at the pinned
+ * ratio, or a saved image's file name.
+ */
+function GeneratedImage(props: { file: GalleryFile; ratio?: number; onOpen: () => void }) {
   const t = useLabels();
+  const { src, alt, named, saved } = props.file;
   return (
     <ChatPicture
-      src={props.item.media.src}
-      alt={props.item.media.alt}
+      src={src}
+      alt={alt}
       label={t('@theorem.transcript.open_generated_image')}
       width="100%"
       maxWidth={GENERATED_IMAGE_MAX_WIDTH}
-      reading={<GeneratingImage {...(props.ratio === undefined ? {} : { ratio: props.ratio })} />}
-      unreadable={<Token label={props.item.media.alt} />}
+      reading={
+        saved ? (
+          named
+        ) : (
+          <GeneratingImage {...(props.ratio === undefined ? {} : { ratio: props.ratio })} />
+        )
+      }
+      unreadable={named}
       onOpen={props.onOpen}
     />
   );
@@ -929,28 +955,18 @@ function GeneratedImage(props: { item: GalleryItem; ratio?: number; onOpen: () =
  * Image-profile gallery: images are the answer, so they show large at their
  * own ratio. Anything else (video) keeps the square Thumbnail.
  */
-function GeneratedGallery({ items, ratio }: { items: GalleryItem[]; ratio?: number }) {
-  const lightbox = useMediaViewer(items.map((item) => item.media));
+function GeneratedGallery({ files, ratio }: { files: readonly ChatFile[]; ratio?: number }) {
+  const { shown, open, viewer } = useReplyGallery(files);
   return (
     <VStack gap={2} width="100%">
-      {items.map((item, i) =>
-        item.media.type === 'image' ? (
-          <GeneratedImage
-            key={item.media.src}
-            item={item}
-            ratio={ratio}
-            onOpen={() => lightbox.open(i)}
-          />
+      {keyedByContent(shown, ({ src }) => src ?? '').map(({ item, index, key }) =>
+        item.type === 'image' ? (
+          <GeneratedImage key={key} file={item} ratio={ratio} onOpen={() => open(index)} />
         ) : (
-          <Thumbnail
-            key={item.media.src}
-            alt={item.media.alt}
-            label={item.media.alt}
-            onClick={() => lightbox.open(i)}
-          />
+          <GalleryVideo key={key} file={item} onOpen={() => open(index)} />
         ),
       )}
-      {lightbox.element}
+      {viewer}
     </VStack>
   );
 }
@@ -979,20 +995,12 @@ function GeneratingImage({ ratio }: { ratio?: number }) {
   );
 }
 
+/** Media that is not a picture or video to show: a clip to play, or the file it names. */
 function MediaBlock({ block }: { block: MediaTranscriptBlock }) {
   if (block.uri !== undefined) {
-    return (
-      <ReferencedMedia
-        reference={{
-          type: block.type ?? 'document',
-          mimeType: block.mimeType,
-          uri: block.uri,
-          ...(block.metadata ? { metadata: block.metadata } : {}),
-        }}
-      />
-    );
+    return <ReferencedMedia reference={sentReference(block, block.uri, 'document')} />;
   }
-  const src = mediaSrc(block);
+  const src = dataUrl(block.mimeType, block.data);
   if (src && block.mimeType.startsWith('audio/')) {
     return <VoicePart from="assistant" src={src} mimeType={block.mimeType} />;
   }
@@ -1000,23 +1008,14 @@ function MediaBlock({ block }: { block: MediaTranscriptBlock }) {
 }
 
 /**
- * A reference a tool sent, as the app's resolver shows it: a picture or video in a gallery of its
- * own, a clip to play; the named file while it resolves, or when nothing does.
+ * A reference a tool sent that is not a picture or video (those stand in a `MediaGallery`): a clip
+ * to play, as the app's resolver finds it, or the named file.
  */
 export function ReferencedMedia({ reference }: { reference: MediaReference }) {
-  const t = useLabels();
   const src = useResolvedMedia(reference);
   if (src && reference.mimeType.startsWith('audio/')) {
     return <VoicePart from="assistant" src={src} mimeType={reference.mimeType} />;
   }
-  const media = src ? viewerItem(t, src, reference.mimeType) : undefined;
-  if (media)
-    return (
-      <MediaGallery
-        items={[{ media: { ...media, reference } }]}
-        named={<MediaFileToken reference={reference} />}
-      />
-    );
   return <MediaFileToken reference={reference} />;
 }
 
@@ -1024,7 +1023,7 @@ type BodyRow =
   | { kind: 'block'; block: TranscriptBlock }
   | { kind: 'tools'; blocks: ToolRowBlock[] }
   | { kind: 'ask'; block: ToolBlock }
-  | { kind: 'gallery'; items: GalleryItem[]; blocks: TranscriptBlock[] }
+  | { kind: 'gallery'; blocks: MediaTranscriptBlock[] }
   | { kind: 'sources'; citations: SourceCitation[]; blocks: TranscriptBlock[] };
 
 /** The blocks a body row draws. */
@@ -1037,16 +1036,11 @@ function rowBlocks(row: BodyRow): readonly TranscriptBlock[] {
  * become one sources row; calls side by side become one tools row; a call that asked the person
  * is a row of its own, with their answers; everything else is a row of its own.
  */
-function bodyRows(
-  t: LabelText,
-  body: readonly TranscriptBlock[],
-  shown: ToolMediaShown,
-): BodyRow[] {
+function bodyRows(body: readonly TranscriptBlock[], shown: ToolMediaShown): BodyRow[] {
   const rows: BodyRow[] = [];
   for (const block of body) {
     if (block.kind === 'media' && !toolMediaShows(block, shown)) continue;
-    const item = galleryItemOf(t, block);
-    if (item) addToGallery(rows, item, block);
+    if (isGalleryBlock(block)) addToGallery(rows, block);
     else if (block.kind === 'citation') addToSources(rows, citationsFromBlock(block), block);
     else if (block.kind === 'tool' && awaitingOf(block.tool)) rows.push({ kind: 'ask', block });
     else if (block.kind === 'tool' || block.kind === 'tool-end') addToTools(rows, block);
@@ -1055,12 +1049,10 @@ function bodyRows(
   return rows;
 }
 
-function addToGallery(rows: BodyRow[], item: GalleryItem, block: TranscriptBlock): void {
+function addToGallery(rows: BodyRow[], block: MediaTranscriptBlock): void {
   const last = rows.at(-1);
-  if (last?.kind === 'gallery') {
-    last.items.push(item);
-    last.blocks.push(block);
-  } else rows.push({ kind: 'gallery', items: [item], blocks: [block] });
+  if (last?.kind === 'gallery') last.blocks.push(block);
+  else rows.push({ kind: 'gallery', blocks: [block] });
 }
 
 function addToTools(rows: BodyRow[], block: ToolRowBlock): void {
@@ -1780,8 +1772,8 @@ function BodyRowView({
   if (row.kind === 'ask') return <AskRun block={row.block} />;
   if (row.kind === 'sources')
     return <SourcesPart row={row} message={message} streaming={streaming} />;
-  if (imageOutput) return <GeneratedGallery items={row.items} ratio={imageOutput.ratio} />;
-  return <MediaGallery items={row.items} />;
+  if (imageOutput) return <GeneratedGallery files={row.blocks} ratio={imageOutput.ratio} />;
+  return <MediaGallery files={row.blocks} />;
 }
 
 /** An image profile's placeholder until the turn's first image arrives. */
@@ -1871,7 +1863,7 @@ const AssistantTurn = memo(function AssistantTurn(props: AssistantTurnProps) {
     ...(props.stepLayout !== undefined ? { stepLayout: props.stepLayout } : {}),
   });
   const { shown } = useToolMedia();
-  const rows = bodyRows(t, body, shown);
+  const rows = bodyRows(body, shown);
   const statusShown = useContext(ShowWorkStatus);
   const status = workStatusLabel(
     t,

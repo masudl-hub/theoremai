@@ -15,7 +15,7 @@ import {
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { Arrive } from './arrive.tsx';
 import { CardWall } from './CardWall.tsx';
-import { ReferencedMedia } from './ChatTranscript.tsx';
+import { MediaGallery, ReferencedMedia, showsInGallery } from './ChatTranscript.tsx';
 import { keyNamer } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
 import { PageMediaViewer } from './media-viewer.tsx';
@@ -52,6 +52,8 @@ function ResultLead({
   );
   const media = useMemo(() => returnedMedia(parts, t('@theorem.host.image')), [parts, t]);
   const references = useMemo(() => referencesIn(parts), [parts]);
+  const gallery = references.filter(({ mimeType }) => showsInGallery(mimeType));
+  const others = references.filter(({ mimeType }) => !showsInGallery(mimeType));
   const [open, setOpen] = useState<number | null>(null);
   if (!hasLead(layout, media) && references.length === 0) return null;
   const { images, audio } = media;
@@ -110,7 +112,12 @@ function ResultLead({
           <VoicePart from="assistant" src={clip.src} mimeType={clip.mimeType} />
         </Arrive>
       ))}
-      {references.map((reference) => (
+      {gallery.length > 0 && (
+        <Arrive>
+          <MediaGallery files={gallery} />
+        </Arrive>
+      )}
+      {others.map((reference) => (
         <Arrive key={`reference:${reference.uri}`}>
           <ReferencedMedia reference={reference} />
         </Arrive>

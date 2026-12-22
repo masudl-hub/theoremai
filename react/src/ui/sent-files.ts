@@ -8,13 +8,16 @@ export type SentFile = Pick<
   'name' | 'mimeType' | 'data' | 'uri' | 'type' | 'metadata'
 >;
 
+/** A file the chat shows, the person's or the reply's: its bytes, or a saved `uri`. */
+export type ChatFile = Omit<SentFile, 'name'>;
+
 /** `data` as an address the page can show, or `undefined` without it. */
 export function dataUrl(mimeType: string, data?: string): string | undefined {
   return data === undefined ? undefined : `data:${mimeType};base64,${data}`;
 }
 
 /** The reference a saved file is found by; `kind` names its media when the file does not. */
-export function sentReference(file: SentFile, uri: string, kind: MediaInputKind): MediaReference {
+export function sentReference(file: ChatFile, uri: string, kind: MediaInputKind): MediaReference {
   return {
     type: file.type ?? kind,
     mimeType: file.mimeType,
@@ -27,7 +30,7 @@ export function sentReference(file: SentFile, uri: string, kind: MediaInputKind)
  * Where each of `files` can be shown from: its bytes, or what the app's resolver makes of its saved
  * address (`undefined` while it resolves, `null` when nothing does).
  */
-export function useSentFileSrcs(files: readonly SentFile[]): {
+export function useSentFileSrcs(files: readonly ChatFile[]): {
   srcs: (string | null | undefined)[];
   references: (MediaReference | undefined)[];
 } {

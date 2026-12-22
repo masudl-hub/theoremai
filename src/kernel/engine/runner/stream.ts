@@ -235,7 +235,8 @@ class RenderableDrafts {
     this.calls.set(callId, call);
     call.written += text;
     const { input, replaces } = splitReplaces(tool, partialJsonObject(call.written));
-    if (replaces === undefined || !this.items.takes(name, replaces)) return;
+    const first = this.items.firstCall(name, replaces);
+    if (replaces !== 0 && first === undefined) return;
     const content = contentOf(declared, input);
     for (const field of declared) {
       const value = content[field];
@@ -253,7 +254,7 @@ class RenderableDrafts {
         type: 'client_renderable_draft',
         callId,
         name,
-        ...(replaces === 0 ? {} : { replaces }),
+        ...(first === undefined ? {} : { replaces: first }),
         field,
         text: safe,
       };

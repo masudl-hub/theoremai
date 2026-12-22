@@ -377,6 +377,7 @@ export function askUserQuestionTool(config: AskUserQuestionConfig = {}): AskUser
     permission: 'auto',
     input: askCardInputSchema(config),
     output: askUserQuestionOutput,
+    clientRenderable: { output: ['status', 'kind', 'prompt', 'card', 'allows'] },
     handler: async (card, ctx) => {
       const opened = await showAskCard(card, config, ctx);
       if (opened.status === 'shown') return opened.output;

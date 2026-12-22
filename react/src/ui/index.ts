@@ -147,6 +147,7 @@ export type {
   ChatAfterPartSlot,
   ChatAskAnswers,
   ChatAskAnswersSlot,
+  ChatClientRenderableSlot,
   ChatDetailsSlot,
   ChatDrawnPart,
   ChatLoadingEarlierSlot,

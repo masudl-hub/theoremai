@@ -399,7 +399,7 @@ if (asked) {
 - The model reads that text. The saved transcript keeps the answers typed on the message's `user-text` block, as `answers`.
 - Only a conversation the server keeps can be answered. In a stateless chat the only copy of the card is the page's, so the server refuses answers with `session.answers_closed`, as it does answers to a card that is no longer open.
 - A host that saves each message itself (`intake`) gets a message of answers with no `text`, from a `/turn` or a `/steer`. `sent.answersText` is its words, checked against the open card: save them as the message's words, and keep `sent.message.answers` on its `user-text` block. A stage handler that hands the message to the reply passes them as the inject's `answers`.
-- With `tools.showData: false` the card still reaches the page: it is the one output a person gets.
+- The card reaches the page with `tools.showData: false` too, as the `client-renderable` block of the call that asked. See [Show the person what a tool makes](https://github.com/masudl-hub/theoremai#show-the-person-what-a-tool-makes).
 
 ### Messages the host saved
 
@@ -1079,7 +1079,7 @@ You cannot pass `inbox` together with `lateResultsDecider`. The core fails at se
 
 | Function | Use |
 | --- | --- |
-| `readerConversationHost({ sessionId, store, profile, clientEvents })` | The conversation of one session, and how its events reach the browser (`forClient`). |
+| `readerConversationHost({ sessionId, store, profile, clientEvents, tools? })` | The conversation of one session, and how its events reach the browser (`forClient`). |
 | `openConversation(host, ref, use)` | Reads the conversation under `ref`, or starts one when `ref` is `undefined`. It refuses a request that `use` does not allow, before anything runs. |
 | `postedMessage(iface, input, context?)` | Checks the person's message against the profile's inputs. `iface` is `interfaceFromProfile(profile, defaultKernelScope.tools)` from `@theoremjs/agents/interface`. |
 | `messageReply({ host, opened, message, walkAway?, runner })` | Posts the message, runs the reply and writes it back. Returns the lines to stream. |
@@ -1132,6 +1132,7 @@ What the loop leaves to you:
 - The session. Every read and write names it, and the store refuses a ref from another session.
 - Gates. A profile whose tools wait for approval needs a session store that issues each gate and checks its answer. `createTheoremHandler` keeps one. With your own server, check the answer, run the call with `invokeTool`, and pass its events to `answerReply`.
 - Walking away. A message to a reply that waits on gates must name exactly `waitingCalls(conversation)` as `abandon`, and pass each call's cancelled run as `walkAway`.
+- What tools make for the person. `readerConversationHost` builds a saved conversation's `client-renderable` blocks from its calls and the tools' `clientRenderable` declarations. Pass `tools` when your tools are in a scope of your own. Default: the default scope's tools. If you read saved blocks yourself, call `withClientRenderables(blocks, tools)` from `@theoremjs/agents/interface` before `blockWithoutToolData`.
 - Tool data. When `profileShowsToolData(profile)` is `false`, give the page each line through `eventWithoutToolData` and each block of a view through `blockWithoutToolData`. All three come from `@theoremjs/agents/interface`. Drop a line or a block that either one returns as `undefined`. Do not apply them to what you save: the model's history is rebuilt from the saved transcript.
 
 On the browser side, `@theoremjs/web/client` reads what your server sends:

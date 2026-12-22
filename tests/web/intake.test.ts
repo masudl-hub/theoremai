@@ -11,6 +11,7 @@ import {
 } from '../../mod.ts';
 import { createMemoryInbox, type InboxItem } from '../../src/conversation/mod.ts';
 import type { TranscriptBlock } from '../../src/interface/mod.ts';
+import { registerHarnessTools } from '../../src/kernel/tools/mod.ts';
 import { createChatController } from '../../web/src/client/chat.ts';
 import { clientFailure } from '../../web/src/client/failure.ts';
 import {
@@ -49,6 +50,7 @@ const PROFILE: ProfileDefinition = {
 };
 
 registerFixtureProviders(defaultKernelScope);
+registerHarnessTools();
 
 type Sent = InboxItem<'message'>;
 type Script = { until?: Promise<void> };

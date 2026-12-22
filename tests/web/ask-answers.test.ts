@@ -43,6 +43,7 @@ import {
 } from '../../web/src/client/transport.ts';
 import { createMemoryConversationStore, createTheoremHandler } from '../../web/src/server/mod.ts';
 import '../fixtures/test-host.ts';
+import { withCards } from '../fixtures/awaiting.ts';
 import { CHAT_MEDIA_LIMITS, HOST_BINDINGS } from '../fixtures/models.ts';
 import { fixtureHostOptions } from '../fixtures/registered-runner.ts';
 import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
@@ -136,11 +137,11 @@ function askBlock(callId: string): TranscriptBlock {
 }
 
 Deno.test('the open card is the last call of the last reply, until the person writes', () => {
-  const asked = [
+  const asked = withCards([
     { id: 'u1', kind: 'user-text', text: 'Plan it' },
     askBlock('call-1'),
     { id: 't1', kind: 'text', text: 'A few questions first.' },
-  ] as TranscriptBlock[];
+  ]);
   assertEquals(askedIn(asked)?.callId, 'call-1');
   assertEquals(askedIn(asked)?.card, CARD);
   assertEquals(askedIn([...asked, { id: 'u2', kind: 'user-text', text: 'Never mind' }]), null);
@@ -158,11 +159,11 @@ Deno.test('the card stays asked while the reply goes on with other tools', () =>
       state: { callId: 'call-2', at: 1, phase: 'complete', output: { found: 3 } },
     },
   } as TranscriptBlock;
-  const asked = [
+  const asked = withCards([
     { id: 'u1', kind: 'user-text', text: 'Plan it' },
     askBlock('call-1'),
     lookup,
-  ] as TranscriptBlock[];
+  ]);
   assertEquals(askedIn(asked)?.callId, 'call-1');
 });
 
@@ -372,8 +373,8 @@ async function asking(transport: ReturnType<typeof askingApp>['transport']) {
   });
   const line: ChatLineSink = (event) => {
     if (event.type === 'conversation') seen.ref = event.ref;
-    if (event.type !== 'tool' || event.tool.phase !== 'complete') return;
-    seen.callId = event.tool.callId;
+    if (event.type !== 'client_renderable') return;
+    seen.callId = event.callId;
     shown();
   };
   const reply = transport.turn({ input: { text: 'Plan a trip' } }, line);
@@ -546,6 +547,18 @@ const ASKING = [
         card: CARD,
         allows: ASKED.allows,
       },
+    },
+  },
+  {
+    type: 'client_renderable',
+    callId: 'call-1',
+    name: 'ask_user_question',
+    content: {
+      status: 'awaiting_user_input',
+      kind: 'questions',
+      prompt: 'Your trip',
+      card: CARD,
+      allows: ASKED.allows,
     },
   },
   { type: 'done', stop: { kind: 'completed' } },

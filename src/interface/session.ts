@@ -1,13 +1,13 @@
 import type { AskAllows, AskCard } from '../kernel/tools/ask/questions.ts';
 import type { ToolGateAuth } from '../kernel/tools/gate-answer.ts';
 import type { ToolGate, TurnToolSnapshot } from '../kernel/tools/types.ts';
-import { isAwaitingUserInput, type ReasoningPart } from '../kernel/turn-events.ts';
+import { awaitingUserInputSchema, type ReasoningPart } from '../kernel/turn-events.ts';
 import type { ModelId, ToolId, TurnEvent, TurnHistoryMessage } from '../kernel/types.ts';
 import { findLast } from '../kernel/util/find-last.ts';
 import { historyFromTranscriptBlocks } from './history.ts';
 import { toolCallsOf } from './tool-calls.ts';
 import { promotedToolIdsFromEvents, toolSnapshotFromEvents } from './tool-invoke.ts';
-import type { ToolCall, TranscriptBlock, UserTurnDraft } from './types.ts';
+import type { ClientRenderableBlock, ToolCall, TranscriptBlock, UserTurnDraft } from './types.ts';
 
 export type { ToolGateAuth };
 
@@ -122,22 +122,43 @@ function gatedToolFromEvents(events: readonly TurnEvent[]): GatedToolContext | n
  * with other calls; the card still waits (as `askedIn` reads it from a transcript).
  */
 function awaitingFromEvents(events: readonly TurnEvent[]): AwaitingToolContext | null {
-  return awaitingOf(findLast(toolCallsOf(events), (call) => awaitingOf(call) !== null));
+  const made = findLast(
+    events,
+    (event) => event.type === 'client_renderable' && awaitingOf(event) !== null,
+  );
+  if (made?.type !== 'client_renderable') return null;
+  return awaitingOf(
+    made,
+    findLast(toolCallsOf(events), (call) => call.callId === made.callId),
+  );
 }
 
-/** `call` as the card it asks, when it completed with an `awaiting_user_input` output. */
-function awaitingOf(call: ToolCall | undefined): AwaitingToolContext | null {
-  if (call?.state?.phase !== 'complete') return null;
-  const { output } = call.state;
-  if (!isAwaitingUserInput(output)) return null;
-  return {
-    name: call.name,
-    callId: call.callId,
-    arguments: call.arguments,
-    prompt: output.prompt,
-    card: output.card,
-    allows: output.allows,
-  };
+/**
+ * What a call made for the person as the card it asks, or `null` when it made something else.
+ * `call`, the call itself, gives the card's `arguments`; without it they are `{}`.
+ */
+function awaitingOf(
+  made: Pick<ClientRenderableBlock, 'name' | 'callId' | 'content'>,
+  call?: ToolCall,
+): AwaitingToolContext | null {
+  const asked = awaitingUserInputSchema.safeParse(made.content);
+  if (!asked.success) return null;
+  const { prompt, card, allows } = asked.data;
+  const { name, callId } = made;
+  return { name, callId, arguments: call?.arguments ?? {}, prompt, card, allows };
+}
+
+/** The cards `blocks` ask, by the callId of the call that asked. */
+function askedCalls(blocks: readonly TranscriptBlock[]): Map<string, AwaitingToolContext> {
+  const asked = new Map<string, AwaitingToolContext>();
+  const calls = new Map<string, ToolCall>();
+  for (const block of blocks) {
+    if (block.kind === 'tool') calls.set(block.tool.callId, block.tool);
+    if (block.kind !== 'client-renderable') continue;
+    const card = awaitingOf(block, calls.get(block.callId));
+    if (card) asked.set(block.callId, card);
+  }
+  return asked;
 }
 
 /** The session after the turn events are applied to it. */
@@ -199,6 +220,7 @@ function branchInterfaceTurnSession(
 
 export {
   applyTurnEventsToSession,
+  askedCalls,
   awaitingFromEvents,
   awaitingOf,
   branchInterfaceTurnSession,

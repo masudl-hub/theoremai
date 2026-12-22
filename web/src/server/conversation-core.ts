@@ -45,6 +45,7 @@ import {
   interfaceFromProfile,
   refuseInterfacePick,
   type TranscriptBlock,
+  withClientRenderables,
 } from '@theoremjs/agents/interface';
 import type {
   ConversationView,
@@ -816,7 +817,7 @@ async function* fed<Item extends InboxItem>(
 }
 
 /**
- * `lines`, with the reply's tool calls and stage lines kept under `conversation` while it runs, so
+ * `lines`, with the reply's tool calls, what they made for the person and its stage lines kept under `conversation` while it runs, so
  * a message of answers sent into the reply is checked against the card the reply asked.
  * invariant: A run that yields no line keeps nothing and drops nothing, so a run that found the
  * chat held never drops the events of the reply that holds it.
@@ -836,8 +837,10 @@ async function* noted(replies: OwnInbox['replies'], conversation: string, lines:
         replies.set(conversation, events);
       }
       const line = next.value;
-      // why: A card and the person's message that closes it are a tool line and a stage line.
-      if (line.type === 'tool' || line.type === 'stage') events.push(line);
+      // why: A card is a `client_renderable` line, its call a tool line, and the person's message
+      // that closes it a stage line.
+      if (line.type === 'tool' || line.type === 'client_renderable' || line.type === 'stage')
+        events.push(line);
       yield line;
     }
   } finally {
@@ -1396,7 +1399,10 @@ async function askedFor<Item extends InboxItem>(
   if (!host) return null;
   const { conversation } = await openState(host, args.ref, { kind: 'newest' });
   const running = ctx.own.replies.get(conversation.id) ?? [];
-  return askedIn([...conversation.transcript, ...foldTurnEvents(running, { idPrefix: 'running' })]);
+  return askedIn([
+    ...withClientRenderables(conversation.transcript, host.tools),
+    ...foldTurnEvents(running, { idPrefix: 'running' }),
+  ]);
 }
 
 /** The message as it posts, and the host of the conversation it posts on; none in a stateless chat. */

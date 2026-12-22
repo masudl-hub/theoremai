@@ -39,13 +39,19 @@ Deno.test('awaitingFromEvents: reads the card ask_user_question awaits', () => {
         callId: 'a1',
         at: 1,
         phase: 'complete',
-        output: {
-          status: 'awaiting_user_input',
-          kind: 'questions',
-          prompt: 'Pick one',
-          card,
-          allows,
-        },
+        output: { asked: true },
+      },
+    },
+    {
+      type: 'client_renderable',
+      name: 'ask_user_question',
+      callId: 'a1',
+      content: {
+        status: 'awaiting_user_input',
+        kind: 'questions',
+        prompt: 'Pick one',
+        card,
+        allows,
       },
     },
     { type: 'tool', tool: { name: 'lookup', callId: 'b1', arguments: {} } },
@@ -56,6 +62,7 @@ Deno.test('awaitingFromEvents: reads the card ask_user_question awaits', () => {
   const awaiting = awaitingFromEvents(events);
   assertEquals(awaiting?.name, 'ask_user_question');
   assertEquals(awaiting?.callId, 'a1');
+  assertEquals(awaiting?.arguments, card);
   assertEquals(awaiting?.prompt, 'Pick one');
   assertEquals(awaiting?.card, card);
   assertEquals(awaiting?.allows, allows);

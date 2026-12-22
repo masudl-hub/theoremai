@@ -12,6 +12,7 @@ import type {
   ToolDetach,
   ToolSteerReceipt,
 } from './background.ts';
+import type { ClientRenderableContent } from './client-renderable.ts';
 import { failureEvent } from './events.ts';
 import type { ToolExecuteSettlement } from './execute.ts';
 import { formatToolFailureForModel } from './model-text.ts';
@@ -177,6 +178,7 @@ class CoordinatedExecution {
   private stopped?: { reason?: string };
   private spent?: TurnTokens;
   private cited: Source[] = [];
+  private content?: ClientRenderableContent;
   private cut = settleable<typeof CUT>();
   private graceTimer?: ReturnType<typeof setTimeout>;
   /** `post_tool` already had the call: a later failure replaces its outcome without a second fire. */
@@ -229,7 +231,7 @@ class CoordinatedExecution {
         toolName,
       });
     }
-    yield saved.event;
+    yield* outcomeEvents(saved);
     return saved.replay;
   }
 
@@ -269,6 +271,11 @@ class CoordinatedExecution {
     if (event.type === 'citation' && event.callId === this.operation.callId) {
       this.cited.push(...event.sources);
     }
+    if (event.type === 'client_renderable' && event.callId === this.callId) {
+      // why: The person is shown it only once the call it came from is kept as completed.
+      this.content = event.content;
+      return false;
+    }
     if (event.type === 'stage' && event.stage === 'post_tool' && event.callId === this.callId) {
       this.postToolFired = true;
     }
@@ -283,13 +290,14 @@ class CoordinatedExecution {
   }
 
   async finish(settlement: ToolExecuteSettlement): Promise<{
-    terminal?: TerminalToolEvent;
+    /** How the call ended, then what it made for the person; none for a call held at a gate. */
+    ends: TurnEvent[];
     settlement: ToolExecuteSettlement;
     crashed?: StoreCrashed;
   }> {
     if (settlement.gated) {
       if (this.claim) throw gateAfterClaim(settlement.gated);
-      return { settlement };
+      return { ends: [], settlement };
     }
     if (!this.terminal) throw operationBroken('The tool run ended with no terminal event'); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     const {
@@ -308,6 +316,7 @@ class CoordinatedExecution {
       event: this.terminal,
       effects,
       ...(this.cited.length > 0 ? { sources: this.cited } : {}),
+      ...(this.content ? { content: this.content } : {}),
       replay: {
         modelResult,
         outputRaw,
@@ -327,8 +336,8 @@ class CoordinatedExecution {
     const saved = this.withinLimit(stored);
     const kept =
       saved === stored
-        ? { terminal: whole.event, settlement }
-        : { terminal: saved.event, settlement: saved.replay };
+        ? { ends: outcomeEvents(whole), settlement }
+        : { ends: outcomeEvents(saved), settlement: saved.replay };
     try {
       await this.save(saved);
     } catch (error) {
@@ -503,8 +512,8 @@ class CoordinatedExecution {
   ): Promise<void> {
     // why: No turn is open, so a post_tool inject, abort, or end has nothing to reach.
     const { pendingInject: _inject, aborted: _aborted, ended: _ended, ...kept } = settlement;
-    const { terminal, crashed } = await this.finish(kept);
-    if (terminal) await emit(terminal);
+    const { ends, crashed } = await this.finish(kept);
+    for (const event of ends) await emit(event);
     if (crashed) throw crashed.error;
   }
 
@@ -656,6 +665,16 @@ class CoordinatedExecution {
   }
 }
 
+/** A saved operation's events: how its call stands, then what it made for the person. */
+function outcomeEvents(saved: ToolOperationOutcome | ToolOperationReply): TurnEvent[] {
+  const { callId, name } = saved.event.tool;
+  const content = 'content' in saved ? saved.content : undefined;
+  return [
+    saved.event,
+    ...(content ? [{ type: 'client_renderable' as const, callId, name, content }] : []),
+  ];
+}
+
 /** What a saved operation gives the turn, once the replay check has passed. */
 async function replayed(
   execution: CoordinatedExecution,
@@ -804,8 +823,8 @@ export async function* coordinateTool(
         return { ...reply.replay };
       }
       if (next.done) {
-        const { terminal, settlement, crashed } = await execution.finish(next.value);
-        if (terminal) yield terminal;
+        const { ends, settlement, crashed } = await execution.finish(next.value);
+        yield* ends;
         yield* closeReporting(execution, crashed);
         return settlement;
       }

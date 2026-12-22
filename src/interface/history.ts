@@ -300,7 +300,8 @@ function historyFromTranscriptBlocks(blocks: readonly TranscriptBlock[]): TurnHi
 
   for (const block of blocks) {
     // invariant: A call's end block moves nothing the model reads, not even where a step closes.
-    if (block.kind === 'tool-end') continue;
+    // why: What a call made for the person is in the call itself.
+    if (block.kind === 'tool-end' || block.kind === 'client-renderable') continue;
     if (block.kind === 'tool') {
       const open = step.calls[0];
       if (open && (open.stepId === undefined || open.stepId !== block.tool.stepId)) flushStep();

@@ -24,6 +24,8 @@ export function transcriptBlockCopyText(t: LabelText, block: TranscriptBlock): s
       }
       return lines.join('\n\n');
     }
+    case 'client-renderable':
+      return block.content ? JSON.stringify(block.content, null, 2) : '';
     case 'structured':
       return JSON.stringify(block.value, null, 2);
     case 'media':

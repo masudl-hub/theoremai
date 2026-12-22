@@ -1055,9 +1055,9 @@ export interface ProfileToolsSpec {
   /**
    * false: the people in the chat see each tool call as its labelled row only. What it ran with and
    * what it returned never reach them, an approval included: they approve the call by its
-   * `labels.request`. A card of questions a call asks them (`ask_user_question`) still reaches
-   * them, since they answer it. Left out or true: they can read both. Media a call sends them stays
-   * either way.
+   * `labels.request`. What a tool makes for them (`clientRenderable`), such as a card of
+   * questions, still reaches them. Left out or true: they can read both. Media a call sends them
+   * stays either way.
    *
    * @remarks `false`: the server sends a page no tool call's input or output, and the interface says
    * so (`tools.showData`). Media a call sends the person, and references, still reach them.

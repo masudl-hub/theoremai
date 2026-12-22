@@ -1,4 +1,4 @@
-import { assertEquals } from '@std/assert';
+import { assert, assertEquals } from '@std/assert';
 import {
   askedIn,
   blockWithoutToolData,
@@ -7,6 +7,7 @@ import {
 } from '../../src/interface/mod.ts';
 import type { AwaitingUserInput } from '../../src/kernel/turn-events.ts';
 import type { TurnEvent } from '../../src/kernel/types.ts';
+import { withCards } from '../fixtures/awaiting.ts';
 
 const CALL = { name: 'delete_photo', callId: 'c1', at: 1 } as const;
 
@@ -89,7 +90,7 @@ const ASKING: AwaitingUserInput = {
   allows: { agentDecides: true, somethingElse: true, skip: true },
 };
 
-Deno.test('a call that asks the person keeps its card, and loses what the model reads back', () => {
+Deno.test('a call that asks the person loses its output; its card is an event of its own', () => {
   const asked = tool({
     name: 'ask_user_question',
     callId: 'c2',
@@ -100,8 +101,15 @@ Deno.test('a call that asks the person keeps its card, and loses what the model 
   });
   assertEquals(
     eventWithoutToolData(asked),
-    tool({ name: 'ask_user_question', callId: 'c2', at: 1, phase: 'complete', output: ASKING }),
+    tool({ name: 'ask_user_question', callId: 'c2', at: 1, phase: 'complete', output: null }),
   );
+  const card: TurnEvent = {
+    type: 'client_renderable',
+    name: 'ask_user_question',
+    callId: 'c2',
+    content: { ...ASKING },
+  };
+  assertEquals(eventWithoutToolData(card), card);
 });
 
 Deno.test('a saved call that asks the person still opens its card for them', () => {
@@ -115,8 +123,11 @@ Deno.test('a saved call that asks the person still opens its card for them', () 
       state: { ...CALL, callId: 'c2', phase: 'complete', output: { ...ASKING, resolved: [] } },
     },
   };
-  const shown = blockWithoutToolData(block);
-  assertEquals(shown && askedIn([shown]), {
+  const shown = withCards([block]).flatMap((held) => blockWithoutToolData(held) ?? []);
+  const [call] = shown;
+  assert(call?.kind === 'tool' && call.tool.state?.phase === 'complete');
+  assertEquals(call.tool.state.output, null);
+  assertEquals(askedIn(shown), {
     name: 'ask_user_question',
     callId: 'c2',
     arguments: {},

@@ -50,6 +50,7 @@ import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import { defaultKernelScope } from '../../src/kernel/scope.ts';
 import { toolCallRequestEvent, toolEvent } from '../../src/kernel/tools/events.ts';
 import type { ProviderEvidence, Source } from '../../src/kernel/turn-events.ts';
+import type { TurnEvent } from '../../src/kernel/types.ts';
 import { malformedToolCall } from '../../src/providers/shared/tool-args.ts';
 import { GOOGLE_BUILTIN_TOOLS } from '../../studio/cookbooks/providers.ts';
 import { composerDrawerSummary } from '../../web/src/client/composer-drawer.ts';
@@ -64,6 +65,7 @@ import {
 import { liveState } from '../../web/src/client/live/live-state.ts';
 import { stampWorked } from '../../web/src/client/run-commit.ts';
 import { citationsFromBlock } from '../../web/src/client/source-citations.ts';
+import { withCards } from '../fixtures/awaiting.ts';
 import { foldedCall } from '../fixtures/events.ts';
 import { CHAT_MEDIA_LIMITS, geminiModels } from '../fixtures/models.ts';
 import { defaultLabels as t } from './default-labels.ts';
@@ -283,6 +285,36 @@ Deno.test('applyLiveTurnEvent folds a tool call into the block the chat draws', 
   assertEquals(tool.kind === 'tool' && tool.tool.arguments, { city: 'Lisbon' });
   assertEquals(tool.kind === 'tool' && tool.tool.state?.phase, 'complete');
   assertEquals(tool.kind === 'tool' && [tool.tool.startedAt, tool.tool.endedAt], [1, 5]);
+});
+
+Deno.test('in a live call, what a tool draws again takes the place of what it drew first', () => {
+  const name = 'draw_note';
+  const made = (callId: string, source: string, replaces?: string): TurnEvent => ({
+    type: 'client_renderable',
+    name,
+    callId,
+    ...(replaces ? { replaces } : {}),
+    content: { source },
+  });
+  let state = applyLiveTurnEvent(emptyLiveCaptionState(), {
+    type: 'tool',
+    tool: { name, callId: 'c1', arguments: {}, renders: { number: 1 } },
+  });
+  state = applyLiveTurnEvent(state, made('c1', 'v1'));
+  state = applyLiveTranscript(state, 'Let me fix that.', false, false);
+  state = applyLiveTurnEvent(state, { type: 'line', line: { id: 'l2', role: 'assistant' } });
+  state = applyLiveTurnEvent(state, {
+    type: 'tool',
+    tool: { name, callId: 'c2', arguments: {}, renders: { number: 1, replaces: 'c1' } },
+  });
+  state = applyLiveTurnEvent(state, made('c2', 'v2', 'c1'));
+  const { blocks } = liveCaptionTranscript([], state);
+  assertEquals(
+    blocks.map((block) =>
+      block.kind === 'client-renderable' ? block.content?.source : block.kind,
+    ),
+    ['tool', 'v2', 'text', 'tool'],
+  );
 });
 
 Deno.test('a live tool call shows the media it returned where the chat shows it', () => {
@@ -876,12 +908,12 @@ Deno.test('composeAssistantTurn keeps a call that asked the person in the open, 
     kind: 'tool',
     tool: foldedCall({ name: 'plan_day', callId: 'p1' }, {}, { phase: 'complete', output: {} }),
   };
-  const blocks: TranscriptBlock[] = [
+  const blocks = withCards([
     { id: 'n', kind: 'text', text: 'Let me check.' },
     looked,
     asked,
     { id: 'a', kind: 'text', text: 'The card is open.' },
-  ];
+  ]);
   const turn = composeAssistantTurn(blocks);
   assertEquals(
     turn.trace.map((item) => item.kind),
@@ -889,7 +921,7 @@ Deno.test('composeAssistantTurn keeps a call that asked the person in the open, 
   );
   assertEquals(
     turn.body.map((block) => block.id),
-    ['q', 'a'],
+    ['q', 'q-renderable', 'a'],
   );
 });
 

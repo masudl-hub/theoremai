@@ -28,6 +28,8 @@ export {
   foldTurnEvents,
   resetBlockIds,
 } from './blocks.ts';
+export type { RenderableTools } from './client-renderable.ts';
+export { withClientRenderables, withoutClientRenderables } from './client-renderable.ts';
 export type {
   ComposerActionContext,
   ComposerMenuAction,
@@ -105,6 +107,7 @@ export type {
 } from './session.ts';
 export {
   applyTurnEventsToSession,
+  askedCalls,
   awaitingFromEvents,
   awaitingOf,
   branchInterfaceTurnSession,
@@ -138,6 +141,7 @@ export {
 } from './tool-invoke.ts';
 export type {
   AttachmentValidationResult,
+  ClientRenderableBlock,
   ComposerInterfaceFields,
   ComposerProfileInterface,
   FoldTurnEventsOptions,

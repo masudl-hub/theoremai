@@ -8,6 +8,7 @@ import type {
 } from '../kernel/types.ts';
 import { messageParts } from '../kernel/user-parts.ts';
 import { partialJsonObject } from '../kernel/util/partial-json.ts';
+import { LiveRenderables } from './client-renderable.ts';
 import { applyToolDraft, applyToolEvent } from './tool-calls.ts';
 import type {
   CitationBlock,
@@ -356,6 +357,7 @@ function foldTurnEvents(
   turnBlockCounter = 0;
 
   const blocks: TranscriptBlock[] = [];
+  const renderables = new LiveRenderables(blocks, () => nextBlockId(idPrefix));
 
   for (const event of keptReply(events)) {
     switch (event.type) {
@@ -375,6 +377,13 @@ function foldTurnEvents(
       case 'tool':
         upsertToolBlock(blocks, event.tool);
         appendToolParts(blocks, event.tool, idPrefix);
+        renderables.call(event.tool);
+        break;
+      case 'client_renderable_draft':
+        renderables.draft(event);
+        break;
+      case 'client_renderable':
+        renderables.show(event);
         break;
       case 'structured_draft':
         upsertStructuredDraft(blocks, event.text, idPrefix);
@@ -405,6 +414,7 @@ function foldTurnEvents(
         for (const steer of event.injected ?? []) blocks.push(...injectedBlocks(steer, idPrefix));
         break;
       default: {
+        if (event.type === 'done' || event.type === 'error') renderables.stop();
         const block = standaloneBlock(event, idPrefix);
         if (block) blocks.push(block);
       }

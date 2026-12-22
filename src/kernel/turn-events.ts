@@ -758,6 +758,19 @@ export const gateReferenceSchema: z.ZodType<GateReference> = z.strictObject({
 });
 const toolEventBase = { name: z.string(), callId: z.string() };
 
+/** One item a reply draws for the person (`clientRenderable`), as the call that draws it names it. */
+export interface RenderedItem {
+  /** Its number in this reply, from 1, as the model reads it. */
+  number: number;
+  /** The callId of the call that first drew it, when this call draws it again. */
+  replaces?: string;
+}
+const renderedItem = z.object({
+  number: z.number().int().min(1),
+  replaces: z.string().min(1).optional(),
+});
+true satisfies Equals<z.infer<typeof renderedItem>, RenderedItem>;
+
 /**
  * invariant: The provider request owns the arguments. Kernel events add an operation ID.
  * Interface folds join phases by that ID, or by callId for historical events.
@@ -798,11 +811,10 @@ export interface ToolCallRequest extends ToolEventBase {
    */
   stepCallCount?: number;
   /**
-   * The number, in this reply, of the item this call draws for the person: a new one, or the one its
-   * `replaces` names. Absent for a tool whose arguments are not the person's (`clientRenderable`),
-   * and for a call that names an item the tool did not draw.
+   * The item this call draws for the person. Absent for a tool whose arguments are not the person's
+   * (`clientRenderable`), and for a call that names an item the tool did not draw.
    */
-  item?: number;
+  renders?: RenderedItem;
 }
 const toolCallRequest = z.object({
   ...toolEventBase,
@@ -813,7 +825,7 @@ const toolCallRequest = z.object({
   reasoning: z.array(reasoningPartSchema).optional(),
   stepId: z.string().min(1).optional(),
   stepCallCount: z.number().int().min(1).optional(),
-  item: z.number().int().min(1).optional(),
+  renders: renderedItem.optional(),
 });
 true satisfies Equals<z.infer<typeof toolCallRequest>, ToolCallRequest>;
 
@@ -1250,26 +1262,28 @@ export type TurnEvent =
   | { type: 'tool_draft'; callId: string; name: string; text: string }
   /**
    * What a tool call makes for the person (`clientRenderable`), while the model writes it: the next
-   * piece of one text field, decoded, in order. `replaces` is the item it draws again, absent for a
-   * new one. The `client_renderable` that follows owns the content. Sent only under
-   * `outputs.streaming.mode` `sse`.
+   * piece of one text field, decoded, in order. `replaces` is the callId of the call that first drew
+   * the item it draws again, absent for a new one. The `client_renderable` that follows owns the
+   * content. Sent only under `outputs.streaming.mode` `sse`.
    */
   | {
       type: 'client_renderable_draft';
       callId: string;
       name: string;
-      replaces?: number;
+      replaces?: string;
       field: string;
       text: string;
     }
   /**
    * What a completed tool call made for the person: each field its tool names in
-   * `clientRenderable`, after the `reply` guardrails. A failed call sends none.
+   * `clientRenderable`, after the `reply` guardrails. A failed call sends none. `replaces` is as on
+   * the draft.
    */
   | {
       type: 'client_renderable';
       callId: string;
       name: string;
+      replaces?: string;
       content: Record<string, unknown>;
     }
   | {
@@ -1531,7 +1545,7 @@ const TURN_EVENTS = {
     type: z.literal('client_renderable_draft'),
     callId: z.string().min(1),
     name: z.string(),
-    replaces: z.number().int().min(1).optional(),
+    replaces: z.string().min(1).optional(),
     field: z.string(),
     text: z.string(),
   }),
@@ -1539,6 +1553,7 @@ const TURN_EVENTS = {
     type: z.literal('client_renderable'),
     callId: z.string().min(1),
     name: z.string(),
+    replaces: z.string().min(1).optional(),
     content: jsonObject,
   }),
   tool: z.object({

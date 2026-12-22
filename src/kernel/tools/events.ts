@@ -143,10 +143,10 @@ export function toolCallRequestEvent(
     reasoning,
     stepId,
     stepCallCount,
-    item,
+    renders,
     activity,
     access,
-  }: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount' | 'item'> & CallFacts = {},
+  }: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount' | 'renders'> & CallFacts = {},
 ): TurnEventOf<'tool'> {
   return {
     type: 'tool',
@@ -160,7 +160,7 @@ export function toolCallRequestEvent(
       ...(reasoning?.length ? { reasoning } : {}),
       ...(stepId ? { stepId } : {}),
       ...(stepCallCount ? { stepCallCount } : {}),
-      ...(item ? { item } : {}),
+      ...(renders ? { renders } : {}),
     },
   };
 }

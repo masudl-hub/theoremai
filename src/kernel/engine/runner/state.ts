@@ -230,9 +230,9 @@ function carryRenderedItems(
   history: readonly TurnHistoryMessage[],
 ): void {
   for (const { tool_calls } of replyTail(history)) {
-    for (const { function: call } of tool_calls ?? []) {
+    for (const { id, function: call } of tool_calls ?? []) {
       const tool = state.tools.get(call.name);
-      if (tool) state.rendered.take(tool, partialJsonObject(call.arguments));
+      if (tool) state.rendered.take(tool, partialJsonObject(call.arguments), id);
     }
   }
 }

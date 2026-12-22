@@ -5,7 +5,7 @@
  */
 
 import type { TurnStop } from '@theoremjs/agents';
-import { awaitingOf, type TranscriptBlock, WORDED_STOP_KINDS } from '@theoremjs/agents/interface';
+import { askedCalls, type TranscriptBlock, WORDED_STOP_KINDS } from '@theoremjs/agents/interface';
 import type { JsonObject } from '@theoremjs/agents/kernel';
 import { humanize } from '@theoremjs/web/client';
 
@@ -338,10 +338,13 @@ function isGatedTool(block: TranscriptBlock): block is Extract<TranscriptBlock, 
 }
 
 /** The last call that folds: a call that asked the person stays in the open with the words around it. */
-function lastToolIndexOf(blocks: readonly TranscriptBlock[]): number {
+function lastToolIndexOf(
+  blocks: readonly TranscriptBlock[],
+  asked: ReadonlyMap<string, unknown>,
+): number {
   for (let i = blocks.length - 1; i >= 0; i -= 1) {
     const block = blocks[i];
-    if (block?.kind === 'tool' && !awaitingOf(block.tool)) return i;
+    if (block?.kind === 'tool' && !asked.has(block.tool.callId)) return i;
   }
   return -1;
 }
@@ -365,7 +368,12 @@ function pushTextBlock(
 
 function classifyNonGateBlock(
   block: TranscriptBlock,
-  args: { hasTools: boolean; index: number; lastToolIndex: number },
+  args: {
+    hasTools: boolean;
+    index: number;
+    lastToolIndex: number;
+    asked: ReadonlyMap<string, unknown>;
+  },
   trace: TraceItem[],
   body: TranscriptBlock[],
 ): void {
@@ -377,7 +385,7 @@ function classifyNonGateBlock(
   }
   // why: A call that asked the person is their part of the reply, as a gate is: its row, and the
   // answers under it, stay out of the fold.
-  if (block.kind === 'tool' && !awaitingOf(block.tool)) {
+  if (block.kind === 'tool' && !args.asked.has(block.tool.callId)) {
     trace.push({ kind: 'tool', id: block.id, block });
     return;
   }
@@ -394,6 +402,7 @@ function classifyNonGateBlock(
  * - `thought` → always reasoning in the trace
  * - non-gate `tool` → tool item in the trace, but a call that asked the person → body
  * - first gate `tool` → interactive card outside the collapsed list; later gates → trace
+ * - `client-renderable` → body: what a call made for the person stays in the open
  * - `text` before/between tools → narration; text and answer kinds after the
  *   latest tool → body (while streaming too, so the answer streams formatted)
  * - No tools: thoughts still go to trace; remaining kinds → body
@@ -409,6 +418,7 @@ export function composeAssistantTurn(
   // why: Answers the reply took show under the call that asked (`takenAnswers`).
   const taken = new Set(takenAnswers(blocks).flat());
   const visible = blocks.filter((block) => !isHiddenTranscriptBlock(block) && !taken.has(block));
+  const asked = askedCalls(visible);
   // why: One card at a time: the gate answered next. The step's later gates wait in the trace.
   const nextGate = visible.find(isGatedTool);
   const gatedTools = nextGate ? [nextGate] : [];
@@ -418,7 +428,7 @@ export function composeAssistantTurn(
     // why: In place, a step is a body row like the words around it. As in the trace, a thought or
     // the words before a call that say nothing are dropped; the answer after the last call stays,
     // empty while it starts streaming.
-    const lastToolIndex = lastToolIndexOf(nonGate);
+    const lastToolIndex = lastToolIndexOf(nonGate, asked);
     const body = nonGate.filter(
       (block, index) =>
         !(block.kind === 'thought' || (block.kind === 'text' && index < lastToolIndex)) ||
@@ -432,13 +442,13 @@ export function composeAssistantTurn(
       hasSteps: body.some((block) => block.kind === 'tool' || block.kind === 'thought'),
     };
   }
-  const lastToolIndex = lastToolIndexOf(nonGate);
+  const lastToolIndex = lastToolIndexOf(nonGate, asked);
   const hasTools = lastToolIndex >= 0;
 
   const trace: TraceItem[] = [];
   const body: TranscriptBlock[] = [];
   for (const [index, block] of nonGate.entries()) {
-    classifyNonGateBlock(block, { hasTools, index, lastToolIndex }, trace, body);
+    classifyNonGateBlock(block, { hasTools, index, lastToolIndex, asked }, trace, body);
   }
 
   return {

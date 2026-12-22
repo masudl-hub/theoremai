@@ -6,7 +6,7 @@ import {
   askResponseIssues,
 } from '../kernel/tools/ask/answers.ts';
 import { askResponseText } from '../kernel/tools/ask/words.ts';
-import { type AwaitingToolContext, awaitingOf } from './session.ts';
+import { type AwaitingToolContext, askedCalls } from './session.ts';
 import type { PendingAttachment, TranscriptBlock, UserTurnDraft } from './types.ts';
 
 const PERSON_KINDS: ReadonlySet<TranscriptBlock['kind']> = new Set([
@@ -21,14 +21,8 @@ const PERSON_KINDS: ReadonlySet<TranscriptBlock['kind']> = new Set([
  * waits. `null` once the person has written since, or when nothing was asked.
  */
 export function askedIn(blocks: readonly TranscriptBlock[]): AwaitingToolContext | null {
-  for (let at = blocks.length - 1; at >= 0; at--) {
-    const block = blocks[at];
-    if (!block || PERSON_KINDS.has(block.kind)) break;
-    if (block.kind !== 'tool' || block.tool.state?.phase !== 'complete') continue;
-    const asked = awaitingOf(block.tool);
-    if (asked) return asked;
-  }
-  return null;
+  const said = blocks.findLastIndex((block) => PERSON_KINDS.has(block.kind));
+  return [...askedCalls(blocks.slice(said + 1)).values()].at(-1) ?? null;
 }
 
 /** A response as the person's next message, or why it does not answer the card. */

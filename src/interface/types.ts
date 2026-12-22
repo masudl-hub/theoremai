@@ -6,7 +6,7 @@ import type { ResolvedGuardrailPolicy } from '../guardrails/types.ts';
 import type { JsonObject } from '../kernel/json.ts';
 import type { AskResponse } from '../kernel/tools/ask/answers.ts';
 import type { ProfileToolsSpec, ToolCallEdit, ToolPhaseEvent } from '../kernel/tools/types.ts';
-import type { ReasoningPart, ToolFailure } from '../kernel/turn-events.ts';
+import type { ReasoningPart, RenderedItem, ToolFailure } from '../kernel/turn-events.ts';
 import type {
   AttachmentValidationIssue,
   CompactionSpec,
@@ -195,6 +195,7 @@ export type TranscriptBlockKind =
   | 'text'
   | 'tool'
   | 'tool-end'
+  | 'client-renderable'
   | 'structured'
   | 'media'
   | 'grounding'
@@ -299,6 +300,8 @@ export interface ToolCall {
   reasoning?: ReasoningPart[];
   /** The call's `ToolCallRequest.stepId`: calls sharing it replay as one assistant message. */
   stepId?: string;
+  /** The call's `ToolCallRequest.renders`: the item it draws for the person. */
+  renders?: RenderedItem;
   /** The user's edit on approval; `to` is what ran. */
   edited?: ToolCallEdit;
   /** What the call is doing, in the tool's words: from the call's first event, then from its last `running` phase. */
@@ -357,6 +360,27 @@ export interface ToolEndBlock extends TranscriptBlockBase {
   kind: 'tool-end';
   /** The call as it ended. */
   tool: ToolCall;
+}
+
+/**
+ * What a tool's call made for the person (`clientRenderable`), for the page to draw. It is shown
+ * whatever `tools.showData` says. A reply can hold several; a call that draws one again changes its
+ * block in place and keeps its `id`. A host never saves the block: `withClientRenderables` builds it
+ * from the saved calls.
+ */
+export interface ClientRenderableBlock extends TranscriptBlockBase {
+  kind: 'client-renderable';
+  /** The tool's name. */
+  name: string;
+  /** The call it shows: the one writing `draft`, else the one that made `content`. */
+  callId: string;
+  /** The declared fields of the last call that completed. Absent until one has. */
+  content?: Record<string, unknown>;
+  /**
+   * The text fields a call is writing now, as far as they have come. With `content` beside it, the
+   * call draws it again: `content` is what stood there before, and stays if the call fails.
+   */
+  draft?: Record<string, string>;
 }
 
 export interface StructuredBlock extends TranscriptBlockBase {
@@ -468,6 +492,7 @@ export type TranscriptBlock =
   | TextBlock
   | ToolBlock
   | ToolEndBlock
+  | ClientRenderableBlock
   | StructuredBlock
   | MediaBlock
   | GroundingBlock

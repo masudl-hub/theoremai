@@ -14,6 +14,7 @@ import {
 } from '../turn-events.ts';
 import { userPartSchema } from '../user-parts.ts';
 import { MEDIA_INPUT_KIND_VALUES, type MediaInputKind } from '../vocabulary.ts';
+import type { ClientRenderableContent } from './client-renderable.ts';
 import type { ModelToolResult, PageAnswer, ToolFailure } from './types.ts';
 
 export type TerminalToolEvent = TurnEventOf<'tool'> & {
@@ -70,6 +71,8 @@ export interface ToolOperationOutcome {
   effects: 'not_started' | 'completed' | 'unknown';
   /** What the call's own `citation` events cited, so an end read later cites it too. */
   sources?: Source[];
+  /** What the completed call made for the person (`clientRenderable`), so a replay shows it too. */
+  content?: ClientRenderableContent;
   replay: {
     modelResult?: ModelToolResult;
     outputRaw?: unknown;
@@ -205,6 +208,7 @@ export const toolOperationOutcomeSchema: z.ZodType<ToolOperationOutcome> = z.str
   event: terminalSchema,
   effects: z.enum(['not_started', 'completed', 'unknown']),
   sources: z.array(sourceSchema).optional(),
+  content: jsonObjectSchema.optional(),
   replay: z.strictObject({
     modelResult: modelResultSchema.optional(),
     outputRaw: jsonValueSchema.optional(),

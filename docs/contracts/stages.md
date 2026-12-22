@@ -841,7 +841,7 @@ tool-request events.
 | --- | --- |
 | Steer | Offered when inject allowed **and** runner is at an inject-capable stage (`pre_turn` / `post_tool` / `before_end`). Not tied to “not gated.” |
 | Confirm / auth gate | Composer phase `gated` only; primary actions: resolve gate / abandon — **not** “queue as if turn ended” |
-| Awaiting completion | Turn may be `idle` / completed; host UI from tool output; **not** composer `gated` |
+| Awaiting completion | Turn may be `idle` / completed; host UI from the call's `client-renderable` block; **not** composer `gated` |
 | Gate helpers | `gatedToolFromEvents` (stop `gate`) + `awaitingFromEvents` (complete+awaiting) |
 | Abandon | The message walks away in its own turn request (`abandon`): the host settles each waiting call cancelled before the reply, and the model reads it. A call an earlier answer already settled (its client never heard) replays that settle instead |
 | Failed answer | A request that ends before the call it answers or walks away from settles puts the call back to wait (`createTheoremHandler`); the client leaves the gate to answer again. After the settle, the client keeps the result |

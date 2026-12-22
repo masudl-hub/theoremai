@@ -34,6 +34,7 @@ import type { InjectUnit } from '../stages.ts';
 import {
   type InteractionPart,
   isAwaitingUserInput,
+  type RenderedItem,
   type Source,
   type ToolOutputPart,
   type ToolPhaseEvent,
@@ -1192,6 +1193,7 @@ async function* settleFunctionOutput(args: {
       modelResult: projectForModel(tool, promoted.output, ctx.profile.labels),
     },
     sources: tool.sources,
+    rendersOutput: renderedOutputFields(tool),
     labels: tool.labels,
     labelName: ctx.labelName,
     ...(promoted.loadedTools ? { loadedTools: promoted.loadedTools } : {}),
@@ -1458,7 +1460,6 @@ async function* settleBodyOutcome(args: {
     provisional: { outputRaw: outcome.outputRaw, modelResult: seen(outcome.modelResult) },
     sources: tool.sources,
     ...forModelOf(tool),
-    rendersOutput: renderedOutputFields(tool),
     ...(named
       ? {
           media: (output: unknown) =>
@@ -1501,8 +1502,8 @@ interface RegisteredToolCall {
   scope?: DetectScope;
   /** The model made the call: a field its input schema keeps from the model is refused. */
   fromModel?: boolean;
-  /** The number, in this reply, of the item the call draws for the person; see `ToolCallRequest.item`. */
-  item?: number;
+  /** The item of this reply the call draws for the person; see `ToolCallRequest.renders`. */
+  renders?: RenderedItem;
   /** Set for a traced call, whose span records what it cost. */
   meter?: ToolCostMeter;
 }
@@ -1701,7 +1702,7 @@ export async function* executeRegisteredTool(
     agents: args.agents,
     labels: args.profile.labels,
   });
-  return yield* coordinateTool(
+  const events = coordinateTool(
     args.execution,
     {
       operationId,
@@ -1746,6 +1747,24 @@ export async function* executeRegisteredTool(
       keepsMedia: keepsMediaOf(args.tools.get(args.name)),
     },
   );
+  return yield* drawnAgain(events, args.renders?.replaces);
+}
+
+/** `events`, with what the call made for the person saying which call first drew it. */
+async function* drawnAgain(
+  events: AsyncGenerator<TurnEvent, ToolExecuteSettlement>,
+  replaces: string | undefined,
+): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
+  if (replaces === undefined) return yield* events;
+  try {
+    for (;;) {
+      const next = await events.next();
+      if (next.done) return next.value;
+      yield next.value.type === 'client_renderable' ? { ...next.value, replaces } : next.value;
+    }
+  } finally {
+    await events.return({});
+  }
 }
 
 /** A traced call's cost meter. An agent tool has none: its cost is on the spans of its own turn. */
@@ -1821,7 +1840,7 @@ async function* executeTracedTool(
 
 /** A call's identity as its events show it, and the input its stages read. */
 function callShape(
-  args: Pick<RegisteredToolCall, 'profile' | 'name' | 'callId' | 'ctx' | 'input' | 'item'>,
+  args: Pick<RegisteredToolCall, 'profile' | 'name' | 'callId' | 'ctx' | 'input' | 'renders'>,
   tool: RegisteredTool | undefined,
 ) {
   const { profile, name, callId } = args;
@@ -1832,12 +1851,12 @@ function callShape(
     name,
     callId,
     operationId,
-    ...(args.item === undefined
+    ...(args.renders === undefined
       ? {}
       : {
           itemNote: labelText(
             'tool.renderable_number',
-            { tool: name, number: String(args.item) },
+            { tool: name, number: String(args.renders.number) },
             profile.labels,
           ),
         }),
@@ -1929,7 +1948,7 @@ async function* runRegisteredTool(
       visible: ctx.turn?.visible,
     }) ??
     hostFieldsFailure(args, tool, safeInput) ??
-    (args.fromModel && args.item === undefined && rendersInput(tool)
+    (args.fromModel && args.renders === undefined && rendersInput(tool)
       ? replacesFailure(tool, args.input, profile.labels)
       : undefined) ??
     (args.fromModel

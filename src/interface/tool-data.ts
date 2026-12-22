@@ -1,11 +1,5 @@
 import { profileToolsShowData } from '../kernel/tools/resolve.ts';
-import {
-  type AwaitingUserInput,
-  awaitingUserInputSchema,
-  type ToolCallEvent,
-  type ToolOutputPart,
-  type ToolPhaseEvent,
-} from '../kernel/turn-events.ts';
+import type { ToolCallEvent, ToolOutputPart, ToolPhaseEvent } from '../kernel/turn-events.ts';
 import type { Profile, TurnEvent } from '../kernel/types.ts';
 import { callStep } from './tool-calls.ts';
 import type {
@@ -26,18 +20,9 @@ function isHostState(state: ToolCallState): state is HostState {
 }
 
 /**
- * What a person keeps of a completed call's output: the card of questions it asks them, which is
- * theirs to answer, or `null`. Fields beside the card, such as what the model reads back, go.
- */
-function outputForPerson(output: unknown): AwaitingUserInput | null {
-  const asked = awaitingUserInputSchema.safeParse(output);
-  return asked.success ? asked.data : null;
-}
-
-/**
  * A call's state as a person may have it when the profile sets `tools.showData: false`: its labels
- * and where it stands stay, what it ran with and what it returned go, except a card of questions it
- * asks them (`outputForPerson`).
+ * and where it stands stay, what it ran with and what it returned go. What it made for the person is
+ * a `client_renderable` event of its own.
  */
 function phaseStateWithoutData(state: PhaseState): PhaseState {
   switch (state.phase) {
@@ -50,7 +35,7 @@ function phaseStateWithoutData(state: PhaseState): PhaseState {
       const shown = parts?.filter(isShownPart) ?? [];
       return {
         ...rest,
-        output: outputForPerson(rest.output),
+        output: null,
         ...(shown.length > 0 ? { parts: shown } : {}),
       };
     }
@@ -76,7 +61,7 @@ function phaseStateWithoutData(state: PhaseState): PhaseState {
  */
 function hostStateWithoutData(state: HostState): HostState {
   const { readBack: _readBack, ...rest } = state;
-  return rest.phase === 'complete' ? { ...rest, output: outputForPerson(rest.output) } : rest;
+  return rest.phase === 'complete' ? { ...rest, output: null } : rest;
 }
 
 function stateWithoutData(state: ToolCallState): ToolCallState {
@@ -132,9 +117,9 @@ function callEventWithoutData(tool: ToolCallEvent): ToolCallEvent | undefined {
 /**
  * A turn event as a person reads it when the profile sets `tools.showData: false`, or `undefined`
  * when the event is only a tool's data. Under that setting a request's `arguments` is `{}`, a
- * completed call's `output` is `null` unless it is a card of questions for the person, and a
- * background call's `readBack` is `''`: the interface's
- * `tools.showData` says so, and a page reads it there, not from the empty values.
+ * completed call's `output` is `null`, and a background call's `readBack` is `''`: the interface's
+ * `tools.showData` says so, and a page reads it there, not from the empty values. The
+ * `client_renderable` events pass whole: a tool declared their content as the person's.
  */
 export function eventWithoutToolData(event: TurnEvent): TurnEvent | undefined {
   switch (event.type) {

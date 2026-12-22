@@ -280,6 +280,36 @@ Profile JSON and provider events cannot supply either one.
 
 A claim that has no confirmed outcome (`ToolOperationUncertainty`) never becomes an approval again. Check the destination before you create a replacement action.
 
+### Show the person what a tool makes
+
+Use `clientRenderable` when a tool makes something the person should see in the reply, for example a sketch the model writes or a card a tool returns. Name the fields that hold it:
+
+```ts
+registerTool({
+  type: "function",
+  name: "draw_sketch",
+  description: "Draws a small sketch in the reply.",
+  category: "chat",
+  access: "read-only",
+  paths: ["*"],
+  loadTier: "T0",
+  permission: "auto",
+  input: z.object({ label: z.string(), source: z.string() }),
+  output: z.object({ ok: z.boolean() }),
+  clientRenderable: { input: ["label", "source"] },
+  handler: ({ source }) => ({ ok: source.length > 0 }),
+});
+```
+
+- **`{ input: [...] }`** names fields the model writes. Their text arrives as `client_renderable_draft` events while the model writes it, when the reply streams.
+- **`{ output: [...] }`** names fields the tool returns. They arrive once the call completes.
+
+Each completed call sends one `client_renderable` event with the fields in `content`. `foldTurnEvents` turns the events into a `client-renderable` block, which your page draws; see [Draw what a tool makes](react/README.md#draw-what-a-tool-makes). The person gets the block with `tools.showData` on or off, and the `reply` guardrails read it as they read the reply's words.
+
+**Draw it again.** A tool that names `input` fields also gets a `replaces` number from the model: `0` for a new item, or the number of one from the same reply. The new item takes the old one's place. If the new call fails, the last one that passed stays. An item belongs to its reply, so a later reply never changes it. Your handler does not receive `replaces`, and your input schema cannot have a field with that name.
+
+Only a function tool can declare it, and not one that sets `background`.
+
 ### Ask the user
 
 Use `ask_user_question` when the model needs a few answers from the user before it goes on, for example which plants a repotting plan covers and how much time the user has. The user answers them on one card instead of in a chat back and forth.
@@ -508,7 +538,7 @@ Named exports from the root barrel (same symbols hosts get from `@theoremjs/agen
 | Schema | `PROFILE_FIELDS`, `PROFILE_GRAPH`, `PROFILE_TYPES`, `PROFILE_ID_MAX_CHARS`, `PROFILE_HANDLE_MAX_CHARS`, `EXTRA_FIELDS`, `REQUEST_FIELDS`, `API_EXPORTS`, `fieldMeta`, `catalogPathFor`, `DYNAMIC_FIELD_PARENTS`, `spineFacetsForProfileType`, `profileGraphFacet`, `ProfileGraphFacet`, `ProfileGraphFacetId`, `ProfileGraphEditor`, `ProfileGraphRole`, `THINKING_LEVELS`, `KEY_SLOT_NAME`, `isKeySlotName`, `MEDIA_INPUT_KINDS`, `MEDIA_INPUT_KIND_VALUES`, `MEDIA_WILDCARDS`, `ATTACHMENT_ACCEPT_MIMES`, `IMAGE_ATTACHMENT_ACCEPT_MIMES`, `VOICE_ACCEPT_MIMES`, `SUMMARY_MODES`, `STREAM_MODES`, `SPEECH_AUDIO_FORMATS`, `COMPACTION_METERS`, `COMPACTION_OUTCOMES`, `COMPACTION_TIMINGS`, `TURN_STAGES`, `TURN_INJECT_STAGES`, `TURN_STOP_KINDS`, `CONTINUE_STOP_KINDS`, `PARTIAL_REPLY_MODES`, `PartialReplyMode`, `TOOL_GATE_KINDS`, `AWAITING_USER_INPUT_KINDS`, `AWAITING_USER_INPUT_STATUS`, `TOOL_LOAD_TIERS`, `TOOL_ACCESS`, `TOOL_PERMISSION`, `TOOL_TYPES`, `AUTH_UNAUTHENTICATED_POLICIES`, `HTTP_METHODS`, `STUDIO_AUTH_TYPES`, `TOOL_AUTH_TYPES`, `AuthUnauthenticatedPolicy`, `CustomToolType`, `HttpMethod`, `StudioAuthType`, `ToolAccess`, `ToolAuthType`, `ToolPermission`, `ToolType`, `LIVE_ACTIVITY_HANDLINGS`, `LIVE_START_SENSITIVITIES`, `LIVE_END_SENSITIVITIES` |
 | Scope | `KernelScope`, `createKernelScope`, `defaultKernelScope`, `KernelRegistry`, `createKernelRegistry` |
 | Profiles | `ProfileDefinition`, `ProfileDefinitionBase`, `TextProfileDefinition`, `ImageProfileDefinition`, `SpeechProfileDefinition`, `TranscriptionProfileDefinition`, `LiveProfileDefinition`, `HostProfileDefinition`, `DecisionProfileDefinition`, `EmbeddingProfileDefinition`, `ProfileRegistry`, `createProfileRegistry`, `clearProfiles`, `defineProfile`, `getProfile`, `hasProfile`, `listProfiles`, `registerProfile`, `registerProfiles`, `projectProfile`, `resolveTurn`, `pickModel`, `resolveTurnSystemPrompt`, `systemLinesProblem` |
-| Tools | `ToolContext`, `ToolAccessByInput` (an access picked per call), `ToolCallCost`, `ToolCallUsage`, `LabelName` (a run's name for a value a label shows), `failedActivity` (a call's failed label, from its tool's labels and its input), `GateReference`, `gateReferenceSchema`, `ToolRegistry`, `assertToolSettings`, `createToolRegistry`, `registerTool`, `registerTools`, `invokeTool`, `invokeToolStep`, `runTool`, `runToolStep`, `RunToolStepRequest`, `SettledToolCall`, `ToolCallResult`, `ToolStepCallResult`, `GATE_DECISIONS`, `GateDecision`, `registerHarnessTools`, `getTool`, `hasTool`, `requireTool`, `listTools`, `resetTools`, `formatToolResult`, `formatToolFailureForModel`, `prepareTurnToolSnapshot`, `buildHttpToolTarget`, `executeHttpTool`, `executeMcpTool`, `parseMcpRpcResponse`, `isUnsupportedMcpProtocolError`, `MCP_PROTOCOL_VERSIONS`, `mcpRequestMeta`, `McpProtocolVersion`, `resolveToolAuth`, `credentialPlacement`, `withCredentialQuery`, `CredentialQuery`, `sealedCredentialHost`, `SealedSlot`, `SealedCredentialHostOptions`, `probeTool`, `ProbeToolOptions`, `ToolProbe`, `ToolProbeAnswer`, `ToolProbeTarget`, `uncheckedOutput`, `UncheckedOutput`, `ToolFailed`, `StatedToolFailure`, `McpRpcResponse`, `ModelToolResult`, `ToolStreamEvent`, `ToolStepEvent` (a step a function tool reports as it runs), `ToolStepDef` (a step's schemas and labels), `PageAnswer`, `PageFailure`, `pageFailureSchema`, `ToolMediaEntry` (one entry of an HTTP or MCP tool's media hook) |
+| Tools | `ClientRenderable`, `ClientRenderableContent`, `ToolContext`, `ToolAccessByInput` (an access picked per call), `ToolCallCost`, `ToolCallUsage`, `LabelName` (a run's name for a value a label shows), `failedActivity` (a call's failed label, from its tool's labels and its input), `GateReference`, `gateReferenceSchema`, `ToolRegistry`, `assertToolSettings`, `createToolRegistry`, `registerTool`, `registerTools`, `invokeTool`, `invokeToolStep`, `runTool`, `runToolStep`, `RunToolStepRequest`, `SettledToolCall`, `ToolCallResult`, `ToolStepCallResult`, `GATE_DECISIONS`, `GateDecision`, `registerHarnessTools`, `getTool`, `hasTool`, `requireTool`, `listTools`, `resetTools`, `formatToolResult`, `formatToolFailureForModel`, `prepareTurnToolSnapshot`, `buildHttpToolTarget`, `executeHttpTool`, `executeMcpTool`, `parseMcpRpcResponse`, `isUnsupportedMcpProtocolError`, `MCP_PROTOCOL_VERSIONS`, `mcpRequestMeta`, `McpProtocolVersion`, `resolveToolAuth`, `credentialPlacement`, `withCredentialQuery`, `CredentialQuery`, `sealedCredentialHost`, `SealedSlot`, `SealedCredentialHostOptions`, `probeTool`, `ProbeToolOptions`, `ToolProbe`, `ToolProbeAnswer`, `ToolProbeTarget`, `uncheckedOutput`, `UncheckedOutput`, `ToolFailed`, `StatedToolFailure`, `McpRpcResponse`, `ModelToolResult`, `ToolStreamEvent`, `ToolStepEvent` (a step a function tool reports as it runs), `ToolStepDef` (a step's schemas and labels), `PageAnswer`, `PageFailure`, `pageFailureSchema`, `ToolMediaEntry` (one entry of an HTTP or MCP tool's media hook) |
 | Ask the user | `askUserQuestionTool`, `askCardSchema`, `askResponseSchema`, `askResponseIssues`, `askUploadTakes`, `askResponseText`, `askAnswerText`, `askTakesSomethingElse`, `askNumberStart`, `ASK_QUESTION_KINDS`, `ASK_SOMETHING_ELSE_KINDS`, `ASK_ISSUE_CODES`, `ASK_MAX_QUESTIONS`, `ASK_SCALE_STOPS`, `AskUserQuestionConfig`, `AskUserQuestionToolDef`, `AskUserQuestionOutput`, `AskOptionResolver`, `AskResolvedOption`, `AskResolvedField`, `AskResolvedReadBack`, `AskCardInput`, `AskCard`, `AskAllows`, `AskAsked`, `AskQuestion`, `AskQuestionInput`, `AskQuestionOf`, `AskQuestionBase`, `AskQuestionKind`, `AskSomethingElseKind`, `AskOption`, `AskOptionInput`, `AskWrittenOption`, `AskRefOption`, `AskOptionImage`, `AskResponse`, `AskAnswer`, `AskAnswerOf`, `AskAnswered`, `AskAgentDecides`, `AskSomethingElse`, `AskAnswerValues`, `AskConstraints`, `AskDates`, `AskSentFile`, `AskUpload`, `AskIssue`, `AskIssueCode` — see [Ask the user](#ask-the-user) |
 | Tool execution | `ToolBackground`, `ToolLive`, `LiveToolBehavior`, `LiveToolScheduling`, `LIVE_TOOL_BEHAVIORS`, `LIVE_TOOL_SCHEDULINGS`, `ToolBackgroundCall`, `ToolBackgroundHandle`, `ToolBackgroundService`, `ToolBackgroundSettled`, `ToolSteerReceipt`, `ToolSteerRefusal`, `ToolOperationReply`, `toolOperationReplySchema`, `BackgroundToolEvent`, `ToolExecutionCoordinator`, `createMemoryToolExecution`, `MemoryToolExecutionOptions`, `authorizeToolReplay`, `BeginToolOperationResult`, `ToolOperationClaim`, `ToolOperationIdentity`, `ToolOperationOutcome`, `ToolOperationUncertainty`, `toolOperationOutcomeSchema`, `SavedToolInvocation`, `savedToolInvocationSchema`, `toolInvocationHash`, `TerminalToolEvent`, `PageToolDispatch`, `PageToolExecution` |
 | Structured | `SchemaRegistry`, `createSchemaRegistry`, `getStructured`, `registerStructured` |

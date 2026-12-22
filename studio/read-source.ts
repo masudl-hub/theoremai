@@ -23,6 +23,7 @@ import {
   resolveDetect,
 } from '@theoremjs/agents/guardrails';
 import {
+  type ClientRenderable,
   type JsonObject,
   PROFILE_GRAPH,
   type ProfileSystem,
@@ -1015,6 +1016,7 @@ function toolOf(
     answeredBy: page ? 'page' : undefined,
     after: spec.after === true ? true : undefined,
     background: spec.background as ToolBackground | undefined,
+    clientRenderable: spec.clientRenderable as ClientRenderable | undefined,
     ...toolRoute(spec),
     agentKey: agentId ? agentKeyOf?.(agentId) : undefined,
     maxCallsPerTurn: whole(spec.maxCallsPerTurn),

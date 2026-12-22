@@ -482,7 +482,13 @@ const SERVER_EVENTS = new Set([
   'done',
 ]);
 /** The reply itself (its thinking and tool calls come before it). */
-const REPLY_EVENTS = new Set(['text', 'structured', 'media']);
+const REPLY_EVENTS = new Set([
+  'text',
+  'structured',
+  'media',
+  'client_renderable_draft',
+  'client_renderable',
+]);
 
 /**
  * How far a line shows the message got: the host saving it, or any event,

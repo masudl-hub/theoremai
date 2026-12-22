@@ -150,6 +150,7 @@ async function studioChat(draft: StudioDraftRun, conversations: StudioConversati
           ...conversations,
           profile,
           clientEvents: studioReader(draft.runtime),
+          tools: scope.tools,
         });
   return { scope, profile, iface, host };
 }

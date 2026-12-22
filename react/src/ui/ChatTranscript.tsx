@@ -26,8 +26,14 @@ import { Token } from '@astryxdesign/core/Token';
 import { Tooltip as HoverTip } from '@astryxdesign/core/Tooltip';
 import { VStack } from '@astryxdesign/core/VStack';
 import type { ErrorKind, LabelOverrides, ToolFailure } from '@theoremjs/agents';
-import type { ComposerPendingMessage, UserPart, UserRef } from '@theoremjs/agents/interface';
-import { askedIn, awaitingOf, stopText, type TranscriptBlock } from '@theoremjs/agents/interface';
+import type {
+  AwaitingToolContext,
+  ClientRenderableBlock,
+  ComposerPendingMessage,
+  UserPart,
+  UserRef,
+} from '@theoremjs/agents/interface';
+import { askedCalls, askedIn, stopText, type TranscriptBlock } from '@theoremjs/agents/interface';
 import type { JsonObject } from '@theoremjs/agents/kernel';
 import {
   type AnsweringGate,
@@ -306,6 +312,7 @@ const AppSlots = createContext<
     | 'afterPart'
     | 'name'
     | 'toolCalls'
+    | 'clientRenderable'
     | 'markdown'
     | 'status'
     | 'loadingEarlier'
@@ -1022,27 +1029,38 @@ export function ReferencedMedia({ reference }: { reference: MediaReference }) {
 type BodyRow =
   | { kind: 'block'; block: TranscriptBlock }
   | { kind: 'tools'; blocks: ToolRowBlock[] }
-  | { kind: 'ask'; block: ToolBlock }
+  | { kind: 'ask'; block: ToolBlock; asked: AwaitingToolContext }
+  | { kind: 'renderable'; block: ClientRenderableBlock }
   | { kind: 'gallery'; blocks: MediaTranscriptBlock[] }
   | { kind: 'sources'; citations: SourceCitation[]; blocks: TranscriptBlock[] };
 
 /** The blocks a body row draws. */
 function rowBlocks(row: BodyRow): readonly TranscriptBlock[] {
-  return row.kind === 'block' || row.kind === 'ask' ? [row.block] : row.blocks;
+  return 'block' in row ? [row.block] : row.blocks;
 }
 
 /**
  * Runs of images/videos become one gallery row; consecutive citation blocks
  * become one sources row; calls side by side become one tools row; a call that asked the person
- * is a row of its own, with their answers; everything else is a row of its own.
+ * is a row of its own, with their answers; what a call made for them is a row when the app draws it
+ * (`draws`); everything else is a row of its own.
  */
-function bodyRows(body: readonly TranscriptBlock[], shown: ToolMediaShown): BodyRow[] {
+function bodyRows(
+  body: readonly TranscriptBlock[],
+  shown: ToolMediaShown,
+  draws: boolean,
+): BodyRow[] {
   const rows: BodyRow[] = [];
+  const cards = askedCalls(body);
   for (const block of body) {
     if (block.kind === 'media' && !toolMediaShows(block, shown)) continue;
+    const asked = block.kind === 'tool' ? cards.get(block.tool.callId) : undefined;
     if (isGalleryBlock(block)) addToGallery(rows, block);
     else if (block.kind === 'citation') addToSources(rows, citationsFromBlock(block), block);
-    else if (block.kind === 'tool' && awaitingOf(block.tool)) rows.push({ kind: 'ask', block });
+    else if (block.kind === 'client-renderable') {
+      // why: The card shows in the row of the call that asked it.
+      if (draws && !cards.has(block.callId)) rows.push({ kind: 'renderable', block });
+    } else if (block.kind === 'tool' && asked) rows.push({ kind: 'ask', block, asked });
     else if (block.kind === 'tool' || block.kind === 'tool-end') addToTools(rows, block);
     else rows.push({ kind: 'block', block });
   }
@@ -1442,30 +1460,25 @@ function ToolRun({ blocks }: { blocks: readonly ToolRowBlock[] }) {
  * a gate does; once answered, what it asked about, then the answers (the `askAnswers` slot). Answers on their way show Sending, or Not sent with
  * Retry, under them: they are the person's message, drawn here instead of as a bubble.
  */
-function AskRun({ block }: { block: ToolBlock }) {
+function AskRun({ block, asked }: { block: ToolBlock; asked: AwaitingToolContext }) {
   const t = useLabels();
   const shows = useToolRowShows();
   const { sent, open, labels } = useContext(AskState);
   const { askAnswers, askDate } = useContext(AppSlots);
   const { tool } = block;
-  const asked = awaitingOf(tool);
   const answers = sent.get(tool.callId);
   // why: The call completes as soon as it shows the card; the row has no length of its own to say.
   const { duration: _instant, ...row } = toolCallItem(t, tool, shows);
   const waiting = answers === undefined && open === tool.callId;
-  const name = asked
-    ? toolLabelText(
-        t(waiting ? '@theorem.ask.row_asking' : '@theorem.ask.row_asked', {
-          title: asked.card.title,
-        }),
-        shows.labelCase,
-      )
-    : row.name;
+  const name = toolLabelText(
+    t(waiting ? '@theorem.ask.row_asking' : '@theorem.ask.row_asked', { title: asked.card.title }),
+    shows.labelCase,
+  );
   const shown: ChatToolCallRow = { ...row, name, ...(waiting ? { status: 'pending' } : {}) };
   return (
     <VStack gap={2} width="100%">
       <ToolCalls calls={[shown]} />
-      {asked && answers ? (
+      {answers ? (
         <AskAnswers
           slot={askAnswers}
           dateText={askDate}
@@ -1482,6 +1495,11 @@ function AskRun({ block }: { block: ToolBlock }) {
       <AskDelivery answers={answers} />
     </VStack>
   );
+}
+
+/** What a call made for the person, as the app draws it (`clientRenderable`). */
+function ClientRenderable({ block }: { block: ClientRenderableBlock }) {
+  return useContext(AppSlots).clientRenderable?.(block);
 }
 
 /** A card's answers: the app's (`askAnswers`), or Theorem's. */
@@ -1769,7 +1787,8 @@ function BodyRowView({
 }) {
   if (row.kind === 'block') return <BodyBlock block={row.block} streaming={streaming} />;
   if (row.kind === 'tools') return <ToolRun blocks={row.blocks} />;
-  if (row.kind === 'ask') return <AskRun block={row.block} />;
+  if (row.kind === 'ask') return <AskRun block={row.block} asked={row.asked} />;
+  if (row.kind === 'renderable') return <ClientRenderable block={row.block} />;
   if (row.kind === 'sources')
     return <SourcesPart row={row} message={message} streaming={streaming} />;
   if (imageOutput) return <GeneratedGallery files={row.blocks} ratio={imageOutput.ratio} />;
@@ -1850,7 +1869,7 @@ function samePropsOfTurn(a: object, b: object): boolean {
 const AssistantTurn = memo(function AssistantTurn(props: AssistantTurnProps) {
   const t = useLabels();
   const replySlot = useContext(ReplySlot);
-  const { name: drawName, afterPart } = useContext(AppSlots);
+  const { name: drawName, afterPart, clientRenderable } = useContext(AppSlots);
   const chrome = useChromeReveal(props.isNewest === true);
   const showUsage = useContext(ShowUsage);
   const showResumed = useContext(ShowResumedNotice);
@@ -1863,7 +1882,7 @@ const AssistantTurn = memo(function AssistantTurn(props: AssistantTurnProps) {
     ...(props.stepLayout !== undefined ? { stepLayout: props.stepLayout } : {}),
   });
   const { shown } = useToolMedia();
-  const rows = bodyRows(body, shown);
+  const rows = bodyRows(body, shown, clientRenderable !== undefined);
   const statusShown = useContext(ShowWorkStatus);
   const status = workStatusLabel(
     t,

@@ -966,7 +966,7 @@ These rules apply:
 - A reply has its values once it is saved. The chat reads the conversation again when each reply ends, so the slot gets the values then, and gets the same values after a reload. While the reply streams, `host` is empty.
 - A reply that waits on a gate has no values until it ends: its blocks reach `beforeSave` in the save after the person answers.
 - A profile that keeps no conversation (`'stateless'`) saves no reply, so `host` is always empty. Draw from `blocks` there.
-- With `tools.showData: false`, each tool call in `blocks` has `null` output and `{}` arguments, as the transcript shows it. A call that asks the person a card of questions keeps that card as its output, so the card still opens. The `host` values are unchanged.
+- With `tools.showData: false`, each tool call in `blocks` has `null` output and `{}` arguments, as the transcript shows it. What a tool made for the person is a `client-renderable` block of its own, and stays whole. The `host` values are unchanged.
 
 ### Draw beside a message's time
 
@@ -1070,6 +1070,32 @@ Set `loadEarlierWithin` to load a page before the person reaches the top: the di
 
 - While a page loads, the top shows "Loading earlier messages…" (`@theorem.transcript.loading_earlier`). Pass `slots.loadingEarlier` to draw your own line there, or return `null` from it to show nothing.
 - `ChatTranscript` takes `earlier` and `onLoadEarlier`. Pass it `useTheoremChat().earlier` and `useTheoremChat().handleLoadEarlier`.
+
+### Draw what a tool makes
+
+Use `slots.clientRenderable` to draw what a tool makes for the person, such as a sketch the model writes. The tool names those fields in `clientRenderable`. Without the slot, the transcript draws nothing for them.
+
+```tsx
+const drawMade: ChatClientRenderableSlot = (block) => {
+  if (block.name !== 'draw_sketch') return null;
+  const source = block.draft ? block.draft.source : block.content?.source;
+  return <Sketch source={String(source ?? '')} isWriting={block.draft !== undefined} />;
+};
+
+<TheoremChat transcript={{ slots: { clientRenderable: drawMade } }} />
+```
+
+| The block has | What it means |
+| --- | --- |
+| `draft` only | The model is writing the first one. Each field holds the text so far, which can stop in the middle of a tag or a word. |
+| `content` only | A call that passed. Draw it. |
+| `draft` and `content` | The model is drawing it again. Take `content` away and draw `draft` in its place. If the new call fails, `draft` goes and `content` stands again. |
+
+- The block keeps its `id` while it is drawn again, so your component stays mounted.
+- A reply can hold several. Each one stands after the call that first drew it.
+- After a reload, the block has the same `content`.
+- `block.content` holds the fields as the tool declared them. Theorem does not check their type again on the page.
+- The card of questions is not passed to this slot: the composer draws it.
 
 ### Draw only the messages near the view
 

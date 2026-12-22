@@ -1,7 +1,7 @@
 import type { ChatToolCallItem, ChatToolCallsProps } from '@astryxdesign/core/Chat';
 import type { MarkdownProps } from '@astryxdesign/core/Markdown';
 import type { MarkdownPluginEntry } from '@astryxdesign/core/Markdown/plugins';
-import type { ToolCall, TranscriptBlock } from '@theoremjs/agents/interface';
+import type { ClientRenderableBlock, ToolCall, TranscriptBlock } from '@theoremjs/agents/interface';
 import type { AskCard, AskResponse, JsonObject, ToolGate } from '@theoremjs/agents/kernel';
 import type { SourceCitation } from '@theoremjs/web/client';
 import type { ReactNode } from 'react';
@@ -236,6 +236,15 @@ export type ChatVoiceNote = {
  */
 export type ChatVoiceSlot = null | ((voice: ChatVoiceNote, standard: ReactNode) => ReactNode);
 
+/**
+ * Draws what a tool's call made for the person: one `client-renderable` block, by its tool's `name`.
+ * While a call writes it, `draft` holds what has come. With `content` beside `draft`, the call draws
+ * it again: take `content` away and draw `draft` in its place. When that call fails, `draft` goes
+ * and `content` stands again. The block keeps its `id` throughout. Theorem draws nothing for a
+ * block without this slot. A card of questions is not passed here: Theorem draws it.
+ */
+export type ChatClientRenderableSlot = (block: ClientRenderableBlock) => ReactNode;
+
 /** What the app draws in the transcript's slots. */
 export type ChatTranscriptSlots<Host extends JsonObject = JsonObject> = {
   /** Under each reply, inside its message. */
@@ -251,6 +260,8 @@ export type ChatTranscriptSlots<Host extends JsonObject = JsonObject> = {
   name?: ChatNameSlot;
   /** In place of each list of tool calls: in a reply, in its trace, and in an agent call's detail. */
   toolCalls?: ChatToolCallsSlot;
+  /** What a tool made for the person (`clientRenderable`); see {@link ChatClientRenderableSlot}. */
+  clientRenderable?: ChatClientRenderableSlot;
   /** In place of a sign-in a reply asks for, waiting and once signed in; see {@link ChatSignInSlot}. */
   signIn?: ChatSignInSlot;
   /** In place of a card's answers under the call that asked; see {@link ChatAskAnswersSlot}. */

@@ -392,6 +392,10 @@ export type {
   ToolSteerReceipt,
   ToolSteerRefusal,
 } from './src/kernel/tools/background.ts';
+export type {
+  ClientRenderable,
+  ClientRenderableContent,
+} from './src/kernel/tools/client-renderable.ts';
 export type { ToolCallCost, ToolCallUsage } from './src/kernel/tools/cost.ts';
 export { failedActivity } from './src/kernel/tools/events.ts';
 export { authorizeToolReplay } from './src/kernel/tools/execute.ts';

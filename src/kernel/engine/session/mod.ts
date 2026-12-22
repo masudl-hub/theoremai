@@ -135,7 +135,7 @@ import type {
   TurnToolSnapshot,
   WireFunctionTool,
 } from '../../tools/types.ts';
-import { type ModelEvent, turnDoneOf } from '../../turn-events.ts';
+import { type ModelEvent, type RenderedItem, turnDoneOf } from '../../turn-events.ts';
 import type {
   InteractionPart,
   KeyVault,
@@ -281,8 +281,8 @@ type HeldCall = {
   operationId: string;
   name: string;
   arguments: Record<string, unknown>;
-  /** The item it draws for the person; see `ToolCallRequest.item`. */
-  item?: number;
+  /** The item it draws for the person; see `ToolCallRequest.renders`. */
+  renders?: RenderedItem;
   /**
    * `running` while `executeTool` runs it; a gated call waits for its decision. A `released` call
    * has already answered the model (a sign-in's pending note) and waits for its outcome.
@@ -1403,11 +1403,11 @@ function buildLiveSession(args: {
       const tool = ev.tool;
       if (tool.phase === undefined) {
         const registered = args.tools.get(tool.name);
-        const item = registered && cycleRendered.take(registered, tool.arguments);
+        const renders = registered && cycleRendered.take(registered, tool.arguments, tool.callId);
         calls.set(tool.callId, {
           name: tool.name,
           arguments: tool.arguments,
-          ...(item ? { item } : {}),
+          ...(renders ? { renders } : {}),
           operationId: tool.operationId ?? crypto.randomUUID(),
           state: 'open',
         });
@@ -2080,7 +2080,7 @@ function buildLiveSession(args: {
       input,
       callId,
       fromModel: resume === undefined,
-      ...(held.item ? { item: held.item } : {}),
+      ...(held.renders ? { renders: held.renders } : {}),
       ctx: {
         operationId: held.operationId,
         sessionPermissions,
@@ -2264,14 +2264,14 @@ function buildLiveSession(args: {
       scope: gate.context,
       stages: { reply: replyRead() },
     });
-    const item = calls.get(event.tool.callId)?.item;
+    const renders = calls.get(event.tool.callId)?.renders;
     return {
       ...event,
       tool: {
         ...event.tool,
         arguments: shown,
         ...callFacts(args.tools.get(name), shown, labelName),
-        ...(item ? { item } : {}),
+        ...(renders ? { renders } : {}),
       },
     };
   };

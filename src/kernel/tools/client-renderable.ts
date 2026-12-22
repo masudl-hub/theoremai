@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { type LabelOverrides, labelText } from '../../guardrails/labels.ts';
-import type { ToolFailure } from '../turn-events.ts';
+import type { RenderedItem, ToolFailure } from '../turn-events.ts';
 import { schemaIssueDetails } from './schema-issues.ts';
 
 /**
@@ -94,21 +94,23 @@ export function contentOf(fields: readonly string[], value: unknown): ClientRend
  * failed keeps its number, so the call that corrects it takes the same place.
  */
 export class RenderedItems {
-  /** Each item's tool, at its number less one. */
-  private readonly tools: string[] = [];
+  /** The call that first drew each item, at its number less one. */
+  private readonly first: { tool: string; callId: string }[] = [];
 
   /**
    * The item `call` draws: a new one for `replaces: 0`, else the one it names. `undefined` when it
    * names none this tool drew in this reply, or the tool's content takes no number.
    */
-  take(tool: Declares & { name: string }, args: unknown): number | undefined {
+  take(tool: Declares & { name: string }, args: unknown, callId: string): RenderedItem | undefined {
     const { replaces } = splitReplaces(tool, args);
-    if (replaces === undefined || !this.takes(tool.name, replaces)) return undefined;
-    return replaces === 0 ? this.tools.push(tool.name) : replaces;
+    if (replaces === 0) return { number: this.first.push({ tool: tool.name, callId }) };
+    const first = this.firstCall(tool.name, replaces);
+    return replaces === undefined || !first ? undefined : { number: replaces, replaces: first };
   }
 
-  /** Whether a call of `tool` with this `replaces` draws an item. */
-  takes(tool: string, replaces: number): boolean {
-    return replaces === 0 || this.tools[replaces - 1] === tool;
+  /** The callId of the call that first drew item `number`, when `tool` drew it. */
+  firstCall(tool: string, number: number | undefined): string | undefined {
+    const first = number === undefined ? undefined : this.first[number - 1];
+    return first?.tool === tool ? first.callId : undefined;
   }
 }

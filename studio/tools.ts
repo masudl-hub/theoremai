@@ -41,6 +41,9 @@ export function registerCustomTool(
     ...(tool.labels ? { labels: tool.labels } : {}),
     ...(tool.after ? { after: true } : {}),
     ...(tool.background ? { background: tool.background } : {}),
+    ...(tool.type === 'function' && tool.clientRenderable
+      ? { clientRenderable: tool.clientRenderable }
+      : {}),
   };
   if (tool.type === 'agent') {
     tools.register({

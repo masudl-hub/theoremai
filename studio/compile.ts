@@ -959,14 +959,17 @@ function mcpSession(tool: ToolSpecDraft, fail: Fail) {
 }
 
 function functionTool(tool: ToolSpecDraft, common: ToolCommon, fail: Fail): ToolRegistration {
-  const page = tool.answeredBy === 'page' ? { answeredBy: 'page' as const } : {};
-  if (!tool.stubOutputJson?.trim()) return { type: 'function', ...common, ...page };
+  const settings = {
+    ...(tool.answeredBy === 'page' ? { answeredBy: 'page' as const } : {}),
+    ...(tool.clientRenderable ? { clientRenderable: tool.clientRenderable } : {}),
+  };
+  if (!tool.stubOutputJson?.trim()) return { type: 'function', ...common, ...settings };
   const stub = parseJsonSchema(tool.stubOutputJson, 'Stub output');
   if (!stub.ok) fail(stub.error.replace(' JSON Schema', ''), 'stubOutputJson');
   return {
     type: 'function',
     ...common,
-    ...page,
+    ...settings,
     ...(stub.ok ? { stubResponse: stub.schema } : {}),
   };
 }

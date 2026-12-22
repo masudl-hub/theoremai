@@ -84,6 +84,9 @@ const toolCall = z.object({
   draft: z.string().optional(),
   reasoning: z.array(reasoningPartSchema).optional(),
   stepId: z.string().optional(),
+  renders: z
+    .object({ number: z.number().int().min(1), replaces: z.string().min(1).optional() })
+    .optional(),
   edited: z.object({ from: argumentsRecord, to: argumentsRecord }).optional(),
   activity: z.string().optional(),
   activityPast: z.string().optional(),
@@ -127,6 +130,14 @@ const transcriptBlock = z.discriminatedUnion('kind', [
   z.object({ ...blockId, kind: z.literal('text'), text: z.string() }),
   z.object({ ...blockId, kind: z.literal('tool'), tool: toolCall }),
   z.object({ ...blockId, kind: z.literal('tool-end'), tool: toolCall }),
+  z.object({
+    ...blockId,
+    kind: z.literal('client-renderable'),
+    name: z.string(),
+    callId: z.string(),
+    content: z.record(z.string(), z.unknown()).optional(),
+    draft: z.record(z.string(), z.string()).optional(),
+  }),
   z.object({
     ...blockId,
     kind: z.literal('structured'),

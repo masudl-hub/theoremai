@@ -217,7 +217,7 @@ const drawBerthCard = ({ host }: ChatReply<BerthCard>) => {
 - A reply has its values once it is saved. The chat reads the conversation again when each reply ends, so the slot gets the values then, and the same values after a reload. While the reply streams, `host` is empty.
 - A reply that waits on a gate gets its values in the save after the person answers.
 - A `'stateless'` profile saves no reply, so `host` is always empty. Draw from `blocks` there.
-- With `tools.showData: false`, each tool call in `blocks` has `null` output and `{}` arguments. A call that asks the person a card of questions keeps that card as its output. The `host` values are unchanged.
+- With `tools.showData: false`, each tool call in `blocks` has `null` output and `{}` arguments. What a tool made for the person is a `client-renderable` block of its own, and stays whole. The `host` values are unchanged.
 
 ### Draw Beside a Message's Time
 

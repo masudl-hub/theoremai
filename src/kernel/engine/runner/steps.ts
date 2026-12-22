@@ -795,7 +795,7 @@ function stepReply(outcome: StepOutcome): TurnHistoryMessage[] {
 function stepCallRequest(
   call: ToolCallBase & { shown: Record<string, unknown> },
   tools: StepExecutionState['tools'],
-  step: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount' | 'item'>,
+  step: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount' | 'renders'>,
   labelName: LabelName | undefined,
 ): TurnEventOf<'tool'> {
   const facts = callFacts(tools.get(call.name), call.shown, labelName);
@@ -846,7 +846,7 @@ async function* handleModelCalls(
     return {
       ...call,
       operationId: crypto.randomUUID(),
-      item: tool && state.rendered.take(tool, call.arguments),
+      renders: tool && state.rendered.take(tool, call.arguments, call.callId),
       // why: The host and every `pre_tool` see the call as its tool gets it.
       shown: shownToolArguments({
         tools: state.tools,
@@ -866,7 +866,7 @@ async function* handleModelCalls(
         ...(index === 0 && reasoning.length ? { reasoning } : {}),
         stepId,
         stepCallCount: calls.length,
-        ...(call.item ? { item: call.item } : {}),
+        ...(call.renders ? { renders: call.renders } : {}),
       },
       labelName,
     );
@@ -919,7 +919,7 @@ async function* handleModelCalls(
         input: call.arguments,
         callId: call.callId,
         fromModel: true,
-        ...(call.item ? { item: call.item } : {}),
+        ...(call.renders ? { renders: call.renders } : {}),
         ctx: {
           operationId: call.operationId,
           pageExecution: generation.pageExecution,

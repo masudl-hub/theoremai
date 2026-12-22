@@ -2,6 +2,8 @@
 /// <reference lib="deno.ns" />
 import { assert, assertEquals } from '@std/assert';
 import { Window } from 'happy-dom';
+import type { TranscriptBlock } from '../../src/interface/mod.ts';
+import { withCards } from '../fixtures/awaiting.ts';
 
 const win = new Window({ url: 'http://localhost/' });
 for (const key of [
@@ -163,7 +165,7 @@ Deno.test('answers to a card that were not sent offer Retry only: they change on
         failure,
       },
     ],
-    { blocks: [prompt, asked] },
+    { blocks: withCards([prompt, asked] as TranscriptBlock[]) },
   );
   const text = view.host.textContent ?? '';
   // why: The answers hang under the call that asked, not in a message of the person's own.

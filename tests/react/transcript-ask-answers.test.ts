@@ -1,4 +1,6 @@
 import { assert, assertEquals } from '@std/assert';
+import type { TranscriptBlock } from '../../src/interface/mod.ts';
+import { withCards } from '../fixtures/awaiting.ts';
 
 // why: Specifiers held in values keep the type check off the React tree, which has its own.
 const load = (path: string) => import(path);
@@ -96,7 +98,7 @@ const spotFiles = [
 function drawn(blocks: readonly unknown[], props: Record<string, unknown> = {}): string {
   return renderToStaticMarkup(
     createElement(ChatTranscript, {
-      blocks: [prompt, ...blocks],
+      blocks: withCards([prompt, ...blocks] as TranscriptBlock[]),
       streaming: false,
       handle: 'Orchid',
       ...props,

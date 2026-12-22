@@ -117,6 +117,12 @@ export interface ConversationInbox<Item extends InboxItem = InboxItem> {
     hold: string,
     version: string,
   ): Promise<'released' | 'moved' | 'lost'>;
+  /**
+   * Lets the conversation go at once, whatever its version, when a run under `hold` threw. Does
+   * nothing to another hold that has it. What `hold` was handed waits again. Theorem never uses
+   * `hold` again, so an inbox may refuse a late open of it, such as one whose answer never came.
+   */
+  letGo(conversation: string, hold: string): Promise<void>;
 }
 
 /**

@@ -23,7 +23,7 @@ The layer has no HTTP and no transcript. The app gives two things:
 | Path | Role |
 | --- | --- |
 | `src/conversation/types.ts` | The contract: `ConversationInbox`, `InboxPolicy`, `ReplyRun`, `ConversationRun` |
-| `src/conversation/run.ts` | `runConversation`: open, renew, read, hand, give back, release |
+| `src/conversation/run.ts` | `runConversation`: open, renew, read, hand, give back, release, let go |
 | `src/conversation/memory.ts` | `createMemoryInbox`: an inbox in process memory, for tests and one-process apps |
 | `src/conversation/testing.ts` | `conversationScenarios`: the scenarios every inbox must pass |
 | `src/conversation/mod.ts` | Public barrel |
@@ -37,6 +37,7 @@ The layer has no HTTP and no transcript. The app gives two things:
 5. **Release has a version check.** `release` lets the conversation go only while the inbox version is the one the last read saw. An item that arrives between the policy's answer and the release moves the version, so the hold reads again.
 6. **Only tellable items keep the hold.** At the end of a reply, the policy is asked at `opening: 'follow_up'`. If it tells something, the run ends `continue`, and the caller runs a follow-up under the same hold. An item the policy holds back does not start reply after reply.
 7. **The policy changes nothing.** The runner asks it again at each moment.
+8. **A run that throws lets go.** When `runConversation` throws, it first calls `letGo`. `letGo` lets the conversation go at once, with no version check, but only while that hold has it. The next message does not wait for the lease. What the hold was handed waits again. Theorem never uses that hold again, so an inbox may refuse a late open of it, such as an open whose answer never came. If `letGo` fails, throws as it is called, or is missing, the run throws its own error, and the lease lets the conversation go.
 
 ## The run
 
@@ -57,6 +58,7 @@ The layer has no HTTP and no transcript. The app gives two things:
 - A `message` always runs its reply, with or without items.
 - The hold renews every `renewEveryMs`. A renewal that fails aborts `ReplyRun.signal`.
 - `failure` on the result is what the reply threw. The items were given back first. The caller reports it.
+- A throw from the inbox or the policy ends the run: `letGo`, then the run throws it (rule 8).
 - `gaveUp` is called once with the items the policy gave up, at the moment it gave them up.
 
 ## Paused replies
@@ -74,7 +76,7 @@ The conversation core goes on from the paused reply on each way out of the pause
 
 ## Scenarios
 
-`conversationScenarios({ makeHarness })` returns one scenario for each awkward moment: an item that arrives before a reply, during a step, while the reply saves, and as the hold lets go; two replies that open at once; a lease that runs out; a paused reply; and a reply that throws. Run each one as a test against your own inbox. The harness does the app's own writes: `arrive`, `settle`, `pause`, `lapse`, and `told`.
+`conversationScenarios({ makeHarness })` returns one scenario for each awkward moment: an item that arrives before a reply, during a step, while the reply saves, and as the hold lets go; two replies that open at once; a lease that runs out; a paused reply; a reply that throws; and a run whose inbox call throws. Run each one as a test against your own inbox. The harness does the app's own writes: `arrive`, `settle`, `pause`, `lapse`, and `told`.
 
 | Harness member | What the app's version does |
 | --- | --- |

@@ -37,12 +37,34 @@ export interface RunConversationOptions<Item extends InboxItem> {
   gaveUp: (items: readonly Item[], moment: PolicyMoment) => Promise<void> | void;
 }
 
-/** Runs one reply under a hold of the conversation. See {@link ConversationRun}. */
+/**
+ * Runs one reply under a hold of the conversation. See {@link ConversationRun}. A run that throws
+ * lets the conversation go before it throws, so the next message does not wait for the lease.
+ */
 export async function runConversation<Item extends InboxItem>(
   options: RunConversationOptions<Item>,
 ): Promise<ConversationRun> {
   const { conversation, inbox, start } = options;
   const hold = start.hold ?? options.newId();
+  try {
+    return await runUnderHold(options, hold);
+  } catch (thrown) {
+    try {
+      await inbox.letGo(conversation, hold);
+    } catch {
+      // why: A letGo that fails, throws as it is called, or is missing from an inbox written in
+      // JavaScript leaves the conversation to its lease, as before letGo; the run's own error is
+      // the one its caller must see.
+    }
+    throw thrown;
+  }
+}
+
+async function runUnderHold<Item extends InboxItem>(
+  options: RunConversationOptions<Item>,
+  hold: string,
+): Promise<ConversationRun> {
+  const { conversation, inbox, start } = options;
   // why: A follow-up's hold is checked where it acts: handing, giving up, and before `continue`.
   if (start.opening === 'message' && start.takeOver) {
     await inbox.takeOver(conversation, hold);

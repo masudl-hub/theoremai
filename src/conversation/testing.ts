@@ -248,6 +248,7 @@ export function conversationScenarios<Item extends InboxItem>(
             }
             return inbox.release(c, hold, version);
           },
+          letGo: (c, hold) => inbox.letGo(c, hold),
         },
       });
       const ran = await racing.run({ opening: 'message' });
@@ -492,6 +493,40 @@ export function conversationScenarios<Item extends InboxItem>(
       await s.drain(ran);
       await s.expectTold(['n']);
     }),
+
+    scenario(
+      'a run whose inbox call throws lets the conversation go, so the next message is told at once',
+      async (s) => {
+        await s.h.arrive('q');
+        const inbox = s.h.inbox;
+        const thrown = new Error('the store did not answer');
+        const failing = new Scene<Item>({
+          ...s.h,
+          inbox: {
+            open: (c, hold) => inbox.open(c, hold),
+            takeOver: (c, hold) => inbox.takeOver(c, hold),
+            renew: (c, hold) => inbox.renew(c, hold),
+            read: (c) => inbox.read(c),
+            hand: (c, hold, handover, ids) => inbox.hand(c, hold, handover, ids),
+            giveBack: () => Promise.reject(thrown),
+            resume: (c, hold, paused, handover) => inbox.resume(c, hold, paused, handover),
+            giveUp: (c, hold, ids) => inbox.giveUp(c, hold, ids),
+            release: (c, hold, version) => inbox.release(c, hold, version),
+            letGo: (c, hold) => inbox.letGo(c, hold),
+          },
+        });
+        const failed = await failing
+          .run({ opening: 'message' }, () => Promise.resolve())
+          .then(
+            () => fail('the run did not throw'),
+            (error: unknown) => error,
+          );
+        if (failed !== thrown) fail('the run threw another error');
+        // why: No lapse: the next message opens only because the failed run let go.
+        expectOutcome(await s.run({ opening: 'message' }), 'released', 'the next message');
+        await s.expectTold(['q']);
+      },
+    ),
 
     scenario('an item a reply fails on is given up once the policy says so', async (s) => {
       await s.h.arrive('o');

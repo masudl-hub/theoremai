@@ -1,4 +1,4 @@
-import { assert, assertEquals } from '@std/assert';
+import { assert, assertEquals, assertRejects } from '@std/assert';
 import { createMemoryInbox } from '../../src/conversation/memory.ts';
 import { runConversation } from '../../src/conversation/run.ts';
 import type { InboxItem } from '../../src/conversation/types.ts';
@@ -114,4 +114,91 @@ Deno.test('a message that names a reply runs under that reply, and one that name
   assertEquals(await run(undefined), { outcome: 'released' });
   assertEquals(await run('paused-reply'), { outcome: 'released' });
   assertEquals(replies, ['new-reply', 'paused-reply']);
+});
+
+/** A memory inbox whose named calls throw, and a count of each letGo. */
+function failingInbox(fails: { giveBack?: Error; letGo?: Error }) {
+  const memory = createMemoryInbox<InboxItem>({ leaseMs: 30_000 });
+  const lettings: string[] = [];
+  const inbox: typeof memory = {
+    ...memory,
+    giveBack: (c, hold, reply, ids) =>
+      fails.giveBack ? Promise.reject(fails.giveBack) : memory.giveBack(c, hold, reply, ids),
+    letGo: (c, hold) => {
+      lettings.push(hold);
+      return fails.letGo ? Promise.reject(fails.letGo) : memory.letGo(c, hold);
+    },
+  };
+  return { memory, inbox, lettings };
+}
+
+const runOnce = (inbox: ReturnType<typeof failingInbox>['inbox'], hold: string) =>
+  runConversation({
+    conversation: 'chat',
+    inbox,
+    policy: (items) => ({ tell: items.map((item) => item.id) }),
+    gaveUp: () => undefined,
+    start: { opening: 'message', hold },
+    newId: () => crypto.randomUUID(),
+    renewEveryMs: 60_000,
+    reply: () => Promise.resolve(),
+  });
+
+Deno.test('a run that throws lets the conversation go, so the next message opens without waiting for the lease', async () => {
+  const thrown = new Error('the store did not answer');
+  const { memory, inbox, lettings } = failingInbox({ giveBack: thrown });
+  memory.arrive('chat', { id: 'a', kind: 'result', handovers: [] });
+  await assertRejects(() => runOnce(inbox, 'failed'), Error, thrown.message);
+  assertEquals(lettings, ['failed']);
+  assertEquals(await memory.open('chat', 'next'), { outcome: 'opened' });
+  assertEquals(
+    (await memory.read('chat')).items.map((item) => item.id),
+    ['a'],
+  );
+});
+
+Deno.test('a letGo that fails does not hide what the run threw', async () => {
+  const thrown = new Error('the store did not answer');
+  const { memory, inbox } = failingInbox({ giveBack: thrown, letGo: new Error('nor again') });
+  memory.arrive('chat', { id: 'a', kind: 'result', handovers: [] });
+  const error = await assertRejects(() => runOnce(inbox, 'failed'));
+  assert(error === thrown);
+});
+
+Deno.test('a letGo that throws as it is called, or is missing, does not hide what the run threw', async () => {
+  const thrown = new Error('the store did not answer');
+  const memory = createMemoryInbox<InboxItem>({ leaseMs: 30_000 });
+  memory.arrive('chat', { id: 'a', kind: 'result', handovers: [] });
+  const failing: typeof memory = {
+    ...memory,
+    giveBack: () => Promise.reject(thrown),
+    letGo: () => {
+      throw new Error('nor again');
+    },
+  };
+  assert((await assertRejects(() => runOnce(failing, 'failed'))) === thrown);
+
+  // why: An inbox written in JavaScript before letGo has none; only a cast builds one here.
+  const before = createMemoryInbox<InboxItem>({ leaseMs: 30_000 });
+  before.arrive('chat', { id: 'b', kind: 'result', handovers: [] });
+  const { letGo: _missing, ...older } = { ...before, giveBack: () => Promise.reject(thrown) };
+  const written = older as unknown as typeof before;
+  assert((await assertRejects(() => runOnce(written, 'older'))) === thrown);
+});
+
+Deno.test('a run that ends without throwing, or finds the conversation held, never lets go', async () => {
+  const { memory, inbox, lettings } = failingInbox({});
+  assertEquals(await runOnce(inbox, 'first'), { outcome: 'released' });
+  await memory.open('chat', 'other');
+  assertEquals((await runOnce(inbox, 'second')).outcome, 'held');
+  assertEquals(lettings, []);
+});
+
+Deno.test('a letGo by a hold that no longer has the conversation takes nothing from the one that does', async () => {
+  const memory = createMemoryInbox<InboxItem>({ leaseMs: 30_000 });
+  await memory.open('chat', 'old');
+  await memory.takeOver('chat', 'now');
+  await memory.letGo('chat', 'old');
+  assert(await memory.renew('chat', 'now'));
+  assertEquals((await memory.open('chat', 'another')).outcome, 'held');
 });

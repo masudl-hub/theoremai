@@ -3,6 +3,8 @@
 import { assert, assertEquals } from '@std/assert';
 import { z } from 'zod';
 import type { TurnModel } from '../../mod.ts';
+import { TEST_OPENAI_KEY } from '../../src/guardrails/corpus/secrets.ts';
+import type { DetectSpec } from '../../src/guardrails/detectors.ts';
 import type { TranscriptBlock } from '../../src/interface/mod.ts';
 import { registerTool } from '../../src/kernel/default-scope.ts';
 import { type ChatLineSink, createHttpTransport } from '../../web/src/client/transport.ts';
@@ -29,8 +31,18 @@ registerTool({
   },
 });
 
+const CARD_INPUT = {
+  title: 'Your trip',
+  questions: [{ id: 'who', kind: 'textarea', label: 'Who comes?' }],
+};
+
+let apps = 0;
+
+/** One call of `draw_web_note`, or the card of questions. */
+type Call = { replaces: number; source: string } | 'ask';
+
 /** A chat whose first reply makes `calls` one after another, over a store that keeps it. */
-function drawingApp(calls: { replaces: number; source: string }[], showData: boolean) {
+function drawingApp(calls: Call[], showData: boolean, detect: DetectSpec | 'ignore' = 'ignore') {
   let step = 0;
   const model: TurnModel = {
     async *complete() {
@@ -41,9 +53,13 @@ function drawingApp(calls: { replaces: number; source: string }[], showData: boo
         yield {
           type: 'tool',
           tool: {
-            name: 'draw_web_note',
             callId: `call-${step}`,
-            arguments: { ...call, hidden: 'not for the person' },
+            ...(call === 'ask'
+              ? { name: 'ask_user_question', arguments: CARD_INPUT }
+              : {
+                  name: 'draw_web_note',
+                  arguments: { ...call, hidden: 'not for the person' },
+                }),
           },
         };
         yield { type: 'done', stop: { kind: 'tool' } };
@@ -58,12 +74,12 @@ function drawingApp(calls: { replaces: number; source: string }[], showData: boo
     conversationStore: createMemoryConversationStore(),
     profile: {
       type: 'text',
-      id: `web-renderable-${showData}`,
+      id: `web-renderable-${apps++}`,
       identity: { handle: 'helper', system: 'You reply.' },
       models: { stub: { protocol: 'scripted', provider: 'scripted', apiId: 'stub-model' } },
-      tools: { allow: ['draw_web_note'], showData },
+      tools: { allow: ['draw_web_note', 'ask_user_question'], showData },
       inputs: { text: true },
-      guardrails: { detect: 'ignore' },
+      guardrails: { detect },
     },
     provider: () => fixtureHostOptions(model),
   });
@@ -129,3 +145,40 @@ Deno.test('a chat cut at what a tool made keeps it, and the call that made it', 
   const { transcript } = await transport.conversation({ conversation: cut.conversation });
   assertEquals(made(transcript), [drawn]);
 });
+
+Deno.test('the card of questions shows with showData false, live and opened later, without its input', async () => {
+  const transport = drawingApp(['ask'], false);
+  let ref = '';
+  const lines: Parameters<ChatLineSink>[0][] = [];
+  await transport.turn({ input: { text: 'Plan a trip' } }, (line) => {
+    lines.push(line);
+    if (line.type === 'conversation') ref = line.ref;
+  });
+  const live = lines.flatMap((line) => (line.type === 'client_renderable' ? [line.content] : []));
+  assertEquals(live.length, 1);
+  assertEquals(live[0]?.kind, 'questions');
+  const { transcript } = await transport.conversation({ conversation: ref });
+  assertEquals(
+    made(transcript).map(({ content }) => content),
+    live,
+  );
+  const calls = transcript.flatMap((block) => (block.kind === 'tool' ? [block.tool] : []));
+  assertEquals(JSON.stringify(calls).includes('Who comes?'), false);
+});
+
+for (const action of ['block', 'redact'] as const) {
+  Deno.test(`words the reply would ${action} never reach the page, live or opened later`, async () => {
+    const transport = drawingApp([{ replaces: 0, source: `key ${TEST_OPENAI_KEY}` }], false, {
+      credentials: { at: { reply: action, tool_arguments_function: 'ignore' } },
+    });
+    let ref = '';
+    const lines: Parameters<ChatLineSink>[0][] = [];
+    await transport.turn({ input: { text: 'Draw' } }, (line) => {
+      lines.push(line);
+      if (line.type === 'conversation') ref = line.ref;
+    });
+    const { transcript } = await transport.conversation({ conversation: ref });
+    assertEquals(JSON.stringify([lines, transcript]).includes(TEST_OPENAI_KEY), false);
+    assertEquals(made(transcript).length, action === 'block' ? 0 : 1);
+  });
+}

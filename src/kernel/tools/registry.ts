@@ -241,9 +241,21 @@ function assertToolSettings(
         Pick<HttpToolDef, 'maxResponseBytes' | 'imageLimits'> &
         Pick<McpToolDef, 'session'> &
         Pick<FunctionToolDef, 'answeredBy' | 'keepsMedia'>
-    > & { type?: string; background?: ToolBackground; access?: unknown; live?: ToolLive },
+    > & {
+      type?: string;
+      background?: ToolBackground;
+      access?: unknown;
+      live?: ToolLive;
+      clientRenderable?: unknown;
+    },
 ): void {
   assertAccess(def);
+  if (def.clientRenderable && def.type !== 'function') {
+    throw new TheoremError(
+      'config',
+      `Tool '${def.name}' sets clientRenderable; only a function tool can`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    );
+  }
   assertToolLive(def.name, def.live);
   if (def.type !== 'builtin') {
     assertBackgroundSetting({

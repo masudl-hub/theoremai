@@ -17,22 +17,23 @@ export type ClientRenderableContent = Record<string, unknown>;
 /** The field the kernel adds to a tool whose arguments are for the person. */
 export const REPLACES_FIELD = 'replaces';
 
-type Declares = { type?: string; clientRenderable?: ClientRenderable };
+/** The part of a tool that says what it makes for the person. */
+export type DeclaresRenderable = { type?: string; clientRenderable?: ClientRenderable };
 
 /** The argument fields a tool declares for the person; empty for any other tool. */
-export function renderedInputFields(tool: Declares): readonly string[] {
+export function renderedInputFields(tool: DeclaresRenderable): readonly string[] {
   const declared = tool.clientRenderable;
   return declared && 'input' in declared ? declared.input : [];
 }
 
 /** The output fields a tool declares for the person; empty for any other tool. */
-export function renderedOutputFields(tool: Declares): readonly string[] {
+export function renderedOutputFields(tool: DeclaresRenderable): readonly string[] {
   const declared = tool.clientRenderable;
   return declared && 'output' in declared ? declared.output : [];
 }
 
 /** Whether the model writes the tool's content, so a later call can redraw it. */
-export function rendersInput(tool: Declares): boolean {
+export function rendersInput(tool: DeclaresRenderable): boolean {
   return renderedInputFields(tool).length > 0;
 }
 
@@ -43,7 +44,7 @@ export function replacesField() {
 
 /** The call's input without `replaces`, and the number it held. */
 export function splitReplaces(
-  tool: Declares,
+  tool: DeclaresRenderable,
   input: unknown,
 ): { input: unknown; replaces?: number } {
   if (!rendersInput(tool) || typeof input !== 'object' || input === null) return { input };
@@ -53,7 +54,7 @@ export function splitReplaces(
 
 /** Why a model's `replaces` draws no item: it is not a number the field takes, or it names none. */
 export function replacesFailure(
-  tool: Declares & { name: string },
+  tool: DeclaresRenderable & { name: string },
   input: unknown,
   labels?: LabelOverrides,
 ): ToolFailure {
@@ -101,7 +102,11 @@ export class RenderedItems {
    * The item `call` draws: a new one for `replaces: 0`, else the one it names. `undefined` when it
    * names none this tool drew in this reply, or the tool's content takes no number.
    */
-  take(tool: Declares & { name: string }, args: unknown, callId: string): RenderedItem | undefined {
+  take(
+    tool: DeclaresRenderable & { name: string },
+    args: unknown,
+    callId: string,
+  ): RenderedItem | undefined {
     const { replaces } = splitReplaces(tool, args);
     if (replaces === 0) return { number: this.first.push({ tool: tool.name, callId }) };
     const first = this.firstCall(tool.name, replaces);

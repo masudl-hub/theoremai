@@ -1626,7 +1626,7 @@ function toolCallEnd(
 }
 
 /** What reading a call's arguments needs of the call. */
-type ArgumentsRead = Pick<RegisteredToolCall, 'tools' | 'profile' | 'name' | 'scope'> & {
+export type ArgumentsRead = Pick<RegisteredToolCall, 'tools' | 'profile' | 'name' | 'scope'> & {
   stages?: Pick<ToolStageSupport, 'reply'>;
 };
 

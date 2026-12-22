@@ -2,8 +2,8 @@
 // itself, so a page that watched a reply and one that opens it later show the same content.
 
 import {
-  type ClientRenderable,
   contentOf,
+  type DeclaresRenderable,
   renderedInputFields,
   renderedOutputFields,
 } from '../kernel/tools/client-renderable.ts';
@@ -131,7 +131,7 @@ export class LiveRenderables {
 
 /** The tools a saved transcript's calls are read by, such as a `ToolRegistry`. */
 export type RenderableTools = {
-  get(name: string): { type?: string; clientRenderable?: ClientRenderable } | undefined;
+  get(name: string): DeclaresRenderable | undefined;
 };
 
 /** What a saved call made for the person, by its tool's declaration; none unless it completed. */

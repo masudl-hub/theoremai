@@ -378,7 +378,7 @@ interface StreamArgs {
   answerTool?: boolean;
 }
 
-type SeenByChecks = Pick<
+export type SeenByChecks = Pick<
   StreamArgs,
   'profile' | 'generation' | 'privateSystem' | 'givenUrls' | 'canaryGiven' | 'ownTools'
 >;

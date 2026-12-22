@@ -314,4 +314,15 @@ Deno.test('a tool that cannot keep what it declares for the person is refused wh
     Error,
     'replaces',
   );
+  assertThrows(
+    () =>
+      declare({
+        type: 'http',
+        handler: undefined,
+        endpoint: 'https://api.example.test/draw',
+        method: 'POST',
+      }),
+    Error,
+    'only a function tool',
+  );
 });

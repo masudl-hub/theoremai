@@ -280,6 +280,66 @@ for (const action of ['block', 'redact'] as const) {
   });
 }
 
+/** A reply that asks with one card, under detectors that stop a tool call written out as JSON. */
+async function asks(label: string) {
+  const id = `client-renderable-${profiles++}`;
+  registerProfile(
+    defineProfile({
+      type: 'text',
+      identity: { handle: 'test', system: 'test' },
+      id,
+      ...geminiModels('gemini35FlashLite'),
+      maxSteps: 2,
+      tools: { allow: ['ask_card'] },
+      inputs: { text: true },
+      guardrails: {
+        quota: { perDay: 100 },
+        detect: {
+          tool_leak: { at: { reply: 'block' } },
+          credentials: { at: { reply: 'block', tool_shown_function: 'ignore' } },
+        },
+      },
+    }),
+  );
+  let asked = false;
+  const model: TurnModel = {
+    async *complete(): AsyncGenerator<ModelEvent> {
+      await Promise.resolve();
+      if (!asked) {
+        asked = true;
+        yield {
+          type: 'tool',
+          tool: { name: 'ask_card', callId: 'c', arguments: { questions: [{ label }] } },
+        };
+      }
+      yield { type: 'done', stop: { kind: 'completed' } };
+    },
+  };
+  return shown(await Array.fromAsync(runTurn({ profile: id, input: { text: 'Ask' } }, model)));
+}
+
+registerTool({
+  type: 'function',
+  name: 'ask_card',
+  description: 'Asks.',
+  category: 'test',
+  access: 'read-only',
+  paths: ['*'],
+  loadTier: 'T0',
+  permission: 'auto',
+  clientRenderable: { output: ['questions'] },
+  input: z.object({ questions: z.array(z.object({ label: z.string() })) }),
+  output: z.object({ questions: z.array(z.object({ label: z.string() })) }),
+  handler: (card: { questions: { label: string }[] }) => card,
+});
+
+Deno.test('a card whose fields are named as its tool names them is shown, and is read for what it says', async () => {
+  assertEquals((await asks('Which plant?')).length, 1);
+  assertEquals((await asks(`Is it ${TEST_OPENAI_KEY}?`)).length, 0);
+  assertEquals((await asks('Shall I run ask_card?')).length, 0);
+  assertEquals((await asks('Send {"questions": []}?')).length, 0);
+});
+
 Deno.test('the model is asked for the number first, before the fields it writes for the person', async () => {
   const { asked } = await reply([]);
   const tool = asked[0]?.wireTools?.find(({ name }) => name === 'draw_note');

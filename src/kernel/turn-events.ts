@@ -742,8 +742,6 @@ const toolListChange = z.object({
   unloaded: z.array(z.string()),
 });
 true satisfies Equals<z.infer<typeof toolListChange>, ToolListChange>;
-/** The schema a tool list change parses against. */
-export const toolListChangeSchema: z.ZodType<ToolListChange> = toolListChange;
 
 export interface ToolEventBase {
   name: string;

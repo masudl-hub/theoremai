@@ -13,6 +13,7 @@ import {
   type InjectUnit,
   type PostToolReached,
   runStage,
+  type StageCallBag,
   type StageHandler,
   type StageResult,
   type StepCall,
@@ -33,14 +34,7 @@ import { type GateDetails, gateDetails, isGateResumeGranted } from './permission
 import { plainToolInput } from './schema.ts';
 import { schemaIssueDetails } from './schema-issues.ts';
 import type { SteerQueue } from './steer.ts';
-import type {
-  ModelToolResult,
-  ToolAccessByInput,
-  ToolContext,
-  ToolFailure,
-  ToolGate,
-  ToolLabels,
-} from './types.ts';
+import type { ToolAccessByInput, ToolContext, ToolFailure, ToolGate, ToolLabels } from './types.ts';
 
 /** How a call's wait for other calls in its step ended: they settled, or the wait cannot end. */
 export type StepWaitOutcome =
@@ -463,24 +457,28 @@ async function waitForStepCalls(
   };
 }
 
-export async function* runPostToolStages(args: {
-  stages: ToolStageSupport;
-  toolName: string;
-  callId: string;
-  input?: unknown;
-  callNotStarted?: boolean;
-  reached: PostToolReached;
-  outputRaw?: unknown;
-  outputForModel?: unknown;
-  outputModel?: ModelToolResult;
-  activityPast?: string;
-  activityFailed?: string;
-  request?: string;
-  failure?: ToolFailure;
-  awaiting?: boolean;
-  /** What `mutate` rewrites at this fire; absent when there is nothing it may rewrite. */
-  mutates: 'output' | 'details' | undefined;
-}): AsyncGenerator<TurnEvent, PostToolStageOutcome> {
+export async function* runPostToolStages(
+  args: Pick<
+    StageCallBag,
+    | 'input'
+    | 'callNotStarted'
+    | 'outputRaw'
+    | 'outputForModel'
+    | 'outputModel'
+    | 'activityPast'
+    | 'activityFailed'
+    | 'request'
+    | 'failure'
+    | 'awaiting'
+  > & {
+    stages: ToolStageSupport;
+    toolName: string;
+    callId: string;
+    reached: PostToolReached;
+    /** What `mutate` rewrites at this fire; absent when there is nothing it may rewrite. */
+    mutates: 'output' | 'details' | undefined;
+  },
+): AsyncGenerator<TurnEvent, PostToolStageOutcome> {
   const { stages, toolName, callId, mutates, ...call } = args;
   stages.bodyEnded?.();
   const applied = yield* runStage({

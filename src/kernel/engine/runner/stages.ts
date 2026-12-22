@@ -11,6 +11,7 @@ import {
   injectedStageEvent,
   injectMessages,
   runStage,
+  type StageApplyOutput,
   type StageApplyWarning,
   type StageCallBag,
   type StageContext,
@@ -338,6 +339,19 @@ export function* landLateResultsAt(
   return true;
 }
 
+/** What a handler changed for the next step without a message: the host's context, then the tool list. */
+function* landStageChanges(
+  state: StepExecutionState,
+  profile: Profile,
+  generation: ResolvedGeneration,
+  stage: TurnStage,
+  asked: Pick<StageApplyOutput, 'abort' | 'context' | 'promote' | 'demote'>,
+): Generator<TurnEvent> {
+  if (asked.context) yield* landStageContext(state, profile, asked.context);
+  if (asked.abort || !(asked.promote || asked.demote)) return;
+  yield* toolListEvents(stage, changeStepTools(state, profile, generation, asked));
+}
+
 /**
  * Runs a turn stage: the host's handler, then the steers waiting for the turn. Both land together,
  * the host's first; an abort lands neither. A `post_step` `context` lands as the handler returns,
@@ -366,18 +380,9 @@ export async function* applyTurnStage(
     next = await run.next();
   }
   const out = next.value;
-  if (out.context) {
-    for (const event of landStageContext(state, profile, out.context)) {
-      state.allEmittedEvents.push(event);
-      yield event;
-    }
-  }
-  if (!out.abort && (out.promote || out.demote)) {
-    const changed = changeStepTools(state, profile, generation, out);
-    for (const event of toolListEvents(call.stage, changed)) {
-      state.allEmittedEvents.push(event);
-      yield event;
-    }
+  for (const event of landStageChanges(state, profile, generation, call.stage, out)) {
+    state.allEmittedEvents.push(event);
+    yield event;
   }
   const steers = out.abort
     ? undefined

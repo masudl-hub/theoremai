@@ -218,15 +218,19 @@ class CoordinatedExecution {
     return this.toolLists.length > 0 ? { toolLists: this.toolLists } : {};
   }
 
-  /** Changes the tool list again as a saved call did, so the turn that reads it goes on as it would have. */
-  *reapply(toolLists: ToolCallListRequest[] = []): Generator<TurnEvent> {
+  /** Answers with a saved call. It changes the tool list again as that call did, so the turn goes on as it would have. */
+  *answerSaved<Saved extends ToolOperationOutcome | ToolOperationReply>(
+    saved: Saved,
+  ): Generator<TurnEvent, Saved['replay']> {
     const { callId, toolId: toolName } = this.operation;
-    for (const { stage, ...request } of toolLists) {
+    for (const { stage, ...request } of saved.replay.toolLists ?? []) {
       yield* applyToolLists({ changeTools: this.changeTurnTools }, stage, request, {
         callId,
         toolName,
       });
     }
+    yield saved.event;
+    return saved.replay;
   }
 
   get callId(): string {
@@ -779,14 +783,12 @@ export async function* coordinateTool(
   if (known) {
     const saved = await replayed(execution, known, authorizeReplay);
     throwIfAborted(signal);
-    yield* execution.reapply(saved.replay.toolLists);
-    yield saved.event;
-    return saved.replay;
+    return yield* execution.answerSaved(saved);
   }
   const iterator = run((input) => execution.beginBody(input), {
     signal: callSignal,
     spent: (tokens) => execution.spend(tokens),
-    ...(call.changeTools ? { changeTools: execution.changeTools } : {}),
+    changeTools: execution.changeTools,
     ...detached?.hooks,
   });
   let handedOff = false;
@@ -813,9 +815,7 @@ export async function* coordinateTool(
   } catch (error) {
     if (error instanceof ReplayedOperation || error instanceof ReplayedReply) {
       const saved = await replayed(execution, error, authorizeReplay);
-      yield* execution.reapply(saved.replay.toolLists);
-      yield saved.event;
-      return saved.replay;
+      return yield* execution.answerSaved(saved);
     }
     if (error instanceof StoreCrashed) return yield* failCall(execution, error, 'tool');
     throw execution.failure(error);

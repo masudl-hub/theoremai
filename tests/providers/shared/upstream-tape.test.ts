@@ -1,5 +1,4 @@
 import '../../fixtures/test-host.ts';
-import { OMIT_CANARY } from '../../../src/guardrails/canary.ts';
 import { registerProfile } from '../../../src/kernel/default-scope.ts';
 import { assertEquals } from '../../../src/kernel/engine/assert.ts';
 import { sha256 } from '../../../src/kernel/engine/hash.ts';
@@ -11,10 +10,8 @@ import type { TraceAttributeValue, TraceSpan } from '../../../src/observability/
 import { camelToSnake } from '../../../src/providers/google/interactions/framing.ts';
 import {
   inlineBytesKey,
-  redactCanaryInTree,
   scrubRecord,
   scrubUpstream,
-  tapeUpstream,
 } from '../../../src/providers/shared/upstream-tape.ts';
 import { failureOf } from '../../fixtures/failure.ts';
 import { HOST_BINDINGS, onGeminiInteractions } from '../../fixtures/models.ts';
@@ -122,27 +119,23 @@ function sseResponse(events: unknown[]): Response {
   });
 }
 
-Deno.test('tapeUpstream hashes image data and redacts canary', async () => {
-  const canary = 'deadbeeffeedfacecafebabecafebabe';
+Deno.test('scrubUpstream hashes image data', async () => {
   const raw = JSON.parse(
-    '{"event_type":"step.delta","delta":{"type":"image","mime_type":"image/jpeg","data":"c2VjcmV0LWJ5dGVz"},"note":"leaked deadbeeffeedfacecafebabecafebabe"}',
+    '{"event_type":"step.delta","delta":{"type":"image","mime_type":"image/jpeg","data":"c2VjcmV0LWJ5dGVz"}}',
   );
-  const out = (await tapeUpstream(raw, [canary])) as Record<string, unknown>;
+  const out = (await scrubUpstream(raw)) as Record<string, unknown>;
   const delta = out.delta as Record<string, unknown>;
   assertEquals(delta.type, 'image');
   assertEquals(delta.dataKind, 'sha256');
   assertEquals(typeof delta.data, 'string');
-  assertEquals(delta.data === 'c2VjcmV0LWJ5dGVz', false);
   assertEquals(JSON.stringify(out).includes('c2VjcmV0LWJ5dGVz'), false);
-  assertEquals(JSON.stringify(out).includes(canary), false);
-  assertEquals(JSON.stringify(out).includes(OMIT_CANARY), true);
 });
 
-Deno.test('tapeUpstream keeps usage and interaction id', async () => {
+Deno.test('scrubUpstream keeps usage and interaction id', async () => {
   const raw = JSON.parse(
     '{"event_type":"interaction.completed","interaction":{"id":"v1_abc","status":"completed","usage":{"total_input_tokens":11,"total_cached_tokens":0}}}',
   );
-  const out = (await tapeUpstream(raw, [])) as Record<string, unknown>;
+  const out = (await scrubUpstream(raw)) as Record<string, unknown>;
   const interaction = out.interaction as Record<string, unknown>;
   assertEquals(interaction.id, 'v1_abc');
   const usage = interaction.usage as Record<string, unknown>;
@@ -313,18 +306,6 @@ Deno.test('scrubUpstream returns primitives unchanged', async () => {
   assertEquals(await scrubUpstream(5), 5);
   assertEquals(await scrubUpstream(null), null);
   assertEquals(await scrubUpstream(undefined), undefined);
-});
-
-Deno.test('redactCanaryInTree returns value unchanged with no canaries', () => {
-  const value = { note: 'leaked secret' };
-  assertEquals(redactCanaryInTree(value, []), value);
-});
-
-Deno.test('redactCanaryInTree replaces every canary occurrence in strings', () => {
-  const value = { a: 'has secret and secret again', b: ['secret'] };
-  const out = redactCanaryInTree(value, ['secret']) as { a: string; b: string[] };
-  assertEquals(out.a.includes('secret'), false);
-  assertEquals(out.b[0]?.includes('secret'), false);
 });
 
 catalogGate();

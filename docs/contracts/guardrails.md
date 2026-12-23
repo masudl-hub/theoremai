@@ -1032,6 +1032,10 @@ detect: compileDetect({
   its `GuardrailHit` carries the pattern's `name` as `pattern`.
 - A host pattern reads the text as written. Theorem's patterns also read the
   encoded and disguised forms of it; a host's do not.
+- A list of patterns is prepared once, for as long as the list lives. Pass the
+  same list every turn: a new one is prepared again, and instructions cleaned
+  for an earlier trace are cleaned again too
+  ([What is cleaned once](observability.md#what-is-cleaned-once)).
 - A reply streams up to a host pattern's match and no further, as it does for
   Theorem's. The stream holds by a table compiled from the patterns, so
   `patterns` needs `compiled` beside it (`CompiledPatterns`):

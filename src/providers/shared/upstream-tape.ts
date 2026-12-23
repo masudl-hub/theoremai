@@ -1,6 +1,5 @@
 import { redactCanaryText } from '../../guardrails/canary.ts';
 import { sha256, sha256Base64 } from '../../kernel/engine/hash.ts';
-import { mapStrings } from '../../kernel/engine/tree.ts';
 
 /*invariant:
  * Inline bytes on a taped row are stored as their sha256, never as bytes.
@@ -104,15 +103,4 @@ export function scrubUpstream(value: unknown): Promise<unknown> {
 
 export function removeCanaries(text: string, canaries: readonly string[]): string {
   return canaries.reduce((out, canary) => redactCanaryText(out, canary), text);
-}
-
-export function redactCanaryInTree(value: unknown, canaries: readonly string[]): unknown {
-  if (!canaries.some(Boolean)) {
-    return value;
-  }
-  return mapStrings(value, (text) => removeCanaries(text, canaries));
-}
-
-export async function tapeUpstream(value: unknown, canaries: readonly string[]): Promise<unknown> {
-  return redactCanaryInTree(await scrubUpstream(value), canaries);
 }

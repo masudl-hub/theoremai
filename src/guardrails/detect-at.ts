@@ -23,7 +23,7 @@ import { imageLeakSpans, linkLeakSpans, type UrlScope } from './egress-urls.ts';
 import { describeError } from './error.ts';
 import type { GuardrailEvent, GuardrailHit } from './event-schemas.ts';
 import { CANARY_HIT, hitFromSpan, promptEchoHit } from './hits.ts';
-import type { HostMatcher } from './host-patterns.ts';
+import { type HostMatcher, matchersId } from './host-patterns.ts';
 import { injectionSpans } from './injection.ts';
 import { promptEchoRanges } from './prompt-echo.ts';
 import { DETECT_RULES, detectRule } from './rules.ts';
@@ -561,36 +561,59 @@ function redactDetectors(text: string, detectors: readonly Detector[]): string {
 /** Whose patterns clean a stored trace: what the turn reads with (`true`), or the sides named. */
 type StoredSides = true | { theorem: boolean; host: boolean };
 
+/** One reading of the texts a trace stores. */
+interface StoredReading {
+  spans(text: string): RedactSpan[];
+  /**
+   * Everything `spans` answers by, besides the text: two readings with one key find the same.
+   * Absent when a host's `find` reads, since only the host knows what that answers by.
+   */
+  key?: string;
+}
+
 /**
  * What `detectors` find in a text a trace stores, whatever action a profile sets. `detect` is
  * the profile's, for the patterns a host added to each.
  */
-function storedSpans(
-  text: string,
+function storedReading(
   detectors: readonly Detector[],
   sides: StoredSides,
   detect?: ResolvedDetect,
-): RedactSpan[] {
-  return detectors.flatMap((detector) => {
+): StoredReading {
+  const sources = detectors.map((detector) => {
     const turn = detect?.sources?.[detector];
     const source =
       sides === true
         ? turn
         : { theorem: sides.theorem, matchers: sides.host ? (turn?.matchers ?? []) : [] };
-    return spansOf(detector, text, NO_BOUNDARY, source);
+    return { detector, source };
   });
+  return {
+    spans: (text) =>
+      sources.flatMap(({ detector, source }) => spansOf(detector, text, NO_BOUNDARY, source)),
+    key: sources
+      .map(({ detector, source }) => {
+        const { theorem, matchers } = source ?? { theorem: true, matchers: [] };
+        return `${detector}:${theorem}:${matchersId(matchers)}`;
+      })
+      .join(),
+  };
 }
 
 /** What a host's own detectors find in a text a trace stores. A `find` that fails covers it all. */
-function storedHostSpans(text: string, detect?: ResolvedDetect): RedactSpan[] {
-  return (detect?.host ?? []).flatMap((host) => {
-    const matched = hostSpans(text, host.matchers, 'host');
-    if (!host.find || !text) return matched;
-    const found = foundBy(host.find, text);
-    return Array.isArray(found)
-      ? [...matched, ...found]
-      : [{ start: 0, end: text.length, kind: 'host' }];
-  });
+function storedHostReading(detect?: ResolvedDetect): StoredReading {
+  const hosts = detect?.host ?? [];
+  const spans = (text: string): RedactSpan[] =>
+    hosts.flatMap((host) => {
+      const matched = hostSpans(text, host.matchers, 'host');
+      if (!host.find || !text) return matched;
+      const found = foundBy(host.find, text);
+      return Array.isArray(found)
+        ? [...matched, ...found]
+        : [{ start: 0, end: text.length, kind: 'host' }];
+    });
+  if (hosts.some(({ find }) => find)) return { spans };
+  return { spans, key: `host:${hosts.map(({ matchers }) => matchersId(matchers)).join()}` };
 }
 
 /** Reads several texts crossing one boundary and keeps what was found across them. */
@@ -684,6 +707,7 @@ export type {
   DetectOutcome,
   DetectScope,
   Release,
+  StoredReading,
   StoredSides,
   StreamRead,
   Stretch,
@@ -700,7 +724,7 @@ export {
   leakScopeOf,
   redactDetectors,
   scopeOf,
-  storedHostSpans,
-  storedSpans,
+  storedHostReading,
+  storedReading,
   stronger,
 };

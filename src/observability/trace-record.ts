@@ -209,16 +209,27 @@ async function resolveJson(
   return await mapNested(value, (nested) => resolveJson(nested, resolver));
 }
 
+/**
+ * `run` over each item, one at a time. A record can hold tens of thousands of upstream rows, and
+ * every one started together is held cleaned and copied at once: a 12 MB record took over 600 MB.
+ */
+async function inOrder<T, R>(items: readonly T[], run: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  for (const item of items) results.push(await run(item));
+  return results;
+}
+
 async function mapNested(
   value: TraceAttributeValue,
   map: (nested: TraceAttributeValue) => Promise<TraceAttributeValue>,
 ): Promise<TraceAttributeValue> {
   if (Array.isArray(value)) {
-    return await Promise.all(value.map(map));
+    return await inOrder(value, map);
   }
   if (value && typeof value === 'object') {
-    const pairs = await Promise.all(
-      Object.entries(value).map(async ([key, nested]) => [key, await map(nested)] as const),
+    const pairs = await inOrder(
+      Object.entries(value),
+      async ([key, nested]) => [key, await map(nested)] as const,
     );
     return Object.fromEntries(pairs);
   }
@@ -229,8 +240,9 @@ async function resolveAttributes(
   attributes: TraceAttributes,
   resolve: (value: TraceAttributeValue) => Promise<TraceAttributeValue>,
 ): Promise<TraceAttributes> {
-  const pairs = await Promise.all(
-    Object.entries(attributes).map(async ([key, value]) => [key, await resolve(value)] as const),
+  const pairs = await inOrder(
+    Object.entries(attributes),
+    async ([key, value]) => [key, await resolve(value)] as const,
   );
   return Object.fromEntries(pairs);
 }
@@ -239,12 +251,10 @@ async function resolveSpan(
   span: TraceSpan,
   resolve: (value: TraceAttributeValue) => Promise<TraceAttributeValue>,
 ): Promise<TraceSpan> {
-  const events = await Promise.all(
-    span.events.map(async (event) => ({
-      ...event,
-      attributes: await resolveAttributes(event.attributes, resolve),
-    })),
-  );
+  const events = await inOrder(span.events, async (event) => ({
+    ...event,
+    attributes: await resolveAttributes(event.attributes, resolve),
+  }));
   return { ...span, attributes: await resolveAttributes(span.attributes, resolve), events };
 }
 
@@ -324,11 +334,11 @@ async function buildRecord(args: {
       'theorem.record.scrub': enabledKeys(policy.scrub),
     };
   }
-  const texts = await Promise.all(
-    included.map((span) => resolveSpan(span, (value) => resolveContent(value, resolver))),
+  const texts = await inOrder(included, (span) =>
+    resolveSpan(span, (value) => resolveContent(value, resolver)),
   );
-  const spans = await Promise.all(
-    texts.map((span) => resolveSpan(span, (value) => resolveJson(value, resolver))),
+  const spans = await inOrder(texts, (span) =>
+    resolveSpan(span, (value) => resolveJson(value, resolver)),
   );
   return {
     v: TRACE_VERSION,

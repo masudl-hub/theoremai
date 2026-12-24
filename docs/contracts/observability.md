@@ -259,6 +259,9 @@ carry text inline: `buildRecord` resolves every content marker once, under
 - A record states its format as `v` (`TRACE_VERSION`, now 3);
   `traceRecordSchema` refuses any other version rather than guessing at its fields.
 
+`buildRecord` works through a record one value at a time. A long agent run can hold tens of
+thousands of upstream rows, and all of them in progress together can use up the process's memory.
+
 ### What is cleaned once
 
 A record repeats its longest texts: each model call stores the instructions, the

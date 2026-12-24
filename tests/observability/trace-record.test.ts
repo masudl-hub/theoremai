@@ -417,3 +417,29 @@ Deno.test('the root alone carries the policy, and the record its envelope', asyn
   ]);
   assertEquals(record.spans[1]?.attributes, {});
 });
+
+Deno.test('a record of many rows holds one of them at a time', async () => {
+  const digest = crypto.subtle.digest.bind(crypto.subtle);
+  let hashing = 0;
+  let most = 0;
+  crypto.subtle.digest = async (...args) => {
+    hashing += 1;
+    most = Math.max(most, hashing);
+    try {
+      return await digest(...args);
+    } finally {
+      hashing -= 1;
+    }
+  };
+  try {
+    const rows = Array.from({ length: 50 }, (_, n): [string, TraceAttributes] => [
+      'theorem.upstream.row',
+      { row: traceJson({ n }), text: traceContent(`row ${n}`) },
+    ]);
+    const record = await build({ a: traceContent('a'), b: traceContent('b') }, undefined, rows);
+    assertEquals(Object.keys(record.content).length, 102);
+  } finally {
+    crypto.subtle.digest = digest;
+  }
+  assertEquals(most, 1);
+});

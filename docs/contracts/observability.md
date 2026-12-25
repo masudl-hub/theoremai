@@ -146,7 +146,8 @@ from the turn. The patterns are written once, on the detector.
 
 A side left out of the object is on. The canary is Theorem's alone, so
 `canary: { theorem: false }` keeps it. A host detector's `find` reads stored
-text too, with no `boundary`; a text it throws on is stored as `[omitted]`.
+text too, with no `boundary`, once for each different text in a record; a text it
+throws on is stored as `[omitted]`.
 `buildRecord` reads the host's patterns from `policy.detect`, which
 `resolveTraceWriter` fills from the profile; without it Theorem's patterns
 clean the record alone.
@@ -257,6 +258,33 @@ carry text inline: `buildRecord` resolves every content marker once, under
   so a missing field reads as "not recorded", never as "did not happen".
 - A record states its format as `v` (`TRACE_VERSION`, now 3);
   `traceRecordSchema` refuses any other version rather than guessing at its fields.
+
+`buildRecord` works through a record one value at a time. A long agent run can hold tens of
+thousands of upstream rows, and all of them in progress together can use up the process's memory.
+
+### What is cleaned once
+
+A record repeats its longest texts: each model call stores the instructions, the
+tool definitions and the messages before it. `buildRecord` cleans each different
+text once for each record, in `$content` and in `$json` alike.
+
+The instructions and tool definitions (`gen_ai.system_instructions`,
+`gen_ai.tool.definitions`) are also the same from turn to turn, so the process
+keeps their cleaned text for the next record (`src/observability/clean-memory.ts`).
+
+- **What must match.** The whole text, whose patterns each switch cleans with,
+  the host's patterns, and the record's canaries in order. If one differs, the
+  text is cleaned again.
+- **What is never kept.** Any text recorded only outside those two attributes,
+  and any text while a host detector's `find` cleans the trace.
+- **The limit.** `REMEMBERED_CHARS`, 8,000,000 characters, counts each text and
+  its cleaned form together. Past it, the text used longest ago is dropped. A
+  dropped text is cleaned in full when it comes back, so the limit costs time and
+  never cleaning.
+- **What stays in memory.** The instructions and tool definitions as the host
+  wrote them, with their canary, after the turn ends. If a host writes a user's
+  data into its instructions, that data stays too, until the limit drops it or
+  the process ends. It is never written anywhere from there.
 
 Restrict trace directories to the host process. Do not expose JSONL files or
 `memorySink` dumps to clients. Use `forClientEvents` before any user-visible

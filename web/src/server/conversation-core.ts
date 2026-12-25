@@ -44,6 +44,7 @@ import {
   foldTurnEvents,
   interfaceFromProfile,
   refuseInterfacePick,
+  type ToolBlock,
   type TranscriptBlock,
   withClientRenderables,
 } from '@theoremjs/agents/interface';
@@ -1310,8 +1311,6 @@ async function wakeDue<Item extends InboxItem>(
   if (await pausedWaits(ctx, at, conversation)) return false;
   return holdingOf(ctx, at, host, { ref, conversation }).due();
 }
-
-type ToolBlock = Extract<TranscriptBlock, { kind: 'tool' }>;
 
 /**
  * The end of a detached call as its operation stands, for a call whose end no save added;

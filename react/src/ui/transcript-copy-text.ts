@@ -1,10 +1,8 @@
-import type { TranscriptBlock } from '@theoremjs/agents/interface';
+import type { ToolBlock, ToolEndBlock, TranscriptBlock } from '@theoremjs/agents/interface';
 import type { LabelText } from './labels.ts';
 
-type ToolBlock = Extract<TranscriptBlock, { kind: 'tool' | 'tool-end' }>;
-
 /** A call's name, then what it returned or how it failed. */
-function toolCopyText(t: LabelText, { tool }: ToolBlock): string {
+function toolCopyText(t: LabelText, { tool }: ToolBlock | ToolEndBlock): string {
   const lines = [t('@theorem.transcript.copy_text.tool', { name: tool.name })];
   const { state } = tool;
   if (state?.phase === 'complete' && state.output !== undefined) {

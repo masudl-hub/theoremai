@@ -24,6 +24,8 @@ import {
 import {
   applyToolEvent,
   foldTurnEvents,
+  type ToolBlock,
+  type ToolCall,
   type ToolEndBlock,
   type TranscriptBlock,
 } from '@theoremjs/agents/interface';
@@ -237,9 +239,6 @@ export type DetachedEnding = {
 
 /** What a call's end adds to a transcript: its `tool-end` block, then what it cited, if anything. */
 export type ToolEndBlocks = [ToolEndBlock, ...TranscriptBlock[]];
-
-export type ToolBlock = Extract<TranscriptBlock, { kind: 'tool' }>;
-type ToolCall = ToolBlock['tool'];
 
 /** Whether `block` is a call that detached and has no end in `transcript` yet: it reads as running. */
 export function awaitsEnd(

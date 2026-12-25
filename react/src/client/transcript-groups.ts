@@ -5,7 +5,12 @@
  */
 
 import type { TurnStop } from '@theoremjs/agents';
-import { askedCalls, type TranscriptBlock, WORDED_STOP_KINDS } from '@theoremjs/agents/interface';
+import {
+  askedCalls,
+  type ToolBlock,
+  type TranscriptBlock,
+  WORDED_STOP_KINDS,
+} from '@theoremjs/agents/interface';
 import type { JsonObject } from '@theoremjs/agents/kernel';
 import { humanize } from '@theoremjs/web/client';
 
@@ -46,9 +51,6 @@ export type TranscriptTurnGroup =
       /** The `host` value of each of its blocks that has one, its `turn-done` blocks too, in order. */
       host?: NonNullable<TranscriptBlock['host']>[];
     };
-
-/** A call in a reply. */
-export type ToolBlock = Extract<TranscriptBlock, { kind: 'tool' }>;
 
 export type TraceItem =
   | { kind: 'reasoning'; id: string; text: string }

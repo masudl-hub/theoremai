@@ -354,6 +354,7 @@ export interface ToolCallSignedIn {
   at: number;
 }
 
+/** A tool call, at its place in the transcript. */
 export interface ToolBlock extends TranscriptBlockBase {
   kind: 'tool';
   tool: ToolCall;

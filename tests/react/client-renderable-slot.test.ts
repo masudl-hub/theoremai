@@ -1,11 +1,11 @@
 import { assertEquals } from '@std/assert';
 import {
   groupTranscriptBlocks,
-  type ToolBlock,
   withOneCallPerItem,
 } from '../../react/src/client/transcript-groups.ts';
 import {
   type ClientRenderableBlock,
+  type ToolBlock,
   type TranscriptBlock,
   withClientRenderables,
 } from '../../src/interface/mod.ts';

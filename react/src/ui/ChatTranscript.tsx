@@ -30,6 +30,7 @@ import type {
   AwaitingToolContext,
   ClientRenderableBlock,
   ComposerPendingMessage,
+  ToolBlock,
   UserPart,
   UserRef,
 } from '@theoremjs/agents/interface';
@@ -72,7 +73,6 @@ import {
   promptReplyKey,
   promptTime,
   type StepLayout,
-  type ToolBlock,
   type TraceItem,
   type TranscriptTurnGroup,
   type TurnUsage,

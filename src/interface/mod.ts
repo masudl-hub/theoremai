@@ -157,6 +157,7 @@ export type {
   ProfileToolsView,
   SpeechProfileInterface,
   TextProfileInterface,
+  ToolBlock,
   ToolCall,
   ToolEndBlock,
   TranscriptBlock,

@@ -1162,6 +1162,27 @@ detect: compileDetect({
 The reply's own text is no tool's content, so markup written there is still a
 match. A trace stores text with no tool named, so every detector cleans it.
 
+What `contentOf` does not do:
+
+- **It does not check that a tool exists.** A process can register a profile
+  without its tools, and profiles can share one `detect`, so a name no tool has
+  is not refused. A misspelled name in `only` is a detector that reads nothing.
+  A tool in `except` that no other detector names in `only` is not read by that
+  rule at all. Keep the name in one constant and use it in both.
+- **It does not add a boundary.** Content is read where the reply is: at
+  `reply` in a turn, and at `live_reply` in a Live session. A detector set only
+  at `reply` does not read it in Live, and `credentials` is `ignore` at
+  `live_reply` until the profile sets it. An `input` field is also read at
+  `tool_arguments_*`, with the rest of the call.
+- **It does not join texts.** The detectors read each field, and each call,
+  alone. A match split between the reply and a drawing, or between two
+  drawings, is not found.
+
+A call the host makes itself (`invokeTool`, `invokeToolStep`), or resumes after
+an approval, has no reply around it. Its content is read at `reply` with the
+tool's name only: `canary_leak`, `prompt_leak`, and `tool_leak` find nothing
+there, and to `ungiven_images` and `ungiven_links` no URL was given.
+
 `ResolvedDetect.host` holds them resolved (`HostDetector`), in the order the
 profile lists them. `interfaceFromProfile` reports them as `guardrails.host`:
 `id`, `label`, `actions`, the `names` of the patterns, whether there is a

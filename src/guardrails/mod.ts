@@ -48,6 +48,7 @@ export {
 export type { Detection, DetectOutcome } from './detect-at.ts';
 export { detectAt } from './detect-at.ts';
 export type {
+  ContentOf,
   DetectAction,
   DetectMatrix,
   DetectMeta,

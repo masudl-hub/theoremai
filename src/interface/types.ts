@@ -1,5 +1,11 @@
 import type { Boundary } from '../guardrails/boundaries.ts';
-import type { DetectAction, DetectMatrix, Detector, UrlDetector } from '../guardrails/detectors.ts';
+import type {
+  ContentOf,
+  DetectAction,
+  DetectMatrix,
+  Detector,
+  UrlDetector,
+} from '../guardrails/detectors.ts';
 import type { GuardrailEvent } from '../guardrails/event-schemas.ts';
 import type { LabelOverrides } from '../guardrails/labels.ts';
 import type { ResolvedGuardrailPolicy } from '../guardrails/types.ts';
@@ -55,6 +61,8 @@ export interface HostDetectorView {
   names: string[];
   /** Whether it also reads with a function of the host's. */
   find: boolean;
+  /** Which tools' content for the person it reads. Absent: it reads everything. */
+  contentOf?: ContentOf;
 }
 
 /** Guardrails visible to UI — a host detector's `find` is told of, not sent. */

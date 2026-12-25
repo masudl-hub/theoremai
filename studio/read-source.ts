@@ -781,6 +781,13 @@ function readDetector(into: DetectDraft, detector: Detector, rule: Record<string
   readAllow(into, detector, rule.allow);
 }
 
+function contentOfDraft(contentOf: unknown): GuardrailsDraft['own'][number]['contentOf'] {
+  const spec = record(contentOf);
+  if (spec?.only !== undefined) return { reads: 'only', tools: strings(spec.only) };
+  if (spec?.except !== undefined) return { reads: 'except', tools: strings(spec.except) };
+  return { reads: 'everything', tools: [] };
+}
+
 function ownDetector(key: string, rule: Record<string, unknown>): GuardrailsDraft['own'][number] {
   const at = recordOf(BOUNDARIES, () => 'ignore' as const);
   if (isRecord(rule.at)) Object.assign(at, rule.at);
@@ -788,6 +795,7 @@ function ownDetector(key: string, rule: Record<string, unknown>): GuardrailsDraf
     key,
     label: text(rule.label),
     at,
+    contentOf: contentOfDraft(rule.contentOf),
     patterns: patternsOf(rule.patterns),
     hint: text(rule.hint),
   };

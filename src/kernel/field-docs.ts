@@ -37,6 +37,8 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'guardrails.detect.*.at': 'An action per boundary, over action.',
   'guardrails.detect.*.compiled':
     'The table your patterns compile to, from compileDetect or `agents detect-compile`. Needed whenever patterns is set.',
+  'guardrails.detect.*.contentOf':
+    "Which tools' content for the person it reads: only theirs, or all but theirs. Left out, it reads everything.",
   'guardrails.detect.*.find':
     'Its own reading, for what patterns cannot say: a function that returns where the matches start and end. It runs on every text crossing a boundary the detector reads, so it returns at once.',
   'guardrails.detect.*.hint':

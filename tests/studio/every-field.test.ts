@@ -103,6 +103,7 @@ function everyDetectField(): Json {
       );
     } else if (field === 'at' || field === 'action') set(named, 'flag');
     else if (field === 'theorem') set(named, true);
+    else if (field === 'contentOf') set(named, { except: ['draw_note'] });
     else if (field === 'allow') set(named, inner === 'fromTools' ? true : ['example.com']);
     else set(named, 'A ticket number');
   }

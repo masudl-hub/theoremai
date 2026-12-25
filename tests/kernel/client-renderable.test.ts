@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { createMemoryToolExecution } from '../../mod.ts';
 import { TEST_OPENAI_KEY } from '../../src/guardrails/corpus/secrets.ts';
 import type { DetectSpec } from '../../src/guardrails/detectors.ts';
+import { compileDetect } from '../../src/guardrails/egress-compiler.ts';
 import {
   foldTurnEvents,
   type TranscriptBlock,
@@ -350,19 +351,26 @@ Deno.test('the model is asked for the number first, before the fields it writes 
   ]);
 });
 
-/** Blocks `id=`, as a host blocks its tools' own field names; in `draw_note` it is the drawing's syntax. */
-const NAMES: DetectSpec = {
+/**
+ * Blocks `id=`, as a host blocks its tools' own field names. In `draw_note`, `id='` in a tag is the
+ * drawing's syntax, so a second detector reads that tool's content.
+ */
+const NAMES = compileDetect({
   'acme.names': {
     label: 'Names',
     at: { reply: 'block' },
-    find: (text, { tool }) => {
-      const read = tool === 'draw_note' ? text.replace(/(?<=<\w+ id)=/g, ' ') : text;
-      return [...read.matchAll(/\bid=/g)].map(({ index }) => ({ start: index, end: index + 3 }));
-    },
+    patterns: [{ name: 'field', pattern: '\\bid=' }],
+    contentOf: { except: ['draw_note'] },
   },
-};
+  'acme.names_in_notes': {
+    label: 'Names',
+    at: { reply: 'block' },
+    patterns: [{ name: 'field', pattern: "\\bid=(?!')" }],
+    contentOf: { only: ['draw_note'] },
+  },
+});
 
-Deno.test("a host's detector knows whose content it reads, so markup is not taken for a leak", async () => {
+Deno.test("a host's detector says whose content it reads, so markup is not taken for a leak", async () => {
   const markup = `<leaf id='a'/>`.repeat(40);
   const { events } = await reply([[draws('one', 0, markup)]], NAMES);
   const source = eventsOf(events, 'client_renderable_draft')

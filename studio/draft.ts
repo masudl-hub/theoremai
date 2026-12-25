@@ -308,6 +308,8 @@ export interface OwnDetectorDraft {
   label: string;
   /** What it does with a match, at every boundary. */
   at: Record<Boundary, DetectAction>;
+  /** Which tools' content for the person it reads. `tools` counts for `only` and `except`. */
+  contentOf: { reads: 'everything' | 'only' | 'except'; tools: string[] };
   patterns: PatternDraft[];
   /** What a retry tells the model about a match. `''` keeps the labels'. */
   hint: string;
@@ -607,6 +609,7 @@ export function newOwnDetector(): OwnDetectorDraft {
     key: '',
     label: '',
     at: recordOf(BOUNDARIES, () => 'ignore' as const),
+    contentOf: { reads: 'everything', tools: [] },
     patterns: [newPattern()],
     hint: '',
   };

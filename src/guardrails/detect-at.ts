@@ -95,7 +95,7 @@ interface DetectScope extends LeakScope, Pick<GuardrailContext, 'givenUrls' | 'o
   callable?: readonly string[];
   /** Set where a tool's output or error is read: `injection` also reads it for orders aimed at the agent. */
   fromTool?: boolean;
-  /** The tool whose content for the person is read (`clientRenderable`), for a host's `find`. */
+  /** The tool whose content for the person is read (`clientRenderable`), for a host's `contentOf`. */
   tool?: string;
 }
 
@@ -284,13 +284,9 @@ function thrownType(err: unknown): string {
 }
 
 /** What a host's `find` matched in `text`, or how it failed. */
-function foundBy(
-  find: HostFind,
-  text: string,
-  context: Parameters<HostFind>[1] = {},
-): RedactSpan[] | FailedFind {
+function foundBy(find: HostFind, text: string, boundary?: Boundary): RedactSpan[] | FailedFind {
   try {
-    const spans = find(text, context);
+    const spans = find(text, boundary ? { boundary } : {});
     // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     const said = 'find returned no list of stretches inside the text';
     const outside = { signal: 'find_result', reason: said, summary: said } as const;
@@ -315,12 +311,7 @@ function foundBy(
   }
 }
 
-function hostReader(
-  host: HostDetector,
-  boundary: Boundary,
-  chosen: Reader['chosen'],
-  { tool }: DetectScope,
-): Reader {
+function hostReader(host: HostDetector, boundary: Boundary, chosen: Reader['chosen']): Reader {
   const rule = detectRule(host.id);
   return {
     key: host.id,
@@ -330,7 +321,7 @@ function hostReader(
     spans(text) {
       const matched = hostSpans(text, host.matchers, 'host');
       if (!host.find) return matched;
-      const found = foundBy(host.find, text, { boundary, ...(tool ? { tool } : {}) });
+      const found = foundBy(host.find, text, boundary);
       if (!Array.isArray(found)) {
         const by = `Host detector '${host.id}'`;
         return { ...found, reason: `${by} ${found.reason}`, summary: `${by} ${found.summary}` };
@@ -341,9 +332,18 @@ function hostReader(
   };
 }
 
-/** The host's own detectors that read `boundary`. */
-function hostAt(boundary: Boundary, detect: ResolvedDetect): HostDetector[] {
-  return (detect.host ?? []).filter(({ actions }) => actions[boundary] !== 'ignore');
+/** Whether a host's detector reads what `tool` makes for the person; `undefined` is no tool's content. */
+function readsContent({ contentOf }: HostDetector, tool?: string): boolean {
+  if (!contentOf) return true;
+  if ('only' in contentOf) return tool !== undefined && contentOf.only.includes(tool);
+  return tool === undefined || !contentOf.except.includes(tool);
+}
+
+/** The host's own detectors that read `boundary` in `scope`; in any scope when it is left out. */
+function hostAt(boundary: Boundary, detect: ResolvedDetect, scope?: DetectScope): HostDetector[] {
+  return (detect.host ?? []).filter(
+    (host) => host.actions[boundary] !== 'ignore' && (!scope || readsContent(host, scope.tool)),
+  );
 }
 
 /** Whether `boundary` is where a tool's output or error reaches the model. */
@@ -372,8 +372,8 @@ function readersAt(
       hit: (text, span) => hitOf(detector, text, span),
     });
   }
-  for (const host of hostAt(boundary, detect)) {
-    readers.push(hostReader(host, boundary, host.actions[boundary] as Reader['chosen'], scope));
+  for (const host of hostAt(boundary, detect, scope)) {
+    readers.push(hostReader(host, boundary, host.actions[boundary] as Reader['chosen']));
   }
   return keys ? readers.filter(({ key }) => keys.includes(key)) : readers;
 }
@@ -457,8 +457,8 @@ function hasPart(detector: Detector, scope: DetectScope): boolean {
 }
 
 /**
- * Whether any detector reads one of `boundaries`. Given the turn's `scope`, a
- * detector whose part is absent does not count: it has nothing to find.
+ * Whether any detector reads one of `boundaries`. Given the turn's scope, a
+ * detector whose part is absent does not count, nor a host's that does not read its tool's content.
  */
 function detectReads(
   boundaries: readonly Boundary[],
@@ -467,7 +467,7 @@ function detectReads(
 ): boolean {
   return boundaries.some(
     (boundary) =>
-      hostAt(boundary, detect).length > 0 ||
+      hostAt(boundary, detect, scope).length > 0 ||
       detectorsAt(boundary, detect).some((detector) => !scope || hasPart(detector, scope)),
   );
 }

@@ -53,7 +53,7 @@ function createDetectStream(
   const theirs = detectorsAt(boundary, detect).filter(
     (detector) => !(isScoped(detector) || leave.includes(detector)),
   );
-  const hosts = hostAt(boundary, detect);
+  const hosts = hostAt(boundary, detect, scope);
   if (theirs.length === 0 && hosts.length === 0) return undefined;
   const detectors = [...theirs, ...hosts.map(({ id }) => id)];
   const sources = detect.sources ?? {};

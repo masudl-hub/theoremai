@@ -55,6 +55,7 @@ import {
   IconEyeOff,
   IconFeather,
   IconFileOff,
+  IconFilter,
   IconFlag,
   IconFlame,
   IconFlask,
@@ -373,6 +374,12 @@ const HISTORY_HOLDER_SEGMENTS: Segment<'host' | 'stateless' | 'provider'>[] = [
   { value: 'host', label: 'Host', icon: IconDeviceDesktop },
   { value: 'stateless', label: 'Stateless', icon: IconBan },
   { value: 'provider', label: 'Provider', icon: IconServer },
+];
+
+const CONTENT_OF_SEGMENTS: Segment<OwnDetectorDraft['contentOf']['reads']>[] = [
+  { value: 'everything', label: 'All', icon: IconCheck },
+  { value: 'only', label: 'Only', icon: IconFilter },
+  { value: 'except', label: 'Except', icon: IconBan },
 ];
 
 /** How the studio's own providers are named. A project's provider is named by its id. */
@@ -4950,6 +4957,26 @@ function OwnDetectorPage({
         onChange={setActions}
       />
       <InspectorSection>
+        <SegmentedRow<OwnDetectorDraft['contentOf']['reads']>
+          label="Tools’ content"
+          path="guardrails.detect.*.contentOf"
+          value={detector.contentOf.reads}
+          segments={CONTENT_OF_SEGMENTS}
+          onChange={(reads) => {
+            onChange({ ...detector, contentOf: { ...detector.contentOf, reads } });
+          }}
+        />
+        {detector.contentOf.reads !== 'everything' && (
+          <NamesRow
+            label="Tools"
+            path="guardrails.detect.*.contentOf"
+            field={`own.${String(index)}.contentOf`}
+            value={detector.contentOf.tools}
+            onChange={(tools) => {
+              onChange({ ...detector, contentOf: { ...detector.contentOf, tools } });
+            }}
+          />
+        )}
         <PatternList
           detector="*"
           field={`own.${String(index)}.patterns`}

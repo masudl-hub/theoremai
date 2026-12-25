@@ -167,15 +167,14 @@ interface HostSpan {
  * boundary the detector reads, so it returns at once and does not wait on anything. If it throws,
  * or returns a span outside the text, the text does not cross. It also reads the text a trace
  * stores, where there is no `boundary`; a text it fails on there is stored as a placeholder.
- *
- * `tool` names the tool whose content for the person the text is (`clientRenderable`), so a host
- * that knows the language its tool's content is written in reads what it says and not its syntax.
- * The reply's own text has none.
  */
-type HostFind = (
-  text: string,
-  context: { boundary?: Boundary; tool?: string },
-) => readonly HostSpan[];
+type HostFind = (text: string, context: { boundary?: Boundary }) => readonly HostSpan[];
+
+/**
+ * Whose content for the person (`clientRenderable`) a host's detector reads, by tool name: `only`
+ * what those tools make and nothing else, or everything `except` what they make.
+ */
+type ContentOf = { only: readonly string[] } | { except: readonly string[] };
 
 /**
  * A detector of the host's own, under a key with a dot. It reads with `patterns`, `find`, or both,
@@ -221,6 +220,17 @@ interface HostDetectorConfig {
    */
   find?: HostFind;
   /**
+   * Which tools' content for the person it reads: only theirs, or all but theirs. Left out, it reads
+   * everything.
+   *
+   * @remarks Which tools' content for the person (`clientRenderable`) it reads. A tool may write in
+   * a language of the host's, such as markup, whose syntax is a match in a reply and not there: one
+   * detector then reads everything `except` that tool's content, and another `only` that. The
+   * reply's own text is no tool's content. A trace stores text with no tool named, so every
+   * detector cleans it.
+   */
+  contentOf?: ContentOf;
+  /**
    * One line telling the model what to leave out, sent when this detector blocks a reply that is
    * then retried.
    *
@@ -247,6 +257,7 @@ interface HostDetector {
   /** The table compiled for its patterns; absent when it has none. */
   compiled?: CompiledPatterns;
   find?: HostFind;
+  contentOf?: ContentOf;
   hint?: string;
 }
 
@@ -584,7 +595,7 @@ function isHostId(key: string): key is HostDetectorId {
 }
 
 function hostDetector(id: HostDetectorId, config: HostDetectorConfig): HostDetector {
-  const { label, action = 'ignore', at, patterns = [], compiled, find, hint } = config;
+  const { label, action = 'ignore', at, patterns = [], compiled, find, contentOf, hint } = config;
   return {
     id,
     label,
@@ -592,6 +603,7 @@ function hostDetector(id: HostDetectorId, config: HostDetectorConfig): HostDetec
     matchers: matchersOf(patterns),
     ...(compiled && patterns.length > 0 ? { compiled } : {}),
     ...(find ? { find } : {}),
+    ...(contentOf ? { contentOf } : {}),
     ...(hint ? { hint } : {}),
   };
 }
@@ -804,8 +816,25 @@ const HOST_KEYS: readonly string[] = [
   'patterns',
   'compiled',
   'find',
+  'contentOf',
   'hint',
 ] satisfies (keyof HostDetectorConfig)[];
+
+/** `contentOf` names tools under one of `only` and `except`. An empty list would read nothing, or leave nothing out. */
+function contentOfProblem(path: string, contentOf: unknown): string | undefined {
+  if (contentOf === undefined) return undefined;
+  const keys = isRecord(contentOf) ? Object.keys(contentOf) : [];
+  if (!isRecord(contentOf) || keys.length !== 1 || !['only', 'except'].includes(keys[0] ?? '')) {
+    return `${path} takes one of only and except`;
+  }
+  const [key = ''] = keys;
+  const names = contentOf[key];
+  const named =
+    Array.isArray(names) &&
+    names.length > 0 &&
+    names.every((name) => typeof name === 'string' && name.trim());
+  return named ? undefined : `${path}.${key} must be a list with at least one tool name`;
+}
 
 /** What is wrong with a detector of the host's own. It has no default, so it says what it reads with and where. */
 function hostProblem(
@@ -823,7 +852,7 @@ function hostProblem(
   if (unknown !== undefined) {
     return `${path}.${unknown} is not a setting of a detector of your own (${HOST_KEYS.join(', ')})`;
   }
-  const { label, action, at, patterns, compiled, find, hint } = rule;
+  const { label, action, at, patterns, compiled, find, contentOf, hint } = rule;
   if (typeof label !== 'string' || !label.trim()) return `${path}.label must be a non-empty string`;
   if (action !== undefined && !isAction(action))
     return `${path}.action must be one of ${ACTION_LIST}`;
@@ -836,12 +865,14 @@ function hostProblem(
   }
   return (
     atProblem(`${path}.at`, at, boundaries) ??
+    contentOfProblem(`${path}.contentOf`, contentOf) ??
     hintProblem(`${path}.hint`, hint) ??
     patternsProblem(path, patterns, compiled)
   );
 }
 
 export type {
+  ContentOf,
   DetectAction,
   DetectMatrix,
   DetectMeta,

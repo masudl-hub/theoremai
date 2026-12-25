@@ -246,6 +246,7 @@ function hostDetectorFields(path: string): [string, FieldMeta][] {
     ]),
     ...patternTail(path, 'The labels’s detect.hint.own, which names the label'),
     [`${path}.find`, field('HostFind')],
+    [`${path}.contentOf`, { ...field('ContentOf'), unset: 'It reads everything' }],
   ];
 }
 /** The rows of a detector that reads with patterns: whose it reads with. */

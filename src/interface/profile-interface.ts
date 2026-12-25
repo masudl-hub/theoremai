@@ -86,6 +86,9 @@ const hostDetector = z.object({
   actions,
   names: z.array(z.string()),
   find: z.boolean(),
+  contentOf: z
+    .union([z.object({ only: z.array(z.string()) }), z.object({ except: z.array(z.string()) })])
+    .optional(),
 });
 
 const urlAllow = z.object({ hosts: z.array(z.string()), fromTools: z.boolean() });

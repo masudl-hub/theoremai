@@ -395,6 +395,21 @@ Deno.test('the composer is the card: one surface, the same element, in either la
   }
 });
 
+Deno.test("the row's attach button is a part with a class of its own, which the card has not", async () => {
+  const drawn = composer('row');
+  const more = {
+    iface: { ...IFACE, inputs: { text: true, attachments: { accept: ['image/*'] } } },
+  };
+  const attach = () =>
+    drawn.host.querySelector('.theorem-composer-surface .theorem-composer-attach');
+  await drawn.render(undefined, more);
+  assert(attach()?.querySelector('button'), 'the attach button is in it');
+  assert(!attach()?.querySelector('textarea, [contenteditable]'), 'and the field is not');
+  await drawn.render(askOf(CARD), more);
+  assertEquals(attach(), null);
+  await drawn.close();
+});
+
 Deno.test('answers waiting to go have no Edit: they change on their card', async () => {
   const waiting = (id: string, draft: Record<string, unknown>) => ({
     id,

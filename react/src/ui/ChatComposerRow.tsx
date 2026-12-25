@@ -493,7 +493,10 @@ function RowSurface(
   > & { stacked: boolean },
 ) {
   const { card } = props;
-  const attach = props.attach && !card ? <StackItem>{props.attach}</StackItem> : null;
+  const attach =
+    props.attach && !card ? (
+      <StackItem className="theorem-composer-attach">{props.attach}</StackItem>
+    ) : null;
   return (
     <Card
       elevation="none"

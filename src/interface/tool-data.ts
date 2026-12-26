@@ -30,7 +30,7 @@ function phaseStateWithoutData(state: PhaseState): PhaseState {
       return rest;
     }
     case 'complete': {
-      const { readBack: _readBack, parts, ...rest } = state;
+      const { readBack: _readBack, modelRead: _modelRead, parts, ...rest } = state;
       const shown = parts?.filter(isShownPart) ?? [];
       return { ...rest, output: null, ...(shown.length > 0 ? { parts: shown } : {}) };
     }

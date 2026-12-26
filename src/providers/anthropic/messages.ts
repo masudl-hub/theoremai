@@ -64,6 +64,7 @@ const RESULT_PARTS: ReadonlySet<InteractionPart['type']> = new Set(['text', 'ima
 /** Text by another name: sent as text, as `text/*` is. */
 const TEXT_TYPES: ReadonlySet<string> = new Set([
   'application/json',
+  'application/javascript',
   'application/x-javascript',
   'application/x-python',
 ]);
@@ -171,14 +172,24 @@ function resultBlock(message: TurnHistoryMessage): JsonObject {
   };
 }
 
+/**
+ * An empty result for each call of a reply that ended the turn, as a structured answer does.
+ * why: the history holds that answer as words, and the API refuses a call with no result after it.
+ */
+function answerResults(reply: readonly JsonObject[]): JsonObject[] {
+  return reply.flatMap((block) =>
+    block.type === 'tool_use' ? [{ type: 'tool_result', tool_use_id: block.id ?? '' }] : [],
+  );
+}
+
 /** A user message as it first went out, when its words are still the same. */
 function askedBlocks(message: TurnHistoryMessage, sent: SentText | undefined): JsonObject[] {
   const blocks = contentBlocks(historyMessageParts(message));
-  const words = blocks.filter((block) => block.type === 'text');
-  const text = words.length === 1 ? words[0]?.text : undefined;
-  if (!sent || (text !== sent.text && text !== withoutUserFence(sent.text))) return blocks;
-  const files = blocks.filter((block) => block.type !== 'text');
-  return files.toSpliced(sent.block, 0, ...textBlock(sent.text));
+  if (!sent) return blocks;
+  const at = blocks.findIndex(({ type }) => type === 'text');
+  const text = blocks[at]?.text;
+  if (text !== sent.text && text !== withoutUserFence(sent.text)) return blocks;
+  return blocks.toSpliced(at, 1).toSpliced(sent.block, 0, ...textBlock(sent.text));
 }
 
 /** What to keep of a user message that a host's history may hold in another form: tagged, or with files. */
@@ -228,8 +239,11 @@ function wireMessages(
       continue;
     }
     results = undefined;
-    if (historyMessageRole(message) === 'assistant')
-      push('assistant', written.get(message) ?? assistantBlocks(message));
+    if (historyMessageRole(message) === 'assistant') {
+      const reply = written.get(message);
+      push('assistant', reply ?? assistantBlocks(message));
+      if (reply && !message.tool_calls) push('user', answerResults(reply));
+    }
     // why: a later system message goes on the user's side; only some models take one mid-conversation.
     else {
       const blocks = askedBlocks(message, before.get(message));

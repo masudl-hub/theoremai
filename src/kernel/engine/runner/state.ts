@@ -43,7 +43,7 @@ import type {
   TurnToolResult,
 } from '../../types.ts';
 import type { TurnInjectStage } from '../../vocabulary.ts';
-import type { RefusedMediaTry } from './refused-media.ts';
+import { dropRefusedBefore, type RefusedMediaTry } from './refused-media.ts';
 import type { ItemFailure } from './schema-validation.ts';
 import type { CallUsage } from './usage.ts';
 
@@ -87,7 +87,7 @@ interface StepExecutionState {
    * (`partialReply` `continue`): its text joins the reply with no break.
    */
   goesOnFromFailedCall?: true;
-  /** The files this turn's refused calls went without: each type the provider named once, or every file once. */
+  /** The files this turn's refused calls went without: those of each type the provider named, or every file once. */
   mediaTry?: RefusedMediaTry;
   mediaRefused?: MediaRefused;
   allEmittedEvents: TurnEvent[];
@@ -354,6 +354,7 @@ function openTurnState(args: {
       state.continuesReply = true;
       carryReplyReads(state, args.request.input?.history ?? []);
     }
+    dropRefusedBefore(state, args.request?.providerState, profile.labels);
     const before = state.currentHistory.length;
     appendUserInput(state, generation.input);
     if (state.currentHistory.length > before) state.openingAt = before;

@@ -341,7 +341,7 @@ export const anthropicMessages: Protocol<AnthropicMessagesOptions, SavedReplies>
   endpoints: { text: '/messages' },
   operationNames: { text: 'chat' },
   options: z.strictObject({ cache: cache.optional() }),
-  continuation: { version: 1, schema: state },
+  continuation: { version: 1, schema: state, afterAnswer: true },
   error({ status, body }) {
     const stated = statedError(body);
     const head = `Messages HTTP ${status}`;

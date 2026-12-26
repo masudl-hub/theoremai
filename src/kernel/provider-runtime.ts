@@ -7,6 +7,7 @@ import {
   throwIfAborted,
 } from '../guardrails/error.ts';
 import { labelText } from '../guardrails/labels.ts';
+import { ANSWER_TOOL } from './answer-tool.ts';
 import {
   historyHash,
   type ProviderCheckpoint,
@@ -677,6 +678,12 @@ export function registeredTurnModel(
               }
             : { role: 'user', parts: req.input },
         );
+      // why: The history holds an answer given through the answer tool as the reply's JSON, not as a call.
+      const answer =
+        protocol.continuation?.afterAnswer &&
+        req.wireTools?.some((tool) => tool.name === ANSWER_TOOL)
+          ? pending.find((entry) => entry.name === ANSWER_TOOL)
+          : undefined;
       const checkpoint = await checkpointProviderState(
         provider,
         binding,
@@ -684,11 +691,17 @@ export function registeredTurnModel(
         terminal.state,
         [
           ...history,
-          ...stepReplyMessages({
-            text,
-            structured,
-            calls: pending.map((entry, index) => (index === 0 ? { ...entry, reasoning } : entry)),
-          }),
+          ...stepReplyMessages(
+            answer
+              ? { text, structured: answer.arguments, calls: [] }
+              : {
+                  text,
+                  structured,
+                  calls: pending.map((entry, index) =>
+                    index === 0 ? { ...entry, reasoning } : entry,
+                  ),
+                },
+          ),
         ],
         { ...restored.wireCallIds, ...wireCallIds },
       );

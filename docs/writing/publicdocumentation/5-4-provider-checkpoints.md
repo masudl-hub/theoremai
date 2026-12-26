@@ -88,6 +88,7 @@ interface ProviderCheckpoint {
   coveredHistoryHash: string;       // SHA-256 digest of the covered transcript prefix
   data: unknown;                    // Protocol-specific state payload (validated by schema)
   wireCallIds?: Record<string, string>; // Mapping between host tool IDs and upstream wire IDs
+  refusedMedia?: { types: string[]; said: string }; // File types the provider could not read, left out of the next turn's history
 }
 ```
 

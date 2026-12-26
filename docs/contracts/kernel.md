@@ -873,6 +873,11 @@ and a live session sends Gemini the same text. Replaying a settled call without
 one throws. A host that formats a result without `modelText` through
 `formatToolResult` has no profile in hand. The matches of every detector are
 replaced, except those of `email`, `phone`, and `bank_account`.
+A `complete` event also carries `modelRead`: the places in `parts` of the media the model
+read. History replays those parts with the text, so the next turn's model reads the same
+files again, and they count as input again. It leaves out a reference, a part of a hidden
+tool, a part the guards changed for the person alone, and the bytes of a tool with
+`keepsMedia: false`.
 Its `output` (and an `error`'s message) is what the person is shown, read at
 `tool_shown_<kind>` apart from `readBack`; neither read changes the other.
 The text parts and text files the model reads are read at `tool_output_<kind>` with the result; a
@@ -2277,9 +2282,14 @@ type it refused (the `error` event's `refusedMedia`), the call goes without ever
 of that type, in this turn and in the conversation, and keeps every other file. A
 named `image/*`, `audio/*` or `video/*` is every file of that kind. The
 call is sent again once for each type named, so a provider that names one type per
-refusal costs one more call per type. When the protocol names no type, the call goes
+refusal costs one more call per type. A type named again, because a later tool returned
+another such file, is dropped again. The turn's checkpoint keeps the named types
+(`refusedMedia`), so the next turn on the same provider and model leaves the files of
+those types in the history out before its first call. A new file of such a type is sent,
+so the provider reads or refuses it. When the protocol names no type, the call goes
 without this turn's files, or without the conversation's when this turn has none, once
-a turn. A note takes each file's place: the labels `turn.media_refused_image`,
+a turn. A note stands for each file, in the file's place in a tool's result and after the
+rest of a user's message: the labels `turn.media_refused_image`,
 `turn.media_refused_video`, and `turn.media_refused_file`, or `turn.media_refused_tool`
 for a file a tool returned. If the call is accepted, the turn goes on, and
 `done.mediaRefused` names the files
@@ -2655,7 +2665,7 @@ fails).
 for each media part of a completed tool call, where the call stands in the reply, with
 `fromTool: true`. Bytes keep `data` and `sent`. A reference keeps `uri` and `type` and is always
 `sent`. An address inside a tool's output never becomes a block. `historyFromTranscriptBlocks`
-ignores media blocks: the model reads a tool's media only in the turn that ran it.
+ignores media blocks: the tool's own block holds what the model read of its media (`modelRead`).
 
 Every block can carry `host`, a JSON object of the host's own values, such as the id of the
 record that holds the block. No fold reads it, and `historyFromTranscriptBlocks` ignores it. A

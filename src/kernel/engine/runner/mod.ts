@@ -85,6 +85,7 @@ import {
 import { sumEventTokens, sumTurnTokens } from '../usage.ts';
 import { runAttemptsWithValidation } from './gates.ts';
 import { createAgentCaller, NESTED_THROWS, turnError } from './nested.ts';
+import { withRefusedMedia } from './refused-media.ts';
 import {
   applyTurnStage,
   type LateResultsAt,
@@ -492,7 +493,7 @@ async function* emitTurn(args: {
         'providerContinuation' in profile && profile.providerContinuation?.history === 'stateless'
       ) &&
       (!state.lastStop || ['completed', 'tool', 'gate'].includes(state.lastStop.kind))
-        ? { providerState: state.providerState }
+        ? { providerState: withRefusedMedia(state.providerState, state.mediaTry) }
         : {}),
       traceparent: state.trace.root.traceparent(),
       ...(tokens ? { tokens } : {}),

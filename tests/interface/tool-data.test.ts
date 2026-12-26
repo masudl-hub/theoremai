@@ -43,6 +43,7 @@ Deno.test('a completed call keeps its label and the media it sent, not its outpu
     phase: 'complete',
     output: { deleted: 'lamp.jpg' },
     readBack: 'deleted lamp.jpg',
+    modelRead: [0, 1, 2],
     activityPast: 'Deleted the photo',
     parts: [
       { type: 'text', text: 'deleted' },

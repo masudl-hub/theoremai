@@ -91,7 +91,6 @@ import {
   modelResultFromOutput,
   outcomeFromUnauth,
   parseToolOutput,
-  readParts,
   refusedCredentialOutcome,
   resolveToolAuth,
   type SignedInSend,
@@ -141,7 +140,12 @@ export {
 } from './permission.ts';
 
 import { decidedAccessForCall } from './access.ts';
-import { checkedToolOutputParts, toolOutputPartIssues } from './output-parts.ts';
+import {
+  checkedToolOutputParts,
+  modelReadPlaces,
+  readParts,
+  toolOutputPartIssues,
+} from './output-parts.ts';
 import { type SchemaIssue, schemaIssueDetails } from './schema-issues.ts';
 import { UncheckedOutput } from './unchecked-output.ts';
 
@@ -383,6 +387,8 @@ interface ResultGuard {
   shown: (value: unknown) => Generator<TurnEvent, unknown>;
   /** The parts the person is shown, each read with a text file's bytes decoded; one a match blocks is left out. */
   shownParts: (parts: readonly ToolOutputPart[]) => Generator<TurnEvent, ToolOutputPart[]>;
+  /** false: the tool set `keepsMedia: false`. */
+  keepsMedia: boolean;
 }
 
 /** What the model reads back from a call. */
@@ -468,6 +474,7 @@ function completeEvent(
     outputRaw: unknown;
     modelResult: ModelToolResult;
     parts: readonly ToolOutputPart[];
+    keepsMedia: boolean;
     labels?: ToolLabels;
     labelName?: LabelName;
     labelFailed?: true;
@@ -475,6 +482,12 @@ function completeEvent(
   },
 ): TurnEvent {
   const { input, outputRaw, modelResult, parts, loadedTools } = settled;
+  // why: `keepsMedia: false` gives a file to the model on this call only, so no later turn replays it.
+  const read = (modelResult.hidden ? undefined : modelResult.parts) ?? [];
+  const modelRead = modelReadPlaces(
+    settled.keepsMedia ? read : read.filter((part) => part.type === 'text'),
+    parts,
+  );
   const activityPast = settled.labelFailed
     ? failedActivityOf(base)
     : pastActivity(settled.labels, input, outputRaw, settled.labelName);
@@ -483,6 +496,7 @@ function completeEvent(
     output: outputRaw,
     readBack: formatToolResult(modelResult),
     ...(parts.length ? { parts: [...parts] } : {}),
+    ...(modelRead.length ? { modelRead } : {}),
     ...(modelResult.hidden ? { hidden: true as const } : {}),
     ...(activityPast ? { activityPast } : {}),
     ...(loadedTools ? { loadedTools: [...loadedTools] } : {}),
@@ -567,6 +581,7 @@ async function* settleToolCall(args: {
         outputRaw: shownFiles(yield* guard.shown(withFileTexts(outputRaw)), outputRaw),
         modelResult,
         parts: yield* guard.shownParts(modelResult.media ?? []),
+        keepsMedia: guard.keepsMedia,
         labels: args.labels,
         labelName: args.labelName,
         ...(post?.labelFailed ? { labelFailed: true as const } : {}),
@@ -751,6 +766,7 @@ function resultGuard(
     };
   const shown = (value: unknown) => showValue(value, inputs);
   const shownParts = (parts: readonly ToolOutputPart[]) => showParts(parts, inputs);
+  const keepsMedia = keepsMediaOf(tool) !== false;
   const service = isGateResumeGranted(ctx.resume) ? signInService(tool, ctx.resume) : undefined;
   if (!service) {
     return {
@@ -759,6 +775,7 @@ function resultGuard(
       handlerEvents,
       shown,
       shownParts,
+      keepsMedia,
     };
   }
   const note = labelText('sign_in.done', { service }, ctx.profile.labels);
@@ -768,6 +785,7 @@ function resultGuard(
     handlerEvents,
     shown,
     shownParts,
+    keepsMedia,
   };
 }
 

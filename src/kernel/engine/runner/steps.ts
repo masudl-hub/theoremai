@@ -583,7 +583,7 @@ function settleFailedCall(
  * kept or taken back as `partialReply` says (`settleFailedCall`), and a `resend` event tells the
  * host. The turn's step count and what it has read stay as they were.
  * A call the provider refused while it carried files goes again without the files of each type
- * the provider named, once per type; when it names none, once a turn without every file, and
+ * the provider named; when it names none, once a turn without every file, and
  * those files are reported as refused only if that call is accepted.
  */
 async function* executeResumedStep(

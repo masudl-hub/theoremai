@@ -807,6 +807,7 @@ export interface ToolCallEdit {
  * - `complete` — `output`, as the person is shown it (read at `tool_shown_<kind>`); `awaiting`
  *   when it asked the user something; `parts` for what it returned beside its output: media
  *   the model read (`sent` when the person is shown it too) and references only the person sees;
+ *   `modelRead` is the places in `parts` the history replays to the model;
  *   `readBack` is the text the model reads back, after guardrails;
  *   `activityPast` is the tool's past activity label filled from its input and output, or its
  *   failed label when a `post_tool` handler asked for it (`labelFailed`).
@@ -830,6 +831,12 @@ export type ToolPhaseEvent = ToolPhaseBase &
         awaiting?: boolean;
         readBack?: string;
         parts?: ToolOutputPart[];
+        /**
+         * The places in `parts` of what the model read beside `readBack`, for the history to replay.
+         * A part the guards changed for the person alone is not among them, nor is a file of a tool
+         * with `keepsMedia: false`.
+         */
+        modelRead?: number[];
         /** The tool is hidden: the model read only `readBack`, none of the output or `parts`. */
         hidden?: true;
         activityPast?: string;
@@ -879,6 +886,7 @@ const toolPhaseEvent = z.discriminatedUnion('phase', [
     awaiting: z.boolean().optional(),
     readBack: z.string().optional(),
     parts: z.array(toolOutputPart).optional(),
+    modelRead: z.array(z.number().int().min(0)).optional(),
     hidden: z.literal(true).optional(),
     activityPast: z.string().optional(),
     tokens: turnTokens.optional(),

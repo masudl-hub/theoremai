@@ -22,6 +22,11 @@ export interface ProviderCheckpoint {
   data: JsonValue;
   /** The wire's own id for each Theorem call id the saved state holds, sent back in its place. */
   wireCallIds?: Record<string, string>;
+  /**
+   * The file types this model's provider named as ones it cannot read, and its words. The next turn
+   * on the model reads the history without them, as this one did, so the saved state still fits.
+   */
+  refusedMedia?: { types: string[]; said: string };
 }
 export const providerCheckpointSchema: z.ZodType<ProviderCheckpoint> = z.strictObject({
   protocol: z.string().min(1),
@@ -34,6 +39,7 @@ export const providerCheckpointSchema: z.ZodType<ProviderCheckpoint> = z.strictO
   coveredHistoryHash: z.string(),
   data: jsonValueSchema,
   wireCallIds: z.record(z.string().min(1), z.string().min(1)).optional(),
+  refusedMedia: z.strictObject({ types: z.array(z.string().min(1)), said: z.string() }).optional(),
 });
 
 /** Why a saved continuation was dropped and the conversation sent from the transcript. */
@@ -79,14 +85,16 @@ export const providerContinuationSchema: z.ZodType<ProviderContinuationPolicy> =
 });
 
 const SENT_USER_TEXT =
-  /^(?:<turn_context from="(?:server|client)">\n[\s\S]*?\n<\/turn_context>\n\n)*<user_data(?: id="[^"\n]*")?>\n([\s\S]*)\n<\/user_data>$/;
+  /^(?:<turn_context from="(?:server|client)">\n[\s\S]*?\n<\/turn_context>\n\n)*<user_data(?: id="[^"\n]*")?>\n([\s\S]*)\n<\/user_data>([\s\S]*)$/;
 
 /**
  * A user message without what a turn sends around it, the `<user_data>` tags and any
- * `<turn_context>` blocks before them; a host's history has neither.
+ * `<turn_context>` blocks before them; a host's history has neither. What follows the tags, such as
+ * the note for a file the provider refused, stays.
  */
 export function withoutUserFence(text: string): string {
-  return text.match(SENT_USER_TEXT)?.[1] ?? text;
+  const sent = text.match(SENT_USER_TEXT);
+  return sent ? `${sent[1] ?? ''}${sent[2] ?? ''}` : text;
 }
 
 /**

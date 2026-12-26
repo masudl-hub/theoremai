@@ -29,6 +29,7 @@ interface Reply {
   calls?: [name: string, input: Block][];
 }
 
+const WAV = { mimeType: 'audio/wav', data: 'UklGRg==' };
 const PNG = { mimeType: 'image/png', data: 'iVBORw0KGgoAAAA=' };
 
 /** A signature as the API's holds: good only behind the same system, tools and messages. */
@@ -85,7 +86,7 @@ async function replyRows(body: Body, reply: Reply, id: number): Promise<Block[]>
 }
 
 /** A host that keeps its own history and the checkpoint, against an API that checks each body. */
-function chat(replies: Reply[]) {
+function chat(replies: Reply[], outputs?: { structured: string }) {
   const scope = createKernelScope();
   const provider = scope.providers.register(anthropicProvider, { keySlot: 'anthropic' });
   scope.tools.register(askUserTool);
@@ -105,6 +106,45 @@ function chat(replies: Reply[]) {
       return { result: `${city}: 4 degrees` };
     },
   });
+  const media = {
+    category: 'test',
+    access: 'read-only' as const,
+    paths: ['*'],
+    loadTier: 'T0' as const,
+    permission: 'auto' as const,
+    input: z.strictObject({}),
+    output: z.object({ line: z.string(), parts: z.array(z.unknown()).optional() }),
+  };
+  scope.tools.register({
+    ...media,
+    type: 'function',
+    name: 'film',
+    description: 'Films, and streams its work.',
+    handler: async function* () {
+      yield { kind: 'progress', data: { at: 'half' } };
+      yield { kind: 'draft', text: 'DRAFT' };
+      await Promise.resolve();
+      yield {
+        kind: 'complete',
+        output: { line: 'Filmed.', parts: [{ type: 'image', ...PNG }] },
+      };
+    },
+  });
+  scope.tools.register({
+    ...media,
+    type: 'function',
+    name: 'record',
+    description: 'Records a sound.',
+    handler: () => ({ line: 'Recorded.', parts: [{ type: 'audio', ...WAV }] }),
+  });
+  scope.schemas.register('degrees', {
+    jsonSchema: {
+      type: 'object',
+      properties: { degrees: { type: 'number' } },
+      required: ['degrees'],
+      additionalProperties: false,
+    },
+  });
   scope.profiles.register(
     defineProfile({
       id: 'worker',
@@ -113,13 +153,14 @@ function chat(replies: Reply[]) {
       models: { main: provider.model('anthropicMessages', 'claude-haiku-5-5') },
       inputs: {
         text: true,
-        attachments: { accept: ['image/*'] },
+        attachments: { accept: ['image/*', 'application/javascript'] },
         voice: { accept: ['audio/wav'] },
         maxFiles: 2,
         maxBytes: 1_000,
         maxTurnBytes: 2_000,
       },
-      tools: { allow: ['weather', 'ask_user'] },
+      tools: { allow: ['weather', 'ask_user', 'film', 'record'] },
+      ...(outputs ? { outputs } : {}),
       maxSteps: 4,
       turnBehaviour: {
         resumption: { autoContinue: ['provider_error'], partialReply: 'retract' },
@@ -228,7 +269,7 @@ Deno.test('Claude asks the person with ask_user, and their answer is the next me
 Deno.test('a Claude turn goes on without a sound it cannot read, and says so', async () => {
   const { bodies, say } = chat([{ text: 'No sound came.' }]);
   const events = await say('What do I say?', {
-    voice: [{ mimeType: 'audio/wav', data: 'UklGRg==' }],
+    voice: [WAV],
   });
   assertEquals(stopsOf([events]), ['completed']);
   assertEquals(bodies.length, 1);
@@ -236,4 +277,58 @@ Deno.test('a Claude turn goes on without a sound it cannot read, and says so', a
   assertEquals(done?.type === 'done' && done.mediaRefused?.dropped, [
     { mimeType: 'audio/wav', from: 'input' },
   ]);
+});
+
+Deno.test('a tool that streams its work gives Claude its final result alone, and its picture again next turn', async () => {
+  const { bodies, say } = chat([{ calls: [['film', {}]] }, { text: 'Filmed.' }, { text: 'Red.' }]);
+  const first = await say('Film it.');
+  const phases = first.flatMap((event) => (event.type === 'tool' ? [event.tool.phase] : []));
+  assertEquals(phases.includes('progress') && phases.includes('complete'), true);
+  assertEquals(stopsOf([first, await say('What colour was it?')]), ['completed', 'completed']);
+  assertEquals(thinkingOf(bodies), [2, 2]);
+  assertEquals(JSON.stringify(bodies).includes('DRAFT'), false);
+  assertEquals(bodies[2]?.messages[2], bodies[1]?.messages[2]);
+  assertEquals(JSON.stringify(bodies[2]?.messages[2]).includes(PNG.data), true);
+});
+
+Deno.test('Claude keeps its thinking after an answer given through the answer tool', async () => {
+  const { bodies, say } = chat(
+    [
+      { calls: [['weather', { city: 'Oslo' }]] },
+      { calls: [['final_answer', { degrees: 4 }]] },
+      { calls: [['final_answer', { degrees: 8 }]] },
+      { calls: [['final_answer', { degrees: 16 }]] },
+    ],
+    { structured: 'degrees' },
+  );
+  const turns = [await say('Oslo?'), await say('Double it.'), await say('Again.')];
+  assertEquals(stopsOf(turns), ['completed', 'completed', 'completed']);
+  assertEquals(thinkingOf(bodies), [3, 3]);
+});
+
+Deno.test('Claude keeps its thinking while a sound it cannot read is in the history', async () => {
+  const { bodies, say } = chat([
+    { text: 'No sound came.' },
+    { calls: [['record', {}]] },
+    { calls: [['record', {}]] },
+    { text: 'Recorded twice.' },
+    { text: 'Bye.' },
+  ]);
+  const turns = [
+    await say('What do I say?', { voice: [WAV], attachments: [PNG] }),
+    await say('Record two clips.'),
+    await say('Bye.'),
+  ];
+  assertEquals(stopsOf(turns), ['completed', 'completed', 'completed']);
+  assertEquals(bodies.length, 5);
+  assertEquals(thinkingOf(bodies), [4, 4]);
+  assertEquals(JSON.stringify(bodies).includes(WAV.data), false);
+});
+
+Deno.test('Claude reads a JavaScript file as text', async () => {
+  const { bodies, say } = chat([{ text: '42' }]);
+  const code = { mimeType: 'application/javascript', data: btoa('let a = 42;') };
+  assertEquals(stopsOf([await say('What is a?', { attachments: [code] })]), ['completed']);
+  const sent = bodies[0]?.messages[0]?.content.find((block) => block.type === 'document');
+  assertEquals(sent?.source, { type: 'text', media_type: 'text/plain', data: 'let a = 42;' });
 });

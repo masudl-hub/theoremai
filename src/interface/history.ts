@@ -7,6 +7,7 @@ import { lateResultsMessage } from '../guardrails/tool-fence.ts';
 import { stepReplyMessages } from '../kernel/interaction-parts.ts';
 import { mediaKindForMime } from '../kernel/registry/catalog.ts';
 import { formatToolFailureForModel, formatToolResult } from '../kernel/tools/model-text.ts';
+import { readParts } from '../kernel/tools/output-parts.ts';
 import { keptReply, type ToolCallRequest } from '../kernel/turn-events.ts';
 import type { InteractionPart, TurnBlob, TurnEvent, TurnHistoryMessage } from '../kernel/types.ts';
 import { applyToolEvent, toolCallRanWith } from './tool-calls.ts';
@@ -95,19 +96,30 @@ function appendUserDraftToHistory(
   return [...history, { role: 'user', parts }];
 }
 
-function toolResultMessage(tool: ToolCallRequest, content: string): TurnHistoryMessage {
-  return { role: 'tool', tool_call_id: tool.callId, name: tool.name, content };
+function toolResultMessage(tool: ToolCallRequest, result: ToolResult): TurnHistoryMessage {
+  return { role: 'tool', tool_call_id: tool.callId, name: tool.name, ...result };
+}
+
+/** What the model read of a settled call: its text, and the parts beside it. */
+type ToolResult = Pick<TurnHistoryMessage, 'parts'> & { content: string };
+
+function toolResult(call: ToolCall, content: string): ToolResult {
+  const { state } = call;
+  // why: A call that went on in the background left the model its text alone.
+  if (call.detached || state?.phase !== 'complete' || 'setBy' in state) return { content };
+  const parts = readParts((state.modelRead ?? []).flatMap((at) => state.parts?.[at] ?? []));
+  return { content, ...(parts.length ? { parts } : {}) };
 }
 
 function appendToolCallPair(
   history: TurnHistoryMessage[],
   tool: ToolCallRequest,
-  content: string,
+  result: ToolResult,
 ): TurnHistoryMessage[] {
   return [
     ...history,
     ...stepReplyMessages({ text: '', calls: [tool] }),
-    toolResultMessage(tool, content),
+    toolResultMessage(tool, result),
   ];
 }
 
@@ -116,7 +128,7 @@ function appendToolExchangeToHistory(
   history: TurnHistoryMessage[],
   call: ToolCall,
 ): TurnHistoryMessage[] {
-  return appendToolCallPair(history, historyToolCall(call), toolReadBack(call));
+  return appendToolCallPair(history, historyToolCall(call), toolResult(call, toolReadBack(call)));
 }
 
 function historyToolCall(call: ToolCall): ToolCallRequest {
@@ -141,7 +153,9 @@ function appendToolDenialToHistory(
     code: 'denied',
     message: labelText('session.tool_denied', { tool: tool.name }, labels),
   };
-  return appendToolCallPair(history, tool, formatToolResult(formatToolFailureForModel(failure)));
+  return appendToolCallPair(history, tool, {
+    content: formatToolResult(formatToolFailureForModel(failure)),
+  });
 }
 
 /**
@@ -170,9 +184,10 @@ function appendToolStepToHistory(
   gated: GatedCalls = 'omit',
 ): TurnHistoryMessage[] {
   const { text, calls } = step;
-  const entries = calls.flatMap((call): { tool: ToolCallRequest; content?: string }[] => {
+  const entries = calls.flatMap((call): { tool: ToolCallRequest; result?: ToolResult }[] => {
     const content = settledToolContent(call);
-    if (content !== undefined) return [{ tool: historyToolCall(call), content }];
+    if (content !== undefined)
+      return [{ tool: historyToolCall(call), result: toolResult(call, content) }];
     return gated === 'open' && call.state?.phase === 'gate'
       ? [{ tool: historyToolCall(call) }]
       : [];
@@ -180,8 +195,8 @@ function appendToolStepToHistory(
   return [
     ...history,
     ...stepReplyMessages({ text, calls: entries.map(({ tool }) => tool) }),
-    ...entries.flatMap(({ tool, content }) =>
-      content === undefined ? [] : [toolResultMessage(tool, content)],
+    ...entries.flatMap(({ tool, result }) =>
+      result === undefined ? [] : [toolResultMessage(tool, result)],
     ),
   ];
 }

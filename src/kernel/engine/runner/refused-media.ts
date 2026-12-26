@@ -1,4 +1,5 @@
 import { labelText } from '../../../guardrails/labels.ts';
+import type { ProviderCheckpoint } from '../../checkpoint.ts';
 import type { MediaRefused, RefusedMedia } from '../../turn-events.ts';
 import type { InteractionPart, Profile, TurnHistoryMessage } from '../../types.ts';
 import type { StepExecutionState } from './state.ts';
@@ -8,7 +9,7 @@ export interface RefusedMediaTry {
   dropped: RefusedMedia[];
   said: string;
   originals: Map<number, TurnHistoryMessage>;
-  /** The types the provider named, each one dropped once; empty when it named none, and only then are `originals` kept. */
+  /** The types the provider named, dropped wherever they stand; empty when it named none, and only then are `originals` kept. */
   named: Set<string>;
 }
 
@@ -47,8 +48,8 @@ function refusedAt(state: StepExecutionState): number[] {
 }
 
 /**
- * Whether the next call has a file to go without. Named types are new to this turn's tries and
- * held by a message; with none named, any file will do, once a turn.
+ * Whether the next call has a file to go without: one of a named type, or with none named any
+ * file, once a turn. A named type may come back, when a later tool returns another such file.
  */
 export function canDropMedia(
   state: StepExecutionState,
@@ -57,14 +58,15 @@ export function canDropMedia(
 ): boolean {
   if (!named?.length) return !tried && state.currentHistory.some(holdsMedia);
   if (tried && tried.named.size === 0) return false;
-  const fresh = new Set(named.map(typeKey).filter((type) => !tried?.named.has(type)));
+  const types = new Set(named.map(typeKey));
   return state.currentHistory.some((message) =>
-    message.parts?.some((part) => isNamed(part, fresh)),
+    message.parts?.some((part) => isNamed(part, types)),
   );
 }
 
 /**
- * Puts a note where each file was, so the model knows what it could not read: the files of each
+ * Puts a note for each file, in its place in a tool's result and after the rest of a user's
+ * message, so the model knows what it could not read: the files of each
  * type the provider named, wherever the conversation holds them, or else every file at
  * `refusedAt`.
  */
@@ -81,7 +83,7 @@ export function dropMedia(
     originals: new Map(),
     named: new Set(),
   };
-  next.said = next.said ? `${next.said}\n${said}` : said;
+  if (!next.said.includes(said)) next.said = next.said ? `${next.said}\n${said}` : said;
   const types = new Set((named ?? []).map(typeKey));
   for (const type of types) next.named.add(type);
   const drops = (part: InteractionPart) => (types.size > 0 ? isNamed(part, types) : isMedia(part));
@@ -91,17 +93,19 @@ export function dropMedia(
     if (!message?.parts?.some(drops)) continue;
     const from = index < state.turnStart ? 'history' : message.role === 'tool' ? 'tool' : 'input';
     if (types.size === 0) next.originals.set(index, message);
-    state.currentHistory[index] = {
-      ...message,
-      parts: message.parts.map((part) => {
-        if (!drops(part) || part.type === 'text') return part;
-        next.dropped.push({ mimeType: part.mimeType, from });
-        return {
-          type: 'text',
-          text: labelText(noteKey(part.mimeType, message.role === 'tool'), {}, labels),
-        };
-      }),
-    };
+    const kept: InteractionPart[] = [];
+    const notes: InteractionPart[] = [];
+    for (const part of message.parts) {
+      if (!drops(part) || part.type === 'text') {
+        kept.push(part);
+        continue;
+      }
+      next.dropped.push({ mimeType: part.mimeType, from });
+      const text = labelText(noteKey(part.mimeType, message.role === 'tool'), {}, labels);
+      // why: A host's history puts a user's files before their words, so a note in a file's place would read elsewhere next turn.
+      (message.role === 'user' ? notes : kept).push({ type: 'text', text });
+    }
+    state.currentHistory[index] = { ...message, parts: [...kept, ...notes] };
   }
   return next;
 }
@@ -109,6 +113,32 @@ export function dropMedia(
 /** The retry failed as well, and the files it went without come back. */
 export function restoreMedia(state: StepExecutionState, tried: RefusedMediaTry): void {
   for (const [at, message] of tried.originals) state.currentHistory[at] = message;
+}
+
+/**
+ * Leaves the files of the types an earlier turn's checkpoint names out of the history that turn's
+ * state covers, before the first call. A new file is sent, so the provider has its say on it.
+ */
+export function dropRefusedBefore(
+  state: StepExecutionState,
+  checkpoint: ProviderCheckpoint | undefined,
+  labels: Profile['labels'],
+): void {
+  const { binding } = state.trace;
+  const refused = checkpoint?.refusedMedia;
+  if (!refused || checkpoint.provider !== binding?.provider || checkpoint.apiId !== binding.apiId)
+    return;
+  state.mediaTry = dropMedia(state, refused.said, labels, refused.types, undefined);
+  if (state.mediaTry.dropped.length > 0) state.mediaRefused = refusedReport(state.mediaTry);
+}
+
+/** The turn's checkpoint, with the types its provider named for the next turn to leave out. */
+export function withRefusedMedia(
+  checkpoint: ProviderCheckpoint,
+  tried: RefusedMediaTry | undefined,
+): ProviderCheckpoint {
+  if (!tried?.named.size) return checkpoint;
+  return { ...checkpoint, refusedMedia: { types: [...tried.named], said: tried.said } };
 }
 
 /** What the host reads on `done`. */

@@ -174,6 +174,11 @@ export interface Continuation<S> {
   schema: z.ZodType<S>;
   /** Options that change what saved state means; a checkpoint is reused only when they match. */
   keyOptions?: readonly string[];
+  /**
+   * The protocol goes on from a reply that ended in the answer tool's call, which the history holds
+   * as the reply's JSON with no call and no result. Absent: such a turn goes on from the history.
+   */
+  afterAnswer?: true;
 }
 
 /** One kind of media an embedding model takes: its MIME types, and how many one input may hold when the provider caps it. */

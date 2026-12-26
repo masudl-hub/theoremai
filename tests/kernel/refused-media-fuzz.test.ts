@@ -80,10 +80,10 @@ Deno.test('a file a tool returned gets the tool note, replayed or not, and only 
   assertEquals(history[0]?.parts, [
     { type: 'text', text: labelText('turn.media_refused_tool', {}) },
   ]);
-  assertEquals(history[1]?.parts?.[0], {
-    type: 'text',
-    text: labelText('turn.media_refused_file', {}),
-  });
+  assertEquals(history[1]?.parts, [
+    { type: 'text', text: 'read' },
+    { type: 'text', text: labelText('turn.media_refused_file', {}) },
+  ]);
   assertEquals(history[2]?.parts, [
     { type: 'text', text: labelText('turn.media_refused_tool', {}) },
     file('text/csv'),
@@ -104,7 +104,7 @@ Deno.test('a named kind takes every file of that kind, and a type of it named la
     tried.dropped.map((d) => d.mimeType),
     ['image/png', 'Image/SVG+xml', 'image/x-icon'],
   );
-  assertEquals(history[0]?.parts?.[2], file('application/pdf'));
+  assertEquals(history[0]?.parts?.[0], file('application/pdf'));
   assertEquals(history[1]?.parts?.[1], file('imagery/x'));
   assertEquals(canDropMedia(state, ['image/png'], tried), false);
   assertEquals(canDropMedia(state, ['image/*'], tried), false);
@@ -150,9 +150,16 @@ Deno.test('fuzz: named drops take out every file of each named type and nothing 
       const original = before[at];
       check(message.role, original?.role, `seed ${seed} role`);
       check(message.parts?.length, original?.parts?.length, `seed ${seed} length`);
+      const gone = (part: InteractionPart) =>
+        part.type !== 'text' && anyNamed(part.mimeType, named);
+      const were = original?.parts ?? [];
+      const order =
+        message.role === 'user'
+          ? [...were.filter((part) => !gone(part)), ...were.filter(gone)]
+          : were;
       for (const [p, part] of (message.parts ?? []).entries()) {
-        const was = original?.parts?.[p];
-        if (was && was.type !== 'text' && anyNamed(was.mimeType, named)) {
+        const was = order[p];
+        if (was && gone(was)) {
           check(part.type, 'text', `seed ${seed} gone`);
         } else {
           check(part, was, `seed ${seed} kept`);

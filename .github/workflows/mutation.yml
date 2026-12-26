@@ -6,7 +6,8 @@ name: Mutation
 # Mutate locally before pushing. A merge to main mutates only the changed files
 # each config covers; the weekly (or on-demand) sweep shards the full run across
 # parallel jobs. Every stryker.<name>.config.json except the legacy stryker.config.json
-# and guardrails-targeted is a matrix entry in both jobs; keep their globs in step.
+# and guardrails-targeted is a matrix entry in both jobs. The changed-files job takes its
+# files from the config's own mutate globs.
 
 on:
   push:
@@ -37,53 +38,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - config: guardrails
-            # Mirrors the mutate globs in stryker.guardrails.config.json.
-            files: '^src/guardrails/.*\.ts$'
-            exclude: '^src/guardrails/(corpus/|testing\.ts$|mod\.ts$)'
-          - config: tools
-            files: '^(src/kernel/tools/(execute|resolve)\.ts|src/providers/google/interactions/stream\.ts)$'
-            exclude: '^$'
-          - config: engine
-            files: '^src/kernel/engine/.*\.ts$'
-            exclude: '^$'
-          - config: registry
-            files: '^src/kernel/registry/.*\.ts$'
-            exclude: '^$'
-          - config: auth
-            files: '^src/kernel/auth/.*\.ts$'
-            exclude: '^$'
-          - config: kernel-core
-            files: '^src/kernel/([^/]*|util/.*)\.ts$'
-            exclude: '^$'
-          - config: kernel-tools
-            files: '^src/kernel/tools/.*\.ts$'
-            exclude: '^src/kernel/tools/(execute|resolve)\.ts$'
-          - config: providers
-            files: '^src/providers/.*\.ts$'
-            exclude: '^src/providers/google/interactions/stream\.ts$'
-          - config: cli
-            files: '^src/cli/.*\.ts$'
-            exclude: '^$'
-          - config: evals
-            files: '^src/evals/.*\.ts$'
-            exclude: '^$'
-          - config: interface
-            files: '^src/interface/.*\.ts$'
-            exclude: '^$'
-          - config: observability
-            files: '^src/observability/.*\.ts$'
-            exclude: '^$'
-          - config: studio
-            files: '^studio/.*\.ts$'
-            exclude: '^$'
-          - config: react
-            files: '^(react|web)/src/.*\.tsx?$'
-            exclude: '^$'
-          - config: surface-host-presets
-            files: '^src/(surface|host|presets)/.*\.ts$'
-            exclude: '^$'
+        config:
+          - guardrails
+          - tools
+          - engine
+          - registry
+          - auth
+          - kernel-core
+          - kernel-tools
+          - providers
+          - cli
+          - evals
+          - interface
+          - observability
+          - studio
+          - react
+          - surface-host-presets
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -94,11 +64,13 @@ jobs:
         id: scope
         env:
           BASE: ${{ github.event.before }}
-          FILES: ${{ matrix.files }}
-          EXCLUDE: ${{ matrix.exclude }}
+          CONFIG: stryker.${{ matrix.config }}.config.json
         run: |
-          changed=$(git diff --name-only --diff-filter=AMR "$BASE" HEAD \
-            | grep -E "$FILES" | grep -Ev "$EXCLUDE" | paste -sd, - || true)
+          # The config's own mutate globs, as git pathspecs.
+          mapfile -t globs < <(jq -er '.mutate[]
+            | if startswith("!") then ":(exclude,glob)" + .[1:] else ":(glob)" + . end' "$CONFIG")
+          [ "${#globs[@]}" -gt 0 ] || { echo "::error::$CONFIG lists no files to mutate."; exit 1; }
+          changed=$(git diff --name-only --diff-filter=AMR "$BASE" HEAD -- "${globs[@]}" | paste -sd, -)
           if [ -z "$changed" ]; then
             echo "::notice::No ${{ matrix.config }} source files changed; mutation run skipped."
           else

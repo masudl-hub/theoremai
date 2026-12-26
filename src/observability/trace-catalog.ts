@@ -11,6 +11,8 @@ import type {
 } from '../guardrails/types.ts';
 import type { GuardrailCheck } from '../kernel/engine/turn-trace.ts';
 import { OPTION_DOCS } from '../kernel/field-docs.ts';
+import type { StageAffordance } from '../kernel/stages.ts';
+import type { EmbeddingTask, SessionEventKind } from '../kernel/types.ts';
 import type {
   CompactionMeter,
   CompactionOutcome,
@@ -19,13 +21,8 @@ import type {
   ToolPermission,
   TurnStage,
   TurnStopKind,
-} from '../kernel/schema.ts';
-import type { StageAffordance } from '../kernel/stages.ts';
-import type { EmbeddingTask, SessionEventKind } from '../kernel/types.ts';
-import { geminiProvider } from '../providers/gemini/provider.ts';
-import { localProvider } from '../providers/local/provider.ts';
-import { openRouterProvider } from '../providers/openrouter/provider.ts';
-import { typesafeProvider } from '../providers/typesafe/provider.ts';
+} from '../kernel/vocabulary.ts';
+import { BUILT_IN_PROVIDERS } from '../providers/built-in.ts';
 import type { TraceSpan } from './trace-span.ts';
 
 /** How a value reads: the unit or shape a viewer formats it by. */
@@ -101,6 +98,7 @@ type TraceSpanType =
   | 'session'
   | 'call'
   | 'response'
+  | 'reconnect'
   | 'tool'
   | 'http'
   | 'cutout'
@@ -255,6 +253,19 @@ const TOOL_OUTCOMES: Readonly<
   cancelled: { label: 'Cancelled', doc: 'The turn was stopped before the call settled.' },
 };
 
+const COST_KINDS: Readonly<
+  Record<'reported' | 'estimated' | 'unknown' | 'undeclared' | 'not_sent', TraceOptionMeta>
+> = {
+  reported: { label: 'Reported', doc: "The service's answer stated the price." },
+  estimated: {
+    label: 'Estimated',
+    doc: 'A declared or table price, not one the service stated. On a sum, some part of it is.',
+  },
+  unknown: { label: 'Unknown', doc: 'The call may have been billed, and the amount is not known.' },
+  undeclared: { label: 'Not declared', doc: 'The tool declares no cost slot.' },
+  not_sent: { label: 'Not sent', doc: 'The call never left, so nothing was billed.' },
+};
+
 const TOOL_ORIGIN_OPTIONS: Readonly<Record<ToolOrigin, TraceOptionMeta>> = {
   local: { label: 'Host code', doc: 'TypeScript the host registered, run in-process.' },
   builtin: { label: 'Built-in', doc: 'A tool theorem ships.' },
@@ -317,7 +328,7 @@ const OPERATIONS: Readonly<
   chat: { label: 'Chat', doc: 'A model call to a chat-completions endpoint.' },
   generate_content: {
     label: 'Generate content',
-    doc: 'A model call that generates content other than over chat completions: Gemini, speech, or images.',
+    doc: 'A model call that generates content other than over chat completions, such as speech or images.',
   },
   transcribe: { label: 'Transcribe', doc: 'One transcription call: a voice clip in, text out.' },
   execute_tool: { label: 'Run tool', doc: 'A tool call theorem ran.' },
@@ -336,7 +347,7 @@ const OUTPUT_TYPES: Readonly<Record<'text' | 'json' | 'image' | 'speech', TraceO
 };
 
 const PROVIDERS: Readonly<Record<string, TraceOptionMeta>> = Object.fromEntries(
-  [geminiProvider, localProvider, openRouterProvider, typesafeProvider].map((provider) => [
+  BUILT_IN_PROVIDERS.map((provider) => [
     provider.traceName ?? provider.id,
     { label: provider.name, doc: provider.description },
   ]),
@@ -364,6 +375,10 @@ const TURN_STAGE_OPTIONS: Readonly<Record<TurnStage, TraceOptionMeta>> = {
   pre_turn: { label: 'Before the turn', doc: 'Before the first model call.' },
   pre_tool: { label: 'Before a tool', doc: 'Before a tool call runs.' },
   post_tool: { label: 'After a tool', doc: 'After a tool call settles.' },
+  post_step: {
+    label: 'After a step',
+    doc: 'After every tool call in a model step settles, before the next model step.',
+  },
   before_end: { label: 'Before the end', doc: 'Before the turn delivers its final answer.' },
   post_turn: { label: 'After the turn', doc: 'After the turn has ended.' },
 };
@@ -379,6 +394,13 @@ const AFFORDANCES: Readonly<Record<StageAffordance, TraceOptionMeta>> = {
     doc: "Showed the tool's failed label for a call that completed.",
   },
   waitFor: { label: 'Waited', doc: 'Held a tool call until other calls in its step settled.' },
+  end: { label: 'Ended', doc: 'Ended the turn once the calls in its step settled.' },
+  context: {
+    label: 'Replaced context',
+    doc: "Gave the host's new context for the next model step to read.",
+  },
+  promote: { label: 'Added tools', doc: "Put tools on the model's list." },
+  demote: { label: 'Removed tools', doc: "Took tools off the model's list." },
 };
 
 const GUARDRAIL_STAGE_OPTIONS: Readonly<Record<GuardrailStage, TraceOptionMeta>> = {
@@ -893,6 +915,12 @@ const SPAN_ATTRIBUTES: Readonly<Record<string, TraceAttributeMeta>> = {
     'id',
     'The model the provider says answered.',
   ),
+  'theorem.response.upstream_provider': attr(
+    'response',
+    'Served by',
+    'text',
+    'The upstream host a gateway says served the call. Absent when it names none.',
+  ),
   'gen_ai.response.finish_reasons': attr(
     'response',
     'Provider finish reason',
@@ -979,7 +1007,7 @@ const SPAN_ATTRIBUTES: Readonly<Record<string, TraceAttributeMeta>> = {
     'usage',
     'Tool-use input tokens',
     'tokens',
-    'Input tokens Google counts for tool use; already inside input tokens.',
+    'Input tokens the provider counts for its own tools; already inside input tokens.',
   ),
   'theorem.usage.grounding': fields('usage', 'Grounding', 'Grounding tool uses, per tool.', {
     type: attr('usage', 'Tool', 'id', "The provider's name for the tool."),
@@ -990,7 +1018,14 @@ const SPAN_ATTRIBUTES: Readonly<Record<string, TraceAttributeMeta>> = {
     'usage',
     'Cost',
     'usd',
-    "As the provider reported it, or priced from Jev's fixed price for a decision. Absent when no call reported a cost.",
+    "A model call's or decision's cost, as the provider reported it or priced from its prices, or a tool call's, as the tool's cost slot said it. Absent when no amount is known.",
+  ),
+  'theorem.usage.cost_kind': attr(
+    'usage',
+    'Cost kind',
+    'text',
+    'Where a cost came from. A tool call also records why it has none.',
+    COST_KINDS,
   ),
   'theorem.usage.upstream_cost_usd': attr(
     'usage',
@@ -1042,6 +1077,72 @@ const SPAN_ATTRIBUTES: Readonly<Record<string, TraceAttributeMeta>> = {
     'parts',
     'Media and other parts the result carried.',
   ),
+  'theorem.tools.loaded': attr(
+    'tool',
+    'Loaded tools',
+    'list',
+    'The tools the loader loaded, which the reopened socket declares.',
+  ),
+  'theorem.ingress.accepted': attr(
+    'agent',
+    'Input taken',
+    'number',
+    'Audio, video and text the host gave the live session on one upstream socket: on a `reconnect` span, the socket it closed; on the session root, the socket open at close.',
+  ),
+  'theorem.ingress.written': attr(
+    'agent',
+    'Input sent',
+    'number',
+    'Of that input, what the session handed to the connection on the same socket.',
+  ),
+  'theorem.ingress.depth': attr(
+    'agent',
+    'Ingress queue',
+    'number',
+    'Ingress tasks queued or running when the span was stamped, the one at the head included.',
+  ),
+  'theorem.ingress.awaiting': attr(
+    'agent',
+    'Ingress waits on',
+    'list',
+    'The host reads and writes the session had open when the span was stamped: `onStage:{stage}`, `lateResults:{stage}`, `lines.reserve` or `flush`.',
+  ),
+  'theorem.media.chunks': attr(
+    'response',
+    'Media chunks',
+    'number',
+    'Audio and video chunks of a live response that the outbound gate read.',
+  ),
+  'theorem.media.untranscribed': attr(
+    'response',
+    'Without transcript',
+    'number',
+    'Of those chunks, the ones the gate read before any transcript of their own provider message, so it held them until a transcript covered them.',
+  ),
+  'theorem.media.hold_total_ms': attr(
+    'response',
+    'Media held',
+    'number',
+    "Milliseconds the response's chunks waited in the gate, added together, from when the gate read each one.",
+  ),
+  'theorem.media.hold_max_ms': attr(
+    'response',
+    'Longest hold',
+    'number',
+    'The longest one chunk waited in the gate.',
+  ),
+  'theorem.media.long_holds': attr(
+    'response',
+    'Long holds',
+    'list',
+    'Each hold of 150 ms or more, as `{ms}:{release}`, at most 32: `same_message`, `transcript`, `turn_event`, `generation_complete`, `finalize` or `dropped`.',
+  ),
+  'theorem.media.arrival_gap_max_ms': attr(
+    'response',
+    'Longest media gap',
+    'number',
+    'The longest time between two chunks reaching the gate: a pause from the provider, not a hold.',
+  ),
   'theorem.tool.data': attr('tool', 'Raw output', 'json', "The tool's output before formatting."),
   'theorem.tool.outcome': attr('tool', 'Outcome', 'text', 'How the call settled.', TOOL_OUTCOMES),
   'theorem.tool.origin': attr(
@@ -1050,6 +1151,18 @@ const SPAN_ATTRIBUTES: Readonly<Record<string, TraceAttributeMeta>> = {
     'text',
     'Where the tool runs, which sets how far its result is trusted.',
     TOOL_ORIGIN_OPTIONS,
+  ),
+  'theorem.tool.usage.amount': attr(
+    'tool',
+    'Usage',
+    'number',
+    "What the service counted for this call, in the tool's own unit, as the tool's cost slot said it.",
+  ),
+  'theorem.tool.usage.unit': attr(
+    'tool',
+    'Usage unit',
+    'text',
+    'The unit of the usage amount, as the tool names it.',
   ),
   'theorem.tool.permission': attr(
     'tool',
@@ -1384,6 +1497,16 @@ const TRACE_EVENTS: Readonly<Record<string, TraceEventMeta>> = {
       warnings: attr('error', 'Warnings', 'list', 'Warning codes the hooks raised.'),
     },
   },
+  'theorem.hook_failed': {
+    label: 'Hook failed',
+    doc: 'A host hook threw, and the turn went on without its answer.',
+    attributes: {
+      hook: attr('error', 'Hook', 'id', 'Which host hook threw.'),
+      stage: attr('agent', 'Stage', 'text', 'The stage whose hook threw.', TURN_STAGE_OPTIONS),
+      error_kind: attr('error', 'Error', 'text', 'The kind of what it threw.', ERROR_KIND_OPTIONS),
+      reason: attr('error', 'Reason', 'content', 'What it threw, in its own words.'),
+    },
+  },
   'theorem.guardrail': {
     label: 'Guardrail',
     doc: 'A guardrail checked some text: what it did, or `allow` for a timed check that let the text through.',
@@ -1561,7 +1684,12 @@ const TRACE_EVENTS: Readonly<Record<string, TraceEventMeta>> = {
     attributes: {
       provider: attr('response', 'Provider', 'id', 'Who supplied the evidence.'),
       sources: attr('response', 'Sources', 'json', 'The sources.'),
-      search_html: attr('response', 'Search suggestions', 'content', "Google's search widget."),
+      search_html: attr(
+        'response',
+        'Search suggestions',
+        'content',
+        "The provider's search suggestions, as HTML.",
+      ),
       raw: attr('response', 'Raw', 'json', "The provider's raw grounding payload."),
     },
   },
@@ -1666,7 +1794,13 @@ const TRACE_EVENTS: Readonly<Record<string, TraceEventMeta>> = {
     doc: "One case's pass or fail after its trials, by the suite's pass rule. Every case is here, zeros included.",
     attributes: {
       case: attr('evaluation', 'Case', 'id', 'The case judged.'),
-      kind: attr('evaluation', 'Kind', 'text', "Anthropic's split of cases.", CASE_KINDS),
+      kind: attr(
+        'evaluation',
+        'Kind',
+        'text',
+        'Whether the case asks for something new or guards something that works.',
+        CASE_KINDS,
+      ),
       difficulty: attr(
         'evaluation',
         'Difficulty',
@@ -1708,6 +1842,10 @@ const TRACE_SPAN_TYPES: Readonly<Record<TraceSpanType, TraceOptionMeta>> = {
   session: { label: 'Live session', doc: 'A Live session, from setup to close.' },
   call: { label: 'Model call', doc: 'One request to a model and its answer.' },
   response: { label: 'Live response', doc: 'One spoken response in a Live session.' },
+  reconnect: {
+    label: 'Reconnect',
+    doc: 'The Live session closed its socket and opened one that declares the tools its loader loaded.',
+  },
   tool: { label: 'Tool call', doc: 'One tool call theorem ran, from its hooks to settlement.' },
   http: { label: 'HTTP try', doc: 'One HTTP attempt of a model call.' },
   cutout: { label: 'Cutout', doc: 'A side effect the host recorded after the turn.' },
@@ -1770,6 +1908,7 @@ function traceSpanMeta(span: TraceSpan): TraceSpanMeta {
     return withSubject('http', stringAttribute(span, 'url.path'));
   }
   if (span.name === 'cutout') return withSubject('cutout', stringAttribute(span, 'url.path'));
+  if (span.name === 'reconnect') return withSubject('reconnect', undefined);
   if (span.name === 'theorem.eval.trial' || span.name === 'theorem.eval.run') {
     return withSubject('evaluation', stringAttribute(span, 'theorem.evaluation.suite'));
   }

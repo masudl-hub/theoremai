@@ -1,4 +1,3 @@
-import { Banner } from '@astryxdesign/core/Banner';
 import { Button } from '@astryxdesign/core/Button';
 import { Center } from '@astryxdesign/core/Center';
 import { HStack } from '@astryxdesign/core/HStack';
@@ -11,25 +10,29 @@ import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import { Toolbar } from '@astryxdesign/core/Toolbar';
 import type { DefinedTheme } from '@astryxdesign/core/theme';
 import { VStack } from '@astryxdesign/core/VStack';
-import {
-  IconArrowsDiagonalMinimize2,
-  IconCameraRotate,
-  IconMessage,
-  IconMicrophone,
-  IconMicrophoneOff,
-  IconPhone,
-  IconPhoneOff,
-  IconVideo,
-  IconVideoOff,
-} from '@tabler/icons-react';
 import { Fragment, type ReactNode, useLayoutEffect, useRef } from 'react';
 import { InkWaveform } from '../components/InkWaveform.tsx';
 import type { LiveCall } from '../components/live/use-live-call.ts';
+import { Icons } from './icons.ts';
 import { LiveCaptionsPanel } from './LiveCaptionsPanel.tsx';
+import { LiveMicToggle } from './LiveMicToggle.tsx';
+import { LiveNotices } from './LiveNotices.tsx';
 import { LiveToolGateDialog } from './LiveToolGateDialog.tsx';
 import { LiveVideoPreview } from './LiveVideoPreview.tsx';
-import { liveStateLabel, type TheoremLabels } from './labels.ts';
-import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
+import { liveStateLabel, liveStepLabel, type TheoremLabels, type ToolLabelCase } from './labels.ts';
+import { useLabels, useToolLabelCase } from './labels-provider.tsx';
+import {
+  type LiveControl,
+  type LiveControlId,
+  type LiveControlsSlot,
+  type LivePin,
+  type LiveSlot,
+  type LiveVideoPreviewOptions,
+  liveControlIds,
+  renderLiveControls,
+  renderLivePin,
+  renderLiveSlot,
+} from './live-slots.ts';
 import {
   PANEL_EDGE,
   SidePanel,
@@ -37,11 +40,30 @@ import {
   SidePanelToggle,
   useSidePanel,
 } from './SidePanel.tsx';
-import { DEFAULT_CHAT_MAX_WIDTH } from './TheoremChat.tsx';
+import { DEFAULT_CHAT_MAX_WIDTH, type TheoremChatProps } from './TheoremChat.tsx';
+import { TheoremSurface } from './TheoremSurface.tsx';
 import { useTraceInspector, WithTrace } from './TraceInspectorPanel.tsx';
-import { TheoremThemeProvider } from './theme.tsx';
 
-export type LiveRunnerProps = {
+/** The parts of `LiveRunner` a host can change; see {@link LiveSlot}. */
+export type LiveRunnerSlots = {
+  /** Before a call: the greeting and the call buttons. */
+  landing?: LiveSlot;
+  /** The agent's name and the call's state, over the waveform. */
+  header?: LiveSlot;
+  /** The failure and session-ended banners. */
+  notices?: LiveSlot;
+  waveform?: LiveSlot;
+  /** The host's own part, between the waveform and the controls, whether the captions are open or closed; see {@link LivePin}. */
+  pin?: LivePin;
+  controls?: LiveControlsSlot;
+  /** The captions panel's content. `null` also removes the panel and its toggle. */
+  captions?: LiveSlot;
+  /** The tool gate dialog. */
+  gate?: LiveSlot;
+};
+
+/** `media`, `resolveMedia` and `mediaViewer` are the chat's: the captions show a tool's media as the chat does. */
+export type LiveRunnerProps = Pick<TheoremChatProps, 'media' | 'resolveMedia' | 'mediaViewer'> & {
   /** The call to draw, from `useLiveCall`. The call outlives the runner: it ends when its owner unmounts. */
   call: LiveCall;
   /** Astryx theme, as on `TheoremChat`. Omit to inherit the host's `<Theme>` or use `theoremTheme`. */
@@ -49,6 +71,8 @@ export type LiveRunnerProps = {
   mode?: 'system' | 'light' | 'dark';
   /** Replacement lines by locale, as on `TheoremChat`. */
   labels?: TheoremLabels;
+  /** How the running tool's activity label is cased in the status line; as on `TheoremChat`. */
+  toolLabelCase?: ToolLabelCase;
   /**
    * Drive the trace from the host's own control. The built-in toggle hides.
    * The open trace takes the call's place, unless this page is inside
@@ -62,6 +86,11 @@ export type LiveRunnerProps = {
    * the control.
    */
   onMinimize?: () => void;
+  slots?: LiveRunnerSlots;
+  /** How the camera preview is drawn, and what is drawn over it. */
+  video?: LiveVideoPreviewOptions;
+  /** Whether the captions panel starts open. Default `true`. */
+  captionsDefaultOpen?: boolean;
 };
 
 /** The waveform's box: it rests on the stage floor rather than filling the stage. */
@@ -75,41 +104,66 @@ const WAVE_HEIGHT = 320;
  * in a toolbar, and tool gates in a dialog. Offers the trace inspector when
  * the profile records traces.
  */
-export function LiveRunner({ theme, mode, labels, ...props }: LiveRunnerProps) {
+export function LiveRunner({
+  theme,
+  mode,
+  labels,
+  toolLabelCase,
+  media,
+  resolveMedia,
+  mediaViewer,
+  ...props
+}: LiveRunnerProps) {
   return (
-    <TheoremThemeProvider theme={theme} mode={mode}>
-      <TheoremLabelsProvider labels={labels}>
-        <LiveRunnerBody {...props} />
-      </TheoremLabelsProvider>
-    </TheoremThemeProvider>
+    <TheoremSurface
+      theme={theme}
+      mode={mode}
+      labels={labels}
+      toolLabelCase={toolLabelCase}
+      detectCodeLanguage={undefined}
+      media={media}
+      resolveMedia={resolveMedia}
+      mediaViewer={mediaViewer}
+    >
+      <LiveRunnerBody {...props} />
+    </TheoremSurface>
   );
 }
+
+type LiveRunnerBodyProps = Omit<
+  LiveRunnerProps,
+  'theme' | 'mode' | 'labels' | 'toolLabelCase' | 'media' | 'resolveMedia' | 'mediaViewer'
+>;
 
 function LiveRunnerBody({
   call,
   trace,
   onMinimize,
-}: Omit<LiveRunnerProps, 'theme' | 'mode' | 'labels'>) {
+  slots = {},
+  video,
+  captionsDefaultOpen = true,
+}: LiveRunnerBodyProps) {
   const t = useLabels();
   // why: Both panels size against the whole live layout, so a third means the same for each.
   const layoutRef = useRef<HTMLDivElement | null>(null);
   const inspector = useTraceInspector(call.iface, call.traces, trace);
-  const captions = useSidePanel(layoutRef, true);
+  const captions = useSidePanel(layoutRef, captionsDefaultOpen);
+  const hasCaptions = slots.captions !== null;
   const captionLabels = {
     name: t('@theorem.panel.captions.name'),
     show: t('@theorem.panel.captions.show'),
     hide: t('@theorem.panel.captions.hide'),
     resize: t('@theorem.panel.captions.resize'),
   };
-  const captionsToggle = (
+  const captionsToggle = hasCaptions ? (
     <SidePanelToggle
       labels={captionLabels}
-      icon={<Icon icon={IconMessage} />}
+      icon={<Icon icon={Icons.callMessages} />}
       panelId={captions.id}
       open={captions.open}
       onToggle={captions.toggle}
     />
-  );
+  ) : null;
 
   if (!call.callStarted) {
     return (
@@ -120,7 +174,7 @@ function LiveRunnerBody({
           header={<SidePanelHeader>{inspector.toggle}</SidePanelHeader>}
           content={
             <LayoutContent padding={0}>
-              <LiveLanding call={call} />
+              {renderLiveSlot(slots.landing, call, <LiveLanding call={call} />)}
             </LayoutContent>
           }
         />
@@ -140,14 +194,20 @@ function LiveRunnerBody({
               <Layout
                 height="fill"
                 end={
-                  <SidePanel
-                    id={captions.id}
-                    labels={captionLabels}
-                    resizable={captions.resizable}
-                    open={captions.open}
-                  >
-                    <LiveCaptions call={call} />
-                  </SidePanel>
+                  hasCaptions ? (
+                    <SidePanel
+                      id={captions.id}
+                      labels={captionLabels}
+                      resizable={captions.resizable}
+                      open={captions.open}
+                    >
+                      {renderLiveSlot(
+                        slots.captions,
+                        call,
+                        <LiveCaptions call={call} video={video} />,
+                      )}
+                    </SidePanel>
+                  ) : undefined
                 }
                 content={
                   <LayoutContent padding={0}>
@@ -156,6 +216,7 @@ function LiveRunnerBody({
                         call={call}
                         captionsToggle={captionsToggle}
                         onMinimize={onMinimize}
+                        slots={slots}
                       />
                     </VStack>
                   </LayoutContent>
@@ -165,7 +226,7 @@ function LiveRunnerBody({
           }
         />
       </WithTrace>
-      <LiveToolGateDialog call={call} />
+      {renderLiveSlot(slots.gate, call, <LiveToolGateDialog call={call} />)}
     </>
   );
 }
@@ -194,14 +255,14 @@ function LiveLanding({ call }: { call: LiveCall }) {
                 call.voiceAvailable ? '@theorem.live.start_voice_call' : '@theorem.live.start_call',
               )}
               variant="primary"
-              icon={<Icon icon={IconPhone} />}
+              icon={<Icon icon={Icons.startCall} />}
               onClick={() => call.startCall({ video: false })}
             />
             {call.videoAvailable ? (
               <Button
                 label={t('@theorem.live.start_video_call')}
                 variant="secondary"
-                icon={<Icon icon={IconVideo} />}
+                icon={<Icon icon={Icons.videoOn} />}
                 onClick={() => call.startCall({ video: true })}
               />
             ) : null}
@@ -220,52 +281,70 @@ function LiveStage({
   call,
   captionsToggle,
   onMinimize,
+  slots,
 }: {
   call: LiveCall;
   captionsToggle: ReactNode;
   onMinimize: (() => void) | undefined;
+  slots: LiveRunnerSlots;
 }) {
   const t = useLabels();
+  const labelCase = useToolLabelCase();
   const ref = useEnterMotion<HTMLElement>();
   return (
     <VStack ref={ref} height="100%" hAlign="center">
       <VStack width="100%" maxWidth={WAVE_MAX_WIDTH} height="100%" gap={3}>
-        <VStack gap={0.5}>
-          <Text type="label" color="secondary">
-            {t('@theorem.agent.handle', { handle: call.handle })}
-          </Text>
-          <Text size="sm" color="secondary">
-            {liveStateLabel(t, call.liveState, call.activeTool)}
-          </Text>
-        </VStack>
-        {call.failure ? <Banner status="error" role="alert" title={call.failure.error} /> : null}
-        {call.sessionEnded ? (
-          <Banner status="info" role="status" title={call.sessionEnded} />
-        ) : null}
+        {renderLiveSlot(
+          slots.header,
+          call,
+          <VStack gap={0.5}>
+            <Text type="label" color="secondary">
+              {t('@theorem.agent.handle', { handle: call.handle })}
+            </Text>
+            <Text size="sm" color="secondary">
+              {liveStepLabel(t, call.liveState, call.activeTool, call.heldStep, labelCase) ??
+                liveStateLabel(t, call.liveState, call.activeTool, labelCase)}
+            </Text>
+          </VStack>,
+        )}
+        {renderLiveSlot(slots.notices, call, <LiveNotices call={call} />)}
         <StackItem size="fill">
           <VStack height="100%" vAlign="end">
-            {/* why: Bars stand on the stage floor, in the icon colour (no Stack colour prop). */}
-            <VStack
-              width="100%"
-              height={WAVE_HEIGHT}
-              style={{ color: 'var(--color-icon-primary)' }}
-              aria-hidden="true"
-            >
-              <InkWaveform
-                status={call.status}
-                levelsRef={call.levelsRef}
-                toolActive={call.toolActive}
-                variant="hero"
-              />
-            </VStack>
+            {renderLiveSlot(
+              slots.waveform,
+              call,
+              // why: Bars stand on the stage floor, in the icon colour (no Stack colour prop).
+              <VStack
+                width="100%"
+                height={WAVE_HEIGHT}
+                style={{ color: 'var(--color-icon-primary)' }}
+                aria-hidden="true"
+              >
+                <InkWaveform
+                  status={call.status}
+                  levelsRef={call.levelsRef}
+                  toolActive={call.toolActive}
+                  variant="hero"
+                />
+              </VStack>,
+            )}
           </VStack>
         </StackItem>
-        <LiveControls call={call} captionsToggle={captionsToggle} onMinimize={onMinimize} />
+        {renderLivePin(slots.pin, call)}
+        {slots.controls === null ? null : (
+          <LiveControls
+            call={call}
+            captionsToggle={captionsToggle}
+            onMinimize={onMinimize}
+            slot={slots.controls}
+          />
+        )}
       </VStack>
     </VStack>
   );
 }
 
+/** The failure and session-ended banners. */
 /**
  * Eases the call view in from the landing: Astryx has no enter-transition
  * helper, so this animates with its `--duration-medium` / `--ease-standard`.
@@ -296,47 +375,49 @@ function LiveControls({
   call,
   captionsToggle,
   onMinimize,
+  slot,
 }: {
   call: LiveCall;
   captionsToggle: ReactNode;
   onMinimize: (() => void) | undefined;
+  slot: LiveControlsSlot | undefined;
 }) {
   const t = useLabels();
   const inactive = !call.sessionActive;
-  const controls: ReactNode[] = [];
-
-  if (call.voiceAvailable) {
-    controls.push(
-      <ToggleButton
-        key="mic"
-        label={t('@theorem.live.microphone')}
-        tooltip={t(call.isMuted ? '@theorem.live.unmute' : '@theorem.live.mute')}
-        isIconOnly
-        isPressed={!call.isMuted}
+  const parts: Partial<Record<LiveControlId, () => ReactNode>> = {
+    mic: () => <LiveMicToggle key="mic" call={call} />,
+    video: () => <LiveVideoControls key="video" call={call} />,
+    snapshot: () => (
+      <IconButton
+        key="snapshot"
+        label={t('@theorem.live.snapshot')}
+        tooltip={t('@theorem.live.snapshot')}
+        variant="ghost"
         isDisabled={inactive}
-        icon={<Icon icon={IconMicrophone} />}
-        pressedIcon={<Icon icon={IconMicrophoneOff} />}
-        onPressedChange={call.handleToggleMic}
-      />,
-    );
-  }
-  if (call.videoAvailable) controls.push(<LiveVideoControls key="video" call={call} />);
-  if (onMinimize) {
-    controls.push(
+        icon={<Icon icon={Icons.camera} />}
+        onClick={call.handleSnapshot}
+      />
+    ),
+    minimize: () => (
       <IconButton
         key="minimize"
         label={t('@theorem.live.minimize')}
         tooltip={t('@theorem.live.minimize')}
         variant="ghost"
-        icon={<Icon icon={IconArrowsDiagonalMinimize2} />}
+        icon={<Icon icon={Icons.minimizeCall} />}
         onClick={onMinimize}
-      />,
-    );
-  }
-  controls.push(
-    <Fragment key="captions">{captionsToggle}</Fragment>,
-    <LiveCallButton key="call" call={call} />,
-  );
+      />
+    ),
+    captions: () => <Fragment key="captions">{captionsToggle}</Fragment>,
+    call: () => <LiveCallButton key="call" call={call} />,
+  };
+  const ids = liveControlIds(call, {
+    minimize: onMinimize !== undefined,
+    captions: captionsToggle !== null,
+    expand: false,
+    snapshot: call.snapshotAvailable && call.isVideoOn,
+  });
+  const controls: LiveControl[] = ids.map((id) => ({ id, node: parts[id]?.() ?? null }));
 
   return (
     <Toolbar
@@ -344,7 +425,7 @@ function LiveControls({
       dividers={['top']}
       centerContent={
         <HStack gap={2} vAlign="center">
-          {controls}
+          {renderLiveControls(slot, call, controls)}
         </HStack>
       }
     />
@@ -363,8 +444,8 @@ function LiveVideoControls({ call }: { call: LiveCall }) {
         isIconOnly
         isPressed={call.isVideoOn}
         isDisabled={inactive}
-        icon={<Icon icon={IconVideo} />}
-        pressedIcon={<Icon icon={IconVideoOff} />}
+        icon={<Icon icon={Icons.videoOn} />}
+        pressedIcon={<Icon icon={Icons.videoOff} />}
         onPressedChange={() => {
           void call.handleToggleVideo();
         }}
@@ -375,7 +456,7 @@ function LiveVideoControls({ call }: { call: LiveCall }) {
           tooltip={t('@theorem.live.flip_camera')}
           variant="ghost"
           isDisabled={inactive}
-          icon={<Icon icon={IconCameraRotate} />}
+          icon={<Icon icon={Icons.flipCamera} />}
           onClick={() => {
             void call.handleFlipCamera();
           }}
@@ -393,7 +474,7 @@ function LiveCallButton({ call }: { call: LiveCall }) {
       label={t('@theorem.live.start_call')}
       tooltip={t('@theorem.live.start_call')}
       variant="primary"
-      icon={<Icon icon={IconPhone} />}
+      icon={<Icon icon={Icons.startCall} />}
       onClick={() => {
         void call.handleRestart();
       }}
@@ -404,7 +485,7 @@ function LiveCallButton({ call }: { call: LiveCall }) {
       tooltip={t('@theorem.live.end_call')}
       variant="destructive"
       isDisabled={!call.sessionActive}
-      icon={<Icon icon={IconPhoneOff} />}
+      icon={<Icon icon={Icons.endCall} />}
       onClick={call.handleEnd}
     />
   );
@@ -414,7 +495,13 @@ function LiveCallButton({ call }: { call: LiveCall }) {
  * Captions drawn by the chat's own transcript, with the text composer in its
  * dock when the profile takes text.
  */
-function LiveCaptions({ call }: { call: LiveCall }) {
+function LiveCaptions({
+  call,
+  video,
+}: {
+  call: LiveCall;
+  video: LiveVideoPreviewOptions | undefined;
+}) {
   return (
     <LiveCaptionsPanel
       handle={call.handle}
@@ -427,7 +514,11 @@ function LiveCaptions({ call }: { call: LiveCall }) {
       showComposer={call.textAvailable}
       leading={
         call.videoPreview ? (
-          <LiveVideoPreview video={call.videoPreview} facingMode={call.videoFacingMode} />
+          <LiveVideoPreview
+            {...video}
+            video={call.videoPreview}
+            facingMode={call.videoFacingMode}
+          />
         ) : null
       }
     />

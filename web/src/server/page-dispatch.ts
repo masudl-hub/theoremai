@@ -4,7 +4,9 @@ import {
   labelText,
   type PageAnswer,
   type PageToolExecution,
+  pageFailureSchema,
   TheoremError,
+  TIMER_MAX_MS,
   type ToolOperationClaim,
   toolInvocationHash,
   z,
@@ -24,6 +26,7 @@ export const pageToolResultSchema: z.ZodType<PageToolResult> = z.strictObject({
   grantId: z.string().min(1),
   page: z.union([
     z.strictObject({ output: jsonValueSchema }),
+    z.strictObject({ failed: pageFailureSchema }),
     z.strictObject({ unanswered: z.literal(true) }),
     z.strictObject({ timedOut: z.literal(true) }),
   ]),
@@ -98,7 +101,7 @@ export function createMemoryPageToolBroker(maxPending = 128): PageToolBroker {
 export function checkPageToolTimeout(timeoutMs: number | undefined): void {
   if (
     timeoutMs !== undefined &&
-    (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 2147483647)
+    (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > TIMER_MAX_MS)
   )
     throw new TheoremError('config', labelText('error.config'));
 }

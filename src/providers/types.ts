@@ -1,5 +1,11 @@
 import type { TheoremError } from '../guardrails/error.ts';
-import type { InteractionPart, ModelEvent } from '../kernel/types.ts';
+import type { LiveToolScheduling } from '../kernel/tools/live.ts';
+import type {
+  InteractionPart,
+  ModelEvent,
+  TurnHistoryMessage,
+  WireFunctionTool,
+} from '../kernel/types.ts';
 
 /** Where a live model is in its reply when a frame arrives. */
 export type LiveTurnPhase = 'streaming' | 'complete' | 'abort';
@@ -39,8 +45,29 @@ export interface LiveConnection {
   sendContext(text: string): void;
   /** Text, audio, or video from the user, as it arrives. */
   sendInput(input: InteractionPart): void;
-  /** The result of a tool call the model made. */
-  sendToolResponse(callId: string, name: string, output: unknown, parts?: InteractionPart[]): void;
+  /** The result of a tool call the model made. `scheduling`: how the model takes it; unset sends none. */
+  sendToolResponse(
+    callId: string,
+    name: string,
+    output: unknown,
+    parts?: InteractionPart[],
+    scheduling?: LiveToolScheduling,
+  ): void;
   batches(): AsyncGenerator<LiveQueueItem>;
+  /**
+   * Close this socket and open a fresh one that declares `next().wireTools` and is seeded with
+   * `next().history` and `next().context`. `next` is read once the sends made before this call
+   * have gone. Every send made after it waits, then reaches the new socket in order. `batches`
+   * goes on with the new socket's events and does not report the old socket's close. Rejects when
+   * the new socket fails to open; `batches` then ends with that error.
+   */
+  reopen(next: () => LiveReopen): Promise<void>;
   close(code?: number, reason?: string): void;
+}
+
+/** What a reopened live socket declares and is seeded with. */
+export interface LiveReopen {
+  wireTools: WireFunctionTool[];
+  history: TurnHistoryMessage[];
+  context: string[];
 }

@@ -87,6 +87,75 @@ Deno.test('schema-validation: null optional is absent', async () => {
   assertEquals(calls, 0);
 });
 
+const ANSWER: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    claims: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          status: { type: 'string', enum: ['consensus', 'contested'] },
+        },
+        required: ['id'],
+        additionalProperties: false,
+      },
+    },
+    summary: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['claims'],
+  additionalProperties: false,
+};
+
+Deno.test('schema-validation: a list written as text is refused at its path', async () => {
+  const failures = await collectValidationFailures(ANSWER, { claims: '[{"id": "c1"}]' }, undefined);
+  assertEquals(
+    failures.map((f) => f.path),
+    ['claims'],
+  );
+  assertEquals(failures[0]?.error.startsWith("field 'claims': "), true);
+  assertEquals(failures[0]?.error.includes('expected array'), true);
+});
+
+Deno.test('schema-validation: a wrong value inside a list item names the item', async () => {
+  const failures = await collectValidationFailures(
+    ANSWER,
+    { claims: [{ id: 'c1' }, { id: 'c2', status: 'maybe' }, { id: 3 }] },
+    undefined,
+  );
+  assertEquals(
+    failures.map((f) => f.path),
+    ['claims.1.status', 'claims.2.id'],
+  );
+});
+
+Deno.test('schema-validation: a key the schema does not take is refused', async () => {
+  const failures = await collectValidationFailures(
+    ANSWER,
+    { claims: [{ id: 'c1', url: 'https://example.com' }], extra: true },
+    undefined,
+  );
+  assertEquals(failures.map((f) => f.path).sort(), ['', 'claims.0']);
+});
+
+Deno.test('schema-validation: a missing required field is reported once, not again as a type', async () => {
+  const failures = await collectValidationFailures(ANSWER, { summary: ['ok'] }, undefined);
+  assertEquals(
+    failures.map((f) => f.error),
+    ["required field 'claims' is missing"],
+  );
+});
+
+Deno.test('schema-validation: a reply that fits its schema passes', async () => {
+  const failures = await collectValidationFailures(
+    ANSWER,
+    { claims: [{ id: 'c1', status: 'consensus' }], summary: ['One sentence.'] },
+    undefined,
+  );
+  assertEquals(failures, []);
+});
+
 Deno.test('schema-validation: non-object root throws', async () => {
   await assertRejects(
     () => collectValidationFailures({ type: 'string' }, 'x', undefined),

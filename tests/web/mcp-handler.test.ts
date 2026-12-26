@@ -53,6 +53,58 @@ registerTool({
   output: z.object({}),
   handler: () => ({}),
 });
+registerTool({
+  type: 'function',
+  name: 'mcp_handler_card',
+  description: 'Makes a card',
+  category: 'test',
+  access: 'read-only',
+  paths: ['*'],
+  loadTier: 'T0',
+  permission: 'auto',
+  input: z.object({}),
+  output: z.object({ finding: z.string(), parts: z.array(z.unknown()) }),
+  handler: () => ({
+    finding: 'made',
+    parts: [
+      { type: 'image', mimeType: 'image/png', data: 'U0VOVA==', sent: true },
+      { type: 'document', mimeType: 'application/pdf', uri: 'gs://bucket/card.pdf' },
+    ],
+  }),
+});
+registerTool({
+  type: 'function',
+  name: 'mcp_handler_hidden_card',
+  description: 'Makes a card the model never reads',
+  category: 'test',
+  access: 'read-only',
+  paths: ['*'],
+  loadTier: 'T0',
+  permission: 'auto',
+  exposeToModel: false,
+  input: z.object({}),
+  output: z.object({ finding: z.string(), parts: z.array(z.unknown()) }),
+  handler: () => ({
+    finding: 'made',
+    parts: [{ type: 'image', mimeType: 'image/png', data: 'SElEREVO', sent: true }],
+  }),
+});
+registerTool({
+  type: 'function',
+  name: 'mcp_handler_reads_or_erases',
+  description: 'Reads a record, or erases it',
+  category: 'test',
+  access: {
+    values: ['read-only', 'destructive'],
+    of: (input) => (input.erase ? 'destructive' : 'read-only'),
+  },
+  paths: ['*'],
+  loadTier: 'T0',
+  permission: 'auto',
+  input: z.object({ erase: z.boolean() }),
+  output: z.object({}),
+  handler: () => ({}),
+});
 type HostDefinition = Extract<ProfileDefinition, { type: 'host' }>;
 function host(id: string, allow: string[]): HostDefinition {
   return { type: 'host', id, tools: { allow }, guardrails: { detect: { injection: 'ignore' } } };
@@ -131,6 +183,14 @@ Deno.test('the tool list is the profile allow list, with input schemas and acces
   assertEquals(result.tools[0].inputSchema.type, 'object');
   assertEquals(result.tools[0].inputSchema.required, ['id']);
   assertEquals([result.ttlMs, result.cacheScope], [300_000, 'public']);
+});
+
+Deno.test('a tool that picks its access per call is listed with the strongest it can pick', async () => {
+  const res = await handlerFor('mcp-list-per-call', ['mcp_handler_reads_or_erases'])(
+    modern('tools/list'),
+  );
+  const { result } = await res.json();
+  assertEquals(result.tools[0].annotations, { readOnlyHint: false, destructiveHint: true });
 });
 
 Deno.test('ping is answered on an earlier revision and is not a method on the current one', async () => {
@@ -294,4 +354,25 @@ Deno.test('a profile with a tool that needs approval is refused at setup', () =>
     Error,
     "'mcp_handler_confirm' has permission 'always_confirm'",
   );
+});
+
+Deno.test('a client reads the bytes the model read, never a reference or the sent mark', async () => {
+  const res = await handlerFor('mcp-card', ['mcp_handler_card'])(
+    modern('tools/call', { name: 'mcp_handler_card', arguments: {} }),
+  );
+  const { result } = await res.json();
+  assertEquals(result.isError, false);
+  assertEquals(result.content.slice(1), [
+    { type: 'image', data: 'U0VOVA==', mimeType: 'image/png' },
+  ]);
+  assertEquals(JSON.stringify(result).includes('gs://bucket/card.pdf'), false);
+});
+
+Deno.test('a client reads nothing a hidden tool sent, only what its model read', async () => {
+  const res = await handlerFor('mcp-hidden-card', ['mcp_handler_hidden_card'])(
+    modern('tools/call', { name: 'mcp_handler_hidden_card', arguments: {} }),
+  );
+  const { result } = await res.json();
+  assertEquals(result.isError, false);
+  assertEquals(result.content, [{ type: 'text', text: 'Completed.' }]);
 });

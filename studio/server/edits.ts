@@ -15,7 +15,7 @@ import { heldSetting, unheldProblem } from '../held-credentials.ts';
 import { registerStudioProvider, type StudioProvider } from '../providers.ts';
 import type { ToolRegistration } from '../registrations.ts';
 import { defineDraft, withCompiledPatterns } from '../runtime-scope.ts';
-import { type JsonSchema, zodFromJsonSchema } from '../tool-schema.ts';
+import { type JsonSchema, kernelAgentInputSettings, zodFromJsonSchema } from '../tool-schema.ts';
 import { registerCustomTool } from '../tools.ts';
 import type { ProjectImages, ProjectQuestions } from './handler.ts';
 import type { NewSubjects } from './save-new.ts';
@@ -137,6 +137,14 @@ function editedTool(
     const schema = SCHEMAS[key];
     if (schema) Object.assign(edited, { [schema]: zodFromJsonSchema(is as JsonSchema) });
     else if (is === undefined) Reflect.deleteProperty(edited, key);
+    // An agent tool's host fields are schemas the page holds as JSON Schema: the kernel takes zod.
+    else if (key === 'hostFields') {
+      const { hostFields } = kernelAgentInputSettings({
+        name: after.name,
+        hostFields: is as Record<string, JsonSchema>,
+      });
+      Object.assign(edited, { hostFields });
+    }
     // A credential the page holds masked is the project's own: the edit beside it keeps it.
     else
       Object.assign(edited, { [key]: heldSetting(key, is, (registered as unknown as Json)[key]) });

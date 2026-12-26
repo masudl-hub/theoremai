@@ -65,6 +65,7 @@ function sumCost(calls: TurnTokens[]): TurnCost | undefined {
     usd: costs.reduce((sum, cost) => sum + cost.usd, 0),
     ...(upstream.length > 0 ? { upstreamUsd: upstream.reduce((sum, usd) => sum + usd, 0) } : {}),
     ...(partial ? { partial: true } : {}),
+    ...(costs.some((cost) => cost.estimated) ? { estimated: true } : {}),
   };
 }
 
@@ -73,7 +74,7 @@ function sumCost(calls: TurnTokens[]): TurnCost | undefined {
  * that modality: a partial sum would read as exact and be wrong.
  */
 function sumByModality(calls: TurnTokens[]): TurnTokens['byModality'] {
-  const sides: TurnTokenSide[] = ['input', 'output'];
+  const sides = ['input', 'output', 'cached'] as const;
   const summed: NonNullable<TurnTokens['byModality']> = {};
   for (const side of sides) {
     const [first, ...rest] = calls.map((call) => call.byModality?.[side]);
@@ -144,7 +145,7 @@ export function sumTurnTokens(events: readonly TurnEvent[]): TurnTokens | undefi
 
 /**
  * A side is `estimated` when any call estimated it. Cost is `partial` when some call reported none;
- * a missing `upstreamUsd` is not missing data (OpenRouter reports it only for BYOK).
+ * a missing `upstreamUsd` is not missing data, since a provider may report it for some calls only.
  */
 export function sumTokens(calls: TurnTokens[]): TurnTokens | undefined {
   if (calls.length === 0) return undefined;

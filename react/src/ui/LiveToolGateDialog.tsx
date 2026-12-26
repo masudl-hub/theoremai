@@ -12,7 +12,8 @@ const GATE_DIALOG_CORNER: CSSProperties = {
 /**
  * Tool approvals and credential prompts, as a dialog that must be answered. It shows the card
  * chat shows inline and nothing else, and closes on the answer. `LiveRunner` and
- * `LiveCallTile` both show it, so a gate is answered wherever the call is drawn.
+ * `LiveCallTile` both show it, so a gate is answered wherever the call is drawn. A call view of
+ * your own draws it too, or a gate waits unanswered.
  */
 export function LiveToolGateDialog({ call }: { call: LiveCall }) {
   const t = useLabels();

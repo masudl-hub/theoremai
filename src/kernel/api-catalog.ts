@@ -47,12 +47,11 @@ export const REQUEST_FIELDS: Record<RequestPath, FieldMeta> = withFieldDocs<Requ
     type: "Partial<Record<'client' | 'server', unknown>>",
     unset: 'No context',
   },
-  'runTurn.input.lateResults': {
-    type: 'ToolOperationOutcome[]',
-    unset: 'No late results',
-  },
   'runTurn.input.attachments': {
     type: 'Array<TurnBlob | TurnMediaRef>',
+  },
+  'runTurn.input.parts': {
+    type: 'UserPart[]',
   },
   'runTurn.input.voice': {
     type: 'TurnBlob[]',
@@ -63,6 +62,10 @@ export const REQUEST_FIELDS: Record<RequestPath, FieldMeta> = withFieldDocs<Requ
   },
   'runTurn.input.repair': {
     type: 'TurnRepairRequest',
+  },
+  'runTurn.input.messageId': {
+    type: 'string',
+    unset: 'The fence carries no id',
   },
   'runTurn.input.historyTokens': {
     type: 'number',
@@ -98,7 +101,7 @@ export const REQUEST_FIELDS: Record<RequestPath, FieldMeta> = withFieldDocs<Requ
     type: 'string[]',
   },
   'runTurn.credentials': {
-    type: 'ToolCredentialSource',
+    type: 'CredentialSource',
   },
   'runTurn.host': {
     type: 'unknown',
@@ -144,12 +147,24 @@ export const REQUEST_FIELDS: Record<RequestPath, FieldMeta> = withFieldDocs<Requ
   'runTurn.resolveHost': {
     type: 'ResolveHost',
   },
+  'runTurn.labelName': {
+    type: '(value: string) => string | undefined',
+    unset: 'Each value shows as the model sent it',
+  },
   'runTurn.fetch': {
     type: 'typeof fetch',
     unset: 'The global fetch',
   },
+  'runTurn.now': {
+    type: '() => number',
+    unset: 'performance.now',
+  },
   'runTurn.onStage': {
     type: 'StageHandler',
+  },
+  'runTurn.lateResults': {
+    type: 'LateResultsSource',
+    unset: 'No late results',
   },
   'runTurn.onAgentCall': {
     type: 'AgentCallHook',

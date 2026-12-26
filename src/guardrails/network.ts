@@ -266,6 +266,12 @@ export interface GuardedFetchOptions {
    */
   resolveHost?: ResolveHost;
   fetchFn?: typeof fetch;
+  /**
+   * Sends the hops on the first request's origin in place of `fetchFn`, as `originBoundHeaders`
+   * go: a call's credential sender, which places the credential itself. Once a redirect leaves
+   * that origin, `fetchFn` sends every later hop.
+   */
+  originFetchFn?: typeof fetch;
   /** Told how long each hop's checks took: its address, and its lookup when `resolveHost` is set. */
   onCheck?: (ms: number) => void;
   /** Awaited once, after the first hop's checks pass and before anything is sent; what it throws passes unchanged. */
@@ -316,10 +322,13 @@ function redirectsToGet(status: number, method: string): boolean {
   return (status === 301 || status === 302) && method === 'POST';
 }
 
-/** Every redirect hop must clear `policy`; throws a `TheoremError` (`blocked`) when one is refused. */
+/**
+ * Every redirect hop must clear `policy`; throws a `TheoremError` (`blocked`) when one is refused.
+ * The body is text or bytes, never a stream: a 307 or 308 sends it again on the next hop.
+ */
 export async function fetchGuarded(
   url: string,
-  init: Omit<RequestInit, 'redirect' | 'body'> & { body?: string },
+  init: Omit<RequestInit, 'redirect' | 'body'> & { body?: string | Uint8Array<ArrayBuffer> },
   options: GuardedFetchOptions,
 ): Promise<Response> {
   const fetchFn = options.fetchFn ?? fetch;
@@ -347,7 +356,8 @@ export async function fetchGuarded(
         sent.set(name, value);
       }
     }
-    const response = await sendOrNetworkError(fetchFn, target.href, {
+    const send = onOrigin ? (options.originFetchFn ?? fetchFn) : fetchFn;
+    const response = await sendOrNetworkError(send, target.href, {
       ...init,
       method,
       headers: sent,

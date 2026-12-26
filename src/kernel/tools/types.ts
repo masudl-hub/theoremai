@@ -2,18 +2,8 @@ import type { z } from 'zod';
 import type { TurnDestinations } from '../../guardrails/destinations.ts';
 import type { ResolveHost } from '../../guardrails/network.ts';
 import type { GuardrailHit, Provenance, TurnTaint } from '../../guardrails/types.ts';
-import type { ToolCredentialSource } from '../auth/credential-source.ts';
+import type { CredentialSource } from '../auth/credential-source.ts';
 import type { OAuthEndpoints } from '../auth/types.ts';
-import type {
-  AuthUnauthenticatedPolicy,
-  HttpMethod,
-  ToolAccess,
-  ToolAuthType,
-  ToolGateKind,
-  ToolLoadTier,
-  ToolPermission,
-  ToolResumeCause,
-} from '../schema.ts';
 import type {
   RemovedItem,
   Source,
@@ -22,8 +12,9 @@ import type {
   ToolCallRequest,
   ToolFailure,
   ToolGate,
+  ToolOutputPart,
+  ToolOutputRefPart,
   ToolPhaseEvent,
-  ToolTraceStep,
   ToolWarning,
   TurnToolSnapshot,
   WireFunctionTool,
@@ -39,8 +30,23 @@ import type {
   TurnRequest,
   TurnSpeech,
 } from '../types.ts';
-import type { LabelTemplate } from './activity-label.ts';
+import type {
+  AuthUnauthenticatedPolicy,
+  HttpMethod,
+  ToolAccess,
+  ToolAuthType,
+  ToolGateKind,
+  ToolLoadTier,
+  ToolPermission,
+  ToolResumeCause,
+} from '../vocabulary.ts';
+import type { LabelName, LabelTemplate } from './activity-label.ts';
 import type { ToolBackground, ToolBackgroundService } from './background.ts';
+import type { ClientRenderable } from './client-renderable.ts';
+import type { ToolCallCost } from './cost.ts';
+import type { StatedToolFailure } from './failed.ts';
+import type { ToolLive } from './live.ts';
+import type { TurnCalls } from './loop-guard.ts';
 import type { PageToolExecution, ToolExecutionCoordinator } from './operation.ts';
 import type { UncheckedOutput } from './unchecked-output.ts';
 
@@ -56,7 +62,6 @@ export type {
   ToolGate,
   ToolPermission,
   ToolPhaseEvent,
-  ToolTraceStep,
   ToolWarning,
   TurnToolSnapshot,
   WireFunctionTool,
@@ -96,18 +101,13 @@ export interface ToolBase {
   /** A label for grouping tools; nothing reads it yet. */
   category: string;
   /**
-   * What the tool can change, which taint.afterRemoteRead refuses calls by after a turn reads a
-   * remote tool's result.
-   */
-  access: ToolAccess;
-  /**
    * The turn paths this tool is offered on, where * means every path; a turn with no path gets only
    * * tools. Host profiles ignore it.
    */
   paths: string[];
   /**
-   * When the tool becomes available to the model; live and host profiles load every allowed tool at
-   * the start.
+   * When the tool becomes available to the model; host profiles, and live profiles with no t1Policy
+   * or t2Loader, load every allowed tool at the start.
    */
   loadTier: ToolLoadTier;
   /** Whether the host must approve a call before it runs; the provider's own tools never ask. */
@@ -131,6 +131,11 @@ export interface ToolBase {
 export interface BuiltinToolDef extends ToolBase {
   /** How the tool runs. */
   type: 'builtin';
+  /**
+   * What the tool can change, which taint.afterRemoteRead holds or refuses calls by after a turn reads a
+   * remote tool's result.
+   */
+  access: ToolAccess;
   /** The built-in tools a builtin tool cannot run beside. */
   conflictsWith?: string[];
 }
@@ -159,13 +164,22 @@ export interface InvokeToolResume {
 }
 
 /**
- * What the page did for a call to a tool it answers: its `output`, `timedOut` when the relay
- * stopped waiting for it, or `unanswered` when the page has nothing that answers the tool.
+ * The page's own reason a call to a tool it answers failed. The host picks `code`; the call
+ * settles as a handler's `ToolFailed` with kind `failed`, and `message` (or `code` when left
+ * out) is what the model reads.
+ */
+export type PageFailure = { code: string; message?: string; details?: Record<string, unknown> };
+
+/**
+ * What the page did for a call to a tool it answers: its `output`, `failed` when it could not
+ * do the call, `timedOut` when the relay stopped waiting for it, or `unanswered` when the page
+ * has nothing that answers the tool.
  */
 export type PageAnswer =
-  | { output: unknown; timedOut?: undefined; unanswered?: undefined }
-  | { timedOut: true; unanswered?: undefined }
-  | { unanswered: true; timedOut?: undefined };
+  | { output: unknown; failed?: undefined; timedOut?: undefined; unanswered?: undefined }
+  | { failed: PageFailure; output?: undefined; timedOut?: undefined; unanswered?: undefined }
+  | { timedOut: true; failed?: undefined; unanswered?: undefined }
+  | { unanswered: true; failed?: undefined; timedOut?: undefined };
 
 export interface ToolContext {
   profile: Profile;
@@ -183,12 +197,20 @@ export interface ToolContext {
     taint?: TurnTaint;
     destinations?: TurnDestinations;
     visible?: readonly ToolId[];
+    /** The model's calls this turn before this step, as the loop guard reads them (`tools.loopGuard`). */
+    calls?: TurnCalls;
   };
   resume?: InvokeToolResume;
-  credentials?: ToolCredentialSource;
+  credentials?: CredentialSource;
   resolveHost?: ResolveHost;
+  /** The run's `labelName`: the host's name for a text value this call's labels show. */
+  labelName?: LabelName;
   /** Sends this call's requests once their checks pass; the run's `fetch`. Default: the global `fetch`. */
   fetch?: typeof fetch;
+  /** The run's `now`: the clock an HTTP tool's `timeoutMs` is read on. */
+  now?: () => number;
+  /** How long this call waits for a place in its tool's `limit`. Default: `briefly`. */
+  limitWait?: LimitWait;
   /** Opaque application context from `TurnRequest.host` / `InvokeToolRequest.host`; the kernel never reads it. */
   host?: unknown;
   /** The page's answer to this call, for a tool with `answeredBy: 'page'`. */
@@ -211,6 +233,7 @@ export type SignedInRequest = { method?: string; headers?: Record<string, string
  */
 export type SignedInFetch = (url: string | URL, request?: SignedInRequest) => Promise<Response>;
 
+/** What a streaming handler (an async generator function) yields; only `complete` is its output. */
 export type ToolStreamEvent<TOut = unknown> =
   | { kind: 'progress'; data: unknown }
   /**
@@ -218,10 +241,35 @@ export type ToolStreamEvent<TOut = unknown> =
    * tool's `tool_output` boundary first; the model never reads it, only `complete`'s output.
    */
   | { kind: 'draft'; text: string }
-  | { kind: 'trace'; step: ToolTraceStep }
-  | { kind: 'artifact'; artifact: unknown }
+  /**
+   * A step of the tool's work, as it starts and as it ends. `step` names one of the tool's
+   * `steps`; `id` joins a step's start to its end, and is unique within the call.
+   */
+  | ToolStepEvent
   | { kind: 'warning'; warning: ToolWarning }
   | { kind: 'complete'; output: TOut };
+
+/**
+ * One step of a function tool's work, as its stream handler reports it: `running` with the step's
+ * input when it starts, then `complete` with its output, or `error` with what went wrong.
+ */
+export type ToolStepEvent =
+  | { kind: 'step'; id: string; step: string; status: 'running'; input: unknown }
+  | { kind: 'step'; id: string; status: 'complete'; output: unknown }
+  | { kind: 'step'; id: string; status: 'error'; failure: StatedToolFailure };
+
+/**
+ * A step a function tool's stream handler reports while it runs. Its labels word it as a tool's
+ * word its call: `activity` from the step's input, `activityPast` from its input and output,
+ * `activityFailed` from its input.
+ */
+export interface ToolStepDef {
+  /** The step's input, checked when the step starts. */
+  input: z.ZodType;
+  /** The step's output, checked when the step completes. */
+  output: z.ZodType;
+  labels: Pick<ToolLabels, 'activity' | 'activityPast' | 'activityFailed'>;
+}
 
 export type SyncToolHandler<TIn, TOut> = (
   input: TIn,
@@ -248,7 +296,7 @@ export interface ToolHostHooks<TIn = unknown> {
    */
   outputSchema: Record<string, unknown>;
   /**
-   * Runs before the host's pre_tool onStage.
+   * Runs before the host's pre_tool onStage. A throw fails the call, reported as hook_failed.
    *
    * @remarks Runs before the host's `pre_tool` `onStage`.
    */
@@ -259,8 +307,17 @@ export interface ToolHostHooks<TIn = unknown> {
     | import('../stages.ts').StageResult
     | undefined
     | Promise<import('../stages.ts').StageResult | undefined>;
-  /** Whether the model can see and call the tool. */
+  /** false: the model can call the tool but reads only `Completed.` (the tool.completed_hidden label); the person still sees the media it sends. */
   exposeToModel?: boolean;
+  /**
+   * false: the pictures, sounds and files this tool returns as bytes reach the model and the person
+   * on this call only. The call's saved outcome keeps, in place of each, the tool.media_not_kept
+   * line, so a call read again from it tells the model to call the tool again. A tool that sets it
+   * cannot set background, whose reply is read from the saved outcome.
+   *
+   * @remarks Unset: the saved outcome keeps the bytes.
+   */
+  keepsMedia?: boolean;
   /**
    * Gives the model an after field on this tool: the tools called in the same step that must settle
    * before this call starts. The kernel removes the field before the tool, the stages or a gate
@@ -292,25 +349,52 @@ export interface ToolOutputHooks<TOut = unknown> {
    * not cited.
    */
   sources?: (output: TOut) => Source[];
+  /**
+   * What one call cost, read from its output and recorded on the call's execute_tool span; it never
+   * adds to the turn's tokens. A free call is estimated with usd 0. A throw, or a cost that is not
+   * one of the three shapes, is a cost_invalid warning and records unknown.
+   *
+   * @remarks Gets the output `output` parsed, before the output guard and `post_tool`. Returns
+   * `reported` (the service's answer stated the price), `estimated` (the price you declare; a free
+   * call is `usd: 0`) or `unknown` (billed, amount not known). `usd` is 0 or more. A throw, or any
+   * other value, is a `cost_invalid` warning and records `unknown`. A call that fails or is stopped
+   * after it was sent is `unknown`; this is not called for it.
+   * `usage` records what the service counted in its own unit; a bad one is the same warning.
+   */
+  cost?: (output: TOut) => ToolCallCost;
+  /**
+   * How the tool runs in a live call: whether the model waits for it, and how it takes each result.
+   *
+   * @remarks Live profiles only. Unset: `NON_BLOCKING`, and no `scheduling` is sent.
+   */
+  live?: ToolLive;
 }
 
-/** For a tool whose result names pictures by address; function tools return the bytes themselves as `parts`. */
-export interface ToolImageHooks<TOut = unknown> {
+/**
+ * One piece of media a tool's `media(output)` names. `{ url }` is a picture the kernel fetches for
+ * the model to look at, also shown to the person with `sent: true`. `{ type, mimeType, uri }` is a
+ * reference the person is shown through the app's own resolver; the model never reads it.
+ */
+export type ToolMediaEntry = { url: string; sent?: true } | ToolOutputRefPart;
+
+/** For a tool whose response the builder does not write; a function tool returns its media itself as `parts`. */
+export interface ToolMediaHooks<TOut = unknown> {
   /**
-   * The https addresses of pictures in the output the model should see. The kernel fetches each one
-   * through the profile network policy, without the tool credentials.
+   * The media in the output: pictures the model should see, and references the person is shown.
    *
-   * @remarks The https addresses of pictures in `output` the model should see. After the result
-   * passes the output guard, the kernel fetches each one through the profile's network policy,
+   * @remarks A `{ url }` entry is an https address of a picture the model should see. After the
+   * result passes the output guard, the kernel fetches it through the profile's network policy,
    * without the tool's credentials, and hands the model the image as a part; one it cannot fetch is
-   * an `images_unfetched` warning, never a failed call.
+   * an `images_unfetched` warning, never a failed call. `sent: true` also shows it to the person. A
+   * `{ type, mimeType, uri }` entry is a reference: the person is shown it through the app's own
+   * resolver, and the model never reads it.
    */
-  images?: (output: TOut) => string[];
+  media?: (output: TOut) => ToolMediaEntry[];
   /**
-   * How many of those pictures the kernel fetches, how large, and how slowly.
+   * How many of the pictures `media` names the kernel fetches, how large, and how slowly.
    *
-   * @remarks How many of those pictures the kernel fetches, how large, and how slowly. Left out,
-   * there is no limit.
+   * @remarks How many of the pictures `media` names the kernel fetches, how large, and how
+   * slowly. Left out, there is no limit. References are not fetched, so they are not counted.
    */
   imageLimits?: ToolImageLimits;
 }
@@ -333,6 +417,17 @@ export interface FunctionToolDef<TIn = unknown, TOut = unknown>
     ToolOutputHooks<TOut> {
   /** How the tool runs. */
   type: 'function';
+  /**
+   * What the tool can change, which taint.afterRemoteRead holds or refuses calls by after a turn reads a
+   * remote tool's result.
+   *
+   * @remarks A tool whose actions change different things picks each call's access. Plain, every call has this access. `{ values, of }`: `of` picks one call's access from
+   * its input after the input schema checked it, and `values` lists every access `of` can pick. A
+   * reader with no call in view takes the strongest of `values`. A call whose access cannot be
+   * picked (input the schema refuses, `of` throws, or picks a value `values` leaves out) carries no
+   * access, and every decision made on it takes the strongest.
+   */
+  access: ToolAccess | ToolAccessByInput<TIn>;
   /** The Zod schema for the tool's arguments, sent to the model and checked on every call. */
   input: z.ZodType<TIn>;
   /**
@@ -355,14 +450,47 @@ export interface FunctionToolDef<TIn = unknown, TOut = unknown>
    */
   answeredBy?: 'page';
   /**
+   * The steps its stream handler reports, by name.
+   *
+   * @remarks Each step a handler yields (`{ kind: 'step' }`) names one of these. The kernel checks
+   * the step's input and output against its schemas, words it with its labels, and sends it as the
+   * call's `progress` `{ tool, event }`, where `event` is the step's own call event, as an agent
+   * tool's steps are sent. `toolCallsOf` folds them into the call's `steps`.
+   */
+  steps?: Record<string, ToolStepDef>;
+  /**
+   * The fields of a call that are made for the person, such as a drawing the model writes or a
+   * question the tool returns.
+   *
+   * @remarks `{ input }` names argument fields, `{ output }` names output fields. The person gets
+   * them as a `client-renderable` block, with `tools.showData` on or off, and the `reply`
+   * guardrails read them. Argument text arrives as the model writes it. A tool that names `input`
+   * also takes a `replaces` number from the model: 0 for a new item, or the number of one from the
+   * same reply to draw again in its place. Not for a tool that sets `background`.
+   */
+  clientRenderable?: ClientRenderable;
+  /**
    * How the tool gets its credential.
    *
    * @remarks The service the handler acts on for the person. The kernel resolves the slot before
    * the handler runs (gating, refreshing, or telling the model as the policy says) and hands the
-   * handler `ctx.signedInFetch`; the handler never sees the credential.
+   * handler `ctx.signedInFetch`; the handler never sees the credential. A function of the call's
+   * input picks the sign-in per call, for a tool that acts on whichever service the input names;
+   * `undefined` from it means the call needs none.
    */
-  auth?: ToolAuthConfig;
+  auth?: ToolAuthConfig | ToolAuthFor<TIn>;
 }
+
+/** A tool's access chosen per call from the call's input; see `access` on a function, HTTP, or MCP tool. */
+export interface ToolAccessByInput<TIn = unknown> {
+  /** Every access a call can have; with no call in view, the tool's access is the strongest of them. */
+  values: readonly [ToolAccess, ...ToolAccess[]];
+  /** One call's access, from its input after the input schema checked it. */
+  of: (input: TIn) => ToolAccess;
+}
+
+/** Picks a function tool's sign-in from the call's input; `undefined` when the call needs none. */
+export type ToolAuthFor<TIn> = (input: TIn) => ToolAuthConfig | undefined;
 
 /** How a tool that acts for the person signs in to the service; http, mcp, and function tools share it. */
 export interface ToolAuthConfig {
@@ -419,9 +547,20 @@ export interface HttpToolDef<TIn = unknown, TOut = unknown>
   extends ToolBase,
     ToolHostHooks<TIn>,
     ToolOutputHooks<TOut>,
-    ToolImageHooks<TOut> {
+    ToolMediaHooks<TOut> {
   /** How the tool runs. */
   type: 'http';
+  /**
+   * What the tool can change, which taint.afterRemoteRead holds or refuses calls by after a turn reads a
+   * remote tool's result.
+   *
+   * @remarks A tool whose actions change different things picks each call's access. Plain, every call has this access. `{ values, of }`: `of` picks one call's access from
+   * its input after the input schema checked it, and `values` lists every access `of` can pick. A
+   * reader with no call in view takes the strongest of `values`. A call whose access cannot be
+   * picked (input the schema refuses, `of` throws, or picks a value `values` leaves out) carries no
+   * access, and every decision made on it takes the strongest.
+   */
+  access: ToolAccess | ToolAccessByInput<TIn>;
   /** The Zod schema for the tool's arguments, sent to the model and checked on every call. */
   input: z.ZodType<TIn>;
   /**
@@ -464,10 +603,11 @@ export interface HttpToolDef<TIn = unknown, TOut = unknown>
   maxResponseBytes?: number;
   /**
    * How long the service may take to answer, its body read included. Past it the call fails timeout
-   * and frees its place in the limit.
+   * and frees its place in the limit. No retry waits to or past that point.
    *
    * @remarks How long the service may take to answer, its body read included. Past it the call
-   * fails `timeout` and frees its place in the limit. Left out, a call waits as long as the
+   * fails `timeout` and frees its place in the limit. A retry whose wait would reach that
+   * point is not made: the call fails on the last answer or error. Left out, a call waits as long as the
    * caller's signal lets it.
    */
   timeoutMs?: number;
@@ -479,13 +619,30 @@ export interface HttpToolLimit {
   windowMs: number;
 }
 
+/**
+ * How long a call waits for a place in its tool's `limit`: `briefly`, the five seconds a retry
+ * may wait, then it fails as rate_limit; `until_room`, until a place opens or its signal stops it.
+ */
+export type LimitWait = 'briefly' | 'until_room';
+
 export interface McpToolDef<TIn = unknown, TOut = unknown>
   extends ToolBase,
     ToolHostHooks<TIn>,
     ToolOutputHooks<TOut>,
-    ToolImageHooks<TOut> {
+    ToolMediaHooks<TOut> {
   /** How the tool runs. */
   type: 'mcp';
+  /**
+   * What the tool can change, which taint.afterRemoteRead holds or refuses calls by after a turn reads a
+   * remote tool's result.
+   *
+   * @remarks A tool whose actions change different things picks each call's access. Plain, every call has this access. `{ values, of }`: `of` picks one call's access from
+   * its input after the input schema checked it, and `values` lists every access `of` can pick. A
+   * reader with no call in view takes the strongest of `values`. A call whose access cannot be
+   * picked (input the schema refuses, `of` throws, or picks a value `values` leaves out) carries no
+   * access, and every decision made on it takes the strongest.
+   */
+  access: ToolAccess | ToolAccessByInput<TIn>;
   /** The Zod schema for the tool's arguments, sent to the model and checked on every call. */
   input: z.ZodType<TIn>;
   /**
@@ -542,13 +699,14 @@ export interface AgentToolOutput {
   structured?: unknown;
   /** Items the called profile's item rules removed from `structured`, each with why. */
   removed?: RemovedItem[];
-  parts?: InteractionPart[];
+  /** The media the called agent made, each `sent`: the person is shown it, as a top-level agent's own. */
+  parts?: ToolOutputPart[];
   /** What the called agent cited; the caller's turn cites them too. */
   sources?: Source[];
 }
 
-/** A channel of an agent tool's input that the called profile's `inputs` declares. */
-export type AgentToolChannel = 'attachments' | 'voice' | 'options';
+/** A channel of an agent tool's input: one the called profile's `inputs` declares, or `speech` on a speech profile. */
+export type AgentToolChannel = 'attachments' | 'voice' | 'options' | 'speech';
 
 /**
  * A tool whose call runs one turn of another registered agent. That agent is a
@@ -558,6 +716,11 @@ export type AgentToolChannel = 'attachments' | 'voice' | 'options';
 export interface AgentToolDef extends ToolBase {
   /** How the tool runs. */
   type: 'agent';
+  /**
+   * What the tool can change, which taint.afterRemoteRead holds or refuses calls by after a turn reads a
+   * remote tool's result.
+   */
+  access: ToolAccess;
   /**
    * The profile this agent tool runs: text, image, or speech. Register it first. Nothing it calls
    * may stop on a gate.
@@ -581,13 +744,15 @@ export interface AgentToolDef extends ToolBase {
    */
   fieldText?: Partial<Record<keyof AgentToolInput, string>>;
   /**
-   * Fields the calling model fills on an agent tool that only the host reads. onAgentCall gets them
-   * as hostInput and turns them into what the agent is sent; the agent never sees them. A name the
-   * input already has is refused when the tool registers.
+   * Fields on an agent tool that only the host reads. The calling model fills them, or the host
+   * does when a field is marked exposeToModel: false. onAgentCall gets them as hostInput and turns
+   * them into what the agent is sent; the agent never sees them. A name the input already has is
+   * refused when the tool registers.
    *
-   * @remarks Fields the calling model fills that only the host reads. `onAgentCall` gets them as
-   * `hostInput` and turns them into the agent's input; they are never sent to the agent. A name the
-   * input already has is refused, and a call without the hook is a config error.
+   * @remarks Fields only the host reads. The calling model fills them, or the host when a field is
+   * marked `exposeToModel: false`. `onAgentCall` gets them as `hostInput` and turns them into the
+   * agent's input; they are never sent to the agent. A name the input already has is refused, and a
+   * call without the hook is a config error.
    */
   hostFields?: Record<string, z.ZodType>;
   /**
@@ -598,7 +763,7 @@ export interface AgentToolDef extends ToolBase {
    * them.
    */
   hostOnly?: AgentToolChannel[];
-  /** Runs before the host's pre_tool onStage. */
+  /** Runs before the host's pre_tool onStage. A throw fails the call, reported as hook_failed. */
   preTool?: ToolHostHooks<AgentToolInput>['preTool'];
   /**
    * Gives the model an after field on this tool: the tools called in the same step that must settle
@@ -612,14 +777,14 @@ export interface AgentToolDef extends ToolBase {
    * argument. A turn with no background service runs the tool inline.
    */
   background?: ToolHostHooks<AgentToolInput>['background'];
-  /** Whether the model can see and call the tool. */
+  /** false: the model can call the tool but reads only `Completed.` (the tool.completed_hidden label); the person still sees the media it sends. */
   exposeToModel?: boolean;
 }
 
 export interface RegisteredAgentTool
   extends AgentToolDef,
     ToolHostHooks<AgentToolInput>,
-    ToolOutputHooks<AgentToolOutput> {
+    Omit<ToolOutputHooks<AgentToolOutput>, 'cost'> {
   /** The Zod schema for the tool's arguments, sent to the model and checked on every call. */
   input: z.ZodType<AgentToolInput>;
   /**
@@ -653,7 +818,10 @@ export interface AgentCall {
  * signal, trace parent, and hook. `provider` runs the turn; omit it to use the
  * caller's, which works only when both are on the same provider and protocol.
  * `host` is what the called agent's tools read as `ctx.host`; omit it and they
- * read none, because the caller's is not passed down.
+ * read none, because the caller's is not passed down. `path` is the path the
+ * called agent's turn runs on; omit it and its turn has none, so it gets only
+ * tools on every path (`'*'`). `options` fills the called profile's own
+ * `identity.options`, for its `when` lines; the caller's are not passed down.
  */
 export interface AgentCallRequest
   extends Partial<
@@ -667,6 +835,8 @@ export interface AgentCallRequest
       | 'onStage'
       | 'conversationId'
       | 'host'
+      | 'path'
+      | 'options'
     >
   > {
   model?: ModelId;
@@ -748,6 +918,8 @@ export type ToolDefinitionInput<TIn = unknown, TOut = unknown> =
 
 export interface PromoteLoadedResult {
   promoted: ToolId[];
+  /** The declarations of the promoted tools, as the model is sent them. */
+  declared: WireFunctionTool[];
   failure?: ToolFailure;
 }
 
@@ -790,10 +962,19 @@ export interface InvokeToolRequest extends RunControls {
   snapshot?: TurnToolSnapshot;
   resume?: InvokeToolResume;
   sessionPermissions?: string[];
-  credentials?: ToolCredentialSource;
+  credentials?: CredentialSource;
   resolveHost?: ResolveHost;
+  /** The host's name for a text value the call's labels show, as a run's `labelName`. */
+  labelName?: LabelName;
   /** Sends the call's requests once their checks pass. Default: the global `fetch`. */
   fetch?: typeof fetch;
+  /** The clock an HTTP tool's `timeoutMs` is read on, as a run's `now`. Default: `performance.now`. */
+  now?: () => number;
+  /**
+   * How long the call waits for a place in its tool's `limit`. Default: `briefly`. Work that
+   * runs in the background may pass `until_room`, and stops the wait with its signal.
+   */
+  limitWait?: LimitWait;
   path?: string;
   /** Handed to the tool as `ctx.host`; the kernel never reads it. */
   host?: unknown;
@@ -842,19 +1023,22 @@ export interface ProfileToolsSpec {
   allow: ToolId[];
   /**
    * Your function that picks, at the start of each turn, which T2 tools to load up front; the rest
-   * wait for tools.t2Loader.
+   * wait for tools.t2Loader. A throw loads none up front, reported as hook_failed.
    *
-   * @remarks Returns ids already allowed with `loadTier: 'T2'` to load at turn start. Not supported
-   * on `type: 'live'`.
+   * @remarks Returns ids already allowed with `loadTier: 'T2'` to load at turn start. On `type:
+   * 'live'` it runs once, as the call opens.
    */
   t1Policy?: ToolPolicy;
   /**
    * The function tool that loads T2 tools. It must be in allow and return { loaded: ToolId[] }. One
    * forbidden id fails the load. Ids off the turn path are skipped. The tools it loads can be
-   * called from the next step: a step's calls see the tools as they stood when the step began.
+   * called from the next step: a step's calls see the tools as they stood when the step began. On
+   * a live call, once the model's reply ends, the socket reopens with the loaded tools and the call
+   * so far, and the model reads the loader's result there.
    *
-   * @remarks Must be in `allow`; completing with `{ loaded: string[] }` promotes those T2 ids. Not
-   * on `type: 'live'`. The tools it loads can be called from the next step.
+   * @remarks Must be in `allow`; completing with `{ loaded: string[] }` promotes those T2 ids. The
+   * tools it loads can be called from the next step. On `type: 'live'` the reopen is a `reconnect`
+   * span in the trace; the model and the user are told nothing of it.
    */
   t2Loader?: ToolId;
   /**
@@ -868,15 +1052,74 @@ export interface ProfileToolsSpec {
    * model made them.
    */
   parallel?: boolean;
+  /**
+   * false: the people in the chat see each tool call as its labelled row only. What it ran with and
+   * what it returned never reach them, an approval included: they approve the call by its
+   * `labels.request`. What a tool makes for them (`clientRenderable`), such as a card of
+   * questions, still reaches them. Left out or true: they can read both. Media a call sends them
+   * stays either way.
+   *
+   * @remarks `false`: the server sends a page no tool call's input or output, and the interface says
+   * so (`tools.showData`). Media a call sends the person, and references, still reach them.
+   */
+  showData?: boolean;
+  /**
+   * Stops a model that keeps sending calls that fail. Each refusal is a failed call the model reads,
+   * with code same_call or tool_failing, and the tool never runs it. Left out, nothing is refused.
+   *
+   * @remarks Counts the model's calls in one turn; a host's own calls are never refused. A failure
+   * whose kind says the same call may work later (rate_limit, busy, unavailable, network, timeout,
+   * cancelled) never counts, and a refusal counts as a failure.
+   */
+  loopGuard?: ProfileLoopGuard;
 }
 
-/** Live declarations cannot be added mid-session, so every allowed tool is wired at setup as if T0. */
+/** What the loop guard refuses (`tools.loopGuard`). */
+export interface ProfileLoopGuard {
+  /**
+   * true: a call that is the same tool with the same input as the model's call just before it is
+   * refused when that call failed.
+   *
+   * @remarks Input is compared as JSON with its keys in order. Calls in one step are read against
+   * the calls before the step.
+   */
+  sameCall?: boolean;
+  /**
+   * After a tool has failed this many times in a turn, its calls are refused for the rest of the
+   * turn. Only a call of that tool that succeeds sets its count back to 0.
+   *
+   * @remarks A whole number, 1 or more.
+   */
+  toolFailures?: number;
+}
+
+/** With no t1Policy or t2Loader, every allowed tool is declared at setup, as if T0. */
 export interface LiveProfileToolsSpec {
   /**
    * Your registered tools this agent may use; the provider's own tools go on the model's
    * builtInTools instead.
    */
   allow: ToolId[];
+  /**
+   * Your function that picks, at the start of each turn, which T2 tools to load up front; the rest
+   * wait for tools.t2Loader. A throw loads none up front, reported as hook_failed.
+   *
+   * @remarks Returns ids already allowed with `loadTier: 'T2'` to load at turn start. On `type:
+   * 'live'` it runs once, as the call opens.
+   */
+  t1Policy?: ToolPolicy;
+  /**
+   * The function tool that loads T2 tools. It must be in allow and return { loaded: ToolId[] }. One
+   * forbidden id fails the load. Ids off the turn path are skipped. The tools it loads can be
+   * called from the next step: a step's calls see the tools as they stood when the step began. On
+   * a live call, once the model's reply ends, the socket reopens with the loaded tools and the call
+   * so far, and the model reads the loader's result there.
+   *
+   * @remarks Must be in `allow`; completing with `{ loaded: string[] }` promotes those T2 ids. The
+   * tools it loads can be called from the next step. On `type: 'live'` the reopen is a `reconnect`
+   * span in the trace; the model and the user are told nothing of it.
+   */
+  t2Loader?: ToolId;
   /**
    * true: the calls of one step run side by side, and a call whose pre_tool answers waitFor starts
    * its body once those calls settle. Left out or false: they run one at a time, in the order the
@@ -888,6 +1131,15 @@ export interface LiveProfileToolsSpec {
    * Left out or `false`: one at a time, in the order the model made them.
    */
   parallel?: boolean;
+  /**
+   * Stops a model that keeps sending calls that fail. Each refusal is a failed call the model reads,
+   * with code same_call or tool_failing, and the tool never runs it. Left out, nothing is refused.
+   *
+   * @remarks Counts the model's calls in one cycle of the call, as a turn counts them. A failure
+   * whose kind says the same call may work later (rate_limit, busy, unavailable, network, timeout,
+   * cancelled) never counts, and a refusal counts as a failure.
+   */
+  loopGuard?: ProfileLoopGuard;
 }
 
 /** Every id in `allow` is invokable with no visibility tiers and no path gating. */
@@ -912,7 +1164,13 @@ export interface HostProfileToolsSpec {
 
 /** Every transport returns this; one settlement projects, guards, and runs `post_tool`. */
 export type ToolBodyOutcome =
-  | { kind: 'ok'; outputRaw: unknown; modelResult: ModelToolResult }
+  | {
+      kind: 'ok';
+      outputRaw: unknown;
+      modelResult: ModelToolResult;
+      /** The tool is not signed in, and `modelResult` is the kernel's own words saying so; `exposeToModel: false` does not hide them. */
+      unauthenticated?: true;
+    }
   | { kind: 'gated'; gate: ToolGate }
   | { kind: 'aborted'; aborted: true | { reason?: string } }
   | {
@@ -927,8 +1185,12 @@ export interface ModelToolResult {
   finding: string;
   /** Lean JSON for model reasoning — must not carry media bytes. */
   data?: unknown;
-  /** Adapters wire these with the same fidelity as user input parts. */
+  /** What the model reads beside the text, derived from `media` by `readParts`. Adapters wire these with the same fidelity as user input parts. */
   parts?: InteractionPart[];
+  /** What the tool returned beside its output, as the person may be shown it: `sent` media and references. */
+  media?: ToolOutputPart[];
+  /** The tool is hidden (`exposeToModel: false`): the model read none of its output, `media` included. */
+  hidden?: true;
   /**
    * Already fenced and redacted by `executeRegisteredTool`. When absent (a recorded result
    * formatted outside execution), `formatToolResult` guards the text itself under full detection.

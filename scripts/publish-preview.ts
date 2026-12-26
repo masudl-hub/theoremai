@@ -1,6 +1,8 @@
 /**
  * Publishes the four npm packages as one preview, from publish-npm-preview.yml. A run whose commit
- * is no longer the branch tip publishes nothing, and `next` moves only once all four are up.
+ * is no longer the branch tip publishes nothing, and `next` moves only once all four are up. A
+ * package the registry already has at this version is not published again, so a rerun of a run
+ * that failed part way publishes only the packages it did not reach.
  */
 
 /** The package folders, in the order they publish: each one's dependencies come before it. */
@@ -18,6 +20,8 @@ export interface PreviewRun {
   tip: () => Promise<string>;
   /** The package name in a folder's package.json. */
   name: (dir: string) => Promise<string>;
+  /** Whether the registry already has `name` at `version`. */
+  published: (name: string, version: string) => Promise<boolean>;
   /** Runs `npm` with `args` in `dir`; throws when it fails. */
   npm: (args: string[], dir: string) => Promise<void>;
   log: (line: string) => void;
@@ -35,8 +39,14 @@ export async function publishPreview(run: PreviewRun): Promise<PreviewOutcome> {
   }
   const names: string[] = [];
   for (const dir of PREVIEW_PACKAGES) {
-    await run.npm(['publish', '--access', 'public', '--provenance', '--tag', STAGING_TAG], dir);
-    names.push(await run.name(dir));
+    const name = await run.name(dir);
+    // why: npm refuses a version it already has, so without this a rerun after a part-way failure
+    // would fail on the first package and never reach the rest.
+    if (await run.published(name, run.version)) run.log(`${name}@${run.version} is already up.`);
+    else {
+      await run.npm(['publish', '--access', 'public', '--provenance', '--tag', STAGING_TAG], dir);
+    }
+    names.push(name);
   }
   if ((await run.tip()) !== run.sha) {
     run.log(`Published ${run.version} without moving next: the branch has moved past ${run.sha}.`);
@@ -59,6 +69,24 @@ async function command(cmd: string, args: string[], cwd: string): Promise<string
   return new TextDecoder().decode(stdout);
 }
 
+/**
+ * Whether npm has `name` at `version`. Only a registry answer that names the version counts:
+ * npm answers a missing version with E404, which is "not yet"; any other failure throws, so a
+ * registry outage never reads as published.
+ */
+async function onRegistry(name: string, version: string): Promise<boolean> {
+  const { code, stdout, stderr } = await new Deno.Command('npm', {
+    args: ['view', `${name}@${version}`, 'version', '--json'],
+    stdout: 'piped',
+    stderr: 'piped',
+  }).output();
+  const out = new TextDecoder().decode(stdout);
+  const err = new TextDecoder().decode(stderr);
+  if (code === 0) return out.trim() !== '' && JSON.parse(out) === version;
+  if (/E404/.test(out + err)) return false;
+  throw new Error(`npm view ${name}@${version} failed with exit ${code}: ${err}`);
+}
+
 if (import.meta.main) {
   const env = (key: string) => {
     const value = Deno.env.get(key);
@@ -74,6 +102,7 @@ if (import.meta.main) {
     tip: async () =>
       (await command('git', ['ls-remote', 'origin', `refs/heads/${branch}`], '.')).split(/\s/)[0],
     name: async (dir) => JSON.parse(await Deno.readTextFile(`${dir}/package.json`)).name,
+    published: onRegistry,
     npm: async (args, dir) => void (await command('npm', args, dir)),
     log: console.log,
   });

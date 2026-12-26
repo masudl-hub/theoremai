@@ -1,6 +1,8 @@
 import { attachmentsRefused, TheoremError, type TurnEvent } from '@theoremjs/agents';
+import type { RefText, UserPart } from '@theoremjs/agents/interface';
 import {
   type AttachmentValidationIssue,
+  buildUserTurnBlocks,
   type ComposerProfileInterface,
   gatedToolsFromEvents,
   type InterfaceTurnSession,
@@ -17,15 +19,15 @@ import {
   type EncodedBlob,
   isUnknownConversation,
   type TheoremTransport,
+  type TheoremTurnInput,
   type TheoremTurnRequest,
 } from './transport.ts';
 import {
   buildInvokeRequest,
   buildTurnRequest,
+  buildWakeRequest,
   foldAssistantTurn,
   issuedOperationId,
-  prepareComposerTurn,
-  projectUserTurn,
   type RunScope,
 } from './turn-client.ts';
 
@@ -75,6 +77,8 @@ type PreparedUserTurn = {
 };
 
 export type StreamInterfaceTurnBaseArgs = {
+  /** Writes the message's refs into its text; the ref's id when absent. */
+  refText?: RefText;
   iface: ComposerProfileInterface;
   transport: TheoremTransport;
   session: InterfaceTurnSession;
@@ -83,9 +87,11 @@ export type StreamInterfaceTurnBaseArgs = {
   /**
    * Fires once the message posts, with the blocks the transcript gains: a
    * walked-away reply's settled blocks, then the message's own (with media
-   * preview data). Walking away, it posts once the host has it.
+   * preview data). A host that keeps the conversation posts it once the host says it has it; a
+   * stateless chat posts it as it sends. `own` is how many of the blocks, at the end, are the
+   * message's.
    */
-  onUserBlocks: (blocks: TranscriptBlock[]) => void;
+  onUserBlocks: (blocks: TranscriptBlock[], own: number) => void;
   signal?: AbortSignal;
   /**
    * Send while the reply waits on gates: the message walks away from every
@@ -102,6 +108,7 @@ export type StreamInterfaceTurnBaseArgs = {
 };
 
 export type StreamInterfaceTurnArgs = StreamInterfaceTurnBaseArgs & {
+  parts?: UserPart[];
   text: string;
   pendingFiles: readonly File[];
   pendingVoice: readonly File[];
@@ -119,6 +126,20 @@ type PreparedTurnOutcome =
       encodedAttachments?: EncodedBlob[];
       encodedVoice?: EncodedBlob[];
     };
+
+/**
+ * What a message says, as a turn or a steer posts it.
+ * invariant: A message of answers sends only them; the host writes its text from its own card.
+ */
+export function saidOf(
+  draft: Pick<UserTurnDraft, 'text' | 'parts' | 'answers'>,
+): Pick<TheoremTurnInput, 'text' | 'parts' | 'answers'> {
+  if (draft.answers) return { answers: draft.answers };
+  return {
+    ...(draft.text?.trim() ? { text: draft.text } : {}),
+    ...(draft.parts ? { parts: draft.parts } : {}),
+  };
+}
 
 /** A run that never went out: nothing streamed, and the message did not post. */
 function unsent(session: InterfaceTurnSession, failure: TurnFailure): RunOutcome {
@@ -144,7 +165,7 @@ async function streamPreparedTurn(
     args.iface,
     args.session,
     {
-      ...(args.prepared.draft.text ? { text: args.prepared.draft.text } : {}),
+      ...saidOf(args.prepared.draft),
       ...(args.encodedAttachments?.length ? { attachments: args.encodedAttachments } : {}),
       ...(args.encodedVoice?.length ? { voice: args.encodedVoice } : {}),
     },
@@ -153,17 +174,32 @@ async function streamPreparedTurn(
       ...(walking ? { walkAway: { calls: gatedToolsFromEvents(paused) } } : {}),
     },
   );
-  // why: Walking away, the stream settles the paused reply first; once the message posts, the events are the new reply's.
+  // why: Walking away, the stream settles the paused reply first; once the reply posts the message, the events are the new reply's.
   const events: TurnEvent[] = walking ? [...paused] : [];
   let posted = !keeps;
-  if (!walking) args.onUserBlocks(userBlocks);
+  let walked = !walking;
+  // invariant: The message posts only once the host has it. A host that keeps the conversation
+  // says so on its conversation line, so a message it never took is never drawn as sent.
+  let shown = walking;
+  const show = () => {
+    if (shown) return;
+    shown = true;
+    args.onUserBlocks(userBlocks, userBlocks.length);
+  };
+  if (posted) show();
+  const walkOn = () => {
+    if (walked) return;
+    walked = true;
+    args.onUserBlocks([...foldAssistantTurn(args.iface, events), ...userBlocks], userBlocks.length);
+    events.length = 0;
+  };
   const onConversation = (line: ConversationLine) => {
     if (!line.posted) return;
     posted = true;
-    if (walking) {
-      args.onUserBlocks([...foldAssistantTurn(args.iface, events), ...userBlocks]);
-      events.length = 0;
-    }
+    show();
+    // why: An app that saves the message itself says so first (`landsAs`), before the walk-away's
+    // settles; the reply's own posted line comes after them.
+    if (!line.landsAs) walkOn();
   };
   const send = (body: TheoremTurnRequest) =>
     streamFoldedTurn({
@@ -184,6 +220,8 @@ async function streamPreparedTurn(
       await send({ ...rest, transcript: [...args.transcript] });
     }
   } catch (err) {
+    // why: A message the app saved stays drawn after the reply it walked away from, with no reply of its own.
+    if (posted) walkOn();
     return {
       session: args.session,
       // why: A walk that failed before the message posted leaves no reply of its own; the host's view is the truth.
@@ -192,6 +230,8 @@ async function streamPreparedTurn(
       failure: turnFailure(err, args.iface.labels, args.signal),
     };
   }
+  // why: An app that saved the message for a reply that runs elsewhere sends no reply here.
+  if (posted) walkOn();
   if (!posted) {
     // why: A host that keeps the conversation posts the message or fails; a stream that ends without either is the host's fault.
     return unsent(
@@ -206,7 +246,7 @@ async function streamPreparedTurn(
   return { session: args.session, events, posted };
 }
 
-function extractInlineEncodedAttachments(
+export function extractInlineEncodedAttachments(
   attachments?: readonly { name: string; mimeType: string; data?: unknown }[],
 ): Array<{ name: string; mimeType: string; data: string }> | undefined {
   const filtered = attachments
@@ -248,11 +288,13 @@ export async function streamInterfaceTurn(args: StreamInterfaceTurnArgs): Promis
   return await runPreparedTurnStream({
     ...args,
     prepare: async () => {
+      const { prepareComposerTurn } = await import('./prepare-turn.ts');
       const prepared = prepareComposerTurn(
         args.iface,
         args.text,
         args.pendingFiles,
         args.pendingVoice,
+        { parts: args.parts, refText: args.refText },
       );
       if (!prepared.ok) return prepared;
       return {
@@ -267,14 +309,35 @@ export async function streamInterfaceTurn(args: StreamInterfaceTurnArgs): Promis
   });
 }
 
+/**
+ * A draft as the transcript draws the person's message, with its pictures and voice, as
+ * `onUserBlocks` hands it once the host has it. One the profile refuses is drawn as it was
+ * written, so a message that can't go still shows.
+ */
+export async function userBlocksOfDraft(
+  iface: ComposerProfileInterface,
+  draft: UserTurnDraft,
+  refText?: RefText,
+): Promise<TranscriptBlock[]> {
+  const { projectUserTurn } = await import('./prepare-turn.ts');
+  const prepared = projectUserTurn(iface, draft, refText);
+  const shown = prepared.ok ? prepared.draft : draft;
+  return attachPreviewData(
+    prepared.ok ? prepared.blocks : buildUserTurnBlocks(draft),
+    extractInlineEncodedAttachments(shown.attachments),
+    extractInlineEncodedAttachments(shown.voice),
+  );
+}
+
 /** Send a turn from an already-encoded pending draft (queue drain / send now). */
 export async function streamInterfaceDraftTurn(
   args: StreamInterfaceDraftTurnArgs,
 ): Promise<RunOutcome> {
   return await runPreparedTurnStream({
     ...args,
-    prepare: () => {
-      const prepared = projectUserTurn(args.iface, args.draft);
+    prepare: async () => {
+      const { projectUserTurn } = await import('./prepare-turn.ts');
+      const prepared = projectUserTurn(args.iface, args.draft, args.refText);
       if (!prepared.ok) return prepared;
       return {
         ok: true,
@@ -355,4 +418,46 @@ export async function resumeInterfaceTool(args: {
     };
   }
   return { session, events, posted: true };
+}
+
+/**
+ * Wake the conversation: stream the reply the host runs for results no reply has read. `began`
+ * fires on its first line; a host with nothing to wake for sends none, and the run leaves nothing.
+ */
+export async function streamInterfaceWake(args: {
+  iface: ComposerProfileInterface;
+  transport: TheoremTransport;
+  session: InterfaceTurnSession;
+  scope: RunScope & { conversation: string };
+  view: StreamView;
+  signal?: AbortSignal;
+  began(): void;
+}): Promise<RunOutcome> {
+  const { iface, transport, session, scope, signal } = args;
+  const events: TurnEvent[] = [];
+  const wake = transport.wake?.bind(transport);
+  if (!wake) return { session, events, posted: false };
+  let begun = false;
+  try {
+    await streamFoldedTurn({
+      iface,
+      view: args.view,
+      events,
+      stream: (onLine) =>
+        wake(
+          buildWakeRequest(iface, session, scope.conversation, scope),
+          (line) => {
+            if (!begun) {
+              begun = true;
+              args.began();
+            }
+            onLine(line);
+          },
+          signal,
+        ),
+    });
+  } catch (err) {
+    return { session, events, posted: false, failure: turnFailure(err, iface.labels, signal) };
+  }
+  return { session, events, posted: false };
 }

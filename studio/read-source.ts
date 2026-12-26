@@ -22,10 +22,19 @@ import {
   recordOf,
   resolveDetect,
 } from '@theoremjs/agents/guardrails';
-import { type JsonObject, PROFILE_GRAPH, type ToolBackground } from '@theoremjs/agents/kernel';
+import {
+  type ClientRenderable,
+  type JsonObject,
+  PROFILE_GRAPH,
+  type ProfileSystem,
+  type SystemLine,
+  type SystemPart,
+  type ToolBackground,
+} from '@theoremjs/agents/kernel';
 import {
   CONTEXT_SENDERS,
   type ContextSender,
+  PARTIAL_REPLY_MODES,
   type ProfileType,
   profileFieldProblems,
 } from '@theoremjs/agents/schema';
@@ -56,7 +65,6 @@ import {
   type StudioProvider,
 } from './providers.ts';
 import { stubOutputFromSchema } from './stub.ts';
-import { parseSystemMarkup, WHEN_LINE } from './system-markup.ts';
 import { STUDIO_TOOL_TYPE_MESSAGE, STUDIO_TOOL_TYPES } from './types.ts';
 
 /** Where a read stopped, one-based, on the file the visitor is editing. */
@@ -630,40 +638,28 @@ function whole(value: unknown): number | null {
   return typeof value === 'number' ? value : null;
 }
 
-function markup(value: unknown, srcMessage: string): string {
+/** A part of a prompt line, as written, or undefined when it is no part. */
+function promptPart(part: unknown): SystemPart | undefined {
+  if (typeof part === 'string') return part;
+  if (isRecord(part) && typeof part.private === 'string') return { private: part.private };
+  return undefined;
+}
+
+/** A prompt exactly as the file writes it: one text, or lines of text or parts. */
+function promptLines(value: unknown): ProfileSystem {
+  const srcMessage = 'The system prompt has to be text, or lines of text and { private } parts.';
   if (value === undefined) return '';
   if (typeof value === 'string') return value;
   if (!Array.isArray(value)) throw new ReadFail(srcMessage, 1, 1);
-  return value
-    .map((part) => {
-      if (typeof part === 'string') return part;
-      if (Array.isArray(part)) return markup(part, srcMessage);
-      if (isRecord(part) && typeof part.private === 'string') return `{private: ${part.private}}`;
-      throw new ReadFail(srcMessage, 1, 1);
-    })
-    .join('');
+  return value.map((line: unknown): SystemLine => {
+    if (typeof line === 'string') return line;
+    if (!Array.isArray(line)) throw new ReadFail(srcMessage, 1, 1);
+    return line.map((part: unknown) => promptPart(part) ?? readFail(srcMessage));
+  });
 }
 
-/**
- * A prompt as the draft holds it: its lines as one text, a blank line between them. A bare
- * `{ private }` is no line, and a `when` line holding a blank line can't be told from two lines.
- */
-function promptText(value: unknown): string {
-  const srcMessage = 'The system prompt has to be text.';
-  const lines = Array.isArray(value) ? value : [value];
-  const texts = lines.map((line: unknown) => {
-    if (Array.isArray(value) && typeof line !== 'string' && !Array.isArray(line)) {
-      throw new ReadFail(srcMessage, 1, 1);
-    }
-    return markup(line, srcMessage);
-  });
-  for (const text of texts) {
-    const parsed = parseSystemMarkup(text);
-    if (WHEN_LINE.test(text) && parsed.ok && parsed.lines.length > 1) {
-      throw new ReadFail('A "when" line in the system prompt can\'t hold a blank line.', 1, 1);
-    }
-  }
-  return texts.join('\n\n');
+function readFail(message: string): never {
+  throw new ReadFail(message, 1, 1);
 }
 
 /** A file's options as rows, each keeping the key the row of its name had. */
@@ -785,6 +781,13 @@ function readDetector(into: DetectDraft, detector: Detector, rule: Record<string
   readAllow(into, detector, rule.allow);
 }
 
+function contentOfDraft(contentOf: unknown): GuardrailsDraft['own'][number]['contentOf'] {
+  const spec = record(contentOf);
+  if (spec?.only !== undefined) return { reads: 'only', tools: strings(spec.only) };
+  if (spec?.except !== undefined) return { reads: 'except', tools: strings(spec.except) };
+  return { reads: 'everything', tools: [] };
+}
+
 function ownDetector(key: string, rule: Record<string, unknown>): GuardrailsDraft['own'][number] {
   const at = recordOf(BOUNDARIES, () => 'ignore' as const);
   if (isRecord(rule.at)) Object.assign(at, rule.at);
@@ -792,6 +795,7 @@ function ownDetector(key: string, rule: Record<string, unknown>): GuardrailsDraf
     key,
     label: text(rule.label),
     at,
+    contentOf: contentOfDraft(rule.contentOf),
     patterns: patternsOf(rule.patterns),
     hint: text(rule.hint),
   };
@@ -820,6 +824,7 @@ function guardrailsOf(spec: unknown): GuardrailsDraft {
   const blocked = record(spec.blockedReply);
   const network = record(spec.network);
   const taint = record(spec.taint);
+  const afterRemoteRead = record(taint?.afterRemoteRead);
   return {
     ...blank,
     ...read,
@@ -828,10 +833,12 @@ function guardrailsOf(spec: unknown): GuardrailsDraft {
     quotaPerDay: whole(quota?.perDay),
     blockedReplyOnBlock: text(blocked?.onBlock) as GuardrailsDraft['blockedReplyOnBlock'],
     blockedReplyMaxRetries: whole(blocked?.maxRetries),
+    speech: text(spec.speech) as GuardrailsDraft['speech'],
     allowPrivateNetworks: network?.allowPrivateNetworks === true,
     allowedHosts: strings(network?.allowedHosts),
     allowedSchemes: strings(network?.allowedSchemes),
-    taintAfterRemoteRead: text(taint?.afterRemoteRead) as GuardrailsDraft['taintAfterRemoteRead'],
+    taintWrite: text(afterRemoteRead?.write) as GuardrailsDraft['taintWrite'],
+    taintDestructive: text(afterRemoteRead?.destructive) as GuardrailsDraft['taintDestructive'],
     taintRemoteDestination: text(
       taint?.remoteDestination,
     ) as GuardrailsDraft['taintRemoteDestination'],
@@ -1017,10 +1024,27 @@ function toolOf(
     answeredBy: page ? 'page' : undefined,
     after: spec.after === true ? true : undefined,
     background: spec.background as ToolBackground | undefined,
+    clientRenderable: spec.clientRenderable as ClientRenderable | undefined,
     ...toolRoute(spec),
     agentKey: agentId ? agentKeyOf?.(agentId) : undefined,
     maxCallsPerTurn: whole(spec.maxCallsPerTurn),
+    ...agentInputFields(spec),
     ...toolAuth(spec),
+  };
+}
+
+/** An agent tool's own input settings as its source writes them; each host field is JSON Schema. */
+function agentInputFields(
+  spec: Record<string, unknown>,
+): Pick<ToolSpecDraft, 'fieldText' | 'hostOnly' | 'hostFields'> {
+  const fieldText = record(spec.fieldText);
+  const hostFields = record(spec.hostFields);
+  return {
+    fieldText:
+      fieldText &&
+      Object.fromEntries(Object.entries(fieldText).map(([field, said]) => [field, text(said)])),
+    hostOnly: listed(spec.hostOnly),
+    hostFields: hostFields && (hostFields as ToolSpecDraft['hostFields']),
   };
 }
 
@@ -1167,7 +1191,7 @@ function identityOf(
     agentId: text(profile.id),
     profileType: type,
     handle: text(identity.handle),
-    system: promptText(identity.system),
+    system: promptLines(identity.system),
     options: [
       ...optionRows(identity.options, false, current.options),
       ...optionRows(record(profile.inputs)?.options, true, current.options),
@@ -1207,7 +1231,9 @@ function inputsOf(inputs: Record<string, unknown>): StudioDraft['inputs'] {
   const context = record(inputs.context);
   return {
     text: inputs.text !== false,
+    maxTextChars: whole(inputs.maxTextChars),
     attachmentsAccept: strings(record(inputs.attachments)?.accept),
+    attachmentsAnotherDevice: record(inputs.attachments)?.anotherDevice === true,
     voiceAccept: strings(record(inputs.voice)?.accept),
     maxFiles: whole(inputs.maxFiles),
     maxBytes: whole(inputs.maxBytes),
@@ -1272,7 +1298,9 @@ function turnOf(turn: Record<string, unknown>): StudioDraft['turnBehaviour'] {
     resumeEnabled: allowContinue.length > 0 || autoContinue.length > 0,
     allowContinue: allowContinue as StudioDraft['turnBehaviour']['allowContinue'],
     autoContinue: autoContinue as StudioDraft['turnBehaviour']['autoContinue'],
+    autoContinueList: Array.isArray(resumption?.autoContinue) ? 'own' : 'left_out',
     maxContinues: whole(resumption?.maxContinues),
+    partialReply: PARTIAL_REPLY_MODES.find((mode) => mode === resumption?.partialReply) ?? '',
     continueInstruction: '',
     allowSteering: turn.allowSteering !== false,
     atStepLimit: turn.atStepLimit === 'answer' ? 'answer' : 'stop',
@@ -1428,7 +1456,13 @@ function draftFrom(
     modelBindings: Object.entries(record(profile.models) ?? {}).map(([modelId, spec]) =>
       bindingOf(modelId, spec, byModelId.get(modelId), agentKeyOf, parsed.spans),
     ),
-    tools: { t2Loader: text(tools.t2Loader), parallel: tools.parallel === true },
+    tools: {
+      t2Loader: text(tools.t2Loader),
+      parallel: tools.parallel === true,
+      showData: tools.showData !== false,
+      sameCall: record(tools.loopGuard)?.sameCall === true,
+      toolFailures: whole(record(tools.loopGuard)?.toolFailures),
+    },
     toolSpecs: [],
     inputs: inputs && type !== 'decision' ? inputsOf(inputs) : current.inputs,
     outputs:

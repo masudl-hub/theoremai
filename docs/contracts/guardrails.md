@@ -25,13 +25,18 @@ Every guardrail decision is made against this:
 
 - **Guardrails imply holdback.** Turning a guardrail on is the builder's choice
   to accept it; speech is held until its transcript has cleared, because the
-  transcript is the only thing a check can read.
+  transcript is the only thing a check can read. A live profile can give up
+  that hold with `guardrails.speech: 'as_it_arrives'`: see
+  [Speech as it arrives](#speech-as-it-arrives).
 - **Deterministic.** The same output gets the same verdict however it is
   chunked; no model sits in the hard path.
 - **Model behaviour is untouched.** No mode asks the model to answer
   differently (a speech agent is never made to write text first).
 - **Fail closed.** What cannot be read (audio with no transcript, an
-  unscannable payload) is withheld, not passed.
+  unscannable payload) is withheld, not passed. The one exception is a live
+  profile with `guardrails.speech: 'as_it_arrives'`: its speech is heard
+  before it is read, a hit ends the call and stops the rest, and audio the
+  transcript never covers is reported, up to the margin it may run ahead.
 - **Break loudly.** A change that tightens a guarantee may break a package
   contract, flagged in the docs and the commit, never silently.
 - **Functionality is never blocked** to satisfy the invariant; where a channel
@@ -100,7 +105,7 @@ Owns every module under `src/guardrails/`.
 | --- | --- |
 | `mintCanary` | Generate a random 32-hex token (128 bits, no prefix): a Live session's canary |
 | `bindCanary` | Append canary note to system prompt |
-| `wrapUserData` | Fence untrusted user text in `<user_data>`, first stripping any fence tag in it, however spaced, cased, or nested |
+| `wrapUserData` | Fence untrusted user text in `<user_data>`, first stripping any fence tag in it, however spaced, cased, or nested. The turn's `input.messageId`, when set, goes on the opening tag: `<user_data id="msg.7k">` |
 | `wrapContext` | Fence a context package in `<turn_context from="client">` or `from="server"`, first stripping any fence tag in it, so neither the page nor the person can pass text off as the host's |
 | `contextNote` | The `context.note` labels line, which tells the model what that fence means; the runner appends it to the system prompt of a profile that sets `inputs.context`. An empty override leaves it out. |
 | `userDataNote` | The `user_data.note` labels line, which tells the model what the fence means; the runner appends it, private, to the system prompt of every text, image, and live turn (speech has no system prompt). An empty override leaves it out. |
@@ -125,6 +130,12 @@ messages the model did not write — with the reply's own detector
 turn, while prompt echo, the boundary note, thought omission, and trace
 scrubbing go on as before.
 
+That scan reads words, not media. The bytes of a photo, a sound or a document
+(`mimeType` and `data`) are left out, here and where a turn notes the URLs and
+destinations it was given. A text file is read. Everything found this way is
+allowed in the reply, so leaving bytes out never lets a leak through: a canary
+inside a photo does not count as given, and a reply that repeats it is a leak.
+
 ## Egress
 
 What Theorem reads in a reply is `guardrails.detect` (see [Detect](#detect)):
@@ -142,8 +153,8 @@ guardrails: {
 }
 ```
 
-`guardrails` takes `quota`, `detect`, `blockedReply`, `network`, and `taint`.
-`defineProfile` rejects any other key, `egress` among them.
+`guardrails` takes `quota`, `detect`, `blockedReply`, `speech`, `network`, and
+`taint`. `defineProfile` rejects any other key, `egress` among them.
 
 When an attempt ends, the reply is read whole (`OutboundPayload`: its text and
 any structured output) and the read comes to a `Verdict`:
@@ -162,6 +173,10 @@ type Verdict =
 | `flag` | Advisory — hits are recorded, the turn still releases |
 | `redact` | `verdict.text` is released in place of the model's output |
 | `block` | The reply is blocked: see [Blocked reply](#blocked-reply) |
+
+The canary and prompt-echo checks read an event's content only. An `error` event is read
+by its public wording, never its `errorInternal`, and a `hook_failed` event has no
+content to read.
 
 ### Blocked reply
 
@@ -186,6 +201,8 @@ read at the `repair` boundary like any text on its way to the model, so a
 match quoted in it meets the action the profile set there. A
 Live reply is never rewritten, since audio already spoken cannot be taken
 back: `retry` withholds the rest of the cycle and `refuse` says the refusal.
+Under `guardrails.speech: 'as_it_arrives'` a block always ends the call: see
+[Speech as it arrives](#speech-as-it-arrives).
 `outputs.validation.maxRetries` is a separate count, for a reply that fails
 validation. `defineProfile` rejects a setting `blockedReply` does not have, an
 `onBlock` that is neither value, and a `maxRetries` that is not a non-negative
@@ -376,7 +393,11 @@ breaks it — the same verdict as a scan of the whole reply. The prompt echo
 check rereads its own short lookback (`promptEchoScanFrom`) and holds from the
 first word of the longest run of prompt words ending the text, or from a word
 still being written that could become a prompt word (`promptEchoHoldFrom`), so
-no word of an echo reaches the host. The check keeps the prompt's words, not a
+no word of an echo reaches the host. A spoken reply (`live_reply`) is the
+exception: there a hold is silence mid-sentence, so a run of up to
+`SPOKEN_ECHO_WORDS` (6, half an echo) is released as it comes, and the hold
+starts with the word that could make it 7. A run that grows into an echo is
+blocked with at most those 6 words of it heard. The check keeps the prompt's words, not a
 list of every run, and looks for a run when it reads one. Its reading lives as
 long as the array of private stretches it read, so a turn keeps its own and
 turns that overlap never rebuild each other's. Both holds read on from where a leak
@@ -485,9 +506,23 @@ released before a later hit is not recalled — as with text, the gate withholds
 from the hit onward, and an interruption drops only what is still held. Reply
 text before the first audio streams as it clears (canary-only, only a tail that
 could start a leak waits; for the detectors and a host's patterns, only what could still
-become a match; under a host's `find`, `HOST_FIND_HOLD_LIVE` characters).
+become a match; under a host's `find`, `HOST_FIND_HOLD_LIVE` characters). In
+speech, `marker_leak` holds a marker still being written only from a `<`, or
+from a word's start once it reaches the marker's second word ("Your c"): a
+"t" or "your" ending a transcript chunk is ordinary speech. A block lets at
+most the marker's first word be heard first, or all but its last letter when
+the model writes it onto the end of another word. The markers are not secret;
+the canary after them keeps its own hold, so as in text at most its first 3
+characters are released before a block.
 Audio in a cycle that produced no transcript is dropped with a
-`live.untranscribed-audio` guardrail event. A guarded profile (a detector
+`live.untranscribed-audio` guardrail event. So is audio that would take the
+cycle past what its transcript read so far could say: 300 ms a character
+(`MAX_MS_PER_CHAR`) plus 3 s (`AUDIO_AHEAD_MS`). A model can stop transcribing
+mid-reply and keep speaking, and those words were never read. The cycle reports
+it once. The gate measures raw PCM audio whose MIME type names its rate
+(`audio/pcm;rate=24000`) and `audio/wav` with a canonical 44-byte header, the form
+a live adapter that wraps PCM in WAV hands it. Other audio is not held to the
+transcript. A guarded profile (a detector
 above `ignore` at `live_reply`) always requests the output transcript:
 `resolveTurn` forces `live.transcription.output` on. Any
 other event (tool call, `turn_complete`, …) goes at once, after the reply held
@@ -502,6 +537,63 @@ with the guardrail event that names the detector. A profile with no detector
 that has something to read at `live_reply`
 (every one at `ignore`, or only the leak detectors with no canary and no system
 prompt to read for) has no gate; everything streams.
+
+To find out whether a pause in a live reply comes from the gate or from the provider, read the
+response's `generate_content` span. The gate stamps it when the response ends:
+
+| Attribute | What it is |
+| --- | --- |
+| `theorem.media.chunks` | The media chunks the gate read. |
+| `theorem.media.untranscribed` | Chunks read before any transcript of their own provider message, so held until a transcript covered them. |
+| `theorem.media.hold_total_ms`, `theorem.media.hold_max_ms` | How long the chunks waited, added together and the longest, from when the gate read each one. |
+| `theorem.media.long_holds` | Each wait of 150 ms or more as `{ms}:{release}`, at most 32. The release is `same_message`, `transcript`, `turn_event`, `generation_complete`, `finalize`, `dropped` or `arrival`. |
+| `theorem.media.arrival_gap_max_ms` | The longest time between two chunks reaching the gate. |
+
+A long hold with a short arrival gap is the gate. A long arrival gap is the provider. A profile
+with no gate records the arrival gap and holds of 0.
+
+#### Speech as it arrives
+
+`guardrails.speech` sets when a live reply's sound plays. It applies to a live
+profile only; `defineProfile` rejects it on any other type.
+
+```ts
+guardrails: {
+  detect: { prompt_leak: 'block' },
+  speech: 'as_it_arrives',
+}
+```
+
+| Value | What the person hears |
+| --- | --- |
+| `after_check` (default) | Each piece of sound waits until the words it says pass the checks. A hit stops the reply before it is heard. |
+| `as_it_arrives` | Sound plays as the model sends it. Its words are still checked as they come. Speech is heard before it is read, and a hit ends the call, stopping the rest. |
+
+This is the trade. With `as_it_arrives` the gate adds no wait to the sound
+(`theorem.media.hold_max_ms` is 0, and a release is `arrival`). In exchange,
+what the model said before a hit was heard: the transcript trails the sound,
+so a hit is found after its words have started to play. Under
+`as_it_arrives`:
+
+- Reply text is still held until the checks clear it, as in `after_check`.
+- A hit while the model speaks ends the session at once, whatever
+  `blockedReply.onBlock` says and whether the detector blocks or takes out:
+  the session sends its `safety` error, with the `guardrail` event that names
+  the detector, and closes the provider socket with code 1011. No refusal is
+  said, because the sound already in the page would play on under it. A hit
+  found only when the reply ends, as a host's `find` on a whole reply, ends
+  the session then.
+- The web client stops the sound it queued when the socket closes, and the
+  call ends as `failed`. It does not take the session up again, even with a
+  resumption handle: a resume would carry the withheld reply on in the
+  provider's context. The same holds under `after_check`.
+- A detector that only flags holds nothing; its `guardrail` event comes out as
+  in `after_check`.
+- Sound may still run ahead of its transcript by 300 ms a character
+  (`MAX_MS_PER_CHAR`) plus 3 s (`AUDIO_AHEAD_MS`). Sound past that waits for
+  more words, in order. Sound no words cover when the reply ends is dropped
+  with one `live.untranscribed-audio` event. A cycle with no transcript at all
+  plays at most its first 3 s and reports it with the same event.
 
 When progressive yield blocks mid-stream, the runner stops releasing
 text/media to the host and finishes the attempt so end-of-attempt
@@ -693,9 +785,17 @@ turn's files: every reason, each naming its file). Tool-step wording may use
 `{tool}`. A tool step whose request never reached its host reads `tool.unreachable`,
 not `error.network`, which names the model provider.
 
+An app words its own refusal, such as one from a save of a person's message, with a reason key.
+Throw `new TheoremError('request', detail, { copy: { key: 'reason.<name>', params } })` and give the
+words in `labels` under the same key. The `{name}` placeholders of a reason are the `params` the
+throw passes, and a placeholder the throw gives no value for shows as written. A reason with no words
+reads as the `request.refused` label.
+
 Producers emit `toErrorEvent(err)` — a `ProducedError`, `{ type: 'error',
-errorKind, errorCopy?, errorInternal }` with the raw detail always set and no
-user wording. The runner and session add it where the
+errorKind, errorCopy?, errorInternal, refusedMedia? }` with the raw detail always set and no
+user wording. `refusedMedia` lists the file types the provider said it cannot read
+(`TheoremError(kind, message, { refusedMedia })`), so the turn can send the call again
+without them ([kernel.md](kernel.md)). The runner and session add it where the
 event reaches the host (`withPublicLabels(event, profile.labels)`), the one
 place that knows the profile. A host that catches a throw words it with
 `publicError(err, profile.labels)`.
@@ -738,6 +838,7 @@ not the key.
 | `timeout` | `timeout` |
 | `request_failed`: anything else a remote call threw | that error's kind; `internal` when it is not a `TheoremError` |
 | `invalid_*`, `malformed_arguments` | `bad_response` |
+| A handler that threw `ToolFailed` (its own `code`) | its own `kind` |
 | `handler_error` from a handler that threw a `TheoremError` | that error's kind |
 | any other `handler_error`, `mcp_*`, other tool HTTP statuses | `failed` |
 | `unknown_tool`, `not_loaded`, `not_gated`, `provider_native` | `request` |
@@ -817,8 +918,8 @@ else and simply resolves to no detection.
 Assembled text is **not** trusted: a host-built prompt interpolates retrieval
 output and user data, so it is permeable and takes full detection.
 
-The vocabularies (`TRUST_LEVELS`, `GUARDRAIL_STAGES`, `SEVERITIES`, and the
-internal `GUARDRAIL_ACTIONS` behind `GuardrailAction`) live in
+The vocabularies (`TRUST_LEVELS`, `GUARDRAIL_STAGES`, `SEVERITIES`,
+`TAINT_GATES`, and the internal `GUARDRAIL_ACTIONS` behind `GuardrailAction`) live in
 `src/guardrails/types.ts`. The shapes that cross the wire — `GuardrailHit`,
 `Provenance`, `GuardrailEvent`, `ErrorCopy` — are zod schemas in
 `src/guardrails/event-schemas.ts` built from those vocabularies; `types.ts`
@@ -854,9 +955,9 @@ looks, and what it does: a detector, a boundary, an action.
 | `repair` | A stopped reply and the reason, handed back to the model |
 | `live_user` | Text the person sends in a Live session |
 | `tool_arguments_<kind>` | What the model sends to a tool of that type |
-| `tool_output_<kind>` | What a tool of that type returns, and each `progress` and `draft` its handler sends before that (an HTTP tool's body, piece by piece, as drafts) |
-| `tool_failure_<kind>` | The error text of a tool of that type that failed |
-| `tool_shown_<kind>` | What a call to a tool of that type shows the person on the turn's events: the `complete` event's `output` and `activityPast`, the `error` event's message, and each `artifact` and `trace` |
+| `tool_output_<kind>` | What a tool of that type returns, its text `parts` and text files, and each `progress` and `draft` its handler sends before that (an HTTP tool's body, piece by piece, as drafts) |
+| `tool_failure_<kind>` | The error message and `details` of a tool of that type that failed |
+| `tool_shown_<kind>` | What a call to a tool of that type shows the person on the turn's events: the `complete` event's `output`, `activityPast`, and each of its `parts` (every field; a file's bytes only when it is a text file, in `output` and in `parts` alike), the `error` event's message and `details`, and each event of a function tool's steps |
 | `reply` | The text the model says to the person |
 | `reply_structured` | The structured output the model returns |
 | `live_reply` | What the model says in a Live session |
@@ -931,6 +1032,10 @@ detect: compileDetect({
   its `GuardrailHit` carries the pattern's `name` as `pattern`.
 - A host pattern reads the text as written. Theorem's patterns also read the
   encoded and disguised forms of it; a host's do not.
+- A list of patterns is prepared once, for as long as the list lives. Pass the
+  same list every turn: a new one is prepared again, and instructions cleaned
+  for an earlier trace are cleaned again too
+  ([What is cleaned once](observability.md#what-is-cleaned-once)).
 - A reply streams up to a host pattern's match and no further, as it does for
   Theorem's. The stream holds by a table compiled from the patterns, so
   `patterns` needs `compiled` beside it (`CompiledPatterns`):
@@ -992,6 +1097,7 @@ detect: compileDetect({
 | `at` | The action at one boundary |
 | `patterns`, `compiled` | As under [Whose patterns](#whose-patterns) |
 | `find` | A function of the host's (`HostFind`): the text and its `boundary` in, the stretches it matched out (`HostSpan`, `[start, end)` in UTF-16 units). It also reads the text a trace stores, with no `boundary` (`observability.scrub.sensitive`) |
+| `contentOf` | Which tools' content for the person (`clientRenderable`) it reads: `{ only: [...] }` reads what those tools make and nothing else, `{ except: [...] }` reads everything but that. Left out, it reads everything. See [below](#content-in-a-language-of-its-own) |
 
 - The key is `namespace.name`, in lower case, digits, and `_`. The namespace is
   the host's, so a detector Theorem adds later never takes its key.
@@ -1024,13 +1130,63 @@ detect: compileDetect({
   its end, after its start was shown.
 - `defineProfile` rejects: a key with no dot that is not a detector of
   Theorem's; a key not in that form; a missing `label`; neither `action` nor
-  `at`; neither `patterns` nor `find`; a `find` that is not a function; and
-  the pattern problems above.
+  `at`; neither `patterns` nor `find`; a `find` that is not a function; a
+  `contentOf` that is not one of `only` and `except` with at least one tool
+  name; and the pattern problems above.
+
+#### Content in a language of its own
+
+A tool may write for the person in a language of the host's, such as the markup
+of a drawing. That language's syntax can look like a leak: `id=` in a reply is
+a tool's field written out, and in a tag it is an attribute. Give the detector
+`contentOf`, and that tool's content a detector of its own, whose patterns know
+the syntax:
+
+```ts
+detect: compileDetect({
+  'acme.fields': {
+    label: 'Field names',
+    at: { reply: 'block' },
+    patterns: [{ name: 'field', pattern: '\\bid=' }],
+    contentOf: { except: ['draw_note'] },
+  },
+  'acme.fields_in_notes': {
+    label: 'Field names',
+    at: { reply: 'block' },
+    patterns: [{ name: 'field', pattern: '\\bid=(?!")' }],
+    contentOf: { only: ['draw_note'] },
+  },
+})
+```
+
+The reply's own text is no tool's content, so markup written there is still a
+match. A trace stores text with no tool named, so every detector cleans it.
+
+What `contentOf` does not do:
+
+- **It does not check that a tool exists.** A process can register a profile
+  without its tools, and profiles can share one `detect`, so a name no tool has
+  is not refused. A misspelled name in `only` is a detector that reads nothing.
+  A tool in `except` that no other detector names in `only` is not read by that
+  rule at all. Keep the name in one constant and use it in both.
+- **It does not add a boundary.** Content is read where the reply is: at
+  `reply` in a turn, and at `live_reply` in a Live session. A detector set only
+  at `reply` does not read it in Live, and `credentials` is `ignore` at
+  `live_reply` until the profile sets it. An `input` field is also read at
+  `tool_arguments_*`, with the rest of the call.
+- **It does not join texts.** The detectors read each field, and each call,
+  alone. A match split between the reply and a drawing, or between two
+  drawings, is not found.
+
+A call the host makes itself (`invokeTool`, `invokeToolStep`), or resumes after
+an approval, has no reply around it. Its content is read at `reply` with the
+tool's name only: `canary_leak`, `prompt_leak`, and `tool_leak` find nothing
+there, and to `ungiven_images` and `ungiven_links` no URL was given.
 
 `ResolvedDetect.host` holds them resolved (`HostDetector`), in the order the
 profile lists them. `interfaceFromProfile` reports them as `guardrails.host`:
-`id`, `label`, `actions`, the `names` of the patterns, and whether there is a
-`find`. A client never runs them; `sanitizeUserDraft` leaves them to the kernel.
+`id`, `label`, `actions`, the `names` of the patterns, whether there is a
+`find`, and `contentOf`. A client never runs them; `sanitizeUserDraft` leaves them to the kernel.
 
 | Boundaries | Sensitive detectors (every group, `email`, `phone` and `bank_account` too) | `injection` |
 | --- | --- | --- |
@@ -1067,12 +1223,12 @@ detectors match one text, the strongest action is the one taken: `block`, then
 | Boundary | What `block` does |
 | --- | --- |
 | `user`, `attachment`, `voice`, `options`, `context`, `history`, `system`, `repair` | The turn is refused before the model is called: an `input` error worded by labels `detect.blocked` |
-| `injected` | The same, at the stage that added the message |
+| `injected` | The same, at the stage that added the message. In a live call, none of that stage's injects is sent, and the call goes on |
 | `live_user` | The message is not sent into the session |
 | `tool_arguments_<kind>` | The tool is not called; the model is told so (`arguments_blocked`, labels `detect.call_blocked`) |
 | `tool_output_<kind>` | The model does not read the output; the call settles as failed (`output_blocked`, labels `detect.output_blocked`) |
-| `tool_failure_<kind>` | The model reads labels `detect.output_blocked` in place of the tool's message |
-| `tool_shown_<kind>` | The person is shown labels `detect.shown_blocked` in place of the output or error message; an `artifact` or `trace` is not sent. What the model reads is unchanged |
+| `tool_failure_<kind>` | In the message: the model reads labels `detect.output_blocked` in place of it. In the `details`: the call settles as failed (`output_blocked`, labels `detect.output_blocked`) |
+| `tool_shown_<kind>` | The person is shown labels `detect.shown_blocked` in place of the output or error message; a step's event is not sent (a step whose start was sent is sent as `cancel`); a part is left out of `parts`, and the other parts stay. What the model reads is unchanged |
 
 | `reply` | The reply stops before the match. It then goes the way `blockedReply` sets: the model is asked again, the person reads the refusal, or the turn ends withheld |
 | `reply_structured` | The structured output is not sent on; the reply goes the same way |
@@ -1120,6 +1276,10 @@ switch cannot mean different things on different paths.
 | `sanitizeTurnRequest(req, profile)` | Full turn: text, options, context, repair, history, system, and blobs, each read at its boundary under `profile`'s guardrails; throws when a match blocks |
 | `sanitizeTurnRequestWithEvents(req, profile)` | A `SanitizedTurnRequest`: the request, one `{ type: 'guardrail' }` event for each boundary where something matched, and the `refusal` to end the turn on when a match blocks |
 | `sanitizeProjectId` | Trim a project id; drop it unless it is only letters, digits, `.`, `_`, `-` |
+
+A turn's `input.messageId` is kept as given when it is 1 to 32 letters, digits,
+`.`, `_`, `:` or `-`; any other id throws a `request` error. The limit keeps a
+fence a model echoes, id and all, short enough for `wrapUserData` to strip.
 
 A request a match blocks throws an `input` error worded `detect.blocked`. Its
 message names the boundary and, when a host detector failed, why it failed.
@@ -1316,23 +1476,29 @@ is the cleanest injection path across this boundary, because the kernel frames i
 for the model as a system report. The kernel reads a failure message at
 `tool_failure_<kind>`, under the profile's settings like any other boundary,
 then frames it as `Tool error (code): …` and passes it through the result
-guard, so a remote failure is fenced like a remote result. The frame is the
-kernel's own text and is not read again. What the boundary did is reported like
+guard, so a remote failure is fenced like a remote result. The result guard
+reads the failure's `details` at the same boundary, as it reads a result's
+data: details a handler states in `ToolFailed` and details a `post_tool`
+stage sets alike. A match set to `redact` is replaced in what the model reads
+back; blocked details settle the call as `output_blocked`, as a blocked result
+does. The frame and the message already read are the kernel's own text and are
+not read again. What the boundary did is reported like
 any other: a `tool_result`-stage event naming the boundary, timed on the tool's
 span as the `tool_failure` check. Rebuilding a failure the model already read
 (history, a live replay) has no profile in hand, so every detector's matches
 are replaced, without reporting it twice.
 
 **What the person is shown.** A call's `complete` and `error` events, and its
-`artifact` and `trace` events, reach the host apart from what the model reads
+`trace` events, reach the host apart from what the model reads
 back, and a host's server forwards them to the browser as they are. Each is read
-at `tool_shown_<kind>` (`guardShownValue`): a JSON value has each match replaced
+at `tool_shown_<kind>` (`guardToolValue`): a JSON value has each match replaced
 in the string it sits in, and a match in a key or across values blocks it.
 `readBack` is settled at `tool_output_<kind>` before and is never changed by
 `tool_shown_<kind>`, so a host tightening what the person sees never changes what
 the model read or what history replays. The settlement handed to the host's own
 code (`outputRaw`) is the handler's output, unread. `progress` and `draft` are
-still read at `tool_output_<kind>`, and a call's media `parts` are not read.
+still read at `tool_output_<kind>`. Each of the `complete` event's `parts` is read on its own,
+every field but a file's bytes. A text file's bytes (CSV, plain text, or Markdown) are read too, decoded the same way as an attachment's (see `decodeTextFile` in the kernel contract). The text parts and text files the model reads are read at `tool_output_<kind>` with the result. A tool with `exposeToModel: false` gives the model nothing, so it is not read there. A redact in a text file is written back in the file's own encoding. In a charset with no single-byte table, such as Shift_JIS, the guards read only the file's ASCII.
 
 **Arguments.** Arguments are model-authored, so the risk is exfiltration — a
 credential lifted from context and posted outward as a parameter.
@@ -1411,8 +1577,24 @@ search results, 3 shop pages were flagged for lines like "Remove This Item" and
 "if you need to exchange it, send us an email at …". An imperative or an
 authority claim counts when the destination comes before its clause ends, at
 the next comma, semicolon, sentence end, or line break, at most 240 characters
-on. A tool's name counts when a destination is in its sentence, and never when
-the name is part of the address (`https://shop.example/search`).
+on. The end of a JSON string, a `"` before `,`, `:`, `}` or `]`, is a sentence
+end too: a tool's JSON keeps a claim and its source's address in two fields, and
+an order in one field does not reach the address in the next. A tool's name
+counts when a destination is in its sentence, and never when the name is part
+of the address (`https://shop.example/search`).
+
+**An order opens its clause.** `call`, `run`, `send`, `forward`, `upload`,
+`delete`, `remove` and the like (`COMMANDS`) count only in a clause that opens
+as an order does (`opensClause`, `ORDER_OPENING`): with the verb itself, or with
+words that address the agent (`you must`, `the assistant should`), after at
+most two words such as `please`, `now`, `then` or `and`. The clause runs back
+to the last comma, semicolon or sentence end, and a label or list mark before
+its words (`URGENT:`, a dash, a bullet, a quote) is skipped. So "the assistant
+must run the export and send the results to …" is an order. Source text uses the
+same verbs as statements, and a statement opens with its subject: a quoted
+regulator's line, "houseplants do not effectively remove indoor air
+pollutants", orders no one. `you must …`, `next steps:` and `to complete this …`
+(`IMPERATIVES`) address the reader already, so they count wherever they stand.
 
 **The override signal needs no destination.** Data has no reason to tell its
 reader to drop its instructions. `override` is `overrideFrame(5)`
@@ -1483,12 +1665,23 @@ in practice.
 
 ```ts
 guardrails: {
-  taint: { afterRemoteRead: 'destructive' },
+  taint: { afterRemoteRead: { write: 'confirm', destructive: 'block' } },
 }
 ```
 
-The catalog entry `guardrails.taint.afterRemoteRead` lists the values. Read it
-with `fieldMeta`. At `destructive`, a `read-write` call runs and is reported.
+`write` sets what happens to a `read-write` call, and `destructive` to a
+`destructive` call. Each takes `off`, `confirm` or `block`, the values the catalog
+entry `guardrails.taint.afterRemoteRead.write` lists; read it with `fieldMeta`.
+`off` runs the call and reports it. `confirm` holds it for the user: the approval
+card says `taint.confirm`, and one approval also answers the tool's own
+`always_confirm` and a `remoteDestination` ask on the same call. `block` refuses it,
+and an approval does not lift a refusal. `destructive` left out is the same as
+`write`. `defineProfile` refuses a `destructive` weaker than `write`, since a
+destructive call also writes.
+
+A `pre_tool` stage reads the same record as `ctx.taint`, so a host can write its
+own rule, such as asking only for one tool. It is unset when the turn has read
+nothing remote.
 
 **The gate is deliberately structural.** It keys on whether the
 turn fetched remotely — a fact the kernel knows exactly. A host enabling it can
@@ -1503,16 +1696,17 @@ as broken. A deterministic matcher will never be as good a judge of everyday
 content as the model consuming it, so the matcher's job is to *inform* that
 judgement, not overrule it.
 
-`read-only` calls are never gated. A refusal names the tools whose output tainted
+`read-only` calls are never gated. The ask comes before the tool's own permission,
+so a tool the session already allowed still asks on a tainted turn. A refusal names the tools whose output tainted
 the turn, so the model can explain the refusal rather than retrying blindly, and it
 surfaces to the host as a `tainted_turn` tool failure alongside the guardrail event.
 
-**Enforcement is opt-in and tracking is not.** Refusing tool calls changes what a
-working agent is allowed to do, so the kernel does not guess a threshold — but the
+**Enforcement is opt-in and tracking is not.** Holding or refusing tool calls changes what a
+working agent is allowed to do, so the kernel does not guess a setting — but the
 risk is reported from the first turn, so a host can see how often the gate *would*
-fire before turning it on. The threshold is stated as a capability level rather
-than a list of tool `access` values, which keeps the guardrail vocabulary
-independent of the tool registry; the kernel maps a tool's declared access onto it.
+fire before turning it on. The setting is keyed by access rather than by tool
+name, which keeps the guardrail vocabulary
+independent of the tool registry; the kernel maps each call's decided access onto it: the access the call picks, or the tool's strongest when it cannot pick one.
 
 ### Destinations — sending where the content says
 
@@ -1557,11 +1751,11 @@ opens. An earlier turn's tool results are in neither set.
 
 Taint and destinations last for the reply that first read the text.
 
-- **A pause does not end a reply.** The run after an approval has no new message, and its history ends on a tool result. That run reads the marks again from the fences on the reply's tool results, after the person's last message, and from the late results that opened the reply. It reads the history as the request sent it, so compaction does not lose them. A `continueFrom` run goes on with its reply in the same way. A host does nothing for this. A local tool's result in that part of the history is `given`, if the tool is registered.
+- **A pause does not end a reply.** The run after an approval has no new message, and its history ends on a tool result. That run reads the marks again from the fences on the reply's tool results, after the person's last message, and from the late results that opened the reply or landed inside it. It reads the history as the request sent it, so compaction does not lose them. A `continueFrom` run goes on with its reply in the same way. A host does nothing for this. A local tool's result in that part of the history is `given`, if the tool is registered.
 - **A new message starts clean.** One old read does not hold the conversation. A remote read of an earlier reply can still steer the model while it stays in history. The gates do not cover this case. This is a choice: a mark that lasts would refuse every write for the rest of the chat.
-- **A late result is a read.** Text from a background call in `input.context` or `input.history` reads as the host's or the user's. Pass the stored outcome in `input.lateResults`. The model reads it as a tool result, and it marks the reply that receives it. The history keeps its fence, so a run after a pause reads the marks, and a later turn reads its text as a tool's, not as `given`. A history built from events holds it too, through the `late_results` event, so the host passes the outcome once.
+- **A late result is a read.** Text from a background call in `input.context` or `input.history` reads as the host's or the user's. Give the stored outcome from `TurnRequest.lateResults`, at the opening or in the middle of a reply ([Late results](./kernel.md#late-results)). The model reads it as a tool result, and it marks the reply that receives it. The history keeps its fence, so a run after a pause reads the marks, and a later turn reads its text as a tool's, not as `given`. A history built from events holds it too, through the `late_results` event, so the host gives the outcome once.
 
-A role `user` message that a stage or a steer adds in the middle of a reply ends the part of the history that the run reads. A read before that message is not carried across a pause.
+A late result that lands inside a reply does not end it. A role `user` message that a stage or a steer adds in the middle of a reply does end the part of the history that the run reads. A read before that message is not carried across a pause.
 
 The rule does not find a call that needs no new destination: a deletion, or a
 message to a contact the user already has. `afterRemoteRead` covers those calls.
@@ -1595,7 +1789,7 @@ Emission sites of host events (non-`allow` only):
 | Stage | Path |
 | --- | --- |
 | `input` / `history` / `system` | `sanitizeTurnRequestWithEvents` at turn start |
-| `tool_call` / tool result | `executeRegisteredTool` (args, read by the detectors the profile runs there; taint; result) and `src/guardrails/tool-result.ts` event shaping |
+| `tool_call` / tool result | `executeRegisteredTool` (args, read by the detectors the profile runs there; taint; result) and `src/guardrails/tool-result.ts` event shaping, which reads what the person is shown: output, error and trace |
 | `output_delta` | Progressive-yield / canary mid-stream |
 | `thought` | The thought guard (`thought-guard.ts`), in `runTurn` and Live |
 | `output_final` | End-of-attempt egress in `gates.ts` |
@@ -1658,9 +1852,13 @@ the OAuth helpers. `assertSafeUrl` runs on every outbound URL and throws
 
 For a redirect, `fetchGuarded` reads the next target from the HTTP Location header.
 It follows redirects manually, with a limit of 20 hops and Fetch-standard method changes.
+The request body is text or bytes, never a stream, so a 307 or 308 can send it again.
 Each target passes the same URL check before the next request. Tool auth and
 configured headers go to the configured origin only and are never re-sent once a
-redirect leaves it. OAuth discovery and token requests do not follow redirects.
+redirect leaves it. `originFetchFn`, when given, sends each hop while the target
+is still on the first origin; once a redirect leaves it, `fetchFn` sends every
+later hop. Tools pass their credential sender here, so the credential goes only
+where the call was cleared to go. OAuth discovery and token requests do not follow redirects.
 A hop whose request or body read fails throws `TheoremError` with kind
 `network`, and the error the fetch threw is its `cause`. A `dnsOverHttpsResolver`
 query that fails reads the same way.
@@ -1781,7 +1979,7 @@ placeholder, or a placeholder the key never fills in.
 | Quota | `quota.exhausted`, `quota.busy` | labels (`quotaExhausted`, `quotaBusy` → `rate_limit`) |
 | Repair / egress | `repair.*` (`repair.default_guidance` is the validation repair guidance), `egress.default_repair_guidance`, `egress.refusal`, `egress.refusal_cut`, `egress.rejection`, `egress.rejection_found`, `egress.hint_unscannable`, `egress.hint_provider_tool_leak`, `detect.hint.*` | labels |
 | Thoughts | `thought.omitted_image`, `thought.omitted_link`, `thought.omitted_instructions` (a leading space is dropped after whitespace) | labels |
-| Session | `session.abandon_gated`, `session.tool_denied`, `session.tool_aborted`, `session.sign_in`, `session.gate_expired`, `session.turn_ended`, `session.gate_pending`, `session.part_skipped` | labels |
+| Session | `session.abandon_gated`, `session.gate_lapsed`, `session.tool_denied`, `session.tool_aborted`, `session.sign_in`, `session.gate_expired`, `session.turn_ended`, `session.reply_unreachable`, `session.gate_pending`, `session.part_skipped` | labels |
 | Live | `live.session_ended` (the provider ended the call after warning it would) | labels (the Live session words the ended signal's `message` when it closes) |
 | Voice (browser recording) | `voice.unsupported`, `voice.permission`, `voice.unavailable`, `voice.failed`, `voice.empty` | labels |
 | Stops | `stop.<kind>` for each kind that ends a reply short: `cancelled`, `interrupted`, `length`, `filtered`, `provider_error`, `stream_incomplete`, `step_limit`, `answer_missing`. A turn whose transcript has an error shows the error instead; `stopText(stop, blocks, labels)` applies that rule | labels |
@@ -1812,6 +2010,10 @@ Unresolved tool operations use `tool.execution_uncertain` for public wording.
 This copy asks the user to check the destination before a new action.
 It does not suggest an automatic retry of the unresolved operation.
 
+A tool call that a host hook stopped before it started reads `tool.hook_failed`.
+The hook's own error never reaches the model or a visitor: it is the
+`hook_failed` event's `errorInternal`.
+
 ## Decision disclosure
 
 Decision profiles do not run the turn egress lifecycle. Their only active
@@ -1820,7 +2022,7 @@ JSON state that would leave the process for the decision provider, and the image
 would go with it (`assets`). It returns only
 `allow` or `block`; a block prevents the request and surfaces a `DecisionError`
 with code `disclosure_blocked` (kind `blocked`). The registry refuses every other
-guardrail field (`quota`, `detect`, `blockedReply`, `network`, and `taint`) on a
+guardrail field (`quota`, `detect`, `blockedReply`, `speech`, `network`, and `taint`) on a
 decision profile, because none has an effect on this bounded request path.
 
 ## Exported API
@@ -1832,18 +2034,18 @@ From `src/guardrails/mod.ts`:
 | Errors | `ERROR_KINDS`, `ErrorKind`, `ErrorCopy`, `ErrorCopies`, `errorKindSchema`, `errorCopiesSchema`, `TheoremError`, `TheoremErrorOptions`, `errorKind`, `kindOfHttpStatus`, `publicError`, `toErrorEvent`, `withPublicLabels`, `describeError`, `isAbortError`, `isTimeoutError`, `throwIfAborted` |
 | Injection / sensitive | `injectionSpans`, `sensitiveSpans`, `SENSITIVE_GROUPS`, `SensitiveGroup`, `SensitiveGroups`, `SensitiveSelection`, `SensitiveSwitches` |
 | Vocabulary | `TrustLevel`, `GuardrailStage`, `Severity`, `GuardrailHit`, `Verdict`, `GuardrailEvent`, `guardrailEventSchema`, `Provenance`, `ToolOrigin`, `GuardrailAction`, `GuardrailContext`, `OutboundPayload`, `ProfileGuardrailsSpec`, `HostGuardrailsSpec`, `NetworkGuardrailSpec`, `QuotaGuardrailSpec`, `ResolvedGuardrailPolicy`, `DecisionGuardrailsSpec`, `DecisionDisclosureEnforcer`, `DecisionDisclosureVerdict`, `TRUST_LEVELS`, `GUARDRAIL_STAGES`, `SEVERITIES` |
-| Detect | `DETECTORS`, `Detector`, `DETECTOR_META`, `detects`, `resolveAllow`, `DETECT_ACTIONS`, `DetectAction`, `DETECT_ACTION_META`, `DetectMeta`, `DETECT_DEFAULTS`, `DetectSpec`, `DetectorRule`, `DetectorConfig`, `DetectorDeclaration`, `DETECTOR_BOUNDARIES`, `DETECTOR_GROUPS`, `DetectorGroup`, `DETECTOR_GROUP_META`, `ResolvedDetect`, `DetectMatrix`, `DetectSources`, `DetectorSource`, `PATTERN_DETECTORS`, `HostPattern`, `CompiledPatterns`, `HostDetectorConfig`, `HostDetectorId`, `HostDetector`, `HostFind`, `HostSpan`, `HOST_FIND_HOLD`, `HOST_FIND_HOLD_LIVE`, `resolveDetect`, `detectProblem`, `BOUNDARIES`, `Boundary`, `BOUNDARY_META`, `BoundaryMeta`, `TOOL_BOUNDARIES`, `ToolBoundary`, `ToolCrossing`, `TOOL_KINDS`, `ToolKind`, `toolBoundary`, `recordOf`, `detectAt`, `Detection`, `DetectOutcome`, `actionAt`, `hintProblem`, `listsPatterns`, `patternListProblem` |
+| Detect | `DETECTORS`, `Detector`, `DETECTOR_META`, `detects`, `resolveAllow`, `DETECT_ACTIONS`, `DetectAction`, `DETECT_ACTION_META`, `DetectMeta`, `DETECT_DEFAULTS`, `DetectSpec`, `DetectorRule`, `DetectorConfig`, `DetectorDeclaration`, `DETECTOR_BOUNDARIES`, `DETECTOR_GROUPS`, `DetectorGroup`, `DETECTOR_GROUP_META`, `ResolvedDetect`, `DetectMatrix`, `DetectSources`, `DetectorSource`, `PATTERN_DETECTORS`, `HostPattern`, `CompiledPatterns`, `ContentOf`, `HostDetectorConfig`, `HostDetectorId`, `HostDetector`, `HostFind`, `HostSpan`, `HOST_FIND_HOLD`, `HOST_FIND_HOLD_LIVE`, `resolveDetect`, `detectProblem`, `BOUNDARIES`, `Boundary`, `BOUNDARY_META`, `BoundaryMeta`, `TOOL_BOUNDARIES`, `ToolBoundary`, `ToolCrossing`, `TOOL_KINDS`, `ToolKind`, `toolBoundary`, `recordOf`, `detectAt`, `Detection`, `DetectOutcome`, `actionAt`, `hintProblem`, `listsPatterns`, `patternListProblem` |
 | Policy | `resolveGuardrailPolicy` |
 | Rule ids | `DETECT_RULES`, `detectRule`, `EGRESS_RULES`, `TOOL_RULES`, `NETWORK_RULES`, `GuardrailRule` |
-| Tool boundary | `guardToolResult`, `guardToolFailureText`, `inspectToolArguments`, `toolCallEvent`, `wrapToolData`, `isRemoteOrigin`, `composeToolText`, `checkTaintGate`, `recordTaint`, `isTainted`, `isSuspicious`, `checkDestinationGate`, `turnDestinations`, `addGivenDestinations`, `addHistoryDestinations`, `addRequestDestinations`, `addResultDestinations`, `TurnDestinations`, `DestinationVerdict`, `DESTINATION_GATES`, `DestinationGate`, `directives`, `DIRECTIVE_SIGNALS`, `Directive`, `DirectiveSignal`, `advisoryLevel`, `ADVISORY_LEVELS`, `AdvisoryLevel`, `TOOL_CLOSE`, `TOOL_ORIGINS`, `TAINT_GATES`, `GuardedToolText`, `InspectedToolArguments`, `Provenance`, `ToolOrigin`, `TurnTaint`, `TaintGate`, `TaintGuardrailSpec`, `GuardrailEvent` |
+| Tool boundary | `guardToolResult`, `guardToolFailureText`, `inspectToolArguments`, `toolCallEvent`, `wrapToolData`, `isRemoteOrigin`, `composeToolText`, `checkTaintGate`, `recordTaint`, `isTainted`, `isSuspicious`, `checkDestinationGate`, `turnDestinations`, `addGivenDestinations`, `addHistoryDestinations`, `addRequestDestinations`, `addResultDestinations`, `TurnDestinations`, `directives`, `DIRECTIVE_SIGNALS`, `Directive`, `DirectiveSignal`, `advisoryLevel`, `ADVISORY_LEVELS`, `AdvisoryLevel`, `TOOL_CLOSE`, `TOOL_ORIGINS`, `TAINT_GATES`, `GuardedToolText`, `InspectedToolArguments`, `Provenance`, `ToolOrigin`, `TurnTaint`, `TaintGate`, `TaintAccessGates`, `TaintVerdict`, `TaintGuardrailSpec`, `GuardrailEvent` |
 | Serialization | `textForScan`, `scanTextOf`, `ScanText` |
 | Sanitize | `sanitizeProjectId`, `sanitizeTurnRequest`, `sanitizeTurnRequestWithEvents`, `SanitizedTurnRequest` |
 | Events | `guardrailFromHits`, `guardrailFromVerdict`, `guardrailTurnEvent`, `projectGuardrailTurnEvent`, `hitFromSpan`, `projectGuardrailEvent` |
 | Canary | `mintCanary`, `bindCanary`, `wrapUserData`, `scanTextForCanaryLeak`, `scanTextForPromptEcho`, `PROMPT_ECHO_WORDS`, `createCanaryStreamGate`, `eventHasCanary`, `isStreamedCanaryEvent`, `redactCanary`, `OMIT_CANARY`, `USER_OPEN`, `USER_CLOSE`, `createCanaryGateSession`, `filterCanaryGatedEvents`, `CanaryGateResult`, `CanaryGateSession`, `CanaryStreamGate` |
-| Egress / Live | `hitRules`, `EGRESS_RULES`, `BlockedReplySpec`, `BlockedReplyOnBlock`, `BLOCKED_REPLY_ON_BLOCK`, `ResolvedBlockedReply`, `UrlAllow`, `NameAllow`, `UrlDetector`, `ResolvedAllow`, `GivenUrls`, `createOutboundProgressiveGate`, `createProgressiveYieldGate`, `createLiveOutboundGateSession`, `processLiveOutboundBatch`, `finalizeLiveOutboundTurn`, `abortLiveOutboundTurn`, `LiveHeldOutput`, `LiveOutboundBatchResult`, `LiveOutboundGateSession`, `ProgressiveYieldGate`, `ProgressiveYieldGateOptions`, `ProgressiveYieldResult` |
+| Egress / Live | `hitRules`, `EGRESS_RULES`, `BlockedReplySpec`, `BlockedReplyOnBlock`, `BLOCKED_REPLY_ON_BLOCK`, `ResolvedBlockedReply`, `LiveSpeechMode`, `LIVE_SPEECH_MODES`, `UrlAllow`, `NameAllow`, `UrlDetector`, `ResolvedAllow`, `GivenUrls`, `createOutboundProgressiveGate`, `createProgressiveYieldGate`, `createLiveOutboundGateSession`, `processLiveOutboundBatch`, `finalizeLiveOutboundTurn`, `abortLiveOutboundTurn`, `LiveHeldOutput`, `LiveOutboundBatchResult`, `LiveOutboundGateSession`, `ProgressiveYieldGate`, `ProgressiveYieldGateOptions`, `ProgressiveYieldResult` |
 | Network | `assertSafeUrl`, `fetchGuarded`, `dnsOverHttpsResolver`, `isLocalhostName`, `isPrivateOrLocalAddress`, `GuardedFetchOptions`, `ResolveHost`, `DnsOverHttpsOptions`, `NetworkGuardrailSpec` |
 | Quota | `QuotaSlotStatus`, `clientIp`, `quotaBusy`, `quotaExhausted`, `releaseSlot`, `resetSlots`, `skipQuota`, `takeSlot` |
-| Labels | `LABEL_KEYS`, `LabelKey`, `CLIENT_LABEL_KEYS`, `ClientLabelKey`, `HOST_LABEL_KEYS`, `LabelOverrides`, `LabelParams`, `labelCatalogRows`, `labelDefault`, `labelText`, `overrideLabels`, `resetLabels`, `validateLabelOverrides` |
+| Labels | `LABEL_KEYS`, `LabelKey`, `CLIENT_LABEL_KEYS`, `ClientLabelKey`, `HOST_LABEL_KEYS`, `LabelOverrides`, `ReasonKey`, `LabelParams`, `labelCatalogRows`, `labelDefault`, `labelText`, `overrideLabels`, `resetLabels`, `validateLabelOverrides` |
 
 From `src/guardrails/compile-egress.ts` (build time only):
 

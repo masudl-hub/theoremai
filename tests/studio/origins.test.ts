@@ -65,7 +65,7 @@ export const desk = defineProfile({
 
 registerTool({
   name: 'list',
-  description: 'Lists the plants.',
+  description: 'Lists the books.',
   access: READ,
   input: z.object({}),
   handler: () => [],
@@ -123,6 +123,39 @@ export const open = () => find(DESK);
 
 Deno.test('a tool sets its handler in code; its schema in Zod is open', () => {
   assertEquals(read(FILES, 'tools', 'list'), ['handler | code | () => [] | setup.ts:26']);
+});
+
+Deno.test('a tool that picks its access per call sets all of its access in code, and Save leaves it', () => {
+  const files = {
+    'setup.ts': `import { registerTool } from '@theoremjs/agents';
+import { z } from 'zod';
+
+function lampAccess(input: { action: string }) {
+  return input.action === 'forget' ? 'destructive' : 'read-write';
+}
+
+registerTool({
+  name: 'lamp',
+  description: 'Turns a lamp on or off, or forgets it.',
+  access: { values: ['read-write', 'destructive'], of: lampAccess },
+  input: z.object({ action: z.string() }),
+  handler: () => ({}),
+});
+`,
+  };
+  assertEquals(read(files, 'tools', 'lamp'), [
+    'handler | code | () => ({}) | setup.ts:13',
+    "access | code | { values: ['read-write', 'destructive'], of: la… | setup.ts:11",
+  ]);
+  const before = {
+    name: 'lamp',
+    description: 'Turns a lamp on or off, or forgets it.',
+    access: 'destructive',
+  };
+  const changes = planSave(project(files), [
+    { kind: 'tool', of: 'lamp', before, after: { ...before, access: 'read-only' } },
+  ]).changes.map((change) => `${change.setting}: ${change.status}`);
+  assertEquals(changes, ['access: code']);
 });
 
 Deno.test('a profile the files define twice is one origin, and a plain one has none', () => {

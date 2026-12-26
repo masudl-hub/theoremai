@@ -13,14 +13,17 @@ import {
   type ProfileGuardrailsSpec,
   type ProfileObservabilitySpec,
   type ProfileTurnBehaviourSpec,
+  type ProfileTurnResumptionSpec,
   type SpeechProfileDefinition,
   type TextProfileDefinition,
   TheoremError,
+  TIMER_MAX_MS,
   type TranscriptionProfileDefinition,
 } from '@theoremjs/agents';
 import {
   BOUNDARIES,
   type Boundary,
+  type ContentOf,
   DETECT_DEFAULTS,
   DETECTOR_META,
   DETECTORS,
@@ -75,7 +78,7 @@ import {
 } from '@theoremjs/agents/schema';
 import { isCredentialName, MASK } from '@theoremjs/agents/surface';
 import { STUDIO_KEY_SLOT_CAP } from './browser-connection.ts';
-import { GOOGLE_SPEECH_FORMATS, GOOGLE_THINKING_LEVELS } from './cookbooks/providers.ts';
+import { GOOGLE_SPEECH_FORMATS } from './cookbooks/providers.ts';
 import type {
   DecisionDraft,
   GuardrailsDraft,
@@ -95,16 +98,15 @@ import type {
   StudioProfileType,
   StudioTurnProfileType,
   ToolSpecDraft,
-  TurnBehaviourDraft,
   UrlAllowDraft,
 } from './draft.ts';
 import {
   COMPACTION_DRAFT_DEFAULTS,
   draftAllows,
   draftFacets,
+  draftResendsFailedCalls,
   INLINE_LABELS,
   MODEL_LIMITS,
-  TIMER_MAX_MS,
   takesContinueInstruction,
 } from './draft.ts';
 import type { LentKeys, StudioRunsOn } from './lent-keys.ts';
@@ -128,8 +130,12 @@ import {
   defaultModelRequired,
   inputLimitsRequired,
 } from './requirements.ts';
-import { parseSystemMarkup } from './system-markup.ts';
-import { parseJsonSchema } from './tool-schema.ts';
+import { linesOf } from './system-markup.ts';
+import {
+  type AgentInputSettings,
+  kernelAgentInputSettings,
+  parseJsonSchema,
+} from './tool-schema.ts';
 import { modelBindingNodeId, toolSpecNodeId } from './tree.ts';
 import { STUDIO_TOOL_TYPE_MESSAGE, STUDIO_TOOL_TYPES } from './types.ts';
 
@@ -188,10 +194,14 @@ export type AgentIdOf = (key: string) => string | undefined;
 const NO_AGENTS: AgentIdOf = () => undefined;
 
 /**
- * What a tool that runs another agent of the workspace takes, by that agent's draft key;
- * `undefined` when none has that key or an agent tool can't run it.
+ * What a tool that runs another agent of the workspace takes, by that agent's draft key and the
+ * tool's own input settings; `undefined` when none has that key or an agent tool can't run it.
+ * Throws the kernel's error for settings the agent does not take.
  */
-export type AgentToolInputOf = (key: string) => Record<string, unknown> | undefined;
+export type AgentToolInputOf = (
+  key: string,
+  tool?: AgentInputSettings,
+) => Record<string, unknown> | undefined;
 
 const NO_AGENT_INPUTS: AgentToolInputOf = () => undefined;
 
@@ -290,7 +300,6 @@ function unknownOptionMessage(
 /** The binding's efforts, keyed by alias, and its default; each problem is reported on the binding. */
 function compileEfforts(
   binding: ModelBindingDraft,
-  route: ModelRoute,
   nodeId: string,
   report: Report,
 ): {
@@ -304,14 +313,6 @@ function compileEfforts(
     else if (name in efforts) {
       report(nodeId, `Effort alias '${name}' is used twice.`, 'efforts', index);
     } else efforts[name] = level;
-    if (isGoogleRoute(route) && !(GOOGLE_THINKING_LEVELS as readonly string[]).includes(level)) {
-      report(
-        nodeId,
-        `${binding.provider} takes the ${orList(GOOGLE_THINKING_LEVELS)} thinking level, not ${level}.`,
-        'efforts',
-        index,
-      );
-    }
   });
   if (binding.allowEffortSelect && Object.keys(efforts).length < 2) {
     report(nodeId, 'Effort select needs at least two efforts.', 'allowEffortSelect');
@@ -342,7 +343,7 @@ function compileBinding(
   const nodeId = modelBindingNodeId(binding.key);
   const route = checkBindingRoute(binding, type, providers, report);
   const { apiId } = route;
-  const { efforts, defaultEffort } = compileEfforts(binding, route, nodeId, report);
+  const { efforts, defaultEffort } = compileEfforts(binding, nodeId, report);
   const effortCount = Object.keys(efforts).length;
   checkWhole(report, nodeId, 'maxOutputTokens', 'Max output tokens', binding.maxOutputTokens, 1);
   if (
@@ -622,18 +623,10 @@ function reportOptions(options: readonly OptionDraft[], report: Report): boolean
   return isWrong;
 }
 
-/** The prompt's lines and the options they read, each problem reported on the identity section. */
+/** The prompt as written and the options it reads, each problem reported on the identity section. */
 function compilePrompt(draft: StudioDraft, report: Report) {
-  const parsed = parseSystemMarkup(draft.identity.system);
-  if (!parsed.ok) report('identity', parsed.message, 'system');
-  const lines = parsed.ok ? parsed.lines : [];
-  const [first] = lines;
-  const system: ProfileSystem | undefined =
-    lines.length === 0
-      ? undefined
-      : lines.length === 1 && typeof first === 'string'
-        ? first
-        : lines;
+  const written = draft.identity.system;
+  const system: ProfileSystem | undefined = linesOf(written).length === 0 ? undefined : written;
   const isWrong = reportOptions(draft.identity.options, report);
   const declared = draftOptions(draft.identity.options);
   const code = compileOptions(declared.filter((option) => !option.isShownInChat));
@@ -715,7 +708,7 @@ function toolCommon(tool: ToolSpecDraft, fail: Fail, agentInputOf: AgentToolInpu
   const schemas =
     tool.toolType === 'agent'
       ? {
-          inputSchema: agentInputOf(tool.agentKey ?? '') ?? AGENT_TOOL_TEXT_INPUT,
+          inputSchema: agentToolInput(tool, name, fail, agentInputOf),
           outputSchema: AGENT_TOOL_OUTPUT,
         }
       : toolSchemas(tool, fail);
@@ -751,15 +744,67 @@ const AGENT_TOOL_TEXT_INPUT = jsonSchemaFromZod(agentToolInputFor({ type: 'text'
 /** An agent tool returns the agent's reply: the kernel fixes it. */
 const AGENT_TOOL_OUTPUT = jsonSchemaFromZod(agentToolOutput, 'output');
 
-/** What a tool that runs this draft's agent takes, as the kernel derives it from the agent's inputs. */
-export function agentToolInputSchema(draft: StudioDraft): Record<string, unknown> | undefined {
+/**
+ * What a tool that runs this draft's agent takes, as the kernel derives it from the agent's inputs
+ * and the tool's own input settings.
+ */
+export function agentToolInputSchema(
+  draft: StudioDraft,
+  tool?: AgentInputSettings,
+): Record<string, unknown> | undefined {
   const type = draft.identity.profileType;
   if (type !== 'text' && type !== 'image' && type !== 'speech') return undefined;
   const inputs =
     type !== 'speech' && draftFacets(draft).includes('inputs')
       ? compileInputs(draft.inputs, compilePrompt(draft, () => {}).person, type, () => {})
       : undefined;
-  return jsonSchemaFromZod(agentToolInputFor({ type, ...(inputs ? { inputs } : {}) }), 'input');
+  return jsonSchemaFromZod(
+    agentToolInputFor(
+      { type, ...(inputs ? { inputs } : {}) },
+      tool && kernelAgentInputSettings(tool),
+    ),
+    'input',
+  );
+}
+
+/** An agent tool's own input settings, or none when it sets none. */
+function agentInputSettingsOf(tool: ToolSpecDraft, name: string): AgentInputSettings | undefined {
+  const { fieldText, hostOnly, hostFields } = tool;
+  if (!fieldText && !hostOnly && !hostFields) return undefined;
+  return {
+    name,
+    ...(fieldText ? { fieldText } : {}),
+    ...(hostOnly ? { hostOnly } : {}),
+    ...(hostFields ? { hostFields } : {}),
+  };
+}
+
+/**
+ * What an agent tool takes: its agent's input, shaped by the tool's own settings as the kernel
+ * shapes it, so its labels are checked against the input the kernel registers.
+ */
+function agentToolInput(
+  tool: ToolSpecDraft,
+  name: string,
+  fail: Fail,
+  agentInputOf: AgentToolInputOf,
+): Record<string, unknown> {
+  const settings = agentInputSettingsOf(tool, name);
+  try {
+    return (
+      agentInputOf(tool.agentKey ?? '', settings) ??
+      (settings
+        ? jsonSchemaFromZod(
+            agentToolInputFor({ type: 'text' }, kernelAgentInputSettings(settings)),
+            'input',
+          )
+        : AGENT_TOOL_TEXT_INPUT)
+    );
+  } catch (error) {
+    if (!(error instanceof TheoremError)) throw error;
+    fail(error.message, 'agentKey');
+    return AGENT_TOOL_TEXT_INPUT;
+  }
 }
 
 type ToolCommon = ReturnType<typeof toolCommon>;
@@ -915,14 +960,17 @@ function mcpSession(tool: ToolSpecDraft, fail: Fail) {
 }
 
 function functionTool(tool: ToolSpecDraft, common: ToolCommon, fail: Fail): ToolRegistration {
-  const page = tool.answeredBy === 'page' ? { answeredBy: 'page' as const } : {};
-  if (!tool.stubOutputJson?.trim()) return { type: 'function', ...common, ...page };
+  const settings = {
+    ...(tool.answeredBy === 'page' ? { answeredBy: 'page' as const } : {}),
+    ...(tool.clientRenderable ? { clientRenderable: tool.clientRenderable } : {}),
+  };
+  if (!tool.stubOutputJson?.trim()) return { type: 'function', ...common, ...settings };
   const stub = parseJsonSchema(tool.stubOutputJson, 'Stub output');
   if (!stub.ok) fail(stub.error.replace(' JSON Schema', ''), 'stubOutputJson');
   return {
     type: 'function',
     ...common,
-    ...page,
+    ...settings,
     ...(stub.ok ? { stubResponse: stub.schema } : {}),
   };
 }
@@ -946,6 +994,9 @@ function agentTool(
     ...common,
     profile: profile ?? '',
     ...(max !== null ? { maxCallsPerTurn: max } : {}),
+    ...(tool.fieldText ? { fieldText: tool.fieldText } : {}),
+    ...(tool.hostOnly ? { hostOnly: tool.hostOnly } : {}),
+    ...(tool.hostFields ? { hostFields: tool.hostFields } : {}),
   };
 }
 
@@ -995,8 +1046,7 @@ function compileTool(
 
 function compileTools(
   draft: StudioDraft,
-  withLoader: boolean,
-  withParallel: boolean,
+  allows: (path: string) => boolean,
   report: Report,
   agentIdOf: AgentIdOf,
   agentInputOf: AgentToolInputOf,
@@ -1014,15 +1064,43 @@ function compileTools(
     customTools.push(compiled);
   }
   const allow = customTools.map((tool) => tool.name);
-  const t2Loader = withLoader ? draft.tools.t2Loader.trim() : '';
+  const t2Loader = allows('tools.t2Loader') ? draft.tools.t2Loader.trim() : '';
   if (t2Loader && !names.has(t2Loader)) {
     report('tools', `T2 loader '${t2Loader}' must be one of the custom tools.`, 't2Loader');
   }
-  const parallel = withParallel && draft.tools.parallel;
+  const parallel = allows('tools.parallel') && draft.tools.parallel;
+  const hidesData = allows('tools.showData') && !draft.tools.showData;
+  const sameCall = allows('tools.loopGuard.sameCall') && draft.tools.sameCall;
+  const toolFailures = allows('tools.loopGuard.toolFailures') ? draft.tools.toolFailures : null;
+  if (toolFailures !== null && !(Number.isInteger(toolFailures) && toolFailures >= 1)) {
+    report('tools', 'Tool failures must be a whole number, 1 or more.', 'toolFailures');
+  }
+  const loopGuard = {
+    ...(sameCall ? { sameCall } : {}),
+    ...(toolFailures !== null ? { toolFailures } : {}),
+  };
   return {
     customTools,
-    tools: { allow, ...(t2Loader ? { t2Loader } : {}), ...(parallel ? { parallel } : {}) },
+    tools: {
+      allow,
+      ...(t2Loader ? { t2Loader } : {}),
+      ...(parallel ? { parallel } : {}),
+      ...(hidesData ? { showData: false } : {}),
+      ...(Object.keys(loopGuard).length > 0 ? { loopGuard } : {}),
+    },
   };
+}
+
+/** Max characters must be a whole number, and it limits text, so Text must be on. */
+function checkTextLimit(inputs: InputsDraft, report: Report): void {
+  if (inputs.maxTextChars !== null && !inputs.text) {
+    report(
+      'inputs',
+      'Max characters limits text, so turn Text on or the limit off.',
+      'maxTextChars',
+    );
+  }
+  checkWhole(report, 'inputs', 'maxTextChars', 'Max characters', inputs.maxTextChars, 1);
 }
 
 function compileInputs(
@@ -1060,6 +1138,7 @@ function compileInputs(
       report('inputs', `${label} is required with attachments or voice.`, field);
     }
   }
+  checkTextLimit(inputs, report);
   checkWhole(report, 'inputs', 'maxFiles', 'Max files', inputs.maxFiles, 1);
   checkWhole(report, 'inputs', 'maxBytes', 'Max bytes', inputs.maxBytes, 1);
   checkWhole(report, 'inputs', 'maxTurnBytes', 'Max turn bytes', inputs.maxTurnBytes, 1);
@@ -1067,8 +1146,14 @@ function compileInputs(
   const context = compileContext(inputs, report);
   return {
     ...(inputs.text ? {} : { text: false }),
+    ...(inputs.maxTextChars !== null ? { maxTextChars: inputs.maxTextChars } : {}),
     ...(inputs.attachmentsAccept.length
-      ? { attachments: { accept: [...inputs.attachmentsAccept] } }
+      ? {
+          attachments: {
+            accept: [...inputs.attachmentsAccept],
+            ...(inputs.attachmentsAnotherDevice ? { anotherDevice: true } : {}),
+          },
+        }
       : {}),
     ...(inputs.voiceAccept.length ? { voice: { accept: [...inputs.voiceAccept] } } : {}),
     ...(inputs.maxFiles !== null ? { maxFiles: inputs.maxFiles } : {}),
@@ -1186,25 +1271,37 @@ function compileOutputs(
   };
 }
 
-function compileResumption(turn: TurnBehaviourDraft, report: Report) {
+function compileResumption(draft: StudioDraft, report: Report): ProfileTurnResumptionSpec {
+  const turn = draft.turnBehaviour;
   // "Never" is written out, both lists: left out, the kernel offers every kind and continues two itself.
   if (!turn.resumeEnabled) return { allowContinue: [], autoContinue: [] };
   checkWhole(report, 'turnBehaviour', 'maxContinues', 'Max continues', turn.maxContinues, 1);
-  return {
-    // Both always written: left out, the kernel continues all three kinds and
-    // auto-continues length and stream_incomplete.
+  const resumption: ProfileTurnResumptionSpec = {
+    // Always written: left out, the kernel offers Continue on every kind.
     allowContinue: [...turn.allowContinue],
-    autoContinue: [...turn.autoContinue],
+    // Written once it is the profile's own: left out, the kernel's list differs from any list written.
+    ...(turn.autoContinueList === 'own' ? { autoContinue: [...turn.autoContinue] } : {}),
     ...(turn.maxContinues !== null ? { maxContinues: turn.maxContinues } : {}),
   };
+  if (!draftResendsFailedCalls(draft)) return resumption;
+  if (turn.partialReply === '') {
+    report(
+      'turnBehaviour',
+      "Pick what happens to a failed call's words: Auto sends a failed call again.",
+      'partialReply',
+    );
+    return resumption;
+  }
+  return { ...resumption, partialReply: turn.partialReply };
 }
 
 function compileTurnBehaviour(
-  turn: TurnBehaviourDraft,
+  draft: StudioDraft,
   withResumption: boolean,
   report: Report,
 ): ProfileTurnBehaviourSpec | undefined {
-  const resumption = withResumption ? compileResumption(turn, report) : undefined;
+  const turn = draft.turnBehaviour;
+  const resumption = withResumption ? compileResumption(draft, report) : undefined;
   const spec: ProfileTurnBehaviourSpec = {
     ...(resumption ? { resumption } : {}),
     ...(turn.allowSteering ? {} : { allowSteering: false }),
@@ -1425,6 +1522,21 @@ function compileHint(draft: string, field: string, report: Report): string | und
   return hint;
 }
 
+/** Which tools' content a detector reads, as the kernel takes it; `undefined` when it reads everything. */
+function compileContentOf(
+  { reads, tools }: OwnDetectorDraft['contentOf'],
+  field: string,
+  report: Report,
+): ContentOf | undefined {
+  if (reads === 'everything') return undefined;
+  const names = tools.map((name) => name.trim()).filter(Boolean);
+  if (!names.length) {
+    report('guardrails', 'Name at least one tool, or let this detector read everything.', field);
+    return undefined;
+  }
+  return reads === 'only' ? { only: names } : { except: names };
+}
+
 /** What is wrong with the key of one of the builder's detectors; the kernel judges its form. */
 function ownKeyIssue(key: string, boundaries: readonly Boundary[]): string | undefined {
   if (!key) return 'Give this detector a key, such as acme.codenames.';
@@ -1450,6 +1562,7 @@ function compileOwnDetectors(
     const read = boundaries.filter((boundary) => detector.at[boundary] !== 'ignore');
     const hint = compileHint(detector.hint, `own.${index}.hint`, report);
     const patterns = compilePatterns(detector.patterns, `own.${index}.patterns`, report);
+    const contentOf = compileContentOf(detector.contentOf, `own.${index}.contentOf`, report);
     const label = detector.label.trim();
     const keyed = ownKeyIssue(key, boundaries);
     if (keyed !== undefined) report('guardrails', keyed, 'own', index);
@@ -1463,6 +1576,7 @@ function compileOwnDetectors(
       label,
       at: Object.fromEntries(read.map((boundary) => [boundary, detector.at[boundary]])),
       patterns,
+      ...(contentOf ? { contentOf } : {}),
       ...(hint ? { hint } : {}),
     };
   }
@@ -1560,11 +1674,21 @@ function isUrlDetector(detector: Detector): detector is UrlDetector {
 }
 
 function compileTaint(guardrails: GuardrailsDraft): ProfileGuardrailsSpec['taint'] {
-  const { taintAfterRemoteRead: afterRemoteRead, taintRemoteDestination: remoteDestination } =
-    guardrails;
-  if (!afterRemoteRead && !remoteDestination) return undefined;
+  const {
+    taintWrite: write,
+    taintDestructive: destructive,
+    taintRemoteDestination: remoteDestination,
+  } = guardrails;
+  if (!write && !destructive && !remoteDestination) return undefined;
   return {
-    ...(afterRemoteRead ? { afterRemoteRead } : {}),
+    ...(write || destructive
+      ? {
+          afterRemoteRead: {
+            ...(write ? { write } : {}),
+            ...(destructive ? { destructive } : {}),
+          },
+        }
+      : {}),
     ...(remoteDestination ? { remoteDestination } : {}),
   };
 }
@@ -1578,6 +1702,7 @@ function compileGuardrails(
     detect: compileDetect(guardrails, boundaries, report),
     quota: compileQuota(guardrails, report),
     blockedReply: compileBlockedReply(guardrails, report),
+    ...(guardrails.speech ? { speech: guardrails.speech } : {}),
     network: compileNetwork(guardrails, report),
     taint: compileTaint(guardrails),
   };
@@ -2184,8 +2309,7 @@ function compileHost(
   const facets = new Set<string>(draftFacets(draft));
   const { customTools, tools } = compileTools(
     draft,
-    draftAllows(draft, 'tools.t2Loader'),
-    draftAllows(draft, 'tools.parallel'),
+    (path) => draftAllows(draft, path),
     report,
     agentIdOf,
     agentInputOf,
@@ -2222,17 +2346,10 @@ function assemble(
     ? compileOutputs(draft.outputs, allows('outputs.structured'), report)
     : {};
   const { customTools, tools } = facets.has('tools')
-    ? compileTools(
-        draft,
-        allows('tools.t2Loader'),
-        allows('tools.parallel'),
-        report,
-        agentIdOf,
-        agentInputOf,
-      )
+    ? compileTools(draft, allows, report, agentIdOf, agentInputOf)
     : { customTools: [] };
   const turnBehaviour = facets.has('turnBehaviour')
-    ? compileTurnBehaviour(draft.turnBehaviour, allows('turnBehaviour.resumption'), report)
+    ? compileTurnBehaviour(draft, allows('turnBehaviour.resumption'), report)
     : undefined;
   const guardrails = facets.has('guardrails')
     ? compileGuardrails(draft.guardrails, report)

@@ -6,11 +6,11 @@ const STEPS: ReadStep[] = [
   { file: 'studio.setup.ts' },
   { file: 'backend/theorem/profiles/thinker.ts', from: 'studio.setup.ts' },
   { file: 'backend/theorem/tools/places.ts', from: 'studio.setup.ts' },
-  { file: 'backend/theorem/tools/plants.ts', from: 'backend/theorem/tools/places.ts' },
+  { file: 'backend/theorem/tools/books.ts', from: 'backend/theorem/tools/places.ts' },
   { file: 'backend/infrastructure/providers.ts', from: 'backend/theorem/profiles/thinker.ts' },
-  { found: 'profile', name: 'garden.thinker', file: 'backend/theorem/profiles/thinker.ts' },
+  { found: 'profile', name: 'reading.planner', file: 'backend/theorem/profiles/thinker.ts' },
   { found: 'tool', name: 'search_places', file: 'backend/theorem/tools/places.ts' },
-  { found: 'tool', name: 'remove_plant', file: 'backend/theorem/tools/plants.ts' },
+  { found: 'tool', name: 'remove_book', file: 'backend/theorem/tools/books.ts' },
 ];
 
 const by = (map: ReturnType<typeof readMap>) =>
@@ -29,9 +29,9 @@ Deno.test('the setup file is on the left, folders branch from it, and what is fo
   assertEquals(nodes['folder:backend/theorem/tools']?.own, [2, 3]);
   // Each node is drawn at the step that first reaches it.
   assertEquals(nodes['folder:backend/infrastructure']?.first, 4);
-  assertEquals(nodes['tool:remove_plant']?.first, 7);
-  assertEquals(nodes['tool:remove_plant']?.col, map.cols - 1);
-  assertEquals(nodes['tool:remove_plant']?.parent, 'folder:backend/theorem/tools');
+  assertEquals(nodes['tool:remove_book']?.first, 7);
+  assertEquals(nodes['tool:remove_book']?.col, map.cols - 1);
+  assertEquals(nodes['tool:remove_book']?.parent, 'folder:backend/theorem/tools');
   assertEquals(map.rows, 4);
 });
 
@@ -74,15 +74,15 @@ Deno.test('an agent and a tool keep the type their file writes, and one without 
     { file: 'backend/tools/places.ts', from: 'studio.setup.ts' },
     {
       found: 'profile',
-      name: 'garden.pagereader',
+      name: 'reading.reader',
       file: 'backend/tools/places.ts',
       type: 'decision',
     },
     { found: 'tool', name: 'search_places', file: 'backend/tools/places.ts', type: 'http' },
-    { found: 'tool', name: 'remove_plant', file: 'backend/tools/places.ts' },
+    { found: 'tool', name: 'remove_book', file: 'backend/tools/places.ts' },
   ];
   const nodes = by(readMap(typed, 6));
-  assertEquals(nodes['profile:garden.pagereader']?.type, 'decision');
+  assertEquals(nodes['profile:reading.reader']?.type, 'decision');
   assertEquals(nodes['tool:search_places']?.type, 'http');
-  assertEquals('type' in (nodes['tool:remove_plant'] ?? {}), false);
+  assertEquals('type' in (nodes['tool:remove_book'] ?? {}), false);
 });

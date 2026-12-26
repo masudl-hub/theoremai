@@ -20,11 +20,14 @@ export type ComposerActionContext = {
   allowSteering: boolean;
   /** Composer profiles always project `canStop: true`. */
   canStop?: boolean;
+  /** The host holds the chat's sends (`ChatOptions.held`): nothing sends or queues, and a draft can only be stashed. */
+  held?: boolean;
 };
 
-/** The action of the primary button and Enter: `send` when idle with a draft, `queue` mid-run with one, `stop` while streaming with none (when stop is allowed), else `none`. */
+/** The action of the primary button and Enter: `send` when idle with a draft, `queue` mid-run with one, `stop` while streaming with none (when stop is allowed), else `none`. While the host holds sends, a draft is neither sent nor queued, but a reply can still be stopped. */
 function resolveComposerPrimary(ctx: ComposerActionContext): ComposerPrimaryAction {
   const canStop = ctx.canStop !== false;
+  if (ctx.held) return ctx.phase === 'streaming' && !ctx.hasPayload && canStop ? 'stop' : 'none';
   if (ctx.phase === 'idle') {
     return ctx.hasPayload ? 'send' : 'none';
   }
@@ -36,9 +39,10 @@ function resolveComposerPrimary(ctx: ComposerActionContext): ComposerPrimaryActi
   return ctx.hasPayload ? 'queue' : 'none';
 }
 
-/** The split menu's actions: none without a draft; `stash` when idle; mid-run `queue`, `steer` while streaming when steering is allowed, `send_now` and `stash`. */
+/** The split menu's actions: none without a draft; `stash` when idle or while the host holds sends; mid-run `queue`, `steer` while streaming when steering is allowed, `send_now` and `stash`. */
 function resolveComposerMenuActions(ctx: ComposerActionContext): ComposerMenuAction[] {
   if (!ctx.hasPayload) return [];
+  if (ctx.held) return ['stash'];
 
   if (ctx.phase === 'idle') {
     return ['stash'];

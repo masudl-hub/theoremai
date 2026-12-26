@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { TheoremError } from '../../guardrails/error.ts';
 import { labelText } from '../../guardrails/labels.ts';
 import type { JsonObject, JsonValue } from '../json.ts';
-import type { ProfileType } from '../schema.ts';
+import type { LiveToolScheduling } from '../tools/live.ts';
 import type { ReasoningOrigin, ToolCallRequest } from '../turn-events.ts';
 import type {
   DecisionRequest,
@@ -18,6 +18,7 @@ import type {
   TurnResponse,
   TurnStop,
 } from '../types.ts';
+import type { ProfileType } from '../vocabulary.ts';
 import type { ProviderLimits } from './limits.ts';
 
 /** The kinds of profile a protocol can serve, each at its own endpoint: every type but `host`. */
@@ -98,6 +99,8 @@ export interface LiveToolResult {
   name: string;
   text: string;
   parts?: InteractionPart[];
+  /** How the model takes the result. Unset leaves it to the model. */
+  scheduling?: LiveToolScheduling;
 }
 
 /** A live session, as a protocol hands it back. */
@@ -214,7 +217,10 @@ export interface ProtocolDefinition<O = unknown, S = unknown> {
    * `id` when the reply names itself in `X-Generation-Id`.
    */
   framing?(response: Response, stream: boolean): AsyncIterable<JsonObject>;
-  /** Types a failed answer. Absent: the kind follows the HTTP status. */
+  /**
+   * Types a failed answer. Absent: the kind follows the HTTP status. A refusal that names the file
+   * types the provider cannot read sets them as `refusedMedia`, so the turn goes on without only those.
+   */
   error?(failure: UpstreamFailure): TheoremError;
   /** What the named embedding model takes. Absent: the kernel holds requests to the profile alone. */
   embeddingLimits?(apiId: string): EmbeddingModelLimits;

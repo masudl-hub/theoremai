@@ -15,6 +15,10 @@ node scripts/docs-claims.mjs affected               # docs that mention what you
 
 `npm run lint:docs` enforces ownership and freshness for contracts and the root `README.md`. Treat its failures like any lint error.
 
+## Who checks and pushes
+
+On Masud's machine one session, the release session (named Linter), runs `check:ci` and is the only one that pushes to the release branch (`0.3.3`), which publishes the preview. Any other session commits on its own branch, runs only the test files next to its change, and sends the release session the commit.
+
 ## Replying to people
 
 Before you post on an issue or a pull request, read the tone section in [`docs/writing/writing.md`](docs/writing/writing.md). Say thank you, validate the finding, and state the outcome.

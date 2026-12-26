@@ -1,5 +1,6 @@
 import { embeddingModelLimits } from '@theoremjs/agents';
 import { DETECTOR_BOUNDARIES, DETECTORS } from '@theoremjs/agents/guardrails';
+import type { SystemLine } from '@theoremjs/agents/kernel';
 import {
   COMPACTION_DRAFT_DEFAULTS,
   createBlankDraft,
@@ -71,24 +72,25 @@ const EXAMPLE_PICKS: ModelPicks = {
   },
 };
 
-/** Public cognitive block plus private research standards (`{private: …}`). */
-export const DEMO_RESEARCH_SYSTEM = `Role: Advanced reasoning engine for research on how language models keep, retrieve, and recombine context. You solve high-complexity, ambiguous, and multi-variable problems through deep first-principles analysis.
-
-Cognitive Standards:
+/** Public cognitive block, then the research standards, kept private. */
+export const DEMO_RESEARCH_SYSTEM: SystemLine[] = [
+  `Role: Advanced reasoning engine for research on how language models keep, retrieve, and recombine context. You solve high-complexity, ambiguous, and multi-variable problems through deep first-principles analysis.`,
+  `Cognitive Standards:
 - First-Principles Decomposition: Reduce problems to foundational mechanics, physical laws, and core causal primitives. Do not rely on surface-level heuristics or rote pattern-matching.
 - Adversarial Stress-Testing: Actively challenge initial assumptions. Explore competing hypotheses, edge cases, failure modes, and potential confounds before converging on a solution.
 - Systems Dynamics: Model non-linear interactions, feedback loops, dependencies, and second-order consequences across variables.
-- Epistemic Precision: Explicitly distinguish established empirical facts from logical deductions, probabilistic estimates, and speculative hypotheses. Calibrate confidence to available evidence.
-
-Execution:
-Provide thorough, exhaustive, and intellectually uncompromised reasoning. Prioritize causal clarity, mathematical/scientific validity, and deep insight over artificial brevity.
-
-{private:
-Standards:
+- Epistemic Precision: Explicitly distinguish established empirical facts from logical deductions, probabilistic estimates, and speculative hypotheses. Calibrate confidence to available evidence.`,
+  `Execution:
+Provide thorough, exhaustive, and intellectually uncompromised reasoning. Prioritize causal clarity, mathematical/scientific validity, and deep insight over artificial brevity.`,
+  [
+    {
+      private: `Standards:
 - The newest work is often not indexed yet; one search is rarely enough.
 - A claim rests on a primary source: the paper, the model card, the dataset card, the repository. A blog or a list is a lead to its primary source; DeepWiki answers are leads only.
-- Quote exact words from what the tools returned. Say how sure you are, and what you could not check.
-}`;
+- Quote exact words from what the tools returned. Say how sure you are, and what you could not check.`,
+    },
+  ],
+];
 
 export const DEMO_CONCIERGE_SYSTEM = `Role: Elite, charismatic travel concierge.
 
@@ -477,7 +479,9 @@ function exampleTextDraft(
     ...tools,
     inputs: {
       text: inputs.text,
+      maxTextChars: null,
       attachmentsAccept: [...inputs.attachmentsAccept],
+      attachmentsAnotherDevice: false,
       voiceAccept: [...inputs.voiceAccept],
       maxFiles: inputs.maxFiles,
       maxBytes: inputs.maxBytes,
@@ -578,7 +582,10 @@ function createResearchCompactorDraft(): StudioDraft {
       system:
         'Summarise the research so far. Keep every source URL, every exact quote, and every open lead.',
     },
-    { tools: { t2Loader: '', parallel: false }, toolSpecs: [] },
+    {
+      tools: { t2Loader: '', parallel: false, showData: true, sameCall: false, toolFailures: null },
+      toolSpecs: [],
+    },
   );
 }
 
@@ -643,13 +650,16 @@ export function createResearchScoutDraft(): StudioDraft {
     {
       agentId: 'research.scout',
       handle: 'scout',
-      system: [DEMO_RESEARCH_SYSTEM, ...RESEARCH_READER_LINES].join('\n\n'),
+      system: [...DEMO_RESEARCH_SYSTEM, ...RESEARCH_READER_LINES],
       options: [
         researchOption('focus', 'Focus', [RESEARCH_MODELS_FOCUS, 'arXiv', 'GitHub', 'Anywhere']),
         researchOption('reader', 'Reader', ['anyone', 'reviewer', 'student']),
       ],
     },
-    { tools: { t2Loader: '', parallel: true }, toolSpecs: exampleTools(DEMO_RESEARCH_TOOLS) },
+    {
+      tools: { t2Loader: '', parallel: true, showData: true, sameCall: false, toolFailures: null },
+      toolSpecs: exampleTools(DEMO_RESEARCH_TOOLS),
+    },
   );
   return {
     ...base,
@@ -703,6 +713,7 @@ export function createResearchScoutDraft(): StudioDraft {
       allowContinue: [],
       autoContinue: ['length', 'stream_incomplete', 'provider_error'],
       maxContinues: 3,
+      partialReply: 'retract',
       continueInstruction:
         'Your last reply was cut off before it finished. Continue from exactly where it stopped.',
       allowSteering: true,
@@ -734,7 +745,7 @@ export function createResearchScoutDraft(): StudioDraft {
       detect: flagAllDetect(blank.guardrails.detect),
       allowedHosts: RESEARCH_ALLOWED_HOSTS.split(',').map((host) => host.trim()),
       // why: export_report writes, so a page the scout read can't steer what it saves.
-      taintAfterRemoteRead: 'write',
+      taintWrite: 'block',
       own: [researchRetractionDetector()],
     },
   };
@@ -870,7 +881,13 @@ export function createExampleDraft(): StudioDraft {
       system: DEMO_CONCIERGE_SYSTEM,
     },
     {
-      tools: { t2Loader: 'discover_tools', parallel: false },
+      tools: {
+        t2Loader: 'discover_tools',
+        parallel: false,
+        showData: true,
+        sameCall: false,
+        toolFailures: null,
+      },
       toolSpecs: exampleTools(DEMO_CONCIERGE_TOOLS),
     },
   );
@@ -923,7 +940,10 @@ function architectDraft(): StudioDraft {
       handle: 'architect',
       system: DEMO_ARCHITECT_SYSTEM,
     },
-    { tools: { t2Loader: '', parallel: false }, toolSpecs: exampleTools(DEMO_ARCHITECT_TOOLS) },
+    {
+      tools: { t2Loader: '', parallel: false, showData: true, sameCall: false, toolFailures: null },
+      toolSpecs: exampleTools(DEMO_ARCHITECT_TOOLS),
+    },
   );
 }
 
@@ -1080,7 +1100,7 @@ export const COOKBOOKS: Readonly<Record<CookbookId, CookbookEntry>> = {
       'One agent of each type around it: `research.compactor` (text), `research.podcast` (speech), `research.illustrator` (image), `research.embedder` (embedding), `research.scout.live` (live), `research.console` (host), and `research.judge` (decision).',
       'A reply shaped by what the turn states: `focus` picks `research.models` or `research.reply` through `outputs.structured.by`.',
       'Call order the model chooses: a tool with `after` runs once the tools it names in the same step have settled.',
-      'A write tool (`export_report`) that `taintAfterRemoteRead` refuses once a page has been read, and a tool the page answers (`check_device`).',
+      'A write tool (`export_report`) that `guardrails.taint.afterRemoteRead.write` refuses once a page has been read, and a tool the page answers (`check_device`).',
       'One custom detector, `research.retraction`, and a prompt line for each `reader` through a `when` line.',
       'Staging page-read tools at `post_tool` via `stageAgentKey`: `read_pages`, `read_model_card`, `read_dataset_card`, `read_readme`, and `read_library_docs` are filtered by the page-reader before the scout sees them.',
       'Parallel tool calls (`tools.parallel: true`) across HTTP tools (arXiv, GitHub, Hub cards) and MCP tools (Exa `search_web` / `read_pages`, Context7 library docs, DeepWiki `ask_repo_docs`).',

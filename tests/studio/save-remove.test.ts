@@ -35,7 +35,7 @@ Deno.test('a profile registered where it is defined goes with the comment above 
     "  defineProfile({ type: 'host', id: 'greeter' }),",
     ');',
     '',
-    "export const name = 'garden';",
+    "export const name = 'reading';",
   );
   const plan = planned({ 'setup.ts': setup }, { profiles: ['greeter'] });
   assertEquals(plan.statuses, [['greeter', 'written']]);
@@ -48,7 +48,7 @@ Deno.test('a profile registered where it is defined goes with the comment above 
       '// The desk.',
       "registerProfile(defineProfile({ type: 'host', id: 'desk' }));",
       '',
-      "export const name = 'garden';",
+      "export const name = 'reading';",
     ),
   );
 });

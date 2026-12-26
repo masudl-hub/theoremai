@@ -1,0 +1,350 @@
+/// <reference lib="dom" />
+/// <reference lib="deno.ns" />
+import { assert, assertEquals } from '@std/assert';
+import { Window } from 'happy-dom';
+
+const win = new Window({ url: 'http://localhost/' });
+for (const key of [
+  'window',
+  'document',
+  'navigator',
+  'Node',
+  'Element',
+  'HTMLElement',
+  'HTMLDivElement',
+  'Text',
+  'Range',
+  'Selection',
+  'MutationObserver',
+  'getComputedStyle',
+  'requestAnimationFrame',
+  'cancelAnimationFrame',
+  'ResizeObserver',
+  'NodeFilter',
+  'DocumentFragment',
+  'Event',
+  'KeyboardEvent',
+  'InputEvent',
+]) {
+  const value = key === 'window' ? win : (win as unknown as Record<string, unknown>)[key];
+  const bound = /^(get|request|cancel)/.test(key)
+    ? (value as (...args: unknown[]) => unknown).bind(win)
+    : value;
+  Object.defineProperty(globalThis, key, { value: bound, configurable: true, writable: true });
+}
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+// why: Specifiers held in values keep the type check off the React tree, which has its own.
+const load = (path: string) => import(path);
+const react = '../../react/node_modules';
+const React = await load(`${react}/react/index.js`);
+const { createRoot } = await load(`${react}/react-dom/client.js`);
+const { ChatComposerBar } = await load('../../react/src/ui/ChatComposerBar.tsx');
+const { act, createElement: h } = React.default ?? React;
+// why: `deno coverage` loses files when deno.json sets a JSX runtime, so the .tsx under test
+// transpiles to the classic one, which reads this global.
+Object.assign(globalThis, { React: React.default ?? React });
+
+const iface = {
+  identity: { handle: 'helper' },
+  inputs: { text: true, files: { accept: ['image/*'] } },
+};
+
+/** The row composer with a problem, and the parts of it the test reads. */
+async function row(extra: Record<string, unknown>) {
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  await act(() =>
+    root.render(
+      h(ChatComposerBar, {
+        iface,
+        layout: 'row',
+        pendingFiles: [],
+        pendingVoice: [],
+        pendingMessages: [],
+        issues: [],
+        failure: null,
+        isStreaming: false,
+        draftText: '',
+        onDraftTextChange: () => {},
+        onPendingFilesChange: () => {},
+        onPendingVoiceChange: () => {},
+        onSubmit: () => {},
+        ...extra,
+      }),
+    ),
+  );
+  const status = () => host.querySelector<HTMLElement>('.theorem-composer-status');
+  return {
+    host,
+    status,
+    /** The class of each part of the row, top to bottom. */
+    order: () =>
+      [...(host.querySelector('.theorem-composer-row')?.children ?? [])].map((part) =>
+        ['tray', 'status', 'surface'].find(
+          (name) =>
+            part.matches(`.theorem-composer-${name}`) ||
+            part.querySelector(`:scope > div > .theorem-composer-${name}`),
+        ),
+      ),
+    close: async () => {
+      await act(() => root.unmount());
+      host.remove();
+    },
+  };
+}
+
+const ISSUE = { code: 'too_many_files', params: { maxFiles: 1 } };
+
+Deno.test('a warning sits on a card above the surface, in the surface fill, with no warning colour', async () => {
+  const drawn = await row({ issues: [ISSUE] });
+  const card = drawn.status();
+  assert(card);
+  assertEquals(card.dataset.status, 'warning');
+  assertEquals(card.getAttribute('role'), 'status');
+  assert(
+    card.style.background.startsWith(
+      'var(--theorem-composer-status-fill, var(--theorem-composer-fill,',
+    ),
+  );
+  assertEquals(drawn.order().filter(Boolean), ['status', 'surface']);
+  await drawn.close();
+});
+
+Deno.test('the problem sits under the tray, so the tray and the field stay where they are', async () => {
+  const file = new File(['x'], 'leaf.png', { type: 'image/png' });
+  const drawn = await row({ issues: [ISSUE], pendingFiles: [file] });
+  assertEquals(drawn.order().filter(Boolean), ['tray', 'status', 'surface']);
+  await drawn.close();
+});
+
+Deno.test('a failure is an error the page is alerted to, and the warnings wait behind it', async () => {
+  const drawn = await row({ issues: [ISSUE], failure: { error: 'The reply could not start.' } });
+  const card = drawn.status();
+  assertEquals(card?.dataset.status, 'error');
+  assertEquals(card?.getAttribute('role'), 'alert');
+  assertEquals(card?.textContent, 'The reply could not start.');
+  await drawn.close();
+});
+
+Deno.test("the host's problem takes the card's place, above the surface", async () => {
+  const renderStatus = (status: { message?: string }) =>
+    h('p', { 'data-host-status': '' }, status.message);
+  const drawn = await row({ failure: { error: 'No.' }, renderStatus });
+  assertEquals(drawn.status(), null);
+  const parts = [...(drawn.host.querySelector('.theorem-composer-row')?.children ?? [])];
+  const mine = parts.findIndex((part) => part.matches('[data-host-status]'));
+  const surface = parts.findIndex((part) => part.classList.contains('theorem-composer-surface'));
+  assert(mine >= 0 && mine < surface);
+  await drawn.close();
+});
+
+Deno.test("the host's hold is the status, and its draft can't be sent", async () => {
+  const sent: string[] = [];
+  const drawn = await row({
+    held: { message: 'No messages left today.' },
+    phase: 'idle',
+    draftText: 'One more question',
+    onSubmit: () => sent.push('sent'),
+  });
+  const card = drawn.status();
+  assertEquals(card?.dataset.status, 'warning');
+  assertEquals(card?.textContent, 'No messages left today.');
+  const send = drawn.host.querySelector<HTMLButtonElement>('button[aria-label="Send"]');
+  assert(send);
+  assert(send.disabled || send.getAttribute('aria-disabled') === 'true');
+  await act(() => send.click());
+  assertEquals(sent, []);
+  await drawn.close();
+});
+
+Deno.test('a failure shows ahead of the hold', async () => {
+  const drawn = await row({ held: { message: 'Held.' }, failure: { error: 'No.' } });
+  assertEquals(drawn.status()?.textContent, 'No.');
+  await drawn.close();
+});
+
+Deno.test("the host's notice is the status, and its draft still sends", async () => {
+  const sent: string[] = [];
+  const drawn = await row({
+    notice: { type: 'warning', message: 'Two messages left today.' },
+    phase: 'idle',
+    draftText: 'One more question',
+    onSubmit: () => sent.push('sent'),
+  });
+  const card = drawn.status();
+  assertEquals(card?.dataset.status, 'warning');
+  assertEquals(card?.textContent, 'Two messages left today.');
+  const send = drawn.host.querySelector<HTMLButtonElement>('button[aria-label="Send"]');
+  assert(send);
+  assert(!send.disabled && send.getAttribute('aria-disabled') !== 'true');
+  await act(() => send.click());
+  assertEquals(sent, ['sent']);
+  await drawn.close();
+});
+
+Deno.test("a failure and a hold show ahead of the host's notice, and it shows ahead of refused files", async () => {
+  const notice = { type: 'warning', message: 'Notice.' };
+  const failed = await row({ notice, held: { message: 'Held.' }, failure: { error: 'No.' } });
+  assertEquals(failed.status()?.textContent, 'No.');
+  await failed.close();
+  const held = await row({ notice, held: { message: 'Held.' } });
+  assertEquals(held.status()?.textContent, 'Held.');
+  await held.close();
+  const refused = await row({ notice, issues: [ISSUE] });
+  assertEquals(refused.status()?.textContent, 'Notice.');
+  await refused.close();
+});
+
+Deno.test("the host's notice shows ahead of a voice note the composer could not take", async () => {
+  const file = new File(['x'], 'leaf.png', { type: 'image/png' });
+  const voiceIface = {
+    ...iface,
+    inputs: { ...iface.inputs, maxFiles: 1, voice: { accept: ['audio/webm'] } },
+  };
+  const refusedVoice = async (extra: Record<string, unknown>) => {
+    const drawn = await row({ iface: voiceIface, pendingFiles: [file], ...extra });
+    const record = drawn.host.querySelector<HTMLButtonElement>('button[aria-label="Record voice"]');
+    assert(record);
+    await act(() => record.click());
+    return drawn;
+  };
+  const alone = await refusedVoice({});
+  assertEquals(alone.status()?.dataset.status, 'warning');
+  assert(alone.status()?.textContent);
+  await alone.close();
+  const noticed = await refusedVoice({ notice: { type: 'warning', message: 'Notice.' } });
+  assertEquals(noticed.status()?.textContent, 'Notice.');
+  await noticed.close();
+});
+
+Deno.test("the host's notice reaches its own status in both layouts", async () => {
+  for (const layout of ['row', 'stacked']) {
+    const drawnStatus: unknown[] = [];
+    const renderStatus = (status: { message?: string }) => {
+      drawnStatus.push(status);
+      return h('p', { 'data-host-status': '' }, status.message);
+    };
+    const notice = { type: 'error', message: 'Your plan ends today.' };
+    const drawn = await row({ layout, notice, renderStatus });
+    assertEquals(drawn.host.querySelector('[data-host-status]')?.textContent, notice.message);
+    assertEquals(drawnStatus.at(-1), notice);
+    await drawn.close();
+  }
+});
+
+Deno.test('no problem draws no card', async () => {
+  const drawn = await row({});
+  assertEquals(drawn.status(), null);
+  await drawn.close();
+});
+
+Deno.test("the working pill's end padding is a property the host sets, with Theorem's ring as the default", async () => {
+  const drawn = await row({ phase: 'streaming', workingSince: Date.now(), onStop: () => {} });
+  const pill = drawn.host.querySelector<HTMLElement>('[data-pill="working"]');
+  assert(pill);
+  assertEquals(
+    pill.style.paddingInlineEnd,
+    'var(--theorem-composer-pill-end-padding, calc((var(--theorem-composer-pill-height, var(--size-element-lg)) - var(--size-element-sm)) / 2))',
+  );
+  await drawn.close();
+});
+
+Deno.test("a background call's pill names its tool, to the host's words and on the pill", async () => {
+  const said: unknown[] = [];
+  const renderPillWords = (words: unknown) => {
+    said.push(words);
+    return h('span', { 'data-host-words': '' }, 'drawn');
+  };
+  const drawn = await row({
+    backgroundJobs: [{ callId: 'a', label: 'Working out an answer', tool: 'think_deeply' }],
+    renderPillWords,
+  });
+  const pill = drawn.host.querySelector<HTMLElement>('[data-pill="background"]');
+  assertEquals(pill?.dataset.tool, 'think_deeply');
+  assert(pill?.querySelector('[data-host-words]'));
+  assertEquals(said.at(-1), {
+    pill: 'background',
+    tool: 'think_deeply',
+    words: 'Working out an answer',
+  });
+  await drawn.close();
+});
+
+/** The row composer with a file waiting, so its tray is drawn, and the tray's header and chevron. */
+async function withTray(extra: Record<string, unknown>) {
+  const file = new File(['x'], 'leaf.png', { type: 'image/png' });
+  const drawn = await row({ pendingFiles: [file], ...extra });
+  const header = drawn.host.querySelector<HTMLElement>('.theorem-composer-tray [aria-expanded]');
+  assert(header);
+  const turning = () => drawn.host.querySelector<HTMLElement>('.theorem-composer-tray-chevron');
+  return { ...drawn, header, turning };
+}
+
+Deno.test("the tray's chevron swaps icons by default, as it always has", async () => {
+  const drawn = await withTray({});
+  assertEquals(drawn.turning(), null);
+  await drawn.close();
+});
+
+Deno.test("a host's turning chevron turns half round as the tray folds and opens, on the fold's timing", async () => {
+  const drawn = await withTray({ trayChevron: 'turn' });
+  const chevron = drawn.turning();
+  assert(chevron);
+  assertEquals(drawn.header.getAttribute('aria-expanded'), 'true');
+  assertEquals(chevron.style.transform, 'rotate(180deg)');
+  assertEquals(chevron.style.transition, 'transform var(--duration-medium) var(--ease-standard)');
+  await act(() => drawn.header.click());
+  assertEquals(drawn.header.getAttribute('aria-expanded'), 'false');
+  assertEquals(drawn.turning()?.style.transform, 'none');
+  await act(() => drawn.header.click());
+  assertEquals(drawn.turning()?.style.transform, 'rotate(180deg)');
+  await drawn.close();
+});
+
+/** The line under the composer, and the box the composer and it share. */
+function footnoteOf(host: HTMLElement) {
+  const line = host.querySelector<HTMLElement>('.theorem-composer-footnote');
+  return { line, stack: host.querySelector('.theorem-composer-row')?.parentElement ?? null };
+}
+
+Deno.test("the host's footnote sits under the composer, on one line of fixed height", async () => {
+  const footnote = h('span', { 'data-host-note': '' }, 'Helper is AI and can make mistakes.');
+  const drawn = await row({ footnote, issues: [ISSUE] });
+  const { line, stack } = footnoteOf(drawn.host);
+  assert(line);
+  assert(line.querySelector('[data-host-note]'));
+  assertEquals(stack?.lastElementChild, line);
+  assertEquals(line.style.blockSize, 'var(--theorem-composer-footnote-height, var(--spacing-5))');
+  assertEquals(line.style.whiteSpace, 'nowrap');
+  await drawn.close();
+});
+
+Deno.test('no footnote draws no line, in the same box, so giving one never remounts the field', async () => {
+  const drawn = await row({});
+  const { line, stack } = footnoteOf(drawn.host);
+  assertEquals(line, null);
+  assertEquals(stack?.children.length, 1);
+  await drawn.close();
+});
+
+Deno.test("a live call's composer takes the footnote too", async () => {
+  const host = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(host);
+  const footnote = h('span', { 'data-host-note': '' }, 'note');
+  await act(() =>
+    root.render(
+      h(ChatComposerBar, {
+        handle: 'helper',
+        isDisabled: false,
+        draftText: '',
+        onDraftTextChange: () => {},
+        onSubmit: () => {},
+        footnote,
+      }),
+    ),
+  );
+  assert(host.querySelector('.theorem-composer-footnote [data-host-note]'));
+  await act(() => root.unmount());
+  host.remove();
+});

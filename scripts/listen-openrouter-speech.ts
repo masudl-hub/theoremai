@@ -33,7 +33,7 @@ const ALL: readonly Run[] = [
   {
     id: 'fish',
     apiId: 'fish-audio/s2.1-pro-free:free',
-    text: 'Your fern needs water today. The leaves look thirsty.',
+    text: 'Your lamp needs a new bulb today. The light looks dim.',
     speech: { format: 'mp3' },
     file: '01-fish-s2.1-pro-free.mp3',
   },

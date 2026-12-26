@@ -11,6 +11,7 @@
 import { type ComposerDrawerSummary, humanize, type LiveState } from '@theoremjs/web/client';
 import { IntlMessageFormat } from 'intl-messageformat';
 import type { LiveActiveTool } from '../client/live/apply-live-turn-tool-event.ts';
+import type { LiveFinishedStep } from '../client/live/live-captions.ts';
 import type { TurnUsage, WorkStatus } from '../client/transcript-groups.ts';
 
 type LabelEntry = { defaultMessage: string; description: string; params?: readonly string[] };
@@ -44,11 +45,217 @@ export const THEOREM_UI_CATALOG = {
     description: 'Empty composer placeholder.',
     params: ['handle'],
   },
+  '@theorem.composer.ai_notice': {
+    defaultMessage: '@{handle} is AI and can make mistakes.',
+    description: "Notice for the line under the composer (the composer's `footnote`).",
+    params: ['handle'],
+  },
   '@theorem.composer.listening': {
     defaultMessage: 'Listening…',
     description: 'Composer placeholder while a voice note records.',
   },
   '@theorem.composer.attach': { defaultMessage: 'Attach files', description: 'Paperclip button.' },
+  '@theorem.composer.attach.this_device': {
+    defaultMessage: 'Upload from this device',
+    description: 'Attach menu item: pick a file on this device.',
+  },
+  '@theorem.composer.attach.another_device': {
+    defaultMessage: 'Take photos or videos with your phone',
+    description: 'Attach menu item: show a code a phone scans to take photos and videos.',
+  },
+  '@theorem.composer.attach.another_device.connected': {
+    defaultMessage: '{device} is connected',
+    description: 'Attach menu item and composer pill while a phone is connected; opens its dialog.',
+    params: ['device'],
+  },
+  '@theorem.capture.title': {
+    defaultMessage: 'Take photos or videos with your phone',
+    description: 'Title of the dialog that shows the code a phone scans.',
+  },
+  '@theorem.capture.code': {
+    defaultMessage: "Code that opens your phone's camera page",
+    description: 'Accessible name of the code.',
+  },
+  '@theorem.capture.starting': {
+    defaultMessage: 'Making your code…',
+    description: 'While the code is made.',
+  },
+  '@theorem.capture.waiting': {
+    defaultMessage: "Scan this code with your phone's camera.",
+    description: 'Under the code, until a phone opens it.',
+  },
+  '@theorem.capture.lasts': {
+    defaultMessage:
+      'It connects one phone, and stops working in {minutes, plural, one {# minute} other {# minutes}}.',
+    description: 'Under the code: how long it opens a phone.',
+    params: ['minutes'],
+  },
+  '@theorem.capture.asking': {
+    defaultMessage: '{device} wants to connect.',
+    description: 'A phone opened the code and waits for a yes; device is like "iPhone · Safari".',
+    params: ['device'],
+  },
+  '@theorem.capture.asking.under': {
+    defaultMessage: "Connect it only if it's your phone.",
+    description: 'Under the connect question.',
+  },
+  '@theorem.capture.connect': {
+    defaultMessage: 'Connect',
+    description: 'Button: let the phone send.',
+  },
+  '@theorem.capture.decline': {
+    defaultMessage: 'Not mine',
+    description: 'Button: turn the phone away and end the session.',
+  },
+  '@theorem.capture.connected': {
+    defaultMessage: '{device} is connected. Each photo or video you take there is attached here.',
+    description: 'While a phone is connected.',
+    params: ['device'],
+  },
+  '@theorem.capture.received': {
+    defaultMessage:
+      '{count, plural, =0 {Nothing attached yet.} one {# attached so far.} other {# attached so far.}}',
+    description: 'How many shots from the phone are attached.',
+    params: ['count'],
+  },
+  '@theorem.capture.ended.expired': {
+    defaultMessage: 'This code expired.',
+    description: 'No phone opened the code in time.',
+  },
+  '@theorem.capture.ended.replaced': {
+    defaultMessage: 'A newer code replaced this one.',
+    description: 'Another code was made, which ended this one.',
+  },
+  '@theorem.capture.ended.declined': {
+    defaultMessage: "That phone wasn't connected, and this code no longer works.",
+    description: 'The person pressed Not mine.',
+  },
+  '@theorem.capture.ended.idle': {
+    defaultMessage: 'Your phone disconnected after a while with nothing sent.',
+    description: 'The session reached its idle limit.',
+  },
+  '@theorem.capture.ended.time_up': {
+    defaultMessage: 'Your phone disconnected. Show a new code to keep going.',
+    description: 'The session reached its total limit.',
+  },
+  '@theorem.capture.ended.ended_there': {
+    defaultMessage: 'Your phone ended the connection.',
+    description: 'The phone pressed End.',
+  },
+  '@theorem.capture.ended.closed': {
+    defaultMessage: 'The connection to your phone closed.',
+    description: 'The host closed the session.',
+  },
+  '@theorem.capture.failed': {
+    defaultMessage: "Couldn't reach your phone's page. Try a new code.",
+    description: 'The host could not be reached.',
+  },
+  '@theorem.capture.too_many_codes': {
+    defaultMessage:
+      "You've made a lot of codes recently. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
+    description: 'The host made no code: too many in a short time.',
+    params: ['minutes'],
+  },
+  '@theorem.capture.new_code': {
+    defaultMessage: 'Show a new code',
+    description: 'Button: start again with a new code.',
+  },
+  '@theorem.capture.end': {
+    defaultMessage: 'Disconnect phone',
+    description: 'Button: end the session with the phone.',
+  },
+  '@theorem.capture.done': {
+    defaultMessage: 'Done',
+    description: 'Button: close the dialog; the phone stays connected.',
+  },
+  '@theorem.capture.close': { defaultMessage: 'Close', description: 'Button: close the dialog.' },
+  '@theorem.capture.cancel': {
+    defaultMessage: 'Cancel',
+    description: 'Button: close the dialog and end the code.',
+  },
+  '@theorem.capture_page.title': {
+    defaultMessage: 'Add photos or videos to your message',
+    description: "Heading of the phone's capture page.",
+  },
+  '@theorem.capture_page.opening': {
+    defaultMessage: 'Opening…',
+    description: 'While the capture page opens its session.',
+  },
+  '@theorem.capture_page.asking': {
+    defaultMessage: 'On your computer, press Connect.',
+    description: 'Capture page: waiting for the yes on the computer.',
+  },
+  '@theorem.capture_page.never_sign_in': {
+    defaultMessage:
+      'This page never asks you to sign in. Only scan a code shown on your own screen.',
+    description: 'Capture page: a guard against lookalike pages and strangers’ codes.',
+  },
+  '@theorem.capture_page.photo': {
+    defaultMessage: 'Take a photo',
+    description: 'Capture page button: open the camera for a photo.',
+  },
+  '@theorem.capture_page.video': {
+    defaultMessage: 'Record a video',
+    description: 'Capture page button: open the camera for a video.',
+  },
+  '@theorem.capture_page.library': {
+    defaultMessage: 'Choose from your photos',
+    description: 'Capture page button: pick from the photo library.',
+  },
+  '@theorem.capture_page.sending': {
+    defaultMessage: 'Sending… {percent}%',
+    description: 'Capture page: the share sent.',
+    params: ['percent'],
+  },
+  '@theorem.capture_page.sent': {
+    defaultMessage:
+      '{count, plural, one {Attached on your computer.} other {# attached on your computer.}} Take another, or disconnect when you are done.',
+    description: 'Capture page: shots sent so far.',
+    params: ['count'],
+  },
+  '@theorem.capture_page.end': {
+    defaultMessage: 'Disconnect',
+    description: 'Capture page button: end the session.',
+  },
+  '@theorem.capture_page.used': {
+    defaultMessage:
+      'This code was already opened on another device. Show a new code on your computer.',
+    description: 'Capture page: a second device opened the code.',
+  },
+  '@theorem.capture_page.too_many_tries': {
+    defaultMessage:
+      'Too many tries from this network. Wait a few minutes, then scan the code again.',
+    description: 'Capture page: the host refused more opens from this network for now.',
+  },
+  '@theorem.capture_page.ended': {
+    defaultMessage: 'This page is disconnected. Show a new code on your computer to add more.',
+    description: 'Capture page: the session is over.',
+  },
+  '@theorem.capture_page.too_large': {
+    defaultMessage: 'That file is too big to send. Try a shorter video or a smaller photo.',
+    description: 'Capture page: the file is over the size limit.',
+  },
+  '@theorem.capture_page.too_long': {
+    defaultMessage: 'That video is too long. Try a shorter one.',
+    description: 'Capture page: the video is over the length limit.',
+  },
+  '@theorem.capture_page.not_accepted': {
+    defaultMessage: "That isn't a photo or video this chat can take.",
+    description: 'Capture page: the file is not an accepted photo or video.',
+  },
+  '@theorem.capture_page.too_many': {
+    defaultMessage: 'Your message has as many attachments as it can take. Send it, then add more.',
+    description: 'Capture page: the session took its most shots.',
+  },
+  '@theorem.capture_page.too_fast': {
+    defaultMessage:
+      'That was sent too quickly after the last one. Wait a moment, then send it again.',
+    description: 'Capture page: shots sent faster than the host takes.',
+  },
+  '@theorem.capture_page.failed': {
+    defaultMessage: "Couldn't send it. Check your connection and try again.",
+    description: 'Capture page: the send failed.',
+  },
   '@theorem.composer.record': {
     defaultMessage: 'Record voice',
     description: 'Microphone button, idle.',
@@ -84,6 +291,47 @@ export const THEOREM_UI_CATALOG = {
   '@theorem.composer.menu.stash.description': {
     defaultMessage: 'Set it aside to send later.',
     description: 'Send menu item detail: the message waits in the composer until sent.',
+  },
+  '@theorem.composer.menu.queue.gated.description': {
+    defaultMessage: 'Send it once you answer the waiting step.',
+    description:
+      'Send menu item detail while a step waits for approval: the message waits for the answer.',
+  },
+  '@theorem.composer.menu.send_now.gated.description': {
+    defaultMessage: 'Cancel the waiting step and send this instead.',
+    description:
+      'Send menu item detail while a step waits for approval: ends the wait, then sends.',
+  },
+  '@theorem.composer.send_menu': {
+    defaultMessage: 'Send options',
+    description: "The row composer's button while a reply runs: it opens the send menu.",
+  },
+  '@theorem.composer.pill.working': {
+    defaultMessage: 'Working',
+    description: "The row composer's pill while the agent replies, before its start is known.",
+  },
+  '@theorem.composer.pill.working_for': {
+    defaultMessage: 'Working for {duration}',
+    description: "The row composer's pill while the agent replies, with how long it has run.",
+    params: ['duration'],
+  },
+  '@theorem.composer.tray.expand': {
+    defaultMessage: 'Expand {label}',
+    description: "Names the row composer's tray toggle while the tray is folded.",
+    params: ['label'],
+  },
+  '@theorem.composer.tray.collapse': {
+    defaultMessage: 'Collapse {label}',
+    description: "Names the row composer's tray toggle while the tray is open.",
+    params: ['label'],
+  },
+  '@theorem.composer.pill.stop': {
+    defaultMessage: 'Stop',
+    description: 'The stop button on the working pill.',
+  },
+  '@theorem.composer.pill.background': {
+    defaultMessage: 'Running in the background',
+    description: 'Read by screen readers on a background job pill, after its name.',
   },
   '@theorem.composer.hint.stash-selected-draft.message': {
     defaultMessage: 'Replacing this?',
@@ -141,6 +389,15 @@ export const THEOREM_UI_CATALOG = {
     defaultMessage: 'Steering: the agent reads it at its next step.',
     description: 'Tooltip on a waiting steering message.',
   },
+  '@theorem.composer.pending.saved': {
+    defaultMessage: 'Sent',
+    description:
+      'Name of a waiting message the host has saved, read by screen readers on its icon.',
+  },
+  '@theorem.composer.pending.saved.description': {
+    defaultMessage: 'Sent: the agent reads it with its next reply.',
+    description: 'Tooltip on a waiting message the host has saved.',
+  },
   '@theorem.composer.pending.queue': {
     defaultMessage: 'Queued',
     description: 'Name of a waiting queued message, read by screen readers on its icon.',
@@ -183,6 +440,10 @@ export const THEOREM_UI_CATALOG = {
   },
 
   '@theorem.transcript.copy': { defaultMessage: 'Copy', description: 'Copy a message.' },
+  '@theorem.transcript.loading_earlier': {
+    defaultMessage: 'Loading earlier messages…',
+    description: "At the transcript's top while its older messages load.",
+  },
   '@theorem.transcript.copied': {
     defaultMessage: 'Copied',
     description: 'Right after copying a message.',
@@ -194,6 +455,19 @@ export const THEOREM_UI_CATALOG = {
   '@theorem.transcript.failed': {
     defaultMessage: 'failed',
     description: 'Message status: the turn failed. The reason shows on hover.',
+  },
+  '@theorem.transcript.not_sent': {
+    defaultMessage: 'Not sent',
+    description:
+      "Status under the person's message the host never took. Why follows it, then Retry and Edit.",
+  },
+  '@theorem.transcript.retry': {
+    defaultMessage: 'Retry',
+    description: 'Sends a Not sent message again.',
+  },
+  '@theorem.transcript.edit': {
+    defaultMessage: 'Edit',
+    description: 'Moves a Not sent message back into the composer, out of the transcript.',
   },
   '@theorem.transcript.generated_image': {
     defaultMessage: 'Generated image',
@@ -231,6 +505,26 @@ export const THEOREM_UI_CATALOG = {
   '@theorem.transcript.tool_steps': {
     defaultMessage: 'Calls',
     description: 'The calls the agent an agent tool ran made, in its detail.',
+  },
+  '@theorem.transcript.tool_background': {
+    defaultMessage: '⋅ running in the background',
+    description:
+      "The words after a tool call's name, on its row, while it runs on in the background.",
+  },
+  '@theorem.transcript.tool_cancelled': {
+    defaultMessage: 'cancelled',
+    description: "The words after a tool call's name, on its row, once the call was cancelled.",
+  },
+  '@theorem.transcript.tool_gated': {
+    defaultMessage: 'waiting',
+    description:
+      "The words after a tool call's name, on its row, while the call waits on the person's answer.",
+  },
+  '@theorem.transcript.tool_started': {
+    defaultMessage: 'started {name}',
+    description:
+      "A call's row where it was made, once it has ended in the background: its end has a row of its own.",
+    params: ['name'],
   },
   '@theorem.transcript.tool_output': {
     defaultMessage: 'Output',
@@ -305,6 +599,12 @@ export const THEOREM_UI_CATALOG = {
     defaultMessage: 'Worked',
     description: 'Turn status once done, duration unknown.',
   },
+  '@theorem.transcript.thought': {
+    defaultMessage: 'Thought: {text}',
+    description:
+      "A thought where it came in a reply, folded to one line; `text` is the thought, cut off at the line's end.",
+    params: ['text'],
+  },
   '@theorem.transcript.worked_for': {
     defaultMessage: 'Worked for {duration}',
     description: 'Turn status once done.',
@@ -336,6 +636,135 @@ export const THEOREM_UI_CATALOG = {
     params: ['minutes', 'seconds'],
   },
 
+  '@theorem.ask.skip': {
+    defaultMessage: 'Skip and continue',
+    description: 'The question card button that skips the questions.',
+  },
+  '@theorem.ask.back': {
+    defaultMessage: 'Back',
+    description: "The question card's link to the question before.",
+  },
+  '@theorem.ask.next': {
+    defaultMessage: 'Next',
+    description: 'The question card button to the next question.',
+  },
+  '@theorem.ask.agent_decides': {
+    defaultMessage: 'You decide',
+    description: 'The question card button that leaves the question on screen to the agent.',
+  },
+  '@theorem.ask.submit': {
+    defaultMessage: 'Send answers',
+    description: "The question card's send button, when the card names none of its own.",
+  },
+  '@theorem.ask.progress': {
+    defaultMessage: '{step}/{count}',
+    description: 'Which question of the card is on screen.',
+    params: ['step', 'count'],
+  },
+  '@theorem.ask.something_else': {
+    defaultMessage: 'Something else',
+    description: "The label of the field for the person's own words, when the host shows it.",
+  },
+  '@theorem.ask.something_else_placeholder': {
+    defaultMessage: 'Something else…',
+    description: "The empty field for the person's own words, under a question's choices.",
+  },
+  '@theorem.ask.answer': {
+    defaultMessage: 'Your answer',
+    description: 'The empty field of a question answered in words.',
+  },
+  '@theorem.ask.hard': {
+    defaultMessage: 'Hard',
+    description: 'Marks a constraint the agent must never break.',
+  },
+  '@theorem.ask.soft': {
+    defaultMessage: 'Soft',
+    description: 'Marks a constraint the agent should keep when it can.',
+  },
+  '@theorem.ask.invalid': {
+    defaultMessage: 'Answer this to go on.',
+    description: 'Under a question with no answer yet, after the person tried to go on.',
+  },
+
+  '@theorem.ask.less': {
+    defaultMessage: 'Less',
+    description: 'The question card button that takes one step off a number.',
+  },
+  '@theorem.ask.more': {
+    defaultMessage: 'More',
+    description: 'The question card button that adds one step to a number.',
+  },
+  '@theorem.ask.range': {
+    defaultMessage: '{min} to {max}',
+    description: 'Under a number question: the numbers it takes.',
+    params: ['min', 'max'],
+  },
+  '@theorem.ask.remove': {
+    defaultMessage: 'Remove',
+    description: 'Takes a choice out of a ranking.',
+  },
+  '@theorem.ask.not_ranked': {
+    defaultMessage: 'Not ranked yet',
+    description: 'In a ranking question, the line between the ranked choices and the rest.',
+  },
+  '@theorem.ask.left': {
+    defaultMessage: '{left} left to place',
+    description:
+      'In an allocation question, in place of "Placed", after the person tried to go on with some still to give out.',
+    params: ['left'],
+  },
+  '@theorem.ask.placed': {
+    defaultMessage: 'Placed',
+    description: 'Above an allocation question: how much is given out.',
+  },
+  '@theorem.ask.placed_of': {
+    defaultMessage: '{placed} of {total}',
+    description: 'How much of an allocation question is given out, of its total.',
+    params: ['placed', 'total'],
+  },
+  '@theorem.ask.files_count': {
+    defaultMessage: '{count} of {max}',
+    description: 'How many photos and videos an upload question holds, of the most it takes.',
+    params: ['count', 'max'],
+  },
+  '@theorem.ask.files_required': {
+    defaultMessage: '{min} required',
+    description: 'The fewest photos and videos an upload question takes.',
+    params: ['min'],
+  },
+  '@theorem.ask.row_asking': {
+    defaultMessage: 'Asking about {title}',
+    description:
+      'The row of the call that asked, while its card waits for the person: the card\'s title, which follows "about".',
+    params: ['title'],
+  },
+  '@theorem.ask.row_asked': {
+    defaultMessage: 'Asked about {title}',
+    description:
+      'The row of the call that asked, once the card has an answer or was skipped: the card\'s title, which follows "about".',
+    params: ['title'],
+  },
+  '@theorem.ask.answer_date_range': {
+    defaultMessage: '{start} to {end}',
+    description:
+      'A range of days the person picked, under the call that asked: each day as `askDate` reads it.',
+    params: ['start', 'end'],
+  },
+  '@theorem.ask.skipped': {
+    defaultMessage: 'Skipped',
+    description:
+      'Under the call that asked, in place of the answers, when the person skipped the card.',
+  },
+  '@theorem.ask.drop_files': {
+    defaultMessage: 'Drop photos or videos here',
+    description: "An upload question's empty place for photos and videos.",
+  },
+  '@theorem.ask.no_files': {
+    defaultMessage: "Photos and videos can't be added here",
+    description:
+      "An upload question's place for files when the chat's profile takes no photos or videos.",
+  },
+
   '@theorem.gate.approval.title': {
     defaultMessage: '{agent} wants to {request}',
     description:
@@ -365,6 +794,23 @@ export const THEOREM_UI_CATALOG = {
   '@theorem.gate.tag.bearer': { defaultMessage: 'bearer', description: 'Credential type tag.' },
   '@theorem.gate.tag.api_key': { defaultMessage: 'api_key', description: 'Credential type tag.' },
   '@theorem.gate.tag.oauth2': { defaultMessage: 'oauth2', description: 'Credential type tag.' },
+  '@theorem.tool.name': {
+    defaultMessage: '{words}',
+    description:
+      "A tool's name where no activity label of its own says it. {tool} is the tool's name with each character other than a letter, digit, or _ written as _, for `select`; {words} is that name in words.",
+    params: ['tool', 'words'],
+  },
+  '@theorem.data.field': {
+    defaultMessage: '{words}',
+    description:
+      'A field of a value drawn from its keys, with no schema title. {field} is the key with each character other than a letter, digit, or _ written as _, for `select`; {words} is the key in words.',
+    params: ['field', 'words'],
+  },
+  '@theorem.gate.auth.detail': {
+    defaultMessage: 'This needs your {service} account.',
+    description: 'Why the credential card asks. {service} is the service the tool signs in to.',
+    params: ['service'],
+  },
   '@theorem.gate.auth.title': {
     defaultMessage: 'Sign in to use {tool}',
     description: "Credential card heading. {tool} is the tool's name in words.",
@@ -409,6 +855,21 @@ export const THEOREM_UI_CATALOG = {
   '@theorem.gate.auth.submit': {
     defaultMessage: 'Submit & continue',
     description: 'Sends the credential.',
+  },
+  '@theorem.gate.auth.continue': {
+    defaultMessage: 'Continue',
+    description:
+      'Under a reply that asks to sign in: opens the sign-in, or sends the key typed above it.',
+  },
+  '@theorem.gate.auth.not_now': {
+    defaultMessage: 'Not now',
+    description: 'Under a reply that asks to sign in: the call goes on without the sign-in.',
+  },
+  '@theorem.gate.auth.signed_in': {
+    defaultMessage: 'Signed in to {service}',
+    description:
+      'Where a reply asked to sign in, once the person signed in and the call went on. {service} is the service.',
+    params: ['service'],
   },
 
   '@theorem.voice_note.name': {
@@ -462,6 +923,15 @@ export const THEOREM_UI_CATALOG = {
   '@theorem.decision.add_value': {
     defaultMessage: 'Add a value',
     description: 'A list of words in the state, while it is empty.',
+  },
+  '@theorem.decision.send_null': {
+    defaultMessage: 'Send null',
+    description: 'Sends the JSON null for a field that takes it, instead of leaving the field out.',
+  },
+  '@theorem.decision.shape': {
+    defaultMessage: 'Kind',
+    description:
+      'Picks which of its shapes a request takes, for a tool whose input is one of several.',
   },
   '@theorem.decision.invalid_json': {
     defaultMessage: 'Not valid JSON yet',
@@ -866,6 +1336,10 @@ export const THEOREM_UI_CATALOG = {
   '@theorem.host.kind.mcp': {
     defaultMessage: 'MCP',
     description: 'A tool served by an MCP server.',
+  },
+  '@theorem.host.kind.agent': {
+    defaultMessage: 'Agent',
+    description: 'A tool that asks another agent.',
   },
   '@theorem.tool.access.read-only': {
     defaultMessage: 'Read only',
@@ -1332,6 +1806,10 @@ export const THEOREM_UI_CATALOG = {
     defaultMessage: 'Flip camera',
     description: 'Switches front and back camera.',
   },
+  '@theorem.live.snapshot': {
+    defaultMessage: 'Snapshot',
+    description: 'Hands the camera picture to the host, which decides what happens with it.',
+  },
   '@theorem.live.end_call': { defaultMessage: 'End call', description: 'Hangs up.' },
   '@theorem.live.expand': {
     defaultMessage: 'Open call',
@@ -1408,6 +1886,26 @@ export type TheoremLabelOverrides = { readonly [K in TheoremLabelKey]?: string }
 /** Replacements by locale (`en`, `en-GB`, `de`, …), as Astryx's `overrides`. */
 export type TheoremLabels = { readonly [locale: string]: TheoremLabelOverrides | undefined };
 
+// why: An ICU `select` case cannot hold punctuation such as `-` or `.`.
+function selectorOf(name: string): string {
+  return name.replace(/[^\p{L}\p{N}_]/gu, '_');
+}
+
+/** A tool's name as the person reads it: `@theorem.tool.name`, else `words`. */
+export function toolNameLabel(t: LabelText, tool: string, words = humanize(tool)): string {
+  return t('@theorem.tool.name', { tool: selectorOf(tool), words });
+}
+
+/** Names the data keys the client words, through `@theorem.data.field`. */
+export function keyNamer(t: LabelText): (key: string, words: string) => string {
+  return (key, words) => fieldNameLabel(t, key, words);
+}
+
+/** A data key as a field's name: `@theorem.data.field`, else `words`. */
+export function fieldNameLabel(t: LabelText, field: string, words = humanize(field)): string {
+  return t('@theorem.data.field', { field: selectorOf(field), words });
+}
+
 /** A single kind is just its word ("queued"); a mix spells out each count ("2 queued · 1 attached"). */
 export function composerDrawerLabel(t: LabelText, summary: ComposerDrawerSummary): string {
   const [only] = summary.parts;
@@ -1465,7 +1963,7 @@ export function resultMeta(
     .join(' · ');
 }
 
-/** Whole-second ticker while a turn runs: "0s", "12s", "1m 5s". */
+/** Whole seconds, as a turn's ticker and a live call's time read: "0s", "12s", "1m 5s". */
 export function liveDuration(t: LabelText, durationMs: number): string {
   const total = Math.floor(Math.max(0, durationMs) / 1_000);
   if (total < 60) return t('@theorem.duration.seconds', { seconds: total });
@@ -1491,6 +1989,35 @@ export function workStatusLabel(t: LabelText, status: WorkStatus | null): string
 }
 
 /**
+ * How a tool's activity label is cased where it stands alone: as a row's heading, a call's status
+ * line, or a pill.
+ *
+ * - `'as-written'` (default) shows the label as the profile wrote it.
+ * - `'sentence'` raises its first character.
+ * - `'lower'` lowercases the whole label, filled-in text such as a title included.
+ *
+ * Labels are often written to read after a name ("wrote a note"), so they begin in lower case.
+ * `'sentence'` suits a host whose labels stand alone, next to Theorem's own lines ("Worked for
+ * 3.2s"); `'lower'` suits a host whose voice is lower case. The default changes nothing a host
+ * already shows: Theorem sets no case policy. The stored label is never touched.
+ */
+export type ToolLabelCase = 'as-written' | 'sentence' | 'lower';
+
+/** The case a tool label takes when the host names none. */
+export const DEFAULT_TOOL_LABEL_CASE: ToolLabelCase = 'as-written';
+
+/** A tool's activity label cased for display: `'sentence'` raises only its first character, never each piece. */
+export function toolLabelText(
+  label: string,
+  labelCase: ToolLabelCase = DEFAULT_TOOL_LABEL_CASE,
+): string {
+  if (labelCase === 'as-written') return label;
+  if (labelCase === 'lower') return label.toLocaleLowerCase();
+  const first = String.fromCodePoint(label.codePointAt(0) ?? 0);
+  return label === '' ? label : first.toLocaleUpperCase() + label.slice(first.length);
+}
+
+/**
  * A live call's status line. While a tool runs it is the tool's activity label, as chat shows
  * it, else `calling_tool` with the tool's name in words, as its gate names it.
  */
@@ -1498,14 +2025,35 @@ export function liveStateLabel(
   t: LabelText,
   state: LiveState,
   tool: LiveActiveTool | null,
+  labelCase: ToolLabelCase = DEFAULT_TOOL_LABEL_CASE,
 ): string {
   if (state === 'calling_tool') {
     return (
-      tool?.activity ??
-      t('@theorem.live.state.calling_tool', { tool: humanize(tool?.name ?? '').toLowerCase() })
+      (tool?.activity === undefined ? undefined : toolLabelText(tool.activity, labelCase)) ??
+      t('@theorem.live.state.calling_tool', {
+        tool: toolNameLabel(t, tool?.name ?? '', humanize(tool?.name ?? '').toLowerCase()),
+      })
     );
   }
   return t(`@theorem.live.state.${state}`);
+}
+
+/**
+ * A live call's step line: the running step's label, else the held step's as the chat words a
+ * done step (its done-tense activity, else its name in words); `null` with neither.
+ */
+export function liveStepLabel(
+  t: LabelText,
+  state: LiveState,
+  tool: LiveActiveTool | null,
+  held: LiveFinishedStep | null,
+  labelCase: ToolLabelCase = DEFAULT_TOOL_LABEL_CASE,
+): string | null {
+  if (state === 'calling_tool') return liveStateLabel(t, state, tool, labelCase);
+  if (held === null) return null;
+  return held.activityPast === undefined
+    ? toolNameLabel(t, held.name)
+    : toolLabelText(held.activityPast, labelCase);
 }
 
 /** A voice note's name from its audio format; the unnamed line when the format is unknown. */

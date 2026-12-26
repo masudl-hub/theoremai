@@ -155,7 +155,9 @@ class OutputFold {
       }
       case 'tool_draft':
       case 'structured_draft':
-        // why: A preview of the call or reply that follows; that one is recorded whole.
+      case 'client_renderable_draft':
+      case 'client_renderable':
+        // why: A preview or a part of the call or reply beside it; that one is recorded whole.
         return;
       default:
         return;
@@ -436,6 +438,16 @@ function optional(key: string, value: TraceAttributeValue | undefined): TraceAtt
   return value === undefined ? {} : { [key]: value };
 }
 
+function costAttributes(cost: TurnTokens['cost']): TraceAttributes {
+  if (!cost) return {};
+  return {
+    'theorem.usage.cost_usd': cost.usd,
+    'theorem.usage.cost_kind': cost.estimated ? 'estimated' : 'reported',
+    ...optional('theorem.usage.upstream_cost_usd', cost.upstreamUsd),
+    ...(cost.partial ? { 'theorem.usage.cost_partial': true } : {}),
+  };
+}
+
 function usageAttributes(tokens: TurnTokens): TraceAttributes {
   return {
     'gen_ai.usage.input_tokens': tokens.input,
@@ -454,9 +466,7 @@ function usageAttributes(tokens: TurnTokens): TraceAttributes {
           })),
         }
       : {}),
-    ...optional('theorem.usage.cost_usd', tokens.cost?.usd),
-    ...optional('theorem.usage.upstream_cost_usd', tokens.cost?.upstreamUsd),
-    ...(tokens.cost?.partial ? { 'theorem.usage.cost_partial': true } : {}),
+    ...costAttributes(tokens.cost),
     ...(tokens.estimated?.length ? { 'theorem.usage.estimated': [...tokens.estimated] } : {}),
     ...(tokens.unknownMedia ? { 'theorem.usage.unknown_media': { ...tokens.unknownMedia } } : {}),
   };
@@ -815,6 +825,7 @@ function responseAttributes(
   return {
     ...optional('gen_ai.response.id', response?.id || undefined),
     ...optional('gen_ai.response.model', response?.model || undefined),
+    ...optional('theorem.response.upstream_provider', response?.upstreamProvider),
     ...reported,
   };
 }
@@ -878,7 +889,8 @@ function startCallTrace(
       const grounding = groundingEvent(event);
       if (grounding) span.event('theorem.grounding', grounding);
       if (event.type === 'error') errors.push(event);
-      if (event.type === 'response') response = event.response;
+      // why: A protocol extension names what it reads apart from the id and model, so events add up.
+      if (event.type === 'response') response = { ...response, ...event.response };
       if (event.type === 'done') native = event.stop.native ?? native;
     },
     guardrail: (guardrail) => {

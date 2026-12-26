@@ -15,8 +15,10 @@
  * @module
  */
 
+import type { RefText } from '@theoremjs/agents';
 import {
   attachmentsRefused,
+  defaultKernelScope,
   type GateReference,
   type LabelOverrides,
   labelText,
@@ -31,6 +33,8 @@ import {
 import { sanitizeTurnRequestWithEvents, withPublicLabels } from '@theoremjs/agents/guardrails';
 import { type ClientTurnOptions, forClient } from '@theoremjs/agents/host';
 import {
+  type AwaitingToolContext,
+  answersDraft,
   appendAssistantEventsToHistory,
   appendUserDraftToHistory,
   applyTurnEventsToSession,
@@ -41,6 +45,7 @@ import {
   historyFromTranscriptBlocks,
   type PendingAttachment,
   prepareUserTurn,
+  type RenderableTools,
   type ReplyCarried,
   replyCarriedFromEvents,
   settlesToolCall,
@@ -48,24 +53,37 @@ import {
   type TranscriptBlock,
   type UserTurnDraft,
   type UserTurnHistoryMedia,
+  withClientRenderables,
+  withoutClientRenderables,
 } from '@theoremjs/agents/interface';
 import { base64ToBytes } from '@theoremjs/agents/kernel';
 import { stampWorked, stoppedReply } from '../client/run-commit.ts';
+import { withoutHost } from '../client/transcript-schema.ts';
 import type {
   ConversationLine,
   ConversationView,
   EncodedBlob,
+  RunningReply,
   StatedTurn,
   TheoremTurnInput,
 } from '../client/transport.ts';
+import { readerOf } from './conversation-inbox.ts';
 import {
+  type ConversationSnapshot,
+  type ConversationState,
+  type ConversationStateSnapshot,
   emptyConversation,
   type PausedReply,
+  type ReplyEnd,
   type StoredConversation,
   type TheoremConversationStore,
+  type TranscriptWindow,
+  type UncompactedBase,
   unknownConversation,
+  type WriteContext,
 } from './conversation-store.ts';
 import { kernelTurnInput } from './turn-input.ts';
+import type { ReplyRefusal } from './turn-wiring.ts';
 
 /** One walked-away call: its id, and the run that settles it (`invokeTool` with the abandoned resume). */
 export type WalkedAwayCall = { callId: string; events: AsyncIterable<TurnEvent> };
@@ -74,7 +92,7 @@ export type WalkedAwayCall = { callId: string; events: AsyncIterable<TurnEvent> 
 export type IssuedWalkAway = WalkedAwayCall & GateReference;
 
 /** The paused call a reference names, when its call id and its operation both match. */
-function waitingOn(conversation: StoredConversation, reference: GateReference): boolean {
+function waitingOn(conversation: ConversationState, reference: GateReference): boolean {
   return gatedToolsFromEvents(conversation.paused?.events ?? []).some(
     (call) => call.callId === reference.callId && call.operationId === reference.operationId,
   );
@@ -93,6 +111,8 @@ export type ConversationHost = {
   forReader(event: TurnEvent): TurnEvent;
   /** A failure as the host's reader reads it: the profile's wording, by `forClient`'s rule. */
   failureText(failure: ErrorEvent): string;
+  /** The registry of the profile's tools: what a saved call made for the person is read by it. */
+  tools: RenderableTools;
 };
 
 /**
@@ -104,13 +124,16 @@ export function readerConversationHost(args: {
   store: TheoremConversationStore;
   profile: { outputs?: Parameters<typeof streamThoughtsEnabled>[0]; labels?: LabelOverrides };
   clientEvents: ClientTurnOptions | undefined;
+  /** The registry the profile's runs take their tools from. Default: the default scope's. */
+  tools?: RenderableTools;
 }): ConversationHost {
-  const { profile, clientEvents } = args;
+  const { profile, clientEvents, tools = defaultKernelScope.tools } = args;
   return {
+    tools,
     sessionId: args.sessionId,
     store: args.store,
     showThoughts: streamThoughtsEnabled(profile.outputs),
-    forReader: (event) => forClient(event, clientEvents),
+    forReader: readerOf({ clientEvents, labels: profile.labels }),
     failureText(failure) {
       const worded = forClient(withPublicLabels(failure, profile.labels), clientEvents);
       return worded.type === 'error' && worded.error
@@ -125,24 +148,84 @@ export type OpenedConversation = {
   ref: string | null;
   revision: string | null;
   conversation: StoredConversation;
+  /**
+   * How many of the transcript's blocks the store holds, when `conversation` has blocks the store
+   * has not heard of yet: a message the app saved itself, a walked-away reply not yet written.
+   */
+  stored?: number;
   /** What the guardrails decided reading a restored transcript, for the reply to stream first. */
   events?: TurnEvent[];
+  /** The reply the store says runs on the conversation now (`ConversationSnapshot.running`). */
+  running?: RunningReply;
+  /**
+   * The app's own value from this read (`ConversationSnapshot.host`), for the turn of a reply that
+   * runs on it. A save does not carry it: the next copy is read again.
+   */
+  host?: unknown;
+};
+
+/** A conversation read for a request that runs no reply: it has no history, so it is never written. */
+export type OpenedState = {
+  ref: string;
+  revision: string;
+  conversation: ConversationState;
+  /** The reply the store says runs on the conversation now (`ConversationSnapshot.running`). */
+  running?: RunningReply;
 };
 
 /**
+ * The conversation under `ref` without its history, or undefined when the store has none: a store
+ * without `readState` is read with `read`.
+ */
+export function readState(
+  host: ConversationHost,
+  ref: string,
+  window: TranscriptWindow,
+): Promise<ConversationStateSnapshot | undefined> {
+  const { store, sessionId } = host;
+  return store.readState
+    ? store.readState(sessionId, ref, window)
+    : store.read(sessionId, ref, window);
+}
+
+/**
+ * The conversation under `ref` without its history, for a request that runs no reply: the page, a
+ * check, a stop.
+ */
+export async function openState(
+  host: ConversationHost,
+  ref: string,
+  window: TranscriptWindow,
+): Promise<OpenedState> {
+  const snapshot = await readState(host, ref, window);
+  if (!snapshot) throw unknownConversation();
+  const { revision, conversation, running } = snapshot;
+  return { ref, revision, conversation, ...(running ? { running } : {}) };
+}
+
+/**
  * What a request opens a conversation for, checked as it opens, before the host starts any run:
- * - `read`: to draw it (`conversationView`).
+ * - `read`: to read the part of its transcript `window` names with its history, for a reply that
+ *   runs on it; `none` for its history and paused reply alone. A read that runs no reply opens
+ *   with `openState`, without the history.
  * - `message`: to post a message (`messageReply`). A reply that waits on gates must be walked
- *   away from: `abandon` names exactly the calls it waits on.
- * - `answer`: to answer `call`, one the reply waits on (`answerReply`).
- * - `rewind`: to cut it after transcript block `at`, which it must hold; -1 empties it
- *   (`rewindConversation`).
+ *   away from: `abandon` names exactly the calls it waits on. A reply only appends to the
+ *   transcript, so it reads none of it.
+ * - `answer`: to answer `call`, one the reply waits on (`answerReply`). It reads no transcript.
+ * - `rewind`: to cut it after the transcript block with id `after`, which it must hold; null
+ *   empties it (`rewindConversation`). It reads the whole transcript: the history is rebuilt from it.
  */
 export type ConversationUse =
-  | { kind: 'read' }
+  | { kind: 'read'; window: TranscriptWindow }
   | { kind: 'message'; abandon?: readonly GateReference[] }
   | { kind: 'answer'; call: GateReference }
-  | { kind: 'rewind'; at: number };
+  | { kind: 'rewind'; after: string | null };
+
+/** The part of the transcript a use reads. */
+function windowOf(use: ConversationUse): TranscriptWindow {
+  if (use.kind === 'read') return use.window;
+  return use.kind === 'rewind' ? { kind: 'whole' } : { kind: 'none' };
+}
 
 /**
  * The conversation under `ref`, or a new one when the browser has none, refused when it does not
@@ -154,16 +237,17 @@ export async function openConversation(
   use: ConversationUse,
   restore?: ConversationRestore,
 ): Promise<OpenedConversation> {
-  const opened = await openedAt(host, ref, restore);
+  const opened = await openedAt(host, ref, windowOf(use), restore);
   if (use.kind === 'message') requireWalkAway(opened.conversation, use.abandon);
   if (use.kind === 'answer') requireWaitingOn(opened.conversation, use.call);
-  if (use.kind === 'rewind') requireRewindPoint(opened.conversation, use.at);
+  if (use.kind === 'rewind') rewindPoint(host, opened.conversation, use.after);
   return opened;
 }
 
 async function openedAt(
   host: ConversationHost,
   ref: string | undefined,
+  window: TranscriptWindow,
   restore: ConversationRestore | undefined,
 ): Promise<OpenedConversation> {
   if (ref === undefined) {
@@ -175,11 +259,15 @@ async function openedAt(
       );
     return { ref: null, revision: null, conversation: emptyConversation() };
   }
-  const snapshot = await host.store.read(host.sessionId, ref);
-  if (snapshot) return { ref, revision: snapshot.revision, conversation: snapshot.conversation };
+  const snapshot = await host.store.read(host.sessionId, ref, window);
+  if (snapshot) return openedFrom(ref, snapshot);
   if (!restore) throw unknownConversation();
   // why: A null ref makes the reply's write a new conversation, whose ref the `conversation` line hands the page.
-  const { conversation, events } = conversationFromBlocks(restore.profile, restore.blocks);
+  // invariant: A page cannot state a block's host values; only the app's own save sets them.
+  const { conversation, events } = conversationFromBlocks(
+    restore.profile,
+    restore.blocks.map(withoutHost),
+  );
   return { ref: null, revision: null, conversation, events };
 }
 
@@ -195,6 +283,19 @@ export type ConversationRestore = { profile: Profile; blocks: readonly Transcrip
  * `history` boundary, as every turn's history is. A match set to `block` refuses them. Returns it
  * with the guardrail events for what matched.
  */
+/**
+ * `blocks` with each id its own: a block whose id an earlier one holds takes a new one. Blocks a
+ * host folded turn by turn repeat ids, since each fold numbers from one.
+ */
+function withOwnIds(blocks: readonly TranscriptBlock[]): TranscriptBlock[] {
+  const seen = new Set<string>();
+  return blocks.map((block) => {
+    const own = seen.has(block.id) ? { ...block, id: crypto.randomUUID() } : block;
+    seen.add(own.id);
+    return own;
+  });
+}
+
 function conversationFromBlocks(
   profile: Profile,
   blocks: readonly TranscriptBlock[],
@@ -207,7 +308,7 @@ function conversationFromBlocks(
   return {
     conversation: {
       ...emptyConversation(),
-      transcript: [...blocks],
+      transcript: withOwnIds(withoutClientRenderables(blocks)),
       history: request.input?.history ?? [],
     },
     events,
@@ -222,7 +323,7 @@ function conversationFromBlocks(
  * the chat's `conversationView`, and the guardrail events for what matched.
  */
 export async function startConversation(
-  host: Pick<ConversationHost, 'sessionId' | 'store'>,
+  host: Pick<ConversationHost, 'sessionId' | 'store'> & Partial<Pick<ConversationHost, 'tools'>>,
   profile: Profile,
   blocks: readonly TranscriptBlock[],
 ): Promise<{ ref: string; view: ConversationView; events: TurnEvent[] }> {
@@ -236,29 +337,59 @@ export async function startConversation(
     );
   }
   // why: A new conversation has no paused reply, so its view is the transcript alone.
-  return { ref: result.ref, view: { transcript: [...blocks] }, events };
+  const transcript = withClientRenderables(
+    conversation.transcript,
+    host.tools ?? defaultKernelScope.tools,
+  );
+  return { ref: result.ref, view: { transcript }, events };
 }
 
-function foldedFor(host: ConversationHost, events: readonly TurnEvent[]): TranscriptBlock[] {
+/**
+ * A reply's `events` folded into blocks as the host's reader reads them. A fold numbers its blocks
+ * from one, so each reply folds under its own `idPrefix`: every block id stays its own.
+ */
+function foldedFor(
+  host: ConversationHost,
+  events: readonly TurnEvent[],
+  idPrefix: string,
+): TranscriptBlock[] {
   return foldTurnEvents(
     events.map((event) => host.forReader(event)),
-    { showThoughts: host.showThoughts },
+    { showThoughts: host.showThoughts, idPrefix },
   );
+}
+
+/**
+ * A saved block as the host's reader reads it. A failed call saved without its failure in the
+ * profile's wording (saved before the chat worded every end it saves) gets that wording here.
+ */
+function readerBlock(host: ConversationHost, block: TranscriptBlock): TranscriptBlock {
+  if (block.kind !== 'tool' && block.kind !== 'tool-end') return block;
+  const { state } = block.tool;
+  if (state?.phase !== 'error' || state.failure.error !== undefined) return block;
+  const event = host.forReader({ type: 'tool', tool: state });
+  return event.type === 'tool' && event.tool.phase === 'error'
+    ? { ...block, tool: { ...block.tool, state: event.tool } }
+    : block;
 }
 
 /** The conversation as the browser draws it. */
 export function conversationView(
   host: ConversationHost,
-  conversation: StoredConversation,
+  conversation: ConversationState,
 ): ConversationView {
   const { paused } = conversation;
   return {
-    transcript: conversation.transcript,
+    transcript: withClientRenderables(
+      conversation.transcript.map((block) => readerBlock(host, block)),
+      host.tools,
+    ),
+    ...(conversation.earlier === undefined ? {} : { earlier: conversation.earlier }),
     ...(paused
       ? {
           paused: {
             events: paused.events.map((event) => host.forReader(event)),
-            blocks: stampWorked(foldedFor(host, paused.events), {
+            blocks: stampWorked(foldedFor(host, paused.events, paused.idPrefix), {
               workedMs: paused.workedMs,
               endedAt: paused.endedAt,
             }),
@@ -267,6 +398,8 @@ export function conversationView(
       : {}),
   };
 }
+
+const CONFLICT = { code: 'conversation_conflict' } as const;
 
 /** Writes `next` over what the request read; a write another request beat is refused. */
 async function save(
@@ -278,15 +411,176 @@ async function save(
   if (!result.written) {
     // labels-exempt: internal diagnostic; the user reads error.unavailable
     throw new TheoremError('unavailable', 'the conversation changed while this reply ran', {
-      cause: { code: 'conversation_conflict' },
+      cause: CONFLICT,
     });
   }
   return { ref: result.ref, revision: result.revision, conversation: next };
 }
 
+/** A refused reply's blocks: the app's values go on the block of its line, the last text. */
+function refusalBlocks(
+  blocks: TranscriptBlock[],
+  refusal: ReplyRefusal['refuse'],
+): TranscriptBlock[] {
+  const { host } = refusal;
+  const line = blocks.findLastIndex((block) => block.kind === 'text');
+  if (host === undefined || line < 0) return blocks;
+  return blocks.map((block, index) => (index === line ? { ...block, host } : block));
+}
+
+/** The ids of the named injects that landed in `events`, in order. */
+function landedIn(events: readonly TurnEvent[]): string[] {
+  return events.flatMap((event) =>
+    event.type === 'stage' ? (event.injected ?? []).map((inject) => inject.id) : [],
+  );
+}
+
+/** A reply's save: how it ended, the conversation as it leaves it, and what it read. */
+type ReplySave = {
+  ended: ReplyEnd;
+  next: StoredConversation;
+  events: readonly TurnEvent[];
+  failure?: ErrorEvent;
+};
+
+/** `saving.next` as the app's `before` step shapes it, with what the store is told beside it. */
+async function shaped(
+  opened: OpenedConversation,
+  runner: Pick<ReplyRunner, 'hold' | 'reply' | 'saving'>,
+  saving: ReplySave,
+): Promise<{ next: StoredConversation; context: WriteContext }> {
+  const stored = opened.stored ?? opened.conversation.transcript.length;
+  const appended = saving.next.transcript.slice(stored);
+  const before = runner.saving?.before;
+  const reply = before
+    ? await before({
+        ...(runner.reply ? { reply: runner.reply } : {}),
+        ended: saving.ended,
+        blocks: appended,
+        ...(saving.failure ? { failure: saving.failure } : {}),
+        landed: landedIn(saving.events),
+      })
+    : { blocks: appended, told: [] };
+  return {
+    next: before
+      ? {
+          ...saving.next,
+          transcript: [...saving.next.transcript.slice(0, stored), ...reply.blocks],
+        }
+      : saving.next,
+    context: {
+      ...(runner.hold ? { hold: runner.hold } : {}),
+      ...(runner.reply ? { reply: runner.reply } : {}),
+      ...(reply.host === undefined ? {} : { host: reply.host }),
+      ended: saving.ended,
+      // invariant: A reply whose hold lost the conversation tells nothing.
+      told: saving.ended === 'lost' ? [] : reply.told,
+      appended: reply.blocks,
+    },
+  };
+}
+
+/**
+ * Saves a reply: the app shapes it, the store writes it with its context, then the app's `after`
+ * step runs. Undefined when the app's `before` step threw on a reply that failed or was stopped:
+ * nothing is saved, the throw is reported, and the reply ends with its own failure.
+ */
+async function saveReply(
+  host: ConversationHost,
+  opened: OpenedConversation,
+  runner: Pick<ReplyRunner, 'hold' | 'reply' | 'saving'>,
+  saving: ReplySave,
+): Promise<OpenedConversation | undefined> {
+  let reply: Awaited<ReturnType<typeof shaped>>;
+  try {
+    reply = await shaped(opened, runner, saving);
+  } catch (err) {
+    if (saving.ended !== 'failed' && saving.ended !== 'stopped') throw err;
+    runner.saving?.report(err);
+    return undefined;
+  }
+  const result = await host.store.write(
+    host.sessionId,
+    opened.ref,
+    opened.revision,
+    reply.next,
+    reply.context,
+  );
+  if (!result.written) {
+    // labels-exempt: internal diagnostic; the user reads error.unavailable
+    throw new TheoremError('unavailable', 'the conversation changed while this reply ran', {
+      cause: CONFLICT,
+    });
+  }
+  // invariant: The save is written; a step after it cannot fail the reply.
+  try {
+    await runner.saving?.written?.(reply.context.appended);
+  } catch (err) {
+    runner.saving?.report(err);
+  }
+  try {
+    await runner.saving?.after?.({
+      ended: saving.ended,
+      told: reply.context.told,
+      landed: landedIn(saving.events),
+    });
+  } catch (err) {
+    runner.saving?.report(err);
+  }
+  return { ref: result.ref, revision: result.revision, conversation: reply.next };
+}
+
+/**
+ * A reply to a message whose hold lost the conversation: the app's store hears what the person
+ * saw of it, and marks nothing told. Only with the app's `before` step, since a store that keeps
+ * no holds takes no write from a lost hold. It throws nothing: the reply is over.
+ */
+async function saveLost(
+  host: ConversationHost,
+  opened: OpenedConversation,
+  runner: Pick<ReplyRunner, 'hold' | 'reply' | 'saving'>,
+  saving: Omit<ReplySave, 'ended'>,
+): Promise<void> {
+  if (!runner.saving?.before) return;
+  try {
+    const reply = await shaped(opened, runner, { ...saving, ended: 'lost' });
+    const result = await host.store.write(
+      host.sessionId,
+      opened.ref,
+      opened.revision,
+      reply.next,
+      reply.context,
+    );
+    if (result.written) await runner.saving.written?.(reply.context.appended);
+  } catch (err) {
+    runner.saving.report(err);
+  }
+}
+
+/** The failure a reply to a message ends on when its hold lost the conversation before its save. */
+function lostFailure(): ErrorEvent {
+  return toErrorEvent(
+    new TheoremError('conflict', labelText('session.reply_lost'), {
+      copy: { key: 'session.reply_lost' },
+    }),
+  );
+}
+
+/** The runner's hold and steps for the save of the paused reply it walks away from. */
+function walkedAway(
+  runner: ReplyRunner,
+  paused: PausedReply,
+): Pick<ReplyRunner, 'hold' | 'reply' | 'saving'> {
+  return {
+    ...(runner.hold ? { hold: runner.hold } : {}),
+    ...(paused.reply ? { reply: paused.reply } : {}),
+    ...(runner.saving ? { saving: runner.saving } : {}),
+  };
+}
+
 /** The line that tells the browser the ref of what was just written. */
-function refLine(opened: OpenedConversation, posted?: 'posted'): ConversationLine[] {
-  if (opened.ref === null) return [];
+function refLine(opened: OpenedConversation | undefined, posted?: 'posted'): ConversationLine[] {
+  if (!opened || opened.ref === null) return [];
   return [{ type: 'conversation', ref: opened.ref, ...(posted ? { posted: true } : {}) }];
 }
 
@@ -301,7 +595,16 @@ export type ReplyTurn = {
   stated?: StatedTurn;
   /** The tools and steps the reply had when it paused, for a reply that goes on. */
   carried?: ReplyCarried;
+  /** What the store's read said beside the history this run takes up (`ReplyRead`). */
+  read?: ReplyRead;
 };
+
+/**
+ * What the store's read that opened a reply said, for the app's `prepare`: `host` is
+ * `ConversationSnapshot.host` from that read. A run on a conversation the store has not read (a
+ * new one, a restored one, a stateless chat) has none.
+ */
+export type ReplyRead = { host?: unknown };
 
 /** What a reply's model run takes from the host. */
 export type ReplyRunner = {
@@ -321,6 +624,66 @@ export type ReplyRunner = {
   stated?: StatedTurn;
   carried?: ReplyCarried;
   signal: AbortSignal;
+  /** The reply's id under its chat's hold: a paused reply keeps it, so the reply that goes on resumes what it read. */
+  reply?: string;
+  /**
+   * Whether the reply's hold still has its chat, asked before each save. A reply that lost it saves
+   * nothing: the hold that took the chat tells what it read.
+   */
+  held?: () => Promise<boolean>;
+  /** The hold the reply runs under, for the store's write. */
+  hold?: string;
+  /** The app's own steps around the save. */
+  saving?: ReplySaving;
+  /**
+   * The app's refusal of the reply, once `run` ended on it: `run` then gave the line as its text
+   * and ran no model. The reply saves as `refused`.
+   */
+  refused?: () => ReplyRefusal['refuse'] | undefined;
+};
+
+/** A reply as the app's `before` step reads it. */
+export type ReplyToSave = {
+  /** The reply this save writes: the run's own, or the paused reply a walk-away saves again. */
+  reply?: string;
+  ended: ReplyEnd;
+  /** The blocks the save adds to the transcript the store holds. */
+  blocks: readonly TranscriptBlock[];
+  /** Why the reply ended `failed`, or why a `paused` reply's answer did not settle its call. */
+  failure?: ErrorEvent;
+  /** The ids of the named injects that landed in this reply, in order. */
+  landed: readonly string[];
+};
+
+/** A reply as the app shaped it for the save. */
+export type ShapedReply = {
+  /** The blocks to save in place of the reply's `blocks`. */
+  blocks: readonly TranscriptBlock[];
+  /** The ids of the inbox items the reply told. */
+  told: readonly string[];
+  /** The app's own values for its store's write. */
+  host?: unknown;
+};
+
+/** The app's own steps around a reply's save, bound to the run they belong to. */
+export type ReplySaving = {
+  /** Shapes the reply before each save. */
+  before?: (reply: ReplyToSave) => Promise<ShapedReply>;
+  /** Runs once a save is written. What it throws is reported, and the save stands. */
+  after?: (saved: {
+    ended: ReplyEnd;
+    told: readonly string[];
+    landed: readonly string[];
+  }) => Promise<void>;
+  /**
+   * Runs once any write of the reply lands, with the blocks it added: saves the end of each call
+   * among them that went on in the background and has ended already. What it throws is reported.
+   */
+  written?: (appended: readonly TranscriptBlock[]) => Promise<void>;
+  /** The app's compaction, in place of the runner's. What it throws is reported. */
+  compact?: (signal: { history: TurnHistoryMessage[]; tokens: number }) => Promise<void>;
+  /** Reports an error the save does not throw. */
+  report: (err: unknown) => void;
 };
 
 /** A reply in progress: the history it was given, and its events. */
@@ -329,8 +692,17 @@ type Reply = {
   events: TurnEvent[];
   /** How many of `events` `base` already holds. */
   baseEvents: number;
+  /** The base before the first compaction that folded in late results this reply read. */
+  uncompacted?: UncompactedBase;
   workedMs: number;
+  /** What its blocks' ids start with: its own in the conversation, as it pauses and commits. */
+  idPrefix: string;
 };
+
+/** A reply that starts from `base`, with nothing done yet. */
+function newReply(base: TurnHistoryMessage[]): Reply {
+  return { base, events: [], baseEvents: 0, workedMs: 0, idPrefix: `turn-${crypto.randomUUID()}` };
+}
 
 /** The model's history once the reply's events enter it. */
 function replyHistory(reply: Reply): TurnHistoryMessage[] {
@@ -368,10 +740,13 @@ function committed(
     ...metered(conversation, reply.events),
     transcript: [
       ...conversation.transcript,
-      ...stampWorked(closing(foldedFor(host, reply.events)), {
-        workedMs: reply.workedMs,
-        endedAt: Date.now(),
-      }),
+      ...stampWorked(
+        closing(withoutClientRenderables(foldedFor(host, reply.events, reply.idPrefix))),
+        {
+          workedMs: reply.workedMs,
+          endedAt: Date.now(),
+        },
+      ),
     ],
     history: replyHistory(reply),
   };
@@ -381,29 +756,53 @@ function committed(
 function pausedOn(
   conversation: StoredConversation,
   reply: Reply,
-  runner: Pick<ReplyRunner, 'model' | 'effort' | 'stated'>,
+  runner: Pick<ReplyRunner, 'model' | 'effort' | 'stated' | 'reply'>,
 ): StoredConversation {
   const paused: PausedReply = {
     events: reply.events,
     base: reply.base,
     baseEvents: reply.baseEvents,
+    ...(reply.uncompacted ? { uncompacted: reply.uncompacted } : {}),
     workedMs: reply.workedMs,
     endedAt: Date.now(),
+    idPrefix: reply.idPrefix,
     ...(runner.model ? { model: runner.model } : {}),
     ...(runner.effort ? { effort: runner.effort } : {}),
     ...(runner.stated ? { stated: runner.stated } : {}),
+    ...(runner.reply ? { reply: runner.reply } : {}),
   };
   return { ...conversation, ...metered(conversation, reply.events), paused };
 }
 
-/** The reply failed: it commits as far as it got, closed by its error. */
+/**
+ * The reply failed: it commits as far as it got, closed by its error. The late results it read
+ * leave with it, so a later reply tells them. A compaction that folded them in is undone too: the
+ * history goes back to its base before that compaction, and the next reply compacts again.
+ */
 function failed(
   host: ConversationHost,
   conversation: StoredConversation,
   reply: Reply,
   failure: ErrorEvent,
+  worded: 'core' | 'app',
 ): StoredConversation {
-  const next = committed(host, conversation, reply);
+  const from = reply.uncompacted ?? reply;
+  const unread = (events: readonly TurnEvent[]) =>
+    events.filter(
+      (event, index) =>
+        event.type !== 'late_results' &&
+        !(reply.uncompacted && event.type === 'compaction' && index >= from.baseEvents),
+    );
+  const events = unread(reply.events);
+  const next = committed(host, conversation, {
+    base: from.base,
+    events,
+    baseEvents: unread(reply.events.slice(0, from.baseEvents)).length,
+    workedMs: reply.workedMs,
+    idPrefix: reply.idPrefix,
+  });
+  // why: An app that shapes the save words the failure itself, from `failure`.
+  if (worded === 'app') return next;
   if (next.transcript.slice(conversation.transcript.length).some((b) => b.kind === 'error')) {
     return next;
   }
@@ -443,12 +842,25 @@ async function* runReply(
   runner: ReplyRunner,
   input: TurnInput,
   withMessage: (history: TurnHistoryMessage[]) => TurnHistoryMessage[],
+  answers?: 'message',
 ): AsyncGenerator<ReplyLine> {
   const { conversation } = opened;
+  const worded = runner.saving?.before ? 'app' : 'core';
+  /** What the person saw of a reply whose hold lost the conversation, for a reply to a message. */
+  const lost = async function* (from: Reply): AsyncGenerator<ReplyLine> {
+    if (answers !== 'message') return;
+    const next = runner.signal.aborted
+      ? stopped(host, conversation, from)
+      : committed(host, conversation, from);
+    await saveLost(host, opened, runner, { next, events: from.events });
+    // invariant: A reply to a message never ends lost in silence; its page shows the loss.
+    yield host.forReader(lostFailure());
+  };
   const startedAt = Date.now();
   const worked = () => ({ ...reply, workedMs: reply.workedMs + (Date.now() - startedAt) });
+  // invariant: A reply whose hold lost its chat saves nothing; the hold that has it tells what this one read.
+  const held = async () => !runner.held || (await runner.held());
   let errorEvent: ErrorEvent | undefined;
-  let current = opened;
   try {
     const events = runner.run({
       input,
@@ -458,6 +870,7 @@ async function* runReply(
       effort: runner.effort,
       ...(runner.stated ? { stated: runner.stated } : {}),
       ...(runner.carried ? { carried: runner.carried } : {}),
+      ...(opened.host === undefined ? {} : { read: { host: opened.host } }),
     });
     for await (const event of events) {
       reply.events.push(event);
@@ -467,41 +880,73 @@ async function* runReply(
         continue;
       }
       if (event.type === 'compaction') {
+        // invariant: A failure must not leave in the history a late result it gives back.
+        if (!reply.uncompacted && reply.events.some((seen) => seen.type === 'late_results')) {
+          reply.uncompacted = { base: reply.base, baseEvents: reply.baseEvents };
+        }
         reply.base = withMessage(event.history);
         reply.baseEvents = reply.events.length;
       }
       yield event;
     }
   } catch (err) {
-    current = await save(
-      host,
-      current,
-      runner.signal.aborted
-        ? stopped(host, conversation, worked())
-        : failed(host, conversation, worked(), toErrorEvent(err)),
-    );
-    yield* refLine(current);
+    const thrown = worked();
+    if (await held()) {
+      const failure = toErrorEvent(err);
+      yield* refLine(
+        await saveReply(
+          host,
+          opened,
+          runner,
+          runner.signal.aborted
+            ? { ended: 'stopped', next: stopped(host, conversation, thrown), events: thrown.events }
+            : {
+                ended: 'failed',
+                next: failed(host, conversation, thrown, failure, worded),
+                events: thrown.events,
+                failure,
+              },
+        ),
+      );
+    } else {
+      yield* lost(thrown);
+    }
     // why: A stopped reply is no failure; the browser draws what it left from the ref.
     if (!runner.signal.aborted) throw err;
     return;
   }
   const settled = worked();
-  if (runner.signal.aborted) {
-    current = await save(host, current, stopped(host, conversation, settled));
-  } else if (errorEvent) {
-    current = await save(host, current, failed(host, conversation, settled, errorEvent));
-  } else if (gatedToolsFromEvents(settled.events).length) {
-    current = await save(host, current, pausedOn(conversation, settled, runner));
-  } else {
-    current = await save(host, current, committed(host, conversation, settled));
-    yield* refLine(current);
-    // why: The reply is the browser's before compaction runs, so a failed compaction loses none of it.
-    const compacted = await compactedAfter(host, current, settled, runner, withMessage);
-    if (compacted) yield* refLine(compacted);
+  const { events } = settled;
+  const refusal = runner.refused?.();
+  if (!(await held())) {
+    yield* lost(settled);
     return;
   }
-  yield* refLine(current);
-  if (errorEvent) yield errorEvent;
+  if (runner.signal.aborted) {
+    const next = stopped(host, conversation, settled);
+    yield* refLine(await saveReply(host, opened, runner, { ended: 'stopped', next, events }));
+  } else if (errorEvent) {
+    const next = failed(host, conversation, settled, errorEvent, worded);
+    yield* refLine(
+      await saveReply(host, opened, runner, { ended: 'failed', next, events, failure: errorEvent }),
+    );
+    yield errorEvent;
+  } else if (refusal) {
+    const next = committed(host, conversation, settled, (blocks) => refusalBlocks(blocks, refusal));
+    yield* refLine(await saveReply(host, opened, runner, { ended: 'refused', next, events }));
+  } else if (gatedToolsFromEvents(events).length) {
+    const next = pausedOn(conversation, settled, runner);
+    yield* refLine(await saveReply(host, opened, runner, { ended: 'paused', next, events }));
+  } else {
+    const next = committed(host, conversation, settled);
+    const current = await saveReply(host, opened, runner, { ended: 'committed', next, events });
+    if (!current) return;
+    yield* refLine(current);
+    // why: The reply is the browser's before compaction runs, so a failed compaction loses none of it.
+    if (!(await held())) return;
+    const compacted = await compactedAfter(host, current, settled, runner, withMessage);
+    if (compacted) yield* refLine(compacted);
+  }
 }
 
 /**
@@ -518,6 +963,15 @@ async function compactedAfter(
   const done = reply.events.findLast((event) => event.type === 'done');
   const signal = done?.type === 'done' ? done.compaction : undefined;
   if (!signal?.needed) return undefined;
+  if (runner.saving?.compact) {
+    // invariant: The app's compaction is its own write; this reply writes nothing more.
+    try {
+      await runner.saving.compact({ history: signal.history, tokens: signal.tokens });
+    } catch (err) {
+      runner.saving.report(err);
+    }
+    return undefined;
+  }
   const compacted = await runner.compact(signal.history, signal.tokens, runner.model);
   if (!compacted) return undefined;
   const history = replyHistory({ ...reply, base: withMessage(compacted), baseEvents: 0 });
@@ -549,26 +1003,76 @@ function pendingOf(blob: EncodedBlob): PendingAttachment {
 }
 
 /**
+ * The person's answers as their message's words: refused when the conversation waits on no card
+ * (`asked`), when the message also sends words of its own, or when they do not answer the card
+ * with the message's files, the photos and videos its uploads name.
+ */
+function answeredText(
+  iface: ComposerProfileInterface,
+  input: TheoremTurnInput,
+  asked: AwaitingToolContext | null | undefined,
+): Pick<TheoremTurnInput, 'text'> {
+  if (!input.answers) return input.text === undefined ? {} : { text: input.text };
+  if (input.text !== undefined || input.parts) {
+    // labels-exempt: internal diagnostic; the user reads error.request
+    throw new TheoremError('request', 'a message of answers sends no text or parts of its own', {
+      copy: { key: 'error.request' },
+    });
+  }
+  if (!asked) {
+    throw new TheoremError('request', labelText('session.answers_closed', {}, iface.labels), {
+      copy: { key: 'session.answers_closed' },
+    });
+  }
+  const answered = answersDraft(
+    asked,
+    input.answers,
+    (input.attachments ?? []).map(pendingOf),
+    iface.labels,
+  );
+  if (!answered.ok) {
+    // labels-exempt: internal diagnostic; the user reads error.request
+    throw new TheoremError(
+      'request',
+      'the answers do not answer the card the conversation waits on',
+      {
+        copy: { key: 'error.request' },
+        cause: { code: 'answers_invalid', issues: answered.issues },
+      },
+    );
+  }
+  return answered.draft.text === undefined ? {} : { text: answered.draft.text };
+}
+
+/**
  * The person's message as the profile accepts it: refused when its files break the profile's
  * limits. `server` is the host's own context for the run (the handler's `context` option).
+ * `refText` writes the refs of `input.parts` into the message's text. `asked` is the card the
+ * conversation waits on, which `input.answers` must answer; none, and answers are refused.
  */
 export function postedMessage(
   iface: ComposerProfileInterface,
   input: TheoremTurnInput,
   server?: unknown,
+  refText?: RefText,
+  asked?: AwaitingToolContext | null,
 ): PostedMessage {
+  const said = answeredText(iface, input, asked);
   const prepared = prepareUserTurn(
     iface.inputs,
     {
-      ...(input.text !== undefined ? { text: input.text } : {}),
+      ...said,
+      ...(input.parts ? { parts: input.parts } : {}),
+      ...(input.answers ? { answers: input.answers } : {}),
       ...(input.attachments ? { attachments: input.attachments.map(pendingOf) } : {}),
       ...(input.voice ? { voice: input.voice.map(pendingOf) } : {}),
     },
     iface.guardrails,
+    refText,
   );
   if (!prepared.ok) throw attachmentsRefused(prepared.issues);
-  const { text: _sent, ...rest } = input;
-  const { text } = prepared.draft;
+  const { text: _sent, parts: _parts, answers: _answers, ...rest } = input;
+  const { text, parts } = prepared.draft;
   return {
     draft: prepared.draft,
     blocks: prepared.blocks,
@@ -576,7 +1080,10 @@ export function postedMessage(
       ...(input.attachments ? { attachments: input.attachments } : {}),
       ...(input.voice ? { voice: input.voice } : {}),
     },
-    input: kernelTurnInput(text === undefined ? rest : { ...rest, text }, server),
+    input: kernelTurnInput(
+      { ...rest, ...(text === undefined ? {} : { text }), ...(parts ? { parts } : {}) },
+      server,
+    ),
   };
 }
 
@@ -584,8 +1091,8 @@ export function postedMessage(
  * Refuses a walk-away that does not name exactly the calls the paused reply
  * waits on, by call id and operation; a message to a paused reply must walk away.
  */
-function requireWalkAway(
-  conversation: StoredConversation,
+export function requireWalkAway(
+  conversation: ConversationState,
   abandon: readonly GateReference[] | undefined,
 ): void {
   const waiting = gatedToolsFromEvents(conversation.paused?.events ?? []);
@@ -648,13 +1155,54 @@ function pausedReply(paused: PausedReply): Reply {
     base: paused.base,
     events: [...paused.events],
     baseEvents: paused.baseEvents,
+    ...(paused.uncompacted ? { uncompacted: paused.uncompacted } : {}),
     workedMs: paused.workedMs,
+    idPrefix: paused.idPrefix,
   };
 }
 
 /** A run's error as a failure to throw. */
 function failureOf(error: ErrorEvent): TheoremError {
   return new TheoremError(error.errorKind, error.error ?? labelText(`error.${error.errorKind}`));
+}
+
+/**
+ * Walks away from the reply `opened` waits on: each call settles cancelled, and the paused reply
+ * commits. Returns the conversation to go on from. Undefined when a call did not settle: the reply
+ * is saved as it waits, and the error is sent.
+ */
+async function* walkAwayFrom(
+  host: ConversationHost,
+  opened: OpenedConversation,
+  runner: ReplyRunner,
+  calls: readonly IssuedWalkAway[] | undefined,
+): AsyncGenerator<ReplyLine, OpenedConversation | undefined> {
+  const { paused } = opened.conversation;
+  requireWalkAway(opened.conversation, calls);
+  if (!paused) return opened;
+  const walked = pausedReply(paused);
+  const error = yield* settleWalkedAway(walked, calls ?? []);
+  if (error) {
+    const next = {
+      ...opened.conversation,
+      paused: { ...paused, events: walked.events, endedAt: Date.now() },
+    };
+    yield* refLine(
+      await saveReply(host, opened, walkedAway(runner, paused), {
+        ended: 'paused',
+        next,
+        events: walked.events,
+        failure: error,
+      }),
+    );
+    yield error;
+    return undefined;
+  }
+  return {
+    ...opened,
+    stored: opened.conversation.transcript.length,
+    conversation: committed(host, opened.conversation, walked),
+  };
 }
 
 /**
@@ -668,6 +1216,11 @@ export async function* messageReply(args: {
   message: PostedMessage;
   /** The paused reply's calls, each with the run that settles it: exactly the calls it waits on. */
   walkAway?: readonly IssuedWalkAway[];
+  /**
+   * The message's blocks as the app saved them itself. The reply then posts nothing: the store
+   * hears of the message first in the save that ends the reply.
+   */
+  saved?: readonly TranscriptBlock[];
   runner: ReplyRunner;
 }): AsyncGenerator<ReplyLine> {
   const { host, message, runner } = args;
@@ -675,52 +1228,144 @@ export async function* messageReply(args: {
   let opened: OpenedConversation = stored;
   yield* restored;
   const { paused } = opened.conversation;
-  requireWalkAway(opened.conversation, args.walkAway);
-  if (paused) {
-    const walked = pausedReply(paused);
-    const error = yield* settleWalkedAway(walked, args.walkAway ?? []);
-    if (error) {
-      opened = await save(host, opened, {
-        ...opened.conversation,
-        paused: { ...paused, events: walked.events, endedAt: Date.now() },
-      });
-      yield* refLine(opened);
-      yield error;
-      return;
-    }
-    opened = { ...opened, conversation: committed(host, opened.conversation, walked) };
-  }
-  const { conversation } = opened;
+  const walked = yield* walkAwayFrom(host, opened, runner, args.walkAway);
+  if (!walked) return;
+  opened = walked;
   const withMessage = (history: TurnHistoryMessage[]) =>
     appendUserDraftToHistory(history, message.draft, message.media);
-  // why: The message posts before the model runs, so a reply the browser stops still leaves it, in the transcript and the history.
-  opened = await save(host, opened, {
-    ...conversation,
-    transcript: [...conversation.transcript, ...message.blocks],
-    history: withMessage(conversation.history),
-  });
+  let base = opened;
+  while (!args.saved) {
+    try {
+      // why: The message posts before the model runs, so a reply the browser stops still leaves it, in the transcript and the history.
+      opened = await save(host, base, {
+        ...base.conversation,
+        transcript: [...base.conversation.transcript, ...message.blocks],
+        history: withMessage(base.conversation.history),
+      });
+      break;
+    } catch (err) {
+      const moved = paused ? undefined : await savedSince(host, base, runner, err);
+      if (!moved) throw err;
+      requireWalkAway(moved.conversation, undefined);
+      base = moved;
+    }
+  }
+  const { conversation } = base;
+  if (args.saved) {
+    opened = {
+      ...base,
+      stored: base.stored ?? conversation.transcript.length,
+      conversation: {
+        ...conversation,
+        transcript: [...conversation.transcript, ...args.saved],
+        history: withMessage(conversation.history),
+      },
+    };
+  }
+  // invariant: The reply runs on `base`'s history, so its turn takes what `base`'s read said beside it.
+  if (base.host !== undefined) opened = { ...opened, host: base.host };
   yield* refLine(opened, 'posted');
-  const reply: Reply = {
-    base: withMessage(conversation.history),
-    events: [],
-    baseEvents: 0,
-    workedMs: 0,
-  };
+  const reply = newReply(withMessage(conversation.history));
   yield* runReply(
     host,
     opened,
     reply,
     runner,
-    {
-      ...message.input,
-      history: conversation.history,
-      ...(conversation.inputTokens === undefined ? {} : { inputTokens: conversation.inputTokens }),
-      ...(conversation.historyTokens === undefined
-        ? {}
-        : { historyTokens: conversation.historyTokens }),
-    },
+    { ...message.input, ...historyInput(conversation) },
     withMessage,
+    'message',
   );
+}
+
+/**
+ * The conversation as a save that `err` lost to left it, while this reply's hold still has the chat.
+ * Undefined when no hold runs the reply or it lost the chat: with no hold, the save it lost to is
+ * another message's.
+ *
+ * why: The hold a message took the chat from may land the one save it began first; no save of it follows.
+ */
+async function savedSince(
+  host: ConversationHost,
+  opened: OpenedConversation,
+  runner: ReplyRunner,
+  err: unknown,
+): Promise<OpenedConversation | undefined> {
+  if (!runner.held || !(await runner.held())) return undefined;
+  return newerSave(host, opened, err, { kind: 'none' });
+}
+
+/**
+ * The conversation as the save that `err` lost to left it. Undefined when `err` is no such loss or
+ * no newer save is there to read.
+ */
+async function newerSave(
+  host: ConversationHost,
+  opened: OpenedConversation,
+  err: unknown,
+  window: TranscriptWindow,
+): Promise<OpenedConversation | undefined> {
+  if (!(err instanceof TheoremError && err.cause === CONFLICT) || opened.ref === null)
+    return undefined;
+  const snapshot = await host.store.read(host.sessionId, opened.ref, window);
+  if (!snapshot || snapshot.revision === opened.revision) return undefined;
+  return openedFrom(opened.ref, snapshot);
+}
+
+/** A conversation opened from the store's read under `ref`, with what the read said beside it. */
+function openedFrom(ref: string, snapshot: ConversationSnapshot): OpenedConversation {
+  const { revision, conversation, running, host } = snapshot;
+  return {
+    ref,
+    revision,
+    conversation,
+    ...(running ? { running } : {}),
+    ...(host === undefined ? {} : { host }),
+  };
+}
+
+/** The conversation's history as a run reads it, with its meters. */
+function historyInput(conversation: StoredConversation): TurnInput {
+  return {
+    history: conversation.history,
+    ...(conversation.inputTokens === undefined ? {} : { inputTokens: conversation.inputTokens }),
+    ...(conversation.historyTokens === undefined
+      ? {}
+      : { historyTokens: conversation.historyTokens }),
+  };
+}
+
+/**
+ * The model takes up the results of calls that ended while nothing ran: a reply to no message.
+ * It writes nothing until it ends, so a message posted meanwhile keeps the conversation, and this
+ * reply ends with no write: that message's reply read the same results. A reply that waits on
+ * gates is walked away from first, as a message does.
+ */
+export async function* wakeReply(args: {
+  host: ConversationHost;
+  opened: OpenedConversation;
+  runner: ReplyRunner;
+  /** What the page sends with every message: its option picks and context. */
+  input?: Pick<TurnInput, 'options' | 'context'>;
+  /** The paused reply's calls, each with the run that settles it: exactly the calls it waits on. */
+  walkAway?: readonly IssuedWalkAway[];
+}): AsyncGenerator<ReplyLine> {
+  const { host, runner } = args;
+  const opened = yield* walkAwayFrom(host, args.opened, runner, args.walkAway);
+  if (!opened) return;
+  const { conversation } = opened;
+  const reply = newReply(conversation.history);
+  try {
+    yield* runReply(
+      host,
+      opened,
+      reply,
+      runner,
+      { ...args.input, ...historyInput(conversation) },
+      (history) => history,
+    );
+  } catch (err) {
+    if (!(err instanceof TheoremError && err.cause === CONFLICT)) throw err;
+  }
 }
 
 /**
@@ -736,7 +1381,7 @@ export async function* answerReply(args: {
   runner: ReplyRunner;
 }): AsyncGenerator<ReplyLine> {
   const { host, runner } = args;
-  let opened = args.opened;
+  const opened = args.opened;
   requireWaitingOn(opened.conversation, args.call);
   const { paused, ...waiting } = opened.conversation;
   if (!paused) return;
@@ -756,11 +1401,19 @@ export async function* answerReply(args: {
     // why: An answer that failed before its call settled leaves the reply as it was, to answer again.
     const settledCall = reply.events.some((event) => settlesToolCall(event, args.call.callId));
     const events = error && !settledCall ? paused.events : reply.events;
-    opened = await save(host, opened, {
+    if (runner.held && !(await runner.held())) return;
+    const next = {
       ...opened.conversation,
       paused: { ...paused, events, workedMs: reply.workedMs, endedAt: Date.now() },
-    });
-    yield* refLine(opened);
+    };
+    yield* refLine(
+      await saveReply(host, opened, runner, {
+        ended: 'paused',
+        next,
+        events,
+        ...(error ? { failure: error } : {}),
+      }),
+    );
     if (error) yield error;
     return;
   }
@@ -784,43 +1437,76 @@ export async function* answerReply(args: {
   );
 }
 
-/** Refuses a rewind to a block the transcript does not hold; -1 empties it. */
-function requireRewindPoint(conversation: StoredConversation, at: number): void {
-  if (Number.isSafeInteger(at) && at >= -1 && at < conversation.transcript.length) return;
+/**
+ * How many blocks a rewind after the block with id `after` keeps (null keeps none), refused when
+ * the transcript does not hold that block.
+ */
+function rewindPoint(
+  host: Pick<ConversationHost, 'tools'>,
+  conversation: StoredConversation,
+  after: string | null,
+): number {
+  if (after === null) return 0;
+  // why: The page may name a `client-renderable` block, which stands in its view and not in the store.
+  const shown = withClientRenderables(conversation.transcript, host.tools);
+  const at = shown.findIndex((block) => block.id === after);
   // labels-exempt: internal diagnostic; the user reads error.request
-  throw new TheoremError('request', `no transcript block ${at} to rewind to`);
+  if (at < 0) throw new TheoremError('request', `no transcript block ${after} to rewind to`);
+  return withoutClientRenderables(shown.slice(0, at + 1)).length;
 }
 
 /**
- * The conversation cut after transcript block `at` (-1 empties it): the
+ * The conversation cut after the transcript block with id `after` (null empties it): the
  * history is rebuilt from what is kept, and the model's checkpoint and meters
  * start over. A paused reply is walked away from first, and commits before the cut.
  */
 export async function rewindConversation(args: {
   host: ConversationHost;
   opened: OpenedConversation;
-  at: number;
+  after: string | null;
   walkAway?: readonly IssuedWalkAway[];
 }): Promise<OpenedConversation> {
-  const { host, opened, at } = args;
+  const { host } = args;
+  let { opened } = args;
   let { conversation } = opened;
-  requireRewindPoint(conversation, at);
+  const kept = rewindPoint(host, conversation, args.after);
   requireWalkAway(conversation, args.walkAway);
-  if (conversation.paused) {
-    const walked = pausedReply(conversation.paused);
+  const { paused } = conversation;
+  if (paused) {
+    const walked = pausedReply(paused);
     const settling = settleWalkedAway(walked, args.walkAway ?? []);
     let step = await settling.next();
     while (!step.done) step = await settling.next();
     if (step.value) throw failureOf(step.value);
     conversation = committed(host, conversation, walked);
   }
-  const transcript = conversation.transcript.slice(0, at + 1);
-  return save(host, opened, {
-    version: 2,
-    id: conversation.id,
-    transcript,
-    history: historyFromTranscriptBlocks(transcript),
-  });
+  for (;;) {
+    const transcript = conversation.transcript.slice(0, kept);
+    try {
+      return await save(host, opened, {
+        version: 3,
+        id: conversation.id,
+        transcript,
+        history: historyFromTranscriptBlocks(transcript),
+      });
+    } catch (err) {
+      const moved = paused ? undefined : await newerSave(host, opened, err, { kind: 'whole' });
+      if (!moved || !keepsThrough(moved.conversation, transcript)) throw err;
+      requireWalkAway(moved.conversation, undefined);
+      opened = moved;
+      conversation = moved.conversation;
+    }
+  }
+}
+
+/**
+ * Whether `conversation` still holds `kept` as its first blocks: a save that only added after the
+ * cut leaves the rewind the same cut.
+ *
+ * why: A reply that held the chat may land the save it began as the person rewinds.
+ */
+function keepsThrough(conversation: StoredConversation, kept: readonly TranscriptBlock[]): boolean {
+  return kept.every((block, index) => conversation.transcript[index]?.id === block.id);
 }
 
 /** A paused call's operation: every call a session issued carries one. */
@@ -830,7 +1516,7 @@ export function requiredOperationId(call: { operationId?: string }): string {
 }
 
 /** The calls a paused reply waits on: the ones a message or a rewind walks away from. */
-export function waitingCalls(conversation: StoredConversation): GateReference[] {
+export function waitingCalls(conversation: ConversationState): GateReference[] {
   return gatedToolsFromEvents(conversation.paused?.events ?? []).map((call) => ({
     callId: call.callId,
     operationId: requiredOperationId(call),

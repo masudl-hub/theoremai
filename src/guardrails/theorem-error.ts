@@ -57,8 +57,13 @@ export type ErrorKind = (typeof ERROR_KINDS)[number];
 
 /** Options for a `TheoremError`: the cause and, optionally, wording for the user. */
 export interface TheoremErrorOptions extends ErrorOptions {
-  /** User wording more specific than the kind's: one line, or one per problem found. */
+  /**
+   * User wording more specific than the kind's: one line, or one per problem found. Your app's own
+   * refusal names a `reason.<name>` key and gives its words in `labels`.
+   */
   copy?: ErrorCopies;
+  /** The file types the provider said it cannot read, as it named them. */
+  refusedMedia?: readonly string[];
 }
 
 /**
@@ -69,11 +74,13 @@ export interface TheoremErrorOptions extends ErrorOptions {
 export class TheoremError extends Error {
   readonly kind: ErrorKind;
   readonly copy?: ErrorCopies;
+  readonly refusedMedia?: readonly string[];
 
   constructor(kind: ErrorKind, message: string, options?: TheoremErrorOptions) {
     super(message, options);
     this.name = 'TheoremError';
     this.kind = kind;
     if (options?.copy) this.copy = options.copy;
+    if (options?.refusedMedia?.length) this.refusedMedia = options.refusedMedia;
   }
 }

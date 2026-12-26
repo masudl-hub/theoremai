@@ -1,5 +1,6 @@
 import { assertEquals } from '@std/assert';
-import { toolCallsOf } from '../../src/interface/mod.ts';
+import { toolCallsOf, withCallStep } from '../../src/interface/mod.ts';
+import type { ToolCall } from '../../src/interface/types.ts';
 import type { TurnEvent } from '../../src/kernel/types.ts';
 
 const think = { name: 'think_deeply', callId: 'call_1' };
@@ -56,4 +57,38 @@ Deno.test('progress that is not an agent step, or does not fit its call, leaves 
     step({ type: 'tool', tool: { name: 'x' } } as unknown as TurnEvent),
   ]);
   assertEquals(call?.steps, undefined);
+});
+
+Deno.test("a function tool's reported steps fold into its call as an agent's calls do", () => {
+  const shop = { name: 'search', callId: 'call_1/a' };
+  const reported = (event: TurnEvent, at = 1): TurnEvent => ({
+    type: 'tool',
+    tool: { ...think, phase: 'progress', data: { tool: think.name, event }, at },
+  });
+  const [call] = toolCallsOf([
+    { type: 'tool', tool: { ...think, arguments: {} } },
+    reported({
+      type: 'tool',
+      tool: { ...shop, arguments: { shop: 'Fern' }, activity: 'checking Fern' },
+    }),
+    reported({ type: 'tool', tool: { ...shop, phase: 'complete', output: {}, at: 2 } }),
+  ]);
+  assertEquals(call?.steps?.[0]?.activity, 'checking Fern');
+  assertEquals(call?.steps?.[0]?.state?.phase, 'complete');
+});
+
+Deno.test("withCallStep folds one call's progress alone, as toolCallsOf folds it in a turn", () => {
+  const held: ToolCall = { ...think, arguments: {} };
+  const events = [
+    { type: 'tool', tool: { ...search, arguments: { q: 'neem' } } },
+    { type: 'tool', tool: { ...search, phase: 'running', at: 2 } },
+    { type: 'tool', tool: { ...search, phase: 'complete', output: 'ok', at: 3 } },
+  ] as TurnEvent[];
+  const alone = events.reduce(
+    (call, event) => withCallStep(call, { agent: 'research', event }),
+    held,
+  );
+  const [inTurn] = toolCallsOf([{ type: 'tool', tool: held }, ...events.map((e, i) => step(e, i))]);
+  assertEquals(alone.steps, inTurn?.steps);
+  assertEquals(withCallStep(held, { kind: 'other' }), held);
 });

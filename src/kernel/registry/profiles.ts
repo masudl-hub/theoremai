@@ -13,7 +13,10 @@ import {
   type BlockedReplySpec,
   type DecisionGuardrailsSpec,
   type HostGuardrailsSpec,
+  LIVE_SPEECH_MODES,
   type ProfileGuardrailsSpec,
+  TAINT_GATES,
+  type TaintGuardrailSpec,
 } from '../../guardrails/types.ts';
 import { resolveObservabilityPolicy } from '../../observability/resolve-policy.ts';
 import type { ProfileObservabilitySpec } from '../../observability/types.ts';
@@ -27,22 +30,12 @@ import {
   modelBindingSchema,
 } from '../protocols/binding.ts';
 import type { ProviderRegistry } from '../protocols/provider.ts';
-import {
-  CONTEXT_SENDERS,
-  CONTINUE_STOP_KINDS,
-  IMAGE_ATTACHMENT_ACCEPT_MIMES,
-  PROFILE_FIELDS,
-  PROFILE_HANDLE_MAX_CHARS,
-  PROFILE_ID_MAX_CHARS,
-  PROFILE_TYPES,
-  type ProfileType,
-  profileFieldProblems,
-  THINKING_LEVELS,
-} from '../schema.ts';
-import { isContinueStopKind, type ProfileTurnResumptionSpec } from '../stop.ts';
+import { PROFILE_FIELDS, profileFieldProblems } from '../schema.ts';
+import { isContinueStopKind, type ProfileTurnResumptionSpec, resendsFailedCalls } from '../stop.ts';
 import { assertSystemLines, systemLinesProblem } from '../system-lines.ts';
 import type { ToolRegistry } from '../tools/registry.ts';
 import { profileToolAllow, profileToolsSpec } from '../tools/resolve.ts';
+import { issuePath } from '../tools/schema-issues.ts';
 import type {
   CompactionSpec,
   DecisionModelBinding,
@@ -74,6 +67,17 @@ import type {
   TranscriptionInputsSpec,
   TranscriptionProfile,
 } from '../types.ts';
+import {
+  CONTEXT_SENDERS,
+  CONTINUE_STOP_KINDS,
+  IMAGE_ATTACHMENT_ACCEPT_MIMES,
+  PARTIAL_REPLY_MODES,
+  PROFILE_HANDLE_MAX_CHARS,
+  PROFILE_ID_MAX_CHARS,
+  PROFILE_TYPES,
+  type ProfileType,
+  THINKING_LEVELS,
+} from '../vocabulary.ts';
 import { isTurnMediaRef } from './attachments.ts';
 import { mediaKindForMime, mimeAllowed, profileInputs } from './catalog.ts';
 import { optionValues, profileOption } from './options.ts';
@@ -399,7 +403,7 @@ function assertBindingData(
   if (!parsed.success)
     throw new TheoremError(
       'config',
-      `Profile ${profileId} model '${modelId}': ${parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`,
+      `Profile ${profileId} model '${modelId}': ${parsed.error.issues.map((issue) => `${issuePath(issue.path)}: ${issue.message}`).join('; ')}`,
     );
 }
 
@@ -587,11 +591,35 @@ function assertContinueKindList(
 
 function assertResumption(
   profileId: string,
+  type: ProfileType,
   resumption: ProfileTurnResumptionSpec | undefined,
 ): void {
   if (!resumption) return;
   assertContinueKindList(profileId, 'allowContinue', resumption.allowContinue);
   assertContinueKindList(profileId, 'autoContinue', resumption.autoContinue);
+  assertPartialReply(profileId, type, resumption);
+}
+
+/**
+ * A text profile that sends failed calls again says what becomes of the words they wrote.
+ *
+ * why: Theorem holds no default for what a reader is shown: the profile chooses.
+ */
+function assertPartialReply(
+  profileId: string,
+  type: ProfileType,
+  { autoContinue, partialReply }: ProfileTurnResumptionSpec,
+): void {
+  const fail = (message: string) =>
+    new TheoremError('config', `Profile ${profileId}: turnBehaviour.resumption.${message}`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+  if (partialReply !== undefined && !PARTIAL_REPLY_MODES.some((mode) => mode === partialReply)) {
+    throw fail(`partialReply must be ${PARTIAL_REPLY_MODES.join(' or ')}; got '${partialReply}'`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+  }
+  if (resendsFailedCalls(type, { autoContinue }) && partialReply === undefined) {
+    throw fail(
+      "partialReply is required when autoContinue names provider_error or stream_incomplete: say whether a failed call's words are taken back (retract) or kept and continued (continue)", // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    );
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -706,7 +734,7 @@ function assertTurnBehaviour(
   >,
 ): void {
   const tb = input.turnBehaviour as ProfileTurnBehaviourSpec | undefined;
-  assertResumption(profileId, tb?.resumption);
+  assertResumption(profileId, input.type, tb?.resumption);
 }
 
 function assertValidation(profileId: string, validation: ProfileValidationSpec | undefined): void {
@@ -725,16 +753,71 @@ function assertGuardrails(profileId: string, guardrails: ProfileGuardrailsSpec |
     throw fail(`guardrails.${unknown} is not a setting; it takes ${GUARDRAIL_KEYS.join(', ')}`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
   }
   assertBlockedReply(guardrails?.blockedReply, fail);
+  const speech = guardrails?.speech;
+  if (speech !== undefined && !LIVE_SPEECH_MODES.includes(speech)) {
+    throw fail(`guardrails.speech must be one of ${LIVE_SPEECH_MODES.join(', ')}`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+  }
+  assertTaint(guardrails?.taint, fail);
 }
 
 const GUARDRAIL_KEYS: readonly string[] = [
   'quota',
   'detect',
   'blockedReply',
+  'speech',
   'network',
   'taint',
 ] satisfies (keyof ProfileGuardrailsSpec)[];
 const BLOCKED_REPLY_KEYS: readonly string[] = ['onBlock', 'maxRetries'];
+const TAINT_KEYS: readonly string[] = ['afterRemoteRead', 'remoteDestination'];
+const TAINT_ACCESS_KEYS: readonly string[] = ['write', 'destructive'];
+
+function assertTaint(
+  taint: TaintGuardrailSpec | undefined,
+  fail: (message: string) => TheoremError,
+): void {
+  if (taint === undefined) return;
+  const gates = TAINT_GATES.join(', ');
+  const unknown = Object.keys(taint).find((key) => !TAINT_KEYS.includes(key));
+  if (unknown !== undefined) {
+    // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    throw fail(`guardrails.taint.${unknown} is not a setting; it takes ${TAINT_KEYS.join(', ')}`);
+  }
+  const { afterRemoteRead, remoteDestination } = taint;
+  if (remoteDestination !== undefined && !TAINT_GATES.includes(remoteDestination)) {
+    throw fail(`guardrails.taint.remoteDestination must be one of ${gates}`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+  }
+  if (afterRemoteRead === undefined) return;
+  if (typeof afterRemoteRead !== 'object' || afterRemoteRead === null) {
+    // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    throw fail('guardrails.taint.afterRemoteRead must be an object with write and destructive');
+  }
+  const extra = Object.keys(afterRemoteRead).find((key) => !TAINT_ACCESS_KEYS.includes(key));
+  if (extra !== undefined) {
+    throw fail(
+      // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+      `guardrails.taint.afterRemoteRead.${extra} is not a setting; it takes write and destructive`,
+    );
+  }
+  for (const key of ['write', 'destructive'] as const) {
+    const value = afterRemoteRead[key];
+    if (value !== undefined && !TAINT_GATES.includes(value)) {
+      throw fail(`guardrails.taint.afterRemoteRead.${key} must be one of ${gates}`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    }
+  }
+  const { write, destructive } = afterRemoteRead;
+  // why: A destructive call is also a write, so a weaker destructive gate would let the riskier call through.
+  if (
+    write !== undefined &&
+    destructive !== undefined &&
+    TAINT_GATES.indexOf(destructive) < TAINT_GATES.indexOf(write)
+  ) {
+    throw fail(
+      // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+      `guardrails.taint.afterRemoteRead.destructive is ${destructive}, weaker than write (${write}); a destructive call also writes`,
+    );
+  }
+}
 
 function assertBlockedReply(
   blockedReply: BlockedReplySpec | undefined,
@@ -960,7 +1043,13 @@ function validatedProfile(input: ProfileDefinition): Profile {
         ...modelFields,
         live: input.live,
         inputs: input.inputs,
-        tools: { allow: input.tools.allow, ...optionalParallel(input.tools.parallel) },
+        tools: {
+          allow: input.tools.allow,
+          ...(input.tools.t1Policy ? { t1Policy: input.tools.t1Policy } : {}),
+          ...(input.tools.t2Loader ? { t2Loader: input.tools.t2Loader } : {}),
+          ...optionalParallel(input.tools.parallel),
+          ...(input.tools.loopGuard ? { loopGuard: input.tools.loopGuard } : {}),
+        },
         turnBehaviour: input.turnBehaviour,
         guardrails,
         observability,
@@ -1189,13 +1278,24 @@ function assertProfileToolLoader(tools: ToolRegistry, profile: Profile): void {
       `Profile ${profile.id} tools.t2Loader '${loaderId}' must also be listed in tools.allow`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     );
   }
+  // why: A process that only relays a call registers the profile without its tools; the
+  // process that resolves the call's tools refuses a loader it does not have (`resolveTurnTools`).
   const tool = tools.get(loaderId);
-  if (tool?.type !== 'function') {
+  if (tool && tool.type !== 'function') {
     throw new TheoremError(
       'config',
       `Profile ${profile.id} tools.t2Loader '${loaderId}' must be a registered type: 'function' tool`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     );
   }
+}
+
+function assertLoopGuard(profile: Profile): void {
+  const limit = profileToolsSpec(profile)?.loopGuard?.toolFailures;
+  if (limit === undefined || (Number.isInteger(limit) && limit >= 1)) return;
+  throw new TheoremError(
+    'config',
+    `Profile ${profile.id} tools.loopGuard.toolFailures must be a whole number, 1 or more`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+  );
 }
 
 function* modelBuiltinIds(profile: ModelProfile): Generator<{ modelId: string; id: string }> {
@@ -1224,6 +1324,18 @@ function structuredIds(profile: ModelProfile): string[] {
   if (!structured) return [];
   if (typeof structured === 'string') return [structured];
   return [...new Set([...Object.values(structured.map), structured.fallback])];
+}
+
+/** The reply schemas a profile can give, for the agent tools that call it. */
+function structuredReplySchemas(
+  schemas: SchemaRegistry,
+  profile: Profile | undefined,
+): Record<string, unknown>[] {
+  if (profile?.type !== 'text') return [];
+  return structuredIds(profile).flatMap((id) => {
+    const spec = schemas.find(id);
+    return spec ? [spec.jsonSchema] : [];
+  });
 }
 
 /**
@@ -1287,6 +1399,26 @@ function assertContextSpec(profile: ModelProfile): void {
     throw new TheoremError(
       'config',
       `Profile ${profile.id}: inputs.context.maxChars must be a positive integer`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    );
+  }
+}
+
+function assertTextLimit(profile: ModelProfile): void {
+  const inputs = profileInputs(profile);
+  const limit = inputs?.maxTextChars;
+  if (limit === undefined) {
+    return;
+  }
+  if (!(Number.isInteger(limit) && limit > 0)) {
+    throw new TheoremError(
+      'config',
+      `Profile ${profile.id}: inputs.maxTextChars must be a positive integer`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    );
+  }
+  if (inputs?.text === false) {
+    throw new TheoremError(
+      'config',
+      `Profile ${profile.id}: inputs.maxTextChars limits text, so it needs inputs.text on`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     );
   }
 }
@@ -1355,10 +1487,12 @@ function createProfileRegistry(
         : defined;
     assertCustomToolsOnly(tools, profile);
     assertProfileToolLoader(tools, profile);
+    assertLoopGuard(profile);
     if (profile.type !== 'host' && profile.type !== 'decision' && profile.type !== 'embedding') {
       assertModelBuiltInTools(tools, profile);
       assertMediaLimits(profile.id, profileInputs(profile));
       assertContextSpec(profile);
+      assertTextLimit(profile);
       assertStructuredSchemas(schemas, profile);
       for (const [modelId, binding] of Object.entries(profile.models)) {
         if (binding.compaction) {
@@ -1390,4 +1524,4 @@ function createProfileRegistry(
 }
 
 export type { ProfileRegistry };
-export { createProfileRegistry, defineProfile };
+export { createProfileRegistry, defineProfile, structuredReplySchemas };

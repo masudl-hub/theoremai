@@ -1,4 +1,5 @@
 import { defaultKernelScope } from '../../src/kernel/scope.ts';
+import type { ProfileSystem } from '../../src/kernel/types.ts';
 import { registerFixtureProviders } from '../fixtures/provider-scope.ts';
 
 registerFixtureProviders(defaultKernelScope);
@@ -17,6 +18,7 @@ import {
   defaultToolSpec,
   draftAllows,
   draftFacets,
+  draftResendsFailedCalls,
   excludeFacet,
   includeFacet,
   modelBindingNodeId,
@@ -238,25 +240,6 @@ Deno.test('a model with several efforts and no default is an issue on its defaul
     [{ nodeId: modelBindingNodeId(fast.key), field: 'defaultEffort' }],
   );
 });
-Deno.test('a thinking level the provider does not take is an issue on that effort', () => {
-  const draft = createExampleDraft();
-  const [fast, ...rest] = draft.modelBindings;
-  const result = compileStudio(
-    {
-      ...draft,
-      modelBindings: [
-        { ...fast, efforts: [fast.efforts[0], { ...fast.efforts[1], level: 'none' }] },
-        ...rest,
-      ],
-    },
-    ON_OWN_KEYS,
-  );
-  assert(!result.ok);
-  assertEquals(
-    result.issues.map(({ nodeId, field, index }) => ({ nodeId, field, index })),
-    [{ nodeId: modelBindingNodeId(fast.key), field: 'efforts', index: 1 }],
-  );
-});
 Deno.test('an issue names the draft field at fault, and the list entry when there is one', () => {
   const draft = createExampleDraft();
   const [fast, ...rest] = draft.modelBindings;
@@ -315,6 +298,28 @@ Deno.test('attachments or voice need every input limit, each an issue on its fie
       maxTurnBytes: null,
     },
   });
+});
+Deno.test('Max characters compiles only when set, needs Text on, and must be a positive whole number', () => {
+  const draft = createExampleDraft();
+  const inputsOf = (maxTextChars: number | null, text = true) =>
+    compileStudio({ ...draft, inputs: { ...draft.inputs, text, maxTextChars } }, ON_OWN_KEYS);
+  const off = inputsOf(null);
+  assert(off.ok);
+  assert(off.profile.type === 'text' && off.profile.inputs?.maxTextChars === undefined);
+  const on = inputsOf(4000);
+  assert(on.ok);
+  assert(on.profile.type === 'text' && on.profile.inputs?.maxTextChars === 4000);
+  for (const bad of [0, 1.5]) {
+    const refused = inputsOf(bad);
+    assert(!refused.ok);
+    assertEquals(
+      refused.issues.map(({ nodeId, field }) => ({ nodeId, field })),
+      [{ nodeId: 'inputs', field: 'maxTextChars' }],
+    );
+  }
+  const contradiction = inputsOf(4000, false);
+  assert(!contradiction.ok);
+  assertEquals(contradiction.issues[0]?.field, 'maxTextChars');
 });
 Deno.test('summaries compile on, off, or left to the provider', () => {
   const draft = createExampleDraft();
@@ -541,7 +546,7 @@ Deno.test('a draft compiles only the fields its type takes in the schema', () =>
   const live = setProfileType(image, 'live', TEST_KEYS);
   const liveProfile = compiled({
     ...live,
-    tools: { t2Loader: 'not_checked', parallel: true },
+    tools: { t2Loader: '', parallel: true, showData: true, sameCall: false, toolFailures: null },
   }).profile;
   assert(liveProfile.type === 'live');
   assertEquals(Object.keys(liveProfile.tools), ['allow', 'parallel']);
@@ -584,6 +589,57 @@ Deno.test('continuing set to Never compiles to an empty allow list, not the kern
   assertEquals(some.profile.turnBehaviour, {
     resumption: { allowContinue: ['length'], autoContinue: ['length'] },
   });
+});
+/** The resumption a compiled draft's profile holds. */
+function resumptionOf(draft: StudioDraft) {
+  const behaviour = compiled(draft).profile.turnBehaviour;
+  return behaviour && 'resumption' in behaviour ? behaviour.resumption : undefined;
+}
+Deno.test('a draft that sends failed calls again must say what becomes of their words', () => {
+  const text = includeFacet(createExampleDraft(), 'turnBehaviour');
+  const resends: StudioDraft = {
+    ...text,
+    turnBehaviour: {
+      ...text.turnBehaviour,
+      resumeEnabled: true,
+      autoContinueList: 'own',
+      autoContinue: ['provider_error'],
+      partialReply: '',
+    },
+  };
+  assertEquals(draftResendsFailedCalls(resends), true);
+  const result = compileStudio(resends, ON_OWN_KEYS);
+  if (result.ok) throw new Error('expected issues');
+  assertEquals(
+    result.issues.map(({ nodeId, field }) => ({ nodeId, field })),
+    [{ nodeId: 'turnBehaviour', field: 'partialReply' }],
+  );
+  for (const partialReply of ['retract', 'continue'] as const) {
+    assertEquals(
+      resumptionOf({ ...resends, turnBehaviour: { ...resends.turnBehaviour, partialReply } })
+        ?.partialReply,
+      partialReply,
+    );
+  }
+  const lengthOnly = resumptionOf({
+    ...resends,
+    turnBehaviour: { ...resends.turnBehaviour, autoContinue: ['length'], partialReply: 'retract' },
+  });
+  assertEquals('partialReply' in (lengthOnly ?? {}), false);
+});
+Deno.test('a continue-by-itself list the file left out stays left out when it compiles', () => {
+  const text = includeFacet(createExampleDraft(), 'turnBehaviour');
+  const leftOut = resumptionOf({
+    ...text,
+    turnBehaviour: {
+      ...text.turnBehaviour,
+      resumeEnabled: true,
+      autoContinueList: 'left_out',
+      autoContinue: ['provider_error'],
+      partialReply: '',
+    },
+  });
+  assertEquals('autoContinue' in (leftOut ?? {}), false);
 });
 Deno.test('the continue instruction and canary bind note compile into the profile labels', () => {
   const text = includeFacet(includeFacet(createExampleDraft(), 'turnBehaviour'), 'guardrails');
@@ -1413,47 +1469,28 @@ Deno.test('a call’s greeting and resume prompt compile, and the resume prompt 
     ['resumedAfterMs'],
   );
 });
-Deno.test('the system prompt compiles its {private: sections to parts', () => {
+Deno.test('the system prompt compiles exactly as written, and a blank one is left out', () => {
   const draft = createExampleDraft();
-  const withSystem = (...lines: string[]) =>
-    compileStudio(
-      {
-        ...draft,
-        identity: { ...draft.identity, system: lines.join('\n\n') },
-      },
-      ON_OWN_KEYS,
-    );
+  const withSystem = (system: ProfileSystem) =>
+    compileStudio({ ...draft, identity: { ...draft.identity, system } }, ON_OWN_KEYS);
   const system = (result: StudioCompileResult) => {
     assert(result.ok && result.profile.type === 'text');
     return result.profile.identity.system;
   };
-  assertEquals(system(withSystem(' Be brief. ')), 'Be brief.');
+  assertEquals(system(withSystem(' Be brief. ')), ' Be brief. ');
   assertEquals(system(withSystem(' ')), undefined);
-  assertEquals(system(withSystem('Say "hi". {private: Code 7731.}')), [
-    ['Say "hi". ', { private: 'Code 7731.' }],
-  ]);
-  const bad = withSystem('Say "hi". {private: Code 7731.');
-  assert(!bad.ok);
-  assertEquals(
-    bad.issues.map(({ nodeId, field, message }) => ({ nodeId, field, message })),
-    [
-      {
-        nodeId: 'identity',
-        field: 'system',
-        message: 'The {private: section on line 1 has no closing }.',
-      },
-    ],
-  );
+  const lines: ProfileSystem = [['Say "hi".\n', { private: 'Code 7731.\n' }], 'Help.\n\nMore.'];
+  assertEquals(system(withSystem(lines)), lines);
 });
 Deno.test('the prompt compiles line by line, with its options, and a bad line is reported', () => {
   const draft = createExampleDraft();
-  const withPrompt = (options: OptionDraft[], system: string) =>
+  const withPrompt = (options: OptionDraft[], system: ProfileSystem) =>
     compileStudio(withOptions(draft, options, system), ON_OWN_KEYS);
   const plan = (...values: string[]) => [optionRow('plan', values, { isShownInChat: false })];
-  const good = withPrompt(
-    plan('free', 'paid'),
-    'Be brief.\n\n\nwhen plan is paid: Take your time. {private: Code 7731.\n\nKeep it.}',
-  );
+  const good = withPrompt(plan('free', 'paid'), [
+    'Be brief.',
+    ['when plan is paid: Take your time. ', { private: 'Code 7731.\n\nKeep it.' }],
+  ]);
   assert(good.ok && good.profile.type === 'text');
   assertEquals(good.profile.identity.system, [
     'Be brief.',
@@ -1493,7 +1530,7 @@ Deno.test('compaction compiles as the agent compacting itself, and registers', (
   const plain = {
     ...createExampleDraft(),
     toolSpecs: [],
-    tools: { t2Loader: '', parallel: false },
+    tools: { t2Loader: '', parallel: false, showData: true, sameCall: false, toolFailures: null },
   };
   const draft = updateModelBinding(plain, plain.modelBindings[0].key, {
     ...COMPACTION_DRAFT_DEFAULTS,
@@ -1544,7 +1581,7 @@ Deno.test('a prompt leak action, schemes, taint, and trace resource compile when
         prompt_leak: recordOf(BOUNDARIES, () => 'ignore' as const),
       },
       allowedSchemes: ['https', ' '],
-      taintAfterRemoteRead: 'write',
+      taintWrite: 'block',
       taintRemoteDestination: 'confirm',
     },
     observability: { ...draft.observability, resourceJson: '{"service.name":"concierge"}' },
@@ -1554,7 +1591,7 @@ Deno.test('a prompt leak action, schemes, taint, and trace resource compile when
   });
   assertEquals(profile.guardrails?.network?.allowedSchemes, ['https']);
   assertEquals(profile.guardrails?.taint, {
-    afterRemoteRead: 'write',
+    afterRemoteRead: { write: 'block' },
     remoteDestination: 'confirm',
   });
   assertEquals(profile.observability?.resource, { 'service.name': 'concierge' });

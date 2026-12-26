@@ -281,16 +281,49 @@ Deno.test('a pre_tool abort or confirmation settles before the body, naming what
       return { finding: 'ran' };
     },
   });
+  const stopped = {
+    code: 'cancelled',
+    kind: 'cancelled',
+    message: labelText('session.tool_aborted', { tool: 'xb_pre_abort' }),
+  };
+  const reads: unknown[] = [];
+  const readPostTool: StageHandler = (ctx) => {
+    if (ctx.stage === 'post_tool') {
+      reads.push([ctx.reached, ctx.callNotStarted === true, ctx.failure?.code]);
+    }
+    return undefined;
+  };
   const aborted = await drain('xb_pre_abort', {
-    stages: stagesWith((ctx) =>
-      ctx.stage === 'pre_tool' ? { abort: { reason: 'halt' } } : undefined,
+    stages: stagesWith(
+      (ctx) => (ctx.stage === 'pre_tool' ? { abort: { reason: 'halt' } } : undefined),
+      readPostTool,
     ),
   });
-  check(bare(aborted.settlement), { aborted: { reason: 'halt' }, callNotStarted: true }, 'abort');
+  check(
+    shapeFailure(aborted.settlement),
+    { aborted: { reason: 'halt' }, callNotStarted: true, failure: stopped },
+    'abort',
+  );
   const bareAbort = await drain('xb_pre_abort', {
-    stages: stagesWith((ctx) => (ctx.stage === 'pre_tool' ? { abort: true } : undefined)),
+    stages: stagesWith(
+      (ctx) => (ctx.stage === 'pre_tool' ? { abort: true } : undefined),
+      readPostTool,
+    ),
   });
-  check(bare(bareAbort.settlement), { aborted: true, callNotStarted: true }, 'bare abort');
+  check(
+    shapeFailure(bareAbort.settlement),
+    { aborted: true, callNotStarted: true, failure: stopped },
+    'bare abort',
+  );
+  check(
+    reads,
+    [
+      ['tool', true, 'cancelled'],
+      ['tool', true, 'cancelled'],
+    ],
+    'each abort settles through post_tool once, as a call its tool had',
+  );
+  check(toolEventsOf(aborted.events, 'error').length, 1, 'the abort streams its error');
   registerFn('xb_pre_confirm', {
     preTool: () => ({ confirm: { summary: 'Really?' } }),
     handler: () => {
@@ -409,14 +442,40 @@ Deno.test('the handler requests with the credential, never holds it, and an echo
   check(bare(settlement), { outputRaw: { body: 'you sent [omitted - credential]' } }, 'settlement');
   check(JSON.stringify(settlement.modelResult).includes(TOKEN), false, 'model never reads it');
 });
-Deno.test('a handler failure never carries the credential either', async () => {
+Deno.test('a handler failure never carries the credential either: it never reads it', async () => {
   registerFn('xb_sheet_leak', {
+    auth: { slot: 'sheets', service: 'Sheets', type: 'bearer' },
+    handler: async (_input, ctx) => {
+      const response = await ctx.signedInFetch?.(SHEET_URL);
+      throw new Error(`rejected ${(await response?.text()) ?? 'no fetch'}`);
+    },
+  });
+  const { fetchFn } = answering(500, `bad token ${TOKEN}`);
+  const { settlement } = await withFetch(fetchFn, () =>
+    drain('xb_sheet_leak', {
+      ctx: { credentials: credentials(BEARER), resolveHost: RESOLVE },
+    }),
+  );
+  check(
+    shapeFailure(settlement),
+    {
+      failure: {
+        code: 'handler_error',
+        kind: 'failed',
+        message: 'rejected bad token [omitted - credential]',
+      },
+    },
+    'failure',
+  );
+});
+Deno.test('a handler failure that names a credential the run holds is cleared of it', async () => {
+  registerFn('xb_sheet_names', {
     auth: { slot: 'sheets', service: 'Sheets', type: 'bearer' },
     handler: () => {
       throw new Error(`rejected ${TOKEN}`);
     },
   });
-  const { settlement } = await drain('xb_sheet_leak', {
+  const { settlement } = await drain('xb_sheet_names', {
     ctx: { credentials: credentials(BEARER) },
   });
   check(
@@ -596,19 +655,27 @@ Deno.test('a handler that returns nothing, or the wrong shape, fails with its ow
   check(wrong.settlement.failure?.message, labelText('tool.output_invalid'), 'wrong shape');
   check(wrong.settlement.failure?.details !== undefined, true, 'with details');
 });
-Deno.test('an input that fails its schema settles before anything else, naming the call', async () => {
+Deno.test('an input that fails its schema settles before anything else, naming the call and its input', async () => {
   registerFn('xb_bad_input', { input: z.object({ n: z.number() }) });
   const post: {
     tool?: string;
     callId?: string;
     callNotStarted?: boolean;
+    reached?: string;
+    input?: unknown;
   }[] = [];
   const { settlement } = await drain('xb_bad_input', {
     input: { n: 'x' },
     callId: 'call_bad',
     stages: stagesWith((ctx) => {
       if (ctx.stage === 'post_tool') {
-        post.push({ tool: ctx.tool, callId: ctx.callId, callNotStarted: ctx.callNotStarted });
+        post.push({
+          tool: ctx.tool,
+          callId: ctx.callId,
+          callNotStarted: ctx.callNotStarted,
+          reached: ctx.reached,
+          input: ctx.input,
+        });
       }
       return undefined;
     }),
@@ -627,9 +694,176 @@ Deno.test('an input that fails its schema settles before anything else, naming t
   );
   check(
     post,
-    [{ tool: 'xb_bad_input', callId: 'call_bad', callNotStarted: true }],
+    [
+      {
+        tool: 'xb_bad_input',
+        callId: 'call_bad',
+        callNotStarted: true,
+        reached: 'tool',
+        input: { n: 'x' },
+      },
+    ],
     'post_tool saw it',
   );
+});
+/** What post_tool read of each call, and whether it read anything only a call that ran has. */
+function earlyReads(answer: (ctx: Parameters<StageHandler>[0]) => ReturnType<StageHandler>) {
+  const post: unknown[] = [];
+  const stages = stagesWith((ctx) => {
+    if (ctx.stage !== 'post_tool') return undefined;
+    post.push({
+      tool: ctx.tool,
+      callId: ctx.callId,
+      reached: ctx.reached,
+      callNotStarted: ctx.callNotStarted,
+      code: ctx.failure?.code,
+      input: ctx.input,
+      ran: [ctx.outputRaw, ctx.outputForModel, ctx.activityPast].some((v) => v !== undefined),
+      activityFailed: ctx.activityFailed !== undefined,
+    });
+    return answer(ctx);
+  });
+  return { post, stages };
+}
+function stageThenError(events: TurnEvent[]): string[] {
+  return events.flatMap((e) =>
+    e.type === 'stage' && e.stage === 'post_tool'
+      ? ['post_tool']
+      : e.type === 'tool' && e.tool.phase === 'error'
+        ? ['error']
+        : [],
+  );
+}
+Deno.test('a call no tool takes reaches post_tool as an early failure, and its details land', async () => {
+  const { post, stages } = earlyReads(() => ({ mutate: { details: { recordId: 'r1' } } }));
+  const { events, settlement } = await drain('xb_no_such_tool', {
+    input: { a: 1 },
+    callId: 'call_none',
+    stages,
+  });
+  check(
+    post,
+    [
+      {
+        tool: 'xb_no_such_tool',
+        callId: 'call_none',
+        reached: 'early_failure',
+        callNotStarted: true,
+        code: 'unknown_tool',
+        input: { a: 1 },
+        ran: false,
+        activityFailed: true,
+      },
+    ],
+    'post_tool saw it',
+  );
+  const failure = {
+    code: 'unknown_tool',
+    kind: 'request',
+    message: labelText('tool.not_registered', { tool: 'xb_no_such_tool' }),
+    details: { recordId: 'r1' },
+  };
+  check(
+    settlement,
+    { failure, callNotStarted: true, modelResult: formatToolFailureForModel(failure) },
+    'settlement',
+  );
+  check(
+    toolEventsOf(events, 'error').map((e) => e.failure),
+    [failure],
+    'the step shows it',
+  );
+  check(stageThenError(events), ['post_tool', 'error'], 'post_tool before the step settles');
+});
+Deno.test('a tool not allowed this turn reaches post_tool as an early failure, and a deny replaces it', async () => {
+  let ran = 0;
+  registerFn(
+    'xb_not_listed',
+    {
+      handler: () => {
+        ran += 1;
+        return { finding: 'ran' };
+      },
+    },
+    false,
+  );
+  const { post, stages } = earlyReads(() => ({ deny: { code: 'host_refused', message: 'No.' } }));
+  const { events, settlement } = await drain('xb_not_listed', {
+    input: { q: 'x' },
+    callId: 'call_unlisted',
+    stages,
+  });
+  check(
+    post,
+    [
+      {
+        tool: 'xb_not_listed',
+        callId: 'call_unlisted',
+        reached: 'early_failure',
+        callNotStarted: true,
+        code: 'not_allowed',
+        input: { q: 'x' },
+        ran: false,
+        activityFailed: true,
+      },
+    ],
+    'post_tool saw it',
+  );
+  const failure = { code: 'host_refused', kind: 'blocked', message: 'No.' };
+  check(
+    settlement,
+    {
+      failure,
+      callNotStarted: true,
+      modelResult: formatToolFailureForModel(failure),
+      denied: true,
+    },
+    'settlement',
+  );
+  check(
+    toolEventsOf(events, 'error').map((e) => e.failure),
+    [failure],
+    'the step shows the deny',
+  );
+  check(ran, 0, 'the tool never ran');
+});
+Deno.test('a model call that fills host-only fields reaches post_tool as an early failure', async () => {
+  let ran = 0;
+  registerFn('xb_host_fields', {
+    input: z.object({
+      item: z.string(),
+      storeId: z.string().meta({ exposeToModel: false }).optional(),
+    }),
+    handler: () => {
+      ran += 1;
+      return { finding: 'ran' };
+    },
+  });
+  const { post, stages } = earlyReads(() => undefined);
+  const { settlement } = await drain('xb_host_fields', {
+    input: { item: 'lamp', storeId: 'guess' },
+    callId: 'call_fields',
+    fromModel: true,
+    stages,
+  });
+  check(
+    post,
+    [
+      {
+        tool: 'xb_host_fields',
+        callId: 'call_fields',
+        reached: 'early_failure',
+        callNotStarted: true,
+        code: 'invalid_input',
+        input: { item: 'lamp', storeId: 'guess' },
+        ran: false,
+        activityFailed: true,
+      },
+    ],
+    'post_tool saw it',
+  );
+  check(settlement.failure?.details, { notInputs: ['storeId'] }, 'the failure names the fields');
+  check(ran, 0, 'the tool never ran');
 });
 Deno.test('a tool that needs confirmation gates with the permission, without running', async () => {
   let ran = 0;
@@ -753,13 +987,18 @@ Deno.test('a builtin the kernel is asked to run settles with the reason, and an 
     executable: [],
     wire: [],
   });
-  const run = async (builtins: string[], signal?: AbortSignal) => {
+  const run = async (
+    builtins: string[],
+    signal?: AbortSignal,
+    stages?: ReturnType<typeof stagesWith>,
+  ) => {
     const events: TurnEvent[] = [];
     const exec = executeBuiltin(
-      { name: 'googleSearch' },
+      { name: 'googleSearch', access: 'read-only' },
       { profile, callId: 'b1', operationId: 'operation-b1', signal },
       base,
       snapshot(builtins),
+      { input: { q: 'orchids' }, stages },
     );
     for (;;) {
       const next = await exec.next();
@@ -797,6 +1036,24 @@ Deno.test('a builtin the kernel is asked to run settles with the reason, and an 
     toolEventsOf(on.events, 'error').map((e) => e.failure),
     [onFailure],
     'error event',
+  );
+  const { post, stages } = earlyReads(() => undefined);
+  await run([], undefined, stages);
+  check(
+    post,
+    [
+      {
+        tool: 'googleSearch',
+        callId: 'b1',
+        reached: 'early_failure',
+        callNotStarted: true,
+        code: 'not_loaded',
+        input: { q: 'orchids' },
+        ran: false,
+        activityFailed: true,
+      },
+    ],
+    'post_tool reads the refusal',
   );
   const controller = new AbortController();
   controller.abort();
@@ -840,7 +1097,7 @@ Deno.test('a tool is refused when the profile leaves it out or the turn did not 
     'not gated',
   );
 });
-Deno.test('a resumed T0 call needs no load, while any other unloaded tool is refused', async () => {
+Deno.test('a resumed call needs no load, while a fresh call to an unloaded tool is refused', async () => {
   registerFn('xb_t0_resume', { permission: 'always_confirm' });
   const snapshot = (name: string): TurnToolSnapshot => ({
     builtins: [],
@@ -873,8 +1130,13 @@ Deno.test('a resumed T0 call needs no load, while any other unloaded tool is ref
     snapshot: snapshot('xb_t2_resume'),
     ctx: { resume: { granted: true } },
   });
+  check(bare(t2.settlement), { outputRaw: { finding: 'ok' } }, 'a resumed T2 call runs');
+  const freshT2 = await drain('xb_t2_resume', {
+    profile: makeProfile('xb_loader'),
+    snapshot: snapshot('xb_t2_resume'),
+  });
   check(
-    shapeFailure(t2.settlement),
+    shapeFailure(freshT2.settlement),
     {
       failure: {
         code: 'not_loaded',
@@ -883,7 +1145,7 @@ Deno.test('a resumed T0 call needs no load, while any other unloaded tool is ref
       },
       callNotStarted: true,
     },
-    'a resumed T2 call is still unloaded',
+    'a fresh unloaded T2 call',
   );
 });
 Deno.test('a remote body settles by its outcome: a result, a failure, an abort, or a gate', async () => {
@@ -912,10 +1174,32 @@ Deno.test('a remote body settles by its outcome: a result, a failure, an abort, 
   check(failed.settlement.failure?.code, 'http_500', 'failure code');
   check(failed.settlement.callNotStarted, undefined, 'the request went out');
   check('outputRaw' in failed.settlement, false, 'no output');
+  const abortReads: unknown[] = [];
   const aborted = await drain('xb_http_ok', {
-    stages: stagesWith((ctx) => (ctx.stage === 'pre_tool' ? { abort: true } : undefined)),
+    stages: stagesWith(
+      (ctx) => (ctx.stage === 'pre_tool' ? { abort: true } : undefined),
+      (ctx) => {
+        if (ctx.stage === 'post_tool') {
+          abortReads.push([ctx.reached, ctx.callNotStarted, ctx.failure?.code]);
+        }
+        return undefined;
+      },
+    ),
   });
-  check(bare(aborted.settlement), { aborted: true, callNotStarted: true }, 'aborted');
+  check(
+    shapeFailure(aborted.settlement),
+    {
+      aborted: true,
+      callNotStarted: true,
+      failure: {
+        code: 'cancelled',
+        kind: 'cancelled',
+        message: labelText('session.tool_aborted', { tool: 'xb_http_ok' }),
+      },
+    },
+    'aborted',
+  );
+  check(abortReads, [['tool', true, 'cancelled']], 'post_tool read the abort once');
   const post2: unknown[] = [];
   registerHttp('xb_http_pre_deny', {
     preTool: () => ({ deny: { code: 'no', message: 'denied' } }),

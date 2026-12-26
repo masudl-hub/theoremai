@@ -3,6 +3,7 @@ import { BOUNDARIES, recordOf } from '../guardrails/boundaries.ts';
 import { DETECT_ACTIONS, DETECTORS } from '../guardrails/detectors.ts';
 import { LABEL_KEYS } from '../guardrails/labels.ts';
 import { BLOCKED_REPLY_ON_BLOCK } from '../guardrails/types.ts';
+import type { Equals } from '../kernel/util/exact-type.ts';
 import {
   COMPACTION_METERS,
   COMPACTION_TIMINGS,
@@ -11,12 +12,12 @@ import {
   LIVE_ACTIVITY_HANDLINGS,
   LIVE_END_SENSITIVITIES,
   LIVE_START_SENSITIVITIES,
+  PARTIAL_REPLY_MODES,
   SPEECH_AUDIO_FORMATS,
   STEP_LIMIT_MODES,
   STREAM_MODES,
   THINKING_LEVELS,
-} from '../kernel/schema.ts';
-import type { Equals } from '../kernel/util/exact-type.ts';
+} from '../kernel/vocabulary.ts';
 import { traceAttributesSchema } from '../observability/trace-schema.ts';
 import type { ProfileInterface } from './types.ts';
 
@@ -85,6 +86,9 @@ const hostDetector = z.object({
   actions,
   names: z.array(z.string()),
   find: z.boolean(),
+  contentOf: z
+    .union([z.object({ only: z.array(z.string()) }), z.object({ except: z.array(z.string()) })])
+    .optional(),
 });
 
 const urlAllow = z.object({ hosts: z.array(z.string()), fromTools: z.boolean() });
@@ -139,7 +143,10 @@ const profileOptions = z.record(
 
 const inputs = z.object({
   text: z.boolean(),
-  attachments: z.object({ accept: z.array(z.string()), acceptAttr: z.string() }).nullable(),
+  maxTextChars: z.number().optional(),
+  attachments: z
+    .object({ accept: z.array(z.string()), acceptAttr: z.string(), anotherDevice: z.boolean() })
+    .nullable(),
   voice: z.object({ accept: z.array(z.string()) }).nullable(),
   maxFiles: z.number().optional(),
   maxBytes: z.number().optional(),
@@ -153,6 +160,7 @@ const resumption = z.object({
   allowContinue: z.array(z.enum(CONTINUE_STOP_KINDS)).optional(),
   autoContinue: z.array(z.enum(CONTINUE_STOP_KINDS)).optional(),
   maxContinues: z.number().optional(),
+  partialReply: z.enum(PARTIAL_REPLY_MODES).optional(),
 });
 
 const mediaTurnBehaviour = z.object({ resumption: resumption.optional() });
@@ -162,6 +170,7 @@ const tools = z.object({
   page: z.array(z.string()),
   t2Loader: z.string().optional(),
   parallel: z.boolean().optional(),
+  showData: z.boolean().optional(),
 });
 
 const common = {

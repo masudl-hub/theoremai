@@ -98,7 +98,7 @@ function pipeBrowserToSession(
             forward(session.sendContext({ client: msg.context }));
             return;
           case 'executeTool': {
-            const { type: _type, output, grantId, unanswered, ...call } = msg;
+            const { type: _type, output, grantId, failed, unanswered, ...call } = msg;
             if (grantId) {
               if (!pageResult) throw new Error('Page dispatch result is unavailable');
               forward(
@@ -106,7 +106,7 @@ function pipeBrowserToSession(
                   callId: call.callId,
                   operationId: call.operationId,
                   grantId,
-                  page: unanswered ? { unanswered: true } : { output },
+                  page: unanswered ? { unanswered: true } : failed ? { failed } : { output },
                 }).then((settled) => {
                   if (settled)
                     serverWs.send(

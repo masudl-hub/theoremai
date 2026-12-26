@@ -1,4 +1,5 @@
 import { errorKind, isAbortError, TheoremError } from '../../../guardrails/error.ts';
+import type { MediaHolds } from '../../../guardrails/media-holds.ts';
 import { resolveTraceWriter } from '../../../observability/policy.ts';
 import { writeTrace } from '../../../observability/trace.ts';
 import { buildRecord } from '../../../observability/trace-record.ts';
@@ -14,7 +15,8 @@ import {
 import type { ResolvedObservabilityPolicy } from '../../../observability/types.ts';
 import { liveSentInput } from '../../../providers/live.ts';
 import { KEY_FALLBACK_ROW, type LiveQueueItem } from '../../../providers/types.ts';
-import type { ModelEvent, TurnEventOf } from '../../turn-events.ts';
+import { detachedCrashes } from '../../hook-failure.ts';
+import type { HookName, ModelEvent, TurnEventOf } from '../../turn-events.ts';
 import type {
   InteractionPart,
   ModelBinding,
@@ -51,6 +53,7 @@ import {
   usageAttributes,
 } from '../turn-trace.ts';
 import { sumTokens } from '../usage.ts';
+import { createIngressWatch, type IngressWatch } from './ingress-watch.ts';
 
 type LiveCloser = 'host' | 'provider' | 'theorem';
 
@@ -223,6 +226,8 @@ class LiveTrace {
   private closing?: Promise<void>;
   /** Canaries bound by the turns this session's agent tools ran: scrubbed from every record after. */
   readonly agentCanaries: string[] = [];
+  /** The session's ingress, stamped on each `reconnect` span and on the root at close. */
+  readonly ingress: IngressWatch = createIngressWatch();
 
   constructor(
     private readonly tree: TraceTree,
@@ -278,6 +283,32 @@ class LiveTrace {
       this.bound = { ...bound, binding: { ...bound.binding, keySlot: String(row.keySlot) } };
   }
 
+  /**
+   * A reopen for the tools a loader or a stage added: one `reconnect` span under the root, from the old
+   * socket's close to the new socket's setup. `end` takes the reopen's failure, when it failed.
+   */
+  reconnect(loaded: readonly string[]): (failure?: unknown) => void {
+    const span = this.root.child('reconnect', {
+      attributes: { 'theorem.tools.loaded': [...loaded], ...this.ingress.nextSocket() },
+    });
+    return (failure) => {
+      if (failure === undefined) {
+        span.end();
+        return;
+      }
+      span.set({ 'error.type': errorKind(failure) });
+      span.end({
+        code: 'ERROR',
+        message: failure instanceof Error ? failure.message : String(failure),
+      });
+    };
+  }
+
+  /** The request the reopened socket was set up with, so later responses record its tools. */
+  rebind(change: Pick<ModelRequest, 'wireTools' | 'history' | 'context'>): void {
+    if (this.bound) this.bound = { ...this.bound, request: { ...this.bound.request, ...change } };
+  }
+
   setup(frame: Record<string, unknown>): void {
     this.root.event('theorem.upstream.row', { row: traceJson(frame) });
     this.root.event('theorem.session', { kind: 'setup_complete' });
@@ -330,6 +361,18 @@ class LiveTrace {
   /** One run of the gate on the model's output, on the open response: a decision after it is its. */
   outboundTime(ms: number): void {
     this.response?.call.guardTime('live_output', ms);
+  }
+
+  /** How long the gate held the open response's media, and the longest wait between its chunks. */
+  mediaHolds(holds: MediaHolds): void {
+    this.response?.call.span.set({
+      'theorem.media.chunks': holds.chunks,
+      'theorem.media.untranscribed': holds.untranscribed,
+      'theorem.media.hold_total_ms': Math.round(holds.totalMs),
+      'theorem.media.hold_max_ms': Math.round(holds.maxMs),
+      'theorem.media.long_holds': holds.long,
+      'theorem.media.arrival_gap_max_ms': Math.round(holds.maxArrivalGapMs),
+    });
   }
 
   /** The check on text the host sent into the session, pass or decision, with its time. */
@@ -392,9 +435,11 @@ class LiveTrace {
    */
   toolRecord(callId: string): {
     open: (name: string, attributes: TraceAttributes) => SpanHandle;
+    hookFailed: (hook: HookName, err: unknown) => void;
     finish: () => void;
   } {
     let tree: TraceTree | undefined;
+    const crashes = detachedCrashes(() => tree?.root);
     return {
       open: (name, attributes) => {
         tree = startTrace(name, {
@@ -404,8 +449,9 @@ class LiveTrace {
         });
         return tree.root;
       },
+      hookFailed: (hook, err) => crashes.report(hook, err),
       finish: () => {
-        if (tree) this.write(tree.collect());
+        if (tree) this.write(crashes.into(tree.collect()));
       },
     };
   }
@@ -429,6 +475,7 @@ class LiveTrace {
     this.pendingFrames = [];
     const tokens = sumTokens(this.tokens);
     this.root.set({
+      ...this.ingress.stamp(),
       ...(tokens ? usageAttributes(tokens) : {}),
       'theorem.steps': this.responses,
       ...(aborted ? { 'theorem.stop.kind': 'cancelled' } : {}),

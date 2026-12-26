@@ -12,7 +12,7 @@
  * Live documents mono output).
  */
 
-import { base64ToBytes, bytesToBase64 } from '../../kernel/util/base64.ts';
+import { base64DecodedLength, base64ToBytes, bytesToBase64 } from '../../kernel/util/base64.ts';
 
 const BITS_PER_SAMPLE = 16;
 const RAW_PCM_ESSENCES = new Set(['audio/pcm', 'audio/l16']);
@@ -84,4 +84,41 @@ export function pcmMediaAsWav(media: { mimeType: string; data: string }): {
   if (!format) return media;
   const wav = wrapPcmAsWav(base64ToBytes(media.data), format);
   return { mimeType: 'audio/wav', data: bytesToBase64(wav) };
+}
+
+/** Base64 characters that spell a canonical WAV header (44 bytes). */
+const WAV_HEADER_CHARS = 60;
+const WAV_HEADER_BYTES = 44;
+const BASE64_HEAD = /^[A-Za-z0-9+/]{60}$/;
+const MS_PER_SECOND = 1000;
+
+/** The byte rate of a canonical WAV header (`wrapPcmAsWav`'s), or undefined for any other bytes. */
+function wavByteRate(header: Uint8Array): number | undefined {
+  if (header.length < WAV_HEADER_BYTES) return undefined;
+  const view = new DataView(header.buffer, header.byteOffset, header.byteLength);
+  const tag = (offset: number) => String.fromCharCode(...header.subarray(offset, offset + 4));
+  if (tag(0) !== 'RIFF' || tag(8) !== 'WAVE' || tag(12) !== 'fmt ' || tag(36) !== 'data') {
+    return undefined;
+  }
+  const byteRate = view.getUint32(28, true);
+  return byteRate > 0 ? byteRate : undefined;
+}
+
+/**
+ * How long `media` plays, in milliseconds: raw PCM whose MIME type names its rate, or a canonical
+ * WAV (as `pcmMediaAsWav` writes it). Undefined for any other audio, whose length is not read.
+ */
+export function audioDurationMs(media: { mimeType: string; data: string }): number | undefined {
+  const bytes = base64DecodedLength(media.data);
+  const format = pcmFormatFromMime(media.mimeType);
+  if (format) {
+    return (bytes / (format.sampleRate * format.channels * (BITS_PER_SAMPLE / 8))) * MS_PER_SECOND;
+  }
+  if (parseMime(media.mimeType).essence !== 'audio/wav') return undefined;
+  const head = media.data.slice(0, WAV_HEADER_CHARS);
+  if (!BASE64_HEAD.test(head)) return undefined;
+  const byteRate = wavByteRate(base64ToBytes(head));
+  return byteRate === undefined
+    ? undefined
+    : ((bytes - WAV_HEADER_BYTES) / byteRate) * MS_PER_SECOND;
 }

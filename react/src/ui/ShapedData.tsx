@@ -3,7 +3,6 @@ import { Collapsible, CollapsibleGroup } from '@astryxdesign/core/Collapsible';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
 import { useLocale } from '@astryxdesign/core/i18n';
-import { type LightboxMedia, useLightbox } from '@astryxdesign/core/Lightbox';
 import { Link } from '@astryxdesign/core/Link';
 import { List, ListItem } from '@astryxdesign/core/List';
 import { Markdown } from '@astryxdesign/core/Markdown';
@@ -14,7 +13,6 @@ import { Thumbnail } from '@astryxdesign/core/Thumbnail';
 import { ToggleButton } from '@astryxdesign/core/ToggleButton';
 import { Token } from '@astryxdesign/core/Token';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconCode, IconEye } from '@tabler/icons-react';
 import type { InteractionPart } from '@theoremjs/agents';
 import {
   fieldLabel,
@@ -39,10 +37,13 @@ import {
 } from '@theoremjs/web/client';
 import { Component, type CSSProperties, type ReactNode, useMemo, useState } from 'react';
 import { Arrive, useArrive } from './arrive.tsx';
+import { Icons } from './icons.ts';
+import { keyNamer } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
 import { useMarkdownPlugins } from './markdown-plugins.tsx';
+import { type MediaViewerItem, useMediaViewer } from './media-viewer.tsx';
 import { keyedByContent } from './row-keys.ts';
-import { VoiceNote } from './VoiceNote.tsx';
+import { VoicePart } from './VoicePart.tsx';
 
 /**
  * Tool call data and structured replies drawn by their shape instead of as
@@ -59,7 +60,7 @@ import { VoiceNote } from './VoiceNote.tsx';
  *   its title field and tagged with its place or kind;
  * - a list of plain values → tokens;
  * - a list of parts (text, image, audio, video, document) → in order: text as
- *   prose, images and videos as Thumbnails sharing one Lightbox, audio as a
+ *   prose, images and videos as Thumbnails sharing one viewer, audio as a
  *   voice note, a document as a token;
  * - a string holding JSON → what it holds;
  * - a plain value → text, a link, a date, Yes/No, or a dash.
@@ -163,8 +164,9 @@ function DataTable({
   rows: readonly Row[];
   units?: Row;
 }) {
+  const nameOf = keyNamer(useLabels());
   const tableColumns: TableColumn<TableRow>[] = columns.map((key, index) => {
-    const { label, unit } = fieldLabel(key, units);
+    const { label, unit } = fieldLabel(key, units, nameOf);
     return {
       key: `c${String(index)}`,
       header: unit ? `${label} (${unit})` : label,
@@ -188,11 +190,12 @@ function DataTable({
 
 /** A list row's extra fields and tags, at its end. */
 function ListRowEnd({ row }: { row: ListRow }) {
+  const nameOf = keyNamer(useLabels());
   if (row.tags.length + row.extras.length === 0) return undefined;
   return (
     <HStack gap={2} vAlign="center">
       {row.extras.map(([key, value]) => {
-        const { label, unit } = fieldReading(key, value);
+        const { label, unit } = fieldReading(key, value, undefined, nameOf);
         return (
           <Text key={key} type="supporting" color="secondary">
             {label} <Plain value={value} unit={unit} />
@@ -349,11 +352,12 @@ function ArrivingFieldSection({ shown, depth }: { shown: Section; depth: number 
 }
 
 function Fields({ row, depth, units }: { row: Row; depth: number; units?: Row }) {
-  const { plain, sections } = splitFields(row);
+  const nameOf = keyNamer(useLabels());
+  const { plain, sections } = splitFields(row, nameOf);
   const fields = plain.length > 0 && (
     <MetadataList label={{ position: 'start', width: '40%' }}>
       {plain.map(([key, value]) => {
-        const { label, unit } = fieldReading(key, value, units);
+        const { label, unit } = fieldReading(key, value, units, nameOf);
         return (
           <MetadataListItem key={key} label={label}>
             {Array.isArray(unpacked(value)) ? (
@@ -403,12 +407,12 @@ function viewable(part: InteractionPart): part is MediaPart & { type: 'image' | 
   return part.type === 'image' || part.type === 'video';
 }
 
-/** A list of parts in its own order; every image and video opens in one Lightbox, so the arrows walk them all. */
+/** A list of parts in its own order; every image and video opens in one viewer, so the arrows walk them all. */
 function Parts({ parts }: { parts: readonly InteractionPart[] }) {
   const t = useLabels();
   const shown = parts.slice(0, MAX_ROWS);
-  const media: LightboxMedia[] = [];
-  /** Each viewable part's place in the Lightbox, by its place in the list. */
+  const media: MediaViewerItem[] = [];
+  /** Each viewable part's place in the viewer, by its place in the list. */
   const slides = new Map<number, number>();
   shown.forEach((part, index) => {
     if (!viewable(part)) return;
@@ -418,7 +422,7 @@ function Parts({ parts }: { parts: readonly InteractionPart[] }) {
     });
     media.push({ src: partSrc(part), alt, type: part.type });
   });
-  const lightbox = useLightbox({ media, hasZoom: true });
+  const lightbox = useMediaViewer(media);
   return (
     <VStack gap={2}>
       {shown.map((part, index) => {
@@ -438,7 +442,9 @@ function Parts({ parts }: { parts: readonly InteractionPart[] }) {
           );
         }
         if (part.type === 'audio') {
-          return <VoiceNote key={key} src={partSrc(part)} mimeType={part.mimeType} />;
+          return (
+            <VoicePart key={key} from="assistant" src={partSrc(part)} mimeType={part.mimeType} />
+          );
         }
         return <Token key={key} label={part.mimeType} size="sm" />;
       })}
@@ -582,8 +588,8 @@ export function ShapedData({ value: raw, title, lead, ledKeys = [] }: ShapedData
             tooltip={t(view === 'json' ? '@theorem.data.shaped' : '@theorem.data.json')}
             size="sm"
             isIconOnly
-            icon={<Icon icon={IconEye} size="sm" />}
-            pressedIcon={<Icon icon={IconCode} size="sm" />}
+            icon={<Icon icon={Icons.viewRendered} size="sm" />}
+            pressedIcon={<Icon icon={Icons.viewSource} size="sm" />}
             isPressed={view === 'json'}
             onPressedChange={(isJson) => {
               setView(isJson ? 'json' : 'data');

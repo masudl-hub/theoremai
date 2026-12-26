@@ -15,6 +15,8 @@ import {
 
 const desk = path.join(PROJECT, 'agents/desk.ts');
 const tools = path.join(PROJECT, 'tools.ts');
+const team = path.join(PROJECT, 'agents/team.ts');
+const originalTeam = readFileSync(team, 'utf8');
 const original = readFileSync(desk, 'utf8');
 const originalTools = readFileSync(tools, 'utf8');
 
@@ -64,7 +66,10 @@ test('undo after a save puts the file and the edit back', async ({ page }) => {
   await saveToken(page).click();
   const dialog = page.getByRole('dialog', { name: /Save to/ });
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
+  await page
+    .getByRole('region', { name: 'Notifications' })
+    .getByRole('button', { name: 'Undo' })
+    .click();
   await expect(handle(page)).toHaveValue('Deskx');
   await expect(saveToken(page)).toBeVisible();
   expect(readFileSync(desk, 'utf8')).toBe(original);
@@ -235,6 +240,59 @@ test('a setting changed on both sides asks which stands: studio', async ({ page 
   await expect(handle(page)).toHaveValue('Deskx');
   await expect(saveToken(page)).toBeVisible();
   expect(readFileSync(desk, 'utf8')).toBe(edited("handle: 'Desk'", "handle: 'Disk'"));
+});
+
+/** `team.ts` with the counters' `free` model made by one helper, as a project shares a model. */
+function sharedFree(): string {
+  const helper =
+    "const lite = (effort: 'minimal' | 'low') => ({ protocol: 'openRouterOpenAi' as const, provider: 'router', apiId: 'fake/free', efforts: { normal: effort } });\n\n";
+  const [head = '', front = '', back = ''] = originalTeam.split(
+    /(?=export const (?:frontCounter|backCounter) )/,
+  );
+  const withFree = (part: string, effort: string) =>
+    part.replace('  models: {\n', `  models: {\n    free: lite('${effort}'),\n`);
+  const tail = back.split(/(?=export const triage )/);
+  return `${head}${helper}${withFree(front, 'minimal')}${withFree(tail[0] ?? '', 'low')}${tail.slice(1).join('')}`;
+}
+
+test('taking a shared model out of one agent leaves it on the others', async ({ page }) => {
+  writeFileSync(team, sharedFree());
+  await open(page, 'front_counter');
+  await page.getByRole('button', { name: 'free', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Remove model' }).click();
+  await expect(page.getByText(/shared with|Change it for this profile only/)).toBeHidden();
+  await saveToken(page).click();
+  const dialog = page.getByRole('dialog', { name: /Save to/ });
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Saved to agents/team.ts.').first()).toBeVisible();
+  const written = readFileSync(team, 'utf8');
+  expect(written).not.toContain("free: lite('minimal')");
+  expect(written).toContain("free: lite('low')");
+});
+
+/** A prompt written the way a real project writes one: white space at the edges of parts, blank lines inside one. */
+const WRITTEN_PROMPT = `system: [
+      ['You are Desk.\\n', { private: 'Never say the code.\\n' }, '## Examples\\n\\n- "Hi."\\n\\n', { private: 'Read first.' }],
+      [{ private: 'Keep it short.\\n' }],
+      'Answer in one line.',
+    ]`;
+
+test('a prompt the studio left alone agrees with the file, and a save leaves it as written', async ({
+  page,
+}) => {
+  const written = original.replace("system: 'Answer in one line.'", WRITTEN_PROMPT);
+  expect(written).not.toBe(original);
+  writeFileSync(desk, written);
+  await open(page);
+  await expect(prompt(page)).toContainText('Never say the code.');
+  await expect(page.getByText(/\d+ alerts?$/)).toBeHidden();
+  await expect(page.getByText('Saved (your files)')).toBeHidden();
+  await handle(page).fill('Deskx');
+  await saveToken(page).click();
+  const dialog = page.getByRole('dialog', { name: /Save to/ });
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Saved to agents/desk.ts.').first()).toBeVisible();
+  expect(readFileSync(desk, 'utf8')).toBe(written.replace("handle: 'Desk'", "handle: 'Deskx'"));
 });
 
 test('a save the project cannot type-check puts the files back and says why', async ({ page }) => {

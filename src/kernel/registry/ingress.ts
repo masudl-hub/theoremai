@@ -1,9 +1,8 @@
-import { wrapContext, wrapUserData } from '../../guardrails/canary.ts';
+import { stripUserFences, wrapContext, wrapUserData } from '../../guardrails/canary.ts';
 import { TheoremError } from '../../guardrails/error.ts';
 import { labelText } from '../../guardrails/labels.ts';
 import { contextText } from '../../guardrails/sanitize.ts';
-import { synthesizeRepairPrompt } from '../engine/repair.ts';
-import { CONTEXT_SENDERS } from '../schema.ts';
+import { type ItemFixForm, synthesizeRepairPrompt } from '../engine/repair.ts';
 import { CONTINUE_INSTRUCTION_TYPES } from '../stop.ts';
 import type {
   ImageResponseFormat,
@@ -12,10 +11,12 @@ import type {
   Profile,
   ProfileSpeechSpec,
   TurnBlob,
+  TurnContext,
   TurnMediaRef,
   TurnRequest,
   TurnSpeech,
 } from '../types.ts';
+import { CONTEXT_SENDERS } from '../vocabulary.ts';
 import { isTurnMediaRef } from './attachments.ts';
 import { mediaKindForMime, mimeEssence, profileInputs } from './catalog.ts';
 
@@ -121,7 +122,7 @@ function resolveImageFormat(profile: Profile): ImageResponseFormat | null {
 function assertMediaMime(mime: string): MediaInputKind {
   const kind = mediaKindForMime(mime);
   if (!kind) {
-    throw new TheoremError('input', `MIME '${mime}' is not a supported media input type`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    throw new TheoremError('input', `'${mime}' is not a MIME type`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
   }
   return kind;
 }
@@ -139,7 +140,11 @@ function mediaParts(blobs: Array<TurnBlob | TurnMediaRef>): InteractionPart[] {
   });
 }
 
-function extractTextPart(profile: Profile, req: TurnRequest): InteractionPart | null {
+function extractTextPart(
+  profile: Profile,
+  req: TurnRequest,
+  form?: ItemFixForm,
+): InteractionPart | null {
   const { text, repair, history } = req.input ?? {};
   if (profile.type === 'speech' && !text?.trim()) {
     throw new TheoremError('request', `Profile ${profile.id} (speech) requires text input`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
@@ -149,13 +154,18 @@ function extractTextPart(profile: Profile, req: TurnRequest): InteractionPart | 
   }
   // why: A repair is the kernel's, not the user's, so it applies even when the profile takes no user text.
   const promptText = repair
-    ? synthesizeRepairPrompt({ profile, repair, history })
+    ? synthesizeRepairPrompt({ profile, repair, history, form })
     : (continueText(profile, req) ?? text);
   // why: A speech model reads its input aloud, fence and all; it follows no instruction, so none needs fencing.
   if (profile.type === 'speech') {
     return promptText ? { type: 'text', text: promptText } : null;
   }
-  const blocks = [...contextBlocks(req), ...(promptText ? [wrapUserData(promptText)] : [])];
+  // why: The kernel's request for refused items is the runtime's, not the person's: fenced as user data, the model read it as data and answered in text.
+  const message =
+    repair && form?.kind === 'items'
+      ? stripUserFences(promptText ?? '')
+      : promptText && wrapUserData(promptText, req.input?.messageId);
+  const blocks = [...contextBlocks(req), ...(message ? [message] : [])];
   return blocks.length > 0 ? { type: 'text', text: blocks.join('\n\n') } : null;
 }
 
@@ -195,9 +205,13 @@ function extractMediaParts(profile: Profile, req: TurnRequest): InteractionPart[
   return [...pinnedReferenceParts(profile), ...mediaParts(files), ...mediaParts(clips)];
 }
 
-function resolveInputParts(profile: Profile, req: TurnRequest): InteractionPart[] {
+function resolveInputParts(
+  profile: Profile,
+  req: TurnRequest,
+  form?: ItemFixForm,
+): InteractionPart[] {
   const parts: InteractionPart[] = [];
-  const textPart = extractTextPart(profile, req);
+  const textPart = extractTextPart(profile, req, form);
   if (textPart) {
     parts.push(textPart);
   }
@@ -205,26 +219,41 @@ function resolveInputParts(profile: Profile, req: TurnRequest): InteractionPart[
   return parts;
 }
 
-/** Refuses context from a sender the profile's `inputs.context` does not list, and a package over its `maxChars`. */
-function assertTurnContext(profile: Profile, req: TurnRequest): void {
-  const context = req.input?.context;
-  if (!context) return;
+/** Why the profile's `inputs.context` does not take `context`: a sender it does not list, or a package over its `maxChars`. */
+function turnContextProblem(profile: Profile, context: TurnContext): string | undefined {
   const spec = profileInputs(profile)?.context;
   for (const [sender, value] of Object.entries(context)) {
     if (value === undefined) continue;
     const allowed = (CONTEXT_SENDERS as readonly string[]).includes(sender);
     if (!allowed || !spec?.from.some((from) => from === sender)) {
-      throw new TheoremError(
-        'request',
-        `Profile ${profile.id} takes no context from '${sender}'`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-      );
+      return `Profile ${profile.id} takes no context from '${sender}'`; // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     }
     if (contextText(value).length > spec.maxChars) {
-      throw new TheoremError(
-        'request',
-        `Profile ${profile.id}: context from '${sender}' is over inputs.context.maxChars (${String(spec.maxChars)})`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-      );
+      return `Profile ${profile.id}: context from '${sender}' is over inputs.context.maxChars (${String(spec.maxChars)})`; // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     }
+  }
+  return undefined;
+}
+
+/**
+ * Whether the profile's `inputs.context` takes the host's context, so the host may mark a history
+ * message or an inject `from: 'server'`. `maxChars` caps the package a turn opens with, not these:
+ * history the host holds has its own budget.
+ */
+function profileTakesHostContext(profile: Profile): boolean {
+  return profileInputs(profile)?.context?.from.includes('server') === true;
+}
+
+/**
+ * Refuses context from a sender the profile's `inputs.context` does not list, a package over its
+ * `maxChars`, and a history message marked the host's context when the profile takes none.
+ */
+function assertTurnContext(profile: Profile, req: TurnRequest): void {
+  const context = req.input?.context;
+  const problem = context ? turnContextProblem(profile, context) : undefined;
+  if (problem) throw new TheoremError('request', problem);
+  if (req.input?.history?.some((m) => m.from !== undefined) && !profileTakesHostContext(profile)) {
+    throw new TheoremError('request', `Profile ${profile.id} takes no context from 'server'`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
   }
 }
 
@@ -233,7 +262,9 @@ export {
   assertSpeechRole,
   assertTranscriptionRole,
   assertTurnContext,
+  profileTakesHostContext,
   resolveImageFormat,
   resolveInputParts,
   resolveSpeech,
+  turnContextProblem,
 };

@@ -8,7 +8,7 @@ import {
   assertThrows,
 } from '../../src/kernel/engine/assert.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
-import type { ToolImageLimits } from '../../src/kernel/tools/types.ts';
+import type { ToolImageLimits, ToolMediaEntry } from '../../src/kernel/tools/types.ts';
 import { toolEventsOf } from '../fixtures/events.ts';
 import { geminiModels } from '../fixtures/models.ts';
 import { invokeRegisteredTool } from '../fixtures/test-tools.ts';
@@ -20,8 +20,10 @@ const API = 'https://api.example.com/shots';
 function registerShotTool(
   name: string,
   shots: string[],
-  blockSecrets = false,
+  secretsAt: Partial<Record<'tool_output_http' | 'tool_shown_http', 'block' | 'redact'>> = {},
   imageLimits?: ToolImageLimits,
+  entries: (shots: string[]) => ToolMediaEntry[] = (shots) => shots.map((url) => ({ url })),
+  extra: { exposeToModel?: boolean } = {},
 ): void {
   registerTool({
     type: 'http',
@@ -39,8 +41,9 @@ function registerShotTool(
       shots: z.array(z.string()),
       note: z.string().optional(),
     }),
-    images: (output) => output.shots,
+    media: (output) => entries(output.shots),
     ...(imageLimits ? { imageLimits } : {}),
+    ...extra,
   });
   registerProfile(
     defineProfile({
@@ -53,13 +56,7 @@ function registerShotTool(
       inputs: { text: true },
       guardrails: {
         quota: { perDay: 10 },
-        ...(blockSecrets
-          ? {
-              detect: {
-                credentials: { at: { tool_output_http: 'block' as const } },
-              },
-            }
-          : {}),
+        ...(Object.keys(secretsAt).length ? { detect: { credentials: { at: secretsAt } } } : {}),
       },
     }),
   );
@@ -101,7 +98,7 @@ async function run(name: string, files: Record<string, Response>) {
   }
 }
 
-Deno.test('a tool that names a picture hands the model the image, fetched', async () => {
+Deno.test('a tool that names a picture hands the model the image, fetched, and keeps it unsent', async () => {
   registerShotTool('shot_ok', ['https://cdn.example.com/a.png']);
   const events = await run('shot_ok', {
     'https://cdn.example.com/a.png': png(),
@@ -149,13 +146,13 @@ Deno.test('with no image limits, every picture named is fetched', async () => {
 });
 
 Deno.test('imageLimits.count keeps the first pictures named', async () => {
-  registerShotTool('shot_many', SEVEN, false, { count: 4 });
+  registerShotTool('shot_many', SEVEN, {}, { count: 4 });
   const events = await run('shot_many', Object.fromEntries(SEVEN.map((url) => [url, png()])));
   assertEquals(toolEventsOf(events, 'complete')[0]?.parts?.length, 4);
 });
 
 Deno.test('a picture past imageLimits.bytes is left out', async () => {
-  registerShotTool('shot_small', SEVEN.slice(0, 3), false, { bytes: PNG.length - 1 });
+  registerShotTool('shot_small', SEVEN.slice(0, 3), {}, { bytes: PNG.length - 1 });
   const events = await run('shot_small', Object.fromEntries(SEVEN.map((url) => [url, png()])));
   assertEquals(toolEventsOf(events, 'complete')[0]?.parts ?? [], []);
   assertStringIncludes(
@@ -165,7 +162,7 @@ Deno.test('a picture past imageLimits.bytes is left out', async () => {
 });
 
 Deno.test('pictures past imageLimits.totalBytes are left out', async () => {
-  registerShotTool('shot_total', SEVEN.slice(0, 3), false, { totalBytes: 2 * PNG_BASE64.length });
+  registerShotTool('shot_total', SEVEN.slice(0, 3), {}, { totalBytes: 2 * PNG_BASE64.length });
   const events = await run('shot_total', Object.fromEntries(SEVEN.map((url) => [url, png()])));
   assertEquals(toolEventsOf(events, 'complete')[0]?.parts?.length, 2);
   assertStringIncludes(toolEventsOf(events, 'warning')[0]?.warning.message ?? '', 'byte total');
@@ -178,7 +175,7 @@ Deno.test('registration refuses image limits that are not whole numbers, or some
     [{ totalBytes: -1 }, 'imageLimits.totalBytes'],
     [{ timeoutMs: 0 }, 'timeoutMs'],
   ] as const) {
-    assertThrows(() => registerShotTool('shot_refused', [], false, limits), Error, field);
+    assertThrows(() => registerShotTool('shot_refused', [], {}, limits), Error, field);
   }
 });
 
@@ -193,8 +190,38 @@ Deno.test('an address that is not https is a warning, not a failed call', async 
   assertEquals(toolEventsOf(events, 'error'), []);
 });
 
+Deno.test('a reference that breaks the part shape is a warning, not a failed call', async () => {
+  registerShotTool('shot_bad_ref', [], {}, undefined, () => [
+    { type: 'document', mimeType: 'application/pdf', uri: '' },
+  ]);
+  const events = await run('shot_bad_ref', {});
+  const [complete] = toolEventsOf(events, 'complete');
+  assertEquals(complete?.parts, undefined);
+  const [warning] = toolEventsOf(events, 'warning');
+  assertEquals(warning?.warning.code, 'images_unfetched');
+  assertStringIncludes(warning?.warning.message ?? '', 'a reference that is not a part (uri:');
+  assertEquals(toolEventsOf(events, 'error'), []);
+});
+
+Deno.test("a reference's address and metadata are read where the person sees it", async () => {
+  registerShotTool('shot_shown', [], { tool_shown_http: 'redact' }, undefined, () => [
+    {
+      type: 'document',
+      mimeType: 'application/pdf',
+      uri: `https://files.example.com/card.pdf?key=${TEST_OPENAI_KEY}`,
+      metadata: { caption: `card ${TEST_OPENAI_KEY}` },
+    },
+  ]);
+  const events = await run('shot_shown', {});
+  const [complete] = toolEventsOf(events, 'complete');
+  assertEquals(complete?.parts?.length, 1);
+  assertEquals(JSON.stringify(complete?.parts).includes(TEST_OPENAI_KEY), false);
+});
+
 Deno.test('a result the output guard blocks fetches no pictures', async () => {
-  registerShotTool('shot_blocked', ['https://cdn.example.com/a.png'], true);
+  registerShotTool('shot_blocked', ['https://cdn.example.com/a.png'], {
+    tool_output_http: 'block',
+  });
   secretFor.set('shot_blocked', TEST_OPENAI_KEY);
   let fetched = 0;
   const files = {
@@ -207,4 +234,110 @@ Deno.test('a result the output guard blocks fetches no pictures', async () => {
   assertEquals(fetched, 0);
   assertEquals(toolEventsOf(events, 'error').length, 1);
   assertEquals(toolEventsOf(events, 'complete')[0]?.parts, undefined);
+});
+
+Deno.test('a picture the tool sends is marked sent, and the model reads it the same', async () => {
+  registerShotTool('shot_sent', ['https://cdn.example.com/a.png'], {}, undefined, (shots) =>
+    shots.map((url) => ({ url, sent: true as const })),
+  );
+  const events = await run('shot_sent', { 'https://cdn.example.com/a.png': png() });
+  const [complete] = toolEventsOf(events, 'complete');
+  assertEquals(complete?.parts, [
+    { type: 'image', mimeType: 'image/png', data: PNG_BASE64, sent: true },
+  ]);
+});
+
+Deno.test('a reference is shown, never fetched, and its address reaches no text the model reads', async () => {
+  const uri = 'gs://bucket/private/report.pdf';
+  registerShotTool('shot_ref', ['https://cdn.example.com/a.png'], {}, undefined, (shots) => [
+    ...shots.map((url) => ({ url })),
+    { type: 'document', mimeType: 'application/pdf', uri },
+  ]);
+  let fetchedRef = 0;
+  const files = {
+    'https://cdn.example.com/a.png': png(),
+    get [uri]() {
+      fetchedRef++;
+      return png();
+    },
+  };
+  const events = await run('shot_ref', files);
+  const [complete] = toolEventsOf(events, 'complete');
+  assertEquals(fetchedRef, 0);
+  assertEquals(complete?.parts, [
+    { type: 'image', mimeType: 'image/png', data: PNG_BASE64 },
+    { type: 'document', mimeType: 'application/pdf', uri },
+  ]);
+  assertEquals((complete?.readBack ?? '').includes(uri), false);
+  assertStringIncludes(complete?.readBack ?? '', 'https://cdn.example.com/a.png');
+});
+
+Deno.test('a tool that names only references writes no pictures note', async () => {
+  const uri = 'gs://bucket/clip.mp4';
+  registerShotTool('shot_only_ref', [], {}, undefined, () => [
+    { type: 'video', mimeType: 'video/mp4', uri, metadata: { caption: 'Clip' } },
+  ]);
+  const events = await run('shot_only_ref', {});
+  const [complete] = toolEventsOf(events, 'complete');
+  assertEquals(complete?.parts, [
+    { type: 'video', mimeType: 'video/mp4', uri, metadata: { caption: 'Clip' } },
+  ]);
+  assertEquals((complete?.readBack ?? '').includes('Pictures shown'), false);
+  assertEquals((complete?.readBack ?? '').includes(uri), false);
+});
+
+Deno.test('a hidden HTTP tool shows what it sent and the model reads only Completed.', async () => {
+  const uri = 'gs://bucket/private/report.pdf';
+  registerShotTool(
+    'shot_hidden',
+    ['https://cdn.example.com/a.png', 'https://cdn.example.com/b.png'],
+    {},
+    undefined,
+    ([a, b]) => [
+      { url: a ?? '', sent: true },
+      { url: b ?? '' },
+      { type: 'document', mimeType: 'application/pdf', uri },
+    ],
+    { exposeToModel: false },
+  );
+  let fetchedB = 0;
+  const files = {
+    'https://cdn.example.com/a.png': png(),
+    get 'https://cdn.example.com/b.png'() {
+      fetchedB++;
+      return png();
+    },
+  };
+  const events = await run('shot_hidden', files);
+  const [complete] = toolEventsOf(events, 'complete');
+  assertEquals(fetchedB, 0);
+  assertEquals(complete?.hidden, true);
+  assertEquals(
+    complete?.readBack,
+    '<tool_data tool="shot_hidden" origin="http">\nCompleted.\n</tool_data>',
+  );
+  assertEquals(complete?.parts, [
+    { type: 'image', mimeType: 'image/png', data: PNG_BASE64, sent: true },
+    { type: 'document', mimeType: 'application/pdf', uri },
+  ]);
+  assertEquals((complete?.output as { shots?: string[] } | undefined)?.shots?.length, 2);
+  assertEquals(toolEventsOf(events, 'warning'), []);
+});
+
+Deno.test('a hidden HTTP tool is read where the person sees it, not where the model reads', async () => {
+  const sent = (shots: string[]) => shots.map((url) => ({ url, sent: true as const }));
+  registerShotTool('shot_hidden_out', [], { tool_output_http: 'block' }, undefined, sent, {
+    exposeToModel: false,
+  });
+  secretFor.set('shot_hidden_out', TEST_OPENAI_KEY);
+  const out = await run('shot_hidden_out', {});
+  assertEquals(toolEventsOf(out, 'error'), []);
+  assertEquals(toolEventsOf(out, 'complete')[0]?.hidden, true);
+
+  registerShotTool('shot_hidden_shown', [], { tool_shown_http: 'redact' }, undefined, sent, {
+    exposeToModel: false,
+  });
+  secretFor.set('shot_hidden_shown', TEST_OPENAI_KEY);
+  const shown = await run('shot_hidden_shown', {});
+  assertEquals(JSON.stringify(toolEventsOf(shown, 'complete')).includes(TEST_OPENAI_KEY), false);
 });

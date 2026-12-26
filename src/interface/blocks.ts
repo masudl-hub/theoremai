@@ -6,9 +6,10 @@ import type {
   TurnEvent,
   TurnEventOf,
 } from '../kernel/types.ts';
+import { messageParts } from '../kernel/user-parts.ts';
 import { partialJsonObject } from '../kernel/util/partial-json.ts';
+import { LiveRenderables } from './client-renderable.ts';
 import { applyToolDraft, applyToolEvent } from './tool-calls.ts';
-import { collectPromotedMediaFromToolOutput } from './tool-media.ts';
 import type {
   CitationBlock,
   FoldTurnEventsOptions,
@@ -62,10 +63,10 @@ function appendText(
 }
 
 /**
- * A decision made while text streams goes ahead of that text's block, so the block stays last and
- * the rest of the text joins it.
+ * A decision made while text streams, or the notice of a call that failed and went on, goes ahead
+ * of that text's block, so the block stays last and the rest of the text joins it.
  */
-function addGuardrailBlock(blocks: TranscriptBlock[], block: TranscriptBlock): void {
+function addAheadOfText(blocks: TranscriptBlock[], block: TranscriptBlock): void {
   const last = blocks.at(-1);
   const streaming = last?.kind === 'text' || last?.kind === 'thought';
   blocks.splice(streaming ? blocks.length - 1 : blocks.length, 0, block);
@@ -178,24 +179,25 @@ function foldCitation(
   });
 }
 
-function appendPromotedToolMedia(
-  blocks: TranscriptBlock[],
-  tool: ToolCallEvent,
+/** The `user-text` block of one injected message; none when it has no words and no refs. */
+function userTextBlocks(
+  text: string,
+  said: Pick<InjectedMessages, 'userParts' | 'answers'>,
   idPrefix: string,
-  seenUrls: Set<string>,
-): void {
-  if (tool.phase !== 'complete' || tool.output === undefined) return;
-  for (const media of collectPromotedMediaFromToolOutput(tool.output)) {
-    if (seenUrls.has(media.url)) continue;
-    seenUrls.add(media.url);
-    blocks.push({
+  host: { host?: InjectedMessages['host'] },
+): TranscriptBlock[] {
+  const { userParts: parts, answers } = said;
+  if (!text && !parts) return [];
+  return [
+    {
       id: nextBlockId(idPrefix),
-      kind: 'media',
-      mimeType: media.mimeType,
-      url: media.url,
-      ...(media.previewUrl ? { previewUrl: media.previewUrl } : {}),
-    });
-  }
+      kind: 'user-text',
+      text,
+      ...(parts ? { parts } : {}),
+      ...(answers ? { answers } : {}),
+      ...host,
+    },
+  ];
 }
 
 /**
@@ -203,14 +205,26 @@ function appendPromotedToolMedia(
  * text, then a block per file. A message from anyone else (a host's note) is not the user's to show.
  */
 function injectedBlocks(inject: InjectedMessages, idPrefix: string): TranscriptBlock[] {
+  const host = inject.host === undefined ? {} : { host: inject.host };
+  const userParts = messageParts(inject.userParts);
+  let said: Pick<InjectedMessages, 'userParts' | 'answers'> | undefined = {
+    ...(userParts ? { userParts } : {}),
+    ...(inject.answers ? { answers: inject.answers } : {}),
+  };
   return inject.messages.flatMap((message) => {
     if (message.role !== 'user') return [];
     const parts = message.parts ?? [];
+    // why: The inject's parts and answers are one message's: the first of the user's takes them.
+    const takeSaid = () => {
+      const taken = said ?? {};
+      said = undefined;
+      return taken;
+    };
     const text = [message.content ?? '', ...parts.map((part) => ('text' in part ? part.text : ''))]
       .join('')
       .trim();
     return [
-      ...(text ? [{ id: nextBlockId(idPrefix), kind: 'user-text' as const, text }] : []),
+      ...userTextBlocks(text, takeSaid(), idPrefix, host),
       ...parts.flatMap((part): TranscriptBlock[] =>
         'text' in part
           ? []
@@ -222,7 +236,8 @@ function injectedBlocks(inject: InjectedMessages, idPrefix: string): TranscriptB
                 mimeType: part.mimeType,
                 ...('data' in part
                   ? { sizeBytes: Math.floor((part.data.length * 3) / 4), data: part.data }
-                  : { sizeBytes: 0 }),
+                  : { sizeBytes: 0, uri: part.uri, type: part.type }),
+                ...host,
               },
             ],
       ),
@@ -233,12 +248,15 @@ function injectedBlocks(inject: InjectedMessages, idPrefix: string): TranscriptB
 /** Turns a user draft into transcript blocks: a `user-text` block for the trimmed text, then one block per attachment and per voice clip. */
 function buildUserTurnBlocks(draft: UserTurnDraft, idPrefix = 'user'): TranscriptBlock[] {
   const blocks: TranscriptBlock[] = [];
-  const text = draft.text?.trim();
-  if (text) {
+  const text = draft.text?.trim() ?? '';
+  const parts = messageParts(draft.parts);
+  if (text || parts) {
     blocks.push({
       id: nextBlockId(idPrefix),
       kind: 'user-text',
       text,
+      ...(parts ? { parts } : {}),
+      ...(draft.answers ? { answers: draft.answers } : {}),
     });
   }
   for (const file of draft.attachments ?? []) {
@@ -281,7 +299,13 @@ function standaloneBlock(event: TurnEvent, idPrefix: string): TranscriptBlock | 
     case 'evidence':
       return { id: nextBlockId(idPrefix), kind: 'evidence', evidence: event.evidence };
     case 'late_results':
-      return { id: nextBlockId(idPrefix), kind: 'late-results', text: event.text };
+      return {
+        id: nextBlockId(idPrefix),
+        kind: 'late-results',
+        text: event.text,
+        operationIds: event.operationIds,
+        inReply: event.inReply,
+      };
     case 'error':
       return event.error
         ? { id: nextBlockId(idPrefix), kind: 'error', message: event.error }
@@ -301,7 +325,9 @@ function standaloneBlock(event: TurnEvent, idPrefix: string): TranscriptBlock | 
 }
 
 /**
- * The media a tool returned beside its output, where the call stands in the reply.
+ * The media a tool returned beside its output, where the call stands in the reply: bytes, `sent`
+ * when the tool sent them to the person, and references, always sent and kept as `uri` for the
+ * app's resolver.
  * why: a tool sends a picture when it runs, so the picture comes before what the model says next.
  */
 function appendToolParts(blocks: TranscriptBlock[], tool: ToolCallEvent, idPrefix: string): void {
@@ -312,7 +338,11 @@ function appendToolParts(blocks: TranscriptBlock[], tool: ToolCallEvent, idPrefi
       id: nextBlockId(idPrefix),
       kind: 'media',
       mimeType: part.mimeType,
-      ...('data' in part ? { data: part.data } : { url: part.uri }),
+      fromTool: true,
+      ...('data' in part
+        ? { data: part.data, ...(part.sent ? { sent: true as const } : {}) }
+        : { uri: part.uri, type: part.type, sent: true as const }),
+      ...(part.metadata ? { metadata: part.metadata } : {}),
     });
   }
 }
@@ -327,7 +357,7 @@ function foldTurnEvents(
   turnBlockCounter = 0;
 
   const blocks: TranscriptBlock[] = [];
-  const promotedMediaUrls = new Set<string>();
+  const renderables = new LiveRenderables(blocks, () => nextBlockId(idPrefix));
 
   for (const event of keptReply(events)) {
     switch (event.type) {
@@ -346,8 +376,8 @@ function foldTurnEvents(
         break;
       case 'tool':
         upsertToolBlock(blocks, event.tool);
-        appendPromotedToolMedia(blocks, event.tool, idPrefix, promotedMediaUrls);
         appendToolParts(blocks, event.tool, idPrefix);
+        renderables.call(event.tool);
         break;
       case 'structured_draft':
         upsertStructuredDraft(blocks, event.text, idPrefix);
@@ -359,16 +389,26 @@ function foldTurnEvents(
         foldCitation(blocks, event, idPrefix);
         break;
       case 'guardrail':
-        addGuardrailBlock(blocks, {
+        addAheadOfText(blocks, {
           id: nextBlockId(idPrefix),
           kind: 'guardrail',
           guardrail: event.guardrail,
         });
         break;
+      case 'resend':
+        if (event.reply === 'continued' && event.notice) {
+          addAheadOfText(blocks, {
+            id: nextBlockId(idPrefix),
+            kind: 'resumed',
+            message: event.notice,
+          });
+        }
+        break;
       case 'stage':
         for (const steer of event.injected ?? []) blocks.push(...injectedBlocks(steer, idPrefix));
         break;
       default: {
+        renderables.take(event);
         const block = standaloneBlock(event, idPrefix);
         if (block) blocks.push(block);
       }

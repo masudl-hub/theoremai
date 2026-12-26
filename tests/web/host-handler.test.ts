@@ -1,12 +1,20 @@
 import { assert, assertEquals, assertThrows } from '@std/assert';
 import { z } from 'zod';
-import { type ProfileDefinition, registerTool, type TurnEvent } from '../../mod.ts';
+import {
+  defaultKernelScope,
+  type ProfileDefinition,
+  registerProfile,
+  registerTool,
+  type TurnEvent,
+} from '../../mod.ts';
 import { createHostTransport } from '../../web/src/client/host-transport.ts';
 import type { TurnEventSink } from '../../web/src/client/transport.ts';
 import { issuedOperationId } from '../../web/src/client/turn-client.ts';
 import { createTheoremHandler, createTheoremHostHandler } from '../../web/src/server/mod.ts';
 import { toolEventsOf } from '../fixtures/events.ts';
+import { registerFixtureProviders } from '../fixtures/provider-scope.ts';
 import { fixtureHostOptions } from '../fixtures/registered-runner.ts';
+import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
 
 const BASE = 'http://host.test/api/host';
 type Handler = (request: Request) => Promise<Response>;
@@ -63,6 +71,26 @@ registerTool({
   paths: ['*'],
   input: z.object({ q: z.string() }),
   output: z.object({}).passthrough(),
+});
+registerFixtureProviders(defaultKernelScope);
+registerProfile({
+  type: 'text',
+  id: 'host_handler_researcher',
+  identity: { handle: 'Researcher' },
+  models: { default: { protocol: 'openRouterOpenAi', provider: 'openrouter', apiId: 'mock' } },
+  inputs: { text: true },
+  tools: { allow: [] },
+});
+registerTool({
+  type: 'agent',
+  name: 'host_handler_ask',
+  description: 'Ask the researcher',
+  category: 'test',
+  access: 'read-only',
+  paths: ['*'],
+  loadTier: 'T0',
+  permission: 'auto',
+  profile: 'host_handler_researcher',
 });
 /** The person the host's context names, as the tool reads it. */
 function whoOf(host: unknown): string {
@@ -130,6 +158,7 @@ function post(handler: Handler, path: string, body: unknown) {
 }
 Deno.test("describe lists the host's allowed tools with their schemas, and nothing of their endpoints", async () => {
   const handler = createTheoremHostHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: host('host-handler-describe', ['host_handler_lookup', 'host_handler_http']),
   });
   const iface = await transportFor(handler).describe();
@@ -148,8 +177,64 @@ Deno.test("describe lists the host's allowed tools with their schemas, and nothi
   assertEquals(wire.includes('internal.example'), false);
   assertEquals(wire.includes('static-key-value'), false);
 });
+Deno.test('describe lists an agent tool the host allows, with the input its caller fills', async () => {
+  const handler = createTheoremHostHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
+    profile: host('host-handler-describe-agent', ['host_handler_ask']),
+  });
+  const iface = await transportFor(handler).describe();
+  assertEquals(
+    iface.tools.map(({ name, kind, access, permission }) => ({ name, kind, access, permission })),
+    [{ name: 'host_handler_ask', kind: 'agent', access: 'read-only', permission: 'auto' }],
+  );
+  assert(iface.tools[0]?.inputSchema.properties !== undefined);
+});
+for (const [name, input] of [
+  ['host_handler_ordered', z.object({ id: z.string() })],
+  [
+    'host_handler_ordered_union',
+    z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('one'), id: z.string() }),
+      z.object({ kind: z.literal('all') }),
+    ]),
+  ],
+] as [string, z.ZodType<unknown>][]) {
+  registerTool({
+    type: 'function',
+    name,
+    description: 'Run after other calls',
+    category: 'test',
+    access: 'read-only',
+    paths: ['*'],
+    loadTier: 'T0',
+    permission: 'auto',
+    after: true,
+    input,
+    output: z.object({}),
+    handler: () => ({}),
+  });
+}
+Deno.test("describe shows a tool that sets after with the input it declared, without the model's after", async () => {
+  const handler = createTheoremHostHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
+    profile: host('host-handler-describe-after', [
+      'host_handler_ordered',
+      'host_handler_ordered_union',
+    ]),
+  });
+  const [object, union] = (await transportFor(handler).describe()).tools;
+  assertEquals(Object.keys(object?.inputSchema.properties ?? {}), ['id']);
+  const options = (union?.inputSchema.oneOf ?? union?.inputSchema.anyOf) as
+    | { properties: Record<string, unknown> }[]
+    | undefined;
+  assertEquals(
+    options?.map((option) => Object.keys(option.properties)),
+    [['kind', 'id'], ['kind']],
+  );
+});
 Deno.test('a call streams the tool through to its output', async () => {
   const handler = createTheoremHostHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: host('host-handler-call', ['host_handler_lookup']),
   });
   const events = await collect((onEvent) =>
@@ -161,6 +246,7 @@ Deno.test('a call streams the tool through to its output', async () => {
 });
 Deno.test('a call body without a tool name is refused before anything runs', async () => {
   const handler = createTheoremHostHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: host('host-handler-bad-body', ['host_handler_lookup']),
   });
   const res = await post(handler, 'call', { input: { id: 'abc' } });
@@ -170,6 +256,7 @@ Deno.test('a call body without a tool name is refused before anything runs', asy
 Deno.test('a tool the host does not allow never runs', async () => {
   const before = ran.length;
   const handler = createTheoremHostHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: host('host-handler-not-allowed', ['host_handler_lookup']),
   });
   const events = await collect((onEvent) =>
@@ -180,6 +267,7 @@ Deno.test('a tool the host does not allow never runs', async () => {
 });
 Deno.test('a gated call pauses, and runs only once the user approves it', async () => {
   const handler = createTheoremHostHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: host('host-handler-gate', ['host_handler_delete']),
   });
   const transport = transportFor(handler);
@@ -201,6 +289,7 @@ Deno.test('a gated call pauses, and runs only once the user approves it', async 
 });
 Deno.test('a host context that settles later reaches the tool, on a call and on an approved one', async () => {
   const handler = createTheoremHostHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: host('host-handler-async-host', ['host_handler_whoami', 'host_handler_whoami_gated']),
     host: async () => {
       await Promise.resolve();
@@ -227,6 +316,7 @@ Deno.test('a host context that settles later reaches the tool, on a call and on 
 });
 Deno.test('a host serves no chat: its turn route is refused', async () => {
   const handler = createTheoremHostHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: host('host-handler-no-turn', ['host_handler_lookup']),
   });
   const res = await post(handler, 'turn', { input: { text: 'hi' } });
@@ -236,6 +326,7 @@ Deno.test('each handler refuses the other kind of profile, naming the right one'
   assertThrows(
     () =>
       createTheoremHandler({
+        operationRetentionMs: TEST_OPERATION_RETENTION_MS,
         profile: host('host-handler-wrong-a', []) as never,
         provider: () => fixtureHostOptions({ complete: () => (async function* () {})() }),
       }),
@@ -245,6 +336,7 @@ Deno.test('each handler refuses the other kind of profile, naming the right one'
   assertThrows(
     () =>
       createTheoremHostHandler({
+        operationRetentionMs: TEST_OPERATION_RETENTION_MS,
         profile: {
           type: 'text',
           id: 'host-handler-wrong-b',

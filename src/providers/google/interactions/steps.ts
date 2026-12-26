@@ -1,9 +1,9 @@
 import { asRecord, nonEmptyString } from '../../../kernel/engine/record.ts';
 import { reportedTokens, usageCount } from '../../../kernel/engine/usage.ts';
-import { turnStopFromInteractionStatus } from '../../../kernel/stop.ts';
 import type { ModelEvent, TurnEventOf, TurnResponse, TurnTokens } from '../../../kernel/types.ts';
 import { groundingFromSteps } from '../grounding.ts';
-import { byModality, groundingCounts, modalityCounts } from '../usage.ts';
+import { addCounts, byModality, groundingCounts, modalityCounts, thoughtShare } from '../usage.ts';
+import { turnStopFromInteractionStatus } from './status.ts';
 
 /* probed 2026-09-23:
  * Interactions steps and deltas read only the shapes recorded from the wire
@@ -179,7 +179,8 @@ function interactionsUsageTokens(raw: unknown): TurnTokens | undefined {
     cached: usageCount(usage.total_cached_tokens),
     byModality: byModality(
       modalityCounts(usage.input_tokens_by_modality, 'tokens'),
-      modalityCounts(usage.output_tokens_by_modality, 'tokens'),
+      addCounts(modalityCounts(usage.output_tokens_by_modality, 'tokens'), thoughtShare(thought)),
+      modalityCounts(usage.cached_tokens_by_modality, 'tokens'),
     ),
     grounding: groundingCounts(usage.grounding_tool_count),
   });

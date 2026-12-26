@@ -65,6 +65,12 @@ Deno.test('sumTokens sums cost and marks it partial when some calls reported non
   ]);
   assertEquals(nested?.cost, { usd: 0.75, partial: true });
 
+  const estimated = sumTokens([
+    { input: 1, output: 1, total: 2, cost: { usd: 0.25, estimated: true } },
+    { input: 1, output: 1, total: 2, cost: { usd: 0.5 } },
+  ]);
+  assertEquals(estimated?.cost, { usd: 0.75, estimated: true });
+
   assertEquals(sumTokens([{ input: 1, output: 1, total: 2 }])?.cost, undefined);
 });
 
@@ -81,6 +87,14 @@ Deno.test('sumTokens sums a modality only when every call reported it', () => {
     ])?.byModality,
     undefined,
   );
+});
+
+Deno.test('sumTokens sums the cached share by modality when every call reported it', () => {
+  const total = sumTokens([
+    { input: 20, output: 5, cached: 10, total: 25, byModality: { cached: { audio: 10 } } },
+    { input: 30, output: 5, cached: 4, total: 35, byModality: { cached: { audio: 4 } } },
+  ]);
+  assertEquals(total?.byModality, { cached: { audio: 14 } });
 });
 
 Deno.test('sumTokens sums grounding per tool over the calls that reported it', () => {

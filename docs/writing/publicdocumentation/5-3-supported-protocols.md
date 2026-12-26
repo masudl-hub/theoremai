@@ -70,6 +70,8 @@ models: {
 | | `cache.ttl` | `'5m'` \| `'1h'` | Time-to-live for cached prompt prefixes. |
 | **`geminiInteractions`** | `store` | `boolean` | Whether Google stores the interaction server-side. |
 | | `persistViaInteractionId` | `boolean` | Continues turns via server-stored `interactionId` rather than re-transmitting previous conversation history. Requires `store: true`. |
+| **`geminiLive`** | `proactivity.proactiveAudio` | `boolean` | Lets the model stay silent when the input asks nothing of it. Sent as given; unset, the model's default. |
+| | `proactivity.proactiveVideo` | `boolean` | Lets the model speak unprompted when the camera or screen shows something worth saying. Sent as given; unset, off. |
 | **`systemOne`** | `images` | `boolean` | Enables visual asset inspection during state decision evaluation. |
 | | `longContext` | `boolean` | Enables extended token window processing for large state payloads. |
 | **`geminiEmbeddings`** | `taskType` | `string` | Semantic routing hint (`RETRIEVAL_QUERY`, `RETRIEVAL_DOCUMENT`, `CLASSIFICATION`). |
@@ -77,7 +79,7 @@ models: {
 | **`ollamaEmbeddings`** | `truncate` | `boolean` | Whether local Ollama truncates input text exceeding model context. |
 | | `dimensions` | `number` | Output embedding dimension size. |
 
-Protocols without special options (`openAi`, `geminiLive`, `openRouterImages`, `openRouterDecisions`) declare an empty options schema (`z.strictObject({})`).
+Protocols without special options (`openAi`, `openRouterImages`, `openRouterDecisions`) declare an empty options schema (`z.strictObject({})`).
 
 ---
 

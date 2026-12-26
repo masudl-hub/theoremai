@@ -17,8 +17,11 @@ import type { GuardrailContext, GuardrailHit, ResolvedGuardrailPolicy } from './
 /** A reply boundary the gate reads as the reply streams. */
 export type ReplyBoundary = Extract<Boundary, 'reply' | 'live_reply'>;
 
-/** Where a draft is read: where the whole it previews is (a tool call, a tool's output, a structured reply). */
-export type DraftBoundary = ToolBoundary | Extract<Boundary, 'reply_structured'>;
+/**
+ * Where a draft is read: where the whole it previews is (a tool call, a tool's output, a structured
+ * reply, or what a tool call makes for the person, which is read as the reply is).
+ */
+export type DraftBoundary = ToolBoundary | Extract<Boundary, 'reply' | 'reply_structured'>;
 
 /** Where a gate stands: a reply boundary, or a draft's. */
 export type GateBoundary = ReplyBoundary | DraftBoundary;
@@ -111,6 +114,8 @@ function progressiveYieldGate(options: ProgressiveYieldGateOptions): Progressive
   /** The private system instruction a reply must not repeat: none when not read here. */
   const privateSystem = promptAction === 'ignore' ? undefined : context.privateSystem;
   const guarded = token !== undefined || privateSystem !== undefined;
+  /** Whether the reply is heard as it is released, so a hold is silence mid-sentence. */
+  const spoken = reads?.boundary === 'live_reply';
   const carry = guarded ? (options.carry ?? '') : '';
   /** The leaks set to `flag` found since the last release, and the rules already reported. */
   let noted: GuardrailHit[] = [];
@@ -219,10 +224,13 @@ function progressiveYieldGate(options: ProgressiveYieldGateOptions): Progressive
     // why: Until this window releases anything, its opening may continue the carry.
     const lead = emitted === 0 ? carry : '';
     const leadFrom = carry.length + emitted - lead.length;
-    const [text, from] = echoedFrom >= leadFrom ? [echoed, echoedFrom] : [lead + held, leadFrom];
+    // why: A spoken reply releases the first words of a run, and they still count toward an echo,
+    // so it reads the lookback with them.
+    const [text, from] =
+      spoken || echoedFrom >= leadFrom ? [echoed, echoedFrom] : [lead + held, leadFrom];
     return Math.max(
       0,
-      from + promptEchoHoldFrom(text, privateSystem, canary) - carry.length - emitted,
+      from + promptEchoHoldFrom(text, privateSystem, canary, spoken) - carry.length - emitted,
     );
   }
 

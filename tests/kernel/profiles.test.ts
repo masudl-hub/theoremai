@@ -19,7 +19,7 @@ import { isModelProfile, requireModelProfile } from '../../src/kernel/registry/r
 import { defaultKernelScope } from '../../src/kernel/scope.ts';
 import { resolveTurnTools } from '../../src/kernel/tools/resolve.ts';
 import type { ModelBinding, TurnModel } from '../../src/kernel/types.ts';
-import { GOOGLE_BUILTIN_TOOLS, googleEfforts } from '../../studio/cookbooks/providers.ts';
+import { GOOGLE_BUILTIN_TOOLS } from '../../studio/cookbooks/providers.ts';
 import {
   geminiModels,
   HOST_BINDINGS,
@@ -30,15 +30,6 @@ import { createTestKernelScope } from '../fixtures/provider-scope.ts';
 import { runTurn } from '../fixtures/registered-runner.ts';
 
 registerTools(GOOGLE_BUILTIN_TOOLS);
-Deno.test('googleEfforts passes the levels Gemini takes and refuses the rest when the binding is built', () => {
-  const efforts = { quick: 'low', deep: 'high' } as const;
-  assertEquals(googleEfforts(efforts), efforts);
-  assertThrows(
-    () => googleEfforts({ big: 'xhigh' } as unknown as Record<'big', 'high'>),
-    TheoremError,
-    "does not take 'xhigh'",
-  );
-});
 Deno.test('defineProfile preserves explicit typed fields without defaults', () => {
   const profile = defineProfile({
     id: 'host_profile',
@@ -142,7 +133,32 @@ Deno.test('defineProfile refuses a guardrails key it does not know, and checks a
   assertThrows(
     profile({ egress: { enforce: () => ({ action: 'allow' }) } }),
     TheoremError,
-    'guardrails.egress is not a setting; it takes quota, detect, blockedReply, network, taint',
+    'guardrails.egress is not a setting; it takes quota, detect, blockedReply, speech, network, taint',
+  );
+  assertThrows(
+    profile({ taint: { afterRemoteRead: 'write' } }),
+    TheoremError,
+    'guardrails.taint.afterRemoteRead must be an object with write and destructive',
+  );
+  assertThrows(
+    profile({ taint: { afterRemoteRead: { reads: 'block' } } }),
+    TheoremError,
+    'guardrails.taint.afterRemoteRead.reads is not a setting',
+  );
+  assertThrows(
+    profile({ taint: { afterRemoteRead: { write: 'ask' } } }),
+    TheoremError,
+    'guardrails.taint.afterRemoteRead.write must be one of off, confirm, block',
+  );
+  assertThrows(
+    profile({ taint: { afterRemoteRead: { write: 'block', destructive: 'confirm' } } }),
+    TheoremError,
+    'guardrails.taint.afterRemoteRead.destructive is confirm, weaker than write (block)',
+  );
+  assertThrows(
+    profile({ taint: { remoteDestination: 'destructive' } }),
+    TheoremError,
+    'guardrails.taint.remoteDestination must be one of off, confirm, block',
   );
   assertThrows(
     profile({ detect: { ungiven_images: { allow: { imageHosts: [] } } } }),
@@ -329,7 +345,7 @@ Deno.test('registerProfile takes only positive whole media limits', () => {
     );
   }
 });
-Deno.test('defineProfile rejects inputs, outputs, and t2Loader on live profiles', () => {
+Deno.test('defineProfile rejects inputs and outputs on live profiles, and keeps t1Policy and t2Loader', () => {
   const liveBase = {
     id: 'live_shape_bot',
     type: 'live' as const,
@@ -356,28 +372,13 @@ Deno.test('defineProfile rejects inputs, outputs, and t2Loader on live profiles'
     Error,
     "type 'live' must not set outputs",
   );
-  assertThrows(
-    () =>
-      registerProfile(
-        defineProfile({
-          ...liveBase,
-          tools: { allow: ['load_tools'], t2Loader: 'load_tools' },
-        } as never),
-      ),
-    Error,
-    "type 'live' must not set tools.t2Loader",
-  );
-  assertThrows(
-    () =>
-      registerProfile(
-        defineProfile({
-          ...liveBase,
-          tools: { allow: ['deferred_tool'], t1Policy: () => ['deferred_tool'] },
-        } as never),
-      ),
-    Error,
-    "type 'live' must not set tools.t1Policy",
-  );
+  const policy = () => ['deferred_tool'];
+  const tiered = defineProfile({
+    ...liveBase,
+    tools: { allow: ['load_tools', 'deferred_tool'], t1Policy: policy, t2Loader: 'load_tools' },
+  });
+  assertEquals(tiered.tools.t2Loader, 'load_tools');
+  assertEquals(tiered.tools.t1Policy, policy);
 });
 Deno.test("registerProfile accepts T2 tools on type 'live' and wires all of them", () => {
   registerTool({
@@ -546,7 +547,7 @@ Deno.test('host profile rejects guardrails that only a model turn can run', () =
   const cases: Array<[string, Record<string, unknown>]> = [
     ['quota', { quota: { perDay: 10 } }],
     ['blockedReply', { blockedReply: { onBlock: 'refuse' } }],
-    ['taint', { taint: { afterRemoteRead: 'write' } }],
+    ['taint', { taint: { afterRemoteRead: { write: 'block' } } }],
   ];
   for (const [field, guardrails] of cases) {
     assertThrows(

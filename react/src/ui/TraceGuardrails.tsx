@@ -4,17 +4,11 @@ import { Text } from '@astryxdesign/core/Text';
 import { Token } from '@astryxdesign/core/Token';
 import { Tooltip as HoverTip } from '@astryxdesign/core/Tooltip';
 import { VStack } from '@astryxdesign/core/VStack';
-import {
-  IconBiohazard,
-  IconEyeOff,
-  IconHandStop,
-  IconInfoCircle,
-  IconShield,
-} from '@tabler/icons-react';
 import { TOOL_RULES } from '@theoremjs/agents/guardrails';
 import type { TraceGuardrailCheck, TraceGuardrailHit } from '../client/trace-story.ts';
 import type { TraceNode } from '../client/trace-view.ts';
 import { Arrive, Stream } from './arrive.tsx';
+import { Icons } from './icons.ts';
 import { useTraceFormat } from './TraceValues.tsx';
 
 type Format = ReturnType<typeof useTraceFormat>;
@@ -85,12 +79,20 @@ function CheckWhy({ check, format }: { check: TraceGuardrailCheck; format: Forma
 function ActionToken({ check, format }: { check: TraceGuardrailCheck; format: Format }) {
   if (check.action === 'block') {
     return (
-      <Token label={check.actionLabel} color="red" icon={<Icon icon={IconHandStop} size="sm" />} />
+      <Token
+        label={check.actionLabel}
+        color="red"
+        icon={<Icon icon={Icons.guardBlocked} size="sm" />}
+      />
     );
   }
   if (check.action === 'redact') {
     return (
-      <Token label={check.actionLabel} color="orange" icon={<Icon icon={IconEyeOff} size="sm" />} />
+      <Token
+        label={check.actionLabel}
+        color="orange"
+        icon={<Icon icon={Icons.guardRedacted} size="sm" />}
+      />
     );
   }
   const rules = new Set(check.hits.map((hit) => hit.rule));
@@ -103,12 +105,16 @@ function ActionToken({ check, format }: { check: TraceGuardrailCheck; format: Fo
             : '@theorem.panel.trace.guardrails.tainted',
         )}
         color="yellow"
-        icon={<Icon icon={IconBiohazard} size="sm" />}
+        icon={<Icon icon={Icons.guardTainted} size="sm" />}
       />
     );
   }
   return (
-    <Token label={check.actionLabel} color="blue" icon={<Icon icon={IconInfoCircle} size="sm" />} />
+    <Token
+      label={check.actionLabel}
+      color="blue"
+      icon={<Icon icon={Icons.guardNoted} size="sm" />}
+    />
   );
 }
 
@@ -123,7 +129,7 @@ function ActedCheck({
 }) {
   return (
     <Item
-      startContent={<Icon icon={IconShield} size="sm" color="secondary" />}
+      startContent={<Icon icon={Icons.guardrail} size="sm" color="secondary" />}
       label={
         <HoverTip content={check.actionDoc ?? check.actionLabel}>
           <ActionToken check={check} format={format} />

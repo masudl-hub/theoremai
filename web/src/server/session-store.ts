@@ -13,17 +13,21 @@ import {
   jsonObjectSchema,
   jsonValueSchema,
   labelText,
+  pageFailureSchema,
   savedToolInvocationSchema,
   TheoremError,
   TOOL_AUTH_TYPES,
   TOOL_GATE_KINDS,
   TOOL_PERMISSION,
+  TURN_INJECT_STAGES,
   toolOperationOutcomeSchema,
   toolOperationReplySchema,
   turnHistoryMessageSchema,
   turnToolSnapshotSchema,
+  userPartSchema,
   z,
 } from '@theoremjs/agents';
+import type { Handover } from '@theoremjs/agents/conversation';
 import type { ToolGateAuth } from '@theoremjs/agents/interface';
 import type {
   AnsweredGate,
@@ -107,7 +111,32 @@ export function detachedReply(operation: SessionToolOperation): ToolOperationRep
     : undefined;
 }
 
-export const DEFAULT_OPERATION_RETENTION_MS = 24 * 60 * 60 * 1000;
+/** What the replies of one conversation did with one late result, until a saved reply tells it. */
+export type SessionInboxEntry = {
+  /** The reply it is handed to now, while that reply's hold has the conversation. */
+  handed?: Handover;
+  /** Each reply it was handed to that ended without telling it, oldest first. */
+  handovers: Handover[];
+  /** The policy gave it up: no reply reads it. */
+  givenUp?: true;
+};
+
+/**
+ * One conversation's hold, and what its replies did with the session's late results, by
+ * operation id. Whether a result was told is the transcript's to say.
+ */
+export type SessionConversationInbox = {
+  /** The hold that has the conversation until `leasedUntil` (epoch ms). */
+  hold?: string;
+  leasedUntil: number;
+  entries: Record<string, SessionInboxEntry>;
+};
+
+/** The session's conversation inboxes, and the version each result's end moves. */
+export type SessionInbox = {
+  version: number;
+  conversations: Record<string, SessionConversationInbox>;
+};
 
 export type TheoremSessionState = {
   version: 3;
@@ -118,6 +147,8 @@ export type TheoremSessionState = {
   gates: Record<string, PendingToolGate>;
   /** Checkpoint identities this session produced, newest last. */
   providerCheckpoints: string[];
+  /** Unset until a call first ends or a reply first holds a conversation. */
+  inbox?: SessionInbox;
 };
 
 const blobSchema = z.strictObject({
@@ -127,6 +158,7 @@ const blobSchema = z.strictObject({
 });
 const inputSchema: z.ZodType<TurnInput> = z.strictObject({
   text: z.string().optional(),
+  parts: z.array(userPartSchema).optional(),
   role: z.string().optional(),
   options: z.record(z.string(), z.string()).optional(),
   context: z
@@ -146,7 +178,6 @@ const inputSchema: z.ZodType<TurnInput> = z.strictObject({
     .optional(),
   voice: z.array(blobSchema).optional(),
   history: z.array(turnHistoryMessageSchema).optional(),
-  lateResults: z.array(toolOperationOutcomeSchema).optional(),
   repair: z
     .strictObject({ previousOutput: z.string(), rejection: z.string(), guidance: z.string() })
     .optional(),
@@ -197,6 +228,7 @@ const acceptedAnswerSchema: z.ZodType<Omit<AnsweredGate, 'typed'>> = z.strictObj
   page: z
     .union([
       z.strictObject({ output: jsonValueSchema }),
+      z.strictObject({ failed: pageFailureSchema }),
       z.strictObject({ timedOut: z.literal(true) }),
       z.strictObject({ unanswered: z.literal(true) }),
     ])
@@ -259,6 +291,26 @@ const operationSchema: z.ZodType<SessionToolOperation> = z.discriminatedUnion('s
   }),
 ]);
 
+const handoverSchema: z.ZodType<Handover> = z.strictObject({
+  hold: z.string().min(1),
+  reply: z.string().min(1),
+  stage: z.enum(TURN_INJECT_STAGES),
+  step: z.number().int().nonnegative(),
+  at: z.number().finite().nonnegative(),
+});
+const conversationInboxSchema: z.ZodType<SessionConversationInbox> = z.strictObject({
+  hold: z.string().min(1).optional(),
+  leasedUntil: z.number().finite().nonnegative(),
+  entries: z.record(
+    z.string().min(1),
+    z.strictObject({
+      handed: handoverSchema.optional(),
+      handovers: z.array(handoverSchema),
+      givenUp: z.literal(true).optional(),
+    }),
+  ),
+});
+
 /** Stored authority is checked before the handler reads or changes it. */
 export const theoremSessionStateSchema: z.ZodType<TheoremSessionState> = z
   .strictObject({
@@ -267,6 +319,12 @@ export const theoremSessionStateSchema: z.ZodType<TheoremSessionState> = z
     permissions: z.array(z.string().min(1)),
     gates: z.record(z.string().min(1), pendingSchema),
     providerCheckpoints: z.array(z.string().min(1)),
+    inbox: z
+      .strictObject({
+        version: z.number().int().nonnegative(),
+        conversations: z.record(z.string().min(1), conversationInboxSchema),
+      })
+      .optional(),
   })
   .superRefine((state, ctx) => {
     for (const [operationId, operation] of Object.entries(state.operations)) {
@@ -338,6 +396,20 @@ export function pruneGates<Gate extends { createdAt: number; expiresAt?: number 
         : !gateExpired(gate.createdAt, now, ttlMs),
     ),
   );
+}
+
+/**
+ * Drops the conversations no hold has with nothing kept.
+ *
+ * invariant: An entry outlives its result: a result the session dropped is still told, as unresolved.
+ */
+export function pruneInbox(state: TheoremSessionState, now: number): void {
+  if (!state.inbox) return;
+  for (const [key, conversation] of Object.entries(state.inbox.conversations)) {
+    if (conversation.leasedUntil <= now && Object.keys(conversation.entries).length === 0) {
+      delete state.inbox.conversations[key];
+    }
+  }
 }
 
 export type MemorySessionStoreOptions = {
@@ -413,8 +485,10 @@ export function createMemorySessionStore(
     Object.values(entry.snapshot.state.operations).some(
       (operation) =>
         operation.status !== 'settled' ||
-        Date.now() <
-          (operation.retainUntil ?? operation.settledAt + DEFAULT_OPERATION_RETENTION_MS),
+        // why: the session's every write stamps `retainUntil` from the host's operationRetentionMs;
+        // a record written without it is kept, and the session drops it as it loads
+        operation.retainUntil === undefined ||
+        Date.now() < operation.retainUntil,
     );
   const current = (sessionId: string) => {
     const entry = sessions.get(sessionId);

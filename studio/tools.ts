@@ -5,11 +5,12 @@
 
 import type { KernelRegistry, Profile } from '@theoremjs/agents';
 import type { ToolRegistry } from '@theoremjs/agents/kernel';
+import { cookbookToolMedia } from './cookbooks/media.ts';
 import { GOOGLE_BUILTIN_TOOLS, OPENROUTER_BUILTIN_TOOLS } from './cookbooks/providers.ts';
 import { cookbookToolSources } from './cookbooks/sources.ts';
 import type { StructuredRegistration, ToolRegistration } from './registrations.ts';
 import { stubOutputFromSchema } from './stub.ts';
-import { zodFromJsonSchema } from './tool-schema.ts';
+import { kernelAgentInputSettings, zodFromJsonSchema } from './tool-schema.ts';
 
 /** Adds the cookbook `sources` hook when `name` cites what it returns. */
 function citing<T>(name: string, registration: T): T {
@@ -40,6 +41,9 @@ export function registerCustomTool(
     ...(tool.labels ? { labels: tool.labels } : {}),
     ...(tool.after ? { after: true } : {}),
     ...(tool.background ? { background: tool.background } : {}),
+    ...(tool.type === 'function' && tool.clientRenderable
+      ? { clientRenderable: tool.clientRenderable }
+      : {}),
   };
   if (tool.type === 'agent') {
     tools.register({
@@ -47,6 +51,7 @@ export function registerCustomTool(
       type: 'agent',
       profile: tool.profile,
       ...(tool.maxCallsPerTurn !== undefined ? { maxCallsPerTurn: tool.maxCallsPerTurn } : {}),
+      ...kernelAgentInputSettings(tool),
     });
     return;
   }
@@ -56,8 +61,10 @@ export function registerCustomTool(
     output: zodFromJsonSchema(tool.outputSchema),
   };
   if (tool.type === 'http') {
+    const media = cookbookToolMedia(tool.name);
     tools.register(
       citing(tool.name, {
+        ...(media ? { media } : {}),
         ...shared,
         type: 'http',
         endpoint: tool.endpoint,

@@ -18,6 +18,16 @@ import {
 } from '../guardrails/event-schemas.ts';
 import type { ErrorKind } from '../guardrails/theorem-error.ts';
 import { type JsonObject, type JsonValue, jsonObjectSchema, jsonValueSchema } from './json.ts';
+import { type AskResponse, askResponseSchema } from './tools/ask/answers.ts';
+import {
+  type AskAllows,
+  type AskCard,
+  askAllowsSchema,
+  askCardSchema,
+} from './tools/ask/questions.ts';
+import { LIVE_TOOL_BEHAVIORS, LIVE_TOOL_SCHEDULINGS, type ToolLive } from './tools/live.ts';
+import { type UserPart, userPartSchema } from './user-parts.ts';
+import type { Equals } from './util/exact-type.ts';
 import {
   AWAITING_USER_INPUT_STATUS,
   COMPACTION_METERS,
@@ -34,12 +44,13 @@ import {
   type ToolAccess,
   type ToolAuthType,
   type ToolPermission,
+  TURN_INJECT_STAGES,
   TURN_STAGES,
   TURN_STOP_KINDS,
+  type TurnInjectStage,
   type TurnStage,
   type TurnStopKind,
-} from './schema.ts';
-import type { Equals } from './util/exact-type.ts';
+} from './vocabulary.ts';
 
 export type { ErrorCopies, ErrorKind, GuardrailEvent };
 
@@ -91,6 +102,37 @@ const interactionPart = z.union([
 true satisfies Equals<z.infer<typeof interactionPart>, InteractionPart>;
 export const interactionPartSchema: z.ZodType<InteractionPart> = interactionPart;
 
+/** Media bytes a tool returned: the model reads them, and `sent` also shows them to the person. */
+export interface ToolOutputMediaPart extends InteractionMediaPart {
+  sent?: true;
+  /** Your own values, carried with the file to every view and resolver; Theorem does not read them, and the model never sees them. */
+  metadata?: Record<string, unknown>;
+}
+
+/** A reference a tool returned: the person is shown it through the app's own resolver, and the model never reads it. */
+export interface ToolOutputRefPart extends InteractionMediaRefPart {
+  /** Your own values, carried with the file to every view and resolver; Theorem does not read them, and the model never sees them. */
+  metadata?: Record<string, unknown>;
+}
+
+/**
+ * A part of what a tool returned. Text and media bytes are what the model reads; `sent` on media
+ * also shows it to the person. A reference (`uri`) is shown to the person only, through the app's
+ * own resolver: the model never reads it.
+ */
+export type ToolOutputPart = InteractionTextPart | ToolOutputMediaPart | ToolOutputRefPart;
+const toolOutputMediaPart = interactionMediaPart.extend({
+  sent: z.literal(true).optional(),
+  metadata: jsonObject.optional(),
+});
+true satisfies Equals<z.infer<typeof toolOutputMediaPart>, ToolOutputMediaPart>;
+const toolOutputRefPart = interactionMediaRefPart.extend({ metadata: jsonObject.optional() });
+true satisfies Equals<z.infer<typeof toolOutputRefPart>, ToolOutputRefPart>;
+const toolOutputPart = z.union([interactionTextPart, toolOutputMediaPart, toolOutputRefPart]);
+true satisfies Equals<z.infer<typeof toolOutputPart>, ToolOutputPart>;
+/** Reads a tool output part Theorem recorded; a tool's own output is checked by the stricter `toolOutputPartSchema`. */
+export const toolOutputPartRecord: z.ZodType<ToolOutputPart> = toolOutputPart;
+
 /** One message of a conversation history the host replays into a turn. */
 /** Where a piece of signed reasoning came from. `protocol` decides where it may go back to. */
 export interface ReasoningOrigin {
@@ -106,8 +148,7 @@ const reasoningOrigin = z.object({
 true satisfies Equals<z.infer<typeof reasoningOrigin>, ReasoningOrigin>;
 
 /**
- * Signed reasoning a model wrote, kept word for word: Gemini's thought signatures, OpenRouter's
- * `reasoning_details`. It goes back only to the protocol that wrote it, or one extended from it;
+ * Signed reasoning a model wrote, kept word for word. It goes back only to the protocol that wrote it, or one extended from it;
  * `data` is that protocol's own shape, checked against its `reasoning` schema.
  */
 export interface ReasoningPart {
@@ -140,6 +181,12 @@ export interface TurnHistoryMessage {
   tool_call_id?: string;
   name?: string;
   metadata?: Record<string, unknown>;
+  /**
+   * On a `system` message: the host's context, not its instructions. The model reads its words in
+   * the `<turn_context from="server">` fence, on the user's side of the conversation, as it reads
+   * the context a turn opens with; the message keeps its place, and its blocks stay the host's.
+   */
+  from?: 'server';
 }
 const turnHistoryMessage = z.object({
   role: z.enum(['system', 'user', 'assistant', 'tool']),
@@ -158,6 +205,7 @@ const turnHistoryMessage = z.object({
   tool_call_id: z.string().optional(),
   name: z.string().optional(),
   metadata: jsonObject.optional(),
+  from: z.literal('server').optional(),
 });
 true satisfies Equals<z.infer<typeof turnHistoryMessage>, TurnHistoryMessage>;
 /** The schema a history message parses against. */
@@ -170,6 +218,12 @@ export const turnHistoryMessageSchema: z.ZodType<TurnHistoryMessage> = turnHisto
 export interface InjectedMessages {
   id: string;
   messages: TurnHistoryMessage[];
+  /** The app's own values for this inject ({@linkcode StageInject.host}); its blocks carry them. */
+  host?: JsonObject;
+  /** {@linkcode StageInject.userParts}: its `user-text` block keeps them. */
+  userParts?: UserPart[];
+  /** {@linkcode StageInject.answers}: its `user-text` block keeps them. */
+  answers?: AskResponse;
 }
 
 /** Why a turn or live utterance ended. */
@@ -189,22 +243,28 @@ const TURN_TOKEN_SIDES = ['input', 'output'] as const;
 /** Which side of a call's tokens, input or output, was estimated rather than reported. */
 export type TurnTokenSide = (typeof TURN_TOKEN_SIDES)[number];
 
-/** What a turn cost, as the provider reports it. */
+/** What a turn cost: as the provider reports it, or priced from the provider's price table. */
 export interface TurnCost {
-  /** What the provider charged, in US dollars. */
+  /** The cost in US dollars. */
   usd: number;
-  /** What the upstream model vendor charged the provider, when reported (OpenRouter). */
+  /** What the upstream model vendor charged the provider, when the provider reports it. */
   upstreamUsd?: number;
   /**
    * Set on a sum (`sumTokens`) when some summed calls reported a cost and
    * others did not: `usd` covers only the calls that did.
    */
   partial?: true;
+  /**
+   * Set when `usd` was priced from the provider's price table, not reported; on a sum, when any
+   * summed cost was.
+   */
+  estimated?: true;
 }
 const turnCost = z.object({
   usd: z.number(),
   upstreamUsd: z.number().optional(),
   partial: z.literal(true).optional(),
+  estimated: z.literal(true).optional(),
 });
 true satisfies Equals<z.infer<typeof turnCost>, TurnCost>;
 
@@ -236,7 +296,7 @@ export interface TurnTokens {
   output: number;
   /** Reasoning share of `output`. */
   thinking?: number;
-  /** Provider tool-use share of `input` (Google code execution / URL context results). */
+  /** Share of `input` that the provider's own tools added, such as their results. */
   toolUse?: number;
   /** Share of `input` read from provider cache (cache hit). */
   cached?: number;
@@ -257,10 +317,15 @@ export interface TurnTokens {
   unknownMedia?: { input?: number; output?: number };
   /**
    * Provider-reported shares of each side by modality (`text`, `image`,
-   * `audio`, …, lower-case). Providers list only some modalities, so the
+   * `audio`, …, lower-case), and `cached`, the share of `cached` by modality
+   * (inside `input`'s shares). Providers list only some modalities, so the
    * shares need not add up to the side. Absent = not reported.
    */
-  byModality?: { input?: Record<string, number>; output?: Record<string, number> };
+  byModality?: {
+    input?: Record<string, number>;
+    output?: Record<string, number>;
+    cached?: Record<string, number>;
+  };
   grounding?: TurnGroundingCount[];
 }
 const turnTokens = z.object({
@@ -280,6 +345,7 @@ const turnTokens = z.object({
     .object({
       input: z.record(z.string(), z.number()).optional(),
       output: z.record(z.string(), z.number()).optional(),
+      cached: z.record(z.string(), z.number()).optional(),
     })
     .optional(),
   grounding: z.array(turnGroundingCount).optional(),
@@ -288,11 +354,17 @@ true satisfies Equals<z.infer<typeof turnTokens>, TurnTokens>;
 
 /** A provider response's identity, as the wire sent it. Live sends neither field. */
 export interface TurnResponse {
-  /** Provider response id (OpenAI-compatible `id`, Interactions `id`). */
+  /** The provider's id for the response. */
   id?: string;
   model?: string;
+  /** The upstream host a gateway says served the call. Absent when the provider names none. */
+  upstreamProvider?: string;
 }
-const turnResponse = z.object({ id: z.string().optional(), model: z.string().optional() });
+const turnResponse = z.object({
+  id: z.string().optional(),
+  model: z.string().optional(),
+  upstreamProvider: z.string().optional(),
+});
 true satisfies Equals<z.infer<typeof turnResponse>, TurnResponse>;
 
 const SOURCE_TYPES = ['web', 'maps'] as const;
@@ -303,7 +375,7 @@ export interface Source {
   title: string;
   uri: string;
   type: SourceType;
-  /** Google Place id when the source is a Maps place / place_citation. */
+  /** The place's id, when the source is a place on a map. */
   placeId?: string;
 }
 const source = z.object({
@@ -315,7 +387,7 @@ const source = z.object({
 true satisfies Equals<z.infer<typeof source>, Source>;
 export const sourceSchema: z.ZodType<Source> = source;
 
-/** Google grounding search metadata. Sources travel as `citation` events. */
+/** Search metadata a provider grounded its answer on. Sources travel as `citation` events. */
 export interface GroundingEvent {
   metadata?: Record<string, unknown>;
   chunks?: unknown[];
@@ -376,7 +448,7 @@ export type ProviderEvidence =
     })
   | (EvidenceBase & {
       kind: 'provider_step';
-      /** The provider's own step type, e.g. `google_search_call`. */
+      /** The provider's own name for the step type. */
       step: string;
     });
 const providerEvidence = z.discriminatedUnion('kind', [
@@ -455,6 +527,23 @@ const sessionEvent = z.discriminatedUnion('kind', [
 ]);
 true satisfies Equals<z.infer<typeof sessionEvent>, SessionEvent>;
 
+/** The host hooks whose crash the turn survives and reports as `hook_failed`. */
+const HOOK_NAMES = [
+  'execution',
+  'background',
+  'onStage',
+  'lateResults',
+  'onEvent',
+  'onAgentCall',
+  'tools.preTool',
+  'tools.t1Policy',
+  'credentials',
+  'outputs.validation',
+  'compaction.trigger',
+] as const;
+/** A host hook a `hook_failed` event names. */
+export type HookName = (typeof HOOK_NAMES)[number];
+
 /** Why a tool call failed, for the builder and for the user. */
 export interface ToolFailure {
   /** What went wrong, for the builder. Stable per failure site. */
@@ -504,7 +593,8 @@ true satisfies Equals<z.infer<typeof toolAuthChallenge>, ToolAuthChallenge>;
 
 /**
  * Fields every gate carries. `tool`, `summary`, and `request` are trimmed and never blank.
- * `request` is the tool's `labels.request` filled from the call's input; `access` is the tool's.
+ * `request` is the tool's `labels.request` filled from the call's input; `access` is the access the
+ * call is decided by: the call's own, or the tool's strongest when it cannot be picked.
  */
 export interface ToolGateBase {
   tool: string;
@@ -551,40 +641,28 @@ const toolWarning = z.object({
 });
 true satisfies Equals<z.infer<typeof toolWarning>, ToolWarning>;
 
-export interface ToolTraceStep {
-  name: string;
-  kind: string;
-  status: string;
-  inputs?: Record<string, unknown>;
-  outputs?: Record<string, unknown>;
-}
-const toolTraceStep = z.object({
-  name: z.string(),
-  kind: z.string(),
-  status: z.string(),
-  inputs: jsonObject.optional(),
-  outputs: jsonObject.optional(),
-});
-true satisfies Equals<z.infer<typeof toolTraceStep>, ToolTraceStep>;
-
 /**
- * A tool completed by asking the user something (`docs/contracts/stages.md`).
- * `prompt` and every option are trimmed and never blank; a `choice` offers at
- * least one option.
+ * A tool completed by asking the user something (`docs/contracts/stages.md`): a card of
+ * questions, as `ask_user_question` returns it. The answers arrive as the user's next turn.
+ * Other fields of the output are allowed and ignored.
  */
-export type AwaitingUserInput = {
+export interface AwaitingUserInput {
   status: typeof AWAITING_USER_INPUT_STATUS;
+  kind: 'questions';
+  /** One line naming what the questions are for. */
   prompt: string;
-} & ({ kind: 'confirm' | 'text'; options?: string[] } | { kind: 'choice'; options: string[] });
-const awaitingBase = { status: z.literal(AWAITING_USER_INPUT_STATUS), prompt: nonEmptyText };
-const awaitingUserInput = z.discriminatedUnion('kind', [
-  z.object({
-    ...awaitingBase,
-    kind: z.enum(['confirm', 'text']),
-    options: z.array(nonEmptyText).optional(),
-  }),
-  z.object({ ...awaitingBase, kind: z.literal('choice'), options: z.array(nonEmptyText).min(1) }),
-]);
+  /** The card the user answers, every option resolved. */
+  card: AskCard;
+  /** What the user may do beyond picking an answer. */
+  allows: AskAllows;
+}
+const awaitingUserInput = z.object({
+  status: z.literal(AWAITING_USER_INPUT_STATUS),
+  kind: z.literal('questions'),
+  prompt: nonEmptyText,
+  card: askCardSchema,
+  allows: askAllowsSchema,
+});
 true satisfies Equals<z.infer<typeof awaitingUserInput>, AwaitingUserInput>;
 /** The schema a pause for user input parses against. */
 export const awaitingUserInputSchema: z.ZodType<AwaitingUserInput> = awaitingUserInput;
@@ -600,12 +678,20 @@ export interface WireFunctionTool {
   name: string;
   description: string;
   parameters: Record<string, unknown>;
+  /** How the tool runs in a live call, as its `registerTool.live` sets it. */
+  live?: ToolLive;
 }
 const wireFunctionTool = z.object({
   type: z.literal('function'),
   name: z.string(),
   description: z.string(),
   parameters: jsonObject,
+  live: z
+    .object({
+      behavior: z.enum(LIVE_TOOL_BEHAVIORS).optional(),
+      scheduling: z.enum(LIVE_TOOL_SCHEDULINGS).optional(),
+    })
+    .optional(),
 });
 true satisfies Equals<z.infer<typeof wireFunctionTool>, WireFunctionTool>;
 
@@ -623,6 +709,11 @@ export interface TurnToolSnapshot {
   wire: WireFunctionTool[];
   /** The request has a background service, so `ask` tools offer the `background` argument. */
   modelBackground?: boolean;
+  /**
+   * The gated tools that load on demand (`loadTier: 'T2'`), the only ones a stage's `demote` takes
+   * off the list. A session with no tool registry reads the tier here.
+   */
+  onDemand?: string[];
 }
 const turnToolSnapshot = z.object({
   builtins: z.array(z.string()),
@@ -633,10 +724,24 @@ const turnToolSnapshot = z.object({
   sessionPermissions: z.array(z.string()).optional(),
   wire: z.array(wireFunctionTool),
   modelBackground: z.boolean().optional(),
+  onDemand: z.array(z.string()).optional(),
 });
 true satisfies Equals<z.infer<typeof turnToolSnapshot>, TurnToolSnapshot>;
 /** The schema a tool snapshot parses against. */
 export const turnToolSnapshotSchema: z.ZodType<TurnToolSnapshot> = turnToolSnapshot;
+
+/** What a stage's `promote` and `demote` changed on the model's tool list. */
+export interface ToolListChange {
+  /** The declarations of the tools put on the list. A provider builtin has none, so none is here. */
+  loaded: WireFunctionTool[];
+  /** The ids of the tools taken off it. */
+  unloaded: string[];
+}
+const toolListChange = z.object({
+  loaded: z.array(wireFunctionTool),
+  unloaded: z.array(z.string()),
+});
+true satisfies Equals<z.infer<typeof toolListChange>, ToolListChange>;
 
 export interface ToolEventBase {
   name: string;
@@ -653,6 +758,19 @@ export const gateReferenceSchema: z.ZodType<GateReference> = z.strictObject({
 });
 const toolEventBase = { name: z.string(), callId: z.string() };
 
+/** One item a reply draws for the person (`clientRenderable`), as the call that draws it names it. */
+export interface RenderedItem {
+  /** Its number in this reply, from 1, as the model reads it. */
+  number: number;
+  /** The callId of the call that first drew it, when this call draws it again. */
+  replaces?: string;
+}
+const renderedItem = z.object({
+  number: z.number().int().min(1),
+  replaces: z.string().min(1).optional(),
+});
+true satisfies Equals<z.infer<typeof renderedItem>, RenderedItem>;
+
 /**
  * invariant: The provider request owns the arguments. Kernel events add an operation ID.
  * Interface folds join phases by that ID, or by callId for historical events.
@@ -665,8 +783,18 @@ export interface ToolCallRequest extends ToolEventBase {
    */
   arguments: Record<string, unknown>;
   /**
-   * On a step's first call: the signed reasoning the model wrote before the step's calls (a Gemini
-   * thought signature, OpenRouter's `reasoning_details`). It goes back on the assistant message
+   * The tool's activity label filled from `arguments`, so the call is worded from its first event.
+   * Absent when the tool has no such label or a placeholder has no value. `running` carries it again.
+   */
+  activity?: string;
+  /**
+   * The call's access: the tool's, or what the tool picks from this call's input. Absent when no
+   * tool has the call's name or the tool cannot pick one for this input. `running` carries it again,
+   * from the input the tool got.
+   */
+  access?: ToolAccess;
+  /**
+   * On a step's first call: the signed reasoning the model wrote before the step's calls. It goes back on the assistant message
    * holding the step's calls, word for word; a host keeping its own history keeps it there.
    */
   reasoning?: ReasoningPart[];
@@ -682,14 +810,22 @@ export interface ToolCallRequest extends ToolEventBase {
    * wherever `stepId` is; absent with it.
    */
   stepCallCount?: number;
+  /**
+   * The item this call draws for the person. Absent for a tool whose arguments are not the person's
+   * (`clientRenderable`), and for a call that names an item the tool did not draw.
+   */
+  renders?: RenderedItem;
 }
 const toolCallRequest = z.object({
   ...toolEventBase,
   phase: z.undefined().optional(),
   arguments: jsonObject,
+  activity: z.string().optional(),
+  access: z.enum(TOOL_ACCESS).optional(),
   reasoning: z.array(reasoningPartSchema).optional(),
   stepId: z.string().min(1).optional(),
   stepCallCount: z.number().int().min(1).optional(),
+  renders: renderedItem.optional(),
 });
 true satisfies Equals<z.infer<typeof toolCallRequest>, ToolCallRequest>;
 
@@ -709,15 +845,16 @@ export interface ToolCallEdit {
  * One phase of the kernel's execution of a call:
  *
  * - `running` — the body started; `edited` when the user changed the arguments;
- *   `activity` is the tool's activity label filled from the call's input.
- * - `progress` / `trace` / `artifact` / `warning` — streamed while it ran. A `progress` its
- *   output's check stops is not sent.
+ *   `activity` is the tool's activity label filled from the input the tool got.
+ * - `progress` / `warning` — streamed while it ran. A `progress` its output's check stops is
+ *   not sent. A step of an agent tool's agent or of a function tool's handler is a `progress`
+ *   whose `data` carries the step's own call event (`{ agent, event }` or `{ tool, event }`).
  * - `draft` — the next piece of what the tool is writing, for a preview, each piece read at
  *   `tool_output_<kind>` first (an agent tool's: its agent's reply). Sent only under
  *   `outputs.streaming.mode` `sse`. The model never reads it: it reads `complete`'s output.
  * - `complete` — `output`, as the person is shown it (read at `tool_shown_<kind>`); `awaiting`
- *   when it asked the user something; `parts` for the media it returned beside its output
- *   (images, audio);
+ *   when it asked the user something; `parts` for what it returned beside its output: media
+ *   the model read (`sent` when the person is shown it too) and references only the person sees;
  *   `readBack` is the text the model reads back, after guardrails;
  *   `activityPast` is the tool's past activity label filled from its input and output, or its
  *   failed label when a `post_tool` handler asked for it (`labelFailed`).
@@ -730,22 +867,27 @@ export interface ToolCallEdit {
  */
 export type ToolPhaseEvent = ToolPhaseBase &
   (
-    | { phase: 'running'; edited?: ToolCallEdit; activity?: string }
+    | { phase: 'running'; edited?: ToolCallEdit; activity?: string; access?: ToolAccess }
     | { phase: 'dispatch'; grantId: string; arguments: Record<string, unknown> }
     | { phase: 'progress'; data: unknown }
     | { phase: 'draft'; text: string }
-    | { phase: 'trace'; step: ToolTraceStep }
-    | { phase: 'artifact'; artifact: unknown }
     | { phase: 'warning'; warning: ToolWarning }
     | {
         phase: 'complete';
         output: unknown;
         awaiting?: boolean;
         readBack?: string;
-        parts?: InteractionPart[];
+        parts?: ToolOutputPart[];
+        /** The tool is hidden: the model read only `readBack`, none of the output or `parts`. */
+        hidden?: true;
         activityPast?: string;
         /** An agent tool's call: the called agent's own usage. The caller's `done.tokens` includes it, unless the call settled after `done`. */
         tokens?: TurnTokens;
+        /**
+         * A `tools.t2Loader` call: the declarations of the tools it loaded. A live session given
+         * this event by `answerToolCall` declares them, with no tool registry of its own.
+         */
+        loadedTools?: WireFunctionTool[];
       }
     | { phase: 'gate'; gate: ToolGate; readBack?: string }
     /** The model reads `readBack` now and the call goes on; its real end reaches the host alone. */
@@ -767,6 +909,7 @@ const toolPhaseEvent = z.discriminatedUnion('phase', [
     phase: z.literal('running'),
     edited: z.object({ from: jsonObject, to: jsonObject }).optional(),
     activity: z.string().optional(),
+    access: z.enum(TOOL_ACCESS).optional(),
   }),
   z.object({
     ...toolPhaseBase,
@@ -776,8 +919,6 @@ const toolPhaseEvent = z.discriminatedUnion('phase', [
   }),
   z.object({ ...toolPhaseBase, phase: z.literal('progress'), data: z.unknown() }),
   z.object({ ...toolPhaseBase, phase: z.literal('draft'), text: z.string() }),
-  z.object({ ...toolPhaseBase, phase: z.literal('trace'), step: toolTraceStep }),
-  z.object({ ...toolPhaseBase, phase: z.literal('artifact'), artifact: z.unknown() }),
   z.object({ ...toolPhaseBase, phase: z.literal('warning'), warning: toolWarning }),
   z.object({
     ...toolPhaseBase,
@@ -785,9 +926,11 @@ const toolPhaseEvent = z.discriminatedUnion('phase', [
     output: z.unknown(),
     awaiting: z.boolean().optional(),
     readBack: z.string().optional(),
-    parts: z.array(interactionPart).optional(),
+    parts: z.array(toolOutputPart).optional(),
+    hidden: z.literal(true).optional(),
     activityPast: z.string().optional(),
     tokens: turnTokens.optional(),
+    loadedTools: z.array(wireFunctionTool).optional(),
   }),
   z.object({
     ...toolPhaseBase,
@@ -959,8 +1102,18 @@ export type DoneEvent = DoneBase &
 export interface RemovedItem {
   /** The dotted path of the list it sat in. */
   path: string;
+  /** Why: the error of the check that refused it. With `cause`, the check's first error. */
   reason: string;
   item: unknown;
+  /** Set when the item went because the rewrite asked for it could not be read, not because a check refused a rewrite. */
+  cause?: RemovedCause;
+}
+
+/** What else removed an item, beside the check that refused it. */
+export interface RemovedCause {
+  kind: 'rewrite_unreadable';
+  /** The label `repair.rewrite_unreadable`. */
+  message: string;
 }
 
 /** A field of a structured reply that still failed its checks when the turn ran out of retries. */
@@ -969,6 +1122,16 @@ export interface InvalidField {
   path: string;
   error: string;
 }
+
+/**
+ * What became of a failed call's reply when it is sent again (`resend`):
+ * - `retracted`: the call's reply events ({@linkcode isReplyEvent}), every one since the last
+ *   `tool`, `resend` or `attempt` event, are not the reply; {@linkcode keptReply} drops them. A
+ *   tool's citation is not a reply event, and stays.
+ * - `continued`: the call showed only words, they stay, and the call sent again goes on from them.
+ * - `unshown`: the call had shown nothing, so there is nothing to keep or take back.
+ */
+export type ResendReply = 'retracted' | 'continued' | 'unshown';
 
 /** Why a turn threw an attempt's reply away and asked again. */
 export type AttemptReason = 'validation' | 'egress';
@@ -982,6 +1145,13 @@ export type TurnEvent =
     }
   | { type: 'text'; text: string }
   | { type: 'thought'; text: string }
+  /**
+   * A live call's next line opens: sent right before the line's first event, under the id the
+   * host keeps the line by (`LiveLines`). The user's words that follow, until the next user
+   * `line`, are that user line; the model's words and work, until the next model `line`, are that
+   * model line. Sent only when the session has `lines`.
+   */
+  | { type: 'line'; line: { id: string; role: 'user' | 'assistant' } }
   /** Content a protocol emits with no common shape; `kind` is `<protocol>.<kind>`. */
   | { type: 'custom'; kind: string; data: JsonObject }
   /** The profile's structured-output schema validates `structured`. */
@@ -1007,10 +1177,28 @@ export type TurnEvent =
    */
   | { type: 'attempt'; attempt: number; reason: AttemptReason }
   /**
-   * The message `input.lateResults` put in the conversation, role `user`. It enters a history built
-   * from events like any other message.
+   * A model call failed on a stop the profile's `turnBehaviour.resumption.autoContinue` lists, and
+   * is sent again. `stop` is how it ended. Its failure is not the turn's unless the call sent again
+   * fails too. `reply` is what became of the words and other reply events the call had shown, as
+   * `turnBehaviour.resumption.partialReply` sets it (a {@linkcode ResendReply}). `notice` is the
+   * profile's words for a `continued` reply (`resume.reply_continued`), which the host adds where the
+   * event reaches it.
    */
-  | { type: 'late_results'; text: string }
+  | { type: 'resend'; stop: TurnStop; reply: ResendReply; notice?: string }
+  /**
+   * The message `lateResults` put in the conversation, role `user`. It enters a history built from
+   * events like any other message. `operationIds` are the calls whose results it holds; `stage` and
+   * `step` are where it landed. `inReply` is true when it landed inside a reply: after the person's
+   * message, mid-turn, or as a paused reply went on. Otherwise it opened the reply.
+   */
+  | {
+      type: 'late_results';
+      text: string;
+      operationIds: string[];
+      stage: TurnInjectStage;
+      step: number;
+      inReply: boolean;
+    }
   | { type: 'media'; media: { mimeType: string; data: string } }
   | { type: 'grounding'; grounding: GroundingEvent }
   /** Sources a provider or a tool cited; `callId` names the tool call when a tool did. */
@@ -1045,7 +1233,7 @@ export type TurnEvent =
       stop?: TurnStop;
       /** Stage result fields the kernel dropped. */
       stageWarnings?: StageApplyWarning[];
-      /** The named injects (`StageResult.injectId`) that landed in the conversation at this stage, each with the messages it added. */
+      /** The named injects (`StageResult.injectId`, `StageResult.injects`) that landed in the conversation at this stage, each with the messages it added. */
       injected?: InjectedMessages[];
       /**
        * An inject at this stage dropped a draft the user never got: of the reply text since the
@@ -1053,6 +1241,18 @@ export type TurnEvent =
        * {@linkcode keptReply} drops the rest.
        */
       released?: number;
+      /**
+       * A `post_step` `context` landed: from the next model step on, the turn reads the host's new
+       * context in place of the old (`StageResult.context`).
+       */
+      contextReplaced?: true;
+      /**
+       * A `promote` or `demote` at this stage changed the model's tool list, from its next step. A
+       * live session given this event by `answerToolCall` changes its own list as it says.
+       */
+      tools?: ToolListChange;
+      /** In a live call, the id `LiveSession.wake` returned for the turn this stage belongs to. */
+      wake?: string;
     }
   /**
    * A tool call the model is still writing: the next piece of its arguments' JSON text, in order,
@@ -1060,6 +1260,32 @@ export type TurnEvent =
    * runs. Sent only under `outputs.streaming.mode` `sse`.
    */
   | { type: 'tool_draft'; callId: string; name: string; text: string }
+  /**
+   * What a tool call makes for the person (`clientRenderable`), while the model writes it: the next
+   * piece of one text field, decoded, in order. `replaces` is the callId of the call that first drew
+   * the item it draws again, absent for a new one. The `client_renderable` that follows owns the
+   * content. Sent only under `outputs.streaming.mode` `sse`.
+   */
+  | {
+      type: 'client_renderable_draft';
+      callId: string;
+      name: string;
+      replaces?: string;
+      field: string;
+      text: string;
+    }
+  /**
+   * What a completed tool call made for the person: each field its tool names in
+   * `clientRenderable`, after the `reply` guardrails. A failed call sends none. `replaces` is as on
+   * the draft.
+   */
+  | {
+      type: 'client_renderable';
+      callId: string;
+      name: string;
+      replaces?: string;
+      content: Record<string, unknown>;
+    }
   | {
       type: 'tool';
       tool: ToolCallEvent;
@@ -1067,6 +1293,21 @@ export type TurnEvent =
       errorInternal?: string;
     }
   | ({ type: 'done' } & DoneEvent)
+  /**
+   * A host hook threw, and the turn went on without its answer. A crash at a tool call's gate
+   * also fails that call, which the model reads in the profile's wording.
+   */
+  | {
+      type: 'hook_failed';
+      hook: HookName;
+      /** The stage whose `onStage` threw. */
+      stage?: TurnStage;
+      /** The tool call the hook ran for. */
+      callId?: string;
+      errorKind: ErrorKind;
+      /** The thrown reason and its causes, for the builder only (`forClient` strips it). */
+      errorInternal?: string;
+    }
   | {
       type: 'error';
       errorKind: ErrorKind;
@@ -1076,6 +1317,8 @@ export type TurnEvent =
       errorCopy?: ErrorCopies;
       /** Raw diagnostic detail for traces/logs; never surface to end users (`forClient` strips it). */
       errorInternal?: string;
+      /** The file types the provider said it cannot read; the turn may send again without them. */
+      refusedMedia?: string[];
     };
 
 /** The `type` of a turn event. */
@@ -1164,6 +1407,14 @@ const doneEvent = z.union([
   }),
 ]);
 
+/** A {@linkcode RemovedItem}, as the `structured` event and an agent tool's output carry it. */
+export const removedItemSchema = z.object({
+  path: z.string(),
+  reason: z.string(),
+  item: z.unknown(),
+  cause: z.object({ kind: z.literal('rewrite_unreadable'), message: z.string() }).optional(),
+});
+
 /** Each kind's own schema: a wire parser checks a line against its kind's alone, so a failure names the field that broke. */
 const TURN_EVENTS = {
   provider_checkpoint: z.object({
@@ -1177,6 +1428,10 @@ const TURN_EVENTS = {
   }),
   text: z.object({ type: z.literal('text'), text: z.string() }),
   thought: z.object({ type: z.literal('thought'), text: z.string() }),
+  line: z.object({
+    type: z.literal('line'),
+    line: z.object({ id: z.string().min(1), role: z.enum(['user', 'assistant']) }),
+  }),
   custom: z.object({
     type: z.literal('custom'),
     kind: z.string().min(1),
@@ -1185,9 +1440,7 @@ const TURN_EVENTS = {
   structured: z.object({
     type: z.literal('structured'),
     structured: z.unknown(),
-    removed: z
-      .array(z.object({ path: z.string(), reason: z.string(), item: z.unknown() }))
-      .optional(),
+    removed: z.array(removedItemSchema).optional(),
     failed: z.array(z.object({ path: z.string(), error: z.string() })).optional(),
   }),
   structured_draft: z.object({
@@ -1199,7 +1452,20 @@ const TURN_EVENTS = {
     attempt: z.number().int().positive(),
     reason: z.enum(['validation', 'egress']),
   }),
-  late_results: z.object({ type: z.literal('late_results'), text: z.string() }),
+  resend: z.object({
+    type: z.literal('resend'),
+    stop: turnStop,
+    reply: z.enum(['retracted', 'continued', 'unshown']),
+    notice: z.string().optional(),
+  }),
+  late_results: z.object({
+    type: z.literal('late_results'),
+    text: z.string(),
+    operationIds: z.array(z.string()),
+    stage: z.enum(TURN_INJECT_STAGES),
+    step: z.number().int().nonnegative(),
+    inReply: z.boolean(),
+  }),
   media: z.object({
     type: z.literal('media'),
     media: z.object({ mimeType: z.string(), data: z.string() }),
@@ -1253,10 +1519,21 @@ const TURN_EVENTS = {
     stop: turnStop.optional(),
     stageWarnings: z.array(stageApplyWarning).optional(),
     injected: z
-      .array(z.object({ id: z.string().regex(/\S/), messages: z.array(turnHistoryMessage) }))
+      .array(
+        z.object({
+          id: z.string().regex(/\S/),
+          messages: z.array(turnHistoryMessage),
+          host: jsonObjectSchema.optional(),
+          userParts: z.array(userPartSchema).optional(),
+          answers: askResponseSchema.optional(),
+        }),
+      )
       .min(1)
       .optional(),
     released: z.number().int().nonnegative().optional(),
+    contextReplaced: z.literal(true).optional(),
+    tools: toolListChange.optional(),
+    wake: z.string().min(1).optional(),
   }),
   tool_draft: z.object({
     type: z.literal('tool_draft'),
@@ -1264,9 +1541,32 @@ const TURN_EVENTS = {
     name: z.string(),
     text: z.string(),
   }),
+  client_renderable_draft: z.object({
+    type: z.literal('client_renderable_draft'),
+    callId: z.string().min(1),
+    name: z.string(),
+    replaces: z.string().min(1).optional(),
+    field: z.string(),
+    text: z.string(),
+  }),
+  client_renderable: z.object({
+    type: z.literal('client_renderable'),
+    callId: z.string().min(1),
+    name: z.string(),
+    replaces: z.string().min(1).optional(),
+    content: jsonObject,
+  }),
   tool: z.object({
     type: z.literal('tool'),
     tool: toolCallEvent,
+    errorInternal: z.string().optional(),
+  }),
+  hook_failed: z.object({
+    type: z.literal('hook_failed'),
+    hook: z.enum(HOOK_NAMES),
+    stage: z.enum(TURN_STAGES).optional(),
+    callId: z.string().optional(),
+    errorKind: errorKindSchema,
     errorInternal: z.string().optional(),
   }),
   error: z.object({
@@ -1275,6 +1575,7 @@ const TURN_EVENTS = {
     error: z.string().optional(),
     errorCopy: errorCopiesSchema.optional(),
     errorInternal: z.string().optional(),
+    refusedMedia: z.array(z.string()).optional(),
   }),
   done: doneEvent,
 };
@@ -1285,10 +1586,12 @@ const turnEvent = z.union([
     TURN_EVENTS.provider_checkpoint,
     TURN_EVENTS.text,
     TURN_EVENTS.thought,
+    TURN_EVENTS.line,
     TURN_EVENTS.custom,
     TURN_EVENTS.structured,
     TURN_EVENTS.structured_draft,
     TURN_EVENTS.attempt,
+    TURN_EVENTS.resend,
     TURN_EVENTS.media,
     TURN_EVENTS.grounding,
     TURN_EVENTS.citation,
@@ -1300,7 +1603,10 @@ const turnEvent = z.union([
     TURN_EVENTS.guardrail,
     TURN_EVENTS.stage,
     TURN_EVENTS.tool_draft,
+    TURN_EVENTS.client_renderable_draft,
+    TURN_EVENTS.client_renderable,
     TURN_EVENTS.tool,
+    TURN_EVENTS.hook_failed,
     TURN_EVENTS.error,
   ]),
   TURN_EVENTS.done,
@@ -1313,13 +1619,38 @@ export const turnEventSchema: z.ZodType<TurnEvent> = turnEvent;
 export const TURN_EVENT_SCHEMAS: { readonly [K in TurnEventType]: z.ZodType<TurnEventOf<K>> } =
   TURN_EVENTS;
 
-/** Events that make up a reply, and that an `attempt` throws away. */
-function isReply(event: TurnEvent): boolean {
+/**
+ * Events that make up a reply: what an `attempt` throws away, what a `resend` withdraws, and what a
+ * `stage` event's `released` cuts. A `citation` with no `callId` is one (a provider's grounding on
+ * the reply's words). A `citation` with a `callId` is not: it says a tool call ran and what it read,
+ * as the `tool` events do, so no cut takes it back.
+ */
+export function isReplyEvent(event: TurnEvent): boolean {
   return (
     event.type === 'text' ||
     event.type === 'media' ||
     event.type === 'structured' ||
-    event.type === 'structured_draft'
+    event.type === 'structured_draft' ||
+    (event.type === 'citation' && event.callId === undefined)
+  );
+}
+
+/** Events that end a model call's reply: what a `resend` takes back reaches no further. */
+const CALL_BOUNDARIES: ReadonlySet<TurnEvent['type']> = new Set(['tool', 'resend', 'attempt']);
+
+/** `reply` without the reply events of its last model call. */
+function withoutLastCall(reply: readonly TurnEvent[]): TurnEvent[] {
+  const start = reply.findLastIndex((event) => CALL_BOUNDARIES.has(event.type)) + 1;
+  return [...reply.slice(0, start), ...reply.slice(start).filter((event) => !isReplyEvent(event))];
+}
+
+/** `reply` without the drafts of a call its model never finished; a call that arrived keeps its own. */
+function withoutLostDrafts(reply: readonly TurnEvent[]): TurnEvent[] {
+  const arrived = new Set(
+    reply.flatMap((event) => (event.type === 'tool' ? [event.tool.callId] : [])),
+  );
+  return reply.filter(
+    (event) => event.type !== 'client_renderable_draft' || arrived.has(event.callId),
   );
 }
 
@@ -1331,7 +1662,7 @@ function cutReply(reply: readonly TurnEvent[], released: number): TurnEvent[] {
   const out: TurnEvent[] = [];
   let left = released;
   for (const event of reply) {
-    if (!isReply(event)) out.push(event);
+    if (!isReplyEvent(event)) out.push(event);
     else if (event.type !== 'text') {
       if (left > 0) out.push(event);
     } else if (left > 0) {
@@ -1344,10 +1675,12 @@ function cutReply(reply: readonly TurnEvent[], released: number): TurnEvent[] {
 }
 
 /**
- * `events` without the replies a retry threw away: each `attempt` drops the text, media and
- * structured output before it, back to the turn's start or its last `done`. A `stage` event with
- * `released` keeps only that much of the reply's text, and drops what followed it. Tool calls,
- * thoughts and everything else stay, since they happened.
+ * `events` without the replies a retry threw away: each `attempt` drops the reply events
+ * ({@linkcode isReplyEvent}) before it, back to the turn's start or its last `done`. A `stage` event
+ * with `released` keeps only that much of the reply's text, and drops what followed it. A `resend`
+ * whose reply was `retracted` drops the reply events of the call before it. Both
+ * also drop the drafts of a call that never arrived (`client_renderable_draft`). Tool calls, a tool's
+ * citations (those with a `callId`), thoughts and everything else stay, since they happened.
  */
 export function keptReply(events: readonly TurnEvent[]): TurnEvent[] {
   const kept: TurnEvent[] = [];
@@ -1355,10 +1688,13 @@ export function keptReply(events: readonly TurnEvent[]): TurnEvent[] {
   for (const event of events) {
     if (event.type === 'attempt') {
       const before = kept.splice(turnStart);
-      kept.push(...before.filter((each) => !isReply(each)));
+      kept.push(...withoutLostDrafts(before).filter((each) => !isReplyEvent(each)));
     }
     if (event.type === 'stage' && event.released !== undefined) {
       kept.push(...cutReply(kept.splice(turnStart), event.released));
+    }
+    if (event.type === 'resend' && event.reply === 'retracted') {
+      kept.push(...withoutLostDrafts(withoutLastCall(kept.splice(turnStart))));
     }
     kept.push(event);
     if (event.type === 'done') turnStart = kept.length;

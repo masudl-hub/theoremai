@@ -2,7 +2,9 @@ import { assert, assertEquals } from '@std/assert';
 import { registerTool, type TurnEvent, z } from '../../mod.ts';
 import { createHostTransport } from '../../web/src/client/host-transport.ts';
 import { withPageToolDispatch } from '../../web/src/client/page-dispatch.ts';
+import type { TheoremTransport } from '../../web/src/client/transport.ts';
 import { createMemorySessionStore, createTheoremHostHandler } from '../../web/src/server/mod.ts';
+import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
 
 for (const permission of ['auto', 'always_confirm', 'confirmation'] as const) {
   Deno.test(`browser ${permission} dispatch carries final prepared arguments after its durable claim`, async () => {
@@ -26,6 +28,7 @@ for (const permission of ['auto', 'always_confirm', 'confirmation'] as const) {
     });
     const store = createMemorySessionStore();
     const handler = createTheoremHostHandler({
+      operationRetentionMs: TEST_OPERATION_RETENTION_MS,
       profile: { type: 'host', id: name, tools: { allow: [name] } },
       session: (request) => request.headers.get('x-session') ?? undefined,
       sessionStore: store,
@@ -121,6 +124,7 @@ Deno.test('host transport dispatches prepared page input and settled replay cann
   });
   const store = createMemorySessionStore();
   const handler = createTheoremHostHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: { type: 'host', id: name, tools: { allow: [name] } },
     session: () => 'host-transport-owner',
     sessionStore: store,
@@ -155,4 +159,139 @@ Deno.test('host transport dispatches prepared page input and settled replay cann
     sink,
   );
   assertEquals(effects, 1);
+});
+
+Deno.test('a page tool that fails with its own code settles the call as failed', async () => {
+  const name = 'host_transport_failing_page';
+  registerTool({
+    type: 'function',
+    name,
+    description: 'Act on the page',
+    category: 'test',
+    access: 'read-write',
+    paths: ['*'],
+    loadTier: 'T0',
+    permission: 'auto',
+    answeredBy: 'page',
+    input: z.object({ id: z.string() }),
+    output: z.object({ ok: z.boolean() }),
+  });
+  const handler = createTheoremHostHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
+    profile: { type: 'host', id: name, tools: { allow: [name] } },
+    session: () => 'host-transport-failing',
+    sessionStore: createMemorySessionStore(),
+  });
+  const transport = withPageToolDispatch(
+    createHostTransport({
+      endpoint: 'https://page.test/host',
+      fetch: (url, init) => handler(new Request(url, init)),
+    }),
+    {
+      [name]: () => ({
+        failed: { code: 'camera_off', message: 'The camera is off.', details: { tries: 1 } },
+      }),
+    },
+  );
+  const events: TurnEvent[] = [];
+  await transport.call({ name, input: { id: 'x' } }, (event) => {
+    assert(event.type !== 'unsupported' && event.type !== 'malformed');
+    events.push(event);
+  });
+  const failed = events.find((event) => event.type === 'tool' && event.tool.phase === 'error');
+  assert(failed?.type === 'tool' && failed.tool.phase === 'error');
+  const { error: _error, ...failure } = failed.tool.failure ?? {};
+  assertEquals(failure, {
+    code: 'camera_off',
+    kind: 'failed',
+    message: 'The camera is off.',
+    details: { tries: 1 },
+  });
+});
+
+Deno.test('afterDelivered runs once the host has the page answer, which goes without it', async () => {
+  const name = 'host_transport_after_delivered';
+  registerTool({
+    type: 'function',
+    name,
+    description: 'Act on the page',
+    category: 'test',
+    access: 'read-write',
+    paths: ['*'],
+    loadTier: 'T0',
+    permission: 'auto',
+    answeredBy: 'page',
+    input: z.object({ id: z.string() }),
+    output: z.object({ ok: z.boolean() }),
+  });
+  const handler = createTheoremHostHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
+    profile: { type: 'host', id: name, tools: { allow: [name] } },
+    session: () => 'host-transport-after-delivered',
+    sessionStore: createMemorySessionStore(),
+  });
+  const order: string[] = [];
+  const transport = withPageToolDispatch(
+    createHostTransport({
+      endpoint: 'https://page.test/host',
+      fetch: async (url, init) => {
+        if (String(url).endsWith('/page-result')) {
+          const body = JSON.parse(String(init?.body)) as { page: Record<string, unknown> };
+          order.push(`host gets ${Object.keys(body.page).join(',')}`);
+        }
+        return await handler(new Request(url, init));
+      },
+    }),
+    {
+      [name]: () => ({ output: { ok: true }, afterDelivered: () => void order.push('after') }),
+    },
+  );
+  await transport.call({ name, input: { id: 'x' } }, () => {});
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assertEquals(order, ['host gets output', 'after']);
+});
+
+Deno.test("in a chat, afterHeard runs once the page answer's reply ends, after afterDelivered", async () => {
+  const order: string[] = [];
+  const dispatch = {
+    type: 'tool',
+    tool: {
+      callId: 'c',
+      name: 'hang_up',
+      phase: 'dispatch',
+      operationId: 'o',
+      grantId: 'g',
+      arguments: {},
+    },
+  };
+  const transport = withPageToolDispatch(
+    {
+      describe: () => Promise.resolve({}),
+      invoke: () => Promise.resolve(),
+      steer: () => Promise.resolve(),
+      stop: () => Promise.resolve(),
+      conversation: () => Promise.resolve(undefined),
+      rewind: () => Promise.resolve(),
+      pageResult: () => {
+        order.push('host has the answer');
+        return Promise.resolve();
+      },
+      turn: async (_request: unknown, onLine: (line: unknown) => void) => {
+        onLine(dispatch);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        onLine({ type: 'done', stop: { kind: 'tool' } });
+        order.push('reply goes on');
+        onLine({ type: 'done', stop: { kind: 'completed' } });
+      },
+    } as unknown as TheoremTransport,
+    {
+      hang_up: () => ({
+        output: { ok: true },
+        afterDelivered: () => void order.push('delivered'),
+        afterHeard: () => void order.push('heard'),
+      }),
+    },
+  );
+  await transport.turn({} as never, () => {});
+  assertEquals(order, ['host has the answer', 'delivered', 'reply goes on', 'heard']);
 });

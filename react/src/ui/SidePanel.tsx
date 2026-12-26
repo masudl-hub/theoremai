@@ -349,7 +349,7 @@ export function PaneLayout({
             width: '48%',
             flexShrink: 0,
             height: '100%',
-            borderInlineStart: '1px solid var(--color-border)',
+            borderInlineStart: 'var(--theorem-pane-divider, 1px solid var(--color-border))',
           }}
         >
           <PanelScroll label={detailLabel}>{detail}</PanelScroll>

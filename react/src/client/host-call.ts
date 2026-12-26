@@ -5,11 +5,11 @@
  * @module
  */
 
-import type { TranscriptBlock } from '@theoremjs/agents/interface';
+import type { ToolCall } from '@theoremjs/agents/interface';
 import type { ClientFailure } from '@theoremjs/web/client';
 import { type JsonSchema, json, sampleFromSchema } from '@theoremjs/web/client';
 
-export type ToolCall = Extract<TranscriptBlock, { kind: 'tool' }>['tool'];
+export type { ToolCall };
 
 export type HostCallStatus = 'running' | 'gate' | 'background' | 'complete' | 'error' | 'cancel';
 

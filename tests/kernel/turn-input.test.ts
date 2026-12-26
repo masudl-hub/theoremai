@@ -205,7 +205,7 @@ Deno.test('turn input: a before_end inject on a retry lands after the repair', a
         const repaired = history.some((m) => String(m.content).includes(REJECTION));
         if (stage === 'before_end' && repaired && !injected) {
           injected = true;
-          return { inject: [{ role: 'user', content: 'also name the plant' }] };
+          return { inject: [{ role: 'user', content: 'also name the item' }] };
         }
         return undefined;
       },
@@ -214,7 +214,7 @@ Deno.test('turn input: a before_end inject on a retry lands after the repair', a
   );
   assertEquals(seen.length, 3);
   const contents = (seen[2]?.history ?? []).map((m) => String(m.content));
-  assertStringIncludes(contents.at(-1) ?? '', 'also name the plant');
+  assertStringIncludes(contents.at(-1) ?? '', 'also name the item');
   assertEquals(seen[2]?.history?.findIndex((m) => String(m.content).includes(REJECTION)) ?? -1, 1);
 });
 

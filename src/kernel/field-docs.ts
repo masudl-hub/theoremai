@@ -37,6 +37,8 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'guardrails.detect.*.at': 'An action per boundary, over action.',
   'guardrails.detect.*.compiled':
     'The table your patterns compile to, from compileDetect or `agents detect-compile`. Needed whenever patterns is set.',
+  'guardrails.detect.*.contentOf':
+    "Which tools' content for the person it reads: only theirs, or all but theirs. Left out, it reads everything.",
   'guardrails.detect.*.find':
     'Its own reading, for what patterns cannot say: a function that returns where the matches start and end. It runs on every text crossing a boundary the detector reads, so it returns at once.',
   'guardrails.detect.*.hint':
@@ -255,9 +257,15 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'guardrails.quota': 'A daily turn limit. Your server enforces it with takeSlot.',
   'guardrails.quota.perDay':
     'Turns each client IP may run on this profile per UTC day, one at a time; counts live in the process, and a loopback caller is not counted.',
+  'guardrails.speech':
+    "Whether a live call's reply is heard only after its words pass the checks, or as it arrives.",
   'guardrails.taint': 'Tool limits after a remote read.',
   'guardrails.taint.afterRemoteRead':
-    "Which tool calls are refused, by each tool's access, once the turn has read a remote tool's result.",
+    "What happens to a tool call that changes something, by the tool's access, once the turn has read a remote tool's result. Read-only calls always run.",
+  'guardrails.taint.afterRemoteRead.destructive':
+    'Tools whose access is `destructive`. It may not be weaker than `write`.',
+  'guardrails.taint.afterRemoteRead.write':
+    'Tools whose access is `read-write`, and `destructive` ones when `destructive` is not set.',
   'guardrails.taint.remoteDestination':
     "What happens to a tool call, read-only ones too, that sends to an email address, a link's host or a bank account number (IBAN) that only the running text of a remote tool's result named. One the user, the system prompt, or a local tool gave passes, and so does one that is a whole field of the result.",
   identity: "The agent's display name and the system instruction it is given.",
@@ -298,6 +306,8 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'inputs.attachments': 'Lets turns send files.',
   'inputs.attachments.accept':
     'The file types a turn may send, where type/* matches a whole family; image profiles take only images, video, and PDF.',
+  'inputs.attachments.anotherDevice':
+    "Lets a person take a photo or video on another device, such as their phone, and have it land attached in this composer; the page's host carries it (`AnotherDeviceCaptureHost`).",
   'inputs.context':
     'Lets the page or the host send the agent one package of things to know, read at the context boundary.',
   'inputs.context.from': 'Who may send context; context from anyone else is refused.',
@@ -312,6 +322,8 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
     'The most files and voice clips one turn or embedding request may send, counted together.',
   'inputs.maxStateBytes':
     'The largest state, in bytes, a decision call may send; larger state is refused before it leaves your process.',
+  'inputs.maxTextChars':
+    "The longest text, in characters (as JavaScript counts them, like an HTML maxlength), one message may send, counted as the agent receives it, after the page's redaction; a longer message is refused with text.too_long.",
   'inputs.maxTurnBytes':
     'The most bytes one turn or embedding request may send inline across all its files and clips.',
   'inputs.options':
@@ -367,16 +379,15 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'live.vad.silenceDurationMs': "How long a silence, in milliseconds, ends the user's speech.",
   'live.vad.startSensitivity': 'How readily the session decides the user has started speaking.',
   'live.voice': 'The voice the model speaks in.',
-  'local.baseUrl':
-    'Where your local model server listens, such as Ollama, llama.cpp or vLLM. The browser calls it directly.',
+  'local.baseUrl': 'Where your local model server listens. The browser calls it directly.',
   models:
     'The trained AI systems that turn input into results. Each entry binds a local name to an upstream model and its call settings.',
   'models.*': 'One model: how to reach it and the settings sent with it.',
   'models.*.allowEffortSelect': 'Lets a turn pick an effort; needs two or more efforts.',
   'models.*.apiId':
-    "The model's id as the provider lists it, such as gemini-2.5-flash; sent on every call. The name this model has in the profile is its key in models.",
+    "The model's id as the provider lists it; sent on every call. The name this model has in the profile is its key in models.",
   'models.*.builtInTools':
-    "The provider's own tools, such as Google Search, this model may use; each must be registered as a builtin tool and declared by the provider's adapter.",
+    "The provider's own tools, such as its web search, this model may use; each must be registered as a builtin tool and declared by the provider's adapter.",
   'models.*.compaction':
     'Summarises history past a threshold. A text agent can write the summary. Other types name a compaction profile.',
   'models.*.compaction.compactAt':
@@ -390,7 +401,7 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'models.*.compaction.timing':
     'Whether the kernel compacts before the turn or tells the host to compact after it.',
   'models.*.compaction.trigger':
-    'Your function that decides when to compact, in place of compactAt and maxTokens.',
+    'Your function that decides when to compact, in place of compactAt and maxTokens. A throw is reported as hook_failed, and compactAt and maxTokens decide.',
   'models.*.defaultEffort': "The effort a turn gets when it doesn't pick one.",
   'models.*.efforts':
     'Named thinking levels. A turn picks one when allowEffortSelect is on. A provider refuses a level its model does not take. Speech ignores them, and so may an image profile without includeText.',
@@ -419,7 +430,7 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
     "Settings only this model's protocol has, such as a task type or vector size. Each is checked when the profile loads. Any left out keep the provider's default.",
   'models.*.protocol': 'The API shape this model is spoken to in.',
   'models.*.provider':
-    'The service that runs the model or routes requests to one, such as Gemini or OpenRouter. Its registration supplies the endpoint and authentication.',
+    'The service that runs the model or routes requests to one. Its registration supplies the endpoint and authentication.',
   'models.*.summaries':
     'Asks the model for summaries of its thinking, which not every model sends; with some providers, off only hides thoughts, and others ignore it.',
   'models.*.temperature':
@@ -467,15 +478,17 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'outputs.validation.fields':
     'Your checks, each keyed by a dotted path into the structured reply, such as diagram.mermaid; a path no structured schema reaches is refused when the profile registers.',
   'outputs.validation.fields.*':
-    'Your check on this part of the reply, reached through object properties only; a failure sends its error back to the model to rewrite while retries remain.',
+    'Your check on this part of the reply, reached through object properties only; a failure sends its error back to the model to rewrite while retries remain. A throw is a failure, reported as hook_failed.',
   'outputs.validation.items':
     'Your checks on the items of a list, each keyed by the dotted path of that list in the structured reply, such as claims; a path no structured schema reaches as a list is refused when the profile registers.',
   'outputs.validation.items.*':
-    'Your check on each item of this list. A refused item never fails the reply and the rest of the reply is kept.',
+    'Your check on each item of this list. A refused item never fails the reply, and the rest of the reply is kept unless a check refuses it once that item is gone.',
   'outputs.validation.items.*.check':
-    'Your check on one item, given what the tools of the turn returned (turn.toolResults); its error is the reason the model reads on a rewrite and the host reads on the removed item.',
+    'Your check on one item, given the whole reply (turn.reply), the items refused so far (turn.refused) and what the tools of the turn returned (turn.toolResults); it may run more than once on one item. Its error is the line the model reads on a rewrite and the host reads on the removed item. A throw refuses the item, reported as hook_failed.',
+  'outputs.validation.items.*.key':
+    "What tells one item of this list from another, such as its id; it returns a string or a number. With it, a rewrite is read by key: a refused item takes the rewritten item with its key, wherever it sits; one with a kept item's key is ignored; one with a key the list does not hold is added at its end and checked. A refused item with no rewrite of its key is removed as unreadable, and so is one whose key another item of the list shares. Without it, the rewrite is read by its length and order. A throw is reported as hook_failed, and the item has no key.",
   'outputs.validation.items.*.onFail':
-    'drop removes a refused item. fix first asks the model to rewrite the refused items alone, once and while retries remain, then removes any refused again. Removed items leave on the structured event as removed.',
+    "drop removes a refused item. fix first asks the model to rewrite the refused items alone, once and while retries remain, then removes any refused again. The rewrite keeps the reply's schema. After a removal the checks run again on what is left, and remove what they refuse, until they refuse nothing. Removed items leave on the structured event as removed.",
   'outputs.validation.maxRetries':
     "How many times the model may rewrite a reply that fails your checks or the schema's required keys before it goes out as it is; under sse, an attempt that gets rewritten has already streamed. A rewrite of a blocked reply (guardrails.blockedReply) counts against this too.",
   'profile.allowModelSelect':
@@ -493,7 +506,10 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'registerStructured.jsonSchema':
     'The JSON Schema a structured reply must follow, sent to the model as its response format.',
   'registerTool.access':
-    "What the tool can change, which taint.afterRemoteRead refuses calls by after a turn reads a remote tool's result.",
+    "What the tool can change, which taint.afterRemoteRead holds or refuses calls by after a turn reads a remote tool's result.",
+  'registerTool.access.of': "One call's access, from its input after the input schema checked it.",
+  'registerTool.access.values':
+    "Every access a call can have; with no call in view, the tool's access is the strongest of them.",
   'registerTool.after':
     'Gives the model an after field on this tool: the tools called in the same step that must settle before this call starts. The kernel removes the field before the tool, the stages or a gate read the input. A name with no other call in the step fails the call wait_unknown.',
   'registerTool.answeredBy':
@@ -527,11 +543,16 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'registerTool.background.afterMs':
     'Milliseconds the body runs before the model gets its reply. A body that ends sooner answers in the turn.',
   'registerTool.category': 'A label for grouping tools; nothing reads it yet.',
+  'registerTool.clientRenderable':
+    'The fields of a call that are made for the person, such as a drawing the model writes or a question the tool returns.',
   'registerTool.conflictsWith': 'The built-in tools a builtin tool cannot run beside.',
+  'registerTool.cost':
+    "What one call cost, read from its output and recorded on the call's execute_tool span; it never adds to the turn's tokens. A free call is estimated with usd 0. A throw, or a cost that is not one of the three shapes, is a cost_invalid warning and records unknown.",
   'registerTool.description': 'Tells the model what the tool does (custom tools only).',
   'registerTool.endpoint':
     'The URL the tool calls, with {name} placeholders for mapping.pathParams; the scheme and host must be written out.',
-  'registerTool.exposeToModel': 'Whether the model can see and call the tool.',
+  'registerTool.exposeToModel':
+    'false: the model can call the tool but reads only `Completed.` (the tool.completed_hidden label); the person still sees the media it sends.',
   'registerTool.fieldText':
     'What the calling model reads on a field of an agent tool input, such as text. A field the profile does not take is refused when the tool registers.',
   'registerTool.handler':
@@ -539,16 +560,16 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'registerTool.headers':
     "Headers sent with every request to the tool's own origin, never once a redirect leaves it.",
   'registerTool.hostFields':
-    'Fields the calling model fills on an agent tool that only the host reads. onAgentCall gets them as hostInput and turns them into what the agent is sent; the agent never sees them. A name the input already has is refused when the tool registers.',
+    'Fields on an agent tool that only the host reads. The calling model fills them, or the host does when a field is marked exposeToModel: false. onAgentCall gets them as hostInput and turns them into what the agent is sent; the agent never sees them. A name the input already has is refused when the tool registers.',
   'registerTool.hostOnly':
     'Channels the called profile takes that the calling model cannot fill on an agent tool; only onAgentCall sends them. A channel the profile does not take is refused when the tool registers.',
   'registerTool.imageLimits':
-    'How many of those pictures the kernel fetches, how large, and how slowly.',
-  'registerTool.images':
-    'The https addresses of pictures in the output the model should see. The kernel fetches each one through the profile network policy, without the tool credentials.',
+    'How many of the pictures `media` names the kernel fetches, how large, and how slowly.',
   'registerTool.input':
     "The Zod schema for the tool's arguments, sent to the model and checked on every call.",
   'registerTool.inputSchema': "The tool's arguments as a JSON Schema, sent to the model.",
+  'registerTool.keepsMedia':
+    "false: the pictures, sounds and files this tool returns as bytes reach the model and the person on this call only. The call's saved outcome keeps, in place of each, the tool.media_not_kept line, so a call read again from it tells the model to call the tool again. A tool that sets it cannot set background, whose reply is read from the saved outcome.",
   'registerTool.labels':
     "Transcript text for a call. {path} reads a value from the call. {results.0.name} reads a list item. {path|text} shows the text when the value is unusable. {count hit|hits} shows a number with the word for one or for any other number: '1 hit', '3 hits'. With no fallback, the label is dropped. A label is one line, or a list read top to bottom: the first line that fits is shown. A line fits when each {path} has a value and its condition holds, as in 'when status is archived: archiving {title}'. Neighbouring lines that open with '+ ' show together, joined in words. The last line of a list must always fit.",
   'registerTool.labels.activity':
@@ -561,8 +582,14 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
     "What the approval card says the agent wants to do, e.g. 'check the weather in {city}'. Each {path} is filled from the call's input.",
   'registerTool.limit':
     "The service's own limit for one key; the kernel keeps this tool's requests within it.",
+  'registerTool.live':
+    'How the tool runs in a live call: whether the model waits for it, and how it takes each result.',
+  'registerTool.live.behavior':
+    'Unset is `NON_BLOCKING`: the model goes on talking while the call runs.',
+  'registerTool.live.scheduling':
+    "How the model takes each answer to the tool's call. Unset sends none, and the model takes it as it does by default. A `BLOCKING` tool takes none.",
   'registerTool.loadTier':
-    'When the tool becomes available to the model; live and host profiles load every allowed tool at the start.',
+    'When the tool becomes available to the model; host profiles, and live profiles with no t1Policy or t2Loader, load every allowed tool at the start.',
   'registerTool.mapping': 'Where each argument goes in the request.',
   'registerTool.mapping.bodyParam':
     'The one argument sent as the whole JSON body; without it, a method other than GET sends every argument the path and query leave unused.',
@@ -572,6 +599,8 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'registerTool.maxResponseBytes':
     'The most bytes of a response body an HTTP or MCP tool reads; past it the call fails with response_too_large.',
   'registerTool.mcpToolName': "The tool's name on the MCP server.",
+  'registerTool.media':
+    'The media in the output: pictures the model should see, and references the person is shown.',
   'registerTool.method': 'The HTTP method; every method but GET sends a JSON body.',
   'registerTool.name':
     "The tool's id, which profiles list in tools.allow (or a model's builtInTools) and the model calls a custom tool by.",
@@ -583,7 +612,8 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
     'The turn paths this tool is offered on, where * means every path; a turn with no path gets only * tools. Host profiles ignore it.',
   'registerTool.permission':
     "Whether the host must approve a call before it runs; the provider's own tools never ask.",
-  'registerTool.preTool': "Runs before the host's pre_tool onStage.",
+  'registerTool.preTool':
+    "Runs before the host's pre_tool onStage. A throw fails the call, reported as hook_failed.",
   'registerTool.profile':
     'The profile this agent tool runs: text, image, or speech. Register it first. Nothing it calls may stop on a gate.',
   'registerTool.serverUrl': "The MCP server's URL.",
@@ -595,13 +625,14 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
     'The most sessions the tool keeps open; past it the least recently used is dropped.',
   'registerTool.sources':
     'The sources a result cites. One that fails sourceSchema, or a throw, is a sources_invalid warning and is not cited.',
+  'registerTool.steps': 'The steps its stream handler reports, by name.',
   'registerTool.timeoutMs':
-    'How long the service may take to answer, its body read included. Past it the call fails timeout and frees its place in the limit.',
+    'How long the service may take to answer, its body read included. Past it the call fails timeout and frees its place in the limit. No retry waits to or past that point.',
   'registerTool.type': 'How the tool runs.',
   'runTurn.answersHeldCall':
     "Set on the turn TurnWiring.prepare is given for a held call that goes on once answered: no model runs, and input is the paused turn's.",
   'runTurn.background':
-    'Host-issued service for tool calls that go on after their reply. It needs a coordinator with detach. Without it every tool runs inline.',
+    "Host-issued service for tool calls that go on after their reply. It needs a coordinator with detach. Without it every tool runs inline. A throw from its event goes on the call's own trace.",
   'runTurn.builtInArgs':
     "Args for the provider's own tools on the chosen model's builtInTools, by tool id; each is checked by the schema the provider declares for that tool.",
   'runTurn.continuation':
@@ -611,8 +642,9 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'runTurn.conversationId': 'Your conversation id, recorded on the trace.',
   'runTurn.credentials': 'Where an HTTP or MCP tool gets the credential for its auth slot.',
   'runTurn.effort':
-    "The effort the turn or session picks from the model's efforts; refused unless the model sets allowEffortSelect.",
-  'runTurn.execution': 'Host-owned atomic tool claims and outcomes. Never sent to providers.',
+    "The effort the turn or session picks from the model's efforts; one the model does not declare is refused. The web handler refuses the page's pick unless the model sets allowEffortSelect.",
+  'runTurn.execution':
+    'Host-owned atomic tool claims and outcomes. Never sent to providers. A throw before the call runs fails the call. A throw after it ran keeps the result, marks the call uncertain and is reported as hook_failed. A TheoremError is its answer and ends the turn.',
   'runTurn.fetch':
     "Sends each request a remote tool makes, once that request's network checks pass. A page whose tools cannot reach a host directly sends them through its own server here.",
   'runTurn.host':
@@ -627,24 +659,32 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
     "Your count of the history's tokens, used by compaction that meters history.",
   'runTurn.input.inputTokens':
     "Your count of the whole prompt's tokens, used by compaction that meters input before the call.",
-  'runTurn.input.lateResults':
-    'Background tool calls that settled after their turn, as the host stored them. The model reads each as a tool result, and this reply counts it as a remote read when the call was remote. Pass each one once: the turn emits it as a late_results event, so a history built from events holds it.',
+  'runTurn.input.messageId':
+    'Your id for the user\'s message, shown to the model on its fence as `<user_data id="…">`: 1 to 32 letters, digits, `.`, `_`, `:` or `-`; any other id is refused.',
   'runTurn.input.options':
     "The value a person picked for each option in the profile's inputs.options; an option or a value the profile does not declare is refused.",
+  'runTurn.input.parts':
+    "The message's words and refs in order, when the person's message names the host's objects. The model reads `text`, never these; Theorem's server writes `text` from them.",
   'runTurn.input.repair': 'A reply your host rejected and why, so that the model writes it again.',
   'runTurn.input.text': "The user's message.",
   'runTurn.input.voice':
     "Recorded speech sent with the turn; each must pass the profile's inputs.voice.",
+  'runTurn.labelName':
+    "Gives your name for a text value a tool label shows, such as a record's name for its id; `undefined` shows the value as the model sent it.",
+  'runTurn.lateResults':
+    'Your function that gives the background tool calls that settled after their turn, as you stored them. A text turn asks it when it opens, after each step whose calls settled, and once the model has answered. The model reads each result as a tool result, and the turn counts it as a remote read when the call was remote. A result lands once: one the conversation already holds is not read again. Each landing is a late_results event, so a history built from events holds it, and the event names the moment it landed. Once the model has answered, a landing runs another step, so the model answers what it read.',
   'runTurn.links': 'Earlier traces this run follows: a resume, a continue, or a retry.',
   'runTurn.metadata': 'Your own values, kept on the trace; Theorem does not read them.',
   'runTurn.model':
-    "The model id the turn or session picks from the profile's models; refused unless the profile sets allowModelSelect.",
+    "The model id the turn or session picks from the profile's models; one the profile does not declare is refused. The web handler refuses the page's pick unless the profile sets allowModelSelect.",
+  'runTurn.now':
+    "The clock an HTTP tool's `timeoutMs` is read on, in milliseconds. A host that replays recorded answers gives each answer the time it took.",
   'runTurn.onAgentCall':
     'Runs before each agent tool call, to shape the request to the called agent or to refuse the call.',
   'runTurn.onEvent':
-    "Reads each of the turn's events as it leaves runTurn, before the caller gets it. A throw ends the turn with that error.",
+    "Reads each of the turn's events as it leaves runTurn, before the caller gets it. A throw goes to the caller as hook_failed, which this function does not read, and the turn goes on.",
   'runTurn.onStage':
-    'Your function that sees each stage of a text turn or a live session, and can answer with what the stage allows.',
+    'Your function that sees each stage of a text turn or a live session, and can answer with what the stage allows. A throw at pre_tool fails that call. A throw at any other stage is reported as hook_failed, and the turn goes on without its answer.',
   'runTurn.options':
     "The value the host's code sets for each option in the profile's identity.options but path; an option or a value the profile does not declare is refused.",
   'runTurn.pageExecution':
@@ -658,7 +698,8 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'runTurn.providerState': 'Native provider state saved alongside portable history.',
   'runTurn.resolveHost':
     'Resolves the host name of a remote tool before each request; a name that resolves to a private address is refused.',
-  'runTurn.sessionId': 'A session key that OpenRouter uses for routing and caching.',
+  'runTurn.sessionId':
+    "A session key a provider may use to route and cache this session's calls together.",
   'runTurn.sessionPermissions': 'The tools the user has already approved for this session.',
   'runTurn.signal':
     'Stops the run when it aborts, and cancels its provider call where the provider can.',
@@ -690,12 +731,20 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
     'The registered tools this profile may use, and how they load. Built-in tools are set per model.',
   'tools.allow':
     "Your registered tools this agent may use; the provider's own tools go on the model's builtInTools instead.",
+  'tools.loopGuard':
+    'Stops a model that keeps sending calls that fail. Each refusal is a failed call the model reads, with code same_call or tool_failing, and the tool never runs it. Left out, nothing is refused.',
+  'tools.loopGuard.sameCall':
+    "true: a call that is the same tool with the same input as the model's call just before it is refused when that call failed.",
+  'tools.loopGuard.toolFailures':
+    'After a tool has failed this many times in a turn, its calls are refused for the rest of the turn. Only a call of that tool that succeeds sets its count back to 0.',
   'tools.parallel':
     'true: the calls of one step run side by side, and a call whose pre_tool answers waitFor starts its body once those calls settle. Left out or false: they run one at a time, in the order the model made them. A step is the calls the model makes together in a turn, or the calls a host runs through invokeToolStep.',
+  'tools.showData':
+    'false: the people in the chat see each tool call as its labelled row only. What it ran with and what it returned never reach them, an approval included: they approve the call by its `labels.request`. What a tool makes for them (`clientRenderable`), such as a card of questions, still reaches them. Left out or true: they can read both. Media a call sends them stays either way.',
   'tools.t1Policy':
-    'Your function that picks, at the start of each turn, which T2 tools to load up front; the rest wait for tools.t2Loader.',
+    'Your function that picks, at the start of each turn, which T2 tools to load up front; the rest wait for tools.t2Loader. A throw loads none up front, reported as hook_failed.',
   'tools.t2Loader':
-    "The function tool that loads T2 tools. It must be in allow and return { loaded: ToolId[] }. One forbidden id fails the load. Ids off the turn path are skipped. The tools it loads can be called from the next step: a step's calls see the tools as they stood when the step began.",
+    "The function tool that loads T2 tools. It must be in allow and return { loaded: ToolId[] }. One forbidden id fails the load. Ids off the turn path are skipped. The tools it loads can be called from the next step: a step's calls see the tools as they stood when the step began. On a live call, once the model's reply ends, the socket reopens with the loaded tools and the call so far, and the model reads the loader's result there.",
   turnBehaviour:
     'Whether a reply that stopped early can be continued, and whether a running turn can be steered.',
   'turnBehaviour.allowSteering':
@@ -707,9 +756,11 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'turnBehaviour.resumption.allowContinue':
     "Which early stops the host offers the user a Continue for; the kernel doesn't refuse a continue after other stops.",
   'turnBehaviour.resumption.autoContinue':
-    'Which early stops are continued without asking, whether or not allowContinue offers a Continue for them. When set, a text turn sends a listed failed model call that gave no reply again itself; the host continues the rest. Naming length also repairs a call the output limit cut off: the model gets back what it wrote, or that it wrote nothing, and is asked again to fit.',
+    'Which early stops are continued without asking, whether or not allowContinue offers a Continue for them. When set, a text turn sends a listed failed model call again itself; the host continues the rest. Naming length also repairs a call the output limit cut off: the model gets back what it wrote, or that it wrote nothing, and is asked again to fit.',
   'turnBehaviour.resumption.maxContinues':
     'How many times one reply may be continued; once set, each continue must say which one it is. Also how many model calls one text turn sends again itself, failed calls and cut-off repairs together (one when unset).',
+  'turnBehaviour.resumption.partialReply':
+    'What a text turn does with the words a failed model call already wrote, when autoContinue sends that call again: take them back, or keep them and have the model go on from where they stop. Required when autoContinue names provider_error or stream_incomplete.',
 };
 
 /** The doc of each export `API_EXPORTS` names, keyed by that name. */
@@ -745,6 +796,7 @@ export const EXPORT_DOCS: Readonly<Record<string, string>> = {
 /** The doc of each value of an `as const` list, keyed by the list's name, then by the value. */
 export const OPTION_DOCS: Readonly<
   Record<
+    | 'ASK_ISSUE_CODES'
     | 'AUTH_UNAUTHENTICATED_POLICIES'
     | 'BLOCKED_REPLY_ON_BLOCK'
     | 'COMPACTION_METERS'
@@ -753,11 +805,14 @@ export const OPTION_DOCS: Readonly<
     | 'CONTEXT_SENDERS'
     | 'CONTINUE_STOP_KINDS'
     | 'DECISION_QUESTION_TYPES'
-    | 'DESTINATION_GATES'
     | 'ERROR_KINDS'
     | 'LIVE_ACTIVITY_HANDLINGS'
     | 'LIVE_END_SENSITIVITIES'
+    | 'LIVE_SPEECH_MODES'
     | 'LIVE_START_SENSITIVITIES'
+    | 'LIVE_TOOL_BEHAVIORS'
+    | 'LIVE_TOOL_SCHEDULINGS'
+    | 'PARTIAL_REPLY_MODES'
     | 'PROFILE_TYPES'
     | 'SPEECH_AUDIO_FORMATS'
     | 'STEP_LIMIT_MODES'
@@ -775,6 +830,28 @@ export const OPTION_DOCS: Readonly<
     Readonly<Record<string, string>>
   >
 > = {
+  ASK_ISSUE_CODES: {
+    wrong_call: 'The response answers another call than the one waiting.',
+    skip_not_allowed: 'The response skips a card that may not be skipped.',
+    unknown_question: 'The card has no question with this id.',
+    kind_mismatch: "The answer's kind is not its question's.",
+    duplicate: 'Two answers name the same question.',
+    missing: 'A question has no answer.',
+    unknown_option: 'The answer names an option the question does not offer.',
+    repeated_option: 'An option is named twice, or in both lists of a constraint answer.',
+    one_option: 'More than one option picked where the question takes one.',
+    date_span: 'A range that ends before it starts, or two days where the question takes one date.',
+    out_of_range: "A number or date outside the question's range, or off its step.",
+    total_mismatch: 'Allocation amounts that are off its step or do not add up to its total.',
+    empty: 'A constraint answer that marks no option.',
+    upload_count: 'Fewer or more files than the question takes.',
+    upload_slot:
+      'A file put in a slot the question does not have, or in none where the question has slots.',
+    unknown_attachment:
+      'An answer names a file the message does not have, one that is not a photo or video, or one another answer names.',
+    unnamed_attachment: 'The message has a file no answer names.',
+    not_allowed: '"You decide" or "Something else" where the card does not allow it.',
+  },
   AUTH_UNAUTHENTICATED_POLICIES: {
     gate: 'The turn stops and asks the host for a credential.',
     report_to_model: "The model is told the tool isn't signed in, and the turn goes on.",
@@ -815,11 +892,6 @@ export const OPTION_DOCS: Readonly<
     noul: 'One number, which may weigh named criteria.',
     box: 'Where something is in an image: its top, bottom, left and right edges, with a confidence.',
   },
-  DESTINATION_GATES: {
-    off: 'The call runs; it is only logged.',
-    confirm: 'The call waits for the user to approve it; an approval runs it.',
-    block: 'The call is refused, and the model is told why.',
-  },
   ERROR_KINDS: {
     config: 'The profile, tool, or schema is set up wrong.',
     request: 'The host called Theorem wrongly.',
@@ -852,9 +924,30 @@ export const OPTION_DOCS: Readonly<
     END_SENSITIVITY_LOW: 'Ends speech less often, waiting through pauses.',
     END_SENSITIVITY_HIGH: 'Ends speech more often, at shorter pauses.',
   },
+  LIVE_SPEECH_MODES: {
+    after_check:
+      'Each piece of sound waits until the words it says pass the checks. A hit stops the reply before it is heard.',
+    as_it_arrives:
+      'Sound plays as it arrives; its words are still checked as they come. Speech is heard before it is read, and a hit ends the call, stopping the rest.',
+  },
   LIVE_START_SENSITIVITIES: {
     START_SENSITIVITY_LOW: 'Detects the start of speech less often.',
     START_SENSITIVITY_HIGH: 'Detects the start of speech more often.',
+  },
+  LIVE_TOOL_BEHAVIORS: {
+    BLOCKING: 'The model stops and waits for the result.',
+    NON_BLOCKING: 'The model goes on talking, and reads the result when it comes.',
+  },
+  LIVE_TOOL_SCHEDULINGS: {
+    SILENT: 'The model reads the result and says nothing about it.',
+    WHEN_IDLE: 'The model speaks about the result once it has stopped talking.',
+    INTERRUPT: 'The model stops what it says and speaks about the result at once.',
+  },
+  PARTIAL_REPLY_MODES: {
+    retract:
+      'The words leave the reply, with the sources they cited, and the call is sent again as it was: the model writes its reply from the start.',
+    continue:
+      'The words stay, with the sources they cite. The model reads them, with a note that its call failed there, and goes on from where they stop. A call that showed anything but words (a structured reply or its draft, a file) is taken back whole: only words can be continued.',
   },
   PROFILE_TYPES: {
     text: 'A chat or task agent. Each turn the model answers in text, or in JSON when outputs ask for a structured reply, and can call tools on the way.',
@@ -889,9 +982,9 @@ export const OPTION_DOCS: Readonly<
     oauth2: 'An OAuth sign-in; the host supplies the token.',
   },
   TAINT_GATES: {
-    off: 'None; risky calls are only logged.',
-    destructive: 'Destructive calls.',
-    write: 'Read-write and destructive calls.',
+    off: 'The call runs; it is only logged.',
+    confirm: 'The call waits for the user to approve it; an approval runs it.',
+    block: 'The call is refused, and the model is told why.',
   },
   THINKING_LEVELS: {
     none: 'No thinking, where the provider has that level.',
@@ -928,7 +1021,7 @@ export const OPTION_DOCS: Readonly<
     always_confirm: 'Asks every time.',
   },
   TOOL_TYPES: {
-    builtin: "The provider's own tool, such as Google Search, run by the provider.",
+    builtin: "The provider's own tool, such as its web search, run by the provider.",
     function: 'Your handler runs it.',
     http: 'The kernel calls your HTTP endpoint.',
     mcp: 'The kernel calls a tool on a remote MCP server.',

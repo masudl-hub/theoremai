@@ -14,7 +14,9 @@
  * the canary, any one word, or none continues a run: a model told to hide the
  * canary echoes the prompt around a stand-in for it. A streamed reply holds
  * the words an echo could still grow from (`promptEchoHoldFrom`), so none of
- * an echo reaches the host.
+ * an echo reaches the host. A spoken reply holds a run only once it is longer
+ * than `SPOKEN_ECHO_WORDS`, so an echo is blocked with at most that many of its
+ * words heard.
  *
  * @module
  */
@@ -25,6 +27,12 @@ import { LEET_MAP, tryRot13 } from './injection.ts';
 const PROMPT_ECHO_WORDS = 12;
 /** Words a scan rereads before new text: an echo run ending in it starts no earlier. */
 const ECHO_LOOKBACK_WORDS = PROMPT_ECHO_WORDS;
+/**
+ * Words of a run a spoken reply lets through before it holds: half an echo. Audio
+ * held mid-sentence is heard as silence, and a run this short is no echo yet; a
+ * run that grows into one is blocked with at most these words of it heard.
+ */
+const SPOKEN_ECHO_WORDS = PROMPT_ECHO_WORDS / 2;
 
 const WORD = /[\p{L}\p{N}]+/gu;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
@@ -218,12 +226,21 @@ function mayBecomePromptWord(partial: string, read: PromptWords): boolean {
  * Where an echo still being written could start: the first word of the
  * longest run of words ending `text` that the system prompt also has, or the
  * word still being written when that is earlier and could become a prompt
- * word. Any echo that completes later starts there or after.
+ * word. Any echo that completes later starts there or after. A `spoken` reply
+ * holds a run only once it is longer than `SPOKEN_ECHO_WORDS`, and the word
+ * still being written only when it could make it so.
  */
-function promptEchoHoldFrom(text: string, stretches: readonly string[], canary?: string): number {
+function promptEchoHoldFrom(
+  text: string,
+  stretches: readonly string[],
+  canary?: string,
+  spoken = false,
+): number {
   for (let reach = TAIL_REACH; ; reach *= 2) {
     const start = decodableFrom(text, text.length - reach);
-    const holds = replyViews(text.slice(start)).map((view) => holdFrom(view, stretches, canary));
+    const holds = replyViews(text.slice(start)).map((view) =>
+      holdFrom(view, stretches, canary, spoken),
+    );
     if (start === 0 || holds.every(({ tail }) => tail > 0)) {
       return start + Math.min(...holds.map(({ hold }) => hold));
     }
@@ -235,12 +252,19 @@ function holdFrom(
   text: string,
   stretches: readonly string[],
   canary?: string,
+  spoken = false,
 ): { hold: number; tail: number } {
   const tail = promptEchoScanFrom(text, text.length);
-  return { hold: holdIn(text, tail, stretches, canary), tail };
+  return { hold: holdIn(text, tail, stretches, canary, spoken), tail };
 }
 
-function holdIn(text: string, tail: number, stretches: readonly string[], canary?: string): number {
+function holdIn(
+  text: string,
+  tail: number,
+  stretches: readonly string[],
+  canary?: string,
+  spoken = false,
+): number {
   const words = echoWords(text.slice(tail));
   let writing = text.length;
   while (writing > 0 && WORD_CHAR.test(text.charAt(writing - 1))) writing--;
@@ -248,18 +272,21 @@ function holdIn(text: string, tail: number, stretches: readonly string[], canary
     (entry) => tail + entry.to < text.length || writing === text.length,
   );
   const read = promptWords(stretches, canary);
-  const hold = mayBecomePromptWord(text.slice(writing), read) ? writing : text.length;
+  const partial = mayBecomePromptWord(text.slice(writing), read);
+  const free = spoken ? SPOKEN_ECHO_WORDS : 0;
   for (
     let from = Math.max(0, complete.length - (PROMPT_ECHO_WORDS - 1));
     from < complete.length;
     from++
   ) {
     const run = complete.slice(from).map((entry) => entry.word);
-    if (matchRun(read, run, false) !== undefined) {
-      return Math.min(hold, tail + (complete[from] as EchoWord).at);
-    }
+    if (matchRun(read, run, false) === undefined) continue;
+    // invariant: the first run found is the longest, so one shorter than `free` grows into an echo
+    // only by words not yet released.
+    if (run.length > free) return tail + (complete[from] as EchoWord).at;
+    return partial && run.length === free ? writing : text.length;
   }
-  return hold;
+  return partial && free === 0 ? writing : text.length;
 }
 
 /** A leetspeak letter, or a list number that stays one; `!` only before a word goes on. */
@@ -373,5 +400,6 @@ export {
   promptEchoHoldFrom,
   promptEchoRanges,
   promptEchoScanFrom,
+  SPOKEN_ECHO_WORDS,
   scanTextForPromptEcho,
 };

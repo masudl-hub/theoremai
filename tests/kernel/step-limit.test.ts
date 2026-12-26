@@ -30,13 +30,13 @@ function stepLimitProfile(id: string, maxSteps: number, atStepLimit?: StepLimitM
 const SENSOR_CALL: ModelEvent[] = [
   {
     type: 'tool',
-    tool: { name: 'fetch_sensor', arguments: { sensor: 'soil' }, callId: 'call_1' },
+    tool: { name: 'fetch_sensor', arguments: { sensor: 'room' }, callId: 'call_1' },
   },
   { type: 'done', stop: { kind: 'tool' } },
 ];
 
 const ANSWER: ModelEvent[] = [
-  { type: 'text', text: 'Soil reads 22%.' },
+  { type: 'text', text: 'Room reads 22%.' },
   { type: 'done', stop: { kind: 'completed' } },
 ];
 
@@ -54,7 +54,7 @@ async function runToLimit(profile: string): Promise<{
     },
   };
   const events: TurnEvent[] = [];
-  for await (const event of runTurn({ profile, input: { text: 'Check soil' } }, provider)) {
+  for await (const event of runTurn({ profile, input: { text: 'Check room' } }, provider)) {
     events.push(event);
   }
   return { events, requests };
@@ -87,7 +87,7 @@ Deno.test("atStepLimit 'answer' sends the last step without tools, so the turn a
     ],
   );
   assertEquals(finalStop(events)?.kind, 'completed');
-  assertEquals(replyOf(events), 'Soil reads 22%.');
+  assertEquals(replyOf(events), 'Room reads 22%.');
   const lastHistory = requests.at(-1)?.history ?? [];
   assertEquals(lastHistory.filter((message) => message.role === 'tool').length, 2);
 });
@@ -104,7 +104,7 @@ Deno.test("atStepLimit 'answer' leaves a turn that answers early untouched", asy
   };
   const events: TurnEvent[] = [];
   for await (const event of runTurn(
-    { profile: 'step_limit_early', input: { text: 'Check soil' } },
+    { profile: 'step_limit_early', input: { text: 'Check room' } },
     provider,
   )) {
     events.push(event);

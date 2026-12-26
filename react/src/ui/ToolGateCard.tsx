@@ -9,12 +9,13 @@ import { Text } from '@astryxdesign/core/Text';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { Token } from '@astryxdesign/core/Token';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconEye, IconFlame, IconPencil, type Icon as TablerIcon } from '@tabler/icons-react';
 import type { ToolAccess, ToolGate } from '@theoremjs/agents/kernel';
 import type { ToolDecisionAction } from '@theoremjs/web/client';
 import { humanize, isOAuthComplete } from '@theoremjs/web/client';
 import { type CSSProperties, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { approvalHeading } from './approval-heading.ts';
+import { Icons, type TheoremIconGlyph } from './icons.ts';
+import { toolNameLabel } from './labels.ts';
 import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
 
 export type ToolDecision = ToolDecisionAction;
@@ -30,28 +31,60 @@ function formatInput(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
-/** The one frame of every gate card: what is asked, a tag beside it, and what answers it. */
-function GateCard(props: { heading: string; tag?: ReactNode; children: ReactNode }) {
+export type ActionCardProps = {
+  /** What the card asks or tells, as its title. */
+  title: string;
+  /** Drawn before the title, such as an `Icon`. */
+  icon?: ReactNode;
+  /** Drawn at the title's far end, such as a tag. */
+  tag?: ReactNode;
+  /** What the card says, under its title. */
+  children?: ReactNode;
+  /** The card's buttons, in a row at its end, aligned to the right. */
+  actions?: ReactNode;
+};
+
+/**
+ * The frame of a card that asks the person for something: its width, its title with an icon and a
+ * tag, its body, and its row of buttons. `ApprovalCard` and `AuthChallengeCard` are built on it; a
+ * host builds its own cards on it, as in a reply's slot.
+ */
+export function ActionCard(props: ActionCardProps) {
+  const title = (
+    // why: A dialog opens on its title (data-autofocus), not on Details or Approve.
+    <Text type="large" weight="semibold" tabIndex={-1} data-autofocus style={TITLE_FOCUS}>
+      {props.title}
+    </Text>
+  );
   return (
     <Card variant="bubble" elevation="med" maxWidth={GATE_CARD_WIDTH}>
       <VStack gap={3}>
         <HStack justify="between" align="start" gap={3}>
-          {/* why: A dialog opens on its title (data-autofocus), not on Details or Approve. */}
-          <Text type="large" weight="semibold" tabIndex={-1} data-autofocus style={TITLE_FOCUS}>
-            {props.heading}
-          </Text>
+          {props.icon ? (
+            <HStack gap={2} align="center">
+              {props.icon}
+              {title}
+            </HStack>
+          ) : (
+            title
+          )}
           {props.tag}
         </HStack>
         {props.children}
+        {props.actions ? (
+          <HStack gap={2} justify="end">
+            {props.actions}
+          </HStack>
+        ) : null}
       </VStack>
     </Card>
   );
 }
 
-const ACCESS_ICON: Record<ToolAccess, TablerIcon> = {
-  'read-only': IconEye,
-  'read-write': IconPencil,
-  destructive: IconFlame,
+const ACCESS_ICON: Record<ToolAccess, TheoremIconGlyph> = {
+  'read-only': Icons.accessReadOnly,
+  'read-write': Icons.accessReadWrite,
+  destructive: Icons.accessDestructive,
 };
 
 function ToolAccessTag({ access }: { access: ToolAccess }) {
@@ -101,9 +134,27 @@ function ApprovalBody({
   const args = formatInput(gate.preparedArguments ?? input);
 
   return (
-    <GateCard
-      heading={approvalHeading(t, gate, toolName, agent)}
+    <ActionCard
+      title={approvalHeading(t, gate, toolName, agent)}
       tag={gate.access ? <ToolAccessTag access={gate.access} /> : null}
+      actions={
+        <>
+          <Button
+            label={t('@theorem.gate.approval.deny')}
+            variant="ghost"
+            isLoading={decided === 'deny'}
+            isDisabled={decided === 'allow'}
+            onClick={() => onDecision?.('deny')}
+          />
+          <Button
+            label={t('@theorem.gate.approval.approve')}
+            variant="primary"
+            isLoading={decided === 'allow'}
+            isDisabled={decided === 'deny'}
+            onClick={() => onDecision?.('allow')}
+          />
+        </>
+      }
     >
       {gate.summary ? <Text color="secondary">{gate.summary}</Text> : null}
       {args ? (
@@ -114,23 +165,7 @@ function ApprovalBody({
           <CodeBlock code={args} language="json" size="sm" />
         </Collapsible>
       ) : null}
-      <HStack gap={2} justify="end">
-        <Button
-          label={t('@theorem.gate.approval.deny')}
-          variant="ghost"
-          isLoading={decided === 'deny'}
-          isDisabled={decided === 'allow'}
-          onClick={() => onDecision?.('deny')}
-        />
-        <Button
-          label={t('@theorem.gate.approval.approve')}
-          variant="primary"
-          isLoading={decided === 'allow'}
-          isDisabled={decided === 'deny'}
-          onClick={() => onDecision?.('allow')}
-        />
-      </HStack>
-    </GateCard>
+    </ActionCard>
   );
 }
 
@@ -155,7 +190,9 @@ function AuthChallengeDetails({ challenge }: { challenge: AuthChallenge }) {
   const t = useLabels();
   return (
     <>
-      <Text color="secondary">{challenge.message}</Text>
+      <Text color="secondary">
+        {t('@theorem.gate.auth.detail', { service: challenge.service })}
+      </Text>
       {challenge.resource ? (
         <Text type="supporting" color="secondary">
           {t('@theorem.gate.auth.resource', { resource: challenge.resource })}
@@ -219,8 +256,10 @@ function AuthChallengeBody({
   }
 
   return (
-    <GateCard
-      heading={t('@theorem.gate.auth.title', { tool: humanize(toolName).toLowerCase() })}
+    <ActionCard
+      title={t('@theorem.gate.auth.title', {
+        tool: toolNameLabel(t, toolName, humanize(toolName).toLowerCase()),
+      })}
       tag={
         <Text type="supporting" textWrap="nowrap">
           {t(`@theorem.gate.tag.${authType}`)}
@@ -238,7 +277,7 @@ function AuthChallengeBody({
         onSubmit={submit}
         onOpenSignIn={openSignIn}
       />
-    </GateCard>
+    </ActionCard>
   );
 }
 
@@ -297,6 +336,114 @@ function AuthAction(props: {
         isDisabled={!props.secret.trim()}
         onClick={props.onSubmit}
       />
+    </HStack>
+  );
+}
+
+export type SignInAskProps = {
+  gate: AuthGate;
+  /** Signed in: as `AuthChallengeCardProps.onAuthenticated`. */
+  onAuthenticated: (secret?: string) => void;
+  /** "Not now": the call goes on without the sign-in. */
+  onDecline: () => void;
+  /** The answer on its way: `auth` after Continue, `deny` after Not now. */
+  answering?: 'auth' | 'deny' | null;
+};
+
+/**
+ * A sign-in the reply asks for, with no card: the reason, then Continue and Not now, drawn under
+ * the reply's words. Continue opens an OAuth sign-in, or sends the key typed above it.
+ */
+export function SignInAsk(props: SignInAskProps) {
+  return (
+    <TheoremLabelsProvider>
+      <SignInAskBody {...props} />
+    </TheoremLabelsProvider>
+  );
+}
+
+function SignInAskBody({ gate, onAuthenticated, onDecline, answering = null }: SignInAskProps) {
+  const t = useLabels();
+  const challenge = gate.authChallenge;
+  const { authType, slot, authorizationUrl } = challenge;
+  const [secret, setSecret] = useState('');
+  const onOAuthComplete = useCallback(() => onAuthenticated(), [onAuthenticated]);
+  const openSignIn = useOAuthPopup(slot, onOAuthComplete);
+  const takesKey = authType !== 'oauth2';
+  const canContinue = takesKey ? secret.trim() !== '' : authorizationUrl !== undefined;
+
+  function proceed() {
+    if (!takesKey) {
+      if (authorizationUrl) openSignIn(authorizationUrl);
+      return;
+    }
+    const value = secret.trim();
+    if (!value) return;
+    // why: The key goes to the server once; the browser keeps no copy.
+    setSecret('');
+    onAuthenticated(value);
+  }
+
+  const note = t('@theorem.gate.auth.secret_note').trim();
+  return (
+    <VStack gap={2}>
+      <AuthChallengeDetails challenge={challenge} />
+      {!takesKey && authorizationUrl === undefined ? (
+        <Text color="secondary">{t('@theorem.gate.auth.no_oauth')}</Text>
+      ) : null}
+      {takesKey ? (
+        <TextInput
+          type="password"
+          label={t(
+            authType === 'api_key' ? '@theorem.gate.auth.api_key' : '@theorem.gate.auth.bearer',
+          )}
+          {...(note ? { description: note } : {})}
+          value={secret}
+          placeholder={t('@theorem.gate.auth.secret_placeholder', { slot })}
+          autoComplete="off"
+          onChange={setSecret}
+          onEnter={proceed}
+          isDisabled={answering !== null}
+          width="100%"
+        />
+      ) : null}
+      <HStack gap={2}>
+        <Button
+          label={t('@theorem.gate.auth.continue')}
+          variant="primary"
+          isDisabled={!canContinue || answering === 'deny'}
+          isLoading={answering === 'auth'}
+          onClick={proceed}
+        />
+        <Button
+          label={t('@theorem.gate.auth.not_now')}
+          variant="secondary"
+          isDisabled={answering === 'auth'}
+          isLoading={answering === 'deny'}
+          onClick={onDecline}
+        />
+      </HStack>
+    </VStack>
+  );
+}
+
+/** Where a reply asked to sign in, once the person did and the call went on. */
+export function SignedInLine({ service }: { service: string }) {
+  return (
+    <TheoremLabelsProvider>
+      <SignedInWords service={service} />
+    </TheoremLabelsProvider>
+  );
+}
+
+function SignedInWords({ service }: { service: string }) {
+  const t = useLabels();
+  return (
+    <HStack gap={2} align="center">
+      <Icon icon={Icons.signedIn} size="sm" color="secondary" />
+      <Text type="supporting" color="secondary">
+        {t('@theorem.gate.auth.signed_in', { service })}
+      </Text>
     </HStack>
   );
 }

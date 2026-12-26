@@ -82,7 +82,7 @@ const of = <K extends TurnEvent['type']>(events: readonly TurnEvent[], type: K) 
   events.filter((e): e is TurnEventOf<K> => e.type === type);
 
 async function collect(profile: string, model: TurnModel): Promise<TurnEvent[]> {
-  return await Array.fromAsync(runTurn({ profile, input: { text: 'Check soil' } }, model));
+  return await Array.fromAsync(runTurn({ profile, input: { text: 'Check room' } }, model));
 }
 
 /** The repair the call read: the last message of its history. */
@@ -161,7 +161,10 @@ Deno.test('maxContinues raises how many times a cut-off answer is repaired', asy
 Deno.test('a cut-off answer is not repaired when autoContinue does not name length', async () => {
   const { model, requests } = scripted([cutOff(ANSWER_TOOL, CUT), answered({ message: 'Short' })]);
   const events = await collect(
-    cutOffProfile('cut_answer_off', { autoContinue: ['stream_incomplete'] }),
+    cutOffProfile('cut_answer_off', {
+      autoContinue: ['stream_incomplete'],
+      partialReply: 'retract',
+    }),
     model,
   );
   assertEquals(requests.length, 1);

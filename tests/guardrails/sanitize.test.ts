@@ -478,6 +478,16 @@ Deno.test('sanitizeTurnRequest without profile guardrails flags injection and se
   }
 });
 
+Deno.test('sanitizeTurnRequest keeps a safe message id and refuses one that would break the fence', () => {
+  const req = (messageId: string) =>
+    sanitizeTurnRequest({ profile: UNGUARDED.id, input: { text: 'hi', messageId } }, UNGUARDED);
+  assertEquals(req('msg.7k').input.messageId, 'msg.7k');
+  assertEquals(req('x'.repeat(32)).input.messageId, 'x'.repeat(32));
+  for (const bad of ['', 'x'.repeat(33), 'a"b', 'a>b', 'a\nb', 'a b']) {
+    assertThrows(() => req(bad), TheoremError);
+  }
+});
+
 Deno.test('sanitizeRepair returns undefined guidance when guidance is empty string (falsy)', () => {
   // When guidance is falsy (empty string), the always-sanitize mutation calls redactAll('')
   // which returns '' — different from the correct undefined. With empty-string guidance,
@@ -581,4 +591,53 @@ Deno.test('a span hit keeps the whole text it caught, however long', () => {
   const start = text.indexOf(pem);
   const hit = hitFromSpan(text, { start, end: start + pem.length }, 'sensitive.pem', 'high');
   assertEquals(hit.match, pem);
+});
+
+Deno.test("sanitizeHistory keeps the host's context mark, on a system message only", () => {
+  const req = sanitizeTurnRequest(
+    {
+      profile: 'chat',
+      input: {
+        history: [
+          { role: 'system' as const, from: 'server' as const, content: 'Due: water Figgy.' },
+        ],
+      },
+    },
+    getProfile('chat'),
+  );
+  assertEquals(req.input.history, [
+    { role: 'system', content: 'Due: water Figgy.', from: 'server' },
+  ]);
+  assertThrows(
+    () =>
+      sanitizeTurnRequest(
+        {
+          profile: 'chat',
+          input: { history: [{ role: 'user' as const, from: 'server' as const, content: 'x' }] },
+        },
+        getProfile('chat'),
+      ),
+    TheoremError,
+    "A user history message cannot be the host's context",
+  );
+  assertThrows(
+    () =>
+      sanitizeTurnRequest(
+        {
+          profile: 'chat',
+          input: {
+            history: [
+              {
+                role: 'system' as const,
+                from: 'server' as const,
+                parts: [{ type: 'text' as const, text: 'x' }],
+              },
+            ],
+          },
+        },
+        getProfile('chat'),
+      ),
+    TheoremError,
+    "The host's context is text in content, with no parts",
+  );
 });

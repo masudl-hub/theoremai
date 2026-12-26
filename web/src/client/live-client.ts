@@ -16,6 +16,7 @@
 
 import {
   describeError,
+  type JsonValue,
   labelText,
   type SessionEvent,
   type SessionEventOf,
@@ -31,8 +32,13 @@ import {
   liveTranscriptFromEvidence,
   shouldForwardMicFrame,
 } from './live/live-mic-forward.ts';
+import {
+  type LiveClientTuning,
+  type ResolvedLiveTuning,
+  resolveLiveTuning,
+} from './live/live-options.ts';
 import type { PageTools } from './live/live-page-tool.ts';
-import type { LiveConnectPhase, LiveSessionStatus } from './live/live-state.ts';
+import type { LiveCallEnd, LiveConnectPhase, LiveSessionStatus } from './live/live-state.ts';
 import type { LiveGateReply, LiveToolGatePrompt } from './live/live-tool.ts';
 import { runLiveToolCall } from './live/run-live-tool-call.ts';
 import { isPermissionDeniedError } from './live-errors.ts';
@@ -70,6 +76,8 @@ type InboundTurnAccum = {
   toolCalls: LiveToolCall[];
   mediaChunks: MediaChunk[];
   cancelledToolIds: Set<string>;
+  /** Calls that ended in this batch, so a relay that starts calls sends them no step. */
+  endedToolIds: Set<string>;
 };
 
 function emptyInboundTurnAccum(): InboundTurnAccum {
@@ -77,25 +85,15 @@ function emptyInboundTurnAccum(): InboundTurnAccum {
     toolCalls: [],
     mediaChunks: [],
     cancelledToolIds: new Set(),
+    endedToolIds: new Set(),
   };
 }
 
-/**
- * While the model is playing audio, mic frames below this RMS are not forwarded.
- * Speaker bleed / keyboard / room noise sit under this; intentional barge-in speech
- * sits above it. Gemini VAD only offers LOW|HIGH start sensitivity — this is the
- * fine-grained "less choppy barge-in" knob.
- */
-const BARGE_IN_RMS_WHILE_SPEAKING = 0.05;
+export type { LiveConnection, LiveSocket, LiveSocketOpen } from './live-messages.ts';
 
-/** How long the client waits before each try at taking a dropped call up again. After the last, the call fails. */
-const LIVE_RECONNECT_DELAYS_MS: readonly number[] = [500, 1000, 2000, 4000, 8000];
+import type { LiveSocket, LiveSocketOpen } from './live-messages.ts';
 
-export type { LiveConnection, LiveSocket } from './live-messages.ts';
-
-import type { LiveSocket } from './live-messages.ts';
-
-export interface LiveClientOptions {
+export interface LiveClientOptions extends LiveClientTuning {
   profile?: string;
   /** The host's own JSON for its relay, sent as the open message's `host`. */
   openMessage?: Record<string, unknown>;
@@ -109,9 +107,21 @@ export interface LiveClientOptions {
   effort?: string;
   /** What the page tells the agent as the call opens; `setContext` replaces it during the call. */
   context?: unknown;
+  /** The relay's WebSocket URL. Default: `/api/live/relay` on the page's host, with `?profile=`. */
   relayUrl?: string;
-  /** In-process connections reuse the same microphone, playback, and tool client. */
-  createSocket?: () => LiveSocket;
+  /**
+   * Makes the socket for each open, the first connect and every reconnect, given the URL the
+   * client would open. It may wait, such as to fetch a token for this one open; the connect
+   * timeout counts the wait, and a refusal fails this open as a lost socket does. In-process
+   * connections reuse the same microphone, playback, and tool client. Default: `new WebSocket(url)`.
+   */
+  createSocket?: (url: string, open: LiveSocketOpen) => LiveSocket | Promise<LiveSocket>;
+  /**
+   * The host's own message from its relay (`liveHostEnvelope`), as it arrives: ahead of what the
+   * client is still reading, so a hang-up it carries lands before a close that follows it. Without
+   * it, a host message reaches `onTurnEvent` as `unsupported`.
+   */
+  onHostMessage?: (message: JsonValue) => void;
   /** When false, skip microphone capture; session still receives model audio. */
   voiceIngress?: boolean;
   onStatusChange?: (status: LiveSessionStatus) => void;
@@ -140,20 +150,55 @@ export interface LiveClientOptions {
    */
   pageTools?: PageTools;
   /**
+   * The reason a hang-up's close frame carries, read as the call hangs up: a relay that reads it
+   * tells a hang-up, and the host's own why, from a lost connection. At most 123 bytes of UTF-8:
+   * a longer one hangs up with no reason and goes to `onError` after; `undefined` gives none. A hang-up closes the socket with code 1000 either way; a socket the
+   * client lets go for a reconnect closes with no code.
+   */
+  hangUpReason?: () => string | undefined;
+  /**
    * The host's answer to a gate on a call: ask the user, then send what
    * `continueGatedToolInvocation` makes of their answer. Without it, every gate is refused.
    */
   onGate?: (prompt: LiveToolGatePrompt) => Promise<LiveGateReply>;
   /** The relay opened the call: the id it gave the call, and the profile it runs. */
   onSessionReady?: (info: { sessionId?: string; profile?: string }) => void;
+  /**
+   * The call ended, and why: once for each `connect`, after the client let the call go.
+   * Reconnects inside the call do not end it. `onSessionEnded` is only the provider's close.
+   */
+  onCallEnded?: (end: LiveCallEnd) => void;
+  /** A sound level from 0 to 1: the microphone's when `isUser`, else the model's speech. */
   onVolumeLevel?: (level: number, isUser: boolean) => void;
 }
+
+/**
+ * Why the client lets its socket go: the person or the host hung up, with the reason its close
+ * frame carries, or the socket is lost or replaced.
+ */
+type SocketCut = { kind: 'hang-up'; reason: string | undefined } | { kind: 'drop' };
+
+/** invariant: A WebSocket close frame's reason holds at most 123 bytes of UTF-8 (RFC 6455 5.5). */
+const CLOSE_REASON_MAX_BYTES = 123;
+
+/** The close frame's code for a socket closed on purpose (RFC 6455 7.4.1). */
+const NORMAL_CLOSURE = 1000;
 
 /** A caught value as an `Error`; one that is not keeps its text as `internal` detail. */
 function asError(err: unknown): Error {
   return err instanceof Error
     ? err
     : new TheoremError('internal', describeError(err), { cause: err });
+}
+
+/** The far side closed an open call with no handle to take it up: a clean close ends it, a broken one fails it. */
+function farSideEnd(close: CloseEvent | undefined): LiveCallEnd {
+  if (close === undefined || close.wasClean) return { cause: 'agent' };
+  return {
+    cause: 'failed',
+    // labels-exempt: internal diagnostic; the user reads error.network
+    error: new TheoremError('network', `live socket closed (${close.code})`),
+  };
 }
 
 function safeDisconnect(node?: { disconnect?: () => void } | null): void {
@@ -165,6 +210,18 @@ function safeDisconnect(node?: { disconnect?: () => void } | null): void {
   }
 }
 
+/** invariant: The tool phases after which the relay sends a call no more steps. */
+const RELAY_CALL_ENDS: ReadonlySet<string> = new Set(['complete', 'error', 'cancel', 'background']);
+
+/** Closes a socket the client will not use. */
+function closeQuietly(socket: LiveSocket): void {
+  try {
+    socket.close();
+  } catch {
+    // why: closing a socket that already closed throws; it is closed either way.
+  }
+}
+
 function stopMediaTracks(stream?: { getTracks?: () => Array<{ stop: () => void }> } | null): void {
   if (!stream || typeof stream.getTracks !== 'function') return;
   for (const track of stream.getTracks()) {
@@ -173,6 +230,7 @@ function stopMediaTracks(stream?: { getTracks?: () => Array<{ stop: () => void }
 }
 
 function checkMicFrameForward(args: {
+  bargeInRms: number;
   isMuted: boolean;
   wsOpen: boolean;
   hasPlaybackNodes: boolean;
@@ -186,7 +244,7 @@ function checkMicFrameForward(args: {
     socketOpen: args.wsOpen,
     modelPlaying,
     rms,
-    bargeInRmsWhileSpeaking: BARGE_IN_RMS_WHILE_SPEAKING,
+    bargeInRmsWhileSpeaking: args.bargeInRms,
   });
 }
 
@@ -199,9 +257,31 @@ function resolveWorkingStatusTransition(
   return null;
 }
 
+/** What one `connect` takes. */
+export interface LiveConnectOptions {
+  /** The call's audio output, from `prepareLiveAudio`. Default: the call opens its own. */
+  audio?: AudioContext;
+}
+
+/**
+ * Opens the call's audio output and asks it to play. Call it inside the person's press, before
+ * any `await`, and give it to `connect({ audio })`.
+ */
+export function prepareLiveAudio(): AudioContext {
+  const audio = new globalThis.AudioContext();
+  if (audio.state === 'suspended') {
+    audio.resume().catch(() => {
+      // why: connect resumes it again, and a refusal there reaches the call as before.
+    });
+  }
+  return audio;
+}
+
 export class LiveSessionClient {
   private ws: LiveSocket | null = null;
   private audioContext: AudioContext | null = null;
+  /** The page's own audio output, until the first open takes it. */
+  private preparedAudio: AudioContext | null = null;
   private micStream: MediaStream | null = null;
   private micSource: MediaStreamAudioSourceNode | null = null;
   private micWorklet: AudioWorkletNode | null = null;
@@ -219,6 +299,7 @@ export class LiveSessionClient {
   private connectTimeout: ReturnType<typeof setTimeout> | null = null;
   private isMuted = false;
   private options: LiveClientOptions;
+  private readonly tuning: ResolvedLiveTuning;
   /** Serialize control-plane handling (tools / status) without waiting on audio decode. */
   private inboundChain: Promise<void> = Promise.resolve();
   /** Ordered model-audio playback queue (separate so tools are not stuck behind decode). */
@@ -230,6 +311,10 @@ export class LiveSessionClient {
   private toolChain: Promise<void> = Promise.resolve();
   /** Bumped on barge-in / cancel so stale audioChain work is skipped. */
   private audioEpoch = 0;
+  /** Page tools' `afterHeard` steps, waiting for the model's reply to be over and heard. */
+  private heardSteps: Array<() => void> = [];
+  /** The model's reply is still coming: it sent sound, words or a call since its last turn ended. */
+  private replyOpen = false;
   private pendingExecuteResults = new Map<
     string,
     { callId: string; resolve: (value: LiveToolStep) => void; reject: (reason: Error) => void }
@@ -242,15 +327,33 @@ export class LiveSessionClient {
   private providerState: import('@theoremjs/agents').ProviderCheckpoint | undefined;
   /** The session said it ended, or failed: a close after that is the end, not a drop. */
   private sessionOver = false;
+  /** A call is open from `connect` until its end is told, so each call ends once. */
+  private callOpen = false;
+  /** The open call has connected at least once: a hang-up after that is not a cancel. */
+  private callConnected = false;
+  /** What the session last said of its own end: the provider's close, or a failure. */
+  private sessionEnd: LiveCallEnd | undefined;
   /** When the call dropped, for the time away a resume reports. */
   private droppedAt: number | undefined;
   /** When the call that could not reconnect dropped: the next call takes it up again. */
   private lostAt: number | undefined;
   private reconnectTries = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Bumped on each teardown, so a socket that arrives after its open was given up is closed. */
+  private openGeneration = 0;
+  /** Why the last try at opening failed, kept as the cause when the reconnects run out. */
+  private lastOpenError: Error | undefined;
+  /** The relay said it starts each call (`ready.startsToolCalls`); the page answers only its steps. */
+  private relayStartsCalls = false;
+  /** The model's calls the relay may send a step for, by id, until each settles. */
+  private relayCalls = new Map<string, LiveToolCall>();
+  private gateChain: Promise<void> = Promise.resolve();
+  /** Calls whose step the page is answering now. */
+  private relayRunning = new Set<string>();
 
   constructor(options: LiveClientOptions) {
     this.options = options;
+    this.tuning = resolveLiveTuning(options);
     this.context = options.context;
   }
 
@@ -260,6 +363,18 @@ export class LiveSessionClient {
       this.clearConnectTimeout();
     }
     this.options.onStatusChange?.(newStatus);
+  }
+
+  /** Tell the host the call ended, once per call, after everything else the end does. */
+  private endCall(end: LiveCallEnd): void {
+    // why: A call that ends some other way first runs its waiting steps now, not never.
+    this.runHeardSteps();
+    this.replyOpen = false;
+    this.releaseAudio();
+    if (!this.callOpen) return;
+    this.callOpen = false;
+    this.sessionEnd = undefined;
+    this.options.onCallEnded?.(end);
   }
 
   /** Still opening: the first connect, or a try at taking a dropped call up again. */
@@ -278,21 +393,30 @@ export class LiveSessionClient {
     }
   }
 
-  private detachWebSocket(): void {
+  /**
+   * Lets the socket go. A step still waiting on the relay fails as `network` when the socket is
+   * lost, or as `cancelled` when the host hung up: its own `disconnect()` is no failure.
+   */
+  private detachWebSocket(cut: SocketCut): void {
     for (const [callId, pending] of this.pendingExecuteResults) {
-      // labels-exempt: internal diagnostic; the user reads error.network
       pending.reject(
-        new TheoremError('network', `live session closed before call ${callId} settled`),
+        cut.kind === 'hang-up'
+          ? // labels-exempt: internal diagnostic; a cancelled step reaches no onError
+            new TheoremError('cancelled', `the call ended before call ${callId} settled`)
+          : // labels-exempt: internal diagnostic; the user reads error.network
+            new TheoremError('network', `live session closed before call ${callId} settled`),
       );
     }
     this.pendingExecuteResults.clear();
+    this.relayCalls.clear();
     if (!this.ws) return;
     this.ws.onopen = null;
     this.ws.onmessage = null;
     this.ws.onclose = null;
     this.ws.onerror = null;
     try {
-      this.ws.close();
+      if (cut.kind === 'hang-up') this.ws.close(NORMAL_CLOSURE, cut.reason);
+      else this.ws.close();
     } catch {
       // why: closing a socket that already closed throws; the connection is over either way.
     }
@@ -304,13 +428,15 @@ export class LiveSessionClient {
     this.reconnectTimer = null;
     this.reconnectTries = 0;
     this.droppedAt = undefined;
+    this.lastOpenError = undefined;
   }
 
-  private teardownConnection(): void {
+  private teardownConnection(cut: SocketCut): void {
+    this.openGeneration += 1;
     this.clearConnectTimeout();
     this.micActivating = false;
     this.setConnectPhase(null);
-    this.detachWebSocket();
+    this.detachWebSocket(cut);
     this.cleanupAudio();
   }
 
@@ -318,20 +444,35 @@ export class LiveSessionClient {
   private failSession(error: Error): void {
     if (this.status === 'error' || this.status === 'disconnected') return;
     this.clearReconnect();
-    this.teardownConnection();
+    this.teardownConnection({ kind: 'drop' });
     this.options.onError?.(error);
     this.setStatus('error');
+    this.endCall({ cause: 'failed', error });
   }
 
-  private createSocket(url: string): LiveSocket {
-    return this.options.createSocket?.() ?? new WebSocket(url);
+  private createSocket(url: string, open: LiveSocketOpen): LiveSocket | Promise<LiveSocket> {
+    return this.options.createSocket ? this.options.createSocket(url, open) : new WebSocket(url);
   }
 
   /**
    * Start a call. After one that dropped and could not reconnect, it takes that call up again,
    * so the agent neither greets twice nor forgets; after a hang-up it is a new call.
    */
-  public connect(): Promise<void> {
+  /**
+   * Opens the call. `audio` is the output `prepareLiveAudio` opened inside the person's press:
+   * the call plays through it in place of opening its own, and closes it when the call ends. A
+   * browser can refuse to play audio opened after a wait, such as a network request.
+   */
+  public connect(options: LiveConnectOptions = {}): Promise<void> {
+    if (options.audio) {
+      closeAudio(this.takePreparedAudio());
+      this.preparedAudio = options.audio;
+    }
+    if (!this.callOpen) {
+      this.callOpen = true;
+      this.callConnected = false;
+      this.sessionEnd = undefined;
+    }
     const lostAt = this.lostAt;
     this.clearReconnect();
     this.lostAt = undefined;
@@ -375,24 +516,28 @@ export class LiveSessionClient {
   }
 
   /** The socket closed while the call was open: take it up again if the provider gave a handle, else end. */
-  private handleDrop(): void {
+  private handleDrop(close?: CloseEvent): void {
     if (!this.providerState || this.sessionOver) {
-      this.teardownConnection();
+      this.teardownConnection({ kind: 'drop' });
       this.setStatus('disconnected');
+      this.endCall(this.sessionEnd ?? farSideEnd(close));
       return;
     }
     this.droppedAt ??= Date.now();
-    this.teardownConnection();
+    this.teardownConnection({ kind: 'drop' });
     this.setStatus('reconnecting');
     this.scheduleReconnect();
   }
 
   private scheduleReconnect(): void {
-    const delay = LIVE_RECONNECT_DELAYS_MS[this.reconnectTries];
+    const delay = this.tuning.reconnectDelaysMs[this.reconnectTries];
     if (delay === undefined) {
       const droppedAt = this.droppedAt;
-      // labels-exempt: internal diagnostic; the user reads error.network
-      this.failSession(new TheoremError('network', 'live call dropped and could not reconnect'));
+      const cause = this.lastOpenError;
+      this.failSession(
+        // labels-exempt: internal diagnostic; the user reads error.network
+        new TheoremError('network', 'live call dropped and could not reconnect', { cause }),
+      );
       this.lostAt = droppedAt;
       return;
     }
@@ -405,23 +550,40 @@ export class LiveSessionClient {
 
   /** A try at opening failed: a reconnect waits and tries again, a first connect fails the call. */
   private failOpen(error: Error): void {
+    this.lastOpenError = error;
     if (this.status !== 'reconnecting') {
       if (!this.startOver()) this.failSession(error);
       return;
     }
-    this.teardownConnection();
+    this.teardownConnection({ kind: 'drop' });
     this.scheduleReconnect();
   }
 
   private async open(as: 'connecting' | 'reconnecting'): Promise<void> {
-    this.teardownConnection();
+    this.teardownConnection({ kind: 'drop' });
+    const generation = this.openGeneration;
     this.sessionOver = false;
     this.setStatus(as);
     if (as === 'connecting') this.setConnectPhase('socket');
 
+    this.connectTimeout = setTimeout(() => {
+      if (this.opening) {
+        // labels-exempt: internal diagnostic; the user reads error.timeout
+        this.failOpen(new TheoremError('timeout', 'live connect timed out'));
+      }
+    }, this.tuning.connectTimeoutMs);
+
     try {
-      const AudioContextClass = globalThis.AudioContext;
-      this.audioContext = new AudioContextClass();
+      // invariant: One audio output plays the whole call, across reconnects, until the call ends.
+      const prepared = this.takePreparedAudio();
+      if (prepared && prepared !== this.audioContext) {
+        this.releaseAudio();
+        this.audioContext = prepared;
+      }
+      if (!this.audioContext || this.audioContext.state === 'closed') {
+        this.releaseAudio();
+        this.audioContext = new globalThis.AudioContext();
+      }
       if (this.audioContext.state === 'suspended') {
         await this.audioContext.resume();
       }
@@ -433,33 +595,34 @@ export class LiveSessionClient {
       const defaultUrl = `${protocol}//${globalThis.location.host}/api/live/relay${profileParam}`;
       const url = this.options.relayUrl || defaultUrl;
 
-      this.ws = this.createSocket(url);
+      const made = this.createSocket(url, { reconnect: as === 'reconnecting' });
+      // why: a socket made at once is wired at once, as before, so its open event is never missed.
+      const socket = made instanceof Promise ? await made : made;
+      if (generation !== this.openGeneration) {
+        closeQuietly(socket);
+        return;
+      }
+      this.ws = socket;
       this.ws.binaryType = 'arraybuffer';
 
-      this.ws.onopen = () => {
+      const sendOpen = () => {
         const open = this.openMessage();
         this.sentContext = JSON.stringify(open.context);
         this.ws?.send(JSON.stringify(open));
       };
-
-      this.connectTimeout = setTimeout(() => {
-        if (this.opening) {
-          // labels-exempt: internal diagnostic; the user reads error.timeout
-          this.failOpen(new TheoremError('timeout', 'live connect timed out'));
-        }
-      }, 20_000);
+      this.ws.onopen = sendOpen;
 
       this.ws.onmessage = (event: MessageEvent<string | ArrayBuffer | Blob>) => {
         this.enqueueServerMessage(event.data);
       };
 
-      this.ws.onclose = () => {
+      this.ws.onclose = (close) => {
         if (this.opening) {
           // labels-exempt: internal diagnostic; the user reads error.network
           this.failOpen(new TheoremError('network', 'live socket closed before ready'));
           return;
         }
-        this.handleDrop();
+        this.handleDrop(close);
       };
 
       this.ws.onerror = () => {
@@ -470,15 +633,22 @@ export class LiveSessionClient {
         // labels-exempt: internal diagnostic; the user reads error.network
         this.failOpen(new TheoremError('network', 'live socket error'));
       };
+      // why: a socket that came by promise may have opened while it was awaited; its open event is gone.
+      if (made instanceof Promise && socket.readyState === WebSocket.OPEN) sendOpen();
     } catch (err) {
-      this.failOpen(new TheoremError('internal', describeError(err), { cause: err }));
+      if (generation !== this.openGeneration) return;
+      this.failOpen(
+        err instanceof TheoremError
+          ? err
+          : new TheoremError('internal', describeError(err), { cause: err }),
+      );
     }
   }
 
   private async ensureAudioContext(): Promise<void> {
     if (!this.audioContext || this.audioContext.state === 'closed') {
-      const AudioContextClass = globalThis.AudioContext;
-      this.audioContext = new AudioContextClass();
+      this.releaseAudio();
+      this.audioContext = new globalThis.AudioContext();
       if (this.audioContext.state === 'suspended') {
         await this.audioContext.resume();
       }
@@ -493,12 +663,7 @@ export class LiveSessionClient {
     try {
       await this.ensureAudioContext();
       this.micStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
+        audio: this.tuning.microphone,
       });
 
       await this.setupMicrophonePipeline();
@@ -517,7 +682,11 @@ export class LiveSessionClient {
   }
 
   private sendMicFrame(inputFloat32: Float32Array, sampleRate: number): void {
-    const pcm16 = downsampleAndConvertToInt16(inputFloat32, sampleRate, 16000);
+    const pcm16 = downsampleAndConvertToInt16(
+      inputFloat32,
+      sampleRate,
+      this.tuning.inputSampleRate,
+    );
     const base64 = bytesToBase64(new Uint8Array(pcm16.buffer));
     const socket = this.ws;
     if (socket?.readyState === WebSocket.OPEN) {
@@ -533,6 +702,7 @@ export class LiveSessionClient {
   private forwardMicBuffer(inputFloat32: Float32Array): void {
     this.reportMicVolume(inputFloat32);
     const forward = checkMicFrameForward({
+      bargeInRms: this.tuning.bargeInRms,
       isMuted: this.isMuted,
       wsOpen: this.ws?.readyState === WebSocket.OPEN,
       hasPlaybackNodes: this.playbackNodes.length > 0,
@@ -612,33 +782,137 @@ export class LiveSessionClient {
     const accum = this.collectInboundTurn(payload.events);
     const runnableTools = accum.toolCalls.filter((call) => !accum.cancelledToolIds.has(call.id));
     for (const call of runnableTools) {
-      this.toolChain = this.toolChain
-        .then(() =>
-          runLiveToolCall({
-            executeToolOnRelay: (args) => this.executeToolOnRelay(args),
-            pageTools: this.options.pageTools,
-            onGate: this.options.onGate,
-            name: call.name,
-            toolArgs: call.arguments,
-            callId: call.id,
-            operationId: issuedOperationId(call),
-          }),
-        )
-        .catch((err: unknown) => {
-          this.options.onError?.(asError(err));
-        });
+      if (this.relayStartsCalls) {
+        if (!accum.endedToolIds.has(call.id)) this.relayCalls.set(call.id, call);
+      } else this.runToolCall(call);
     }
     this.scheduleMediaChunks(accum.mediaChunks);
+    this.checkHeard();
+  }
+
+  /** Run `step` once the model's reply is over and heard; see `PageToolResult.afterHeard`. */
+  private whenHeard(step: () => void): void {
+    if (!this.callOpen) {
+      step();
+      return;
+    }
+    this.heardSteps.push(step);
+    this.checkHeard();
+  }
+
+  /**
+   * Runs the waiting steps once the reply is over and its sound has played: after the sound
+   * already scheduled, so a turn's end and its last sound in one batch is no early drain.
+   */
+  private checkHeard(): void {
+    if (this.heardSteps.length === 0 || this.replyOpen) return;
+    void this.audioChain.then(() => {
+      // why: a node still playing ends later, and its onended checks again.
+      if (this.replyOpen || this.playbackNodes.length > 0) return;
+      this.runHeardSteps();
+    });
+  }
+
+  /** invariant: Each step runs once, taken off the list before it runs, so one that hangs up runs once. */
+  private runHeardSteps(): void {
+    const steps = this.heardSteps;
+    this.heardSteps = [];
+    for (const step of steps) {
+      try {
+        step();
+      } catch (err) {
+        this.options.onError?.(asError(err));
+      }
+    }
+  }
+
+  /** One call, after the calls before it: from its start, or from the step the relay sent. */
+  private runToolCall(call: LiveToolCall, firstStep?: LiveToolStep): void {
+    const onGate = this.options.onGate;
+    const run = () =>
+      runLiveToolCall({
+        executeToolOnRelay: (args) => this.executeToolOnRelay(args),
+        pageTools: this.options.pageTools,
+        ...(onGate ? { onGate: (prompt: LiveToolGatePrompt) => this.askGate(onGate, prompt) } : {}),
+        name: call.name,
+        toolArgs: call.arguments,
+        callId: call.id,
+        operationId: issuedOperationId(call),
+        whenHeard: (step: () => void) => this.whenHeard(step),
+        ...(firstStep ? { firstStep } : {}),
+      });
+    const settle = (ran: Promise<void>) =>
+      ran
+        .catch((err: unknown) => {
+          // why: A step cut off by the host's own hang-up is no failure (`detachWebSocket`).
+          if (err instanceof TheoremError && err.kind === 'cancelled') return;
+          this.options.onError?.(asError(err));
+        })
+        .finally(() => {
+          this.relayRunning.delete(call.id);
+        });
+    // why: The relay that sends a step may run calls side by side; a page answer never waits behind another call's open gate.
+    if (firstStep) void settle(run());
+    else this.toolChain = settle(this.toolChain.then(run));
+  }
+
+  /** invariant: One gate at a time reaches `onGate`; the call view shows one prompt. */
+  private askGate(
+    onGate: (prompt: LiveToolGatePrompt) => Promise<LiveGateReply>,
+    prompt: LiveToolGatePrompt,
+  ): Promise<LiveGateReply> {
+    const asked = this.gateChain.then(() => onGate(prompt));
+    this.gateChain = asked.then(
+      () => undefined,
+      () => undefined,
+    );
+    return asked;
+  }
+
+  /** A step the relay sent unasked, for a relay that starts each call: the page answers it. */
+  private answerRelayStep(payload: ExecuteToolReply): void {
+    if (!this.relayStartsCalls) return;
+    if (payload.status !== 'dispatched' && payload.status !== 'gated') return;
+    const call = this.relayCalls.get(payload.callId);
+    if (
+      !call ||
+      call.operationId !== payload.operationId ||
+      this.relayRunning.has(payload.callId)
+    ) {
+      this.options.onError?.(
+        new TheoremError(
+          'request',
+          `the relay sent a step for call ${payload.callId}, which the page is not waiting to answer`, // labels-exempt: internal diagnostic
+        ),
+      );
+      return;
+    }
+    this.relayRunning.add(call.id);
+    this.runToolCall(
+      call,
+      payload.status === 'gated'
+        ? { status: 'gated', gate: payload.gate }
+        : { status: 'dispatched', grantId: payload.grantId, arguments: payload.arguments },
+    );
   }
 
   private enqueueServerMessage(data: string | ArrayBuffer | Blob): void {
+    if (typeof data !== 'string') return;
+    const payload = parseLiveServerEnvelope(data);
+    if (payload.type === 'host' && this.options.onHostMessage) {
+      try {
+        this.options.onHostMessage(payload.message);
+      } catch (err) {
+        this.options.onError?.(asError(err));
+      }
+      return;
+    }
     this.inboundChain = this.inboundChain
       .then(async () => {
-        if (typeof data !== 'string') return;
-
-        const payload = parseLiveServerEnvelope(data);
         // why: An envelope the client can't use reaches onTurnEvent like any event; the call goes on.
-        if (payload.type === 'unsupported' || payload.type === 'malformed') {
+        if (payload.type === 'host') {
+          this.options.onTurnEvent?.({ type: 'unsupported', received: 'host', raw: payload });
+        } else if (payload.type === 'unsupported' || payload.type === 'malformed') {
           this.options.onTurnEvent?.(payload);
         } else await this.processServerEnvelope(payload);
       })
@@ -650,6 +924,7 @@ export class LiveSessionClient {
   private async handleReadyEnvelope(
     payload: Extract<LiveServerEnvelope, { type: 'ready' }>,
   ): Promise<void> {
+    this.relayStartsCalls = payload.startsToolCalls === 'relay';
     this.options.onSessionReady?.({
       sessionId: payload.sessionId,
       profile: payload.profile,
@@ -663,6 +938,8 @@ export class LiveSessionClient {
 
   /** The call is open, first or again: the page's context catches up with what changed meanwhile. */
   private becomeReady(): void {
+    this.callConnected = true;
+    this.sessionEnd = undefined;
     this.clearReconnect();
     this.setConnectPhase(null);
     this.setStatus('listening');
@@ -671,7 +948,11 @@ export class LiveSessionClient {
 
   private handleExecuteToolResultEnvelope(payload: ExecuteToolReply): void {
     const pending = this.pendingExecuteResults.get(payload.operationId);
-    if (!pending || pending.callId !== payload.callId) return;
+    if (!pending) {
+      this.answerRelayStep(payload);
+      return;
+    }
+    if (pending.callId !== payload.callId) return;
     this.pendingExecuteResults.delete(payload.operationId);
     if (payload.status === 'refused') {
       pending.reject(hostError(payload.body, 'request'));
@@ -702,8 +983,10 @@ export class LiveSessionClient {
     if (payload.type === 'error') {
       if (this.startOver()) return true;
       this.sessionOver = true;
-      this.options.onError?.(hostError(payload, 'unavailable'));
+      const error = hostError(payload, 'unavailable');
+      this.options.onError?.(error);
       this.setStatus('error');
+      this.endCall({ cause: 'failed', error });
       return true;
     }
     return false;
@@ -723,6 +1006,13 @@ export class LiveSessionClient {
     if ((event.type === 'provider_checkpoint' || event.type === 'done') && event.providerState)
       this.providerState = event.providerState;
     if (event.type === 'provider_warning') this.providerState = undefined;
+    // why: The session's last word before its socket closes says how the call ended.
+    if (event.type === 'error') {
+      this.sessionEnd = { cause: 'failed', error: hostError(event, 'unavailable') };
+      // invariant: A session a guardrail ended is never taken up again: a resume would carry the
+      // withheld reply on in the provider's context.
+      if (event.errorKind === 'safety') this.sessionOver = true;
+    } else if (event.type === 'done') this.sessionEnd = undefined;
     this.options.onTurnEvent?.(event);
     switch (event.type) {
       case 'evidence':
@@ -732,10 +1022,16 @@ export class LiveSessionClient {
         this.handleSessionTurnEvent(event);
         break;
       case 'media':
+        this.replyOpen = true;
         this.collectMediaTurnEvent(event, accum);
         break;
       case 'tool':
+        if (event.tool.phase === undefined) this.replyOpen = true;
         applyLiveToolTurnEvent(event.tool, accum);
+        if (event.tool.phase && RELAY_CALL_ENDS.has(event.tool.phase)) {
+          accum.endedToolIds.add(event.tool.callId);
+          this.relayCalls.delete(event.tool.callId);
+        }
         break;
       case 'done':
         this.handleDoneTurnEvent(event);
@@ -745,6 +1041,7 @@ export class LiveSessionClient {
 
   private handleEvidenceTurnEvent(event: TurnEventOf<'evidence'>): void {
     const transcript = liveTranscriptFromEvidence(event);
+    if (transcript && !transcript.isUser) this.replyOpen = true;
     if (transcript) {
       this.options.onTranscript?.(transcript.text, transcript.isUser, {
         interim: transcript.interim,
@@ -767,12 +1064,13 @@ export class LiveSessionClient {
     }
     if (session.kind !== 'ended') return false;
     // why: The provider ends a call at its time limit. With a handle the call is taken up
-    // again, so the person is not told it ended.
-    if (this.providerState) {
+    // again unless the host said not to, so the person is not told it ended.
+    if (this.providerState && this.tuning.resumeOnEnded) {
       this.handleDrop();
       return true;
     }
     this.sessionOver = true;
+    this.sessionEnd = { cause: 'agent', session };
     this.options.onSessionEnded?.(session);
     return true;
   }
@@ -794,7 +1092,14 @@ export class LiveSessionClient {
   private handleDoneTurnEvent(event: TurnEventOf<'done'>): void {
     if (event.interrupted) {
       this.cancelPlayback();
+      this.runHeardSteps();
     }
+    // why: a turn that ended in a call waits for its answer; the reply to it is still to come.
+    if (
+      event.interrupted ||
+      (event.stop.kind !== 'generation_complete' && event.stop.kind !== 'tool')
+    )
+      this.replyOpen = false;
     if (event.stop.kind !== 'generation_complete') {
       this.serverWorking = false;
       this.setStatus('listening');
@@ -859,9 +1164,13 @@ export class LiveSessionClient {
         const wavBuffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
         audioBuffer = await this.audioContext.decodeAudioData(wavBuffer as ArrayBuffer);
       } else {
-        // why: Raw PCM 24kHz 1-channel 16-bit LE
+        // why: Raw PCM is one channel of 16-bit little-endian samples.
         const float32 = pcm16BytesToFloat32(bytes);
-        audioBuffer = this.audioContext.createBuffer(1, float32.length, 24000);
+        audioBuffer = this.audioContext.createBuffer(
+          1,
+          float32.length,
+          this.tuning.outputSampleRate,
+        );
         audioBuffer.getChannelData(0).set(float32);
       }
 
@@ -881,6 +1190,7 @@ export class LiveSessionClient {
         const idx = this.playbackNodes.indexOf(source);
         if (idx !== -1) this.playbackNodes.splice(idx, 1);
         if (this.playbackNodes.length === 0) {
+          this.checkHeard();
           this.stopPlaybackMeter();
           if (this.status === 'speaking') {
             this.setStatus(this.restingStatus());
@@ -961,18 +1271,39 @@ export class LiveSessionClient {
     this.ws.send(clientMessage({ type: 'context', context: this.context }));
   }
 
-  public sendVideo(data: string, mimeType = 'image/jpeg'): void {
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      this.ws.send(clientMessage({ type: 'video', data, mimeType }));
-    }
+  /** Sends one camera frame (base64). `true` when it went to the open call, `false` when none is open. */
+  public sendVideo(data: string, mimeType = 'image/jpeg'): boolean {
+    if (this.ws?.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(clientMessage({ type: 'video', data, mimeType }));
+    return true;
   }
 
   public disconnect(): void {
+    const asked = this.options.hangUpReason?.();
+    const fits =
+      asked === undefined || new TextEncoder().encode(asked).length <= CLOSE_REASON_MAX_BYTES;
+    const end: LiveCallEnd = this.callConnected ? { cause: 'user' } : { cause: 'cancelled' };
     this.clearReconnect();
     this.lostAt = undefined;
     this.providerState = undefined;
-    this.teardownConnection();
+    // why: a reason no close frame can carry must not keep the call up; it is reported after.
+    this.teardownConnection({ kind: 'hang-up', reason: fits ? asked : undefined });
+    closeAudio(this.takePreparedAudio());
     this.setStatus('disconnected');
+    this.endCall(end);
+    if (!fits) {
+      this.options.onError?.(
+        // labels-exempt: internal diagnostic; a host's reason that no socket can carry
+        new TheoremError('request', `hangUpReason is over ${CLOSE_REASON_MAX_BYTES} bytes`),
+      );
+    }
+  }
+
+  /** The page's prepared audio output, once, while it is still open. */
+  private takePreparedAudio(): AudioContext | null {
+    const prepared = this.preparedAudio;
+    this.preparedAudio = null;
+    return prepared && prepared.state !== 'closed' ? prepared : null;
   }
 
   private cleanupAudio(): void {
@@ -995,16 +1326,22 @@ export class LiveSessionClient {
 
     stopMediaTracks(this.micStream);
     this.micStream = null;
+  }
 
-    if (this.audioContext && this.audioContext.state !== 'closed') {
-      try {
-        void this.audioContext.close();
-      } catch {
-        // why: close() throws on a context that already closed.
-      }
-      this.audioContext = null;
-      // why: A worklet module belongs to its context; the next context loads it again.
-      this.micWorkletModuleLoaded = false;
-    }
+  /** Closes the call's audio output: only when the call ends, or another output replaces it. */
+  private releaseAudio(): void {
+    closeAudio(this.audioContext);
+    this.audioContext = null;
+    // why: A worklet module belongs to its context; the next context loads it again.
+    this.micWorkletModuleLoaded = false;
+  }
+}
+
+function closeAudio(audio: AudioContext | null): void {
+  if (!audio || audio.state === 'closed') return;
+  try {
+    void audio.close();
+  } catch {
+    // why: close() throws on a context that already closed.
   }
 }

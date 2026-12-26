@@ -6,7 +6,7 @@
  * @module
  */
 
-import { agentToolInputSchema, compileStudio } from './compile.ts';
+import { type AgentToolInputOf, agentToolInputSchema, compileStudio } from './compile.ts';
 import { draftKey, type ModelBindingDraft, type ToolSpecDraft } from './draft.ts';
 import { ON_OWN_KEYS } from './lent-keys.ts';
 import type { SettingSite, SourcePlace } from './server/save-wire.ts';
@@ -92,9 +92,9 @@ function compiledOf(workspace: StudioWorkspace, key: string): Compiled | undefin
   const draft = agentDraft(workspace, key);
   const idOf = (other: string) =>
     workspace.agents.find((agent) => agent.key === other)?.identity.agentId.trim();
-  const inputOf = (other: string) => {
+  const inputOf: AgentToolInputOf = (other, tool) => {
     const called = agentDraft(workspace, other);
-    return called && agentToolInputSchema(called);
+    return called && agentToolInputSchema(called, tool);
   };
   const result = draft && compileStudio(draft, ON_OWN_KEYS, idOf, inputOf);
   known.set(key, result);
@@ -287,8 +287,10 @@ function owedAmong<D extends { key: string }>(among: CarryAmong<D>) {
   const read: Array<{ site: SettingSite; from: string }> = [];
   for (const draft of among.made) {
     for (const { path, site, value } of editsOf(among, draft)) {
-      if (site?.readBy) read.push({ site, from: draft.key });
-      if (!site?.shared) continue;
+      // Taking out the whole of what a place writes drops this agent's use of it: the place stays.
+      if (!site || (value === undefined && path.length === site.path.length)) continue;
+      if (site.readBy) read.push({ site, from: draft.key });
+      if (!site.shared) continue;
       const edit = {
         site,
         rest: path.slice(site.path.length),

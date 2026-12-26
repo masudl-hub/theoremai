@@ -17,7 +17,8 @@ import { geminiModels } from '../fixtures/models.ts';
 
 const PROFILE = 'background_fuzz';
 const TOOL = 'slow_job';
-const BOUND_MS = 2000;
+const TURN_MS = 10;
+const BOUND_TURNS = 200;
 
 const BODIES = ['returns', 'throws', 'honours_stop', 'ignores_stop'] as const;
 const STOPS = ['none', 'reason', 'no_reason', 'reason_grace', 'twice'] as const;
@@ -65,6 +66,22 @@ function caseOf(seed: number): Case {
 }
 
 const ticks = (count: number) => new Promise<void>((resolve) => setTimeout(resolve, count));
+
+/**
+ * why: A hang is a case that never ends while this process runs. The bound counts turns of a short
+ * timer, not wall time, so a load that stops the process for a while is not taken for a hang.
+ */
+function bound(): { hung: Promise<'hung'>; clear: () => void } {
+  const hung = Promise.withResolvers<'hung'>();
+  let left = BOUND_TURNS;
+  const turn = () => {
+    left -= 1;
+    if (left === 0) hung.resolve('hung');
+    else timer = setTimeout(turn, TURN_MS);
+  };
+  let timer = setTimeout(turn, TURN_MS);
+  return { hung: hung.promise, clear: () => clearTimeout(timer) };
+}
 
 function faulty(given: Case): ToolExecutionCoordinator {
   const memory = createMemoryToolExecution();
@@ -203,10 +220,9 @@ Deno.test('a detached call always ends, once, with nothing left unhandled', asyn
     let detached = 0;
     for (let seed = 1; seed <= 400; seed += 1) {
       const given = caseOf(seed);
-      const timer = Promise.withResolvers<'hung'>();
-      const bound = setTimeout(() => timer.resolve('hung'), BOUND_MS);
-      const ended = await Promise.race([runCase(given), timer.promise]);
-      clearTimeout(bound);
+      const limit = bound();
+      const ended = await Promise.race([runCase(given), limit.hung]);
+      limit.clear();
       assert(ended !== 'hung', `hung: ${seed} ${JSON.stringify(given)}`);
       assert(ended.bodies <= 1, `second body: ${seed} ${JSON.stringify(given)}`);
       if (ended.handle) detached += 1;

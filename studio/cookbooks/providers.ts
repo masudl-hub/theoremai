@@ -5,12 +5,11 @@
  * @module
  */
 
-import {
-  type ModelBinding,
-  type ProfileImageSpec,
-  type ProfileLiveSpec,
-  type ProfileSpeechSpec,
-  TheoremError,
+import type {
+  ModelBinding,
+  ProfileImageSpec,
+  ProfileLiveSpec,
+  ProfileSpeechSpec,
 } from '@theoremjs/agents';
 
 /** The Gemini API's model list, which a connection check reads with a key. */
@@ -53,32 +52,8 @@ export const GOOGLE_SPEECH_VOICES = [
 /** The name of a Gemini speech voice. */
 export type GoogleSpeechVoice = (typeof GOOGLE_SPEECH_VOICES)[number];
 
-/** The thinking levels Gemini's `thinkingLevel` takes; OpenRouter models take them all. */
-export const GOOGLE_THINKING_LEVELS = ['minimal', 'low', 'medium', 'high'] as const;
-
 /** The audio format Gemini speech returns (PCM, wrapped as WAV); OpenRouter speech also takes `mp3`. */
 export const GOOGLE_SPEECH_FORMATS = ['pcm'] as const;
-
-/** A thinking level Gemini takes: minimal, low, medium, or high. */
-export type GoogleThinkingLevel = (typeof GOOGLE_THINKING_LEVELS)[number];
-
-/**
- * A `geminiInteractions` or `geminiLive` binding's `efforts`, typed to the levels Gemini takes.
- * The runtime check refuses an untyped host's level when the binding is built, not when a turn runs.
- */
-export function googleEfforts<Efforts extends Record<string, GoogleThinkingLevel>>(
-  efforts: Efforts,
-): Efforts {
-  for (const [alias, level] of Object.entries(efforts)) {
-    if (!(GOOGLE_THINKING_LEVELS as readonly string[]).includes(level)) {
-      throw new TheoremError(
-        'config',
-        `Effort '${alias}': Gemini does not take '${level}' (${GOOGLE_THINKING_LEVELS.join(', ')})`,
-      );
-    }
-  }
-  return efforts;
-}
 
 /** The image MIME types a Gemini profile can take as input. */
 export const GOOGLE_IMAGE_INPUT_MIMES = [
@@ -96,138 +71,6 @@ export const GOOGLE_VOICE_INPUT_MIMES = [
   'audio/mpeg',
   'audio/mp4',
 ] as const;
-
-/**
- * TTS models that reject any history with a model turn, so compaction's summary fails them
- * (live, 29/09/2026).
- */
-export const GOOGLE_SINGLE_TURN_API_IDS = [
-  'gemini-2.5-flash-preview-tts',
-  'gemini-3.1-flash-tts-preview',
-  'gemini-3.8-flash-tts',
-  'gemini-3.8-flash-lite-tts',
-] as const;
-
-/**
- * Models that reject any thinking setting, `summaries: false` included: leave
- * `efforts` and `summaries` unset (live, 30/09/2026).
- */
-export const GOOGLE_NO_THINKING_API_IDS = [
-  'gemini-2.5-flash-image',
-  'antigravity-preview-05-2026',
-  'antigravity-preview-09-2026',
-  'antigravity-preview-latest',
-] as const;
-
-/**
- * Models that refuse a thinking level and take `summaries`: leave `efforts` unset
- * (live, 01/10/2026: Live closes 1007 "Thinking level is not supported for this model";
- * 04/10/2026: setup takes `includeThoughts` either way).
- */
-export const GOOGLE_NO_EFFORT_API_IDS = ['gemini-3.8-live'] as const;
-
-/**
- * Models that refuse a session without a thinking level: pin `efforts`
- * (live, 01/10/2026: Live closes 1007 "Thinking level must be specified for this model").
- */
-export const GOOGLE_THINKING_REQUIRED_API_IDS = ['gemini-3.8-live-extended-thinking'] as const;
-
-/** Which grounding builtins a model's free-tier quota allows. */
-export interface GoogleFreeTierGrounding {
-  googleSearch: boolean;
-  googleMaps: boolean;
-}
-
-const grounding = (googleSearch: boolean, googleMaps: boolean): GoogleFreeTierGrounding => ({
-  googleSearch,
-  googleMaps,
-});
-
-/**
- * Models with a non-zero free-tier quota, and the grounding each allows (AI Studio, Sep 2026).
- * No model keeps free Maps quota: 3.5 Flash-Lite turns with Maps are refused as over quota
- * (live, 13/10/2026).
- * A builtin with no quota is refused as if over quota: on Live, a close 1011 "You exceeded your
- * current quota" at setup, whatever the key's usage (live, 01/10/2026).
- */
-export const GOOGLE_FREE_TIER_GROUNDING: Readonly<Record<string, GoogleFreeTierGrounding>> = {
-  'gemini-2.5-flash-lite': grounding(true, false),
-  'gemini-2.5-flash': grounding(true, false),
-  'gemini-2.5-flash-preview-tts': grounding(true, false),
-  'gemini-3-flash-preview': grounding(false, false),
-  'gemini-3.1-flash-lite': grounding(false, false),
-  'gemini-3.1-flash-lite-image': grounding(false, false),
-  'gemini-3.1-flash-tts-preview': grounding(false, false),
-  'gemini-3.5-flash-lite': grounding(false, false),
-  'gemini-3.5-flash': grounding(false, false),
-  'gemini-3.6-flash': grounding(false, false),
-  'gemini-3.7-flash': grounding(false, false),
-  'gemini-3.8-flash-tts': grounding(false, false),
-  'gemini-3.8-flash-lite-tts': grounding(false, false),
-  'gemma-4-26b-a4b-it': grounding(false, false),
-  'gemma-4-31b-it': grounding(false, false),
-  'gemini-3.1-flash-live-preview': grounding(false, false),
-  'gemini-3.8-live': grounding(false, false),
-  'gemini-3.8-live-extended-thinking': grounding(false, false),
-};
-
-/** Grounding builtins the free tier allows on `apiId`; none for a model with no free quota. */
-export function googleFreeTierBuiltins(apiId: string): Array<'googleSearch' | 'googleMaps'> {
-  const allowed = GOOGLE_FREE_TIER_GROUNDING[apiId.trim()];
-  if (!allowed) return [];
-  return (['googleSearch', 'googleMaps'] as const).filter((id) => allowed[id]);
-}
-
-/** A Gemini binding field that breaks a Gemini rule, and what is wrong with it. */
-export interface GoogleBindingViolation {
-  field: 'apiId' | 'efforts' | 'summaries' | 'builtInTools';
-  message: string;
-}
-
-function pinsEffort(binding: Pick<ModelBinding, 'efforts'>): boolean {
-  return Object.keys(binding.efforts ?? {}).length > 0;
-}
-
-/**
- * The first setting Google would refuse on this binding, or `undefined`. With `freeTier`, it
- * also holds the binding to the free-tier table: a listed model, and only the grounding its
- * quota allows.
- */
-export function googleBindingViolation(
-  binding: Pick<ModelBinding, 'apiId' | 'efforts' | 'summaries' | 'builtInTools'>,
-  options: { freeTier?: boolean } = {},
-): GoogleBindingViolation | undefined {
-  const apiId = binding.apiId.trim();
-  const noThinking: readonly string[] = GOOGLE_NO_THINKING_API_IDS;
-  const noEffort: readonly string[] = GOOGLE_NO_EFFORT_API_IDS;
-  const thinkingRequired: readonly string[] = GOOGLE_THINKING_REQUIRED_API_IDS;
-  if ((noThinking.includes(apiId) || noEffort.includes(apiId)) && pinsEffort(binding)) {
-    return {
-      field: 'efforts',
-      message: `${apiId} takes no thinking level; leave efforts unset.`,
-    };
-  }
-  if (noThinking.includes(apiId) && binding.summaries !== undefined) {
-    return {
-      field: 'summaries',
-      message: `${apiId} takes no thinking setting; leave summaries unset.`,
-    };
-  }
-  if (thinkingRequired.includes(apiId) && !pinsEffort(binding)) {
-    return { field: 'efforts', message: `${apiId} needs a thinking level; pin efforts.` };
-  }
-  if (!options.freeTier) return undefined;
-  if (!GOOGLE_FREE_TIER_GROUNDING[apiId]) {
-    return { field: 'apiId', message: `${apiId} has no free-tier quota.` };
-  }
-  const allowed: readonly string[] = googleFreeTierBuiltins(apiId);
-  for (const builtin of binding.builtInTools ?? []) {
-    if ((builtin === 'googleSearch' || builtin === 'googleMaps') && !allowed.includes(builtin)) {
-      return { field: 'builtInTools', message: `${apiId} has no free-tier quota for ${builtin}.` };
-    }
-  }
-  return undefined;
-}
 
 /** The speech settings a Gemini profile may pin, with the voice narrowed to Gemini's. */
 export type GoogleSpeechPins = Omit<ProfileSpeechSpec, 'voice'> & {

@@ -274,7 +274,10 @@ Deno.test('resumption lists name only continue stop kinds', () => {
     );
     check(
       said(
-        resumption({ [path]: ['length', 'stream_incomplete', 'provider_error', 'answer_missing'] }),
+        resumption({
+          [path]: ['length', 'stream_incomplete', 'provider_error', 'answer_missing'],
+          ...(path === 'autoContinue' ? { partialReply: 'retract' } : {}),
+        }),
       ),
       'defined',
       `${path} ok`,
@@ -286,7 +289,13 @@ Deno.test('resumption lists name only continue stop kinds', () => {
 Deno.test('autoContinue and allowContinue are picked apart', () => {
   const resumption = (over: Loose) => textProfile({ turnBehaviour: { resumption: over } });
   check(
-    said(resumption({ allowContinue: ['length'], autoContinue: ['length', 'stream_incomplete'] })),
+    said(
+      resumption({
+        allowContinue: ['length'],
+        autoContinue: ['length', 'stream_incomplete'],
+        partialReply: 'continue',
+      }),
+    ),
     'defined',
     'outside allowContinue',
   );
@@ -295,8 +304,35 @@ Deno.test('autoContinue and allowContinue are picked apart', () => {
     'defined',
     'inside',
   );
-  check(said(resumption({ autoContinue: ['provider_error'] })), 'defined', 'default allow');
+  check(
+    said(resumption({ autoContinue: ['provider_error'], partialReply: 'retract' })),
+    'defined',
+    'default allow',
+  );
   check(said(resumption({ allowContinue: [] })), 'defined', 'no Continue offered');
+});
+Deno.test('a profile that sends failed calls again says what becomes of their words, and only then', () => {
+  const resumption = (over: Loose) => textProfile({ turnBehaviour: { resumption: over } });
+  const prefix = 'Profile p: turnBehaviour.resumption.';
+  for (const kind of ['provider_error', 'stream_incomplete']) {
+    check(
+      said(resumption({ autoContinue: [kind] })),
+      `${prefix}partialReply is required when autoContinue names provider_error or stream_incomplete: say whether a failed call's words are taken back (retract) or kept and continued (continue)`,
+      `${kind} unset`,
+    );
+    for (const mode of ['retract', 'continue']) {
+      check(
+        said(resumption({ autoContinue: [kind], partialReply: mode })),
+        'defined',
+        `${kind} ${mode}`,
+      );
+    }
+  }
+  check(
+    said(resumption({ autoContinue: ['provider_error'], partialReply: 'rewrite' })),
+    `${prefix}partialReply must be retract or continue; got 'rewrite'`,
+    'not a mode',
+  );
 });
 Deno.test('the blocked-reply count is a non-negative integer', () => {
   const counts: Record<string, (value: number) => Loose> = {
@@ -541,8 +577,8 @@ Deno.test('registration checks a profile against the tools and the profiles alre
   );
   check(
     reg(textProfile({ tools: { allow: ['gone'], t2Loader: 'gone' } })),
-    "Profile p tools.t2Loader 'gone' must be a registered type: 'function' tool",
-    'a loader not registered',
+    'registered',
+    'a loader registered only where the tools resolve',
   );
   const limits = (over: Loose) => textProfile({ inputs: { text: true, ...over } });
   check(
@@ -967,7 +1003,7 @@ Deno.test('guardrails names a key it does not take; blockedReply and allow name 
   const guardrails = (over: Loose) => said(textProfile({ guardrails: over }));
   check(
     guardrails({ egress: {} }),
-    'Profile p: guardrails.egress is not a setting; it takes quota, detect, blockedReply, network, taint',
+    'Profile p: guardrails.egress is not a setting; it takes quota, detect, blockedReply, speech, network, taint',
     'egress is gone',
   );
   check(

@@ -1,12 +1,4 @@
-import { withPublicLabels } from '@theoremjs/agents/guardrails';
-import type { ConversationView } from '../client/transport.ts';
-import {
-  checkPageToolTimeout,
-  createMemoryPageToolBroker,
-  type PageToolBroker,
-  pageToolResultSchema,
-  sessionPageDispatch,
-} from './page-dispatch.ts';
+import { type PageToolBroker, pageToolResultSchema, sessionPageDispatch } from './page-dispatch.ts';
 /**
  * One Web-standard handler that serves a Theorem chat UI for a single profile.
  *
@@ -21,9 +13,14 @@ import {
  * - `POST <base>/stop`    → stop a running turn where it stands
  * - `POST <base>/page-result` → the page's result for a tool the turn ran in the page
  * - `POST <base>/conversation` → the transcript and the paused reply, to draw
- * - `POST <base>/notify`  → NDJSON that stays open: one line now, and one each time a background
- *                            call in this session ends. Set `notifier` to serve it
+ * - `POST <base>/notify`  → NDJSON that stays open: one line now, and one for each `publish` under
+ *                            the chat's session: a background call ended, or the app saved a reply.
+ *                            Set `notifier` or `core` to serve it
+ * - `POST <base>/follow`  → NDJSON for the reply that runs on a conversation now, whoever started
+ *                            it: its lines from the first, until it ends. Set `replyFeed` or `core`
  * - `POST <base>/rewind`  → `{ conversation, view }` the conversation cut after one block, and its new ref
+ * - `POST <base>/wake`    → NDJSON for a reply to no message: the model takes up the results of
+ *                            background calls that ended since it last ran. Empty when none waits
  *
  * `createTheoremHostHandler` serves a host profile the same way, with no model:
  *
@@ -46,28 +43,19 @@ import {
  */
 
 import {
-  authorizeToolReplay,
-  compactHistory,
   defaultKernelScope,
   defineProfile,
-  type GateReference,
-  invokeTool,
-  jsonObjectSchema,
   labelText,
   type Profile,
   type ProfileDefinition,
   type ProviderHostOptions,
-  registerProfile,
-  runTurn,
   type StageHandler,
   TheoremError,
   type ToolGate,
-  type TurnEvent,
-  type TurnInput,
   type TurnWiring,
-  toolInvocationHash,
   type z,
 } from '@theoremjs/agents';
+import type { InboxItem } from '@theoremjs/agents/conversation';
 import {
   type ClientError,
   type ClientTurnOptions,
@@ -77,97 +65,64 @@ import {
   HTTP_NOT_FOUND,
 } from '@theoremjs/agents/host';
 import {
-  type ComposerProfileInterface,
+  blockWithoutToolData,
   clientProfileInterface,
-  gatedToolsFromEvents,
-  interfaceFromProfile,
-  promotedToolIdsFromEvents,
+  eventWithoutToolData,
+  profileShowsToolData,
   type TranscriptBlock,
-  toolSnapshotFromEvents,
 } from '@theoremjs/agents/interface';
+import type { ToolBackgroundService } from '@theoremjs/agents/kernel';
+import { hostInterface, theoremHostCallRequestSchema } from '../client/host-transport.ts';
 import {
-  type AnsweredGate,
-  answerGatedCall,
-  type GateAnswerRequest,
-  resolveGateTtlMs,
-  type ToolBackgroundService,
-  type ToolCredentialSource,
-} from '@theoremjs/agents/kernel';
-import {
-  hostInterface,
-  type TheoremHostCallRequest,
-  theoremHostCallRequestSchema,
-} from '../client/host-transport.ts';
-import {
-  type StatedTurn,
-  type TheoremInvokeRequest,
-  type TheoremRewound,
+  type ConversationLine,
+  type ConversationView,
+  type TheoremSavedMessage,
+  type TheoremSteerRequest,
+  type TheoremStopRequest,
+  type TheoremTurnInput,
   theoremConversationRequestSchema,
+  theoremFollowRequestSchema,
   theoremInvokeRequestSchema,
   theoremNotifyRequestSchema,
   theoremRewindRequestSchema,
   theoremSteerRequestSchema,
   theoremStopRequestSchema,
   theoremTurnRequestSchema,
+  theoremWakeRequestSchema,
 } from '../client/transport.ts';
+import { type ReplyLine, statelessRefusal } from './conversation.ts';
 import {
-  answerReply,
-  type ConversationHost,
-  conversationView,
-  type IssuedWalkAway,
-  messageReply,
-  openConversation,
-  postedMessage,
-  type ReplyLine,
-  type ReplyRunner,
-  type ReplyTurn,
-  readerConversationHost,
-  requiredOperationId,
-  rewindConversation,
-  statelessRefusal,
-  waitingCalls,
-} from './conversation.ts';
-import {
-  type StoredConversation,
-  type TheoremConversationStore,
-  unknownConversation,
-} from './conversation-store.ts';
-import {
-  createMemoryCredentialStore,
-  type TheoremCredentialStore,
-  type TheoremCredentials,
-} from './credential-store.ts';
+  type ChatContext,
+  type ConversationCore,
+  type CoreState,
+  chatOf,
+  createConversationCore,
+  endingsOf,
+  followedUp,
+  type MessageArgs,
+  oneInbox,
+  type Reply,
+  type ReplyWiring,
+  unconversedAnswer,
+} from './conversation-core.ts';
+import type { TheoremConversationStore } from './conversation-store.ts';
+import type { TheoremCredentialStore, TheoremCredentials } from './credential-store.ts';
 import type { TheoremNotifier } from './notifier.ts';
-import {
-  type MutableStore,
-  type SessionStateStore,
-  sessionStateStore,
-} from './session-authority.ts';
+import type { TheoremReplyFeed } from './reply-feed.ts';
+import type { MutableStore, SessionStateStore } from './session-authority.ts';
+import { type CallsContext, type CoreContext, callEvents, sessionParts } from './session-calls.ts';
 import { type Session, theoremSession } from './session-identity.ts';
+import { kernelTurnInput } from './turn-input.ts';
+import type { AppPrepare } from './turn-wiring.ts';
 
 export { theoremSession, theoremSessionId } from './session-identity.ts';
 
+import type { RefText } from '@theoremjs/agents';
 import { jsonResponse } from './json-response.ts';
+import { createOwnInbox, type OwnInbox } from './own-inbox.ts';
 import { boundedRequestJson, requestByteLimit } from './request-body.ts';
 import { checkRequest } from './request-check.ts';
-import {
-  createMemorySessionStore,
-  DEFAULT_OPERATION_RETENTION_MS,
-  type PendingToolGate,
-  type PerSessionStore,
-  type SessionToolOperation,
-  type TheoremSessionState,
-  type TheoremSessionStore,
-} from './session-store.ts';
-import {
-  createMemorySteerInbox,
-  type SteerInbox,
-  steerStage,
-  steerUnitOf,
-  stopOnRequest,
-} from './steer-inbox.ts';
-import { sameAcceptedAnswer, sessionToolCoordinator } from './tool-operations.ts';
-import { preparedTurn, stagesInOrder } from './turn-wiring.ts';
+import type { SessionToolOperation, TheoremSessionStore } from './session-store.ts';
 
 export type TheoremRequestContext = {
   request: Request;
@@ -175,7 +130,12 @@ export type TheoremRequestContext = {
   model?: string;
 };
 
-export type TheoremHandlerOptions = {
+/**
+ * Options for `createTheoremHandler`. The app's own parts of a reply (`prepare`, `inbox`,
+ * `beforeSave`, `afterSave`, `compact`) are the conversation core's, and take the request's
+ * `CoreContext`: its `host` is what the `host` option returned for the request, asked once.
+ */
+export type TheoremHandlerOptions<Item extends InboxItem = InboxItem> = ReplyWiring<Item> & {
   /** Profile to serve. Registered with the kernel when the handler is created. */
   profile: Profile | ProfileDefinition;
   /**
@@ -196,14 +156,6 @@ export type TheoremHandlerOptions = {
    * request and is read as untrusted; this one is the host's.
    */
   context?: (request: Request) => unknown;
-  /**
-   * The application's own turn, from the one the handler builds: `TurnWiring.prepare`, the
-   * value the application's other call sites use too. The handler keeps its profile, its tool
-   * execution and its abort. The application's `onStage` runs before the handler's steering, and
-   * its `credentials` are read before the session's. A call held at a gate runs on, once
-   * answered, with the `host`, `onStage` and `credentials` it gives for that call's turn.
-   */
-  prepare?: TurnWiring['prepare'];
   /**
    * Let the page say which prompt lines a turn gets (`stated`), for a page the host trusts as it
    * trusts itself: the studio's. Unset refuses them, so a public page never chooses its own lines.
@@ -233,13 +185,22 @@ export type TheoremHandlerOptions = {
    */
   conversationStore?: TheoremConversationStore;
   /**
+   * Writes each ref of a message (`input.parts`) into the message's text, which the model reads and
+   * the transcript keeps. The ref's id when absent.
+   */
+  refText?: RefText;
+  /**
    * How long a gate (permission, confirmation, sign-in) waits for its answer, in
    * milliseconds. An answer after that is refused with `session.gate_expired`,
    * and the next message cancels the call. Unset, a gate waits until it is answered.
    */
   gateTtlMs?: number;
-  /** Retain settled tool results in milliseconds. Default: 24 hours. */
-  operationRetentionMs?: number;
+  /**
+   * How long the session keeps a finished tool call's result, in milliseconds from when it
+   * finished. While kept, the same call asked for again gets the kept result and does not run
+   * again, and a background call's end can still reach its saved reply. Your app decides it.
+   */
+  operationRetentionMs: number;
   /** Maximum UTF-8 request body bytes before JSON parsing. Unset, a body of any size is read. */
   maxRequestBytes?: number;
   pageToolBroker?: PageToolBroker;
@@ -250,16 +211,24 @@ export type TheoremHandlerOptions = {
   pageToolTimeoutMs?: number;
   /**
    * The service for tools with a `background` setting, by session. It receives each detached call
-   * and its late events. The session keeps each call's state and result. Unset, every tool runs
+   * and its late events. The session keeps each call's state and result. A `background` that
+   * `prepare` returns runs in its place. Unset, and with none from `prepare`, every tool runs
    * inline. The value must stay valid after the request ends, until each call settles.
    */
   background?: (ctx: { request: Request; sessionId: string }) => ToolBackgroundService;
   /**
    * Tells an open page that a background call ended, so it redraws with no turn or reload. Unset,
    * the page reads the end on its next turn or reload. A sweep that marks a call itself calls
-   * `publish` too. `createMemoryNotifier` for one instance.
+   * `publish` too. With `inbox`, the page always listens, and the app calls `publish` for each
+   * reply it saves away from the page. `createMemoryNotifier` for one instance.
    */
   notifier?: TheoremNotifier;
+  /**
+   * Where the lines of a running reply go, so every page open on the conversation draws the reply
+   * live, whoever started it. Needs `notifier`, which tells the pages when a reply starts and ends.
+   * `createMemoryReplyFeed` for one instance.
+   */
+  replyFeed?: TheoremReplyFeed;
   /**
    * How long an open page waits to reopen `notifier`'s stream after it ends, in milliseconds.
    * Hosting platforms cut long responses. Unset, the page does not reopen it.
@@ -270,6 +239,52 @@ export type TheoremHandlerOptions = {
     request: Request;
     operation: Extract<SessionToolOperation, { status: 'settled' }>;
   }) => boolean | Promise<boolean>;
+  /**
+   * Who tells the model that a background call ended: `TurnWiring.lateResultsDecider`. Unset, no
+   * page wakes the chat and no reply reads a late result. `tellEveryResult` tells each result to
+   * the first reply that runs, and lets the open page wake the chat.
+   */
+  lateResultsDecider?: TurnWiring['lateResultsDecider'];
+  /**
+   * How long a reply keeps its chat after it last renewed, in milliseconds: it renews every third
+   * of it while it runs. A wake the chat turned away tries again once this runs out, and a reply
+   * that stopped without letting go keeps the chat no longer. Default 60000.
+   */
+  conversationLeaseMs?: number;
+  /**
+   * The app's own conversation core, which runs every reply, read, rewind, stop, steer, `/notify`
+   * and `/follow` the page asks for, in place of the core the handler builds. The page's request
+   * reaches it as a `CoreContext`: the session's id, the request's signal, and `host`. The core
+   * brings its own profile, provider, inbox, stores, notifier, reply feed and save steps, so none
+   * of these is read here: `prepare`, `onStage`, `inbox`, `answeredReply`, `beforeSave`,
+   * `afterSave`, `compact`, `lateResultsDecider`, `background`, `notifier`, `replyFeed`,
+   * `notifyRetryMs`, `authorizeToolReplay`, `authorizationUrl`. The handler refuses one set beside
+   * it. `intake` and `onContinue` still run here, and `intake` then needs no `inbox`: the core's own is the one it
+   * saves into. `conversationStore` is still required for a profile that keeps a conversation, and
+   * the handler reads no conversation from it.
+   */
+  core?: ConversationCore;
+  /**
+   * Who runs the next reply when a reply ends with items that wait and may be told now. `here`:
+   * the handler runs it in the same response. `taken`: your app runs it, by its own call to the
+   * conversation core's `followUp`. Unset, the handler lets the chat go, and the page wakes it.
+   */
+  onContinue?: (
+    run: { ref: string; hold: string },
+    at: { request: Request; sessionId: string },
+  ) => 'here' | 'taken' | Promise<'here' | 'taken'>;
+  /**
+   * Your app's own save of a person's message, for `/turn` and `/steer`. It saves the message
+   * under `sent.id` one time, and in the same write takes the conversation in your `inbox` when
+   * no reply holds it. `sent.ref` is the page's ref of the conversation, when it has one. Needs
+   * `inbox`. Without it, a steer goes to Theorem's own inbox of the reply that runs in this process.
+   * A message of answers (`message.answers`) has no `text`: `sent.answersText` is its words, as the
+   * model reads them, checked against the card the conversation waits on.
+   */
+  intake?: (
+    at: CoreContext,
+    sent: { id: string; ref?: string; message: TheoremTurnInput; answersText?: string },
+  ) => Promise<MessageIntake>;
   /**
    * Tool credentials by session. Your OAuth callback route saves the token here
    * under the same session id; every turn reads from here. Default: in-process
@@ -285,8 +300,6 @@ export type TheoremHandlerOptions = {
     challenge: Extract<ToolGate, { kind: 'auth' }>['authChallenge'],
     ctx: { request: Request; sessionId: string },
   ) => string | Promise<string>;
-  /** Default: in-process memory. Use a shared store when turns and steers can land on different instances. */
-  steerInbox?: SteerInbox;
   /**
    * Who reads this host's replies, and what an event keeps for them: forwarded to `forClient`
    * for each event and to `clientError` for a failure the handler catches.
@@ -299,16 +312,43 @@ export type TheoremHandlerOptions = {
   onError?: (err: unknown, ctx: { request: Request }) => void;
 };
 
+/**
+ * What `intake` did with a person's message. `ref` is the conversation that now holds it.
+ * `landsAs` is each id a reply names the message by when it reads it: the id of its inject on a
+ * `stage` line, the id of its inbox item, and the id of each of its blocks in the conversation.
+ *
+ * - `opened`: the save took the conversation under `hold`. The handler runs the reply, and
+ *   `blocks` is the message as the app saved it.
+ * - `saved`: no reply runs for this request. Another reply holds the conversation and reads the
+ *   message, or the app saved this id before, or the app answered the message with a line of its
+ *   own.
+ */
+export type MessageIntake =
+  | {
+      outcome: 'opened';
+      ref: string;
+      landsAs: readonly string[];
+      hold: string;
+      blocks: readonly TranscriptBlock[];
+    }
+  | { outcome: 'saved'; ref: string; landsAs: readonly string[] };
+
 /** A host profile runs no model, and takes no turns to steer. */
 export type TheoremHostHandlerOptions = Omit<
   TheoremHandlerOptions,
   | 'profile'
   | 'provider'
-  | 'steerInbox'
   | 'conversationStore'
   | 'prepare'
+  | 'inbox'
+  | 'answeredReply'
+  | 'beforeSave'
+  | 'afterSave'
+  | 'compact'
   | 'notifier'
+  | 'replyFeed'
   | 'notifyRetryMs'
+  | 'conversationLeaseMs'
 > & {
   /** Host profile to serve. Registered with the kernel when the handler is created. */
   profile: Extract<Profile, { type: 'host' }> | Extract<ProfileDefinition, { type: 'host' }>;
@@ -359,62 +399,29 @@ function routeOf(request: Request): string {
     last === 'stop' ||
     last === 'conversation' ||
     last === 'notify' ||
+    last === 'follow' ||
     last === 'rewind' ||
+    last === 'wake' ||
     last === 'call' ||
     last === 'page-result'
     ? last
     : '';
 }
 
-function lockedStore<T>(
-  store: PerSessionStore<T>,
-  loaded: (value: T | undefined) => T,
-): MutableStore<T> {
-  const locks = new Map<string, Promise<unknown>>();
-  const read = async (sessionId: string) => loaded(await store.load(sessionId));
-  return {
-    read,
-    mutate(sessionId, change) {
-      const next = (locks.get(sessionId) ?? Promise.resolve()).then(async () => {
-        const value = await read(sessionId);
-        const result = change(value);
-        await store.save(sessionId, value);
-        return result;
-      });
-      const settled = next.catch(() => {});
-      locks.set(sessionId, settled);
-      void settled.then(() => {
-        if (locks.get(sessionId) === settled) locks.delete(sessionId);
-      });
-      return next;
-    },
-  };
-}
-
-/** A profile that takes messages. */
-type ChatProfile = Exclude<Profile, { type: 'live' | 'decision' | 'host' | 'embedding' }>;
-
-/** What a chat's requests read beside the handler's own. */
-type ChatContext = {
-  profile: ChatProfile;
-  /** Undefined when the profile keeps no conversation (`'stateless'`). */
-  conversations?: TheoremConversationStore;
-};
-
-/** The profile as the server reads a message against it, its tools as registered now. */
-function chatInterface(chat: ChatContext): ComposerProfileInterface {
-  return interfaceFromProfile(chat.profile, defaultKernelScope.tools);
-}
-
 /** Everything a request needs from the handler that serves it. */
 type HandlerContext = {
   /** A host's handler has no provider: it runs no model. */
-  options: Omit<TheoremHandlerOptions, 'profile' | 'provider'> &
-    Partial<Pick<TheoremHandlerOptions, 'provider'>>;
+  options: Omit<TheoremHandlerOptions, 'profile' | 'provider' | keyof ReplyWiring> &
+    Partial<Pick<TheoremHandlerOptions, 'provider'>> & {
+      /** The app's turn for a call that no reply runs: an answered call, a host's call. */
+      prepare?: AppPrepare;
+    };
   profile: Profile;
   /** A chat's: none for a host profile, which takes no messages. */
   chat?: ChatContext;
-  inbox: SteerInbox;
+  /** The conversation core over a request's state, with the app's own parts of a reply. */
+  wire: (state: CoreState) => ConversationCore;
+  own: OwnInbox;
   sessions: SessionStateStore;
   pageToolBroker: PageToolBroker;
   credentials: MutableStore<TheoremCredentials>;
@@ -438,6 +445,40 @@ function caughtError(ctx: HandlerContext, err: unknown, request: Request): Clien
   return clientError(err, ctx.profile.labels, ctx.options.clientEvents);
 }
 
+/** A line as the page may have it: under `tools.showData: false`, none of a tool call's data. */
+function shownLine(ctx: HandlerContext, line: ReplyLine): ReplyLine | undefined {
+  if (line.type === 'conversation') return line;
+  const event = forClient(line, ctx.options.clientEvents);
+  return profileShowsToolData(ctx.profile) ? event : eventWithoutToolData(event);
+}
+
+/** Blocks as the page may have them, by `shownLine`'s rule. */
+function shownBlocks(ctx: HandlerContext, list: readonly TranscriptBlock[]): TranscriptBlock[] {
+  return profileShowsToolData(ctx.profile)
+    ? [...list]
+    : list.flatMap((block) => blockWithoutToolData(block) ?? []);
+}
+
+/** The conversation as the page may have it, by `shownLine`'s rule. */
+function shownView(ctx: HandlerContext, view: ConversationView): ConversationView {
+  if (profileShowsToolData(ctx.profile)) return view;
+  const blocks = (list: readonly TranscriptBlock[]) => shownBlocks(ctx, list);
+  const { paused, running, ...rest } = view;
+  return {
+    ...rest,
+    transcript: blocks(view.transcript),
+    ...(running ? { running: { ...running, prompt: blocks(running.prompt) } } : {}),
+    ...(paused
+      ? {
+          paused: {
+            events: paused.events.flatMap((event) => eventWithoutToolData(event) ?? []),
+            blocks: blocks(paused.blocks),
+          },
+        }
+      : {}),
+  };
+}
+
 function eventStream(
   ctx: HandlerContext,
   request: Request,
@@ -453,8 +494,9 @@ function eventStream(
         if (!cancelled) controller.enqueue(line(value));
       };
       try {
-        for await (const event of source()) {
-          send(event.type === 'conversation' ? event : forClient(event, ctx.options.clientEvents));
+        for await (const line of source()) {
+          const shown = shownLine(ctx, line);
+          if (shown) send(shown);
         }
       } catch (err) {
         if (!request.signal.aborted) send({ type: 'error', ...caughtError(ctx, err, request) });
@@ -480,470 +522,163 @@ function providerFor(
   return provider;
 }
 
-/** Steer inboxes are scoped to the session, so a turn id alone can't reach another user's turn. */
-function inboxKey(sessionId: string, turnId: string): string {
-  return `${sessionId}\u0000${turnId}`;
-}
-
-type OutcomeContext = {
-  profileId: string;
-  turnInput: TurnInput;
-  model?: string;
-  promoted?: string[];
-};
-
-/** The exact paused calls the user may now approve, when the stream stopped on gates. */
-function pendingGatesFrom(
-  events: TurnEvent[],
-  context: OutcomeContext,
-): { callId: string; gate: PendingToolGate }[] {
-  return gatedToolsFromEvents(events).map((gated) => ({
-    callId: gated.callId,
-    gate: {
-      profileId: context.profileId,
-      operationId: requiredOperationId(gated),
-      callId: gated.callId,
-      name: gated.name,
-      arguments: gated.arguments,
-      gate: {
-        kind: gated.gateKind,
-        permission: gated.permission,
-        ...(gated.auth ? { auth: gated.auth } : {}),
-      },
-      snapshot: toolSnapshotFromEvents(events),
-      promoted: [...new Set([...(context.promoted ?? []), ...promotedToolIdsFromEvents(events)])],
-      turnInput: context.turnInput,
-      model: context.model,
-      createdAt: Date.now(),
-    },
-  }));
-}
-
-/** When the stream paused on gates, record the exact calls the user may now approve. */
-async function recordOutcome(
-  sessions: MutableStore<TheoremSessionState>,
-  sessionId: string,
-  events: TurnEvent[],
-  context: OutcomeContext,
-): Promise<void> {
-  const pending = pendingGatesFrom(events, context);
-  if (!pending.length) return;
-  await sessions.mutate(sessionId, (state) => {
-    for (const { gate } of pending) {
-      const operation = state.operations[gate.operationId];
-      if (operation && operation.status !== 'ready')
-        throw new TheoremError(
-          'unavailable',
-          `Tool operation ${gate.operationId} is ${operation.status}, not ready, so its gate was not saved`, // labels-exempt: internal diagnostic; the user reads session.busy
-          { copy: { key: 'session.busy' } },
-        );
-      delete state.operations[gate.operationId];
-      Object.defineProperty(state.gates, gate.operationId, {
-        value: gate,
-        writable: true,
-        enumerable: true,
-        configurable: true,
-      });
-    }
-  });
-}
-
-async function* recorded(
-  sessions: MutableStore<TheoremSessionState>,
-  sessionId: string,
-  events: AsyncIterable<TurnEvent>,
-  context: OutcomeContext,
-  seed: TurnEvent[] = [],
-): AsyncGenerator<TurnEvent> {
-  const seen: TurnEvent[] = [...seed];
-  for await (const event of events) {
-    seen.push(event);
-    if (event.type === 'done' || event.type === 'provider_checkpoint')
-      await recordOutcome(sessions, sessionId, seen, context);
-    yield event;
-  }
-}
-
-/** Save one credential, leaving the session's others as they are. */
-function saveCredential(
-  ctx: HandlerContext,
-  sessionId: string,
-  slot: string,
-  credential: TheoremCredentials[string],
-): Promise<void> {
-  return ctx.credentials.mutate(sessionId, (saved) => {
-    saved[slot] = credential;
-  });
-}
-
-/**
- * The session's credentials as a call reads them: one slot when a tool needs it,
- * saved the moment the kernel sets one, so a rotated refresh token is never lost
- * to a closed stream.
- */
-function sessionCredentials(ctx: HandlerContext, sessionId: string): ToolCredentialSource {
+/** What a run reads in place of `request`. */
+function contextOf(ctx: HandlerContext, request: Request, sessionId: string): CoreContext {
+  let asked: { host: unknown } | undefined;
   return {
-    get: async (slot) => (await ctx.credentials.read(sessionId))[slot],
-    set: (slot, credential) => saveCredential(ctx, sessionId, slot, credential),
-  };
-}
-
-/** An OAuth gate given the host's sign-in URL. */
-async function withAuthorizationUrl(
-  ctx: HandlerContext,
-  request: Request,
-  sessionId: string,
-  event: TurnEvent,
-): Promise<TurnEvent> {
-  if (event.type !== 'tool' || event.tool.phase !== 'gate') return event;
-  const { tool } = event;
-  const gate = tool.gate.kind === 'auth' ? tool.gate : undefined;
-  if (gate?.authChallenge.authType !== 'oauth2' || !ctx.options.authorizationUrl) return event;
-  const challenge = gate.authChallenge;
-  const authorizationUrl = await ctx.options.authorizationUrl(challenge, { request, sessionId });
-  return {
-    ...event,
-    tool: { ...tool, gate: { ...gate, authChallenge: { ...challenge, authorizationUrl } } },
-  };
-}
-
-/** Every OAuth gate in the stream, given the host's sign-in URL. */
-async function* withAuthorizationUrls(
-  ctx: HandlerContext,
-  request: Request,
-  sessionId: string,
-  events: AsyncIterable<TurnEvent>,
-): AsyncGenerator<TurnEvent> {
-  for await (const event of events)
-    yield await withAuthorizationUrl(ctx, request, sessionId, event);
-}
-
-/** The session's paused call, answered and taken out: each answer settles it once, as the model asked it. */
-type AnsweredCall = { callId: string; pending: PendingToolGate; answer: AnsweredGate };
-
-function answerPendingGate(
-  state: TheoremSessionState,
-  request: GateAnswerRequest & GateReference,
-  profileId: string,
-): AnsweredCall {
-  const operation = Object.hasOwn(state.operations, request.operationId)
-    ? state.operations[request.operationId]
-    : undefined;
-  if (
-    operation?.status === 'ready' &&
-    operation.profileId === profileId &&
-    operation.pending.callId === request.callId
-  ) {
-    const accepted = answerGatedCall(
-      request,
-      {
-        name: operation.pending.name,
-        arguments: operation.pending.arguments,
-        permission: operation.pending.gate.permission,
-        gateKind: operation.pending.gate.kind,
-        ...(operation.pending.gate.kind === 'auth' && operation.pending.gate.auth
-          ? { auth: operation.pending.gate.auth }
-          : {}),
-      },
-      operation.answer.sessionPermissions,
-    );
-    const { typed: _typed, ...plain } = accepted;
-    if (!sameAcceptedAnswer(plain, operation.answer))
-      throw new TheoremError('request', labelText('error.request'));
-    return {
-      callId: request.callId,
-      pending: operation.pending,
-      answer: { ...operation.answer, ...(accepted.typed ? { typed: accepted.typed } : {}) },
-    };
-  }
-  const pending = Object.hasOwn(state.gates, request.operationId)
-    ? state.gates[request.operationId]
-    : undefined;
-  if (!pending || pending.profileId !== profileId || pending.callId !== request.callId) {
-    throw new TheoremError('request', labelText('session.gate_expired'), {
-      copy: { key: 'session.gate_expired' },
-    });
-  }
-  // why: A refused answer (a refused secret, an edit without an approval) throws here and leaves the gate pending.
-  const answer = answerGatedCall(
-    request,
-    {
-      name: pending.name,
-      arguments: pending.arguments,
-      permission: pending.gate.permission,
-      gateKind: pending.gate.kind,
-      ...(pending.gate.kind === 'auth' && pending.gate.auth ? { auth: pending.gate.auth } : {}),
-    },
-    state.permissions,
-  );
-  delete state.gates[request.operationId];
-  const { typed: _typed, ...accepted } = answer;
-  state.operations[request.operationId] = {
-    status: 'ready',
-    profileId,
-    pending,
-    answer: accepted,
-    readyAt: Date.now(),
-  };
-  state.permissions = answer.sessionPermissions;
-  return { callId: request.callId, pending, answer };
-}
-
-/** A call a message walks away from: taken from its gate now, or settled by an earlier request its client never heard. */
-type WalkedCall =
-  | AnsweredCall
-  | { callId: string; settled: Extract<SessionToolOperation, { status: 'settled' }> };
-
-function walkedCallOf(
-  state: TheoremSessionState,
-  reference: GateReference,
-  profileId: string,
-  paused: TurnEvent[],
-): WalkedCall {
-  const settled = Object.hasOwn(state.operations, reference.operationId)
-    ? state.operations[reference.operationId]
-    : undefined;
-  // why: A gate that lapsed is gone from the session while the reply still waits on its call. The call is only ever cancelled here, so the next message is never refused for it.
-  if (!settled && !Object.hasOwn(state.gates, reference.operationId)) {
-    const lapsed = pendingGatesFrom(paused, { profileId, turnInput: {} }).find(
-      ({ callId }) => callId === reference.callId,
-    );
-    if (lapsed) state.gates[reference.operationId] = lapsed.gate;
-  }
-  return settled?.status === 'settled' &&
-    settled.callId === reference.callId &&
-    settled.profileId === profileId
-    ? { callId: reference.callId, settled }
-    : answerPendingGate(state, { ...reference, decision: 'abandon' }, profileId);
-}
-
-/**
- * Take the calls a message or a rewind walks away from out of the session,
- * answered `abandon`: every one of them, or none when one is neither waiting
- * nor settled. Each comes back with the run that settles it.
- */
-async function takeWalkedAway(
-  ctx: HandlerContext,
-  request: Request,
-  session: Session,
-  abandon: readonly GateReference[],
-  conversation: StoredConversation,
-): Promise<IssuedWalkAway[]> {
-  const paused = conversation.paused?.events ?? [];
-  // why: A throw leaves the session unsaved, so no call is taken unless all are.
-  const calls = await ctx.sessions.mutate(session.id, (state) =>
-    abandon.map((reference) => ({
-      reference,
-      call: walkedCallOf(state, reference, ctx.profile.id, paused),
-    })),
-  );
-  return calls.map(({ reference, call }) => ({
-    ...reference,
-    events:
-      'settled' in call
-        ? replayOperation(ctx, request, call.settled)
-        : settleAnswered(ctx, request, session, call),
-  }));
-}
-
-async function* settleAnswered(
-  ctx: HandlerContext,
-  request: Request,
-  session: Session,
-  answered: AnsweredCall,
-): AsyncGenerator<TurnEvent> {
-  yield* invokeAnswered(ctx, request, session.id, answered);
-}
-
-async function* invokeAnswered(
-  ctx: HandlerContext,
-  request: Request,
-  sessionId: string,
-  { callId, pending, answer }: AnsweredCall,
-): AsyncGenerator<TurnEvent> {
-  const host = await ctx.options.host?.(request);
-  // why: The held call goes on with what the application set for its turn: its context, stage handler and credentials.
-  const prepared = await preparedTurn(
-    ctx.options.prepare,
-    {
-      profile: ctx.profile.id,
-      input: pending.turnInput ?? {},
-      host,
-      signal: request.signal,
-      answersHeldCall: true,
-    },
-    {
-      credentials: sessionCredentials(ctx, sessionId),
-      ...(ctx.options.onStage ? { onStage: ctx.options.onStage } : {}),
-    },
-  );
-  yield* invokeTool({
-    profile: ctx.profile.id,
-    execution: sessionToolCoordinator(ctx.sessions, sessionId),
-    ...backgroundWiring(ctx, request, sessionId),
-    pageExecution: sessionPageDispatch(
-      ctx.sessions,
-      sessionId,
-      ctx.pageToolBroker,
-      ctx.options.pageToolTimeoutMs,
-    ).execution,
-    name: pending.name,
-    callId,
-    operationId: pending.operationId,
-    input: answer.input,
-    resume: answer.resume,
-    // why: An approval that names no answer is the page saying it has none, so the call is not held again.
-    ...(pending.gate.kind === 'page' && answer.resume.granted
-      ? { page: answer.page ?? { unanswered: true } }
-      : {}),
-    sessionPermissions: answer.sessionPermissions,
-    credentials: prepared.credentials,
-    ...(prepared.onStage ? { onStage: prepared.onStage } : {}),
-    turnInput: pending.turnInput,
-    snapshot: pending.snapshot,
-    promoted: pending.promoted,
-    model: pending.model,
+    sessionId,
     signal: request.signal,
-    host: prepared.host,
+    // why: The app's `host` is asked when a run first reads it, so a route that reads none asks
+    // none, and a reply and the app's steps around its save read the same value.
+    get host() {
+      asked ??= { host: ctx.options.host?.(request) };
+      return asked.host;
+    },
+  };
+}
+
+/** The session's calls as `request` runs them: each of the app's callbacks is given `request`. */
+function callsOf(ctx: HandlerContext, request: Request): CallsContext {
+  const { options } = ctx;
+  const { background, authorizeToolReplay, authorizationUrl } = options;
+  return {
+    profile: ctx.profile,
+    sessions: ctx.sessions,
+    credentials: ctx.credentials,
+    pageToolBroker: ctx.pageToolBroker,
+    ...endingsOf(ctx.chat, options),
+    options: {
+      prepare: options.prepare,
+      onStage: options.onStage,
+      pageToolTimeoutMs: options.pageToolTimeoutMs,
+      notifier: options.notifier,
+      lateResultsDecider: options.lateResultsDecider,
+      ...(background
+        ? { background: (at) => background({ request, sessionId: at.sessionId }) }
+        : {}),
+      ...(authorizeToolReplay
+        ? { authorizeToolReplay: (_at, operation) => authorizeToolReplay({ request, operation }) }
+        : {}),
+      ...(authorizationUrl
+        ? {
+            authorizationUrl: (challenge, at) =>
+              authorizationUrl(challenge, { request, sessionId: at.sessionId }),
+          }
+        : {}),
+      onError: (err) => options.onError?.(err, { request }),
+      wake: (at, ref) => serverWake(ctx, request, at.sessionId, ref),
+    },
+  };
+}
+
+/** The options the app's own `core` brings itself, so the handler refuses them beside it. */
+const CORE_OWNED = [
+  'prepare',
+  'onStage',
+  'inbox',
+  'answeredReply',
+  'beforeSave',
+  'afterSave',
+  'compact',
+  'lateResultsDecider',
+  'background',
+  'notifier',
+  'replyFeed',
+  'notifyRetryMs',
+  'authorizeToolReplay',
+  'authorizationUrl',
+] as const;
+
+/** Refuses an option the app's `core` already holds: the handler would never read it. */
+function oneCore(options: Partial<Record<(typeof CORE_OWNED)[number] | 'core', unknown>>): void {
+  if (options.core === undefined) return;
+  const doubled = CORE_OWNED.filter((name) => options[name] !== undefined);
+  if (doubled.length === 0) return;
+  // labels-exempt: builder config error at setup; no user sees it
+  throw new TheoremError(
+    'config',
+    `createTheoremHandler runs on the app's \`core\`, which brings its own ${doubled.map((name) => `\`${name}\``).join(', ')}; do not set ${doubled.length === 1 ? 'it' : 'them'} here`,
+  );
+}
+
+/** The chat's conversation core as `request` runs it. */
+function coreOf(ctx: HandlerContext, chat: ChatContext, request: Request): ConversationCore {
+  if (ctx.options.core) return ctx.options.core;
+  const calls = callsOf(ctx, request);
+  return ctx.wire({
+    ...calls,
+    chat,
+    own: ctx.own,
+    options: {
+      ...calls.options,
+      provider: (_at, model) => providerFor(ctx, request, model),
+      conversationLeaseMs: ctx.options.conversationLeaseMs,
+      notifyRetryMs: ctx.options.notifyRetryMs,
+      replyFeed: ctx.options.replyFeed,
+      clientEvents: ctx.options.clientEvents,
+    },
   });
 }
 
-/** The host's service for a call in this session, for a request that runs a tool. */
-function backgroundWiring(
+/**
+ * A page's run: when it ends with items that wait, `onContinue` says who runs the next reply.
+ * Unset, the chat is let go, and the page wakes it.
+ */
+function pageRun(
   ctx: HandlerContext,
   request: Request,
+  core: ConversationCore,
+  at: CoreContext,
+  reply: Reply,
+): Reply {
+  const { onContinue } = ctx.options;
+  return followedUp(core, at, reply, (run) =>
+    onContinue ? onContinue(run, { request, sessionId: at.sessionId }) : 'let_go',
+  );
+}
+
+/**
+ * The decider's wake, with no page: the reply runs on a request of its own, with the headers of
+ * the one that started the call and no signal, because that request has ended. When another reply
+ * holds the chat, it tries again as that hold's lease runs out.
+ */
+async function serverWake(
+  ctx: HandlerContext,
+  started: Request,
   sessionId: string,
-): { background?: ToolBackgroundService } {
-  const service = ctx.options.background?.({ request, sessionId });
-  if (!service) return {};
-  const { notifier } = ctx.options;
-  if (!notifier) return { background: service };
-  return {
-    background: {
-      detached(call) {
-        service.detached(call);
-        void call.done
-          .then(() => notifier.publish(sessionId))
-          .catch((err: unknown) => ctx.options.onError?.(err, { request }));
-      },
-      event: (event, call) => service.event(event, call),
-    },
-  };
-}
-
-/** A settled call's answer, streamed again. */
-async function* once(event: TurnEvent, labels?: Profile['labels']): AsyncGenerator<TurnEvent> {
-  yield withPublicLabels(event, labels);
-}
-
-/** One model run of a chat's reply, its gates recorded in the session as they pause. */
-async function* chatTurn(
-  ctx: HandlerContext,
-  request: Request,
-  session: Session,
-  turn: ReplyTurn,
-  key: string | undefined,
-  stop: AbortController,
-): AsyncGenerator<TurnEvent> {
-  const state = await ctx.sessions.read(session.id);
-  const provider = await providerFor(ctx, request, turn.model);
-  const host = await ctx.options.host?.(request);
-  if (key) {
-    await ctx.inbox.open(key);
-    stopOnRequest(ctx.inbox, key, stop);
-  }
-  try {
-    const onStage = stagesInOrder(
-      ctx.options.onStage,
-      key ? steerStage(ctx.inbox, key) : undefined,
-    );
-    const prepared = await preparedTurn(
-      ctx.options.prepare,
-      {
-        profile: ctx.profile.id,
-        execution: sessionToolCoordinator(ctx.sessions, session.id),
-        ...backgroundWiring(ctx, request, session.id),
-        pageExecution: sessionPageDispatch(
-          ctx.sessions,
-          session.id,
-          ctx.pageToolBroker,
-          ctx.options.pageToolTimeoutMs,
-        ).execution,
-        input: turn.input,
-        ...(turn.conversationId ? { conversationId: turn.conversationId } : {}),
-        ...(turn.providerState ? { providerState: turn.providerState } : {}),
-        sessionPermissions: state.permissions,
-        signal: AbortSignal.any([request.signal, stop.signal]),
-        host,
-        ...(turn.model ? { model: turn.model } : {}),
-        ...(turn.effort ? { effort: turn.effort } : {}),
-        ...turn.carried,
-        ...turn.stated,
-      },
-      {
-        credentials: sessionCredentials(ctx, session.id),
-        ...(onStage ? { onStage } : {}),
-      },
-    );
-    const events = runTurn(prepared, provider);
-    yield* recorded(
-      ctx.sessions,
-      session.id,
-      withAuthorizationUrls(ctx, request, session.id, events),
-      {
-        profileId: ctx.profile.id,
-        turnInput: turn.input,
-        model: turn.model,
-      },
-    );
-  } finally {
-    if (key) await ctx.inbox.close(key);
-  }
-}
-
-/** How this request runs the model for a reply: its generation, and its abort (the request's, or a stop). */
-function chatRunner(
-  ctx: HandlerContext,
-  request: Request,
-  session: Session,
-  generation: { model?: string; effort?: string; turnId?: string; stated?: StatedTurn },
-): ReplyRunner {
-  const key = generation.turnId ? inboxKey(session.id, generation.turnId) : undefined;
-  const stop = new AbortController();
-  const signal = AbortSignal.any([request.signal, stop.signal]);
-  return {
-    run: (turn) => chatTurn(ctx, request, session, turn, key, stop),
-    async compact(history, tokens, model) {
-      const provider = await providerFor(ctx, request, model);
-      const compacted = await compactHistory(
-        {
-          profile: ctx.profile.id,
-          history,
-          tokens,
-          signal,
-          ...(model ? { model } : {}),
+  ref: string,
+): Promise<void> {
+  const request = new Request(started.url, { headers: started.headers });
+  if (!ctx.chat) throw statelessRefusal('wake');
+  const core = coreOf(ctx, ctx.chat, request);
+  const at = contextOf(ctx, request, sessionId);
+  // why: no page is open to wake the chat, so this wake runs each next reply itself
+  const lines = followedUp(core, at, await core.wake(at, { ref }), () => 'here');
+  // why: the run lets the chat go as it ends, so its lines are read to the end before a failure is thrown
+  let failed: TheoremError | undefined;
+  for (;;) {
+    const next = await lines.next();
+    if (next.done) {
+      if (failed) throw failed;
+      if (next.value.outcome !== 'held') return;
+      setTimeout(
+        () => {
+          serverWake(ctx, started, sessionId, ref).catch((err: unknown) =>
+            ctx.options.onError?.(err, { request }),
+          );
         },
-        provider,
+        Math.max(0, next.value.leasedUntil - Date.now()),
       );
-      return compacted?.history;
-    },
-    ...(generation.model ? { model: generation.model } : {}),
-    ...(generation.effort ? { effort: generation.effort } : {}),
-    ...(generation.stated ? { stated: generation.stated } : {}),
-    signal,
-  };
-}
-
-/** The chat's conversation as this session's runs read and write it; undefined when the profile keeps none. */
-function conversationHost(ctx: HandlerContext, session: Session): ConversationHost | undefined {
-  const store = ctx.chat?.conversations;
-  if (!ctx.chat || !store) return undefined;
-  return readerConversationHost({
-    sessionId: session.id,
-    store,
-    profile: { outputs: ctx.chat.profile.outputs, labels: ctx.profile.labels },
-    clientEvents: ctx.options.clientEvents,
-  });
+      return;
+    }
+    if (next.value.type === 'error') {
+      // labels-exempt: internal diagnostic for the decider's wake; no page reads it
+      failed ??= new TheoremError(
+        next.value.errorKind,
+        next.value.errorInternal ?? next.value.error ?? 'the wake failed',
+      );
+    }
+  }
 }
 
 /** The person's message: a new reply, run against the conversation the host keeps. */
@@ -957,42 +692,90 @@ async function turn(
   if (body.stated && !ctx.options.pageStatesTurn) {
     throw new TheoremError('request', labelText('error.request'));
   }
-  const message = postedMessage(
-    chatInterface(chat),
-    body.input,
-    await ctx.options.context?.(request),
-  );
-  const runner = chatRunner(ctx, request, session, body);
-  const host = conversationHost(ctx, session);
-  if (!host) {
-    if (body.conversation !== undefined) throw statelessRefusal('continue');
-    // labels-exempt: internal diagnostic; the user reads error.request
-    if (body.abandon) throw statelessRefusal('walk away from');
+  const context = await ctx.options.context?.(request);
+  const core = coreOf(ctx, chat, request);
+  const at = contextOf(ctx, request, session.id);
+  const message: MessageArgs = {
+    ref: body.conversation,
+    input: body.input,
+    ...(context === undefined ? {} : { context }),
+    generation: body,
+    ...(body.abandon ? { abandon: body.abandon } : {}),
+  };
+  if (ctx.options.intake) {
+    if (body.id === undefined) {
+      // labels-exempt: internal diagnostic; the user reads error.request
+      throw new TheoremError('request', 'a message needs an `id` where the host saves it itself');
+    }
+    const taken = await savedMessage(ctx.options.intake, core, at, { id: body.id, message });
     return eventStream(ctx, request, () =>
-      runner.run({
-        input: message.input,
-        model: body.model,
-        effort: body.effort,
-        ...(body.stated ? { stated: body.stated } : {}),
-      }),
+      taken.outcome === 'saved'
+        ? lines([savedLine(taken)])
+        : openedRun(ctx, request, core, at, taken, message),
     );
   }
-  const opened = await openConversation(host, body.conversation, {
-    kind: 'message',
-    ...(body.abandon ? { abandon: body.abandon } : {}),
+  const reply = await core.message(at, message);
+  return eventStream(ctx, request, () => pageRun(ctx, request, core, at, reply));
+}
+
+/**
+ * The app's save of a message, after the checks that can refuse it.
+ * invariant: Nothing refuses a message the app has saved, so the page never takes a saved message back.
+ */
+async function savedMessage(
+  intake: NonNullable<TheoremHandlerOptions['intake']>,
+  core: ConversationCore,
+  at: CoreContext,
+  sent: { id: string; message: Pick<MessageArgs, 'ref' | 'input' | 'context' | 'abandon'> },
+): Promise<MessageIntake> {
+  const { answersText } = await core.checkMessage(at, sent.message);
+  const { ref, input } = sent.message;
+  return intake(at, {
+    id: sent.id,
+    ...(ref === undefined ? {} : { ref }),
+    message: input,
+    ...(answersText === undefined ? {} : { answersText }),
   });
-  // why: Take the walked-away calls before streaming, so a stale one is a reply status, not a stream error.
-  const walkAway = body.abandon
-    ? await takeWalkedAway(ctx, request, session, body.abandon, opened.conversation)
-    : undefined;
-  return eventStream(ctx, request, () =>
-    messageReply({ host, opened, message, ...(walkAway ? { walkAway } : {}), runner }),
-  );
+}
+
+/** The line that tells the page the app saved its message, and how a reply names it. */
+function savedLine(taken: MessageIntake): ConversationLine {
+  return { type: 'conversation', ref: taken.ref, posted: true, landsAs: [...taken.landsAs] };
+}
+
+async function* lines(values: readonly ReplyLine[]): AsyncGenerator<ReplyLine> {
+  yield* values;
+}
+
+/**
+ * The reply to a message whose save took the conversation. The saved line goes first: whatever
+ * the reply does after it, the message stays saved.
+ */
+async function* openedRun(
+  ctx: HandlerContext,
+  request: Request,
+  core: ConversationCore,
+  at: CoreContext,
+  taken: Extract<MessageIntake, { outcome: 'opened' }>,
+  message: MessageArgs,
+): AsyncGenerator<ReplyLine> {
+  const { ref, hold, blocks } = taken;
+  yield savedLine(taken);
+  let reply: Reply;
+  try {
+    reply = await core.message(at, { ...message, ref, saved: { hold, blocks } });
+  } catch (err) {
+    // why: No reply took the hold, so the handler lets the conversation go for the next one.
+    await core.release(at, { ref, hold });
+    throw err;
+  }
+  yield* pageRun(ctx, request, core, at, reply);
 }
 
 /** The conversation as the browser draws it. */
 async function conversation(
   ctx: HandlerContext,
+  chat: ChatContext,
   request: Request,
   session: Session,
 ): Promise<Response> {
@@ -1001,275 +784,183 @@ async function conversation(
     theoremConversationRequestSchema,
     ctx.options.maxRequestBytes,
   );
-  const host = conversationHost(ctx, session);
-  if (!host) throw statelessRefusal('read');
-  const opened = await openConversation(host, body.conversation, { kind: 'read' });
-  return jsonResponse(200, await currentView(ctx, request, session, host, opened.conversation));
+  const core = coreOf(ctx, chat, request);
+  const at = contextOf(ctx, request, session.id);
+  if (body.before !== undefined) {
+    const page = await core.earlier(at, { ref: body.conversation, before: body.before });
+    return jsonResponse(200, { ...page, transcript: shownBlocks(ctx, page.transcript) });
+  }
+  const view = await core.read(at, { ref: body.conversation });
+  return jsonResponse(200, shownView(ctx, view));
+}
+
+/**
+ * A reply to no message, for results that ended since the model last ran. It runs under a hold of
+ * the chat, so two pages that wake at once run it once, and reads what the decider's policy tells.
+ */
+async function wake(
+  ctx: HandlerContext,
+  chat: ChatContext,
+  request: Request,
+  session: Session,
+): Promise<Response> {
+  const body = await readBody(request, theoremWakeRequestSchema, ctx.options.maxRequestBytes);
+  const input = kernelTurnInput(body.input ?? {}, await ctx.options.context?.(request));
+  const core = coreOf(ctx, chat, request);
+  const at = contextOf(ctx, request, session.id);
+  const reply = await core.wake(at, { ref: body.conversation, generation: body, input });
+  return eventStream(ctx, request, () => pageRun(ctx, request, core, at, reply));
+}
+
+/**
+ * The lines of the reply that runs on the conversation now, whoever started it: the same lines,
+ * encoded the same way, as the reply's own stream. The stream ends with the reply, and the page
+ * reads the saved conversation.
+ */
+async function follow(
+  ctx: HandlerContext,
+  chat: ChatContext,
+  request: Request,
+  session: Session,
+): Promise<Response> {
+  const body = await readBody(request, theoremFollowRequestSchema, ctx.options.maxRequestBytes);
+  const lines = await coreOf(ctx, chat, request).follow(contextOf(ctx, request, session.id), {
+    ref: body.conversation,
+  });
+  return eventStream(ctx, request, () => lines);
 }
 
 const CHANGED_LINE = new TextEncoder().encode('{"type":"changed"}\n');
 
 /**
- * One line now, then one for each background call that ends. The stream names no conversation,
- * because a store's ref can change with each write; the page reads under the ref it holds.
- * invariant: The first line follows the subscribe, so a call that ends before the page's first
+ * One line now when the session changed since the mark the page read under (or it names none),
+ * then one for each background call that ends. The stream names no conversation, because a store's
+ * ref can change with each write; the page reads under the ref it holds.
+ * invariant: The core compares the mark after it subscribes, so a call that ends after the page's
  * read is never missed.
  */
 async function notify(
   ctx: HandlerContext,
+  chat: ChatContext,
   request: Request,
   session: Session,
-  notifier: TheoremNotifier,
 ): Promise<Response> {
-  await readBody(request, theoremNotifyRequestSchema, ctx.options.maxRequestBytes);
-  let send = () => {};
-  const unsubscribe = await notifier.subscribe(session.id, () => send());
+  const body = await readBody(request, theoremNotifyRequestSchema, ctx.options.maxRequestBytes);
   let open = true;
+  let unsubscribe = () => {};
   const end = () => {
-    if (!open) return;
+    if (open) unsubscribe();
     open = false;
-    unsubscribe();
   };
+  let lines!: ReadableStreamDefaultController<Uint8Array>;
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      send = () => {
-        if (open) controller.enqueue(CHANGED_LINE);
-      };
-      send();
-      const leave = () => {
-        if (!open) return;
-        end();
-        controller.close();
-      };
-      if (request.signal.aborted) leave();
-      else request.signal.addEventListener('abort', leave, { once: true });
+      lines = controller;
     },
     cancel: end,
   });
+  // why: The stream exists before the subscribe, so the line the subscribe sends at once has somewhere to go.
+  const send = () => {
+    if (open) lines.enqueue(CHANGED_LINE);
+  };
+  const subscribed = await coreOf(ctx, chat, request).subscribe(
+    contextOf(ctx, request, session.id),
+    send,
+    body.since,
+  );
+  // why: A stream cancelled while the subscribe ran leaves no subscriber behind.
+  if (open) unsubscribe = subscribed;
+  else subscribed();
+  const leave = () => {
+    if (open) lines.close();
+    end();
+  };
+  if (request.signal.aborted) leave();
+  else request.signal.addEventListener('abort', leave, { once: true });
   return new Response(stream, { headers: NDJSON_HEADERS });
 }
 
-/**
- * why: The transcript keeps a detached call as the turn left it. The session holds what became of
- * it, so a call that has ended does not read as running.
- */
-async function currentView(
-  ctx: HandlerContext,
-  request: Request,
-  session: Session,
-  host: ConversationHost,
-  conversation: StoredConversation,
-): Promise<ConversationView> {
-  const view = conversationView(host, conversation);
-  if (!view.transcript.some(isDetachedBlock)) return view;
-  const { operations } = await ctx.sessions.read(session.id);
-  const transcript = await Promise.all(
-    view.transcript.map((block) =>
-      isDetachedBlock(block) ? lateBlock(ctx, request, block, operations, host) : block,
-    ),
-  );
-  const { notifier, notifyRetryMs } = ctx.options;
-  return {
-    ...view,
-    transcript,
-    ...(notifier && transcript.some(isDetachedBlock)
-      ? { notify: notifyRetryMs === undefined ? {} : { retryMs: notifyRetryMs } }
-      : {}),
-  };
-}
-
-type ToolBlock = Extract<TranscriptBlock, { kind: 'tool' }>;
-
-function isDetachedBlock(block: TranscriptBlock): block is ToolBlock {
-  return block.kind === 'tool' && block.tool.state?.phase === 'background';
-}
-
-/** A detached call's block as its operation stands. One the session no longer holds has no known end. */
-async function lateBlock(
-  ctx: HandlerContext,
-  request: Request,
-  block: ToolBlock,
-  operations: TheoremSessionState['operations'],
-  host: ConversationHost,
-): Promise<ToolBlock> {
-  const { tool } = block;
-  const id = tool.operationId;
-  const operation = id && Object.hasOwn(operations, id) ? operations[id] : undefined;
-  if (operation?.status === 'running' || operation?.status === 'background') return block;
-  const { labels } = ctx.profile;
-  if (
-    operation?.status === 'settled' &&
-    ctx.options.authorizeToolReplay &&
-    !(await ctx.options.authorizeToolReplay({ request, operation }))
-  ) {
-    const message = labelText('error.blocked', {}, labels);
-    const failure = { code: 'outcome_withheld', kind: 'blocked', message } as const;
-    const { name, callId } = tool;
-    const at = operation.settledAt;
-    return {
-      ...block,
-      tool: {
-        ...tool,
-        state: { name, callId, at, phase: 'error', failure, readBack: message },
-        endedAt: at,
-      },
-    };
-  }
-  if (operation?.status === 'settled') {
-    const settled = host.forReader(operation.outcome.event);
-    if (settled.type !== 'tool') return block;
-    const { tool: state } = settled;
-    if (!('phase' in state) || (state.phase !== 'complete' && state.phase !== 'error'))
-      return block;
-    return { ...block, tool: { ...tool, state, endedAt: operation.settledAt } };
-  }
-  const message = labelText('tool.execution_uncertain', {}, labels);
-  const failure = {
-    code: operation?.status === 'uncertain' ? operation.reason : 'outcome_not_retained',
-    kind: 'internal',
-    message,
-  } as const;
-  const { name, callId } = tool;
-  const at =
-    operation?.status === 'uncertain' ? operation.detectedAt : (tool.state?.at ?? Date.now());
-  return {
-    ...block,
-    tool: {
-      ...tool,
-      state: { name, callId, at, phase: 'error', failure, readBack: message },
-      endedAt: at,
-    },
-  };
-}
-
 /** The conversation cut after one block; a reply that waits on gates is walked away from first. */
-async function rewind(ctx: HandlerContext, request: Request, session: Session): Promise<Response> {
-  const body = await readBody(request, theoremRewindRequestSchema, ctx.options.maxRequestBytes);
-  const host = conversationHost(ctx, session);
-  if (!host) throw statelessRefusal('rewind');
-  const opened = await openConversation(host, body.conversation, { kind: 'rewind', at: body.at });
-  const waiting = waitingCalls(opened.conversation);
-  const walkAway = waiting.length
-    ? await takeWalkedAway(ctx, request, session, waiting, opened.conversation)
-    : undefined;
-  const next = await rewindConversation({
-    host,
-    opened,
-    at: body.at,
-    ...(walkAway ? { walkAway } : {}),
-  });
-  if (next.ref === null) throw new TheoremError('internal', labelText('error.internal'));
-  const rewound: TheoremRewound = {
-    conversation: next.ref,
-    view: await currentView(ctx, request, session, host, next.conversation),
-  };
-  return jsonResponse(200, rewound);
-}
-
-async function* invokeEvents(
+async function rewind(
   ctx: HandlerContext,
+  chat: ChatContext,
   request: Request,
   session: Session,
-  answered: AnsweredCall,
-): AsyncGenerator<TurnEvent> {
-  const { pending, answer } = answered;
-  if (answer.typed)
-    await saveCredential(ctx, session.id, answer.typed.slot, answer.typed.credential);
-  const events = settleAnswered(ctx, request, session, answered);
-  yield* recorded(
-    ctx.sessions,
-    session.id,
-    withAuthorizationUrls(ctx, request, session.id, events),
-    {
-      profileId: ctx.profile.id,
-      turnInput: pending.turnInput,
-      model: pending.model,
-      promoted: pending.promoted,
-    },
-    [
-      {
-        type: 'tool',
-        tool: {
-          name: pending.name,
-          callId: pending.callId,
-          operationId: pending.operationId,
-          arguments: jsonObjectSchema.parse(answer.input),
-        },
-      },
-    ],
-  );
+): Promise<Response> {
+  const body = await readBody(request, theoremRewindRequestSchema, ctx.options.maxRequestBytes);
+  const rewound = await coreOf(ctx, chat, request).rewind(contextOf(ctx, request, session.id), {
+    ref: body.conversation,
+    after: body.after,
+  });
+  return jsonResponse(200, { ...rewound, view: shownView(ctx, rewound.view) });
 }
 
-async function steer(ctx: HandlerContext, request: Request, session: Session): Promise<Response> {
+async function steer(
+  ctx: HandlerContext,
+  chat: ChatContext,
+  request: Request,
+  session: Session,
+): Promise<Response> {
   const body = await readBody(request, theoremSteerRequestSchema, ctx.options.maxRequestBytes);
-  if (!(await ctx.inbox.enqueue(inboxKey(session.id, body.turnId), steerUnitOf(body)))) {
-    // labels-exempt: internal diagnostic; the user reads the error kind's (or copy key's) wording
-    throw new TheoremError('request', `turn ${body.turnId} is not running`, {
-      copy: { key: 'session.turn_ended' },
-    });
+  const core = coreOf(ctx, chat, request);
+  const at = contextOf(ctx, request, session.id);
+  if (ctx.options.intake) {
+    const message = {
+      ...(body.conversation === undefined ? {} : { ref: body.conversation }),
+      input: body.input,
+    };
+    const taken = await savedMessage(ctx.options.intake, core, at, { id: body.id, message });
+    if (taken.outcome === 'opened') {
+      const run = { ref: taken.ref, hold: taken.hold };
+      const { onContinue } = ctx.options;
+      const who = onContinue
+        ? await onContinue(run, { request, sessionId: at.sessionId })
+        : 'let_go';
+      // why: A steer has no stream for a reply, so `here` is the page's own wake.
+      if (who !== 'taken') await core.release(at, run);
+    }
+    const saved: TheoremSavedMessage = { conversation: taken.ref, landsAs: [...taken.landsAs] };
+    return jsonResponse(200, { ok: true, saved });
   }
-  return jsonResponse(200, { ok: true });
+  // why: A chat is named by its conversation; a run that keeps none is named by its `turnId`.
+  const target = steerTarget(body);
+  if (!(await core.steer(at, { ...target, id: body.id, input: body.input }))) {
+    throw replyNotRunning(body);
+  }
+  const saved: TheoremSavedMessage | undefined =
+    'ref' in target ? { conversation: target.ref, landsAs: [body.id] } : undefined;
+  return jsonResponse(200, { ok: true, ...(saved ? { saved } : {}) });
+}
+
+/** The reply a steer joins: the conversation the page names, else the run it started. */
+function steerTarget(body: TheoremSteerRequest): { ref: string } | { turnId: string } {
+  if (body.conversation !== undefined) return { ref: body.conversation };
+  // invariant: A body with no `conversation` is the `turnId` variant, which the schema checks.
+  if ('turnId' in body) return { turnId: body.turnId };
+  throw replyNotRunning(body);
+}
+
+/** The refusal of a steer or stop for a reply that is not running. */
+function replyNotRunning(target: TheoremStopRequest): TheoremError {
+  // labels-exempt: internal diagnostic; the user reads the error kind's (or copy key's) wording
+  const what = 'turnId' in target ? `turn ${target.turnId}` : 'a reply on the conversation';
+  // labels-exempt: internal diagnostic; the user reads the error kind's (or copy key's) wording
+  return new TheoremError('request', `${what} is not running`, {
+    copy: { key: 'session.turn_ended' },
+  });
 }
 
 /** Stops a running turn where it stands; its stream goes on to save and send what the reply left. */
-async function stop(ctx: HandlerContext, request: Request, session: Session): Promise<Response> {
-  const body = await readBody(request, theoremStopRequestSchema, ctx.options.maxRequestBytes);
-  if (!(await ctx.inbox.stop(inboxKey(session.id, body.turnId)))) {
-    // labels-exempt: internal diagnostic; the user reads the error kind's (or copy key's) wording
-    throw new TheoremError('request', `turn ${body.turnId} is not running`, {
-      copy: { key: 'session.turn_ended' },
-    });
-  }
-  return jsonResponse(200, { ok: true });
-}
-
-/** One call of one of a host's tools, run as the page asked it; a gate it pauses on waits in the session. */
-async function* callEvents(
+async function stop(
   ctx: HandlerContext,
+  chat: ChatContext,
   request: Request,
   session: Session,
-  body: TheoremHostCallRequest,
-): AsyncGenerator<TurnEvent> {
-  const state = await ctx.sessions.read(session.id);
-  const host = await ctx.options.host?.(request);
-  const events = invokeTool({
-    profile: ctx.profile.id,
-    execution: sessionToolCoordinator(ctx.sessions, session.id),
-    ...backgroundWiring(ctx, request, session.id),
-    pageExecution: sessionPageDispatch(
-      ctx.sessions,
-      session.id,
-      ctx.pageToolBroker,
-      ctx.options.pageToolTimeoutMs,
-    ).execution,
-    name: body.name,
-    input: body.input,
-    sessionPermissions: state.permissions,
-    credentials: sessionCredentials(ctx, session.id),
-    ...(ctx.options.onStage ? { onStage: ctx.options.onStage } : {}),
-    signal: request.signal,
-    host,
-  });
-  yield* recorded(
-    ctx.sessions,
-    session.id,
-    withAuthorizationUrls(ctx, request, session.id, events),
-    {
-      profileId: ctx.profile.id,
-      turnInput: {},
-    },
-  );
-}
-
-function answerRequest(body: TheoremInvokeRequest): GateAnswerRequest & GateReference {
-  return {
-    callId: body.gateId,
-    operationId: body.operationId,
-    decision: body.decision,
-    input: body.input,
-    secret: body.secret,
-    page: body.page,
-  };
+): Promise<Response> {
+  const body = await readBody(request, theoremStopRequestSchema, ctx.options.maxRequestBytes);
+  const core = coreOf(ctx, chat, request);
+  if (!(await core.stop(contextOf(ctx, request, session.id), body))) throw replyNotRunning(body);
+  return jsonResponse(200, { ok: true });
 }
 
 /** A route this profile doesn't serve. */
@@ -1280,36 +971,6 @@ function refused(ctx: HandlerContext): Response {
   });
 }
 
-async function* replayOperation(
-  ctx: HandlerContext,
-  request: Request,
-  operation: Extract<SessionToolOperation, { status: 'settled' | 'background' }>,
-): AsyncGenerator<TurnEvent> {
-  const tool = defaultKernelScope.tools.get(operation.toolId);
-  if (
-    operation.profileId !== ctx.profile.id ||
-    !tool ||
-    tool.type === 'builtin' ||
-    !('tools' in ctx.profile) ||
-    !ctx.profile.tools?.allow.includes(operation.toolId) ||
-    (operation.status === 'settled' &&
-      ctx.options.authorizeToolReplay &&
-      !(await ctx.options.authorizeToolReplay({ request, operation })))
-  )
-    throw new TheoremError('blocked', labelText('error.blocked'));
-  authorizeToolReplay({
-    tools: defaultKernelScope.tools,
-    profile: ctx.profile,
-    name: operation.toolId,
-    resume: undefined,
-    ...(operation.status === 'settled' ? { outcome: operation.outcome } : {}),
-  });
-  yield* once(
-    operation.status === 'settled' ? operation.outcome.event : operation.reply.event,
-    ctx.profile.labels,
-  );
-}
-
 /**
  * The user's answer to a paused call. In a kept conversation the reply goes on
  * in the same stream once no call waits; otherwise the stream is the call's.
@@ -1318,66 +979,14 @@ async function invoke(ctx: HandlerContext, request: Request, session: Session): 
   const body = await readBody(request, theoremInvokeRequestSchema, ctx.options.maxRequestBytes);
   if (body.page && 'output' in body.page)
     throw new TheoremError('request', labelText('error.request'));
-  const host = conversationHost(ctx, session);
-  if (!host) {
-    if (body.conversation !== undefined) throw statelessRefusal('continue');
-    return eventStream(ctx, request, await settlingOf(ctx, request, session, body));
+  const at = contextOf(ctx, request, session.id);
+  if (!ctx.chat) {
+    const lines = await unconversedAnswer(callsOf(ctx, request), at, body);
+    return eventStream(ctx, request, () => lines);
   }
-  if (body.conversation === undefined) throw unknownConversation();
-  const call = { callId: body.gateId, operationId: body.operationId };
-  const opened = await openConversation(host, body.conversation, { kind: 'answer', call });
-  const settling = await settlingOf(ctx, request, session, body);
-  const runner = chatRunner(ctx, request, session, body);
-  return eventStream(ctx, request, () =>
-    answerReply({ host, opened, call, settling: settling(), runner }),
-  );
-}
-
-/** The answered call's events: its saved outcome again, or the call run as answered. */
-async function settlingOf(
-  ctx: HandlerContext,
-  request: Request,
-  session: Session,
-  body: TheoremInvokeRequest,
-): Promise<() => AsyncIterable<TurnEvent>> {
-  const saved = await ctx.sessions.read(session.id);
-  const operation = Object.hasOwn(saved.operations, body.operationId)
-    ? saved.operations[body.operationId]
-    : undefined;
-  if (
-    operation &&
-    operation.status !== 'ready' &&
-    operation.callId === body.gateId &&
-    operation.profileId === ctx.profile.id &&
-    (operation.status === 'running' || operation.status === 'uncertain')
-  ) {
-    throw new TheoremError(
-      'conflict',
-      `The tool operation is ${operation.status}, so it does not run again until the host settles it`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-      { copy: { key: 'tool.execution_uncertain' } },
-    );
-  }
-  if (
-    (operation?.status === 'settled' || operation?.status === 'background') &&
-    operation.profileId === ctx.profile.id &&
-    operation.callId === body.gateId
-  ) {
-    if (
-      body.input !== undefined &&
-      (!operation.invocation ||
-        (await toolInvocationHash(body.input)) !==
-          (await toolInvocationHash(operation.invocation.accepted.input)))
-    )
-      throw new TheoremError('request', labelText('error.request'), {
-        copy: { key: 'error.request' },
-      });
-    return () => replayOperation(ctx, request, operation);
-  }
-  // why: Take the answered call before streaming, so a stale answer is a reply status, not a stream error.
-  const answered = await ctx.sessions.mutate(session.id, (state) =>
-    answerPendingGate(state, answerRequest(body), ctx.profile.id),
-  );
-  return () => invokeEvents(ctx, request, session, answered);
+  const core = coreOf(ctx, ctx.chat, request);
+  const reply = await core.answer(at, body);
+  return eventStream(ctx, request, () => pageRun(ctx, request, core, at, reply));
 }
 
 async function hostRoute(
@@ -1390,7 +999,9 @@ async function hostRoute(
     return jsonResponse(200, { interface: hostInterface(ctx.profile, hostTool) });
   if (request.method === 'POST' && target === 'call') {
     const body = await readBody(request, theoremHostCallRequestSchema, ctx.options.maxRequestBytes);
-    return eventStream(ctx, request, () => callEvents(ctx, request, session, body));
+    return eventStream(ctx, request, () =>
+      callEvents(callsOf(ctx, request), contextOf(ctx, request, session.id), body),
+    );
   }
   if (request.method === 'POST' && target === 'invoke') return invoke(ctx, request, session);
   return refused(ctx);
@@ -1419,52 +1030,47 @@ async function route(ctx: HandlerContext, request: Request, session: Session): P
   if (request.method !== 'POST' || target === '' || target === 'call') return refused(ctx);
   if (target === 'turn') return turn(ctx, chat, request, session);
   if (target === 'invoke') return invoke(ctx, request, session);
-  if (target === 'conversation') return conversation(ctx, request, session);
-  if (target === 'notify') {
-    const { notifier } = ctx.options;
-    if (!notifier || !chat.conversations) return refused(ctx);
-    return notify(ctx, request, session, notifier);
-  }
-  if (target === 'rewind') return rewind(ctx, request, session);
-  if (target === 'stop') return stop(ctx, request, session);
-  return steer(ctx, request, session);
+  if (target === 'conversation') return conversation(ctx, chat, request, session);
+  if ((target === 'notify' || target === 'follow') && !chat.conversations) return refused(ctx);
+  if (target === 'notify') return notify(ctx, chat, request, session);
+  if (target === 'follow') return follow(ctx, chat, request, session);
+  if (target === 'rewind') return rewind(ctx, chat, request, session);
+  if (target === 'wake') return wake(ctx, chat, request, session);
+  if (target === 'stop') return stop(ctx, chat, request, session);
+  return steer(ctx, chat, request, session);
 }
 
-export function createTheoremHandler(
-  options: TheoremHandlerOptions,
+export function createTheoremHandler<Item extends InboxItem = InboxItem>(
+  options: TheoremHandlerOptions<Item>,
 ): (request: Request) => Promise<Response> {
-  const profile = defineProfile(options.profile as ProfileDefinition);
-  if (profile.type === 'decision') {
+  const chat = chatOf(
+    'createTheoremHandler',
+    options.profile,
+    options.conversationStore,
+    options.refText,
+  );
+  oneInbox(options);
+  oneCore(options);
+  if (options.intake && !options.inbox && !options.core) {
     // labels-exempt: builder config error at setup; no user sees it
-    throw new Error(
-      "createTheoremHandler serves turn-based profiles; serve type 'decision' with createTheoremDecisionHandler.",
-    );
+    throw new TheoremError('config', 'createTheoremHandler needs `inbox` or `core` with `intake`');
   }
-  if (profile.type === 'host') {
-    // labels-exempt: builder config error at setup; no user sees it
-    throw new Error(
-      "createTheoremHandler serves turn-based profiles; serve type 'host' with createTheoremHostHandler.",
-    );
-  }
-  if (profile.type === 'live' || profile.type === 'embedding') {
-    // labels-exempt: builder config error at setup; no user sees it
-    throw new Error(`createTheoremHandler serves turn-based profiles; got type '${profile.type}'.`);
-  }
-  const stateless = profile.providerContinuation?.history === 'stateless';
-  if (stateless === (options.conversationStore !== undefined)) {
-    throw new TheoremError('config', labelText('error.config'), {
-      cause: {
-        code: stateless ? 'conversation_store_stateless' : 'conversation_store_missing',
-        profile: profile.id,
-      },
-    });
-  }
-  return serve('createTheoremHandler', profile, options, {
-    steerInbox: options.steerInbox,
-    chat: {
-      profile,
-      ...(options.conversationStore ? { conversations: options.conversationStore } : {}),
-    },
+  const { prepare, inbox, answeredReply, beforeSave, afterSave, compact } = options;
+  return serve('createTheoremHandler', chat.profile, options, {
+    chat,
+    wire: (state) =>
+      createConversationCore<Item>({
+        ...state,
+        options: {
+          ...state.options,
+          prepare,
+          inbox,
+          answeredReply,
+          beforeSave,
+          afterSave,
+          compact,
+        },
+      }),
   });
 }
 
@@ -1501,45 +1107,19 @@ export function hostTool(name: string) {
   return registered?.type === 'builtin' ? undefined : registered;
 }
 
-function checkNotifyRetry(ms: number | undefined): void {
-  if (ms === undefined || (Number.isFinite(ms) && ms >= 0)) return;
-  throw new TheoremError('config', labelText('error.config'), {
-    cause: { code: 'notify_retry' },
-  });
-}
-
 function serve(
   name: string,
   profile: Profile,
   options: HandlerContext['options'],
-  chatOptions: { steerInbox?: SteerInbox; chat?: ChatContext } = {},
+  chatOptions: { chat?: ChatContext; wire?: HandlerContext['wire'] } = {},
 ): (request: Request) => Promise<Response> {
-  const gateTtlMs = resolveGateTtlMs(name, options.gateTtlMs);
-  const operationRetentionMs = options.operationRetentionMs ?? DEFAULT_OPERATION_RETENTION_MS;
-  if (!Number.isSafeInteger(operationRetentionMs) || operationRetentionMs <= 0) {
-    throw new TheoremError('config', labelText('error.config'), {
-      cause: { code: 'operation_retention' },
-    });
-  }
   requestByteLimit(options.maxRequestBytes);
-  checkPageToolTimeout(options.pageToolTimeoutMs);
-  checkNotifyRetry(options.notifyRetryMs);
-  registerProfile(profile);
   const ctx: HandlerContext = {
     options,
-    pageToolBroker: options.pageToolBroker ?? createMemoryPageToolBroker(),
-    profile,
+    ...sessionParts(name, profile, options),
     ...(chatOptions.chat ? { chat: chatOptions.chat } : {}),
-    inbox: chatOptions.steerInbox ?? createMemorySteerInbox(),
-    sessions: sessionStateStore(
-      options.sessionStore ?? createMemorySessionStore(),
-      gateTtlMs,
-      operationRetentionMs,
-    ),
-    credentials: lockedStore(
-      options.credentialStore ?? createMemoryCredentialStore(),
-      (saved = {}) => saved,
-    ),
+    own: createOwnInbox(),
+    wire: chatOptions.wire ?? createConversationCore,
   };
 
   return async (request) => {

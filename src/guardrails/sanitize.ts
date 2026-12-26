@@ -1,5 +1,4 @@
-import { sanitizeTurnBlobs } from '../kernel/registry/attachments.ts';
-import { CONTEXT_SENDERS, type ContextSender } from '../kernel/schema.ts';
+import { assertTurnText, sanitizeTurnBlobs } from '../kernel/registry/attachments.ts';
 import { mapSystemPrompt } from '../kernel/system-parts.ts';
 import type {
   NormalizedTurnRequest,
@@ -10,6 +9,7 @@ import type {
   TurnRepairRequest,
   TurnRequest,
 } from '../kernel/types.ts';
+import { CONTEXT_SENDERS, type ContextSender } from '../kernel/vocabulary.ts';
 import { type Boundary, recordOf } from './boundaries.ts';
 import { type BoundaryReader, boundaryReader, detectEvent } from './detect-at.ts';
 import { guardrailTurnEvent } from './events.ts';
@@ -74,6 +74,17 @@ function sanitizeContext(
 }
 
 const PROJECT_ID_OK = /^[A-Za-z0-9._-]+$/;
+/** Short enough that a model echoing the whole opening tag still reads as a fence to strip. */
+const MESSAGE_ID_OK = /^[A-Za-z0-9._:-]{1,32}$/;
+
+/** The message id as given; throws when it would not sit safely on the fence. */
+function checkMessageId(id: string | undefined): string | undefined {
+  if (id === undefined || MESSAGE_ID_OK.test(id)) return id;
+  throw new TheoremError(
+    'request',
+    'input.messageId must be 1 to 32 letters, digits, ".", "_", ":" or "-"', // labels-exempt: developer contract error
+  );
+}
 
 /** The project id trimmed, or `undefined` when it is empty or has illegal characters. */
 function sanitizeProjectId(id: string | undefined): string | undefined {
@@ -105,6 +116,15 @@ function sanitizeHistory(
   reader: BoundaryReader,
 ): TurnHistoryMessage[] {
   return history.map((m) => {
+    if (m.from !== undefined && m.role !== 'system') {
+      // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+      throw new TheoremError('request', `A ${m.role} history message cannot be the host's context`);
+    }
+    if (m.from !== undefined && m.parts?.length) {
+      // why: only `content` is fenced, so words in a part would reach the model outside the fence.
+      // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+      throw new TheoremError('request', "The host's context is text in content, with no parts");
+    }
     const content = m.content === undefined ? undefined : reader.read(m.content);
     const parts = m.parts?.map((p) =>
       p.type === 'text' ? { ...p, text: reader.read(p.text) } : p,
@@ -117,7 +137,8 @@ function sanitizeHistory(
       ...(m.tool_call_id ? { tool_call_id: m.tool_call_id } : {}),
       ...(m.name ? { name: m.name } : {}),
       ...(m.metadata ? { metadata: m.metadata } : {}),
-      // why: Google refuses a call from the current turn replayed without its thought signature, so a reply resumed after a gate needs it.
+      ...(m.from ? { from: m.from } : {}),
+      // why: a provider may refuse a call from the current turn replayed without its signed reasoning, so a reply resumed after a gate needs it.
       ...(m.reasoning ? { reasoning: m.reasoning } : {}),
     };
   });
@@ -150,6 +171,7 @@ function sanitizeTurnRequestWithEvents(req: TurnRequest, profile: Profile): Sani
   const { detect } = resolveGuardrailPolicy(profile.guardrails);
   const at = recordOf(REQUEST_BOUNDARIES, (boundary) => boundaryReader(boundary, detect));
   const input = req.input ?? {};
+  const messageId = checkMessageId(input.messageId);
 
   const text = input.text === undefined ? undefined : at.user.read(input.text);
   const system =
@@ -184,6 +206,7 @@ function sanitizeTurnRequestWithEvents(req: TurnRequest, profile: Profile): Sani
       input: {
         ...input,
         text,
+        ...(messageId === undefined ? {} : { messageId }),
         options,
         ...(told.context ? { context: told.context } : {}),
         repair,
@@ -197,6 +220,17 @@ function sanitizeTurnRequestWithEvents(req: TurnRequest, profile: Profile): Sani
   };
 }
 
+/**
+ * A request a host built, taken in: refused when its text is over the profile's `inputs.maxTextChars`,
+ * then read as `sanitizeTurnRequestWithEvents` reads it. The limit counts the text as the host sent it.
+ * A request the kernel built or already read goes to `sanitizeTurnRequestWithEvents` instead, so a
+ * redaction that lengthened its text is not counted again.
+ */
+function admitTurnRequest(req: TurnRequest, profile: Profile): SanitizedTurnRequest {
+  assertTurnText(profile, req.input?.text);
+  return sanitizeTurnRequestWithEvents(req, profile);
+}
+
 /** The turn request with its input cleaned under the profile's guardrails. Throws when a match blocks it. */
 function sanitizeTurnRequest(req: TurnRequest, profile: Profile): NormalizedTurnRequest {
   const { request, refusal } = sanitizeTurnRequestWithEvents(req, profile);
@@ -206,6 +240,7 @@ function sanitizeTurnRequest(req: TurnRequest, profile: Profile): NormalizedTurn
 
 export type { SanitizedTurnRequest };
 export {
+  admitTurnRequest,
   contextText,
   requestRefused,
   sanitizeContext,

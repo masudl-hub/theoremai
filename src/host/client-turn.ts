@@ -8,7 +8,7 @@ import { projectGuardrailTurnEvent } from '../guardrails/events.ts';
 import type { LabelOverrides } from '../guardrails/labels.ts';
 import type { TurnEvent } from '../kernel/types.ts';
 
-/** Options for `forClient` and `clientError`: who reads the copy, and whether evidence keeps its provider-native payload. */
+/** Options for `forClient` and `clientError`: who reads the copy, whether evidence keeps its provider-native payload, and the app's own rule for the copy. */
 export interface ClientTurnOptions {
   /** Keep provider-native payloads on `evidence` events. Default: false; parsed fields remain. */
   includeEvidenceRaw?: boolean;
@@ -20,6 +20,12 @@ export interface ClientTurnOptions {
    * diagnostics stay. Never for a page visitors reach.
    */
   reader?: 'visitor' | 'builder';
+  /**
+   * The app's own rule for what a reader may have, run on each copy after Theorem's rules. Use it
+   * for what only the app knows is not the reader's, such as a field of a tool's payload. It
+   * returns the event to send.
+   */
+  redact?: (event: TurnEvent) => TurnEvent;
 }
 
 /**
@@ -46,15 +52,26 @@ function builderWording(event: TurnEvent): TurnEvent {
     event.tool.failure.error !== undefined
   ) {
     const { failure } = event.tool;
-    return { ...event, tool: { ...event.tool, failure: { ...failure, error: failure.message } } };
+    return {
+      ...event,
+      tool: { ...event.tool, failure: { ...failure, error: failure.message } },
+    };
   }
   return event;
 }
 
-/** Raw diagnostics ride on error events, an ended session's close, and a tool call's failure. */
+/** Raw diagnostics ride on error events, an ended session's close, a tool call's failure, and a hook's crash. */
 function stripErrorInternal(event: TurnEvent): TurnEvent {
+  if (event.type === 'error' && event.refusedMedia !== undefined) {
+    // invariant: what the provider refused is the builder's to read, as `done.mediaRefused` is.
+    const { errorInternal: _internal, refusedMedia: _refused, ...rest } = event;
+    return rest;
+  }
   if (
-    (event.type !== 'error' && event.type !== 'session' && event.type !== 'tool') ||
+    (event.type !== 'error' &&
+      event.type !== 'session' &&
+      event.type !== 'tool' &&
+      event.type !== 'hook_failed') ||
     event.errorInternal === undefined
   ) {
     return event;
@@ -90,6 +107,19 @@ function stripMediaRefused(event: TurnEvent): TurnEvent {
   return rest;
 }
 
+/** The declarations of added tools are for the process that runs the call, not for the page. */
+function stripLoadedTools(event: TurnEvent): TurnEvent {
+  if (event.type === 'stage' && event.tools) {
+    const { tools: _tools, ...stage } = event;
+    return stage;
+  }
+  if (event.type !== 'tool' || event.tool.phase !== 'complete' || !event.tool.loadedTools) {
+    return event;
+  }
+  const { loadedTools: _loaded, ...tool } = event.tool;
+  return { ...event, tool };
+}
+
 function stripEvidenceRaw(event: TurnEvent): TurnEvent {
   if (event.type !== 'evidence' || !event.evidence?.raw) {
     return event;
@@ -98,23 +128,38 @@ function stripEvidenceRaw(event: TurnEvent): TurnEvent {
   return { ...event, evidence };
 }
 
+/** A called agent's event, which rides in its call's progress, is copied by the same rule. */
+function nestedForClient(event: TurnEvent, options?: ClientTurnOptions): TurnEvent {
+  if (event.type !== 'tool' || event.tool.phase !== 'progress') return event;
+  const { data } = event.tool;
+  if (typeof data !== 'object' || data === null || !('agent' in data) || !('event' in data)) {
+    return event;
+  }
+  const inner = forClient(data.event as TurnEvent, options);
+  return { ...event, tool: { ...event.tool, data: { ...data, event: inner } } };
+}
+
 /**
  * The copy of an event its reader may have. For a visitor (the default) host-only diagnostics are
  * stripped, so the copy is safe to forward to browsers or end-user SSE.
  */
 function forClient(event: TurnEvent, options?: ClientTurnOptions): TurnEvent {
+  const outer = nestedForClient(event, options);
   let out =
     options?.reader === 'builder'
-      ? builderWording(event)
-      : stripMediaRefused(
-          stripCompactionInternal(stripGuardrailInternal(stripErrorInternal(event))),
+      ? builderWording(outer)
+      : stripLoadedTools(
+          stripMediaRefused(
+            stripCompactionInternal(stripGuardrailInternal(stripErrorInternal(outer))),
+          ),
         );
   if (!options?.includeEvidenceRaw) {
     out = stripEvidenceRaw(out);
   }
   // invariant: Clients never receive matched substrings, even if the host opted into guardrailMatchPreview.
   out = projectGuardrailTurnEvent(out, false);
-  return out;
+  // invariant: The app's rule runs last, so it reads the copy and never restores what Theorem removed.
+  return options?.redact ? options.redact(out) : out;
 }
 
 /** `forClient` over a list of events. */
@@ -123,7 +168,11 @@ function forClientEvents(events: TurnEvent[], options?: ClientTurnOptions): Turn
 }
 
 /** A failure's wording and kind as a client reads them: the body of an error reply or line. */
-type ClientError = { error: string; errorKind: ErrorKind; errorCopy?: ErrorCopies };
+type ClientError = {
+  error: string;
+  errorKind: ErrorKind;
+  errorCopy?: ErrorCopies;
+};
 
 /**
  * A caught failure as its reader may have it, by the same rule as `forClient`: the profile's

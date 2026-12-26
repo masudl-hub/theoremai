@@ -1,5 +1,6 @@
 import { assertEquals, assertExists, assertThrows } from '@std/assert';
 import { TheoremError } from '../../../../src/guardrails/error.ts';
+import type { ToolLive } from '../../../../src/kernel/tools/live.ts';
 import {
   formatToolFailureForModel,
   formatToolResult,
@@ -9,8 +10,8 @@ import {
   buildGeminiLiveClientContent,
   buildGeminiLiveRealtimeInput,
   buildGeminiLiveSetupMessage,
-  buildGeminiLiveToolResponse,
   buildGeminiLiveToolResponses,
+  buildGeminiLiveToolResult,
   buildGeminiLiveWebSocketUrl,
   extractLiveUsageTokens,
   foldGeminiLiveServerMessage,
@@ -204,6 +205,27 @@ Deno.test('buildGeminiLiveSetupMessage seeds historyConfig only when history is 
   assertEquals(setupMsg.setup.historyConfig?.initialHistoryInClientContent, true);
 });
 
+Deno.test('buildGeminiLiveSetupMessage leaves historyConfig out for gemini-live-1, which refuses it', () => {
+  for (const apiId of ['gemini-live-1', 'models/gemini-live-1']) {
+    const setupMsg = buildGeminiLiveSetupMessage({
+      model: 'gemini-live-1',
+      apiId,
+      temperature: 0.7,
+      maxOutputTokens: 2048,
+      system: 'You are a helpful live assistant.',
+      builtins: [],
+      thinking: 'low',
+      input: [],
+      structured: null,
+      image: null,
+      history: [{ role: 'user', content: 'prior turn' }],
+      context: ['what the call knows'],
+      live: { voice: 'Puck' },
+    }) as { setup: Record<string, unknown> };
+    assertEquals('historyConfig' in setupMsg.setup, false, apiId);
+  }
+});
+
 Deno.test('buildGeminiLiveSetupMessage declares builtins as their own tools and functions together', () => {
   const req: ModelRequest = {
     model: 'gemini-3.1-flash-live-preview',
@@ -292,6 +314,23 @@ Deno.test('buildGeminiLiveClientContent seeds the opening context as one user tu
   assertEquals(buildGeminiLiveClientContent([], []), null);
 });
 
+Deno.test("buildGeminiLiveClientContent seeds the host's context from history in its fence", () => {
+  assertEquals(
+    buildGeminiLiveClientContent([{ role: 'system', from: 'server', content: 'Earlier: Figgy.' }]),
+    {
+      clientContent: {
+        turns: [
+          {
+            role: 'user',
+            parts: [{ text: '<turn_context from="server">\nEarlier: Figgy.\n</turn_context>' }],
+          },
+        ],
+        turnComplete: true,
+      },
+    },
+  );
+});
+
 Deno.test('buildGeminiLiveSetupMessage waits for the seed when only context opens the call', () => {
   const setupMsg = buildGeminiLiveSetupMessage({
     model: 'gemini-3.1-flash-live-preview',
@@ -351,7 +390,7 @@ Deno.test('buildGeminiLiveClientContent sends history content first, then parts'
   );
 });
 
-Deno.test('buildGeminiLiveClientContent replays tool calls and results as function parts', () => {
+Deno.test('buildGeminiLiveClientContent replays tool calls and results as function parts, media as a user turn after', () => {
   assertEquals(
     buildGeminiLiveClientContent([
       { role: 'user', content: 'Where is order A1042?' },
@@ -395,11 +434,11 @@ Deno.test('buildGeminiLiveClientContent replays tool calls and results as functi
                   id: 'call_1',
                   name: 'lookup_order',
                   response: { result: '{"status":"shipped"}' },
-                  parts: [{ inlineData: { mimeType: 'image/png', data: 'iVBORw0=' } }],
                 },
               },
             ],
           },
+          { role: 'user', parts: [{ inlineData: { mimeType: 'image/png', data: 'iVBORw0=' } }] },
         ],
         turnComplete: true,
       },
@@ -474,11 +513,13 @@ Deno.test('buildGeminiLiveRealtimeInput sends the mime it is given', () => {
   );
 });
 
-Deno.test('buildGeminiLiveToolResponse formats function responses', () => {
-  const resp = buildGeminiLiveToolResponse('call_123', 'get_weather', {
+Deno.test('buildGeminiLiveToolResult formats a function response, alone when it holds no media', () => {
+  const frames = buildGeminiLiveToolResult('call_123', 'get_weather', {
     temp: 72,
     condition: 'Sunny',
-  }) as {
+  });
+  assertEquals(frames.length, 1);
+  const resp = frames[0] as {
     toolResponse: {
       functionResponses: Array<{ id: string; name: string; response: { result: unknown } }>;
     };
@@ -489,10 +530,10 @@ Deno.test('buildGeminiLiveToolResponse formats function responses', () => {
   assertEquals((firstFn?.response?.result as { temp: number } | undefined)?.temp, 72);
 });
 
-Deno.test('buildGeminiLiveToolResponse maps tool errors to response.error', () => {
-  const resp = buildGeminiLiveToolResponse('call_404', 'navigate', {
+Deno.test('buildGeminiLiveToolResult maps tool errors to response.error', () => {
+  const resp = buildGeminiLiveToolResult('call_404', 'navigate', {
     error: 'Element not found',
-  }) as {
+  })[0] as {
     toolResponse: {
       functionResponses: Array<{ response: { error: string } }>;
     };
@@ -512,6 +553,67 @@ Deno.test('buildGeminiLiveToolResponses batches multiple function responses', ()
   assertEquals(resp.toolResponse.functionResponses.length, 2);
   assertEquals(resp.toolResponse.functionResponses[0]?.id, 'a');
   assertEquals(resp.toolResponse.functionResponses[1]?.response?.error, 'nope');
+});
+
+Deno.test('scheduling goes at the top of its own function response, and none sends none', () => {
+  const resp = buildGeminiLiveToolResponses([
+    { id: 'a', name: 'one', output: { ok: true }, scheduling: 'SILENT' },
+    { id: 'b', name: 'two', output: { ok: true } },
+    { id: 'c', name: 'three', output: { error: 'nope' }, scheduling: 'WHEN_IDLE' },
+    { id: 'd', name: 'four', output: 'done', scheduling: 'INTERRUPT' },
+  ]) as { toolResponse: { functionResponses: Array<Record<string, unknown>> } };
+  assertEquals(resp.toolResponse.functionResponses, [
+    { id: 'a', name: 'one', response: { result: { ok: true } }, scheduling: 'SILENT' },
+    { id: 'b', name: 'two', response: { result: { ok: true } } },
+    { id: 'c', name: 'three', response: { error: 'nope' }, scheduling: 'WHEN_IDLE' },
+    { id: 'd', name: 'four', response: { result: 'done' }, scheduling: 'INTERRUPT' },
+  ]);
+});
+
+Deno.test('a result with media keeps its scheduling on the function response, not the media turn', () => {
+  const frames = buildGeminiLiveToolResult(
+    'call_7',
+    'look',
+    'Here is the screen.',
+    [{ type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' }],
+    'SILENT',
+  );
+  assertEquals(
+    frames.map((frame) => Object.keys(frame)),
+    [['toolResponse'], ['clientContent']],
+  );
+  const [response] = (frames[0] as { toolResponse: { functionResponses: unknown[] } }).toolResponse
+    .functionResponses as Array<Record<string, unknown>>;
+  assertEquals(response?.scheduling, 'SILENT');
+  assertEquals(Object.keys((frames[1] as { clientContent: object }).clientContent), [
+    'turns',
+    'turnComplete',
+  ]);
+});
+
+Deno.test("wireFunctionDeclaration sends the tool's behavior, NON_BLOCKING when unset, and no live field", () => {
+  const declare = (live?: ToolLive) =>
+    wireFunctionDeclaration({
+      type: 'function',
+      name: 'lookup',
+      description: 'Look something up',
+      parameters: { type: 'object', properties: {} },
+      ...(live ? { live } : {}),
+    });
+  assertEquals(
+    [
+      declare(),
+      declare({ behavior: 'NON_BLOCKING', scheduling: 'SILENT' }),
+      declare({ behavior: 'BLOCKING' }),
+    ].map((decl) => decl.behavior),
+    ['NON_BLOCKING', 'NON_BLOCKING', 'BLOCKING'],
+  );
+  assertEquals(Object.keys(declare({ behavior: 'BLOCKING' })).sort(), [
+    'behavior',
+    'description',
+    'name',
+    'parametersJsonSchema',
+  ]);
 });
 
 Deno.test('foldGeminiLiveServerMessage handles model audio, text, transcriptions, and interruption', () => {
@@ -642,7 +744,7 @@ Deno.test('foldGeminiLiveServerMessage folds goAway, tool cancel, waitingForInpu
     {
       toolCall: {
         functionCalls: [
-          { id: 'call_1', name: 'get_soil_moisture', args: {} },
+          { id: 'call_1', name: 'get_room_humidity', args: {} },
           { id: 'call_2', name: 'get_light_level', args: {} },
         ],
       },
@@ -654,7 +756,7 @@ Deno.test('foldGeminiLiveServerMessage folds goAway, tool cancel, waitingForInpu
   assertEquals(
     toolEventsOf(cancel, 'cancel').map(({ at: _at, ...cancelled }) => cancelled),
     [
-      { phase: 'cancel', name: 'get_soil_moisture', callId: 'call_1' },
+      { phase: 'cancel', name: 'get_room_humidity', callId: 'call_1' },
       { phase: 'cancel', name: 'get_light_level', callId: 'call_2' },
     ],
   );
@@ -711,7 +813,7 @@ Deno.test('parseGeminiLiveMessage distinguishes empty from malformed', () => {
 });
 
 // Counts are a live gemini-3.1-flash-live-preview response (22/09/2026).
-Deno.test('extractLiveUsageTokens adds thoughts to output and total', () => {
+Deno.test('extractLiveUsageTokens adds thoughts to output and total, as text', () => {
   assertEquals(extractLiveUsageTokens({}), undefined);
   assertEquals(
     extractLiveUsageTokens({
@@ -720,7 +822,22 @@ Deno.test('extractLiveUsageTokens adds thoughts to output and total', () => {
       totalTokenCount: 222,
       thoughtsTokenCount: 95,
     }),
-    { input: 155, output: 162, thinking: 95, total: 317 },
+    {
+      input: 155,
+      output: 162,
+      thinking: 95,
+      total: 317,
+      byModality: { output: { text: 95 } },
+    },
+  );
+  assertEquals(
+    extractLiveUsageTokens({
+      promptTokenCount: 10,
+      responseTokenCount: 40,
+      thoughtsTokenCount: 30,
+      responseTokensDetails: [{ modality: 'AUDIO', tokenCount: 40 }],
+    })?.byModality?.output,
+    { audio: 40, text: 30 },
   );
 });
 
@@ -755,7 +872,42 @@ Deno.test('extractLiveUsageTokens adds tool-use prompt tokens to input and keeps
   );
 });
 
-Deno.test('wireFunctionDeclaration sends the JSON Schema as it is, as parametersJsonSchema', () => {
+Deno.test('extractLiveUsageTokens keeps the cached share by modality from cacheTokensDetails', () => {
+  assertEquals(
+    extractLiveUsageTokens({
+      promptTokenCount: 1000,
+      responseTokenCount: 50,
+      cachedContentTokenCount: 600,
+      promptTokensDetails: [
+        { modality: 'TEXT', tokenCount: 700 },
+        { modality: 'AUDIO', tokenCount: 300 },
+      ],
+      cacheTokensDetails: [
+        { modality: 'TEXT', tokenCount: 400 },
+        { modality: 'AUDIO', tokenCount: 200 },
+      ],
+    })?.byModality,
+    { input: { text: 700, audio: 300 }, cached: { text: 400, audio: 200 } },
+  );
+});
+
+Deno.test('extractLiveUsageTokens adds the tool-use prompt shares to input by modality', () => {
+  assertEquals(
+    extractLiveUsageTokens({
+      promptTokenCount: 100,
+      responseTokenCount: 10,
+      toolUsePromptTokenCount: 40,
+      promptTokensDetails: [{ modality: 'TEXT', tokenCount: 100 }],
+      toolUsePromptTokensDetails: [
+        { modality: 'TEXT', tokenCount: 30 },
+        { modality: 'IMAGE', tokenCount: 10 },
+      ],
+    })?.byModality?.input,
+    { text: 130, image: 10 },
+  );
+});
+
+Deno.test('wireFunctionDeclaration sends the JSON Schema as parametersJsonSchema, const as a one-value enum', () => {
   const wired = wireFunctionDeclaration({
     type: 'function',
     name: 'think_deeply',
@@ -765,6 +917,7 @@ Deno.test('wireFunctionDeclaration sends the JSON Schema as it is, as parameters
       properties: {
         question: { type: 'string' },
         mode: { type: ['string', 'null'] },
+        part: { type: 'string', const: 'display_name' },
       },
       required: ['question'],
     },
@@ -775,6 +928,7 @@ Deno.test('wireFunctionDeclaration sends the JSON Schema as it is, as parameters
     properties: {
       question: { type: 'string' },
       mode: { type: ['string', 'null'] },
+      part: { type: 'string', enum: ['display_name'] },
     },
     required: ['question'],
   });
@@ -895,7 +1049,7 @@ Deno.test('Live client-content history and realtime input reject media reference
   );
 });
 
-Deno.test('wireLiveTools declares every live function NON_BLOCKING', () => {
+Deno.test('wireLiveTools declares a live function with no live behavior NON_BLOCKING', () => {
   const req: ModelRequest = {
     model: 'gemini-3.1-flash-live-preview',
     apiId: 'gemini-3.1-flash-live-preview',
@@ -1025,7 +1179,7 @@ Deno.test('foldGeminiLiveServerMessage folds a codeExecutionResult part as evide
   ]);
 });
 
-Deno.test('buildGeminiLiveSetupMessage refuses a thinking level Gemini does not take', () => {
+Deno.test('buildGeminiLiveSetupMessage sends the thinking level it is given', () => {
   const req: ModelRequest = {
     model: 'gemini-3.1-flash-live-preview',
     apiId: 'gemini-3.1-flash-live-preview',
@@ -1039,25 +1193,34 @@ Deno.test('buildGeminiLiveSetupMessage refuses a thinking level Gemini does not 
     image: null,
     live: {},
   };
-  assertThrows(() => buildGeminiLiveSetupMessage(req), TheoremError, 'xhigh');
+  const { setup } = buildGeminiLiveSetupMessage(req) as {
+    setup: { generationConfig: Record<string, unknown> };
+  };
+  assertEquals(setup.generationConfig.thinkingConfig, { thinkingLevel: 'xhigh' });
 });
 
-Deno.test('live tool results preserve approved inline media in function-response parts', () => {
+Deno.test('live tool results send their inline media as a user turn after the response', () => {
   assertEquals(
-    buildGeminiLiveToolResponse('media-call', 'inspect', 'Approved image', [
+    buildGeminiLiveToolResult('media-call', 'inspect', 'Approved image', [
+      { type: 'text', text: 'Beside it' },
       { type: 'image', mimeType: 'image/png', data: 'AQ==' },
     ]),
-    {
-      toolResponse: {
-        functionResponses: [
-          {
-            id: 'media-call',
-            name: 'inspect',
-            response: { result: 'Approved image' },
-            parts: [{ inlineData: { mimeType: 'image/png', data: 'AQ==' } }],
-          },
-        ],
+    [
+      {
+        toolResponse: {
+          functionResponses: [
+            { id: 'media-call', name: 'inspect', response: { result: 'Approved image' } },
+          ],
+        },
       },
-    },
+      {
+        clientContent: {
+          turns: [
+            { role: 'user', parts: [{ inlineData: { mimeType: 'image/png', data: 'AQ==' } }] },
+          ],
+          turnComplete: true,
+        },
+      },
+    ],
   );
 });

@@ -16,7 +16,6 @@ import {
   buildUserTurnBlocks,
   type ComposerProfileInterface,
   clientProfileInterface,
-  collectPromotedMediaFromToolOutput,
   defaultInterfaceEffort,
   effortSelectEnabled,
   emptyInterfaceTurnSession,
@@ -33,9 +32,11 @@ import {
   pickMediaRecorderMime,
   prepareUserTurn,
   promotedToolIdsFromEvents,
+  replyCarriedFromEvents,
   resetBlockIds,
   sanitizeUserDraft,
   streamThoughtsEnabled,
+  toolSnapshotAfterEvents,
   toolSnapshotFromEvents,
   validateProfileInputs,
 } from '../../src/interface/mod.ts';
@@ -270,6 +271,17 @@ Deno.test('validateProfileInputs accepts resolved inputs', () => {
   const file = { name: 'shot.png', mimeType: 'image/png', sizeBytes: 1024 };
   assertEquals(validateProfileInputs(iface.inputs, { attachments: [file] }).ok, true);
 });
+Deno.test('validateProfileInputs refuses a draft longer than maxTextChars, with no files', () => {
+  const inputs = inputsFromSpec({ text: true, maxTextChars: 5 });
+  assertEquals(validateProfileInputs(inputs, { text: 'abcde' }).ok, true);
+  const result = validateProfileInputs(inputs, { text: 'abcdef' });
+  assertFalse(result.ok);
+  assertEquals(result.issues, [{ code: 'text_too_long', params: { maxTextChars: 5 } }]);
+  assertEquals(
+    validateProfileInputs({ ...inputs, maxTextChars: undefined }, { text: 'abcdef' }).ok,
+    true,
+  );
+});
 Deno.test('validateProfileInputs rejects disallowed MIME', () => {
   const attachment = ATTACHMENT_PROFILE as TextProfile;
   const iface = composerIface(attachment);
@@ -431,7 +443,7 @@ Deno.test('foldTurnEvents upserts tool calls by id and folds terminal done', () 
   }
   assertEquals(blocks[2]?.kind, 'turn-done');
 });
-Deno.test('foldTurnEvents promotes image URLs from completed tool output', () => {
+Deno.test('foldTurnEvents makes no media of the addresses in a tool output', () => {
   resetBlockIds();
   const dogUrl = 'https://images.dog.ceo/breeds/collie/n02106030_15074.jpg';
   const blocks = foldTurnEvents([
@@ -445,93 +457,61 @@ Deno.test('foldTurnEvents promotes image URLs from completed tool output', () =>
   ]);
   assertEquals(
     blocks.map((block) => block.kind),
-    ['tool', 'media', 'text'],
+    ['tool', 'text'],
   );
-  assertEquals(blocks[1], {
-    id: 'turn-1',
-    kind: 'media',
-    mimeType: 'image/jpeg',
-    url: dogUrl,
-  });
-  if (blocks[0]?.kind === 'tool') {
-    assertEquals(outputOf(blocks[0].tool.state), { message: dogUrl, status: 'success' });
-  }
 });
-Deno.test('foldTurnEvents skips non-media URLs and dedupes promoted media', () => {
+Deno.test('foldTurnEvents keeps what a tool sent apart from what only the model read, with its metadata', () => {
   resetBlockIds();
-  const imageUrl = 'https://cdn.example.com/shot.png';
-  const blocks = foldTurnEvents([
-    ...callEvents(
-      { name: 'lookup', callId: 'u1' },
+  const blocks = foldTurnEvents(
+    callEvents(
+      { name: 'shots', callId: 's1' },
       {},
       {
         phase: 'complete',
-        output: {
-          page: 'https://en.wikipedia.org/wiki/Paris',
-          images: [imageUrl, `${imageUrl}?v=2`, imageUrl],
-          clip: 'https://cdn.example.com/clip.mp4',
-        },
+        output: {},
+        parts: [
+          { type: 'text', text: 'two shots' },
+          { type: 'image', mimeType: 'image/png', data: 'AAAA' },
+          {
+            type: 'image',
+            mimeType: 'image/png',
+            data: 'BBBB',
+            sent: true,
+            metadata: { alt: 'b' },
+          },
+          {
+            type: 'video',
+            mimeType: 'video/mp4',
+            uri: 'files/clip-1',
+            metadata: { caption: 'Clip', durationMs: 4000 },
+          },
+        ],
       },
     ),
-  ]);
-  assertEquals(
-    blocks.map((block) => block.kind),
-    ['tool', 'media', 'media', 'media'],
   );
   assertEquals(
-    blocks
-      .filter((block) => block.kind === 'media')
-      .map((block) =>
-        block.kind === 'media' ? { mimeType: block.mimeType, url: block.url } : null,
-      ),
+    blocks.filter((block) => block.kind === 'media'),
     [
-      { mimeType: 'image/png', url: imageUrl },
-      { mimeType: 'image/png', url: `${imageUrl}?v=2` },
-      { mimeType: 'video/mp4', url: 'https://cdn.example.com/clip.mp4' },
-    ],
-  );
-});
-Deno.test('collectPromotedMediaFromToolOutput ignores non-http and extensionless URLs', () => {
-  assertEquals(
-    collectPromotedMediaFromToolOutput({
-      ftp: 'ftp://files.example.com/a.jpg',
-      bare: '/local/path.jpg',
-      api: 'https://api.example.com/v1/photo',
-      ok: 'https://cdn.example.com/a.webp',
-    }),
-    [{ url: 'https://cdn.example.com/a.webp', mimeType: 'image/webp' }],
-  );
-});
-Deno.test('collectPromotedMediaFromToolOutput keeps one copy of a resized MediaWiki file: largest to view, smallest to preview', () => {
-  const file = 'Lisboa_-_Portugal.jpg';
-  assertEquals(
-    collectPromotedMediaFromToolOutput({
-      thumbnail: {
-        source: `https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f2/${file}/330px-${file}?utm_source=api&utm_content=thumbnail`,
+      { id: 'turn-1', kind: 'media', mimeType: 'image/png', fromTool: true, data: 'AAAA' },
+      {
+        id: 'turn-2',
+        kind: 'media',
+        mimeType: 'image/png',
+        fromTool: true,
+        data: 'BBBB',
+        sent: true,
+        metadata: { alt: 'b' },
       },
-      originalimage: {
-        source: `https://upload.wikimedia.org/wikipedia/commons/f/f2/${file}?utm_source=api&utm_content=thumbnail_unscaled`,
+      {
+        id: 'turn-3',
+        kind: 'media',
+        mimeType: 'video/mp4',
+        fromTool: true,
+        uri: 'files/clip-1',
+        type: 'video',
+        sent: true,
+        metadata: { caption: 'Clip', durationMs: 4000 },
       },
-      other: 'https://upload.wikimedia.org/wikipedia/commons/a/ab/Other.jpg',
-    }).map((media) => [media.url, media.previewUrl]),
-    [
-      [
-        `https://upload.wikimedia.org/wikipedia/commons/f/f2/${file}?utm_source=api&utm_content=thumbnail_unscaled`,
-        `https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f2/${file}/330px-${file}?utm_source=api&utm_content=thumbnail`,
-      ],
-      ['https://upload.wikimedia.org/wikipedia/commons/a/ab/Other.jpg', undefined],
-    ],
-  );
-  assertEquals(
-    collectPromotedMediaFromToolOutput([
-      `https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/${file}/330px-${file}`,
-      `https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/${file}/3840px-${file}`,
-    ]).map((media) => [media.url, media.previewUrl]),
-    [
-      [
-        `https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/${file}/3840px-${file}`,
-        `https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/${file}/330px-${file}`,
-      ],
     ],
   );
 });
@@ -731,6 +711,14 @@ Deno.test('prepareUserTurn returns validation issues without building blocks', (
   if (prepared.ok) return;
   assertEquals(prepared.issues[0]?.code, 'mime_not_allowed');
 });
+Deno.test('prepareUserTurn refuses a long text before any block is built', () => {
+  const inputs = inputsFromSpec({ text: true, maxTextChars: 5 });
+  const prepared = prepareUserTurn(inputs, { text: 'abcdef' });
+  assertFalse(prepared.ok);
+  if (prepared.ok) return;
+  assertEquals(prepared.issues, [{ code: 'text_too_long', params: { maxTextChars: 5 } }]);
+  assertEquals(prepareUserTurn(inputs, { text: 'abcde' }).ok, true);
+});
 Deno.test('interfaceFromProfile maps image profile facets', () => {
   const image = defineProfile({
     id: 'interface.image.base',
@@ -758,7 +746,7 @@ Deno.test('appendUserDraftToHistory appends text and encoded attachment parts', 
   assertEquals(history[0]?.role, 'user');
   assertEquals(history[0]?.parts?.length, 2);
 });
-Deno.test('appendAssistantEventsToHistory folds text and completed tools', () => {
+Deno.test('appendAssistantEventsToHistory folds the words before a step and its calls into one message', () => {
   const history = appendAssistantEventsToHistory(
     [],
     [
@@ -774,11 +762,13 @@ Deno.test('appendAssistantEventsToHistory folds text and completed tools', () =>
       ),
     ],
   );
-  assertEquals(history.length, 3);
-  assertEquals(history[0]?.role, 'assistant');
-  assertEquals(history[1]?.role, 'assistant');
-  assertEquals(history[2]?.role, 'tool');
-  assertEquals(history[2]?.content, '{"finding":"ok"}');
+  assertEquals(
+    history.map((m) => [m.role, m.content ?? null, m.tool_calls?.map((call) => call.id) ?? null]),
+    [
+      ['assistant', 'Hello', ['c1']],
+      ['tool', '{"finding":"ok"}', null],
+    ],
+  );
 });
 Deno.test('a steer lands in history and the transcript after what the reply said and did before it', () => {
   const events: TurnEvent[] = [
@@ -791,7 +781,7 @@ Deno.test('a steer lands in history and the transcript after what the reply said
     {
       type: 'stage',
       stage: 'post_tool',
-      injected: [{ id: 's1', messages: [{ role: 'user', content: 'Also the fern' }] }],
+      injected: [{ id: 's1', messages: [{ role: 'user', content: 'Also the lamp' }] }],
     },
     { type: 'text', text: 'Noted' },
   ];
@@ -799,9 +789,8 @@ Deno.test('a steer lands in history and the transcript after what the reply said
     appendAssistantEventsToHistory([], events).map((m) => [m.role, m.content ?? null]),
     [
       ['assistant', 'Looking'],
-      ['assistant', null],
       ['tool', '{"finding":"ok"}'],
-      ['user', 'Also the fern'],
+      ['user', 'Also the lamp'],
       ['assistant', 'Noted'],
     ],
   );
@@ -811,8 +800,27 @@ Deno.test('a steer lands in history and the transcript after what the reply said
     ),
     [
       ['text', 'Looking'],
-      ['user-text', 'Also the fern'],
+      ['user-text', 'Also the lamp'],
       ['text', 'Noted'],
+    ],
+  );
+});
+Deno.test("an inject's blocks carry the host values the app gave the inject", () => {
+  const blocks = foldTurnEvents([
+    {
+      type: 'stage',
+      stage: 'post_tool',
+      injected: [
+        { id: 's1', messages: [{ role: 'user', content: 'Also the lamp' }], host: { row: 'r1' } },
+        { id: 's2', messages: [{ role: 'user', content: 'And the moss' }] },
+      ],
+    },
+  ]);
+  assertEquals(
+    blocks.map((b) => [b.kind, 'text' in b ? b.text : null, b.host]),
+    [
+      ['user-text', 'Also the lamp', { row: 'r1' }],
+      ['user-text', 'And the moss', undefined],
     ],
   );
 });
@@ -832,6 +840,23 @@ Deno.test('appendAssistantEventsToHistory refuses a settled tool with no readBac
       "Tool call 'lookup' has no readBack",
     );
   }
+});
+Deno.test('a background call whose end is saved on its step replays what the model read as it detached', () => {
+  const blocks = foldTurnEvents(
+    callEvents(
+      { name: 'lookup', callId: 'c1' },
+      {},
+      { phase: 'background', readBack: 'still running' },
+      { phase: 'complete', output: { finding: 'ok' }, readBack: '{"finding":"ok"}' },
+    ),
+  );
+  const tool = blocks.find((block) => block.kind === 'tool');
+  const call = tool?.kind === 'tool' ? tool.tool : undefined;
+  assertEquals([call?.state?.phase, call?.detached?.readBack], ['complete', 'still running']);
+  assertEquals(
+    historyFromTranscriptBlocks(blocks).flatMap((m) => (m.role === 'tool' ? [m.content] : [])),
+    ['still running'],
+  );
 });
 /** A step of three calls: `done` settled, `a` and `b` paused on their gates. */
 function pausedStep(): TurnEvent[] {
@@ -859,7 +884,6 @@ Deno.test('appendPausedTurnToHistory keeps the gated calls open in their step', 
     ]),
     [
       ['user', undefined],
-      ['assistant', undefined],
       ['assistant', ['done', 'a', 'b']],
       ['tool', 'done'],
     ],
@@ -938,6 +962,69 @@ Deno.test('promotedToolIdsFromEvents collects loader loaded ids', () => {
     ),
   );
   assertEquals(ids, ['record_lookup', 'stub_tool']);
+});
+const wireOf = (name: string) => ({
+  type: 'function' as const,
+  name,
+  description: name,
+  parameters: {},
+});
+const listChange = (loaded: string[], unloaded: string[]): TurnEvent => ({
+  type: 'stage',
+  stage: 'post_tool',
+  callId: 'l1',
+  tools: { loaded: loaded.map(wireOf), unloaded },
+});
+const loaderDone = (...loaded: string[]) =>
+  callEvents(
+    { name: 'load_tools', callId: 'l1' },
+    {},
+    { phase: 'complete', output: { loaded }, loadedTools: loaded.map(wireOf) },
+  );
+Deno.test('promotedToolIdsFromEvents applies changes in order, from the ids it is given', () => {
+  assertEquals(
+    promotedToolIdsFromEvents(
+      [listChange(['b'], ['a']), listChange([], ['b']), listChange(['b'], [])],
+      ['a', 'c'],
+    ),
+    ['c', 'b'],
+  );
+  assertEquals(promotedToolIdsFromEvents([], ['a']), ['a']);
+});
+Deno.test("a tool the loader's own post_tool stage took off is not put back by its answer", () => {
+  assertEquals(promotedToolIdsFromEvents([listChange([], ['a']), ...loaderDone('a', 'b')]), ['b']);
+});
+Deno.test('toolSnapshotAfterEvents applies the changes a snapshot grants, and leaves it as it was', () => {
+  const before = {
+    path: 'chat',
+    sessionPermissions: [],
+    builtins: [],
+    gated: ['a', 'b'],
+    visible: ['a'],
+    executable: ['a'],
+    wire: [wireOf('a')],
+    onDemand: ['a', 'b'],
+  };
+  const after = toolSnapshotAfterEvents(before, [
+    ...loaderDone('b'),
+    listChange(['not_granted'], ['a']),
+  ]);
+  assertEquals(after, {
+    ...before,
+    visible: ['b'],
+    executable: ['b'],
+    wire: [wireOf('b')],
+  });
+  assertEquals(before.visible, ['a']);
+});
+Deno.test('replyCarriedFromEvents applies only what changed after the pause', () => {
+  const paused: TurnEvent = {
+    type: 'done',
+    stop: { kind: 'gate' },
+    tools: { builtins: [], gated: ['a', 'b'], visible: ['b'], executable: ['b'], wire: [] },
+  };
+  const carried = replyCarriedFromEvents([listChange(['a'], []), paused, listChange([], ['b'])]);
+  assertEquals(carried.promoted, []);
 });
 Deno.test('toolSnapshotFromEvents reads tools from gate done', () => {
   const snapshot = toolSnapshotFromEvents([
@@ -1087,6 +1174,27 @@ Deno.test('historyFromTranscriptBlocks round-trips user and assistant text', () 
     { role: 'user', content: 'Hi' },
     { role: 'assistant', content: 'Hey' },
   ]);
+});
+Deno.test('a transcript reads back as the same history as the events it came from', () => {
+  const events: TurnEvent[] = [
+    { type: 'text', text: 'Looking' },
+    ...callEvents(
+      { name: 'lookup', callId: 'c1' },
+      {},
+      { phase: 'complete', output: { finding: 'ok' }, readBack: '{"finding":"ok"}' },
+    ),
+    { type: 'text', text: 'Found it.' },
+  ];
+  const history = historyFromTranscriptBlocks(foldTurnEvents(events));
+  assertEquals(history, appendAssistantEventsToHistory([], events));
+  assertEquals(
+    history.map((m) => [m.role, m.content ?? null, m.tool_calls?.length ?? 0]),
+    [
+      ['assistant', 'Looking', 1],
+      ['tool', '{"finding":"ok"}', 0],
+      ['assistant', 'Found it.', 0],
+    ],
+  );
 });
 Deno.test('appendAssistantEventsToHistory records a failed tool call so no tool_call is left dangling', () => {
   const history = appendAssistantEventsToHistory(

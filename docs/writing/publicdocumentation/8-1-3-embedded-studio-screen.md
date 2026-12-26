@@ -46,7 +46,7 @@ Embedding the Studio screen creates an interactive workbench where visitors can 
 Install `@theoremjs/studio` with `@theoremjs/agents` and `@theoremjs/web` at the same version. To show the screen, also install `@theoremjs/react` at that version, React 19, and the design packages at the versions `@theoremjs/react` lists in `peerDependencies`:
 
 ```bash
-npm install @theoremjs/studio @theoremjs/agents @theoremjs/web @theoremjs/react react react-dom @astryxdesign/core@0.7.7 @astryxdesign/theme-neutral@0.7.7 @stylexjs/stylex@0.19.0
+npm install @theoremjs/studio @theoremjs/agents @theoremjs/web @theoremjs/react react react-dom @astryxdesign/core@0.7.28 @astryxdesign/theme-neutral@0.7.28 @stylexjs/stylex@0.19.0
 ```
 
 Add the `studioVite` plugin to your `vite.config.ts`. It resolves shared dependencies and serves the Monaco editor's web workers and type definitions:
@@ -178,7 +178,7 @@ export const harborLentKeys: LentKeys = {
   // Enforce security boundaries
   holds: {
     publicHostsOnly: true, // Prevents SSRF to internal private networks
-    afterRemoteRead: 'write', // Refuses writes after a turn reads a remote result
+    afterRemoteRead: { write: 'block' }, // Refuses writes after a turn reads a remote result
   },
 };
 ```
@@ -186,7 +186,7 @@ export const harborLentKeys: LentKeys = {
 ### Enforced Protections
 * **Model Allowlisting**: If a visitor attempts to configure an unpermitted model (such as an expensive reasoning model), Studio surfaces an inline validation badge and blocks execution.
 * **Network Sandboxing**: Setting `holds.publicHostsOnly: true` forces all outbound network calls through Theorem's private IP detector, preventing SSRF attacks against internal services.
-* **Remote-Read Gate**: `holds.afterRemoteRead` sets the calls a turn refuses once it has read a remote result: `'off'`, `'destructive'`, or `'write'`. A profile that refuses more keeps its own setting.
+* **Remote-Read Gate**: `holds.afterRemoteRead` sets what a turn does with calls that change something once it has read a remote result, the same `{ write, destructive }` shape as the profile setting. For each access, a profile that is stricter keeps its own setting.
 * **Payload Caps**: Decision profile questions, state byte sizes, and image attachments are capped to prevent memory exhaustion.
 
 ---

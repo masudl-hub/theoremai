@@ -2,7 +2,7 @@
 
 Building responsive, bidirectional voice and video agents in the browser requires low-latency audio capture, streaming playback, barge-in interruption handling, and acoustic echo suppression. Coordinating these media streams on the main JavaScript thread causes UI frame drops, audio stuttering, and dropped network packets.
 
-Theorem implements a dedicated native browser media pipeline in [`@theoremjs/web/client`](file:///Users/masudlewis/Development/theoremai/web/README.md) and [`@theoremjs/react/live`](file:///Users/masudlewis/Development/theoremai/react/README.md). Heavy audio processing runs entirely in background `AudioWorklet` threads, while the Web Audio API coordinates low-latency, gapless voice synthesis.
+Theorem implements a dedicated native browser media pipeline in [`@theoremjs/web/client`](../../../web/README.md) and [`@theoremjs/react/live`](../../../react/README.md). Heavy audio processing runs entirely in background `AudioWorklet` threads, while the Web Audio API coordinates low-latency, gapless voice synthesis.
 
 ---
 
@@ -43,14 +43,14 @@ Microphone input is captured at hardware sample rates (typically 44.1kHz or 48kH
 
 ### Zero-Config Worklet Ingestion
 
-When instantiating [`LiveSessionClient`](file:///Users/masudlewis/Development/theoremai/web/src/client/live-client.ts), audio processing is completely automated:
+When instantiating [`LiveSessionClient`](../../../web/src/client/live-client.ts), audio processing is completely automated:
 
 1. `client.connect()` requests microphone access via `navigator.mediaDevices.getUserMedia({ audio: true })`.
 2. The client instantiates a browser `AudioContext` and loads the internal `mic-capture.js` worklet module.
 3. The worklet converts incoming multi-channel float audio into single-channel 16kHz 16-bit signed integer PCM.
 4. Downsampled frames stream over the WebSocket without blocking UI rendering or main-thread React updates.
 
-Metering callbacks (`onInputLevel` and `onOutputLevel`) report normalized energy levels in the range $[0, 1]$ computed via `float32RmsToLevel`, directly driving visual waveform bars such as [`InkWaveform`](file:///Users/masudlewis/Development/theoremai/react/src/components/InkWaveform.tsx).
+The metering callback `onVolumeLevel(level, isUser)` reports the microphone (`isUser: true`) and the model's speech (`isUser: false`) as a level from 0 to 1 (`float32RmsToLevel` for the microphone, `timeDomainBytesToLevel` for the speech), directly driving visual waveform bars such as [`InkWaveform`](../../../react/src/components/InkWaveform.tsx).
 
 ---
 
@@ -58,11 +58,11 @@ Metering callbacks (`onInputLevel` and `onOutputLevel`) report normalized energy
 
 Upstream providers return streaming model audio in variable-length 24kHz PCM chunks. Naively playing each chunk with `HTMLAudioElement.play()` results in audible clicks and gaps between network packets.
 
-[`LiveSessionClient`](file:///Users/masudlewis/Development/theoremai/web/src/client/live-client.ts) manages a buffer queue on the Web Audio API clock:
+[`LiveSessionClient`](../../../web/src/client/live-client.ts) manages a buffer queue on the Web Audio API clock:
 
 ```ts
 // Schedule incoming PCM chunks along the Web Audio clock
-let nextPlayTime = audioContext.currentTime;
+let nextPlaybackTime = audioContext.currentTime;
 
 function enqueueAudioChunk(pcmData: Float32Array, sampleRate = 24000) {
   const buffer = audioContext.createBuffer(1, pcmData.length, sampleRate);
@@ -73,9 +73,9 @@ function enqueueAudioChunk(pcmData: Float32Array, sampleRate = 24000) {
   sourceNode.connect(audioContext.destination);
 
   // Guarantee gapless continuity: schedule immediately after prior chunk
-  const startTime = Math.max(audioContext.currentTime, nextPlayTime);
+  const startTime = Math.max(audioContext.currentTime, nextPlaybackTime);
   sourceNode.start(startTime);
-  nextPlayTime = startTime + buffer.duration;
+  nextPlaybackTime = startTime + buffer.duration;
 }
 ```
 
@@ -90,10 +90,10 @@ Conversational realism requires that a user can interrupt the model mid-sentence
 Theorem employs a two-tier acoustic defense:
 
 ### Instant Buffer Flushing (Barge-In)
-When the server emits an interruption signal or the user speaks over the agent, [`LiveSessionClient.cancelPlayback()`](file:///Users/masudlewis/Development/theoremai/web/src/client/live-client.ts) immediately stops and disconnects all scheduled `AudioBufferSourceNode` instances, resetting `nextPlayTime` to `audioContext.currentTime`. The model ceases speaking with zero perceptual latency.
+When the server emits an interruption signal or the user speaks over the agent, [`LiveSessionClient.cancelPlayback()`](../../../web/src/client/live-client.ts) immediately stops and disconnects all scheduled `AudioBufferSourceNode` instances, resetting `nextPlaybackTime` to `audioContext.currentTime`. The model ceases speaking with zero perceptual latency.
 
 ### The Quiet-Mic Echo Gate
-While model audio is actively playing through the speaker, Theorem's client-side microphone gate ([`live-mic-forward.ts`](file:///Users/masudlewis/Development/theoremai/web/src/client/live/live-mic-forward.ts)) enforces `BARGE_IN_RMS_WHILE_SPEAKING = 0.05`:
+While model audio is actively playing through the speaker, Theorem's client-side microphone gate ([`live-mic-forward.ts`](../../../web/src/client/live/live-mic-forward.ts)) drops quiet frames. The level is `audio.bargeInRms`, default `0.05`:
 1. Low-amplitude acoustic bleed from the speakers (alongside keyboard clicks and ambient room noise) sits below 0.05 RMS and is dropped locally before transmission.
 2. High-amplitude intentional user speech immediately crosses 0.05 RMS, streaming to the relay and triggering server-side interruption.
 
@@ -136,10 +136,10 @@ function captureAndSendFrame(videoElement: HTMLVideoElement, canvas: HTMLCanvasE
 
 ### Turnkey React Video
 
-For turnkey applications, [`LiveRunner`](file:///Users/masudlewis/Development/theoremai/react/README.md) from `@theoremjs/react/live` automates camera acquisition, device toggling (`facingMode: 'user' | 'environment'`), canvas downsampling (640x480 at 400ms intervals), and video preview rendering:
+For turnkey applications, [`LiveRunner`](../../../react/README.md) from `@theoremjs/react/live` automates camera acquisition, device toggling (`facingMode: 'user' | 'environment'`), canvas downsampling (ideal 640x480, a frame every `video.frameIntervalMs` milliseconds, which you must set on `useLiveCall` when the profile takes video), and video preview rendering:
 
 ```tsx
-import { LiveRunner } from '@theoremjs/react/live';
+import { LiveRunner, useLiveCall } from '@theoremjs/react/live';
 import type { LiveProfileInterface } from '@theoremjs/agents/interface';
 
 interface CallProps {
@@ -147,17 +147,19 @@ interface CallProps {
 }
 
 export function VesselDispatchCall({ iface }: CallProps) {
-  return (
-    <LiveRunner
-      iface={iface}
-      connection={() => ({
-        relayUrl: 'wss://api.example.com/api/live/relay',
-        profile: 'harbor.live_dispatch',
-      })}
-    />
-  );
+  const call = useLiveCall({
+    iface,
+    connection: () => ({
+      relayUrl: 'wss://api.example.com/api/live/relay',
+      profile: 'harbor.live_dispatch',
+    }),
+    video: { frameIntervalMs: 1000 },
+  });
+  return <LiveRunner call={call} />;
 }
 ```
+
+To show your own part on the call screen, such as a link or a file the call sent, pass it as `slots.pin` to `LiveRunner`: a `ReactNode`, or a function that gets the call and returns one. It is drawn between the waveform and the controls, whether the captions are open or closed. Theorem draws nothing there by default, and your code decides what shows, what replaces it, and when it goes. See [Change what the call view draws](../../../react/README.md#change-what-the-call-view-draws).
 
 ---
 
@@ -189,7 +191,7 @@ If a tool requires user approval, the call does not drop. The audio connection r
 
 ## Headless Client Management
 
-Instantiate and manage realtime sessions using [`LiveSessionClient`](file:///Users/masudlewis/Development/theoremai/web/src/client/live-client.ts):
+Instantiate and manage realtime sessions using [`LiveSessionClient`](../../../web/src/client/live-client.ts):
 
 ```ts
 import { LiveSessionClient, type LiveSessionStatus } from '@theoremjs/web/client';
@@ -204,11 +206,8 @@ const client = new LiveSessionClient({
   onTranscript: (text: string, isUser: boolean, meta?: { interim?: boolean }) => {
     console.log(`${isUser ? 'User' : 'Agent'}${meta?.interim ? ' (interim)' : ''}: ${text}`);
   },
-  onInputLevel: (level: number) => {
-    // Input mic volume (0.0 to 1.0)
-  },
-  onOutputLevel: (level: number) => {
-    // Model output speaker volume (0.0 to 1.0)
+  onVolumeLevel: (level: number, isUser: boolean) => {
+    // The mic (isUser) or the model's speech, from 0.0 to 1.0
   },
   onError: (error: Error) => {
     console.error('Live call failure:', error);
@@ -227,7 +226,7 @@ client.sendText('Vessel VSL-409 has reported clearance.');
 client.disconnect();
 ```
 
-If a network interruption drops the WebSocket, [`LiveSessionClient`](file:///Users/masudlewis/Development/theoremai/web/src/client/live-client.ts) automatically attempts reconnection with exponential backoff (`[500, 1000, 2000, 4000, 8000]` ms) and resumes the session state using the provider's active continuation checkpoint.
+If a network interruption drops the WebSocket, [`LiveSessionClient`](../../../web/src/client/live-client.ts) tries to reconnect after each wait in `reconnectDelaysMs` (default `[500, 1000, 2000, 4000, 8000]` ms) and resumes the session state using the provider's active continuation checkpoint.
 
 ---
 

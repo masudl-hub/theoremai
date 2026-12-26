@@ -4,6 +4,7 @@ import { reportedTokens, usageCount } from '../../../kernel/engine/usage.ts';
 import { historyMessageParts, isMediaRefPart } from '../../../kernel/interaction-parts.ts';
 import { mediaKindForMime } from '../../../kernel/registry/catalog.ts';
 import { toolEvent } from '../../../kernel/tools/events.ts';
+import type { LiveToolScheduling } from '../../../kernel/tools/live.ts';
 import type {
   InteractionMediaPart,
   InteractionPart,
@@ -25,27 +26,29 @@ import {
 } from '../../shared/tool-args.ts';
 import { liveBuiltinTool } from '../builtins.ts';
 import { groundingFromLiveMetadata } from '../grounding.ts';
-import { assertGoogleThinkingLevel } from '../thinking.ts';
+import { geminiSchema } from '../schema.ts';
 import { GEMINI_LIVE_WS_URL } from '../urls.ts';
-import { byModality, modalityCounts } from '../usage.ts';
+import { addCounts, byModality, modalityCounts, thoughtShare } from '../usage.ts';
 
 export function buildGeminiLiveWebSocketUrl(apiKey: string): string {
   return `${GEMINI_LIVE_WS_URL}?key=${encodeURIComponent(apiKey)}`;
 }
 
 /**
- * Non-blocking: the host runs each call via `LiveSession.executeTool` while the
- * model keeps speaking, and a cancel reaches it as a `tool` event with `phase: 'cancel'`.
+ * Unset is non-blocking: the host runs each call via `LiveSession.executeTool` while the model keeps
+ * speaking, and a cancel reaches it as a `tool` event with `phase: 'cancel'`.
+ *
+ * probed 2026-12-14: Gemini Live reads a response's `scheduling` at its top, beside `id` and
+ * `name`; a bad value there closes the socket with 1007, while one inside `response` is read as
+ * part of the result and ignored.
  */
-const LIVE_FUNCTION_BEHAVIOR = 'NON_BLOCKING';
-
-/** `parametersJsonSchema` takes the JSON Schema as it is; `parameters` takes only Google's OpenAPI subset. */
+/** `parametersJsonSchema` takes JSON Schema, which `geminiSchema` writes as Gemini reads it; `parameters` takes only Google's OpenAPI subset. */
 export function wireFunctionDeclaration(decl: WireFunctionTool): Record<string, unknown> {
   return {
     name: decl.name,
     description: decl.description,
-    behavior: LIVE_FUNCTION_BEHAVIOR,
-    parametersJsonSchema: decl.parameters ?? { type: 'object', properties: {} },
+    behavior: decl.live?.behavior ?? 'NON_BLOCKING',
+    parametersJsonSchema: geminiSchema(decl.parameters ?? { type: 'object', properties: {} }),
   };
 }
 
@@ -54,8 +57,11 @@ export function wireFunctionDeclaration(decl: WireFunctionTool): Record<string, 
  * one `functionDeclarations` entry. Which builtins a model takes is the API's
  * answer (probe 23/09/2026: a model without one closes the socket with 1007).
  */
-/** A live session's setup as Gemini frames it: the request, plus the handle it resumes from. */
-export type LiveSetupRequest = ModelRequest & { sessionResumptionHandle?: string };
+/** A live session's setup as Gemini frames it: the request, the handle it resumes from, and the binding's `proactivity`. */
+export type LiveSetupRequest = ModelRequest & {
+  sessionResumptionHandle?: string;
+  proactivity?: { proactiveAudio?: boolean; proactiveVideo?: boolean };
+};
 
 function wireLiveTools(req: ModelRequest): Array<Record<string, unknown>> {
   const tools: Array<Record<string, unknown>> = [];
@@ -84,7 +90,6 @@ function buildLiveGenerationConfig(req: ModelRequest): Record<string, unknown> {
       },
     };
   }
-  assertGoogleThinkingLevel(req.thinking);
   const thinkingConfig = {
     ...(req.thinking ? { thinkingLevel: req.thinking } : {}),
     ...(req.summaries ? { includeThoughts: req.summaries === 'auto' } : {}),
@@ -158,6 +163,17 @@ function applyLiveOptionalFeatures(
   }
 }
 
+/**
+ * The live models that refuse `setup.historyConfig`: gemini-live-1 closes 1007 "Unsupported
+ * BidiGenerateContent field(s) for this model: setup.history_config" (aistudio.google.com/docs/models/gemini-live-1,
+ * December 2026). They still read the seed sent as `clientContent` after setup.
+ */
+const NO_HISTORY_CONFIG_MODELS: ReadonlySet<string> = new Set(['gemini-live-1']);
+
+function takesHistoryConfig(apiId: string): boolean {
+  return !NO_HISTORY_CONFIG_MODELS.has(apiId.replace(/^models\//, ''));
+}
+
 export function buildGeminiLiveSetupMessage(req: LiveSetupRequest): Record<string, unknown> {
   const live = req.live;
   const realtimeInputConfig = live?.vad ? buildLiveRealtimeInputConfig(live.vad) : undefined;
@@ -166,7 +182,8 @@ export function buildGeminiLiveSetupMessage(req: LiveSetupRequest): Record<strin
 
   // why: `initialHistoryInClientContent` makes Gemini wait for clientContent before
   // realtime generation, so an empty session (e.g. Th30) would hang forever.
-  const seedInitialHistory = Boolean(req.history?.length || req.context?.length);
+  const seedInitialHistory =
+    Boolean(req.history?.length || req.context?.length) && takesHistoryConfig(req.apiId);
 
   const setup: Record<string, unknown> = {
     model: liveModelName(req.apiId),
@@ -181,6 +198,7 @@ export function buildGeminiLiveSetupMessage(req: LiveSetupRequest): Record<strin
       : {}),
     ...(seedInitialHistory ? { historyConfig: { initialHistoryInClientContent: true } } : {}),
     ...(realtimeInputConfig ? { realtimeInputConfig } : {}),
+    ...(req.proactivity ? { proactivity: req.proactivity } : {}),
   };
 
   applyLiveOptionalFeatures(live, setup);
@@ -205,33 +223,52 @@ function contentPart(part: InteractionPart): Record<string, unknown> {
 }
 
 /**
- * A `tool` message as one `functionResponse` part in a `user` turn (probed 23/09/2026).
- * Text parts are the `result`; media rides nested in `functionResponse.parts`.
+ * The media of a tool's answer as a `user` turn of its own, sent after the function response;
+ * `null` when the answer holds none. Text parts are the response's `result`, not media.
+ *
+ * probed 14/12/2026: gemini-4-live, asked mid-call to box a named thing on a picture a tool
+ * returned while the camera kept streaming, with the tool declared blocking, boxed it right 12
+ * times of 32 when the picture rode in `functionResponse.parts`, and 14 of 16 when it came alone
+ * as a user turn after the response; with the tool declared NON_BLOCKING, 15 of 16 as a user turn.
+ * Each result landed while the model waited for it. One landing while the model speaks cuts its
+ * reply off, so the live protocol holds this turn until that reply ends. The history replays a tool message the same way so the model reads one shape; that
+ * replay was not probed either.
  */
-function functionResponseTurn(msg: TurnHistoryMessage): Record<string, unknown> {
+function toolMediaTurn(parts: readonly InteractionPart[]): Record<string, unknown> | null {
+  const media = parts.filter((part) => part.type !== 'text');
+  return media.length > 0 ? { role: 'user', parts: media.map(contentPart) } : null;
+}
+
+/**
+ * A `tool` message as one `functionResponse` part in a `user` turn (probed 23/09/2026), its text
+ * parts the `result`, then its media as a turn of its own (`toolMediaTurn`).
+ */
+function functionResponseTurns(msg: TurnHistoryMessage): Record<string, unknown>[] {
   const parts = historyMessageParts(msg);
   const result = parts
     .map((part) => (part.type === 'text' ? part.text : ''))
     .filter(Boolean)
     .join('\n');
-  const media = parts.filter((part) => part.type !== 'text').map(contentPart);
-  return {
-    role: 'user',
-    parts: [
-      {
-        functionResponse: {
-          ...historyToolIdentity({ id: msg.tool_call_id, name: msg.name }),
-          response: { result },
-          ...(media.length > 0 ? { parts: media } : {}),
+  const media = toolMediaTurn(parts);
+  return [
+    {
+      role: 'user',
+      parts: [
+        {
+          functionResponse: {
+            ...historyToolIdentity({ id: msg.tool_call_id, name: msg.name }),
+            response: { result },
+          },
         },
-      },
-    ],
-  };
+      ],
+    },
+    ...(media ? [media] : []),
+  ];
 }
 
-function historyTurnToGoogleTurn(msg: TurnHistoryMessage): Record<string, unknown> {
+function historyTurnsToGoogleTurns(msg: TurnHistoryMessage): Record<string, unknown>[] {
   if (msg.role === 'tool') {
-    return functionResponseTurn(msg);
+    return functionResponseTurns(msg);
   }
   const role = msg.role === 'assistant' ? 'model' : 'user';
   const parts = historyMessageParts(msg).map(contentPart);
@@ -244,7 +281,7 @@ function historyTurnToGoogleTurn(msg: TurnHistoryMessage): Record<string, unknow
       },
     });
   }
-  return { role, parts };
+  return [{ role, parts }];
 }
 
 /**
@@ -262,7 +299,7 @@ export function buildGeminiLiveClientContent(
   return {
     clientContent: {
       turns: [
-        ...history.map(historyTurnToGoogleTurn),
+        ...history.flatMap(historyTurnsToGoogleTurns),
         ...(context.length ? [{ role: 'user', parts: context.map((text) => ({ text })) }] : []),
       ],
       turnComplete: true,
@@ -299,27 +336,39 @@ function liveFunctionResponsePayload(output: unknown): Record<string, unknown> {
   return { result: output };
 }
 
-export function buildGeminiLiveToolResponse(
+/**
+ * The frames that answer one tool call: its function response, then the media it holds as a user
+ * turn that completes it (`toolMediaTurn`), so the model reads the media before it goes on.
+ */
+export function buildGeminiLiveToolResult(
   id: string,
   name: string,
   output: unknown,
-  parts?: InteractionPart[],
-): Record<string, unknown> {
-  return buildGeminiLiveToolResponses([{ id, name, output, parts }]);
+  parts: readonly InteractionPart[] = [],
+  scheduling?: LiveToolScheduling,
+): Record<string, unknown>[] {
+  const media = toolMediaTurn(parts);
+  return [
+    buildGeminiLiveToolResponses([{ id, name, output, ...(scheduling ? { scheduling } : {}) }]),
+    ...(media ? [{ clientContent: { turns: [media], turnComplete: true } }] : []),
+  ];
 }
 
 export function buildGeminiLiveToolResponses(
-  responses: Array<{ id: string; name: string; output: unknown; parts?: InteractionPart[] }>,
+  responses: Array<{
+    id: string;
+    name: string;
+    output: unknown;
+    scheduling?: LiveToolScheduling;
+  }>,
 ): Record<string, unknown> {
   return {
     toolResponse: {
-      functionResponses: responses.map(({ id, name, output, parts }) => ({
+      functionResponses: responses.map(({ id, name, output, scheduling }) => ({
         id,
         name,
         response: liveFunctionResponsePayload(output),
-        ...(parts?.length
-          ? { parts: parts.filter((part) => part.type !== 'text').map(contentPart) }
-          : {}),
+        ...(scheduling ? { scheduling } : {}),
       })),
     },
   };
@@ -425,8 +474,9 @@ export function parseGeminiLiveMessage(raw: unknown): ParsedLiveMessage {
  * Live sends one usage row per model response, at its `turnComplete`, covering that
  * response alone; the prompt count grows because each response re-reads the session.
  * Probe (gemini-3.1-flash-live-preview, 22/09/2026): `thoughtsTokenCount` sits outside
- * `responseTokenCount` and `totalTokenCount`, so it is added to output.
- * `toolUsePromptTokenCount` (not seen in that probe) is added to input, as on Interactions.
+ * `responseTokenCount` and `totalTokenCount`, so it is added to output, as text (`thoughtShare`).
+ * `toolUsePromptTokenCount` (not seen in that probe) is added to input, as on Interactions, and its
+ * `toolUsePromptTokensDetails` to input's shares (aistudio.google.com/api-reference/live).
  */
 export function extractLiveUsageTokens(metadata: Record<string, unknown>): TurnTokens | undefined {
   const prompt = usageCount(metadata.promptTokenCount);
@@ -440,8 +490,15 @@ export function extractLiveUsageTokens(metadata: Record<string, unknown>): TurnT
     toolUse,
     cached: usageCount(metadata.cachedContentTokenCount),
     byModality: byModality(
-      modalityCounts(metadata.promptTokensDetails, 'tokenCount'),
-      modalityCounts(metadata.responseTokensDetails, 'tokenCount'),
+      addCounts(
+        modalityCounts(metadata.promptTokensDetails, 'tokenCount'),
+        modalityCounts(metadata.toolUsePromptTokensDetails, 'tokenCount'),
+      ),
+      addCounts(
+        modalityCounts(metadata.responseTokensDetails, 'tokenCount'),
+        thoughtShare(thoughts),
+      ),
+      modalityCounts(metadata.cacheTokensDetails, 'tokenCount'),
     ),
   });
 }

@@ -10,8 +10,9 @@ import {
 import { readValue } from './detect-reply.ts';
 import type { ResolvedDetect } from './detectors.ts';
 import { type LabelOverrides, labelText } from './labels.ts';
+import type { ReplyBoundary } from './progressive-yield.ts';
 import { DETECT_RULES, EGRESS_RULES, TOOL_RULES } from './rules.ts';
-import { textForScan } from './serialize.ts';
+import { textForScan, wordsForScan } from './serialize.ts';
 import { advisoryLevel } from './tool-directives.ts';
 import { TOOL_CLOSE } from './tool-fence.ts';
 import type {
@@ -20,7 +21,9 @@ import type {
   GuardrailHit,
   Provenance,
   ResolvedGuardrailPolicy,
+  TaintAccessGates,
   TaintGate,
+  TaintVerdict,
   ToolOrigin,
   TurnTaint,
   Verdict,
@@ -158,8 +161,9 @@ function suspiciousHits(hits: GuardrailHit[], provenance: Provenance): Guardrail
  * Local host tools are still detected — a host tool reading a database returns
  * data the host did not write — but only remote origins are fenced, because
  * fencing a local tool's output would change prompts hosts have already tuned.
- * `boundary` is absent for text that crosses none: a provider builtin's, or a
- * failure already read at its own boundary, whose findings come in as `carried`.
+ * `boundary` is absent for text that crosses none: a provider builtin's. `read` is `'data'` for a
+ * failure: its message was read at the boundary already and framed by the kernel, so only its
+ * details are read here, and the message's findings come in as `carried`.
  */
 function guardToolResult(
   finding: string,
@@ -170,9 +174,13 @@ function guardToolResult(
   callableTools: readonly string[] = [],
   labels?: LabelOverrides,
   carried: GuardrailHit[] = [],
+  read: 'all' | 'data' = 'all',
 ): GuardedToolText {
-  const composed = composeToolText(finding, data);
-  const detected = readAt(composed, boundary, policy.detect, { callable: callableTools });
+  const head = read === 'data' ? finding : '';
+  const composed = composeToolText(read === 'data' ? '' : finding, data);
+  const scanned = readAt(composed, boundary, policy.detect, { callable: callableTools });
+  const detected =
+    scanned.text === undefined ? scanned : { ...scanned, text: `${head}${scanned.text}` };
   const remote = isRemoteOrigin(provenance.origin);
   const suspicious = [...carried, ...suspiciousHits(detected.hits, provenance)];
   const event: GuardrailEvent | undefined =
@@ -223,27 +231,33 @@ function guardToolFailureText(
   };
 }
 
-/** What a call shows the person of one value, after it was read at `tool_shown_<kind>`. */
-export interface ShownToolValue {
-  /** The value to show: every match set to `redact` replaced. Absent when a match blocks it. */
+/** One value of a call after it was read at its boundary. */
+export interface GuardedToolValue {
+  /** The value to pass on: every match set to `redact` replaced. Absent when a match blocks it. */
   value?: unknown;
   event?: GuardrailEvent;
 }
 
 /**
- * A call's output, error, artifacts, and trace reach the person on the turn's events, apart from
- * what the model read back: the host's server forwards them to the browser as they are. Each is
- * read here at `tool_shown_<kind>`, so a key a tool returned is not shown. `readBack` is
- * untouched: what the model read is settled at `tool_output_<kind>`.
+ * A value of a call read whole at `boundary`, each match set to `redact` replaced in the string
+ * it sits in. A call's output, error, trace and parts reach the person on the turn's events,
+ * apart from what the model read back: the host's server forwards them to the browser as they
+ * are, so each is read at `tool_shown_<kind>`. The text parts the model reads beside its
+ * read-back are read at `tool_output_<kind>`, with `scope`. What a call makes for the person is
+ * part of the reply, so it is read at `reply` too, as the words it shows: the field names of a
+ * card are its shape, not a tool call written out in the reply.
  */
-function guardShownValue(
+function guardToolValue(
   value: unknown,
   provenance: Provenance,
   policy: ResolvedGuardrailPolicy,
-  boundary: ToolBoundary | undefined,
-): ShownToolValue {
+  boundary: ToolBoundary | ReplyBoundary | undefined,
+  scope?: DetectScope,
+): GuardedToolValue {
   if (!boundary || value === undefined) return { value };
-  const found = readValue(value, boundary, policy.detect);
+  const forReply = boundary === 'reply' || boundary === 'live_reply';
+  const render = forReply ? wordsForScan : textForScan;
+  const found = readValue(value, boundary, policy.detect, scope, render);
   const event = detectEvent(boundary, found, provenance);
   return {
     ...(found.action === 'block' ? {} : { value: found.value }),
@@ -341,37 +355,28 @@ function isSuspicious(taint: TurnTaint | undefined): boolean {
   return (taint?.suspicious.length ?? 0) > 0;
 }
 
-/** Capability rank, so a single threshold can express "this and anything worse". */
-const CAPABILITY_RANK: Record<string, number> = {
-  'read-only': 0,
-  'read-write': 1,
-  destructive: 2,
-};
-
-const GATE_RANK: Record<TaintGate, number> = {
-  off: Number.POSITIVE_INFINITY,
-  destructive: 2,
-  write: 1,
-};
+/** Which `afterRemoteRead` setting holds a tool of this access; read-only tools have none. */
+function accessGate(access: string, gates: TaintAccessGates | undefined): TaintGate | undefined {
+  if (access === 'read-write') return gates?.write ?? 'off';
+  if (access === 'destructive') return gates?.destructive ?? gates?.write ?? 'off';
+  return undefined;
+}
 
 /**
  * A `flag` says the call is happening on a tainted turn and is worth recording; a
- * `block` says the profile asked for it to be refused. Reporting happens whether
- * or not enforcement is configured, so the risk is visible before a host opts in.
+ * `block` says the profile asked for it to be refused, and `confirm` that it asked the user
+ * first. Reporting happens whether or not enforcement is configured, so the risk is visible
+ * before a host opts in.
  */
 function checkTaintGate(
   taint: TurnTaint | undefined,
   access: string,
   policy: ResolvedGuardrailPolicy,
   labels?: LabelOverrides,
-): Verdict {
-  if (!isTainted(taint)) {
-    return { action: 'allow' };
-  }
-  const rank = CAPABILITY_RANK[access] ?? 0;
-  if (rank === 0) {
-    return { action: 'allow' };
-  }
+): TaintVerdict {
+  if (!isTainted(taint)) return { verdict: { action: 'allow' } };
+  const gate = accessGate(access, policy.taint?.afterRemoteRead);
+  if (gate === undefined) return { verdict: { action: 'allow' } };
   const suspicious = isSuspicious(taint);
   const hits = [
     {
@@ -380,29 +385,29 @@ function checkTaintGate(
     },
   ];
   // why: Gated on origin alone. Whether the content looked directive changes the rule
-  // reported, never whether the call is refused.
-  if (rank < GATE_RANK[policy.taint?.afterRemoteRead ?? 'off']) {
-    return { action: 'flag', hits };
+  // reported and the reason given, never whether the call is held.
+  const said = {
+    access,
+    sources: taint?.sources.map((s) => s.tool).join(', ') ?? '',
+    reason: labelText(suspicious ? 'taint.reason_steered' : 'taint.reason_tainted', {}, labels),
+  };
+  if (gate === 'block') {
+    return {
+      verdict: { action: 'block', hits, rejection: labelText('taint.blocked', said, labels) },
+    };
   }
-  const read = taint?.sources.map((s) => s.tool).join(', ') ?? '';
-  const reason = labelText(
-    suspicious ? 'taint.reason_steered' : 'taint.reason_tainted',
-    {},
-    labels,
-  );
   return {
-    action: 'block',
-    hits,
-    rejection: labelText('taint.blocked', { access, sources: read, reason }, labels),
+    verdict: { action: 'flag', hits },
+    ...(gate === 'confirm' ? { confirm: labelText('taint.confirm', said, labels) } : {}),
   };
 }
 
 export {
   checkTaintGate,
   composeToolText,
-  guardShownValue,
   guardToolFailureText,
   guardToolResult,
+  guardToolValue,
   inspectToolArguments,
   isRemoteOrigin,
   isSuspicious,

@@ -17,18 +17,32 @@ import type { TraceActor } from '../client/trace-story.ts';
 
 export type TraceFill = 'clear' | 'hatch' | 'shade1' | 'shade2' | 'shade3' | 'failed';
 
-const SOLID: Readonly<Record<Exclude<TraceFill, 'hatch'>, string>> = {
-  clear: 'light-dark(#0d1e37, #b4c6e2)',
-  shade1: 'light-dark(#3b5580, #6582ad)',
-  shade2: 'light-dark(#7f95b7, #3b5078)',
-  shade3: 'light-dark(#bcc8da, #22345a)',
-  failed: 'light-dark(#8e2a28, #cd5f55)',
-};
-const HATCH_BASE = 'light-dark(#e4e7ec, #2b2f36)';
-const HATCH_STRIPE = 'light-dark(#9aa3b1, #6b727d)';
+// why: Each paint is a `--theorem-trace-*` property with Theorem's colour behind it, so a host
+// sets its own in CSS. Plain string literals, so a style checker can follow an import to them.
+const TRACE_CLEAR = 'var(--theorem-trace-clear, light-dark(#0d1e37, #b4c6e2))';
+const TRACE_SHADE_1 = 'var(--theorem-trace-shade-1, light-dark(#3b5580, #6582ad))';
+const TRACE_SHADE_2 = 'var(--theorem-trace-shade-2, light-dark(#7f95b7, #3b5078))';
+const TRACE_SHADE_3 = 'var(--theorem-trace-shade-3, light-dark(#bcc8da, #22345a))';
+const HATCH_BASE = 'var(--theorem-trace-hatch-base, light-dark(#e4e7ec, #2b2f36))';
+const HATCH_STRIPE = 'var(--theorem-trace-hatch-stripe, light-dark(#9aa3b1, #6b727d))';
+/** Whatever failed: oxblood, deep in light mode and softened in dark. */
+export const TRACE_FAILED = 'var(--theorem-trace-failed, light-dark(#8e2a28, #cd5f55))';
 
-/** Text that leads a chart's headline, in the clear series' colour. */
-const TRACE_ACCENT = SOLID.clear;
+const SOLID: Readonly<Record<Exclude<TraceFill, 'hatch'>, string>> = {
+  clear: TRACE_CLEAR,
+  shade1: TRACE_SHADE_1,
+  shade2: TRACE_SHADE_2,
+  shade3: TRACE_SHADE_3,
+  failed: TRACE_FAILED,
+};
+
+/** The size of a chart's axis and row labels. */
+export const TRACE_TICK_SIZE = 'var(--theorem-trace-tick-size, 11px)';
+/** How a chart's axis labels are drawn. */
+export const TRACE_TICK = {
+  fill: 'var(--color-text-secondary)',
+  fontSize: TRACE_TICK_SIZE,
+} as const;
 
 /** Corner radius of every bar, in pixels. */
 export const TRACE_RADIUS = 4;
@@ -135,7 +149,7 @@ export function ChartBody({
         </Text>
         {note ? (
           <Text type="supporting" hasTabularNumbers>
-            <span style={{ color: TRACE_ACCENT }}>{note}</span>
+            <span style={{ color: TRACE_CLEAR }}>{note}</span>
           </Text>
         ) : null}
       </div>

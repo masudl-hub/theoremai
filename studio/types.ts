@@ -1,4 +1,4 @@
-import type { ToolBackground } from '@theoremjs/agents/kernel';
+import type { ClientRenderable, ToolBackground } from '@theoremjs/agents/kernel';
 import {
   type AuthUnauthenticatedPolicy,
   type CustomToolType,
@@ -51,6 +51,8 @@ export type StudioToolSpecSeed = {
   after?: boolean;
   /** When the model gets its reply while the body goes on. */
   background?: ToolBackground;
+  /** The fields of a function tool's call that are made for the person. */
+  clientRenderable?: ClientRenderable;
   endpoint?: string;
   method?: HttpMethod;
   headersJson?: string;
@@ -71,6 +73,12 @@ export type StudioToolSpecSeed = {
   stageAgentKey?: string;
   /** An agent tool's calls in one turn of its caller; `null` or absent: no cap but max steps. */
   maxCallsPerTurn?: number | null;
+  /** An agent tool's words for the model on each field of its agent's input, by field. */
+  fieldText?: Record<string, string>;
+  /** The fields of its agent's input that an agent tool keeps for the host: the model never fills them. */
+  hostOnly?: string[];
+  /** An agent tool's fields the model fills for the host, which its agent never reads, as JSON Schema by field. */
+  hostFields?: Record<string, Record<string, unknown>>;
   /**
    * The kind of credential the tool expects, or none.
    *

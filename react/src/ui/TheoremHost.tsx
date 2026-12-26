@@ -1,7 +1,6 @@
 import { Banner } from '@astryxdesign/core/Banner';
 import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { HStack } from '@astryxdesign/core/HStack';
-import type { IconType } from '@astryxdesign/core/Icon';
 import { useLocale } from '@astryxdesign/core/i18n';
 import { List, ListItem } from '@astryxdesign/core/List';
 import { Selector, SelectorOption } from '@astryxdesign/core/Selector';
@@ -10,7 +9,6 @@ import { Text } from '@astryxdesign/core/Text';
 import { Token } from '@astryxdesign/core/Token';
 import type { DefinedTheme } from '@astryxdesign/core/theme';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconMathFunction, IconWorld } from '@tabler/icons-react';
 import type { HttpOptions, PageTools } from '@theoremjs/web/client';
 import {
   createHostTransport,
@@ -41,16 +39,26 @@ import {
   ResponseColumn,
   RunBar,
 } from './ConsoleFrame.tsx';
-import { type LabelText, liveDuration, type TheoremLabels, workDuration } from './labels.ts';
-import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
-import { MarkdownPluginsProvider } from './markdown-plugins.tsx';
-import { IconMcp } from './mcp-icon.tsx';
+import { Icons, type TheoremIconGlyph } from './icons.ts';
+import {
+  keyNamer,
+  type LabelText,
+  liveDuration,
+  type TheoremLabels,
+  type ToolLabelCase,
+  toolLabelText,
+  toolNameLabel,
+  workDuration,
+} from './labels.ts';
+import { useLabels, useToolLabelCase } from './labels-provider.tsx';
+import type { MediaViewer } from './media-viewer.tsx';
 import { PaneFailure, PaneLoading } from './PaneState.tsx';
 import { SchemaFields } from './SchemaFields.tsx';
+import { TheoremSurface } from './TheoremSurface.tsx';
 import { ApprovalCard, AuthChallengeCard } from './ToolGateCard.tsx';
 import { ToolResult } from './ToolResult.tsx';
 import { useTraceInspector } from './TraceInspectorPanel.tsx';
-import { TheoremThemeProvider } from './theme.tsx';
+import type { ResolveMedia } from './tool-media.tsx';
 
 export type TheoremHostProps = {
   /** Where `createTheoremHostHandler` is mounted. Default `/api/host`. Ignored when `transport` is set. */
@@ -66,11 +74,29 @@ export type TheoremHostProps = {
   /** Replacement lines by locale, for any `@theorem.*` or `@astryx.*` key. */
   labels?: TheoremLabels;
   /**
+   * How a tool's activity label is cased where it stands alone, as a call's heading and its
+   * status. Default `'as-written'`: the label as the profile wrote it.
+   * `'sentence'` raises its first character.
+   */
+  toolLabelCase?: ToolLabelCase;
+  /**
    * Colour code the reply left untagged: a fence with no language is read and, when it is plainly
    * one of JavaScript, TypeScript, Python, shell, JSON, CSS, HTML, XML, YAML, or Markdown, shown as it.
    * A fence with a language is never changed. Off by default.
    */
   detectCodeLanguage?: boolean;
+  /**
+   * Turns a reference a tool returned (`{ type, mimeType, uri }`) into an address the page may
+   * load, under the viewer's own sign-in, or `null`. Without it, or on `null`, the reference shows
+   * as a named file.
+   */
+  resolveMedia?: ResolveMedia;
+  /**
+   * The viewer every picture and video opens in: the transcript's, a tool's, a decision's and a
+   * form field's. It is given the items, which one shows, and whether it is open; each item names
+   * the saved file it came from, when there is one. Default: Astryx's Lightbox, with zoom.
+   */
+  mediaViewer?: MediaViewer;
   /** Widest the column may grow, as a CSS length. Default `960px`. */
   maxWidth?: string;
   /**
@@ -116,17 +142,18 @@ function checkRequest(t: LabelText, tool: HostToolView, text: string): RequestCh
     return { ok: false, note: t('@theorem.decision.invalid_json') };
   }
   if (!isRow(input)) return { ok: false, note: t('@theorem.decision.invalid_json') };
-  const missing = missingFields(tool.inputSchema, input);
+  const missing = missingFields(tool.inputSchema, input, '', keyNamer(t));
   if (missing.length > 0)
     return { ok: false, note: t('@theorem.host.missing', { fields: missing.join(', ') }), input };
   return { ok: true, input };
 }
 
 /** The kind's icon. The same glyphs the studio uses for a tool's type. */
-const KIND_ICON: Record<HostToolKind, IconType> = {
-  function: IconMathFunction,
-  http: IconWorld,
-  mcp: IconMcp,
+const KIND_ICON: Record<HostToolKind, TheoremIconGlyph> = {
+  function: Icons.toolFunction,
+  http: Icons.toolHttp,
+  mcp: Icons.toolMcp,
+  agent: Icons.toolAgent,
 };
 
 /** The most room a row of the tool menu takes, and the lines of description it shows. */
@@ -159,11 +186,18 @@ function callActivity(
   t: LabelText,
   call: TheoremHostCall,
   now: number,
+  labelCase: ToolLabelCase,
 ): {
   label: string;
   duration: string | null;
 } {
-  const label = call.call ? toolCallLabel(call.call) : call.name;
+  const label = call.call
+    ? toolCallLabel(
+        call.call,
+        (name) => toolNameLabel(t, name),
+        (activity) => toolLabelText(activity, labelCase),
+      )
+    : toolNameLabel(t, call.name, call.name);
   const duration = call.isRunning
     ? liveDuration(t, now - call.startedAt)
     : call.elapsedMs == null
@@ -233,7 +267,7 @@ function CallSettled({ call, activity }: { call: TheoremHostCall; activity: Reac
           </Arrive>
         ) : null}
         {state?.phase === 'complete' ? (
-          <ToolResult output={state.output} parts={state.parts} />
+          <ToolResult output={state.output} parts={'parts' in state ? state.parts : undefined} />
         ) : null}
         {call.isRunning ? null : <Arrive>{activity}</Arrive>}
       </VStack>
@@ -251,7 +285,7 @@ function CallOutcome({
 }) {
   const t = useLabels();
   const now = useSecondTicker(call.isRunning);
-  const { label, duration } = callActivity(t, call, now);
+  const { label, duration } = callActivity(t, call, now, useToolLabelCase());
   if (responseFills(call)) return <PaneLoading label={label} since={call.startedAt} />;
   const activity = (
     <Text size="sm" color="secondary">
@@ -589,7 +623,10 @@ export function TheoremHost({
   theme,
   mode,
   labels,
+  toolLabelCase,
   detectCodeLanguage,
+  resolveMedia,
+  mediaViewer,
   ...rest
 }: TheoremHostProps) {
   const httpRef = useRef(http);
@@ -599,12 +636,17 @@ export function TheoremHost({
     [transport, endpoint],
   );
   return (
-    <TheoremThemeProvider theme={theme} mode={mode}>
-      <TheoremLabelsProvider labels={labels}>
-        <MarkdownPluginsProvider detectCodeLanguage={detectCodeLanguage}>
-          <HostForTransport {...rest} transport={resolved} />
-        </MarkdownPluginsProvider>
-      </TheoremLabelsProvider>
-    </TheoremThemeProvider>
+    <TheoremSurface
+      theme={theme}
+      mode={mode}
+      labels={labels}
+      toolLabelCase={toolLabelCase}
+      detectCodeLanguage={detectCodeLanguage}
+      media="all"
+      resolveMedia={resolveMedia}
+      mediaViewer={mediaViewer}
+    >
+      <HostForTransport {...rest} transport={resolved} />
+    </TheoremSurface>
   );
 }

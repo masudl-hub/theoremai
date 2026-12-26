@@ -151,6 +151,14 @@ live: {
 * **`sessionResumption`**: Enables session restoration handles. When a WebSocket drops, the host can reconnect using the existing handle rather than creating a fresh session.
 * **`resumed`**: Configures re-engagement phrasing when a caller reconnects. If the caller was disconnected for longer than `afterMs` (default: 15 seconds), the model receives `prompt` and speaks to acknowledge the reconnection.
 
+By default, a session with no `history` and no `providerState` is a new call, and gets the `greeting`. Any other session is a resume. If your host knows better, set `opens` on the `runSession` request. A vessel that calls dispatch again the next day has history, but it is a new call:
+
+```ts
+await runSession({ profile: 'harbor.live_dispatch', history, opens: 'new' });
+```
+
+`opens: 'continuing'` gives the `resumed` prompt once `awayMs` reaches `afterMs`, also when the session has no checkpoint.
+
 ---
 
 ## Invoking Live Sessions: `runSession()`

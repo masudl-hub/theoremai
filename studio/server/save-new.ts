@@ -145,7 +145,7 @@ function commonFolder(files: readonly string[], fallback: string): string {
   return best;
 }
 
-/** `registerLogWatering` for the tool `log_watering`, `registerGemini` for the provider `gemini`: unique among `taken`. */
+/** `registerLogLoan` for the tool `log_loan`, `registerGemini` for the provider `gemini`: unique among `taken`. */
 function registerName(id: string, taken: Set<string>): string {
   const words = id.split(/[^A-Za-z0-9]+/).filter(Boolean);
   const base = `register${words.map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join('')}`;

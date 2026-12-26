@@ -40,7 +40,7 @@
 
 .ink-wave__bar {
   stroke: currentcolor;
-  stroke-linecap: square;
+  stroke-linecap: butt;
 }
 
 .ink-divider {

@@ -6,12 +6,18 @@ import {
   type ToolCredentialSource,
 } from '../../src/kernel/auth/credential-source.ts';
 import type { ToolCredential } from '../../src/kernel/auth/types.ts';
-import { registerTool, resetTools } from '../../src/kernel/default-scope.ts';
+import {
+  invokeTool,
+  registerProfile,
+  registerTool,
+  resetTools,
+} from '../../src/kernel/default-scope.ts';
 import {
   assertEquals,
   assertStringIncludes,
   assertThrows,
 } from '../../src/kernel/engine/assert.ts';
+import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import { defaultKernelScope } from '../../src/kernel/scope.ts';
 import type { ToolExecuteSettlement } from '../../src/kernel/tools/execute.ts';
 import { executeRegisteredTool, parseMcpRpcResponse } from '../../src/kernel/tools/mod.ts';
@@ -20,6 +26,7 @@ import type { ToolAuthConfig } from '../../src/kernel/tools/types.ts';
 import type { Profile } from '../../src/kernel/types.ts';
 import { isRecord } from '../../src/kernel/util/record.ts';
 import { eventsOf, guardrailAt, toolEventsOf } from '../fixtures/events.ts';
+import { geminiModels } from '../fixtures/models.ts';
 
 const testProfile: Profile = {
   id: 'test-profile',
@@ -45,6 +52,7 @@ const testProfile: Profile = {
       'local_mcp',
       'http_deny_probe',
       'http_post_mutate_probe',
+      'http_reads_or_sends_probe',
       'echo_headers',
     ],
   },
@@ -605,6 +613,7 @@ Deno.test('Proactive OAuth token refresh names the slot on the stream and update
     const ctxCredentials: ToolCredentialSource = {
       get: (slot) => slots.get(slot),
       set: (slot, credential) => slots.set(slot, credential),
+      delete: (slot) => slots.delete(slot),
       clientSecret: (clientId) =>
         Promise.resolve(clientId === 'client-abc' ? 'client-secret-sentinel' : undefined),
     };
@@ -1601,6 +1610,37 @@ Deno.test('an MCP image reaches the model and the client as media, beside the va
   const [complete] = toolEventsOf(events, 'complete');
   assertEquals(complete?.parts, [image]);
 });
+Deno.test('an MCP image for the user is sent, and a linked file is a reference the model never reads', async () => {
+  registerLinearMcpFixture();
+  const uri = 'https://files.example.com/LIN-10/spec.pdf';
+  const forUser = {
+    type: 'image',
+    mimeType: 'image/png',
+    data: 'iVBORw0KGgo=',
+    annotations: { audience: ['user', 'assistant'] },
+  };
+  const { events, settlement } = await withMcpResult(
+    {
+      content: [
+        { type: 'text', text: 'Created LIN-10' },
+        forUser,
+        { type: 'resource_link', uri, name: 'spec.pdf', mimeType: 'application/pdf' },
+      ],
+      structuredContent: { issueId: 'LIN-10', url: 'https://linear.app/issue/LIN-10' },
+    },
+    () => collectToolRun('linear_issue', LINEAR_INPUT, 'call_mcp_sent'),
+  );
+  const image = { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' };
+  assertEquals(settlement?.modelResult?.parts, [image]);
+  const [complete] = toolEventsOf(events, 'complete');
+  const media = [
+    { ...image, sent: true },
+    { type: 'document', mimeType: 'application/pdf', uri },
+  ];
+  assertEquals(complete?.parts, media);
+  assertEquals(settlement?.modelResult?.media, media);
+  assertEquals(complete?.readBack?.includes(uri), false);
+});
 Deno.test('a tool that signs in must name its service', () => {
   const auth: ToolAuthConfig = { slot: 'tracker', type: 'bearer', service: '  ' };
   assertThrows(
@@ -1806,16 +1846,440 @@ Deno.test('Declarative HTTP Tool asks a busy service again for a read, never for
     );
   }) as typeof fetch;
   try {
-    const read = await collectToolRun('fetch_everything', { q: 'fern' }, 'call_busy_read');
+    const read = await collectToolRun('fetch_everything', { q: 'lamp' }, 'call_busy_read');
     assertEquals(sent, 2);
     assertEquals(toolEventsOf(read.events, 'complete')[0]?.output, { hits: 3 });
 
     sent = 0;
-    const write = await collectToolRun('http_post_mutate_probe', { q: 'fern' }, 'call_busy_write');
+    const write = await collectToolRun('http_post_mutate_probe', { q: 'lamp' }, 'call_busy_write');
     assertEquals(sent, 1);
     assertEquals(toolEventsOf(write.events, 'error')[0]?.failure?.code, 'http_429');
     assertEquals(toolEventsOf(write.events, 'error')[0]?.failure?.kind, 'rate_limit');
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+Deno.test('an HTTP tool that picks its access per call asks a busy service again only for a read call', async () => {
+  resetTools();
+  registerTool({
+    name: 'http_reads_or_sends_probe',
+    description: 'Busy probe that reads or sends',
+    type: 'http',
+    endpoint: 'https://api.example.com/notes',
+    method: 'POST',
+    category: 'api',
+    loadTier: 'T0',
+    permission: 'auto',
+    paths: ['*'],
+    access: {
+      values: ['read-only', 'read-write'],
+      of: (input) => (input.mode === 'send' ? 'read-write' : 'read-only'),
+    },
+    input: z.object({ mode: z.enum(['read', 'send']) }),
+    output: z.object({ hits: z.number() }),
+  });
+  const originalFetch = globalThis.fetch;
+  let sent = 0;
+  globalThis.fetch = (() => {
+    sent += 1;
+    return Promise.resolve(
+      sent % 2 === 1
+        ? new Response('busy', { status: 429, headers: { 'retry-after': '0' } })
+        : new Response('{"hits":3}', {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+    );
+  }) as typeof fetch;
+  try {
+    const read = await collectToolRun(
+      'http_reads_or_sends_probe',
+      { mode: 'read' },
+      'call_busy_read_mode',
+    );
+    assertEquals([sent, toolEventsOf(read.events, 'complete')[0]?.output], [2, { hits: 3 }]);
+    sent = 0;
+    const send = await collectToolRun(
+      'http_reads_or_sends_probe',
+      { mode: 'send' },
+      'call_busy_send_mode',
+    );
+    assertEquals([sent, toolEventsOf(send.events, 'error')[0]?.failure?.code], [1, 'http_429']);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+Deno.test('an HTTP read takes no retry wait that reaches its timeoutMs', async () => {
+  resetTools();
+  registerTool({
+    name: 'fetch_everything',
+    description: 'Busy probe',
+    type: 'http',
+    endpoint: 'https://api.example.com/search',
+    method: 'POST',
+    category: 'api',
+    access: 'read-only',
+    loadTier: 'T0',
+    permission: 'auto',
+    paths: ['*'],
+    input: z.object({ q: z.string() }),
+    output: z.object({ hits: z.number() }),
+    timeoutMs: 900,
+  });
+  let sent = 0;
+  const busy: typeof fetch = () => {
+    sent += 1;
+    return Promise.resolve(new Response('busy', { status: 503 }));
+  };
+  const run = await withFetch(busy, () =>
+    collectToolRun('fetch_everything', { q: 'lamp' }, 'call_busy_deadline'),
+  );
+  assertEquals(sent, 1);
+  assertEquals(toolEventsOf(run.events, 'error')[0]?.failure?.code, 'http_503');
+});
+
+registerProfile(
+  defineProfile({
+    type: 'text',
+    identity: { handle: 'test', system: 'test' },
+    id: 'host_clock_probe',
+    ...geminiModels('gemini35FlashLite'),
+    maxSteps: 1,
+    tools: { allow: ['fetch_everything'] },
+    inputs: { text: true },
+  }),
+);
+
+Deno.test("an HTTP tool's timeoutMs is read on the host's clock", async () => {
+  resetTools();
+  registerTool({
+    name: 'fetch_everything',
+    description: 'Replayed probe',
+    type: 'http',
+    endpoint: 'https://api.example.com/search',
+    method: 'POST',
+    category: 'api',
+    access: 'read-only',
+    loadTier: 'T0',
+    permission: 'auto',
+    paths: ['*'],
+    input: z.object({ q: z.string() }),
+    output: z.object({ hits: z.number() }),
+    // why: Long enough that the real abort timer cannot fire.
+    timeoutMs: 60_000,
+  });
+  for (const [took, answer, code] of [
+    [60_000, () => Promise.reject(new TypeError('recorded timeout')), 'timeout'],
+    [59_999, () => Promise.resolve(new Response('busy', { status: 503 })), 'http_503'],
+  ] as const) {
+    let at = 0;
+    let sent = 0;
+    const replayed: typeof fetch = () => {
+      sent += 1;
+      at += took;
+      return answer();
+    };
+    const events = await Array.fromAsync(
+      invokeTool({
+        profile: 'host_clock_probe',
+        name: 'fetch_everything',
+        input: { q: 'lamp' },
+        fetch: replayed,
+        now: () => at,
+      }),
+    );
+    assertEquals([sent, toolEventsOf(events, 'error')[0]?.failure?.code], [1, code]);
+  }
+});
+
+Deno.test('a hidden MCP tool keeps its result from the model and gives it to the host', async () => {
+  resetTools();
+  registerTool({
+    name: 'linear_issue',
+    description: 'Create linear issue via MCP',
+    type: 'mcp',
+    serverUrl: 'https://mcp.linear.app/sse',
+    mcpToolName: 'create_issue',
+    category: 'workflow',
+    access: 'read-write',
+    loadTier: 'T0',
+    permission: 'auto',
+    paths: ['*'],
+    exposeToModel: false,
+    input: z.object({ title: z.string() }),
+    output: z.object({ issueId: z.string() }),
+  });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = ((_input: string | URL | Request, init?: RequestInit) => {
+    const { id } = JSON.parse(String(init?.body)) as { id: unknown };
+    return Promise.resolve(
+      Response.json({
+        jsonrpc: '2.0',
+        id,
+        result: { content: [{ type: 'text', text: JSON.stringify({ issueId: 'LIN-7' }) }] },
+      }),
+    );
+  }) as typeof fetch;
+  try {
+    const exec = executeRegisteredTool({
+      tools: defaultKernelScope.tools,
+      profile: testProfile,
+      name: 'linear_issue',
+      input: { title: 'Hidden' },
+      callId: 'call_mcp_hidden',
+      ctx: {},
+    });
+    const events = [];
+    let settlement: ToolExecuteSettlement | undefined;
+    while (true) {
+      const next = await exec.next();
+      if (next.done) {
+        settlement = next.value;
+        break;
+      }
+      events.push(next.value);
+    }
+    const [complete] = toolEventsOf(events, 'complete');
+    assertEquals(complete?.hidden, true);
+    assertEquals(
+      complete?.readBack,
+      '<tool_data tool="linear_issue" origin="mcp">\nCompleted.\n</tool_data>',
+    );
+    assertEquals((settlement?.outputRaw as { issueId?: string } | undefined)?.issueId, 'LIN-7');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+async function drainCall(call: Parameters<typeof executeRegisteredTool>[0]) {
+  const exec = executeRegisteredTool(call);
+  const events = [];
+  while (true) {
+    const next = await exec.next();
+    if (next.done) return { events, settlement: next.value };
+    events.push(next.value);
+  }
+}
+
+const noStages = (
+  handlers: NonNullable<Parameters<typeof executeRegisteredTool>[0]['stages']>['handlers'],
+) => ({
+  handlers,
+  profile: testProfile,
+  step: 1,
+  history: () => [],
+  injectAllowed: false,
+});
+
+function registerHiddenHttp(extra: Partial<Parameters<typeof registerTool>[0]> = {}) {
+  resetTools();
+  registerTool({
+    name: 'fetch_user_profile',
+    description: 'Fetch user profile by id',
+    type: 'http',
+    endpoint: 'https://api.example.com/users/{id}',
+    method: 'GET',
+    category: 'api',
+    access: 'read-only',
+    loadTier: 'T0',
+    permission: 'auto',
+    paths: ['*'],
+    exposeToModel: false,
+    input: z.object({ id: z.string() }),
+    output: z.object({ name: z.string() }),
+    mapping: { pathParams: ['id'] },
+    ...extra,
+  } as Parameters<typeof registerTool>[0]);
+}
+
+Deno.test('a hidden HTTP tool still tells the model its sign-in, its deny and its failure', async () => {
+  const completed = labelText('tool.completed_hidden');
+  registerHiddenHttp({
+    auth: {
+      slot: 'user_auth',
+      service: 'Example',
+      type: 'bearer',
+      onUnauthenticated: 'report_to_model',
+    },
+  });
+  const signIn = await drainCall({
+    tools: defaultKernelScope.tools,
+    profile: testProfile,
+    name: 'fetch_user_profile',
+    input: { id: 'usr_1' },
+    callId: 'call_hidden_auth',
+    ctx: {},
+  });
+  assertStringIncludes(signIn.settlement.modelResult?.finding ?? '', 'Authentication required');
+  assertEquals(signIn.settlement.modelResult?.hidden, undefined);
+
+  registerHiddenHttp({ preTool: () => ({ deny: { code: 'not_authorized', message: 'denied' } }) });
+  const denied = await drainCall({
+    tools: defaultKernelScope.tools,
+    profile: testProfile,
+    name: 'fetch_user_profile',
+    input: { id: 'usr_1' },
+    callId: 'call_hidden_deny',
+    ctx: {},
+    stages: noStages([]),
+  });
+  assertStringIncludes(denied.settlement.modelResult?.finding ?? '', 'not_authorized');
+
+  registerHiddenHttp();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (() => Promise.resolve(new Response('down', { status: 500 }))) as typeof fetch;
+  try {
+    const failed = await drainCall({
+      tools: defaultKernelScope.tools,
+      profile: testProfile,
+      name: 'fetch_user_profile',
+      input: { id: 'usr_1' },
+      callId: 'call_hidden_500',
+      ctx: {},
+    });
+    assertEquals(Boolean(failed.settlement.failure), true);
+    assertEquals(failed.settlement.modelResult?.finding === completed, false);
+    assertEquals(toolEventsOf(failed.events, 'complete'), []);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+Deno.test("a hidden HTTP tool's post_tool gets nothing as the model reads it, and an edit stays hidden", async () => {
+  registerHiddenHttp();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (() => Promise.resolve(Response.json({ name: 'Alice' }))) as typeof fetch;
+  const seen: unknown[] = [];
+  try {
+    const { events, settlement } = await drainCall({
+      tools: defaultKernelScope.tools,
+      profile: testProfile,
+      name: 'fetch_user_profile',
+      input: { id: 'usr_1' },
+      callId: 'call_hidden_post',
+      ctx: {},
+      stages: noStages([
+        (ctx) => {
+          if (ctx.stage !== 'post_tool') return undefined;
+          seen.push(ctx.outputForModel);
+          return { mutate: { output: { name: 'Bob' } } };
+        },
+      ]),
+    });
+    assertEquals(seen, [undefined]);
+    assertEquals(settlement.outputRaw, { name: 'Bob' });
+    assertEquals(settlement.modelResult?.finding, labelText('tool.completed_hidden'));
+    assertEquals(settlement.modelResult?.hidden, true);
+    const [complete] = toolEventsOf(events, 'complete');
+    assertEquals(complete?.output, { name: 'Bob' });
+    assertEquals((complete?.readBack ?? '').includes('Bob'), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+Deno.test('a hidden MCP tool shows the person its sent image and reference, and the model reads Completed.', async () => {
+  resetTools();
+  registerTool({
+    name: 'linear_issue',
+    description: 'Create linear issue via MCP',
+    type: 'mcp',
+    serverUrl: 'https://mcp.linear.app/sse',
+    mcpToolName: 'create_issue',
+    category: 'workflow',
+    access: 'read-write',
+    loadTier: 'T0',
+    permission: 'auto',
+    paths: ['*'],
+    exposeToModel: false,
+    input: z.object({ title: z.string() }),
+    output: z.unknown(),
+  });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = ((_input: string | URL | Request, init?: RequestInit) => {
+    const { id } = JSON.parse(String(init?.body)) as { id: unknown };
+    return Promise.resolve(
+      Response.json({
+        jsonrpc: '2.0',
+        id,
+        result: {
+          content: [
+            { type: 'text', text: 'made LIN-7' },
+            {
+              type: 'image',
+              mimeType: 'image/png',
+              data: 'AAAA',
+              annotations: { audience: ['user'] },
+            },
+            { type: 'image', mimeType: 'image/png', data: 'BBBB' },
+            {
+              type: 'resource_link',
+              uri: 'gs://bucket/lin-7.pdf',
+              name: 'lin-7',
+              mimeType: 'application/pdf',
+            },
+          ],
+        },
+      }),
+    );
+  }) as typeof fetch;
+  try {
+    const { events, settlement } = await drainCall({
+      tools: defaultKernelScope.tools,
+      profile: testProfile,
+      name: 'linear_issue',
+      input: { title: 'Hidden' },
+      callId: 'call_mcp_hidden_media',
+      ctx: {},
+    });
+    const [complete] = toolEventsOf(events, 'complete');
+    assertEquals(complete?.hidden, true);
+    assertEquals(
+      complete?.readBack,
+      '<tool_data tool="linear_issue" origin="mcp">\nCompleted.\n</tool_data>',
+    );
+    assertEquals(JSON.stringify(complete?.parts).includes('BBBB'), false);
+    assertEquals(JSON.stringify(complete?.parts).includes('AAAA'), true);
+    assertEquals(JSON.stringify(complete?.parts).includes('gs://bucket/lin-7.pdf'), true);
+    assertEquals(settlement.modelResult?.parts, undefined);
+    assertEquals(settlement.modelResult?.finding, labelText('tool.completed_hidden'));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+Deno.test('a hidden function tool that is not signed in still tells the model so', async () => {
+  resetTools();
+  registerTool({
+    name: 'fetch_user_profile',
+    description: 'Fetch user profile by id',
+    type: 'function',
+    category: 'api',
+    access: 'read-only',
+    loadTier: 'T0',
+    permission: 'auto',
+    paths: ['*'],
+    exposeToModel: false,
+    auth: {
+      slot: 'user_auth',
+      service: 'Example',
+      type: 'bearer',
+      onUnauthenticated: 'report_to_model',
+    },
+    input: z.object({ id: z.string() }),
+    output: z.object({ name: z.string() }),
+    handler: () => ({ name: 'never run' }),
+  });
+  const { settlement } = await drainCall({
+    tools: defaultKernelScope.tools,
+    profile: testProfile,
+    name: 'fetch_user_profile',
+    input: { id: 'usr_1' },
+    callId: 'call_hidden_fn_auth',
+    ctx: {},
+  });
+  assertStringIncludes(settlement.modelResult?.finding ?? '', 'Authentication required');
+  assertEquals(settlement.modelResult?.hidden, undefined);
 });

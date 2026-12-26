@@ -21,6 +21,8 @@ import {
   ChartCard,
   TRACE_GAP,
   TRACE_RADIUS,
+  TRACE_TICK,
+  TRACE_TICK_SIZE,
   type TraceFill,
   TraceSwatch,
   traceFill,
@@ -38,7 +40,6 @@ import {
 const CHART_PX = 140;
 /** Height of one row of a ranking, in pixels. */
 const BAR_ROW_PX = 22;
-const TICK = { fill: 'var(--color-text-secondary)', fontSize: 11 } as const;
 const BAR = {
   radius: TRACE_RADIUS,
   stroke: TRACE_GAP,
@@ -137,14 +138,14 @@ function TimeCard({ chart }: { chart: TimeChart }) {
           >
             <XAxis
               dataKey={chart.x}
-              tick={TICK}
+              tick={TRACE_TICK}
               tickLine={false}
               axisLine={false}
               tickFormatter={formats.tick}
               minTickGap={16}
             />
             <YAxis
-              tick={TICK}
+              tick={TRACE_TICK}
               tickLine={false}
               axisLine={false}
               width={36}
@@ -244,7 +245,7 @@ function CategoryCard({ chart }: { chart: CategoryChart }) {
               type="category"
               dataKey="id"
               width={104}
-              tick={TICK}
+              tick={TRACE_TICK}
               tickLine={false}
               axisLine={false}
               interval={0}
@@ -264,7 +265,7 @@ function CategoryCard({ chart }: { chart: CategoryChart }) {
               label={{
                 position: 'right',
                 fill: 'var(--color-text-secondary)',
-                fontSize: 11,
+                fontSize: TRACE_TICK_SIZE,
                 formatter: (value) => formats.number(Number(value), chart.series.unit),
               }}
             >

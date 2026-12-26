@@ -76,6 +76,7 @@ function usageOf(root: TraceSpan): TrialUsage {
   const toolUse = numberAttribute(root, 'theorem.usage.tool_use.input_tokens');
   const costUsd = numberAttribute(root, 'theorem.usage.cost_usd');
   const partial = root.attributes['theorem.usage.cost_partial'] === true;
+  const priced = root.attributes['theorem.usage.cost_kind'] === 'estimated';
   const estimated = root.attributes['theorem.usage.estimated'];
   const tokens: TurnTokens = {
     input,
@@ -87,7 +88,13 @@ function usageOf(root: TraceSpan): TrialUsage {
     ...(toolUse === undefined ? {} : { toolUse }),
     ...(costUsd === undefined
       ? {}
-      : { cost: { usd: costUsd, ...(partial ? { partial: true as const } : {}) } }),
+      : {
+          cost: {
+            usd: costUsd,
+            ...(partial ? { partial: true as const } : {}),
+            ...(priced ? { estimated: true as const } : {}),
+          },
+        }),
     ...(Array.isArray(estimated)
       ? {
           estimated: estimated.flatMap((side) =>

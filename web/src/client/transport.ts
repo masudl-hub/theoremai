@@ -1,4 +1,6 @@
 import {
+  type AskResponse,
+  askResponseSchema,
   type GateReference,
   gateReferenceSchema,
   TOOL_GATE_KINDS,
@@ -22,15 +24,16 @@ import {
   errorKindSchema,
   type GateDecision,
   isAbortError,
+  pageFailureSchema,
   TheoremError,
   TURN_EVENT_SCHEMAS,
   type TurnEvent,
-  type TurnHistoryMessage,
   type TurnToolSnapshot,
   throwIfAborted,
   turnEventSchema,
-  turnHistoryMessageSchema,
   turnToolSnapshotSchema,
+  type UserPart,
+  userPartSchema,
   z,
 } from '@theoremjs/agents';
 import {
@@ -46,7 +49,7 @@ import {
 import type { Equals } from '@theoremjs/agents/kernel';
 import type { PagePart } from './tool-resume.ts';
 import type { TraceFeed } from './trace-feed.ts';
-import { transcriptBlockSchema } from './transcript-schema.ts';
+import { pageBlockSchema, transcriptBlockSchema } from './transcript-schema.ts';
 import {
   checkWire,
   type MalformedEvent,
@@ -65,6 +68,16 @@ true satisfies Equals<z.infer<typeof encodedBlob>, EncodedBlob>;
 /** Turn input as sent over the wire (media is base64-encoded). */
 export type TheoremTurnInput = {
   text?: string;
+  /**
+   * The message's words and refs in order, when it names the host's objects. The server writes
+   * `text` from them, so a `text` sent beside them is not read.
+   */
+  parts?: UserPart[];
+  /**
+   * The person's answers to the card the conversation waits on. The server checks them against
+   * that card and writes `text` from them, so a `text` or `parts` sent beside them is refused.
+   */
+  answers?: AskResponse;
   attachments?: EncodedBlob[];
   voice?: EncodedBlob[];
   /** The value chosen for each of the profile's `inputs.options`. */
@@ -76,6 +89,8 @@ const theoremTurnInput = z.object({
   options: z.record(z.string(), z.string()).optional(),
   context: z.unknown().optional(),
   text: z.string().optional(),
+  parts: z.array(userPartSchema).optional(),
+  answers: askResponseSchema.optional(),
   attachments: z.array(encodedBlob).optional(),
   voice: z.array(encodedBlob).optional(),
 });
@@ -142,8 +157,13 @@ export type TheoremTurnRequest = {
   effort?: string;
   /** For a host that lets its page choose (`pageStatesTurn`); any other host refuses it. */
   stated?: StatedTurn;
-  /** Client-generated id so mid-turn steers can find this turn's inbox. */
+  /** Client-generated id so a steer or stop sent while the reply goes on can find this reply. */
   turnId?: string;
+  /**
+   * The client's id for this message. A message keeps its id when the page sends it again, so a
+   * host that saves messages itself (`intake`) saves it one time.
+   */
+  id?: string;
   /** invariant: Both issued IDs identify each paused action that this message abandons. */
   abandon?: GateReference[];
   /** The tools the person allowed for the page, for a host without a session (the studio). */
@@ -163,6 +183,7 @@ const theoremTurnRequest = z.object({
   effort: z.string().optional(),
   stated: statedTurn.optional(),
   turnId: clientId.optional(),
+  id: clientId.optional(),
   abandon: z.array(gateReferenceSchema).min(1).optional(),
   replay: theoremReplay.pick({ sessionPermissions: true }).optional(),
   transcript: z.array(transcriptBlockSchema).optional(),
@@ -198,12 +219,13 @@ export type TheoremInvokeRequest = {
   page?: PagePart;
   /** The ref of the conversation whose reply waits on the gate. */
   conversation?: string;
-  /** Client-generated id so steers sent while the reply goes on find its inbox. */
+  /** Client-generated id so a steer or stop sent while the reply goes on can find this reply. */
   turnId?: string;
   replay?: TheoremReplay;
 };
 const pagePart = z.union([
   z.strictObject({ unanswered: z.literal(true) }),
+  z.strictObject({ failed: pageFailureSchema }),
   z
     .strictObject({ output: z.unknown() })
     .refine((part) => 'output' in part)
@@ -224,25 +246,80 @@ true satisfies Equals<z.infer<typeof theoremInvokeRequest>, TheoremInvokeRequest
 /** An `/invoke` body as `createTheoremHandler` reads it. */
 export const theoremInvokeRequestSchema: z.ZodType<TheoremInvokeRequest> = theoremInvokeRequest;
 
-/** Inject user messages into an in-flight turn. */
-export type TheoremSteerRequest = {
-  turnId: string;
-  /** The client's id for this steer; the turn's `stage` event names it in `injected` once it lands. */
-  id: string;
-  inject: TurnHistoryMessage[];
-};
-const theoremSteerRequest = z.object({
-  turnId: clientId,
-  id: clientId,
-  inject: z.array(turnHistoryMessageSchema).min(1),
+/**
+ * The person's message for an in-flight reply. With `turnId`, it goes to the turn this page
+ * started. Without it, it goes to the reply that holds `conversation` now, one the view says runs
+ * elsewhere (`ConversationView.running`).
+ */
+export type TheoremSteerRequest =
+  | {
+      turnId: string;
+      /** The client's id for this steer; the turn's `stage` event names it in `injected` once it lands. */
+      id: string;
+      /**
+       * The message, as a `/turn` posts one. The host makes the user message the model reads; the
+       * words of `answers` it writes from the card the reply holds.
+       */
+      input: Pick<TheoremTurnInput, 'text' | 'parts' | 'attachments' | 'voice' | 'answers'>;
+      /** The ref of the conversation the turn replies in, when the page has one. */
+      conversation?: string;
+    }
+  | {
+      id: string;
+      input: Pick<TheoremTurnInput, 'text' | 'parts' | 'attachments' | 'voice' | 'answers'>;
+      conversation: string;
+    };
+const steerInput = theoremTurnInput.pick({
+  text: true,
+  parts: true,
+  attachments: true,
+  voice: true,
+  answers: true,
 });
+const theoremSteerRequest = z.union([
+  z.object({
+    turnId: clientId,
+    id: clientId,
+    input: steerInput,
+    conversation: z.string().min(1).optional(),
+  }),
+  z.object({ id: clientId, input: steerInput, conversation: z.string().min(1) }),
+]);
 true satisfies Equals<z.infer<typeof theoremSteerRequest>, TheoremSteerRequest>;
 /** A `/steer` body as `createTheoremHandler` reads it. */
 export const theoremSteerRequestSchema: z.ZodType<TheoremSteerRequest> = theoremSteerRequest;
 
-/** Stop an in-flight turn where it stands; its stream ends with what the reply left. */
-export type TheoremStopRequest = { turnId: string };
-const theoremStopRequest = z.object({ turnId: clientId });
+/**
+ * A message the host saved itself (`intake`), with no reply to it on this request. `landsAs` is
+ * each id a reply names the message by when it reads it: an inject's id on a `stage` line, an id
+ * in a `conversation` line's `opened`, or a block's id in the conversation.
+ */
+export type TheoremSavedMessage = { conversation: string; landsAs: string[] };
+const theoremSavedMessage = z.object({
+  conversation: z.string().min(1),
+  landsAs: z.array(z.string().min(1)).min(1),
+});
+true satisfies Equals<z.infer<typeof theoremSavedMessage>, TheoremSavedMessage>;
+
+/**
+ * What the host did with a steer. With `saved`, the host keeps the message, and the page does not
+ * send it again. Without it, the steer is in the memory of a run that keeps no conversation, and the
+ * page sends it again when the run ends without it.
+ */
+export type TheoremSteerReply = { saved?: TheoremSavedMessage };
+const theoremSteerReply = z.object({ saved: theoremSavedMessage.optional() });
+true satisfies Equals<z.infer<typeof theoremSteerReply>, TheoremSteerReply>;
+
+/**
+ * Stop an in-flight reply where it stands; its stream ends with what the reply left. With
+ * `turnId`, the turn this page started; with `conversation`, the reply that holds it now, one the
+ * view says runs elsewhere (`ConversationView.running`).
+ */
+export type TheoremStopRequest = { turnId: string } | { conversation: string };
+const theoremStopRequest = z.union([
+  z.object({ turnId: clientId }),
+  z.object({ conversation: z.string().min(1) }),
+]);
 true satisfies Equals<z.infer<typeof theoremStopRequest>, TheoremStopRequest>;
 /** A `/stop` body as `createTheoremHandler` reads it. */
 export const theoremStopRequestSchema: z.ZodType<TheoremStopRequest> = theoremStopRequest;
@@ -251,13 +328,23 @@ export const theoremStopRequestSchema: z.ZodType<TheoremStopRequest> = theoremSt
  * The ref the store issued for the conversation a run wrote: the client sends
  * it with its next request. It comes before the run's error, which ends the stream.
  * `posted` marks the write that holds the person's new message: a run that
- * fails before it leaves the message unsent.
+ * fails before it leaves the message unsent. `landsAs` says the host saved the message itself
+ * (`intake`), and is each id a reply names it by (see `TheoremSavedMessage`). `opened` is the id
+ * of each item that waited for the model and that the reply starting here reads first.
  */
-export type ConversationLine = { type: 'conversation'; ref: string; posted?: true };
+export type ConversationLine = {
+  type: 'conversation';
+  ref: string;
+  posted?: true;
+  landsAs?: string[];
+  opened?: string[];
+};
 const conversationLine = z.object({
   type: z.literal('conversation'),
   ref: z.string().min(1),
   posted: z.literal(true).optional(),
+  landsAs: z.array(z.string().min(1)).min(1).optional(),
+  opened: z.array(z.string().min(1)).min(1).optional(),
 });
 true satisfies Equals<z.infer<typeof conversationLine>, ConversationLine>;
 
@@ -267,34 +354,133 @@ export const CHAT_LINES: WireLines<TurnEvent | ConversationLine> = {
   conversation: conversationLine,
 };
 
-/** What the browser draws: the transcript, and the reply that waits on gates. */
+/**
+ * A reply that runs now, away from the page that reads it: another tab, another channel, a page
+ * reloaded while it ran. The app's store says so (`ConversationSnapshot.running`).
+ */
+export type RunningReply = {
+  /** When the reply started, in epoch milliseconds. */
+  since: number;
+  /** What the person said that the transcript does not hold yet, the messages the reply answers first. */
+  prompt: TranscriptBlock[];
+  /**
+   * When the hold the reply runs under lapses unless it is renewed, in epoch milliseconds. A page
+   * that has heard nothing by then reads the conversation again.
+   */
+  heldUntil: number;
+};
+const runningReply = z.object({
+  since: z.number(),
+  prompt: z.array(transcriptBlockSchema),
+  heldUntil: z.number(),
+});
+true satisfies Equals<z.infer<typeof runningReply>, RunningReply>;
+
+/** What the browser draws: the transcript, the reply that waits on gates, and one that runs elsewhere. */
 export type ConversationView = {
+  /** The newest page of the transcript, as the host's store pages it. */
   transcript: TranscriptBlock[];
+  /**
+   * The cursor of the blocks before `transcript`, for `transport.earlier`. Absent when `transcript`
+   * starts the conversation.
+   */
+  earlier?: string;
   /** The reply that waits on gates: its events, and its blocks as the transcript will keep them. */
   paused?: { events: TurnEvent[]; blocks: TranscriptBlock[] };
-  /** The host pushes the end of a call that still runs. `retryMs` is its wait to reopen the push. */
-  notify?: { retryMs?: number };
+  /** A reply that runs now, away from this page. The page shows it working, and can stop and steer it. */
+  running?: RunningReply;
+  /**
+   * The host pushes the end of a call that still runs. `retryMs` is its wait to reopen the push.
+   * `since` is the session's notifier mark this read was taken under, for the page's `/notify`.
+   * Unset (a host before 0.3.5), the push says `changed` as it opens.
+   */
+  notify?: { retryMs?: number; since?: string };
+  /** The host streams the lines of a reply that runs elsewhere (`transport.follow`). */
+  follow?: true;
+  /** Results wait that no reply has read: the page wakes the conversation (`transport.wake`). */
+  wake?: true;
 };
 const conversationView = z.object({
   transcript: z.array(transcriptBlockSchema),
+  earlier: z.string().min(1).optional(),
   paused: z
     .object({ events: z.array(turnEventSchema), blocks: z.array(transcriptBlockSchema) })
     .optional(),
-  notify: z.object({ retryMs: z.number().optional() }).optional(),
+  running: runningReply.optional(),
+  notify: z
+    .object({ retryMs: z.number().optional(), since: z.string().min(1).optional() })
+    .optional(),
+  follow: z.literal(true).optional(),
+  wake: z.literal(true).optional(),
 });
 true satisfies Equals<z.infer<typeof conversationView>, ConversationView>;
 
-/** Read a conversation: a `/conversation` body. */
-export type TheoremConversationRequest = { conversation: string };
-const theoremConversationRequest = z.object({ conversation: z.string().min(1) });
+/**
+ * Read a conversation: a `/conversation` body. With no `before`, the host answers its view, with
+ * the newest page of its transcript. With `before`, a cursor a view or an earlier page gave, it
+ * answers the page before it (`TheoremEarlierPage`).
+ */
+export type TheoremConversationRequest = { conversation: string; before?: string };
+const theoremConversationRequest = z.object({
+  conversation: z.string().min(1),
+  before: z.string().min(1).optional(),
+});
 true satisfies Equals<z.infer<typeof theoremConversationRequest>, TheoremConversationRequest>;
 /** A `/conversation` body as `createTheoremHandler` reads it. */
 export const theoremConversationRequestSchema: z.ZodType<TheoremConversationRequest> =
   theoremConversationRequest;
 
-/** Listen for the ends of this session's background calls: a `/notify` body. */
-export type TheoremNotifyRequest = Record<string, never>;
-const theoremNotifyRequest = z.strictObject({});
+/** A page of the transcript before a cursor: what `/conversation` answers a body with `before`. */
+export type TheoremEarlierPage = {
+  transcript: TranscriptBlock[];
+  /** The cursor of the blocks before this page. Absent when this page starts the conversation. */
+  earlier?: string;
+};
+const theoremEarlierPage = z.object({
+  transcript: z.array(transcriptBlockSchema),
+  earlier: z.string().min(1).optional(),
+});
+true satisfies Equals<z.infer<typeof theoremEarlierPage>, TheoremEarlierPage>;
+
+/** Follow the reply that runs on a conversation now: a `/follow` body. */
+export type TheoremFollowRequest = { conversation: string };
+const theoremFollowRequest = z.object({ conversation: z.string().min(1) });
+true satisfies Equals<z.infer<typeof theoremFollowRequest>, TheoremFollowRequest>;
+/** A `/follow` body as `createTheoremHandler` reads it. */
+export const theoremFollowRequestSchema: z.ZodType<TheoremFollowRequest> = theoremFollowRequest;
+
+/**
+ * Wake the conversation: the model takes up the results of its background calls that ended and it
+ * has not read, in a reply to no message. A `/wake` body. The host does nothing when no result
+ * waits, a reply waits on gates or answers a message, or another wake took them already.
+ */
+export type TheoremWakeRequest = {
+  conversation: string;
+  /** What the page sends with every message: its option picks and context. */
+  input?: Pick<TheoremTurnInput, 'options' | 'context'>;
+  model?: string;
+  effort?: string;
+  /** Client-generated id so the page can stop this reply, as it stops a message's. */
+  turnId?: string;
+};
+const theoremWakeRequest = z.object({
+  conversation: z.string().min(1),
+  input: theoremTurnInput.pick({ options: true, context: true }).optional(),
+  model: z.string().optional(),
+  effort: z.string().optional(),
+  turnId: clientId.optional(),
+});
+true satisfies Equals<z.infer<typeof theoremWakeRequest>, TheoremWakeRequest>;
+/** A `/wake` body as `createTheoremHandler` reads it. */
+export const theoremWakeRequestSchema: z.ZodType<TheoremWakeRequest> = theoremWakeRequest;
+
+/**
+ * Listen for changes to this session: a background call ended, or the app saved a reply. A
+ * `/notify` body. `since`, the mark of the page's last read (`ConversationView.notify.since`): the
+ * push says `changed` as it opens only when something was published after it. Unset, it always does.
+ */
+export type TheoremNotifyRequest = { since?: string };
+const theoremNotifyRequest = z.strictObject({ since: z.string().min(1).optional() });
 /** A `/notify` body as `createTheoremHandler` reads it. */
 export const theoremNotifyRequestSchema: z.ZodType<TheoremNotifyRequest> = theoremNotifyRequest;
 
@@ -303,13 +489,13 @@ export type NotifyLine = { type: 'changed' };
 const NOTIFY_LINES: WireLines<NotifyLine> = { changed: z.object({ type: z.literal('changed') }) };
 
 /**
- * Cut the conversation after transcript block `at` (-1 empties it): a
+ * Cut the conversation after the transcript block with id `after` (null empties it): a
  * `/rewind` body. A reply waiting on gates is walked away from first.
  */
-export type TheoremRewindRequest = { conversation: string; at: number };
+export type TheoremRewindRequest = { conversation: string; after: string | null };
 const theoremRewindRequest = z.object({
   conversation: z.string().min(1),
-  at: z.number().int().min(-1),
+  after: z.string().min(1).nullable(),
 });
 true satisfies Equals<z.infer<typeof theoremRewindRequest>, TheoremRewindRequest>;
 /** A `/rewind` body as `createTheoremHandler` reads it. */
@@ -317,7 +503,8 @@ export const theoremRewindRequestSchema: z.ZodType<TheoremRewindRequest> = theor
 
 /** Start a conversation on blocks the host wrote, not ran: a `/conversation/start` body. */
 export type TheoremStartRequest = { blocks: TranscriptBlock[] };
-const theoremStartRequest = z.object({ blocks: z.array(transcriptBlockSchema) });
+// invariant: These blocks are a page's; only the app's own save sets a block's `host`.
+const theoremStartRequest = z.object({ blocks: z.array(pageBlockSchema) });
 true satisfies Equals<z.infer<typeof theoremStartRequest>, TheoremStartRequest>;
 /** A `/conversation/start` body as a host reads it. */
 export const theoremStartRequestSchema: z.ZodType<TheoremStartRequest> = theoremStartRequest;
@@ -342,16 +529,31 @@ export interface TheoremTransport {
   describe(signal?: AbortSignal): Promise<ProfileInterface>;
   turn(request: TheoremTurnRequest, onLine: ChatLineSink, signal?: AbortSignal): Promise<void>;
   invoke(request: TheoremInvokeRequest, onLine: ChatLineSink, signal?: AbortSignal): Promise<void>;
-  steer(request: TheoremSteerRequest): Promise<void>;
-  /** Stops the turn; refused (`session.turn_ended`) when this host is not running it. */
+  steer(request: TheoremSteerRequest): Promise<TheoremSteerReply>;
+  /** Stops the reply; refused (`session.turn_ended`) when this host is not running it. */
   stop(request: TheoremStopRequest): Promise<void>;
-  /** The conversation under `ref`, as the host shows it. */
+  /** The conversation under `ref`, as the host shows it: the newest page of its transcript. */
   conversation(
-    request: TheoremConversationRequest,
+    request: Omit<TheoremConversationRequest, 'before'>,
     signal?: AbortSignal,
   ): Promise<ConversationView>;
-  /** Calls `changed` for each line of the host's push, and settles when the push ends. */
-  notify?(changed: () => void, signal: AbortSignal): Promise<void>;
+  /** The page of the transcript before `before`, a cursor the view or an earlier page gave. */
+  earlier?(
+    request: Required<TheoremConversationRequest>,
+    signal?: AbortSignal,
+  ): Promise<TheoremEarlierPage>;
+  /**
+   * Calls `changed` for each line of the host's push, and settles when the push ends. The push
+   * says `changed` as it opens only when the session changed after `request.since`.
+   */
+  notify?(request: TheoremNotifyRequest, changed: () => void, signal: AbortSignal): Promise<void>;
+  /**
+   * Streams the lines of the reply that runs on the conversation now, whoever started it, from its
+   * first line until it ends. No line at all when none runs.
+   */
+  follow?(request: TheoremFollowRequest, onLine: ChatLineSink, signal?: AbortSignal): Promise<void>;
+  /** Streams the reply a wake runs; no line at all when the host had nothing to wake for. */
+  wake?(request: TheoremWakeRequest, onLine: ChatLineSink, signal?: AbortSignal): Promise<void>;
   /** The conversation cut after a transcript block, under the ref the host issued for it. */
   rewind(request: TheoremRewindRequest, signal?: AbortSignal): Promise<TheoremRewound>;
   pageResult?(result: PageDispatchResult, signal?: AbortSignal): Promise<void>;
@@ -427,9 +629,18 @@ export function hostError(body: HostErrorBody, fallbackKind: ErrorKind): Theorem
 
 /** The host could not open the message's conversation (`session.conversation_unknown`). */
 export function isUnknownConversation(err: unknown): boolean {
+  return hostSaid(err, 'session.conversation_unknown');
+}
+
+/** Whether the host refused a steer or stop because the reply it names is not running (`session.turn_ended`). */
+export function isTurnEnded(err: unknown): boolean {
+  return hostSaid(err, 'session.turn_ended');
+}
+
+function hostSaid(err: unknown, key: string): boolean {
   if (!isTheoremStreamError(err) || err.copy === undefined) return false;
   const copies: readonly { key: string }[] = Array.isArray(err.copy) ? err.copy : [err.copy];
-  return copies.some((copy) => copy.key === 'session.conversation_unknown');
+  return copies.some((copy) => copy.key === key);
 }
 
 /** One NDJSON line checked against `lines`; an `error` line ends the stream as a {@link TheoremStreamError}. */
@@ -626,6 +837,21 @@ export async function fetchConversation(
   );
 }
 
+/** POST a read of the page before a cursor to `url`, and check the page the host answers. */
+export async function fetchEarlierPage(
+  url: string,
+  body: unknown,
+  options: HttpOptions & { signal?: AbortSignal } = {},
+): Promise<TheoremEarlierPage> {
+  const { signal, ...http } = options;
+  // labels-exempt: internal diagnostic; the user reads error.bad_response
+  return checkWire(
+    theoremEarlierPage,
+    await fetchJson(url, { body, signal }, http),
+    'the earlier page',
+  );
+}
+
 async function fetchConversationRef(
   url: string,
   body: unknown,
@@ -691,10 +917,16 @@ export function createHttpTransport(options: HttpTransportOptions = {}): Theorem
       postNdjson(`${base}/invoke`, body, CHAT_LINES, onEvent, { ...options, signal }),
     conversation: (body, signal) =>
       fetchConversation(`${base}/conversation`, body, { ...options, signal }),
-    notify: (changed, signal) =>
+    earlier: (body, signal) =>
+      fetchEarlierPage(`${base}/conversation`, body, { ...options, signal }),
+    wake: (body, onLine, signal) =>
+      postNdjson(`${base}/wake`, body, CHAT_LINES, onLine, { ...options, signal }),
+    follow: (body, onLine, signal) =>
+      postNdjson(`${base}/follow`, body, CHAT_LINES, onLine, { ...options, signal }),
+    notify: (body, changed, signal) =>
       postNdjson(
         `${base}/notify`,
-        {},
+        body,
         NOTIFY_LINES,
         (line) => {
           if (line.type === 'changed') changed();
@@ -703,7 +935,8 @@ export function createHttpTransport(options: HttpTransportOptions = {}): Theorem
       ),
     rewind: (body, signal) => fetchRewound(`${base}/rewind`, body, { ...options, signal }),
     pageResult: (body, signal) => postJson(`${base}/page-result`, body, { ...options, signal }),
-    steer: (body) => postJson(`${base}/steer`, body, options),
+    steer: async (body) =>
+      theoremSteerReply.parse(await fetchJson(`${base}/steer`, { body }, options)),
     stop: (body) => postJson(`${base}/stop`, body, options),
   };
 }

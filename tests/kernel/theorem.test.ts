@@ -381,7 +381,7 @@ Deno.test('allow puts T0 custom tools on the wire; builtins follow the model', (
         },
       },
       maxSteps: 1,
-      tools: { allow: ['ask_user'] },
+      tools: { allow: ['ask_user_question'] },
       inputs: { text: true },
       guardrails: { quota: { perDay: 10 } },
     }),
@@ -391,7 +391,7 @@ Deno.test('allow puts T0 custom tools on the wire; builtins follow the model', (
     input: { text: 'x' },
   });
   assertEquals(search.generation.builtins, ['googleSearch']);
-  assertEquals(search.generation.tools.visible.includes('ask_user'), true);
+  assertEquals(search.generation.tools.visible.includes('ask_user_question'), true);
 });
 Deno.test('language option picks structured schema', () => {
   const html = resolveTurn({
@@ -431,22 +431,22 @@ Deno.test('a turn passes only declared options, set to a declared choice', () =>
 Deno.test('disallowed tool cannot run', async () => {
   const events = await invokeRegisteredTool({
     profile: 'pinned',
-    name: 'ask_user',
-    input: { kind: 'text', prompt: 'q' },
+    name: 'ask_user_question',
+    input: { title: 'q', questions: [{ id: 'q', kind: 'textarea', label: 'q' }] },
   });
-  assertEquals(lastTool(events, 'ask_user')?.phase, 'error');
+  assertEquals(lastTool(events, 'ask_user_question')?.phase, 'error');
 });
-Deno.test('ask_user completes with awaiting when allowed', async () => {
+Deno.test('ask_user_question completes with awaiting when allowed', async () => {
   registerProfile({
-    ...withTools('chat', ['ask_user']),
+    ...withTools('chat', ['ask_user_question']),
     id: 'ask_user_bot',
   });
   const events = await invokeRegisteredTool({
     profile: 'ask_user_bot',
-    name: 'ask_user',
-    input: { kind: 'text', prompt: 'which?' },
+    name: 'ask_user_question',
+    input: { title: 'q', questions: [{ id: 'q', kind: 'textarea', label: 'q' }] },
   });
-  const toolEv = lastTool(events, 'ask_user');
+  const toolEv = lastTool(events, 'ask_user_question');
   assertEquals(toolEv?.phase, 'complete');
   assertEquals(
     (
@@ -458,13 +458,13 @@ Deno.test('ask_user completes with awaiting when allowed', async () => {
   );
   assertEquals(finalStop(events)?.kind, 'completed');
 });
-Deno.test('invokeTool ask_user is denied until allowed', async () => {
+Deno.test('invokeTool ask_user_question is denied until allowed', async () => {
   const events = await invokeRegisteredTool({
     profile: 'pinned',
-    name: 'ask_user',
-    input: { kind: 'text', prompt: 'q' },
+    name: 'ask_user_question',
+    input: { title: 'q', questions: [{ id: 'q', kind: 'textarea', label: 'q' }] },
   });
-  const toolEv = lastTool(events, 'ask_user');
+  const toolEv = lastTool(events, 'ask_user_question');
   assertEquals(toolEv?.phase, 'error');
   assertEquals(failureOf(toolEv)?.code, 'not_allowed');
   assertEquals(failureOf(toolEv)?.kind, 'blocked');
@@ -503,18 +503,18 @@ Deno.test('unknown profile model is rejected', () => {
     TheoremError,
   );
 });
-Deno.test('ask_user validates kind and prompt', async () => {
-  registerProfile({ ...withTools('chat', ['ask_user']), id: 'ask_user_validate_bot' });
+Deno.test('ask_user_question validates its card', async () => {
+  registerProfile({ ...withTools('chat', ['ask_user_question']), id: 'ask_user_validate_bot' });
   const badKind = await invokeRegisteredTool({
     profile: 'ask_user_validate_bot',
-    name: 'ask_user',
-    input: { kind: 'nope', prompt: 'q' },
+    name: 'ask_user_question',
+    input: { title: 'q', questions: [{ id: 'q', kind: 'nope', label: 'q' }] },
   });
   assertEquals(lastOf(badKind, 'tool')?.tool?.phase, 'error');
   const badPrompt = await invokeRegisteredTool({
     profile: 'ask_user_validate_bot',
-    name: 'ask_user',
-    input: { kind: 'text', prompt: '  ' },
+    name: 'ask_user_question',
+    input: { title: '  ', questions: [{ id: 'q', kind: 'textarea', label: 'q' }] },
   });
   assertEquals(lastOf(badPrompt, 'tool')?.tool?.phase, 'error');
 });
@@ -534,7 +534,11 @@ Deno.test('provider tool call is dispatched', async () => {
     await Promise.resolve();
     yield {
       type: 'tool',
-      tool: { name: 'ask_user', arguments: { kind: 'text', prompt: 'q' }, callId: 'call_ask_user' },
+      tool: {
+        name: 'ask_user_question',
+        arguments: { title: 'q', questions: [{ id: 'q', kind: 'textarea', label: 'q' }] },
+        callId: 'call_ask_user',
+      },
     };
   }
   const provider: TurnModel = { complete };
@@ -543,7 +547,7 @@ Deno.test('provider tool call is dispatched', async () => {
   );
   assertEquals(
     events.some(
-      (e) => e.type === 'tool' && e.tool.name === 'ask_user' && e.tool?.phase === 'error',
+      (e) => e.type === 'tool' && e.tool.name === 'ask_user_question' && e.tool?.phase === 'error',
     ),
     true,
   );
@@ -1157,7 +1161,7 @@ Deno.test('runTurn executes autonomous multi-step tool loop when maxSteps > 1', 
       } else {
         yield {
           type: 'text',
-          text: 'The Monstera is healthy and needs water in 2 days.',
+          text: 'The sofa is clean and needs a wipe in 2 days.',
         };
       }
     },
@@ -1181,7 +1185,7 @@ Deno.test('runTurn executes autonomous multi-step tool loop when maxSteps > 1', 
         finding?: string;
       }
     )?.finding,
-    'Moisture is 45%, last watered 4 days ago.',
+    'Humidity is 45%, last aired 4 days ago.',
   );
 });
 Deno.test('runTurn autonomous loop re-calls provider until text emitted or step ceiling reached', async () => {
@@ -1208,7 +1212,7 @@ Deno.test('runTurn autonomous loop re-calls provider until text emitted or step 
           type: 'tool',
           tool: {
             name: 'fetch_sensor',
-            arguments: { sensor: 'soil' },
+            arguments: { sensor: 'room' },
             callId: 'call_sensor_1',
           },
         };
@@ -1220,7 +1224,7 @@ Deno.test('runTurn autonomous loop re-calls provider until text emitted or step 
       } else {
         yield {
           type: 'text',
-          text: 'Soil sensor reads 22% moisture.',
+          text: 'Room sensor reads 22% humidity.',
         };
       }
     },
@@ -1229,7 +1233,7 @@ Deno.test('runTurn autonomous loop re-calls provider until text emitted or step 
   for await (const ev of runTurn(
     {
       profile: 'host_assistant',
-      input: { text: 'Check soil' },
+      input: { text: 'Check room' },
     },
     mockProvider,
   )) {
@@ -1240,7 +1244,7 @@ Deno.test('runTurn autonomous loop re-calls provider until text emitted or step 
     events.some((e) => e.type === 'tool'),
     true,
   );
-  assertEquals(replyText(events), 'Soil sensor reads 22% moisture.');
+  assertEquals(replyText(events), 'Room sensor reads 22% humidity.');
   assertEquals(
     events.some((e) => e.type === 'done'),
     true,
@@ -1278,7 +1282,7 @@ Deno.test('runTurn sends every Interactions function_result in one continuation'
       if (callCount === 1) {
         yield {
           type: 'tool',
-          tool: { name: 'fetch_sensor', arguments: { sensor: 'soil' }, callId: 'call_a' },
+          tool: { name: 'fetch_sensor', arguments: { sensor: 'room' }, callId: 'call_a' },
         };
         yield {
           type: 'tool',
@@ -1332,7 +1336,7 @@ Deno.test('runTurn records the call and its result in history when the Interacti
       if (callCount === 1) {
         yield {
           type: 'tool',
-          tool: { name: 'fetch_sensor', arguments: { sensor: 'soil' }, callId: 'call_sensor_1' },
+          tool: { name: 'fetch_sensor', arguments: { sensor: 'room' }, callId: 'call_sensor_1' },
         };
       } else {
         yield { type: 'text', text: 'fallback ok' };
@@ -1343,7 +1347,7 @@ Deno.test('runTurn records the call and its result in history when the Interacti
     runTurn(
       {
         profile: 'host_assistant_history_fallback',
-        input: { text: 'Check soil' },
+        input: { text: 'Check room' },
       },
       mockProvider,
     ),
@@ -1357,7 +1361,7 @@ Deno.test('runTurn records the call and its result in history when the Interacti
     step2History.map((m) => m.role),
     ['user', 'assistant', 'tool'],
   );
-  assertStringIncludes(String(step2History[0]?.content), 'Check soil');
+  assertStringIncludes(String(step2History[0]?.content), 'Check room');
   assertEquals(step2History[1]?.tool_calls?.[0]?.id, callId);
   assertEquals(step2History[2]?.tool_call_id, callId);
 });
@@ -1383,7 +1387,7 @@ Deno.test('an Interactions binding that does not persist sends full history ever
       if (requestLog.length === 1) {
         yield {
           type: 'tool',
-          tool: { name: 'fetch_sensor', arguments: { sensor: 'soil' }, callId: 'call_unchained' },
+          tool: { name: 'fetch_sensor', arguments: { sensor: 'room' }, callId: 'call_unchained' },
         };
         // Google names the interaction even when it did not store it.
         yield {
@@ -1400,7 +1404,7 @@ Deno.test('an Interactions binding that does not persist sends full history ever
     runTurn(
       {
         profile: 'host_assistant_unchained',
-        input: { text: 'Check soil' },
+        input: { text: 'Check room' },
         onStage: ({ stage }) =>
           stage === 'post_tool'
             ? { inject: [{ role: 'user', content: 'also check light' }] }
@@ -1445,7 +1449,7 @@ Deno.test('a step that makes parallel calls records them in one assistant messag
         yield { type: 'reasoning', data: { signature: 'sig' }, origin: { protocol: 'scripted' } };
         yield {
           type: 'tool',
-          tool: { name: 'fetch_sensor', arguments: { sensor: 'soil' }, callId: 'call_soil' },
+          tool: { name: 'fetch_sensor', arguments: { sensor: 'room' }, callId: 'call_room' },
         };
         yield {
           type: 'tool',
@@ -1487,13 +1491,13 @@ Deno.test('a step that makes parallel calls records them in one assistant messag
     step2History.map((m) => m.role),
     ['user', 'assistant', 'tool', 'tool'],
   );
-  const [soilId, lightId] = calls.map((call) => call.callId);
-  assertEquals(new Set([soilId, lightId]).size, 2);
+  const [roomId, lightId] = calls.map((call) => call.callId);
+  assertEquals(new Set([roomId, lightId]).size, 2);
   assertEquals(step2History[1]?.tool_calls, [
     {
-      id: soilId,
+      id: roomId,
       type: 'function',
-      function: { name: 'fetch_sensor', arguments: '{"sensor":"soil"}' },
+      function: { name: 'fetch_sensor', arguments: '{"sensor":"room"}' },
     },
     {
       id: lightId,
@@ -1505,7 +1509,7 @@ Deno.test('a step that makes parallel calls records them in one assistant messag
   assertEquals(step2History[1]?.reasoning, calls[0]?.reasoning);
   assertEquals(
     step2History.slice(2).map((m) => m.tool_call_id),
-    [soilId, lightId],
+    [roomId, lightId],
   );
 });
 Deno.test('calls from different model responses carry different step ids', async () => {
@@ -1516,7 +1520,7 @@ Deno.test('calls from different model responses carry different step ids', async
       if (step <= 2) {
         yield {
           type: 'tool',
-          tool: { name: 'fetch_sensor', arguments: { sensor: 'soil' }, callId: `call_${step}` },
+          tool: { name: 'fetch_sensor', arguments: { sensor: 'room' }, callId: `call_${step}` },
         };
       } else {
         yield { type: 'text', text: 'done' };
@@ -2203,23 +2207,34 @@ Deno.test('registered tool preTool deny yields unauthorized error', async () => 
   assertEquals(toolEv?.phase, 'error');
   assertStringIncludes(failureOf(toolEv)?.message ?? '', 'not authorized');
 });
-Deno.test('registered tool preTool throwing error propagates from runTurn', async () => {
+Deno.test('a registered tool whose preTool throws fails the call, and the turn goes on', async () => {
   createCanExecBotProfile('can_exec_bot_3', 'throwing_auth_tool');
-  let threw = false;
-  try {
-    await Array.fromAsync(
-      runTurn(
-        {
-          profile: 'can_exec_bot_3',
-          input: { text: 'test' },
-        },
-        createToolProvider('throwing_auth_tool'),
-      ),
-    );
-  } catch (err) {
-    threw = true;
-    assertStringIncludes(err instanceof Error ? err.message : String(err), 'auth network failure');
-  }
-  assertEquals(threw, true);
+  const events = await Array.fromAsync(
+    runTurn(
+      { profile: 'can_exec_bot_3', input: { text: 'test' } },
+      createToolProvider('throwing_auth_tool'),
+    ),
+  );
+  const toolEv = lastTool(events, 'throwing_auth_tool');
+  assertEquals(toolEv?.phase, 'error');
+  assertEquals(failureOf(toolEv)?.code, 'hook_failed');
+  assertStringIncludes(failureOf(toolEv)?.message ?? '', 'did not run');
+  const failedCalls = events.flatMap((event) =>
+    event.type === 'tool' && event.tool.phase === 'error' ? [event.tool.callId] : [],
+  );
+  assertEquals(
+    events.flatMap((event) =>
+      event.type === 'hook_failed' ? [[event.hook, event.callId, event.errorInternal]] : [],
+    ),
+    failedCalls.map((callId) => ['tools.preTool', callId, 'auth network failure']),
+  );
+  assertEquals(
+    events.some((event) => event.type === 'error'),
+    false,
+  );
+  assertEquals(
+    events.some((event) => event.type === 'done'),
+    true,
+  );
 });
 catalogGate();

@@ -13,11 +13,11 @@ Deno.test("a tool's drafts fold into its call's output so far, and settling clea
   const running: TurnEvent[] = [
     { type: 'tool', tool: { ...call, arguments: {} } },
     { type: 'tool', tool: { ...call, phase: 'running', at: 1 } },
-    draft('Soil is ', 2),
+    draft('Room is ', 2),
     draft('dry.', 3),
   ];
   const [drafting] = toolCallsOf(running);
-  assertEquals(drafting?.outputDraft, 'Soil is dry.');
+  assertEquals(drafting?.outputDraft, 'Room is dry.');
 
   const [settled] = toolCallsOf([
     ...running,

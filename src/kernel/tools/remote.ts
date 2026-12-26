@@ -1,24 +1,27 @@
-import { errorKind } from '../../guardrails/error.ts';
+import { errorKind, throwIfAborted } from '../../guardrails/error.ts';
 import { labelText } from '../../guardrails/labels.ts';
 import { fetchGuarded, type ResolveHost } from '../../guardrails/network.ts';
-import type { ErrorKind } from '../../guardrails/theorem-error.ts';
+import { type ErrorKind, TheoremError } from '../../guardrails/theorem-error.ts';
 import type { NetworkGuardrailSpec } from '../../guardrails/types.ts';
 import type { SpanHandle } from '../../observability/trace-span.ts';
-import { retryTransient } from '../../providers/shared/retry.ts';
-import type { ToolCredentialSource } from '../auth/credential-source.ts';
-import { refreshOAuthToken, tokenAudienceCovers } from '../auth/oauth.ts';
+import { retryTransient, waitDefault } from '../../providers/shared/retry.ts';
+import { isSealedSource, type SealedCredentialSource } from '../auth/credential-source.ts';
+import { tokenAudienceCovers } from '../auth/oauth.ts';
 import type { AuthScopeRefused } from '../auth/scope-refusal.ts';
-import type {
-  ApiKeyCredential,
-  BearerCredential,
-  OAuth2Credential,
-  OAuthTransportOptions,
-  ToolCredential,
-} from '../auth/types.ts';
 import { mapStrings } from '../engine/tree.ts';
-import type { AuthUnauthenticatedPolicy } from '../schema.ts';
-import type { InteractionPart, ToolWarning } from '../turn-events.ts';
+import { hookCrashFailure, hookFailed } from '../hook-failure.ts';
+import { isTextFile, modelTextFile } from '../registry/attachments.ts';
+import { mediaKindForMime } from '../registry/catalog.ts';
+import type { InteractionPart, ToolOutputPart, ToolWarning } from '../turn-events.ts';
 import type { TurnEvent } from '../types.ts';
+import type { AuthUnauthenticatedPolicy, ToolAccess } from '../vocabulary.ts';
+import { decidedAccess } from './access.ts';
+import {
+  credentialId,
+  credentialOmitter,
+  credentialSender,
+  readyCredential,
+} from './credential-send.ts';
 import {
   dispatchToolBody,
   guardToolTarget,
@@ -43,9 +46,11 @@ import {
   type McpSessionUse,
   mcpSessionKey,
 } from './mcp-sessions.ts';
+import { outputForModel } from './model-view.ts';
 import type { ToolOperationClaim } from './operation.ts';
 import { checkPermission, gateDetails } from './permission.ts';
-import { assertFixedEndpointOrigin } from './schema.ts';
+import { assertFixedEndpointOrigin, type JsonSchema } from './schema.ts';
+import { issuePath, type SchemaIssue, schemaIssueDetails } from './schema-issues.ts';
 import { runPreToolPipeline, type ToolStageSupport } from './stage-run.ts';
 import type {
   HttpToolDef,
@@ -58,41 +63,39 @@ import type {
   ToolGate,
 } from './types.ts';
 
-export type AuthResolveResult = {
-  headers: Record<string, string>;
-  /** An API key the URL carries in place of a header: the tool's `auth.queryParam` and the key. */
-  query?: CredentialQuery;
-  /** The response is stripped of this before anyone reads it. */
-  secret?: string;
-  /** RFC 8707 resource an OAuth token was issued for; it goes nowhere else. */
+/** A call's credential, ready to go: a sender for its origin's hops, never the credential itself. */
+export type SignedInSend = {
+  /** Sends one hop with the credential placed, never following a redirect; the call's own origin only, after its checks. */
+  send: typeof fetch;
+  /** A stable name for the credential (a digest of it), so MCP sessions are kept per credential. */
+  credentialId: string;
+  /** Where the credential may go: an OAuth token's resource (RFC 8707), or a sealed slot's. */
   audience?: string;
-  unauthenticated?: boolean;
-  modelMessage?: string;
-  /** Why the call fails, under `onUnauthenticated: 'fail'`. */
-  failureMessage?: string;
-  gate?: ToolGate;
+  /**
+   * Replaces the credential wherever a text holds it. Set when the run holds the credential (a
+   * source that is not sealed), so a tool's output and failure are cleared of it too; a sealed
+   * credential never reaches the run, and its sender clears what the service sends back.
+   */
+  omit?: (text: string) => string;
 };
 
-/** A credential that goes in a query parameter of the URL a call is sent to. */
-export type CredentialQuery = { name: string; value: string };
+/** Why a call is not signed in, settled per the tool's `onUnauthenticated`. */
+export type UnauthenticatedResult = { auth: 'unauthenticated' } & (
+  | { gate: ToolGate }
+  | { modelMessage: string }
+  /** Why the call fails, under `onUnauthenticated: 'fail'`. */
+  | { failureMessage: string }
+);
 
-/** `url` with the credential set in its query parameter; `url` itself is left as it was. */
-export function withCredentialQuery(url: URL, query: CredentialQuery | undefined): URL {
-  if (!query) return url;
-  const signed = new URL(url);
-  signed.searchParams.set(query.name, query.value);
-  return signed;
-}
-
-function authHeaderPair(
-  authConfig: Pick<ToolAuthConfig, 'headerName' | 'headerPrefix'>,
-  value: string,
-  defaults: { headerName: string; headerPrefix: string },
-): Record<string, string> {
-  const headerName = authConfig.headerName ?? defaults.headerName;
-  const headerPrefix = authConfig.headerPrefix ?? defaults.headerPrefix;
-  return { [headerName]: `${headerPrefix}${value}` };
-}
+/**
+ * How a call's sign-in resolved: the tool signs in to nothing, it is signed in, it is not, or the
+ * host's credential source threw (`failed`, reported as `hook_failed`; the call does not start).
+ */
+export type AuthResolveResult =
+  | { auth: 'none' }
+  | { auth: 'signed_in'; signedIn: SignedInSend }
+  | { auth: 'failed'; failure: ToolFailure }
+  | UnauthenticatedResult;
 
 function buildAuthGate(
   toolName: string,
@@ -121,185 +124,150 @@ function unauthenticatedResult(
   message: string,
   policy: AuthUnauthenticatedPolicy,
   extras?: { issuer?: string; resource?: string },
-): AuthResolveResult & { gate?: ToolGate } {
+): UnauthenticatedResult {
   if (policy === 'gate') {
     // why: The caller emits the gate through emitGateSettlement, so `pre_tool` runs first.
-    const gate = buildAuthGate(toolName, authConfig, message, extras);
-    return { headers: {}, unauthenticated: true, gate };
+    return { auth: 'unauthenticated', gate: buildAuthGate(toolName, authConfig, message, extras) };
   }
-  if (policy === 'fail') return { headers: {}, unauthenticated: true, failureMessage: message };
-  return { headers: {}, unauthenticated: true, modelMessage: message };
+  if (policy === 'fail') return { auth: 'unauthenticated', failureMessage: message };
+  return { auth: 'unauthenticated', modelMessage: message };
 }
 
-/**
- * Where a token or API key goes on a tool's requests: the query parameter the tool names, or a
- * header, `Authorization: Bearer …` for a token and `Authorization: …` for a key unless the tool
- * or the key names another.
- */
-export function credentialPlacement(
-  authConfig: Pick<ToolAuthConfig, 'headerName' | 'headerPrefix' | 'queryParam'>,
-  credential: BearerCredential | ApiKeyCredential,
-): { headers: Record<string, string>; query?: CredentialQuery } {
-  const value = credential.type === 'bearer' ? credential.token : credential.key;
-  if (authConfig.queryParam !== undefined) {
-    return { headers: {}, query: { name: authConfig.queryParam, value } };
-  }
-  if (credential.type === 'bearer') {
-    return {
-      headers: authHeaderPair(authConfig, value, {
-        headerName: 'Authorization',
-        headerPrefix: 'Bearer ',
-      }),
-    };
-  }
-  const headerName = credential.headerName ?? authConfig.headerName ?? 'Authorization';
-  const headerPrefix = credential.headerPrefix ?? authConfig.headerPrefix ?? '';
-  return { headers: { [headerName]: `${headerPrefix}${value}` } };
-}
-
-function resolveStaticCredential(
-  credential: ToolCredential,
-  authConfig: ToolAuthConfig,
-): AuthResolveResult | undefined {
-  if (credential.type !== 'bearer' && credential.type !== 'api_key') return undefined;
-  const secret = credential.type === 'bearer' ? credential.token : credential.key;
-  return { ...credentialPlacement(authConfig, credential), secret };
-}
-
-/**
- * Refreshes in flight, by grant. Calls that find the same expired token share
- * one refresh: with rotating refresh tokens a second request would present a
- * spent token, which a server may treat as theft and revoke the whole grant.
- */
-const refreshesInFlight = new Map<string, Promise<OAuth2Credential>>();
-
-function refreshOnce(
-  credential: OAuth2Credential,
-  refreshToken: string,
-  transport: OAuthTransportOptions,
-  clientSecret: string | undefined,
-): Promise<OAuth2Credential> {
-  const grant = `${credential.tokenEndpoint}\n${refreshToken}`;
-  const inFlight = refreshesInFlight.get(grant);
-  if (inFlight) return inFlight;
-  const refresh = refreshOAuthToken({
-    refreshToken,
-    tokenEndpoint: credential.tokenEndpoint,
-    clientId: credential.clientId,
-    resource: credential.resource,
-    scope: credential.scope,
-    issuer: credential.issuer,
-    ...(clientSecret === undefined ? {} : { clientSecret }),
-    ...transport,
-  }).then((result) => result.credential);
-  refreshesInFlight.set(grant, refresh);
-  const settle = () => refreshesInFlight.delete(grant);
-  refresh.then(settle, settle);
-  return refresh;
-}
-
-async function* resolveOAuth2Credential(
+/** Why a stored credential cannot go, told as the tool's `onUnauthenticated` says. */
+function* unusableResult(
   toolName: string,
   authConfig: ToolAuthConfig,
-  credential: OAuth2Credential,
-  source: ToolCredentialSource,
-  ctx: ToolContext,
+  unusable: { reason: 'no_resource' | 'expired' | 'refresh_failed'; detail?: string },
+  bound: { issuer?: string; resource?: string },
   base: ToolCallBase,
-  policy: AuthUnauthenticatedPolicy,
-): AsyncGenerator<TurnEvent, AuthResolveResult> {
+): Generator<TurnEvent, UnauthenticatedResult> {
   const slot = authConfig.slot;
-  const bound = { issuer: credential.issuer, resource: credential.resource };
-  // invariant: A token goes only to the resource it was issued for; one that names none
-  // has nowhere it may go, so the user signs in again.
-  if (typeof credential.resource !== 'string' || credential.resource.length === 0) {
+  const policy = authConfig.onUnauthenticated ?? 'gate';
+  if (unusable.reason === 'no_resource') {
     const message = `OAuth credential for '${toolName}' (slot: '${slot}') does not name the resource it was issued for.`; // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     return unauthenticatedResult(toolName, authConfig, message, policy, bound);
   }
-  let active = credential;
-  const isExpired =
-    credential.expiresAt !== undefined && credential.expiresAt <= Date.now() + 30000;
-
-  if (isExpired && credential.refreshToken) {
-    try {
-      active = await refreshOnce(
-        credential,
-        credential.refreshToken,
-        { network: toolNetworkPolicy(ctx), resolveHost: ctx.resolveHost },
-        await source.clientSecret?.(credential.clientId),
-      );
-    } catch (err) {
-      // invariant: The server's own words are untrusted text: they go to the host as
-      // `errorInternal`, never to the model or the client.
-      yield {
-        ...toolEvent(base, {
-          phase: 'progress',
-          data: { kind: 'auth_token_refresh_failed', slot },
-        }),
-        errorInternal: messageOf(err),
-      };
-      const message = `Failed to refresh OAuth token for '${toolName}' (slot: '${slot}').`; // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-      return unauthenticatedResult(toolName, authConfig, message, policy, bound);
-    }
-    // why: The host persists the refreshed credential before the call goes on; the
-    // event only names the slot, so no token rides the stream.
-    await source.set(slot, active);
-    yield toolEvent(base, {
-      phase: 'progress',
-      data: { kind: 'auth_token_refreshed', slot },
-    });
-  } else if (isExpired) {
+  if (unusable.reason === 'expired') {
     const message = `OAuth token expired for '${toolName}' (slot: '${slot}') and no refresh token is available.`; // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     return unauthenticatedResult(toolName, authConfig, message, policy, bound);
   }
+  // invariant: The server's own words are untrusted text: they go to the host as
+  // `errorInternal`, never to the model or the client.
+  yield {
+    ...toolEvent(base, { phase: 'progress', data: { kind: 'auth_token_refresh_failed', slot } }),
+    ...(unusable.detail === undefined ? {} : { errorInternal: unusable.detail }),
+  };
+  const message = `Failed to refresh OAuth token for '${toolName}' (slot: '${slot}').`; // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+  return unauthenticatedResult(toolName, authConfig, message, policy, bound);
+}
 
-  return {
-    headers: authHeaderPair(authConfig, active.accessToken, {
-      headerName: 'Authorization',
-      headerPrefix: 'Bearer ',
-    }),
-    secret: active.accessToken,
-    audience: credential.resource,
+/** A sealed source's send as a fetch: the request goes across as plain data, its body as text. */
+function sealedSender(source: SealedCredentialSource, slot: string): typeof fetch {
+  return (input, init) => {
+    const body = init?.body ?? undefined;
+    if (input instanceof Request || (body !== undefined && typeof body !== 'string')) {
+      throw new TheoremError('internal', 'A sealed request is a URL with a text body'); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    }
+    return source.send(slot, String(input), {
+      method: init?.method ?? 'GET',
+      headers: Object.fromEntries(new Headers(init?.headers)),
+      ...(body === undefined ? {} : { body }),
+      ...(init?.signal ? { signal: init.signal } : {}),
+    });
   };
 }
 
-/** Finds the auth headers for a call from the host's credential for the tool's slot, refreshing an OAuth token when needed; with no usable credential it returns a gate or a message for the model, per the tool's `onUnauthenticated`. */
+/** Only the slot is named, so no token rides the stream. */
+function refreshedEvent(base: ToolCallBase, slot: string): TurnEvent {
+  return toolEvent(base, { phase: 'progress', data: { kind: 'auth_token_refreshed', slot } });
+}
+
+/**
+ * Readies the call's credential from the host's source for the tool's slot, refreshing an OAuth
+ * token when needed, and answers with a sender that carries it; with no usable credential it
+ * answers with a gate or a message for the model, per the tool's `onUnauthenticated`. A sealed
+ * source readies and sends on its own side, so the credential never reaches the run.
+ */
 export async function* resolveToolAuth(
   toolName: string,
   authConfig: ToolAuthConfig | undefined,
   ctx: ToolContext,
   base: ToolCallBase,
+  span?: SpanHandle,
 ): AsyncGenerator<TurnEvent, AuthResolveResult> {
-  if (!authConfig) {
-    return { headers: {} };
+  try {
+    return yield* readToolAuth(toolName, authConfig, ctx, base);
+  } catch (err) {
+    throwIfAborted(ctx.signal);
+    // invariant: a host hook that throws never ends the turn; the call fails as not started.
+    yield hookFailed('credentials', err, { callId: base.callId, span });
+    return { auth: 'failed', failure: hookCrashFailure(err, ctx.profile.labels) };
   }
+}
 
+async function* readToolAuth(
+  toolName: string,
+  authConfig: ToolAuthConfig | undefined,
+  ctx: ToolContext,
+  base: ToolCallBase,
+): AsyncGenerator<TurnEvent, AuthResolveResult> {
+  if (!authConfig) return { auth: 'none' };
+  const slot = authConfig.slot;
   const source = ctx.credentials;
-  const credential = source ? await source.get(authConfig.slot) : undefined;
-  const policy = authConfig.onUnauthenticated ?? 'gate';
-
-  if (!source || !credential) {
-    const message = `Authentication required for '${toolName}' (auth slot: '${authConfig.slot}').`; // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-    return unauthenticatedResult(toolName, authConfig, message, policy);
-  }
-
-  const staticResolved = resolveStaticCredential(credential, authConfig);
-  if (staticResolved) {
-    return staticResolved;
-  }
-
-  if (credential.type === 'oauth2') {
-    return yield* resolveOAuth2Credential(
+  const missing = () => {
+    const message = `Authentication required for '${toolName}' (auth slot: '${slot}').`; // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    return unauthenticatedResult(
       toolName,
       authConfig,
-      credential,
-      source,
-      ctx,
-      base,
-      policy,
+      message,
+      authConfig.onUnauthenticated ?? 'gate',
     );
+  };
+  if (!source) return missing();
+
+  if (isSealedSource(source)) {
+    const sealed = await source.prepare(slot);
+    if (sealed.state === 'absent') return missing();
+    const bound = {
+      ...(sealed.issuer === undefined ? {} : { issuer: sealed.issuer }),
+      ...(sealed.resource === undefined ? {} : { resource: sealed.resource }),
+    };
+    if (sealed.state === 'unusable') {
+      return yield* unusableResult(toolName, authConfig, sealed, bound, base);
+    }
+    if (sealed.renewal.state === 'renewed') yield refreshedEvent(base, slot);
+    return {
+      auth: 'signed_in',
+      signedIn: {
+        send: sealedSender(source, slot),
+        credentialId: sealed.id,
+        audience: sealed.resource,
+      },
+    };
   }
 
-  return { headers: {} };
+  const stored = await source.get(slot);
+  if (!stored) return missing();
+  const bound =
+    stored.type === 'oauth2' ? { issuer: stored.issuer, resource: stored.resource } : {};
+  const ready = await readyCredential(slot, stored, source, {
+    network: toolNetworkPolicy(ctx),
+    resolveHost: ctx.resolveHost,
+  });
+  if (ready.state === 'unusable') {
+    return yield* unusableResult(toolName, authConfig, ready, bound, base);
+  }
+  if (ready.renewal.state === 'renewed') yield refreshedEvent(base, slot);
+  const { credential } = ready;
+  return {
+    auth: 'signed_in',
+    signedIn: {
+      send: credentialSender(credential, authConfig, ctx.fetch),
+      credentialId: await credentialId(credential),
+      ...(credential.type === 'oauth2' ? { audience: credential.resource } : {}),
+      omit: credentialOmitter(credential),
+    },
+  };
 }
 
 export type HttpToolMapping = NonNullable<HttpToolDef['mapping']>;
@@ -389,10 +357,10 @@ export function parseToolOutput<T>(
   schema: {
     safeParse: (
       data: unknown,
-    ) => { success: true; data: T } | { success: false; error: { flatten: () => unknown } };
+    ) => { success: true; data: T } | { success: false; error: { issues: readonly SchemaIssue[] } };
   },
   responseData: unknown,
-): { success: true; data: T } | { success: false; error: { flatten: () => unknown } } {
+): { success: true; data: T } | { success: false; error: { issues: readonly SchemaIssue[] } } {
   let checked = schema.safeParse(responseData);
   if (!checked.success && typeof responseData === 'string' && responseData.trim().length > 0) {
     try {
@@ -408,17 +376,40 @@ export function parseToolOutput<T>(
   return checked;
 }
 
-/** Not repeated as `data`, which `composeToolText` would append a second time. */
-export function modelResultFromOutput(data: unknown): ModelToolResult {
-  return { finding: typeof data === 'string' ? data : JSON.stringify(data) };
+/**
+ * Not repeated as `data`, which `composeToolText` would append a second time. A field the tool's
+ * output schema marks `exposeToModel: false` is left out.
+ */
+export function modelResultFromOutput(
+  data: unknown,
+  outputSchema: JsonSchema | undefined,
+): ModelToolResult {
+  const seen = outputForModel(outputSchema, data);
+  return { finding: typeof seen === 'string' ? seen : JSON.stringify(seen) };
 }
 
-/** The result with the media a tool returned beside its value, when it returned any. */
+/**
+ * The result with the media a tool returned beside its value, when it returned any: `media` as the
+ * tool returned it, and `parts`, what the model reads of it. The one place the model's parts are
+ * made: a reference never becomes one, and `sent` is not passed on.
+ */
 export function withMedia(
   result: ModelToolResult,
-  parts: InteractionPart[] | undefined,
+  media: readonly ToolOutputPart[] | undefined,
 ): ModelToolResult {
-  return parts?.length ? { ...result, parts } : result;
+  if (!media?.length) return result;
+  const parts = readParts(media);
+  return { ...result, media: [...media], ...(parts.length ? { parts } : {}) };
+}
+
+/** What the model reads of a tool's media: text and bytes, never a reference. */
+export function readParts(media: readonly ToolOutputPart[]): InteractionPart[] {
+  return media.flatMap((part): InteractionPart[] => {
+    if (part.type === 'text') return [part];
+    if (!('data' in part)) return [];
+    const file = isTextFile(part.mimeType) ? modelTextFile(part.mimeType, part.data) : part;
+    return [{ type: part.type, mimeType: file.mimeType, data: file.data }];
+  });
 }
 
 function failureOutcome(
@@ -460,7 +451,7 @@ function remoteParseAndPermit(
     tool.permission,
     ctx.sessionPermissions,
     ctx.resume,
-    gateDetails(tool, started.data),
+    gateDetails(tool, started.data, ctx.labelName),
   );
   if (permissionGate) {
     return { ok: false, outcome: { kind: 'gated', gate: permissionGate } };
@@ -469,26 +460,15 @@ function remoteParseAndPermit(
 }
 
 /** `sent`: the service refused a request the call already sent, so the call has started. */
-export function outcomeFromUnauth(
-  authRes: {
-    unauthenticated?: boolean;
-    gate?: import('./types.ts').ToolGate;
-    modelMessage?: string;
-    failureMessage?: string;
-  },
-  sent = false,
-): ToolBodyOutcome | undefined {
-  if (!authRes.unauthenticated) return undefined;
-  if (authRes.gate) return { kind: 'gated', gate: authRes.gate };
-  if (authRes.modelMessage) {
+export function outcomeFromUnauth(authRes: UnauthenticatedResult, sent = false): ToolBodyOutcome {
+  if ('gate' in authRes) return { kind: 'gated', gate: authRes.gate };
+  if ('modelMessage' in authRes) {
     return {
       kind: 'ok',
       modelResult: { finding: authRes.modelMessage },
       outputRaw: { unauthenticated: true, message: authRes.modelMessage },
+      unauthenticated: true,
     };
-  }
-  if (authRes.failureMessage === undefined) {
-    throw new Error('An unauthenticated call carries a gate, a model message or a failure'); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
   }
   return failureOutcome(
     { code: 'not_authorized', kind: 'auth', message: authRes.failureMessage },
@@ -579,19 +559,17 @@ async function* remoteAuthAndPreBody(args: {
   stages?: ToolStageSupport;
 }): AsyncGenerator<
   TurnEvent,
-  | {
-      ok: true;
-      input: unknown;
-      authHeaders: Record<string, string>;
-      query?: CredentialQuery;
-      secret?: string;
-      audience?: string;
-    }
-  | ToolBodyOutcome
+  { ok: true; input: unknown; signedIn?: SignedInSend } | ToolBodyOutcome
 > {
-  const authRes = yield* resolveToolAuth(args.tool.name, args.tool.auth, args.ctx, args.base);
-  const unauth = outcomeFromUnauth(authRes);
-  if (unauth) return unauth;
+  const authRes = yield* resolveToolAuth(
+    args.tool.name,
+    args.tool.auth,
+    args.ctx,
+    args.base,
+    args.stages?.span,
+  );
+  if (authRes.auth === 'unauthenticated') return outcomeFromUnauth(authRes);
+  if (authRes.auth === 'failed') return failureOutcome(authRes.failure, true);
 
   const preBody = yield* runRemotePreBodyStages({
     tool: args.tool,
@@ -604,10 +582,7 @@ async function* remoteAuthAndPreBody(args: {
   return {
     ok: true,
     input: preBody.input,
-    authHeaders: authRes.headers ?? {},
-    ...(authRes.query ? { query: authRes.query } : {}),
-    ...(authRes.secret ? { secret: authRes.secret } : {}),
-    ...(authRes.audience ? { audience: authRes.audience } : {}),
+    ...(authRes.auth === 'signed_in' ? { signedIn: authRes.signedIn } : {}),
   };
 }
 
@@ -633,8 +608,6 @@ function* thrownOutcome(
     false,
   );
 }
-
-const OMIT_CREDENTIAL = '[omitted - credential]';
 
 /** The most of an error or unparseable body quoted back in a failure message. */
 const MAX_QUOTED_BODY_CHARS = 2000;
@@ -673,7 +646,7 @@ async function* cappedPieces(
 }
 
 /** A body, read up to `maxBytes` when set; `undefined` when it runs past, with the rest left unread. */
-async function readCappedText(
+export async function readCappedText(
   response: Response,
   maxBytes: number | undefined,
 ): Promise<string | undefined> {
@@ -687,34 +660,26 @@ async function readCappedText(
 }
 
 /**
- * A body read as `readCappedText` reads it, shown as drafts while it arrives. The credential never
- * shows: the last `secret.length - 1` characters wait for the next piece, so one split across
- * pieces is whole when it is replaced. Drafts that ran before the body ran past its cap stay sent.
+ * A body read as `readCappedText` reads it, shown as drafts while it arrives. A credential the
+ * service echoed is already replaced: its sender reads it out of the body as the body arrives.
+ * Drafts that ran before the body ran past its cap stay sent.
  */
 async function* readCappedTextShowing(
   response: Response,
   shown: HandlerEvents,
-  secret: string | undefined,
   maxBytes: number | undefined,
 ): AsyncGenerator<TurnEvent, string | undefined> {
   const pieces = cappedPieces(response, maxBytes);
-  const hold = secret ? secret.length - 1 : 0;
   let text = '';
-  let pending = '';
   for (;;) {
     const next = await pieces.next();
     if (next.done) {
       if (!next.value) return undefined;
-      if (pending) yield* shown.show({ kind: 'draft', text: pending });
       yield* shown.end();
       return text;
     }
     text += next.value;
-    pending = secret ? omitSecretText(pending + next.value, secret) : pending + next.value;
-    const cut = pending.length - hold;
-    if (cut <= 0) continue;
-    yield* shown.show({ kind: 'draft', text: pending.slice(0, cut) });
-    pending = pending.slice(cut);
+    yield* shown.show({ kind: 'draft', text: next.value });
   }
 }
 
@@ -732,65 +697,66 @@ function tooLargeFailure(host: string, maxBytes: number | undefined): ToolFailur
   };
 }
 
-/** The text with the credential replaced. */
-function omitSecretText(text: string, secret: string): string {
-  return text.replaceAll(secret, OMIT_CREDENTIAL);
-}
-
-/** Every string in `value` with the credential replaced. */
-export function omitSecret(value: unknown, secret: string): unknown {
-  return mapStrings(value, (text) => omitSecretText(text, secret));
+/** Why a credential bound to `audience` may not go to `url` (RFC 8707), or `undefined` when it may. */
+export function audienceMismatch(audience: string | undefined, url: URL): string | undefined {
+  if (!audience || tokenAudienceCovers(audience, url)) return undefined;
+  return `The credential for "${audience}" cannot be sent to "${url.origin}${url.pathname}"`; // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
 }
 
 /** A failure's message and details with the credential replaced. */
-export function failureWithoutSecret(failure: ToolFailure, secret: string): ToolFailure {
+export function failureWithoutSecret(
+  failure: ToolFailure,
+  omit: (text: string) => string,
+): ToolFailure {
   return {
     ...failure,
-    message: omitSecretText(failure.message, secret),
-    ...(failure.details === undefined ? {} : { details: omitSecret(failure.details, secret) }),
+    message: omit(failure.message),
+    ...(failure.details === undefined ? {} : { details: mapStrings(failure.details, omit) }),
   };
 }
 
 /** An echo endpoint or debug page can repeat the credential; it must never reach the model, trace, or client. */
-function withoutSecret(outcome: ToolBodyOutcome, secret: string | undefined): ToolBodyOutcome {
-  if (!secret) return outcome;
+function withoutSecret(
+  outcome: ToolBodyOutcome,
+  omit: ((text: string) => string) | undefined,
+  outputSchema: JsonSchema,
+): ToolBodyOutcome {
+  if (!omit) return outcome;
   if (outcome.kind === 'ok') {
-    const outputRaw = omitSecret(outcome.outputRaw, secret);
+    const outputRaw = mapStrings(outcome.outputRaw, omit);
     return {
-      kind: 'ok',
+      ...outcome,
       outputRaw,
-      modelResult: withMedia(modelResultFromOutput(outputRaw), outcome.modelResult.parts),
+      modelResult: withMedia(
+        modelResultFromOutput(outputRaw, outputSchema),
+        outcome.modelResult.media,
+      ),
     };
   }
   if (outcome.kind === 'failed') {
-    return { ...outcome, failure: failureWithoutSecret(outcome.failure, secret) };
+    return { ...outcome, failure: failureWithoutSecret(outcome.failure, omit) };
   }
   return outcome;
 }
 
-/** Why an OAuth token issued for `audience` may not go to `url` (RFC 8707), or `undefined` when it may. */
-export function audienceMismatch(audience: string | undefined, url: URL): string | undefined {
-  if (!audience || tokenAudienceCovers(audience, url)) return undefined;
-  return `The OAuth token for "${audience}" cannot be sent to "${url.origin}${url.pathname}"`; // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-}
-
 /**
- * An OAuth token goes only to the resource it was issued for (RFC 8707); any other target gets no
- * request. `send` gets the URL with any key the tool puts in the query, after the target's checks.
+ * A credential goes only to where it is bound (an OAuth token's resource, RFC 8707, or a sealed
+ * slot's); any other target gets no request. `send` gets the URL after the target's checks.
  */
 async function* sendWithCredential(
-  prepared: { audience?: string; secret?: string; query?: CredentialQuery },
+  signedIn: SignedInSend | undefined,
+  outputSchema: JsonSchema,
   url: URL,
   send: (url: URL) => AsyncGenerator<TurnEvent, ToolBodyOutcome>,
 ): AsyncGenerator<TurnEvent, ToolBodyOutcome> {
-  const mismatch = audienceMismatch(prepared.audience, url);
+  const mismatch = audienceMismatch(signedIn?.audience, url);
   if (mismatch) {
     return failureOutcome(
       { code: 'credential_audience_mismatch', kind: 'config', message: mismatch },
       true,
     );
   }
-  return withoutSecret(yield* send(withCredentialQuery(url, prepared.query)), prepared.secret);
+  return withoutSecret(yield* send(url), signedIn?.omit, outputSchema);
 }
 
 /**
@@ -834,13 +800,21 @@ export async function* executeHttpTool(
   const guarded = yield* guardToolTarget(target.url, ctx, stages?.span);
   if (!guarded.ok) return failureOutcome(guarded.failure, true);
   const handOff = yield* dispatchToolBody(tool, input, ctx, base, beginBody);
-  return yield* sendWithCredential(prepared, guarded.url, (url) =>
-    sendHttpRequest(tool, url, target.body, prepared, ctx, base, stages?.span, shown, handOff),
+  return yield* sendWithCredential(prepared.signedIn, tool.outputSchema, guarded.url, (url) =>
+    sendHttpRequest(
+      tool,
+      decidedAccess(tool, input),
+      url,
+      target.body,
+      prepared.signedIn,
+      ctx,
+      base,
+      stages?.span,
+      shown,
+      handOff,
+    ),
   );
 }
-
-/** What a call sends its credential with: the headers, and the secret, set whenever one went. */
-type SentCredential = { authHeaders: Record<string, string>; secret?: string };
 
 /** A body that is text, read so far: what a successful call's drafts show. */
 function isDraftable(response: Response): boolean {
@@ -853,18 +827,57 @@ function isDraftable(response: Response): boolean {
 async function* readHttpBody(
   response: Response,
   shown: HandlerEvents | undefined,
-  secret: string | undefined,
   maxBytes: number | undefined,
 ): AsyncGenerator<TurnEvent, string | undefined> {
   if (!shown || !isDraftable(response)) return await readCappedText(response, maxBytes);
-  return yield* readCappedTextShowing(response, shown, secret, maxBytes);
+  return yield* readCappedTextShowing(response, shown, maxBytes);
+}
+
+/** The headers an HTTP tool's request is sent with, before its own and its credential's. */
+export function httpRequestHeaders(method: HttpToolDef['method']): Record<string, string> {
+  return method === 'GET'
+    ? { Accept: 'application/json' }
+    : { Accept: 'application/json', 'Content-Type': 'application/json' };
+}
+
+/** The headers every MCP request is sent with, before the tool's own and its credential's. */
+export const MCP_REQUEST_HEADERS: Readonly<Record<string, string>> = {
+  'Content-Type': 'application/json',
+  Accept: 'application/json, text/event-stream',
+};
+
+/** A read changes nothing, so a busy or briefly down service is asked again, as a model call is; a write is never sent twice. */
+function readRetried(access: ToolAccess, send: typeof fetch, timeLeft: () => number): typeof fetch {
+  return access === 'read-only' ? retryTransient(send, waitDefault, timeLeft) : send;
+}
+
+/** What is left of a `timeoutMs` that starts now; with none, no end. */
+function timeLeftFrom(
+  timeoutMs = Number.POSITIVE_INFINITY,
+  now = () => performance.now(),
+): () => number {
+  const end = now() + timeoutMs;
+  return () => end - now();
+}
+
+/** Whether a failed call spent its `timeoutMs`: its timer fired, or the host's clock says so. */
+function spentTimeout(
+  ctx: ToolContext,
+  timer: AbortSignal | undefined,
+  timeLeft: () => number,
+): boolean {
+  if (ctx.signal?.aborted) return false;
+  // why: A replayed answer takes its recorded time on the host's clock, which fires no timer.
+  return timer?.aborted === true || (ctx.now !== undefined && timeLeft() <= 0);
 }
 
 async function* sendHttpRequest(
   tool: HttpToolDef,
+  /** The access the call is decided by: only a read-only call is sent again. */
+  access: ToolAccess,
   targetUrl: URL,
   body: string | undefined,
-  { authHeaders, secret }: SentCredential,
+  signedIn: SignedInSend | undefined,
   ctx: ToolContext,
   base: ToolCallBase,
   span: SpanHandle | undefined,
@@ -872,17 +885,18 @@ async function* sendHttpRequest(
   handOff: HandOff,
 ): AsyncGenerator<TurnEvent, ToolBodyOutcome> {
   const checks = requestChecks(span);
-  const headers: Record<string, string> = { Accept: 'application/json' };
-  if (tool.method !== 'GET') {
-    headers['Content-Type'] = 'application/json';
-  }
+  const headers = httpRequestHeaders(tool.method);
 
   let timedOut: AbortSignal | undefined;
+  let timeLeft = timeLeftFrom();
   try {
-    const place = tool.limit ? await takeLimitPlace(tool, tool.limit, ctx.signal) : undefined;
+    const place = tool.limit
+      ? await takeLimitPlace(tool, tool.limit, ctx.signal, ctx.limitWait)
+      : undefined;
     if (place && 'full' in place) return failureOutcome(limitFullFailure(tool, place), false);
     // why: the timeout starts at send, so a call's wait for a place is not counted against it.
     timedOut = tool.timeoutMs === undefined ? undefined : AbortSignal.timeout(tool.timeoutMs);
+    timeLeft = timeLeftFrom(tool.timeoutMs, ctx.now);
     const signal =
       timedOut && ctx.signal ? AbortSignal.any([ctx.signal, timedOut]) : (timedOut ?? ctx.signal);
     const response = await answeredIn(
@@ -893,10 +907,9 @@ async function* sendHttpRequest(
         {
           policy: toolNetworkPolicy(ctx),
           followRedirects: true,
-          // why: a read changes nothing, so a busy or briefly down service is asked again, as a
-          // model call is; a write is never sent twice.
-          fetchFn: tool.access === 'read-only' ? retryTransient(ctx.fetch ?? fetch) : ctx.fetch,
-          originBoundHeaders: { ...tool.headers, ...authHeaders },
+          fetchFn: readRetried(access, ctx.fetch ?? fetch, timeLeft),
+          ...(signedIn ? { originFetchFn: readRetried(access, signedIn.send, timeLeft) } : {}),
+          originBoundHeaders: { ...tool.headers },
           resolveHost: ctx.resolveHost,
           onCheck: checks.onCheck,
           beforeSend: async () => {
@@ -906,7 +919,7 @@ async function* sendHttpRequest(
       ),
     );
 
-    const text = yield* readHttpBody(response, shown, secret, tool.maxResponseBytes);
+    const text = yield* readHttpBody(response, shown, tool.maxResponseBytes);
     if (text === undefined) {
       return failureOutcome(tooLargeFailure(targetUrl.hostname, tool.maxResponseBytes), false);
     }
@@ -915,7 +928,7 @@ async function* sendHttpRequest(
       const refused = yield* refusedCredentialOutcome(
         tool,
         credentialRefusal(response),
-        secret !== undefined,
+        signedIn !== undefined,
         ctx,
         base,
       );
@@ -939,19 +952,19 @@ async function* sendHttpRequest(
         code: 'invalid_output',
         kind: 'bad_response',
         message: 'HTTP response did not match tool output schema', // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-        details: checked.error.flatten(),
+        details: schemaIssueDetails(checked.error.issues),
       };
       return failureOutcome(failure, false);
     }
 
     return {
       kind: 'ok',
-      modelResult: modelResultFromOutput(checked.data),
+      modelResult: modelResultFromOutput(checked.data, tool.outputSchema),
       outputRaw: checked.data,
     };
   } catch (err) {
     handOff.rethrowClaimFailure();
-    if (tool.timeoutMs !== undefined && timedOut?.aborted && !ctx.signal?.aborted) {
+    if (tool.timeoutMs !== undefined && spentTimeout(ctx, timedOut, timeLeft)) {
       return failureOutcome(timeoutFailure(targetUrl.hostname, tool.timeoutMs), false);
     }
     return yield* thrownOutcome(err, checks);
@@ -1068,14 +1081,38 @@ type McpFetchOutcome =
   | { kind: 'protocol_retry'; error: McpRpcResponse['error'] }
   | { kind: 'session_required' }
   | { kind: 'session_expired' }
-  | { kind: 'failure'; failure: ToolFailure; refusal?: CredentialRefusal };
+  | { kind: 'failure'; failure: ToolFailure; refusal?: CredentialRefusal; answer?: McpAnswer };
 
-type McpTransport = {
+/** What the server answered when it was not a JSON-RPC message: its status and body. */
+export type McpAnswer = { status: number; body: string };
+
+/** One JSON-RPC request: a tool call names its tool, a list names none. */
+export type McpRpcCall = {
+  id: string | number;
+  method: 'tools/call' | 'tools/list';
+  params: Record<string, unknown>;
+  /** The tool a `tools/call` names, sent as `Mcp-Name`. */
+  name?: string;
+};
+
+/** A `tools/call` for `mcpToolName` with `input`. */
+function mcpToolCall(rpcId: string | number, mcpToolName: string, input: unknown): McpRpcCall {
+  return {
+    id: rpcId,
+    method: 'tools/call',
+    params: { name: mcpToolName, arguments: input },
+    name: mcpToolName,
+  };
+}
+
+export type McpTransport = {
   url: string;
   /** Sent on every hop. */
   headers: Record<string, string>;
-  /** Host headers and credentials: sent to the configured origin only. */
+  /** Host headers: sent to the configured origin only. */
   originBoundHeaders: Record<string, string>;
+  /** Sends the configured origin's hops with the call's credential; set when the call carries one. */
+  originFetch?: typeof fetch;
   policy?: NetworkGuardrailSpec;
   resolveHost?: ResolveHost;
   fetch?: typeof fetch;
@@ -1088,20 +1125,14 @@ type McpTransport = {
 
 async function fetchMcpProtocolAttempt(
   transport: McpTransport,
-  rpcId: string | number,
-  mcpToolName: string,
-  input: unknown,
+  call: McpRpcCall,
   protocolVersion: string,
 ): Promise<McpFetchOutcome> {
   const jsonRpcPayload = {
     jsonrpc: '2.0',
-    id: rpcId,
-    method: 'tools/call',
-    params: {
-      name: mcpToolName,
-      arguments: input,
-      _meta: mcpRequestMeta(protocolVersion),
-    },
+    id: call.id,
+    method: call.method,
+    params: { ...call.params, _meta: mcpRequestMeta(protocolVersion) },
   };
 
   const response = await fetchGuarded(
@@ -1111,8 +1142,8 @@ async function fetchMcpProtocolAttempt(
       headers: {
         ...transport.headers,
         'MCP-Protocol-Version': protocolVersion,
-        'Mcp-Method': jsonRpcPayload.method,
-        'Mcp-Name': mcpToolName,
+        'Mcp-Method': call.method,
+        ...(call.name === undefined ? {} : { 'Mcp-Name': call.name }),
       },
       body: JSON.stringify(jsonRpcPayload),
       signal: transport.signal,
@@ -1123,6 +1154,7 @@ async function fetchMcpProtocolAttempt(
       originBoundHeaders: transport.originBoundHeaders,
       resolveHost: transport.resolveHost,
       fetchFn: transport.fetch,
+      ...(transport.originFetch ? { originFetchFn: transport.originFetch } : {}),
       onCheck: transport.onCheck,
       ...(transport.beforeSend ? { beforeSend: transport.beforeSend } : {}),
     },
@@ -1151,6 +1183,7 @@ async function fetchMcpProtocolAttempt(
     return {
       kind: 'failure',
       ...(refusal ? { refusal } : {}),
+      answer: { status: response.status, body: text },
       failure: {
         code: `mcp_http_${response.status}`,
         kind: kindOfToolHttpStatus(response.status),
@@ -1168,6 +1201,7 @@ async function fetchMcpProtocolAttempt(
   } catch {
     return {
       kind: 'failure',
+      answer: { status: response.status, body: text },
       failure: {
         code: 'invalid_response',
         kind: 'bad_response',
@@ -1177,41 +1211,50 @@ async function fetchMcpProtocolAttempt(
   }
 }
 
-type McpNegotiated = {
+export type McpNegotiated = {
   rpc?: McpRpcResponse;
+  /** The protocol version `rpc` was answered under. */
+  protocolVersion?: string;
   failure?: ToolFailure;
   refusal?: CredentialRefusal;
+  /** The server's status and body, when it answered with something other than JSON-RPC. */
+  answer?: McpAnswer;
   lastProtocolError?: McpRpcResponse['error'];
   /** The server refused a call without a session. */
   sessionRequired?: boolean;
 };
 
-async function negotiateMcpRpc(
+export async function negotiateMcpRpc(
   transport: McpTransport,
-  rpcId: string | number,
-  mcpToolName: string,
-  input: unknown,
+  call: McpRpcCall,
 ): Promise<McpNegotiated> {
   let lastProtocolError: McpRpcResponse['error'];
   for (const protocolVersion of MCP_PROTOCOL_VERSIONS) {
-    const outcome = await fetchMcpProtocolAttempt(
-      transport,
-      rpcId,
-      mcpToolName,
-      input,
-      protocolVersion,
-    );
+    const outcome = await fetchMcpProtocolAttempt(transport, call, protocolVersion);
     if (outcome.kind === 'retry' || outcome.kind === 'protocol_retry') {
       if (outcome.kind === 'protocol_retry') lastProtocolError = outcome.error;
       continue;
     }
-    if (outcome.kind === 'failure') {
-      return { failure: outcome.failure, ...(outcome.refusal ? { refusal: outcome.refusal } : {}) };
-    }
+    if (outcome.kind === 'failure') return failureNegotiated(outcome);
     if (outcome.kind !== 'rpc') return { sessionRequired: true };
-    return { rpc: outcome.response };
+    return { rpc: outcome.response, protocolVersion };
   }
   return { lastProtocolError };
+}
+
+function failureNegotiated(
+  outcome: Extract<McpFetchOutcome, { kind: 'failure' }>,
+  sessionId?: string,
+): McpNegotiated {
+  // why: A server can echo the session ID in its error; it goes no further than the server.
+  const hidden = (text: string) => (sessionId ? text.replaceAll(sessionId, '[session]') : text);
+  return {
+    failure: { ...outcome.failure, message: hidden(outcome.failure.message) },
+    ...(outcome.refusal ? { refusal: outcome.refusal } : {}),
+    ...(outcome.answer
+      ? { answer: { status: outcome.answer.status, body: hidden(outcome.answer.body) } }
+      : {}),
+  };
 }
 
 const SESSION_HEADER = 'Mcp-Session-Id';
@@ -1249,6 +1292,7 @@ async function openMcpSession(transport: McpTransport): Promise<McpSession> {
         originBoundHeaders: { ...transport.originBoundHeaders, ...originBound },
         resolveHost: transport.resolveHost,
         fetchFn: transport.fetch,
+        ...(transport.originFetch ? { originFetchFn: transport.originFetch } : {}),
         onCheck: transport.onCheck,
       },
     );
@@ -1306,11 +1350,9 @@ async function openMcpSession(transport: McpTransport): Promise<McpSession> {
 }
 
 /** The call in a session: an expired one is reopened once, so a server can't loop us. */
-async function negotiateInSession(
+export async function negotiateInSession(
   transport: McpTransport,
-  rpcId: string | number,
-  mcpToolName: string,
-  input: unknown,
+  call: McpRpcCall,
   sessions: { cache: McpSessionCache; key: string; use: McpSessionUse; cached?: McpSession },
 ): Promise<McpNegotiated> {
   let session = sessions.cached;
@@ -1330,9 +1372,7 @@ async function negotiateInSession(
         ...transport,
         originBoundHeaders: { ...transport.originBoundHeaders, [SESSION_HEADER]: session.id },
       },
-      rpcId,
-      mcpToolName,
-      input,
+      call,
       session.protocolVersion,
     );
     if (outcome.kind === 'session_expired') {
@@ -1340,15 +1380,10 @@ async function negotiateInSession(
       session = undefined;
       continue;
     }
-    if (outcome.kind === 'rpc') return { rpc: outcome.response };
-    if (outcome.kind === 'failure') {
-      // why: A server can echo the session ID in its error; it goes no further than the server.
-      const failure = {
-        ...outcome.failure,
-        message: outcome.failure.message.replaceAll(session.id, '[session]'),
-      };
-      return { failure, ...(outcome.refusal ? { refusal: outcome.refusal } : {}) };
+    if (outcome.kind === 'rpc') {
+      return { rpc: outcome.response, protocolVersion: session.protocolVersion };
     }
+    if (outcome.kind === 'failure') return failureNegotiated(outcome, session.id);
     return {
       lastProtocolError: outcome.kind === 'protocol_retry' ? outcome.error : undefined,
     };
@@ -1386,37 +1421,59 @@ function kindOfToolHttpStatus(status: number): ErrorKind {
 
 type McpContent = NonNullable<NonNullable<McpRpcResponse['result']>['content']>[number];
 
-/** A content block as text: its text, an embedded resource's text, or a linked resource's URI. */
+/**
+ * A content block as text: its text, an embedded resource's text, or a linked resource's URI. A
+ * link that is media is a reference the model never reads, so its URI is no text.
+ */
 function mcpContentText(block: McpContent): string | undefined {
   if (block.type === 'text') return block.text;
   const resource = block.resource as { text?: unknown } | null | undefined;
   if (block.type === 'resource' && typeof resource?.text === 'string') return resource.text;
-  if (block.type === 'resource_link' && typeof block.uri === 'string') return block.uri;
+  if (block.type === 'resource_link' && typeof block.uri === 'string' && !mcpMedia(block)) {
+    return block.uri;
+  }
   return undefined;
 }
 
-/** An image or audio block as media; the spec gives both as base64 `data` and a `mimeType`. */
-function mcpMedia(block: McpContent): InteractionPart | undefined {
-  if (block.type !== 'image' && block.type !== 'audio') return undefined;
-  const { data, mimeType } = block;
-  if (typeof data !== 'string' || !data || typeof mimeType !== 'string' || !mimeType.trim()) {
-    return undefined;
+/**
+ * A content block as tool media: an image or audio block the model reads, `sent` when the server
+ * names the user in its audience; a `resource_link` with a MIME type as a reference the person is
+ * shown and the model never reads.
+ */
+function mcpMedia(block: McpContent): ToolOutputPart | undefined {
+  const { mimeType } = block;
+  if (typeof mimeType !== 'string' || !mimeType.trim()) return undefined;
+  if (block.type === 'resource_link') {
+    const { uri } = block;
+    if (typeof uri !== 'string' || !uri) return undefined;
+    return { type: mediaKindForMime(mimeType) ?? 'document', mimeType, uri };
   }
-  return { type: block.type, mimeType, data };
+  if (block.type !== 'image' && block.type !== 'audio') return undefined;
+  const { data } = block;
+  if (typeof data !== 'string' || !data) return undefined;
+  return { type: block.type, mimeType, data, ...(forUser(block) ? { sent: true as const } : {}) };
+}
+
+/** Whether a block's `annotations.audience` names the user. */
+function forUser(block: McpContent): boolean {
+  const annotations = block.annotations;
+  if (!annotations || typeof annotations !== 'object') return false;
+  const audience = (annotations as { audience?: unknown }).audience;
+  return Array.isArray(audience) && audience.includes('user');
 }
 
 /**
  * A tool result's value, read the way the spec layers it: the structured
  * content when the server sends one and it fits the tool's declared output,
- * else the text blocks. Images and audio come back as media, not flattened
- * away.
+ * else the text blocks. Images, audio and resource links come back as media, not
+ * flattened away.
  */
 function extractMcpOutput(
   tool: McpToolDef,
   result: McpRpcResponse['result'],
 ): {
   checked: ReturnType<typeof parseToolOutput>;
-  parts?: InteractionPart[];
+  parts?: ToolOutputPart[];
   warning?: ToolWarning;
 } {
   const content = Array.isArray(result?.content) ? result.content : undefined;
@@ -1439,12 +1496,10 @@ function extractMcpOutput(
 }
 
 /** Otherwise the text fallback hides why the tool's declared fields never arrive. */
-function structuredMismatch(
-  issues: readonly { path: readonly PropertyKey[]; message: string }[],
-): ToolWarning {
+function structuredMismatch(issues: readonly SchemaIssue[]): ToolWarning {
   const shown = issues
     .slice(0, 3)
-    .map((issue) => `${issue.path.map(String).join('.') || '(root)'}: ${issue.message}`);
+    .map((issue) => `${issuePath(issue.path) || '(root)'}: ${issue.message}`);
   const more = issues.length > 3 ? ` (+${String(issues.length - 3)} more)` : '';
   return {
     code: 'mcp_structured_mismatch',
@@ -1481,7 +1536,7 @@ function interpretMcpRpc(
     lastProtocolError?: McpRpcResponse['error'];
   },
 ):
-  | { ok: true; data: unknown; parts?: InteractionPart[]; warning?: ToolWarning }
+  | { ok: true; data: unknown; parts?: ToolOutputPart[]; warning?: ToolWarning }
   | { ok: false; failure: ToolFailure; warning?: ToolWarning } {
   if (negotiated.failure) {
     return { ok: false, failure: negotiated.failure };
@@ -1511,7 +1566,7 @@ function interpretMcpRpc(
         code: 'invalid_output',
         kind: 'bad_response',
         message: 'MCP output schema validation failed', // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-        details: checked.error.flatten(),
+        details: schemaIssueDetails(checked.error.issues),
       },
       ...withWarning,
     };
@@ -1539,8 +1594,18 @@ export async function* executeMcpTool(
   const prepared = yield* remoteAuthAndPreBody({ tool, input: permitted.input, ctx, base, stages });
   if (!('ok' in prepared)) return prepared;
   const handOff = yield* dispatchToolBody(tool, prepared.input, ctx, base, beginBody);
-  return yield* sendWithCredential(prepared, guarded.url, (url) =>
-    sendMcpRequest(tool, url, prepared.input, prepared, ctx, base, stages?.span, sessions, handOff),
+  return yield* sendWithCredential(prepared.signedIn, tool.outputSchema, guarded.url, (url) =>
+    sendMcpRequest(
+      tool,
+      url,
+      prepared.input,
+      prepared.signedIn,
+      ctx,
+      base,
+      stages?.span,
+      sessions,
+      handOff,
+    ),
   );
 }
 
@@ -1548,7 +1613,7 @@ async function* sendMcpRequest(
   tool: McpToolDef,
   url: URL,
   input: unknown,
-  { authHeaders, secret }: SentCredential,
+  signedIn: SignedInSend | undefined,
   ctx: ToolContext,
   base: ToolCallBase,
   span: SpanHandle | undefined,
@@ -1559,11 +1624,9 @@ async function* sendMcpRequest(
   try {
     const transport: McpTransport = {
       url: url.href,
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json, text/event-stream',
-      },
-      originBoundHeaders: { ...tool.headers, ...authHeaders },
+      headers: { ...MCP_REQUEST_HEADERS },
+      originBoundHeaders: { ...tool.headers },
+      ...(signedIn ? { originFetch: signedIn.send } : {}),
       policy: toolNetworkPolicy(ctx),
       resolveHost: ctx.resolveHost,
       fetch: ctx.fetch,
@@ -1574,28 +1637,20 @@ async function* sendMcpRequest(
         await handOff.claim();
       },
     };
-    const key = await mcpSessionKey(url.href, transport.originBoundHeaders);
+    const key = await mcpSessionKey(url.href, transport.originBoundHeaders, signedIn?.credentialId);
     const use: McpSessionUse = { tool: tool.name, ...tool.session };
+    const call = mcpToolCall(base.callId, tool.mcpToolName, input);
     const cached = sessions.get(key, use);
     const first = cached
-      ? await negotiateInSession(transport, base.callId, tool.mcpToolName, input, {
-          cache: sessions,
-          key,
-          use,
-          cached,
-        })
-      : await negotiateMcpRpc(transport, base.callId, tool.mcpToolName, input);
+      ? await negotiateInSession(transport, call, { cache: sessions, key, use, cached })
+      : await negotiateMcpRpc(transport, call);
     const negotiated = first.sessionRequired
-      ? await negotiateInSession(transport, base.callId, tool.mcpToolName, input, {
-          cache: sessions,
-          key,
-          use,
-        })
+      ? await negotiateInSession(transport, call, { cache: sessions, key, use })
       : first;
     const refused = yield* refusedCredentialOutcome(
       tool,
       negotiated.refusal,
-      secret !== undefined,
+      signedIn !== undefined,
       ctx,
       base,
     );
@@ -1609,7 +1664,10 @@ async function* sendMcpRequest(
     }
     return {
       kind: 'ok',
-      modelResult: withMedia(modelResultFromOutput(interpreted.data), interpreted.parts),
+      modelResult: withMedia(
+        modelResultFromOutput(interpreted.data, tool.outputSchema),
+        interpreted.parts,
+      ),
       outputRaw: interpreted.data,
     };
   } catch (err) {

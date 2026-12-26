@@ -1,4 +1,4 @@
-import { assertEquals, assertRejects, assertThrows } from '@std/assert';
+import { assertAlmostEquals, assertEquals, assertRejects, assertThrows } from '@std/assert';
 import { z } from 'zod';
 import { TheoremError } from '../../../src/guardrails/error.ts';
 import type { JsonObject } from '../../../src/kernel/json.ts';
@@ -397,7 +397,7 @@ Deno.test('a call is sent where the provider says, signed, with the extension bo
   assertEquals(call.call.wireCallId, 'wire-1');
   assertEquals(/^[A-Za-z0-9]{24}$/.test(call.call.callId), true);
   const tokens = events[4] as Extract<ProtocolEvent, { type: 'tokens' }>;
-  assertEquals(tokens.tokens.cost, { usd: 0.002, estimated: true } as never);
+  assertEquals(tokens.tokens.cost, { usd: 0.002, estimated: true });
 });
 
 Deno.test('a built-in tool the turn asked for and no protocol wrote is refused by name before the call', async () => {
@@ -560,6 +560,40 @@ Deno.test('prices: a prefix covers its ids, long prompts take the higher rate, c
   assertEquals(costFromPrices(table, 'other', { input: 1, output: 1, total: 2 }), undefined);
 });
 
+Deno.test('prices: a cached modality bills at its cached rate, and only once', () => {
+  const table = {
+    checked: '2026-12-16',
+    models: {
+      live: {
+        input: 1,
+        output: 4,
+        cachedInput: 0.1,
+        byModality: { input: { audio: 3 }, cachedInput: { audio: 0.5 } },
+      },
+      nocache: { input: 1, output: 4, byModality: { input: { audio: 3 } } },
+    },
+  };
+  const tokens = {
+    input: 1000,
+    output: 0,
+    cached: 600,
+    total: 1000,
+    byModality: { input: { audio: 700, text: 300 }, cached: { audio: 500, text: 100 } },
+  };
+  // cached: 500 audio × 0.5 + 100 text × 0.1; the rest: 200 audio × 3 + 200 text × 1
+  assertAlmostEquals(
+    costFromPrices(table, 'live', tokens)?.usd ?? 0,
+    (500 * 0.5 + 100 * 0.1 + 200 * 3 + 200 * 1) / 1e6,
+  );
+  // cached tokens with no split by modality, on a cached rate that depends on it: unpriced
+  assertEquals(
+    costFromPrices(table, 'live', { input: 1000, output: 0, cached: 600, total: 1000 }),
+    undefined,
+  );
+  // no cached rate: every input token at the input rates, cached or not
+  assertAlmostEquals(costFromPrices(table, 'nocache', tokens)?.usd ?? 0, (700 * 3 + 300 * 1) / 1e6);
+});
+
 Deno.test('prices: a modality with its own rate bills its share, the rest of the side the plain rate', () => {
   const table = {
     checked: '2026-10-16',
@@ -586,8 +620,35 @@ Deno.test('prices: a modality with its own rate bills its share, the rest of the
       input: 10,
       output: 10,
       total: 20,
-      byModality: { output: { image: 50 } },
+      byModality: { input: { text: 10 }, output: { image: 50 } },
     })?.usd,
     (10 * 1 + 10 * 30) / 1e6,
   );
+});
+
+Deno.test('prices: input tokens of unknown modality leave the call unpriced where the input rate depends on it', () => {
+  const table = {
+    checked: '2026-12-16',
+    models: {
+      live: { input: 1, output: 4, cachedInput: 0.1, byModality: { input: { audio: 3 } } },
+      flat: { input: 1, output: 4 },
+    },
+  };
+  // probed 16/12/2026: gemini-4-live lists 46 text of a 71-token prompt
+  const remainder = { input: 71, output: 10, total: 81, byModality: { input: { text: 46 } } };
+  assertEquals(costFromPrices(table, 'live', remainder), undefined);
+  assertEquals(costFromPrices(table, 'live', { input: 71, output: 10, total: 81 }), undefined);
+  // a cached share of unknown modality: the uncached rest's modality is unknown too
+  assertEquals(
+    costFromPrices(table, 'live', {
+      input: 100,
+      output: 0,
+      cached: 60,
+      total: 100,
+      byModality: { input: { text: 50, audio: 50 }, cached: { text: 40 } },
+    }),
+    undefined,
+  );
+  // one rate for every modality: the modality cannot change the price
+  assertEquals(costFromPrices(table, 'flat', remainder)?.usd, (71 * 1 + 10 * 4) / 1e6);
 });

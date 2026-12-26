@@ -1,7 +1,6 @@
 import { AspectRatio } from '@astryxdesign/core/AspectRatio';
 import { ClickableCard } from '@astryxdesign/core/ClickableCard';
 import { useLocale } from '@astryxdesign/core/i18n';
-import { Lightbox } from '@astryxdesign/core/Lightbox';
 import { Skeleton } from '@astryxdesign/core/Skeleton';
 import { VStack } from '@astryxdesign/core/VStack';
 import {
@@ -9,17 +8,21 @@ import {
   layoutResult,
   type ResultLayout,
   type ResultMedia,
+  referencesIn,
   returnedMedia,
   withUnit,
 } from '@theoremjs/web/client';
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { Arrive } from './arrive.tsx';
 import { CardWall } from './CardWall.tsx';
+import { MediaGallery, ReferencedMedia, showsInGallery } from './ChatTranscript.tsx';
+import { keyNamer } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
+import { PageMediaViewer } from './media-viewer.tsx';
 import { keyedByContent } from './row-keys.ts';
 import { ShapedData } from './ShapedData.tsx';
 import { ChartCard } from './trace-patterns.tsx';
-import { VoiceNote } from './VoiceNote.tsx';
+import { VoicePart } from './VoicePart.tsx';
 
 const ToolResultChart = lazy(() =>
   import('./ToolResultCharts.tsx').then((module) => ({ default: module.ToolResultChart })),
@@ -47,12 +50,12 @@ function ResultLead({
     () => new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }),
     [locale],
   );
-  const media = useMemo(
-    () => returnedMedia(layout, parts, t('@theorem.host.image')),
-    [layout, parts, t],
-  );
+  const media = useMemo(() => returnedMedia(parts, t('@theorem.host.image')), [parts, t]);
+  const references = useMemo(() => referencesIn(parts), [parts]);
+  const gallery = references.filter(({ mimeType }) => showsInGallery(mimeType));
+  const others = references.filter(({ mimeType }) => !showsInGallery(mimeType));
   const [open, setOpen] = useState<number | null>(null);
-  if (!hasLead(layout, media)) return null;
+  if (!hasLead(layout, media) && references.length === 0) return null;
   const { images, audio } = media;
   return (
     <VStack gap={3}>
@@ -94,19 +97,29 @@ function ResultLead({
         ))}
       </CardWall>
       {images.length > 0 ? (
-        <Lightbox
+        <PageMediaViewer
           isOpen={open !== null}
           onOpenChange={(isOpen) => {
             if (!isOpen) setOpen(null);
           }}
-          media={images.map((image) => ({ src: image.src, alt: image.alt }))}
+          media={images.map((image) => ({ type: 'image', src: image.src, alt: image.alt }))}
           index={open ?? 0}
           onIndexChange={setOpen}
         />
       ) : null}
       {keyedByContent(audio, (clip) => clip.src).map(({ item: clip, key }) => (
         <Arrive key={key}>
-          <VoiceNote src={clip.src} mimeType={clip.mimeType} />
+          <VoicePart from="assistant" src={clip.src} mimeType={clip.mimeType} />
+        </Arrive>
+      ))}
+      {gallery.length > 0 && (
+        <Arrive>
+          <MediaGallery files={gallery} />
+        </Arrive>
+      )}
+      {others.map((reference) => (
+        <Arrive key={`reference:${reference.uri}`}>
+          <ReferencedMedia reference={reference} />
         </Arrive>
       ))}
     </VStack>
@@ -120,7 +133,7 @@ function ResultLead({
  */
 export function ToolResult({ output, parts }: { output: unknown; parts?: readonly ResultMedia[] }) {
   const t = useLabels();
-  const layout = useMemo(() => layoutResult(output), [output]);
+  const layout = useMemo(() => layoutResult(output, keyNamer(t)), [output, t]);
   // why: A figure's card is its reading: the fields below don't repeat it.
   const ledKeys = useMemo(() => layout.figures.map((figure) => figure.key), [layout]);
   return (

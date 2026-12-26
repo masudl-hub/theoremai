@@ -2,10 +2,15 @@ import {
   kindOfHttpStatus,
   type ProducedError,
   TheoremError,
+  type TheoremErrorOptions,
   toErrorEvent,
 } from '../../../guardrails/error.ts';
 import { asRecord } from '../../../kernel/engine/record.ts';
-import { historyMessageParts, isMediaRefPart } from '../../../kernel/interaction-parts.ts';
+import {
+  historyMessageParts,
+  historyMessageRole,
+  isMediaRefPart,
+} from '../../../kernel/interaction-parts.ts';
 import type {
   InteractionMediaPart,
   InteractionMediaRefPart,
@@ -41,10 +46,18 @@ function statedError(body: unknown): string | undefined {
 }
 
 /** A refused Chat Completions call, its kind from the status and its stated reason in the message. */
-function httpError(failure: { status: number; body: unknown }, label: string): TheoremError {
+function httpError(
+  failure: { status: number; body: unknown },
+  label: string,
+  options?: TheoremErrorOptions,
+): TheoremError {
   const detail = statedError(failure.body);
   const head = `${label} HTTP ${String(failure.status)}`;
-  return new TheoremError(kindOfHttpStatus(failure.status), detail ? `${head}: ${detail}` : head);
+  return new TheoremError(
+    kindOfHttpStatus(failure.status),
+    detail ? `${head}: ${detail}` : head,
+    options,
+  );
 }
 
 async function httpErrorEvent(res: Response, label: string): Promise<ProducedError> {
@@ -71,6 +84,7 @@ function rejectMediaRef(
   }
 }
 
+/** probed 14/11/2026: Chat Completions takes only `wav` and `mp3` as `format`, and refuses `flac` or `ogg`; an upstream reads the clip's real format from its bytes, so flac and ogg sent as `mp3` are heard. */
 function wireAudioPart(part: InteractionMediaPart): Record<string, unknown> {
   let format = 'mp3';
   if (part.mimeType.includes('wav')) {
@@ -142,7 +156,7 @@ function wireHistoryMessage(msg: TurnHistoryMessage): Record<string, unknown> {
   }
 
   const wired: Record<string, unknown> = {
-    role: msg.role,
+    role: historyMessageRole(msg),
     content,
   };
 

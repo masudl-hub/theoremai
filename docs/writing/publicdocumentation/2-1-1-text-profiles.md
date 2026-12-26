@@ -73,7 +73,7 @@ flowchart TD
     Gram -- Valid JSON shape --> Host["Layer 2: Host Domain Validation<br/><i>outputs.validation</i>"]
     Host -- Corroborates toolResults & format --> Pass["Emit { type: 'structured' }"]
     Host -- Business rule failed --> Policy{"onFail Policy"}
-    Policy -- onFail: 'fix' --> Rewrite["Re-prompt model for invalid items only (up to maxRetries)"]
+    Policy -- onFail: 'fix' --> Rewrite["Re-prompt model once for invalid items only, while maxRetries allows"]
     Policy -- onFail: 'drop' --> Strip["Remove invalid items from array & emit remainder"]
 ```
 
@@ -123,10 +123,11 @@ This guarantees **grammar and types**: `trackingNumber` will always be a string,
 The `validation` block provides deterministic enforcement in your application process after the JSON is produced:
 
 * **`fields` (Format & Domain Constraints)**: Dotted paths to specific scalar properties. Use this to verify checksums, test regex formats, or query databases.
-* **`items` (Tool Corroboration)**: Dotted paths to array properties. The validator receives the individual array item and the `turn` context, including `turn.toolResults`. Use this to verify that items listed in the model's structured answer match the data returned by tools executed earlier in the turn.
+* **`items` (Tool Corroboration)**: Dotted paths to array properties. The validator receives the individual array item and the `turn` context: `turn.toolResults`, the whole reply as `turn.reply`, and the items refused so far as `turn.refused`. Use this to verify that items listed in the model's structured answer match the data returned by tools executed earlier in the turn, or that an item cites only items that were kept.
 * **`onFail` (Surgical Remediation)**: When a list item fails its check:
   * `'fix'`: Theorem asks the model to rewrite *only the defective items*, preserving all valid items and avoiding full completion regenerations.
   * `'drop'`: Theorem strips invalid items from the array and continues.
+  * After a removal, the checks run again on what is left, and an item that rested on a removed one is removed too.
 * **`maxRetries`**: Limits the number of repair round-trips before the turn emits whatever valid elements settled.
 
 ### Dynamic Schema Selection by Option
@@ -211,7 +212,7 @@ For full-featured conversational interfaces, `runTurn()` emits granular lifecycl
 | **`thought`** | `text: string` | Incremental internal reasoning token delta (when `streaming.streamThoughts` is enabled). |
 | **`tool`** | `tool: ToolCallEvent` | Tool execution updates: emitted when a tool call starts (`input`) and when it finishes (`output`). |
 | **`structured`** | `structured: unknown` | Verified JSON object matching the registered schema and passing all host checks. |
-| **`stage`** | `stage: TurnStage` | Lifecycle transitions: `'pre_turn'`, `'pre_tool'`, `'post_tool'`, `'before_end'`, `'post_turn'`. |
+| **`stage`** | `stage: TurnStage` | Lifecycle transitions: `'pre_turn'`, `'pre_tool'`, `'post_tool'`, `'post_step'`, `'before_end'`, `'post_turn'`. |
 | **`done`** | `stop: TurnStop`, `tokens?: TurnTokens` | Terminal event emitted when the turn concludes, reporting stop reasons and token counts. |
 | **`error`** | `errorKind: ErrorKind`, `error?: string` | Emitted if an unhandled boundary violation or execution error halts the turn. |
 

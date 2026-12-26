@@ -1,17 +1,13 @@
 import { labelText, TheoremError, type TurnEvent } from '@theoremjs/agents';
 import {
-  type AttachmentValidationIssue,
   type ComposerProfileInterface,
   defaultInterfaceEffort,
   foldTurnEvents,
   type GatedToolContext,
   type InterfaceTurnSession,
-  prepareUserTurn,
   streamThoughtsEnabled,
   type TranscriptBlock,
-  type UserTurnDraft,
 } from '@theoremjs/agents/interface';
-import { filesToPending } from './encode-files.ts';
 import { defaultModel } from './generation-selection.ts';
 import type { PagePart } from './tool-resume.ts';
 import type {
@@ -19,6 +15,7 @@ import type {
   TheoremReplay,
   TheoremTurnInput,
   TheoremTurnRequest,
+  TheoremWakeRequest,
 } from './transport.ts';
 
 export function issuedOperationId(call: { operationId?: string }): string {
@@ -88,8 +85,11 @@ function gateReplay(
 /** The calls a paused reply waits on that a message walks away from. */
 export type WalkAway = { calls: readonly GatedToolContext[] };
 
-/** Where a request goes on from: the ref of the conversation the host keeps, and the run's id for steers. */
-export type RunScope = { conversation?: string; turnId?: string };
+/**
+ * Where a request goes on from: the ref of the conversation the host keeps, the run's id for
+ * steers, and the id of the message a turn sends.
+ */
+export type RunScope = { conversation?: string; turnId?: string; id?: string };
 
 function scopeFields(scope: RunScope): RunScope {
   return {
@@ -110,10 +110,25 @@ export function buildTurnRequest(
   }));
   return {
     ...scopeFields(options),
+    ...(options.id ? { id: options.id } : {}),
     ...generationFields(iface, session),
     input,
     ...(abandon.length ? { abandon } : {}),
     replay: { sessionPermissions: session.sessionPermissions },
+  };
+}
+
+/** A wake of `conversation` with the model and effort picked now, as a message would carry them. */
+export function buildWakeRequest(
+  iface: ComposerProfileInterface,
+  session: InterfaceTurnSession,
+  conversation: string,
+  scope: RunScope = {},
+): TheoremWakeRequest {
+  return {
+    conversation,
+    ...(scope.turnId ? { turnId: scope.turnId } : {}),
+    ...generationFields(iface, session),
   };
 }
 
@@ -143,28 +158,6 @@ export function buildInvokeRequest(
         (session.gatedTool?.callId === args.gateId ? session.gatedTool.gateKind : undefined),
     }),
   };
-}
-
-export function projectUserTurn(
-  iface: ComposerProfileInterface,
-  draft: UserTurnDraft,
-):
-  | { ok: true; blocks: TranscriptBlock[]; draft: UserTurnDraft }
-  | { ok: false; issues: AttachmentValidationIssue[] } {
-  return prepareUserTurn(iface.inputs, draft, iface.guardrails);
-}
-
-export function prepareComposerTurn(
-  iface: ComposerProfileInterface,
-  text: string,
-  pendingFiles: readonly File[],
-  pendingVoice: readonly File[] = [],
-): ReturnType<typeof projectUserTurn> {
-  return projectUserTurn(iface, {
-    ...(text.trim() ? { text } : {}),
-    ...(pendingFiles.length ? { attachments: filesToPending(pendingFiles) } : {}),
-    ...(pendingVoice.length ? { voice: filesToPending(pendingVoice) } : {}),
-  });
 }
 
 export function foldAssistantTurn(

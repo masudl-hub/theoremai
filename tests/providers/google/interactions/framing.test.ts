@@ -20,7 +20,7 @@ import {
   toGoogleValue,
   toInteractionsBody,
   userInputStep,
-  wirePart,
+  wireInteractionPart,
 } from '../../../../src/providers/google/interactions/framing.ts';
 import { googleBuiltins, resolvedStructured } from '../../../fixtures/provider-request.ts';
 import { testWireTool } from '../../../fixtures/wire-tools.ts';
@@ -117,14 +117,18 @@ Deno.test('toGoogleValue snake_cases the schema key itself but not its contents'
   assertEquals(nested.schema, { camelInside: true });
 });
 
-Deno.test('wirePart converts a text part to wire shape', () => {
+Deno.test('wireInteractionPart converts a text part to wire shape', () => {
   const part: InteractionPart = { type: 'text', text: 'hello' };
-  assertEquals(wirePart(part), { type: 'text', text: 'hello' });
+  assertEquals(wireInteractionPart(part), { type: 'text', text: 'hello' });
 });
 
-Deno.test('wirePart converts a media part to wire shape', () => {
+Deno.test('wireInteractionPart converts a media part to wire shape', () => {
   const part: InteractionPart = { type: 'image', mimeType: 'image/png', data: 'aGVsbG8=' };
-  assertEquals(wirePart(part), { type: 'image', mimeType: 'image/png', data: 'aGVsbG8=' });
+  assertEquals(wireInteractionPart(part), {
+    type: 'image',
+    mimeType: 'image/png',
+    data: 'aGVsbG8=',
+  });
 });
 
 Deno.test('userInputStep wraps parts under a user_input step', () => {
@@ -202,10 +206,14 @@ Deno.test('historyStep treats an empty parts array as absent and falls back to c
   });
 });
 
-Deno.test('jsonResponseFormat wraps a schema in a text/json response format entry', () => {
-  const schema = { type: 'object' };
+Deno.test('jsonResponseFormat wraps a schema in a text/json response format entry, const as a one-value enum', () => {
+  const schema = { type: 'object', properties: { kind: { const: 'answer' } } };
   assertEquals(jsonResponseFormat(schema), [
-    { type: 'text', mimeType: 'application/json', schema },
+    {
+      type: 'text',
+      mimeType: 'application/json',
+      schema: { type: 'object', properties: { kind: { enum: ['answer'] } } },
+    },
   ]);
 });
 
@@ -420,7 +428,7 @@ Deno.test('applyOptionalRequestFields maps builtins to their Interactions wire t
   assertEquals(camel.tools, [{ type: 'google_search' }, { type: 'url_context' }]);
 });
 
-Deno.test('applyOptionalRequestFields merges codeExecution builtin with dynamic function tools', () => {
+Deno.test('applyOptionalRequestFields merges codeExecution builtin with dynamic function tools, const as a one-value enum', () => {
   const req = baseReq({
     builtins: googleBuiltins('codeExecution', 'googleSearch'),
     wireTools: [
@@ -428,7 +436,7 @@ Deno.test('applyOptionalRequestFields merges codeExecution builtin with dynamic 
         description: 'Fetch order state',
         parameters: {
           type: 'object',
-          properties: { orderId: { type: 'string' } },
+          properties: { orderId: { type: 'string' }, scope: { type: 'string', const: 'mine' } },
           required: ['orderId'],
         },
       }),
@@ -445,7 +453,7 @@ Deno.test('applyOptionalRequestFields merges codeExecution builtin with dynamic 
       description: 'Fetch order state',
       parameters: {
         type: 'object',
-        properties: { orderId: { type: 'string' } },
+        properties: { orderId: { type: 'string' }, scope: { type: 'string', enum: ['mine'] } },
         required: ['orderId'],
       },
     },
@@ -529,7 +537,7 @@ Deno.test('historyStep sends only the tool identity history carries', () => {
   });
 });
 
-Deno.test('historyStep maps tool role content and parts through wirePart', () => {
+Deno.test('historyStep maps tool role content and parts through wireInteractionPart', () => {
   const step = historyStep({
     role: 'tool',
     name: 'fetch_stock_media',
@@ -868,7 +876,11 @@ Deno.test('toInteractionsBody sends code_execution together with structured resp
 
 Deno.test('Interactions wires a media reference as { type, uri, mime_type } (Files API input)', () => {
   const ref: InteractionPart = { type: 'video', mimeType: 'video/mp4', uri: 'files/abc123' };
-  assertEquals(wirePart(ref), { type: 'video', mimeType: 'video/mp4', uri: 'files/abc123' });
+  assertEquals(wireInteractionPart(ref), {
+    type: 'video',
+    mimeType: 'video/mp4',
+    uri: 'files/abc123',
+  });
   assertEquals(toGoogleValue(userInputStep([ref])), {
     type: 'user_input',
     content: [{ type: 'video', mime_type: 'video/mp4', uri: 'files/abc123' }],
@@ -901,9 +913,10 @@ Deno.test('attachResponseFormat refuses image pins Google cannot send', () => {
   }
 });
 
-Deno.test('baseInteractionsBody refuses a thinking level Gemini does not take', () => {
-  for (const level of ['none', 'xhigh', 'max'] as const) {
-    assertThrows(() => baseInteractionsBody(baseReq({ thinking: level })), TheoremError, level);
+Deno.test('baseInteractionsBody sends the thinking level it is given', () => {
+  for (const level of ['minimal', 'xhigh', 'max'] as const) {
+    const body = baseInteractionsBody(baseReq({ thinking: level }));
+    const config = body.generationConfig as Record<string, unknown>;
+    assertEquals(config.thinkingLevel, level);
   }
-  baseInteractionsBody(baseReq({ thinking: 'high' }));
 });

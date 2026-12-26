@@ -36,8 +36,8 @@ function registerEveryProvider() {
     connection: {
       decisionUrl: 'https://decide.example/v1',
       baseUrl: 'https://router.example/v1',
-      siteUrl: 'https://garden.example',
-      siteName: 'Garden',
+      siteUrl: 'https://reading.example',
+      siteName: 'Reading',
     },
     keySlot: 'slot_a',
     fallbackKeySlot: 'slot_b',
@@ -62,6 +62,7 @@ const CODE = [
   'tools.t1Policy',
   'outputs.validation.fields.*',
   'outputs.validation.items.*.check',
+  'outputs.validation.items.*.key',
   'guardrails.disclosure.enforce',
   'guardrails.detect.*.find',
   'models.*.compaction.trigger',
@@ -102,6 +103,7 @@ function everyDetectField(): Json {
       );
     } else if (field === 'at' || field === 'action') set(named, 'flag');
     else if (field === 'theorem') set(named, true);
+    else if (field === 'contentOf') set(named, { except: ['draw_note'] });
     else if (field === 'allow') set(named, inner === 'fromTools' ? true : ['example.com']);
     else set(named, 'A ticket number');
   }
@@ -185,6 +187,18 @@ const PROFILES = [
     inputs: {},
     tools: { allow: [] },
   } as never),
+  // why: Only a profile that limits message length reaches inputs.maxTextChars.
+  defineProfile({
+    type: 'text',
+    id: 'every-limited',
+    identity: { handle: 'limited' },
+    models: {
+      main: { protocol: 'geminiInteractions', provider: 'gemini', apiId: 'gemini-3.5-flash' },
+    },
+    defaultModel: 'main',
+    inputs: { maxTextChars: 4000 },
+    tools: { allow: [] },
+  }),
   // Every message a profile can word, on a profile that turns on nothing a message belongs to.
   defineProfile({
     type: 'text',
@@ -265,10 +279,16 @@ const PROFILES = [
     allowModelSelect: true,
     maxSteps: 12,
     providerContinuation: { history: 'provider' },
-    tools: { allow: ['every_fetch', 'every_load'], t2Loader: 'every_load', parallel: true },
+    tools: {
+      allow: ['every_fetch', 'every_load'],
+      t2Loader: 'every_load',
+      parallel: true,
+      showData: false,
+      loopGuard: { sameCall: true, toolFailures: 3 },
+    },
     inputs: {
       text: false,
-      attachments: { accept: ['image/png'] },
+      attachments: { accept: ['image/png'], anotherDevice: true },
       voice: { accept: ['audio/wav'] },
       maxFiles: 3,
       maxBytes: 1_000_000,
@@ -296,6 +316,7 @@ const PROFILES = [
         allowContinue: ['length'],
         autoContinue: ['stream_incomplete'],
         maxContinues: 2,
+        partialReply: 'continue',
       },
       allowSteering: false,
       atStepLimit: 'answer',
@@ -309,7 +330,10 @@ const PROFILES = [
         allowedHosts: ['example.com'],
         allowedSchemes: ['https'],
       },
-      taint: { afterRemoteRead: 'write', remoteDestination: 'confirm' },
+      taint: {
+        afterRemoteRead: { write: 'confirm', destructive: 'block' },
+        remoteDestination: 'confirm',
+      },
     },
     labels: { 'repair.default_guidance': 'Return the notes as JSON.' },
     observability,
@@ -382,6 +406,7 @@ const PROFILES = [
       contextCompression: { triggerTokens: 100_000, slidingWindow: { targetTokens: 40_000 } },
       transcription: { input: true, output: true },
     },
+    guardrails: { speech: 'as_it_arrives' },
   } as never),
   defineProfile({
     type: 'decision',

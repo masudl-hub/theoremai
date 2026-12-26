@@ -7,82 +7,82 @@
 
 import { defineProfile, registerProfile, registerTool, z } from '@theoremjs/agents';
 
-const PLANTS = [
-  { id: 'fern', name: 'Boston fern', waterEveryDays: 3, light: 'shade' },
-  { id: 'cactus', name: 'Barrel cactus', waterEveryDays: 21, light: 'sun' },
-  { id: 'basil', name: 'Sweet basil', waterEveryDays: 2, light: 'sun' },
+const BOOKS = [
+  { id: 'atlas', name: 'World atlas', loanDays: 7, shelf: 'reference' },
+  { id: 'dune', name: 'Dune', loanDays: 21, shelf: 'fiction' },
+  { id: 'emma', name: 'Emma', loanDays: 14, shelf: 'fiction' },
 ];
 
 export default function register(): void {
   registerTool({
     type: 'function',
-    name: 'list_plants',
-    description: 'Lists the plants in the collection, with how often each needs water.',
-    category: 'plants',
+    name: 'list_books',
+    description: 'Lists the books on the shelves, with how many days each may be borrowed.',
+    category: 'books',
     access: 'read-only',
     paths: ['*'],
     loadTier: 'T0',
     permission: 'auto',
     input: z.object({
-      light: z.enum(['sun', 'shade']).optional().describe('Only plants that want this light.'),
+      shelf: z.enum(['fiction', 'reference']).optional().describe('Only books on this shelf.'),
     }),
     output: z.object({
-      plants: z.array(
+      books: z.array(
         z.object({
           id: z.string(),
           name: z.string(),
-          waterEveryDays: z.number(),
-          light: z.string(),
+          loanDays: z.number(),
+          shelf: z.string(),
         }),
       ),
     }),
     handler: (input) => {
-      const { light } = input as { light?: string };
-      return { plants: PLANTS.filter((plant) => !light || plant.light === light) };
+      const { shelf } = input as { shelf?: string };
+      return { books: BOOKS.filter((book) => !shelf || book.shelf === shelf) };
     },
   });
 
   registerTool({
     type: 'function',
-    name: 'log_watering',
-    description: 'Records that a plant was watered.',
-    category: 'plants',
+    name: 'log_loan',
+    description: 'Records that a book was lent.',
+    category: 'books',
     access: 'read-write',
     paths: ['*'],
     loadTier: 'T0',
     permission: 'always_confirm',
     input: z.object({
-      plantId: z.string().describe('The id of the plant.'),
-      millilitres: z.number().min(10).max(2000).describe('How much water it got.'),
+      bookId: z.string().describe('The id of the book.'),
+      days: z.number().min(1).max(60).describe('How many days it is lent for.'),
     }),
-    output: z.object({ plantId: z.string(), millilitres: z.number(), nextInDays: z.number() }),
+    output: z.object({ bookId: z.string(), days: z.number(), renewInDays: z.number() }),
     handler: (input) => {
-      const { plantId, millilitres } = input as { plantId: string; millilitres: number };
-      const plant = PLANTS.find((entry) => entry.id === plantId);
-      if (!plant) throw new Error(`No plant with id ${plantId}`);
-      return { plantId, millilitres, nextInDays: plant.waterEveryDays };
+      const { bookId, days } = input as { bookId: string; days: number };
+      const book = BOOKS.find((entry) => entry.id === bookId);
+      if (!book) throw new Error(`No book with id ${bookId}`);
+      return { bookId, days, renewInDays: book.loanDays };
     },
   });
 
   registerTool({
     type: 'function',
-    name: 'remove_plant',
-    description: 'Removes a plant from the collection.',
-    category: 'plants',
+    name: 'remove_book',
+    description: 'Removes a book from the shelves.',
+    category: 'books',
     access: 'destructive',
     paths: ['*'],
     loadTier: 'T0',
     permission: 'always_confirm',
-    input: z.object({ plantId: z.string().describe('The id of the plant.') }),
+    input: z.object({ bookId: z.string().describe('The id of the book.') }),
     output: z.object({ removed: z.string() }),
-    handler: (input) => ({ removed: (input as { plantId: string }).plantId }),
+    handler: (input) => ({ removed: (input as { bookId: string }).bookId }),
   });
 
   registerProfile(
     defineProfile({
       type: 'host',
-      id: 'garden-desk',
-      tools: { allow: ['list_plants', 'log_watering'] },
+      id: 'reading-desk',
+      tools: { allow: ['list_books', 'log_loan'] },
     }),
   );
 }

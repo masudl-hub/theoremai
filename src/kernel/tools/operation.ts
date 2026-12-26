@@ -1,14 +1,20 @@
 import { z } from 'zod';
 import { type ErrorKind, TheoremError } from '../../guardrails/error.ts';
 import { errorKindSchema, guardrailHit, provenance } from '../../guardrails/event-schemas.ts';
+import { type LabelOverrides, labelText } from '../../guardrails/labels.ts';
 import { type JsonObject, type JsonValue, jsonObjectSchema, jsonValueSchema } from '../json.ts';
-import type { InjectUnit } from '../stages.ts';
-import type { GateReference, TurnEventOf } from '../turn-events.ts';
+import type { InjectUnit, ToolCallListRequest } from '../stages.ts';
+import type { GateReference, Source, TurnEventOf } from '../turn-events.ts';
 import {
   interactionPartSchema,
+  sourceSchema,
   TURN_EVENT_SCHEMAS,
+  toolOutputPartRecord,
   turnHistoryMessageSchema,
 } from '../turn-events.ts';
+import { userPartSchema } from '../user-parts.ts';
+import { MEDIA_INPUT_KIND_VALUES, type MediaInputKind } from '../vocabulary.ts';
+import type { ClientRenderableContent } from './client-renderable.ts';
 import type { ModelToolResult, PageAnswer, ToolFailure } from './types.ts';
 
 export type TerminalToolEvent = TurnEventOf<'tool'> & {
@@ -16,6 +22,7 @@ export type TerminalToolEvent = TurnEventOf<'tool'> & {
 };
 
 export interface SavedToolInvocation {
+  /** What the call was accepted with: its `input`, before preparation. */
   accepted: JsonObject;
   preparedInput: JsonValue;
 }
@@ -52,12 +59,20 @@ export type BackgroundToolEvent = TurnEventOf<'tool'> & {
 /** What the model reads when a call goes on after its turn. */
 export interface ToolOperationReply {
   event: BackgroundToolEvent;
-  replay: { modelResult: ModelToolResult };
+  replay: {
+    modelResult: ModelToolResult;
+    /** The tool lists the call's `pre_tool` asked for before the turn went on. */
+    toolLists?: ToolCallListRequest[];
+  };
 }
 
 export interface ToolOperationOutcome {
   event: TerminalToolEvent;
   effects: 'not_started' | 'completed' | 'unknown';
+  /** What the call's own `citation` events cited, so an end read later cites it too. */
+  sources?: Source[];
+  /** What the completed call made for the person (`clientRenderable`), so a replay shows it too. */
+  content?: ClientRenderableContent;
   replay: {
     modelResult?: ModelToolResult;
     outputRaw?: unknown;
@@ -67,6 +82,9 @@ export interface ToolOperationOutcome {
     callNotStarted?: boolean;
     aborted?: boolean | { reason?: string };
     pendingInject?: InjectUnit[];
+    ended?: true;
+    /** The tool lists the call's stages asked for while its turn read them, in order. */
+    toolLists?: ToolCallListRequest[];
   };
 }
 
@@ -158,6 +176,8 @@ const modelResultSchema = z.strictObject({
   finding: z.string(),
   data: jsonValueSchema.optional(),
   parts: z.array(interactionPartSchema).optional(),
+  media: z.array(toolOutputPartRecord).optional(),
+  hidden: z.literal(true).optional(),
   modelText: z.string().optional(),
   provenance: provenance.optional(),
   suspicious: z.array(guardrailHit).optional(),
@@ -169,14 +189,26 @@ const backgroundSchema = TURN_EVENT_SCHEMAS.tool.transform((event, ctx) => {
   return z.NEVER;
 });
 
+const toolListsSchema = z
+  .array(
+    z.strictObject({
+      stage: z.enum(['pre_tool', 'post_tool']),
+      promote: z.array(z.string()).optional(),
+      demote: z.array(z.string()).optional(),
+    }),
+  )
+  .optional();
+
 export const toolOperationReplySchema: z.ZodType<ToolOperationReply> = z.strictObject({
   event: backgroundSchema,
-  replay: z.strictObject({ modelResult: modelResultSchema }),
+  replay: z.strictObject({ modelResult: modelResultSchema, toolLists: toolListsSchema }),
 });
 
 export const toolOperationOutcomeSchema: z.ZodType<ToolOperationOutcome> = z.strictObject({
   event: terminalSchema,
   effects: z.enum(['not_started', 'completed', 'unknown']),
+  sources: z.array(sourceSchema).optional(),
+  content: jsonObjectSchema.optional(),
   replay: z.strictObject({
     modelResult: modelResultSchema.optional(),
     outputRaw: jsonValueSchema.optional(),
@@ -198,12 +230,54 @@ export const toolOperationOutcomeSchema: z.ZodType<ToolOperationOutcome> = z.str
         z.strictObject({
           id: z.string().optional(),
           messages: z.array(turnHistoryMessageSchema),
+          host: jsonObjectSchema.optional(),
+          userParts: z.array(userPartSchema).optional(),
           released: z.number().int().nonnegative().optional(),
         }),
       )
       .optional(),
+    ended: z.literal(true).optional(),
+    toolLists: toolListsSchema,
   }),
 });
+
+const KEPT_KIND_WORDS: Record<MediaInputKind, string> = {
+  image: 'picture',
+  audio: 'sound',
+  video: 'video',
+  document: 'file',
+};
+
+/**
+ * The outcome as a tool with `keepsMedia: false` saves it: every media part that carries bytes,
+ * wherever it sits (the event, the model's result, the raw output), becomes a text part saying it
+ * was not kept and to call the tool again. A reference (`uri`) is kept: it holds no bytes.
+ */
+export function withoutMediaBytes(
+  outcome: ToolOperationOutcome,
+  labels?: LabelOverrides,
+): ToolOperationOutcome {
+  const tool = outcome.event.tool.name;
+  const strip = (value: JsonValue): JsonValue => {
+    if (Array.isArray(value)) return value.map(strip);
+    if (value === null || typeof value !== 'object') return value;
+    const kind = mediaBytesKind(value);
+    if (kind) {
+      return {
+        type: 'text',
+        text: labelText('tool.media_not_kept', { kind: KEPT_KIND_WORDS[kind], tool }, labels),
+      };
+    }
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, strip(item)]));
+  };
+  return toolOperationOutcomeSchema.parse(strip(operationWireValue(outcome)));
+}
+
+function mediaBytesKind(value: { [key: string]: JsonValue }): MediaInputKind | undefined {
+  const { type, mimeType, data } = value;
+  if (typeof mimeType !== 'string' || typeof data !== 'string') return undefined;
+  return MEDIA_INPUT_KIND_VALUES.find((kind) => kind === type);
+}
 
 export function operationWireValue(value: unknown): JsonValue {
   const ancestors = new Set<object>();

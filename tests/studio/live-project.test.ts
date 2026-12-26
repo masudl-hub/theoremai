@@ -29,7 +29,7 @@ registerProfile({
 });
 /** What the profile's own trace store was written. */
 const stored: unknown[] = [];
-registerTraceDestination('garden-store', {
+registerTraceDestination('reading-store', {
   write: (record) => {
     stored.push(record);
     return Promise.resolve();
@@ -37,8 +37,8 @@ registerTraceDestination('garden-store', {
 });
 registerProfile({
   type: 'live',
-  id: 'garden-line',
-  observability: { writeTo: 'garden-store' },
+  id: 'catalog-line',
+  observability: { writeTo: 'reading-store' },
   identity: { handle: 'Line' },
   models: {
     main: {
@@ -58,7 +58,7 @@ function served(upgrade = true) {
   const model = new MockLiveWebSocket();
   const handler = createStudioHandler({
     conversationKey: newConversationKey(),
-    project: 'garden',
+    project: 'reading',
     pageOrigins: [],
     listenHost: HOST,
     provider: {
@@ -100,12 +100,12 @@ Deno.test('a live profile in a project is one the studio runs', async () => {
   const description: StudioDescription = await (await ask('')).json();
   assertEquals(description.problems, []);
   // A page that does not ask for a socket is told to.
-  assertEquals((await ask('/profiles/garden-line')).status, 426);
+  assertEquals((await ask('/profiles/catalog-line')).status, 426);
 });
 
 Deno.test("a call opens the project's own session and ends it when the page leaves", async () => {
   const { page, model, ask } = served();
-  await ask('/profiles/garden-line', { upgrade: 'websocket' });
+  await ask('/profiles/catalog-line', { upgrade: 'websocket' });
   page.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ type: 'open' }) }));
   await sent(page, 'ready');
   assertEquals(
@@ -131,12 +131,12 @@ async function called(profileId: string): Promise<Record<string, unknown>[]> {
 
 Deno.test("a call's trace reaches the page when the profile records one", async () => {
   const { page, model, ask } = served();
-  await ask('/profiles/garden-line', { upgrade: 'websocket' });
+  await ask('/profiles/catalog-line', { upgrade: 'websocket' });
   page.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({ type: 'open' }) }));
   await sent(page, 'ready');
   // The model answers, and the response's record is written as it completes.
   const answer = {
-    serverContent: { modelTurn: { parts: [{ text: 'Water the fern.' }] }, turnComplete: true },
+    serverContent: { modelTurn: { parts: [{ text: 'Switch on the lamp.' }] }, turnComplete: true },
   };
   page.dispatchEvent(
     new MessageEvent('message', {
@@ -145,7 +145,7 @@ Deno.test("a call's trace reaches the page when the profile records one", async 
   );
   model.deliver(answer);
   const line = await sent(page, 'trace');
-  assertEquals(JSON.stringify(line.record).includes('garden-line'), true);
+  assertEquals(JSON.stringify(line.record).includes('catalog-line'), true);
   // A call made in the studio is a test: the profile's own store is not written.
   assertEquals(stored, []);
   page.close();
@@ -161,7 +161,7 @@ Deno.test('a profile that records nothing sends the page no trace', async () => 
 
 Deno.test('a call that cannot open tells the page why and closes', async () => {
   const { page, ask } = served();
-  await ask('/profiles/garden-line', { upgrade: 'websocket' });
+  await ask('/profiles/catalog-line', { upgrade: 'websocket' });
   page.dispatchEvent(new MessageEvent('message', { data: 'not an open message' }));
   const error = await sent(page, 'error');
   assertEquals(error.errorKind, 'request');
@@ -172,7 +172,7 @@ Deno.test('a server that takes no socket names the live profile it cannot run', 
   const { ask } = served(false);
   const description: StudioDescription = await (await ask('')).json();
   assertEquals(description.problems.map((problem) => problem.profile).toSorted(), [
-    'garden-line',
+    'catalog-line',
     'quiet-line',
   ]);
 });

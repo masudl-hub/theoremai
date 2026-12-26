@@ -69,6 +69,7 @@ Every custom tool registered with `registerTool` declares metadata that governs 
   * `'read-only'`: Idempotent queries. The kernel may automatically retry these when upstream services are busy or fail transiently.
   * `'read-write'`: Mutates external state. Never retried automatically.
   * `'destructive'`: Deletes data, executes financial transactions, or performs irreversible actions. Guardrails can restrict or require confirmation for these calls after reading untrusted data.
+  * A function, HTTP, or MCP tool whose actions differ can pick its access per call: `access: { values: ['read-only', 'read-write'], of: (input) => input.action === 'send' ? 'read-write' : 'read-only' }`. `of` reads the input after the input schema checked it. Each call carries the access it picks; a list of tools shows the strongest of `values`. When `of` throws or picks a value outside `values`, the call carries no access and every decision on it uses the strongest.
 * **`permission`**: `'auto'`, `'session_consent'`, or `'always_confirm'`:
   * `'auto'`: Executes without human intervention.
   * `'session_consent'`: Requests approval on first use, then runs freely for the duration of the session.
@@ -120,14 +121,16 @@ export const logisticsAgent = defineProfile({
 * **`t1Policy`**: A host function called at the start of every turn. It receives `ToolLoadContext` (`path`, `input`, `host`) and returns an array of `T2` tool names to load for this exchange. You can import your own routing logic here—such as rule-based heuristics, keyword matching, or embedding similarity search.
 * **`t2Loader`**: Names a function tool the model can call mid-turn when its current toolset is insufficient. The loader tool executes host search logic and returns `{ loaded: [...] }` with the newly loaded tool names.
 
-Live and host profiles ignore `loadTier` and load all allowed tools at turn start.
+Your `onStage` hook can also add and remove `T2` tools during a turn. See [Changing the Model's Tools](2-5-lifecycle-hooks.md#changing-the-models-tools-promote-demote).
+
+Host profiles ignore `loadTier` and load every allowed tool. A live profile does the same when it sets neither `t1Policy` nor `t2Loader`. With either, it tiers: `t1Policy` runs once as the call opens, and a load reopens the socket with the loaded tools after the model's reply ends.
 
 ---
 
 ## Tool Types In Detail
 
 * **[Function Tools](3-1-1-function-tools.md)**: Local JavaScript/TypeScript handlers, streaming generators, browser UI tools (`answeredBy: 'page'`), `ToolContext`, grounding citations (`sources`), and `uncheckedOutput`.
-* **[HTTP Tools](3-1-2-http-tools.md)**: Declarative REST endpoints, URL mapping (`pathParams`, `queryParams`, `bodyParam`), rate limits, timeout controls, and multimodal image extraction (`images`).
+* **[HTTP Tools](3-1-2-http-tools.md)**: Declarative REST endpoints, URL mapping (`pathParams`, `queryParams`, `bodyParam`), rate limits, timeout controls, and tool media (`media`).
 * **[MCP Tools](3-1-3-mcp-tools.md)**: Model Context Protocol integration, server endpoints, and native MCP session pooling (`session.idleMs`, `session.max`, LRU eviction, parallel open deduplication).
 * **[Agent Tools](3-1-4-agent-tools.md)**: Delegating to registered agent profiles, input/output schema derivation, `maxCallsPerTurn`, isolation, and `onAgentCall` interception.
 

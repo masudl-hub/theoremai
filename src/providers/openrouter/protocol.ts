@@ -1,11 +1,33 @@
 import { z } from 'zod';
-import { asRecord } from '../../kernel/engine/record.ts';
+import { kindOfHttpStatus, TheoremError } from '../../guardrails/error.ts';
+import { asRecord, nonEmptyString } from '../../kernel/engine/record.ts';
 import { type JsonObject, jsonObjectSchema } from '../../kernel/json.ts';
 import { extendProtocol, type Protocol, type ProtocolEvent } from '../../kernel/protocols/mod.ts';
-import { CACHE_MODES, CACHE_TTLS } from '../../kernel/schema.ts';
-import type { CacheSpec, Source, TurnHistoryMessage } from '../../kernel/types.ts';
+import type { Source, TurnHistoryMessage } from '../../kernel/types.ts';
 import { openAi } from '../open-ai/protocol.ts';
+import { httpError, statedError } from './openai/compat.ts';
 import { collectReasoning } from './openai/reasoning-state.ts';
+
+/** What is cached: the whole request (`automatic`) or the system instruction only (`system`). */
+export const CACHE_MODES = ['automatic', 'system'] as const;
+/** One of {@linkcode CACHE_MODES}. */
+export type CacheMode = (typeof CACHE_MODES)[number];
+/** How long OpenRouter's upstream keeps a cached prompt. */
+export const CACHE_TTLS = ['5m', '1h'] as const;
+/** One of {@linkcode CACHE_TTLS}. */
+export type CacheTtl = (typeof CACHE_TTLS)[number];
+
+/**
+ * Prompt-cache policy (`models.*.options.cache`).
+ *
+ * - `automatic` — top-level `cache_control`; breakpoint advances with the conversation.
+ * - `system` — explicit breakpoint on the system instruction only.
+ */
+export interface CacheSpec {
+  mode: CacheMode;
+  /** How long the cache lives. Omit → the upstream's default, typically 5 minutes on Anthropic. */
+  ttl?: CacheTtl;
+}
 
 // labels-exempt: builder field description, read by the studio and docs
 const cache: z.ZodType<CacheSpec> = z
@@ -81,6 +103,37 @@ const reasoning = z.strictObject({
   details: z.array(jsonObjectSchema),
   content: z.string().optional(),
 });
+
+/**
+ * probed 14/11/2026: with `require_parameters`, a model that cannot read a kind of file answers
+ * 404 "No endpoints found that support image input", its `metadata.failed_routing_step` naming
+ * the kind: "Filter by Image Support", "Filter by Input Audio Support", "Filter by Input Video
+ * Support". Every file of that kind is refused, whatever its type.
+ */
+const REFUSED_STEP = /^Filter by (?:Input )?(Image|Audio|Video) Support$/;
+
+/** probed 14/11/2026: an upstream that cannot decode a clip says so in a 200 stream's error row: "Upstream error from Nvidia: Unsupported audio format: send WAV, MP3, FLAC or Ogg (Vorbis/Opus) audio." */
+const REFUSED_FORMAT = /\bUnsupported (audio|image|video) format\b/i;
+
+function refusedKind(body: unknown): { refusedMedia: string[] } | undefined {
+  const error = asRecord(asRecord(body)?.error);
+  const step = asRecord(error?.metadata)?.failed_routing_step;
+  const kind =
+    (typeof step === 'string' ? REFUSED_STEP.exec(step)?.[1] : undefined) ??
+    (typeof error?.message === 'string' ? REFUSED_FORMAT.exec(error.message)?.[1] : undefined);
+  return kind ? { refusedMedia: [`${kind.toLowerCase()}/*`] } : undefined;
+}
+
+/** invariant: an error row is typed as the base types it; this only names the kind of file it refused. */
+function refusedRow(row: JsonObject): TheoremError | undefined {
+  const error = asRecord(row.error);
+  if (!error) return undefined;
+  const kind = kindOfHttpStatus(typeof error.code === 'number' ? error.code : 502);
+  const refused = kind === 'unsupported' ? refusedKind(row) : undefined;
+  return refused
+    ? new TheoremError(kind, statedError(row) ?? JSON.stringify(error), refused)
+    : undefined;
+}
 
 function cacheControl(spec: CacheSpec): JsonObject {
   return spec.ttl ? { type: 'ephemeral', ttl: spec.ttl } : { type: 'ephemeral' };
@@ -190,6 +243,7 @@ export const openRouterOpenAi: Protocol<OpenRouterOptions> = extendProtocol(open
     "Chat Completions with OpenRouter's caching, routing, web search, citations and reasoning.", // labels-exempt: builder field description, read by the studio and docs
   options: z.strictObject({ cache: cache.optional(), provider: routing.optional() }),
   reasoning,
+  error: (failure) => httpError(failure, 'Chat Completions', refusedKind(failure.body)),
   body(body, at) {
     // why: its fields are Chat Completions ones; a speech request goes as openAi sends it.
     if (at.profileType !== 'text') return { body };
@@ -212,6 +266,7 @@ export const openRouterOpenAi: Protocol<OpenRouterOptions> = extendProtocol(open
         ],
       };
     replay(messages, at.request?.history ?? []);
+    // why: OpenRouter routes and caches the calls of one session_id together.
     if (at.request?.sessionId) out.session_id = at.request.sessionId;
     const web = at.builtInTools.includes('webSearch');
     if (web) out.web_search_options = {};
@@ -222,10 +277,21 @@ export const openRouterOpenAi: Protocol<OpenRouterOptions> = extendProtocol(open
     const cited = new Set<string>();
     const reported = new Set<string>();
     let content = '';
+    let upstream: string | undefined;
+    let begun = false;
     return {
       row(row) {
+        const refused = begun ? undefined : refusedRow(row);
+        if (refused) throw refused;
+        begun = true;
         content += collectReasoning(row, details);
         const events: ProtocolEvent[] = [];
+        // probed 2026-10-01: recorded chat chunks name the upstream host that served it in `provider`, such as "Nvidia".
+        const served = nonEmptyString(row.provider);
+        if (served && served !== upstream) {
+          upstream = served;
+          events.push({ type: 'response', response: { upstreamProvider: served } });
+        }
         const thought = thinking(row);
         if (thought && at.request?.summaries !== 'none')
           events.push({ type: 'thought', text: thought });

@@ -2,6 +2,7 @@ import { assertEquals } from '@std/assert';
 import { attachmentIssueText, CLIENT_LABEL_KEYS, overrideLabels, resetLabels } from '../../mod.ts';
 import { clientLabels } from '../../src/guardrails/labels.ts';
 import { attachmentIssues } from '../../src/kernel/registry/attachments.ts';
+import { askResponseText } from '../../src/kernel/tools/ask/words.ts';
 
 Deno.test('clientLabels sends only client keys, the profile over the process override', () => {
   overrideLabels({ 'error.timeout': 'Process timeout.', 'error.network': 'Process network.' });
@@ -20,6 +21,15 @@ Deno.test('clientLabels sends only client keys, the profile over the process ove
   } finally {
     resetLabels();
   }
+});
+
+Deno.test("a profile's words for a card's answers reach the client that writes them", () => {
+  const labels = clientLabels({ 'ask.skipped': 'The keeper skipped the questions.' });
+  const card = { title: 'Repotting', questions: [] };
+  assertEquals(
+    askResponseText(card, { callId: 'c1', status: 'skipped' }, labels),
+    'The keeper skipped the questions.',
+  );
 });
 
 Deno.test('clientLabels is empty without overrides', () => {
@@ -60,4 +70,20 @@ Deno.test('a size limit reads in the unit that fits it, never 0.0 MB', () => {
   assertEquals(text(500 * 1024).endsWith('500 KB or smaller.'), true);
   assertEquals(text(4 * 1024 * 1024).endsWith('4 MB or smaller.'), true);
   assertEquals(text(1.5 * 1024 * 1024).endsWith('1.5 MB or smaller.'), true);
+});
+
+Deno.test('text.too_long is a client label, worded with thousands separators, and a profile may reword it', () => {
+  assertEquals(
+    CLIENT_LABEL_KEYS.some((key) => key === 'text.too_long'),
+    true,
+  );
+  const issue = { code: 'text_too_long', params: { maxTextChars: 40000 } } as const;
+  assertEquals(
+    attachmentIssueText(issue),
+    'Sorry, that message is too long. Please keep it under 40,000 characters.',
+  );
+  assertEquals(
+    attachmentIssueText(issue, { 'text.too_long': 'Max {maxTextChars}.' }),
+    'Max 40000.',
+  );
 });

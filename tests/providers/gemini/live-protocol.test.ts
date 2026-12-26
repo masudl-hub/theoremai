@@ -71,6 +71,7 @@ function open(
   vault: Record<string, string> = { main: 'k-main' },
   fallbackKeySlot?: string,
   signal?: AbortSignal,
+  options?: JsonObject,
 ) {
   const sockets: FakeSocket[] = [];
   const registry = createProviderRegistry();
@@ -80,7 +81,12 @@ function open(
     provider,
     binding: checkBinding(
       provider,
-      { protocol: 'geminiLive', provider: 'google-test', apiId: 'gemini-live' },
+      {
+        protocol: 'geminiLive',
+        provider: 'google-test',
+        apiId: 'gemini-live',
+        ...(options ? { options } : {}),
+      },
       'live',
     ),
     profileType: 'live',
@@ -132,6 +138,20 @@ Deno.test('geminiLive signs in with the key in the query, waits for setup, and s
   const done = events.filter((event) => event.type === 'done');
   assertEquals(done, [{ type: 'done', stop: { kind: 'completed' }, state: { liveHandle: 'h-1' } }]);
   assertEquals(live.closeInfo?.(), { code: 1000, reason: 'bye' });
+});
+
+Deno.test("a binding's proactivity goes into setup as given; without one, setup has none", async () => {
+  const proactive = open(script, {}, undefined, undefined, undefined, {
+    proactivity: { proactiveVideo: true },
+  });
+  await Array.fromAsync((await proactive.session()).events());
+  const setup = proactive.sockets[0]?.sent[0]?.setup as JsonObject;
+  assertEquals(setup.proactivity, { proactiveVideo: true });
+
+  const plain = open(script);
+  await Array.fromAsync((await plain.session()).events());
+  const plainSetup = plain.sockets[0]?.sent[0]?.setup as JsonObject;
+  assertEquals('proactivity' in plainSetup, false);
 });
 
 Deno.test('a quota close at setup reopens on the fallback key', async () => {
@@ -253,4 +273,34 @@ Deno.test('a close after goAway carries the warning beside the close facts; with
   const quiet = await open(closing(1008, 'idle')).session();
   await Array.fromAsync(quiet.events());
   assertEquals(quiet.closeInfo?.()?.warning, undefined);
+});
+
+Deno.test("a tool's picture waits for the reply under way to end, and goes at once when none is", async () => {
+  const picture = { type: 'image', mimeType: 'image/png', data: 'iVBORw0KGgo=' } as const;
+  let speak: (frame: JsonObject) => void = () => {};
+  const { sockets, session } = open((frame, socket) => {
+    if (frame.setup) queueMicrotask(() => socket.receive({ setupComplete: {} }, true));
+    speak = (said) => socket.receive(said);
+  });
+  const live = await session();
+  const events = live.events()[Symbol.asyncIterator]();
+  const sent = () => (sockets[0]?.sent ?? []).slice(2).map((frame) => Object.keys(frame)[0]);
+  const hear = async (frame: JsonObject) => {
+    speak(frame);
+    await events.next();
+  };
+  await hear({ serverContent: { modelTurn: { parts: [{ text: 'Let me look' }] } } });
+  await live.sendToolResult({ callId: 'c1', name: 'look', text: 'Here.', parts: [picture] });
+  assertEquals(sent(), ['toolResponse']);
+  await hear({ serverContent: { modelTurn: { parts: [{ text: ' at it.' }] } } });
+  assertEquals(sent(), ['toolResponse']);
+  await hear({ serverContent: { turnComplete: true } });
+  assertEquals(sent(), ['toolResponse', 'clientContent']);
+  await live.sendToolResult({ callId: 'c2', name: 'look', text: 'Again.', parts: [picture] });
+  assertEquals(sent(), ['toolResponse', 'clientContent', 'toolResponse', 'clientContent']);
+  await hear({ serverContent: { modelTurn: { parts: [{ text: 'Cut' }] } } });
+  await live.sendToolResult({ callId: 'c3', name: 'look', text: 'Late.', parts: [picture] });
+  await hear({ serverContent: { interrupted: true } });
+  assertEquals(sent().slice(4), ['toolResponse', 'clientContent']);
+  await live.close();
 });

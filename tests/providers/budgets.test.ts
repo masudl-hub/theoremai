@@ -162,10 +162,19 @@ function stalledCall(
 }
 
 Deno.test('the operation deadline aborts a credential resolver that does not cooperate', async () => {
-  const call = stalledCall(undefined, { operationTimeoutMs: 10 });
-  const error = await assertRejects(call.run);
-  assertEquals(errorKind(error), 'timeout');
-  assert(call.signal()?.aborted);
+  // why: The deadline counts from when the call is made, so a stall before the resolver is asked
+  // would spend it there. The clock holds still; the deadline's own timer still ends the call.
+  const real = performance.now;
+  const at = performance.now();
+  performance.now = () => at;
+  try {
+    const call = stalledCall(undefined, { operationTimeoutMs: 10 });
+    const error = await assertRejects(call.run);
+    assertEquals(errorKind(error), 'timeout');
+    assert(call.signal()?.aborted);
+  } finally {
+    performance.now = real;
+  }
 });
 
 Deno.test("a model's own limits apply, and the host's override them field by field", async () => {

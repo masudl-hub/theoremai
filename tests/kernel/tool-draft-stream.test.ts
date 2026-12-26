@@ -66,7 +66,7 @@ function draftingProvider(pieces: (canary: string) => Array<string | Piece>): Tu
 }
 
 async function collect(profile: string, provider: TurnModel): Promise<TurnEvent[]> {
-  return await Array.fromAsync(runTurn({ profile, input: { text: 'Check soil' } }, provider));
+  return await Array.fromAsync(runTurn({ profile, input: { text: 'Check room' } }, provider));
 }
 
 function draftText(events: TurnEvent[]): string {
@@ -81,15 +81,15 @@ Deno.test('a draft reaches the host before its call, and adds up to it', async (
   const profile = registerToolProfile('tool_draft_stream');
   const events = await collect(
     profile,
-    draftingProvider(() => ['{"sensor":', '"soil", "note": "a long', ' note"}']),
+    draftingProvider(() => ['{"sensor":', '"room", "note": "a long', ' note"}']),
   );
   const types = events.map((e) => e.type);
   const firstCall = events.findIndex((e) => e.type === 'tool');
   assertEquals(types.indexOf('tool_draft') < firstCall, true);
   assertEquals(types.lastIndexOf('tool_draft') < firstCall, true);
   // why: The gate holds a tail that could open a canary; the call that follows owns the rest.
-  assertEquals('{"sensor":"soil", "note": "a long note"}'.startsWith(draftText(events)), true);
-  assertEquals(draftText(events).startsWith('{"sensor":"soil"'), true);
+  assertEquals('{"sensor":"room", "note": "a long note"}'.startsWith(draftText(events)), true);
+  assertEquals(draftText(events).startsWith('{"sensor":"room"'), true);
 });
 
 Deno.test('a canary written into a draft stops it before any of it shows', async () => {
@@ -101,7 +101,7 @@ Deno.test('a canary written into a draft stops it before any of it shows', async
       canary = token;
       const half = Math.floor(token.length / 2);
       return [
-        '{"sensor":"soil","note":"',
+        '{"sensor":"room","note":"',
         token.slice(0, half),
         token.slice(half),
         ' and more text after it"}',
@@ -124,7 +124,7 @@ for (const action of ['block', 'redact'] as const) {
     const events = await collect(
       profile,
       draftingProvider(() => [
-        '{"sensor":"soil","note":"key ',
+        '{"sensor":"room","note":"key ',
         TEST_OPENAI_KEY.slice(0, half),
         TEST_OPENAI_KEY.slice(half),
         ' then more"}',
@@ -143,7 +143,7 @@ Deno.test('a draft whose name changes stops showing', async () => {
     profile,
     draftingProvider(() => [
       { text: '{"sensor":', name: 'fetch' },
-      { text: '"soil"}', name: 'fetch_sensor' },
+      { text: '"room"}', name: 'fetch_sensor' },
     ]),
   );
   const drafts = events.filter((e) => e.type === 'tool_draft');
@@ -151,6 +151,6 @@ Deno.test('a draft whose name changes stops showing', async () => {
     drafts.every((e) => e.type === 'tool_draft' && e.name === 'fetch'),
     true,
   );
-  assertEquals(draftText(events).includes('soil'), false);
+  assertEquals(draftText(events).includes('room'), false);
   assertEquals(called(events), true);
 });

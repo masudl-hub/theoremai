@@ -71,13 +71,13 @@ Deno.test('the files of a run of tool results follow the whole run, each led by 
 Deno.test("an assistant message's files follow it in a user message", () => {
   assertEquals(
     withCarriedAssistantFiles([
-      { role: 'assistant', content: 'Here is your plant.', parts: [PHOTO] },
+      { role: 'assistant', content: 'Here is your photo.', parts: [PHOTO] },
       { role: 'user', content: 'thanks' },
     ]),
     [
       {
         role: 'assistant',
-        content: 'Here is your plant.',
+        content: 'Here is your photo.',
         parts: [{ type: 'text', text: '[image: sent in the next message]' }],
       },
       { role: 'user', parts: [{ type: 'text', text: 'Files the assistant sent:' }, PHOTO] },

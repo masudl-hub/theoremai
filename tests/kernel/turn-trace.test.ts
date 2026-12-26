@@ -36,7 +36,7 @@ function request(over: Partial<ModelRequest> = {}): ModelRequest {
     apiId: 'gemini-test-flash',
     builtins: [],
     system: 'Be brief.',
-    input: [{ type: 'text', text: 'Check soil' }],
+    input: [{ type: 'text', text: 'Check room' }],
     structured: null,
     image: null,
     stream: true,
@@ -65,7 +65,7 @@ Deno.test('turn trace: a call records what the model read and wrote, before guar
   const tree = trace();
   const usage = startCallUsage('Be brief.', {
     history: [{ role: 'user', content: 'Hi' }],
-    input: [{ type: 'text', text: 'Check soil' }],
+    input: [{ type: 'text', text: 'Check room' }],
   });
   const call = startCallTrace(under(tree), {
     req: request(),
@@ -77,12 +77,12 @@ Deno.test('turn trace: a call records what the model read and wrote, before guar
     attempt: 0,
   });
   const events: ModelEvent[] = [
-    { type: 'thought', text: 'Soil ' },
+    { type: 'thought', text: 'Room ' },
     { type: 'thought', text: 'first.' },
     { type: 'text', text: 'Checking ' },
     { type: 'text', text: 'now.' },
     { type: 'response', response: { id: 'v1_a' } },
-    { type: 'tool', tool: { callId: 'c1', name: 'fetch_sensor', arguments: { plant: 'fern' } } },
+    { type: 'tool', tool: { callId: 'c1', name: 'fetch_sensor', arguments: { room: 'hall' } } },
     { type: 'done', stop: { kind: 'tool', native: 'requires_action' } },
   ];
   for (const event of events) {
@@ -98,19 +98,19 @@ Deno.test('turn trace: a call records what the model read and wrote, before guar
   assertEquals(a['gen_ai.output.type'], 'text');
   assertEquals(a['gen_ai.input.messages'], [
     { role: 'user', parts: [{ type: 'text', ...traceContent('Hi') }] },
-    { role: 'user', parts: [{ type: 'text', ...traceContent('Check soil') }] },
+    { role: 'user', parts: [{ type: 'text', ...traceContent('Check room') }] },
   ]);
   assertEquals(a['gen_ai.output.messages'], [
     {
       role: 'assistant',
       parts: [
-        { type: 'reasoning', ...traceContent('Soil first.') },
+        { type: 'reasoning', ...traceContent('Room first.') },
         { type: 'text', ...traceContent('Checking now.') },
         {
           type: 'tool_call',
           id: 'c1',
           name: 'fetch_sensor',
-          arguments: traceContent('{"plant":"fern"}'),
+          arguments: traceContent('{"room":"hall"}'),
         },
       ],
       finish_reason: 'tool_call',
@@ -124,12 +124,12 @@ Deno.test('turn trace: a call records what the model read and wrote, before guar
 });
 Deno.test('turn trace: a tool call is one part; its execution phases add none', () => {
   const fold = new OutputFold();
-  const call = { callId: 'c1', name: 'fetch_sensor', arguments: { plant: 'fern' } };
+  const call = { callId: 'c1', name: 'fetch_sensor', arguments: { room: 'hall' } };
   const events: TurnEvent[] = [
     { type: 'text', text: 'Checking.' },
     { type: 'tool', tool: call },
     { type: 'tool', tool: { ...call, phase: 'running', at: 1 } },
-    { type: 'tool', tool: { ...call, phase: 'complete', output: { moisture: 0.4 }, at: 2 } },
+    { type: 'tool', tool: { ...call, phase: 'complete', output: { humidity: 0.4 }, at: 2 } },
     { type: 'text', text: 'Moist.' },
   ];
   for (const event of events) {
@@ -141,7 +141,7 @@ Deno.test('turn trace: a tool call is one part; its execution phases add none', 
       type: 'tool_call',
       id: 'c1',
       name: 'fetch_sensor',
-      arguments: traceContent('{"plant":"fern"}'),
+      arguments: traceContent('{"room":"hall"}'),
     },
     { type: 'text', ...traceContent('Moist.') },
   ]);

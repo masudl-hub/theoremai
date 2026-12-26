@@ -16,11 +16,13 @@ import {
   clearLiveCaptionInterim,
   emptyLiveCaptionState,
   latestLiveCaptionTurnId,
+  liveCaptionLines,
   liveCaptionStreaming,
   liveCaptionTranscript,
 } from '../../react/src/client/live/live-captions.ts';
 import {
   assistantTurnTiming,
+  backgroundJobs,
   composeAssistantTurn,
   groupTranscriptBlocks,
   pendingPromptOf,
@@ -35,9 +37,12 @@ import { voiceFormatFromMime } from '../../react/src/client/voice-label.ts';
 import {
   composerDrawerLabel,
   liveStateLabel,
+  liveStepLabel,
+  toolLabelText,
   voiceNoteName,
   workStatusLabel,
 } from '../../react/src/ui/labels.ts';
+import { toolMediaShows } from '../../react/src/ui/tool-media-shown.ts';
 import { transcriptBlockCopyText } from '../../react/src/ui/transcript-copy-text.ts';
 import { interfaceFromProfile, type TranscriptBlock } from '../../src/interface/mod.ts';
 import { registerTools } from '../../src/kernel/default-scope.ts';
@@ -45,10 +50,11 @@ import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import { defaultKernelScope } from '../../src/kernel/scope.ts';
 import { toolCallRequestEvent, toolEvent } from '../../src/kernel/tools/events.ts';
 import type { ProviderEvidence, Source } from '../../src/kernel/turn-events.ts';
+import type { TurnEvent } from '../../src/kernel/types.ts';
 import { malformedToolCall } from '../../src/providers/shared/tool-args.ts';
 import { GOOGLE_BUILTIN_TOOLS } from '../../studio/cookbooks/providers.ts';
 import { composerDrawerSummary } from '../../web/src/client/composer-drawer.ts';
-import { isStashShortcut, resolveComposerHint } from '../../web/src/client/composer-hints.ts';
+import { composerShortcut, resolveComposerHint } from '../../web/src/client/composer-hints.ts';
 import { composerActionState } from '../../web/src/client/composer-primary.ts';
 import {
   applyLiveToolTurnEvent,
@@ -59,6 +65,7 @@ import {
 import { liveState } from '../../web/src/client/live/live-state.ts';
 import { stampWorked } from '../../web/src/client/run-commit.ts';
 import { citationsFromBlock } from '../../web/src/client/source-citations.ts';
+import { withCards } from '../fixtures/awaiting.ts';
 import { foldedCall } from '../fixtures/events.ts';
 import { CHAT_MEDIA_LIMITS, geminiModels } from '../fixtures/models.ts';
 import { defaultLabels as t } from './default-labels.ts';
@@ -130,9 +137,12 @@ Deno.test('transcriptBlockCopyText formats all block kinds', () => {
       kind: 'media',
       id: '8',
       mimeType: 'image/png',
-      url: 'https://example.com/img.png',
+      uri: 'https://example.com/img.png',
+      type: 'image',
+      fromTool: true,
+      sent: true,
     }),
-    'https://example.com/img.png',
+    '[image/png media]',
   );
   assertEquals(
     transcriptBlockCopyText(t, { kind: 'media', id: '8b', mimeType: 'image/png' }),
@@ -208,9 +218,12 @@ Deno.test('applyLiveTranscript merges interim and final text correctly', () => {
   assertEquals(typeof latestLiveCaptionTurnId(state), 'string');
 });
 
+/** A caption no `line` event named. */
+const UNNAMED = { kind: 'unnamed' } as const;
+
 /** Work that is one thought, as a live call's captions hold it. */
 function thought(id: string, text: string) {
-  return { id, role: 'work' as const, events: [{ type: 'thought' as const, text }] };
+  return { id, line: UNNAMED, role: 'work' as const, events: [{ type: 'thought' as const, text }] };
 }
 
 Deno.test('applyLiveTurnEvent keeps a thought on its own line, before the speech that follows', () => {
@@ -274,17 +287,104 @@ Deno.test('applyLiveTurnEvent folds a tool call into the block the chat draws', 
   assertEquals(tool.kind === 'tool' && [tool.tool.startedAt, tool.tool.endedAt], [1, 5]);
 });
 
+Deno.test('in a live call, what a tool draws again takes the place of what it drew first', () => {
+  const name = 'draw_note';
+  const made = (callId: string, source: string, replaces?: string): TurnEvent => ({
+    type: 'client_renderable',
+    name,
+    callId,
+    ...(replaces ? { replaces } : {}),
+    content: { source },
+  });
+  let state = applyLiveTurnEvent(emptyLiveCaptionState(), {
+    type: 'tool',
+    tool: { name, callId: 'c1', arguments: {}, renders: { number: 1 } },
+  });
+  state = applyLiveTurnEvent(state, made('c1', 'v1'));
+  state = applyLiveTranscript(state, 'Let me fix that.', false, false);
+  state = applyLiveTurnEvent(state, { type: 'line', line: { id: 'l2', role: 'assistant' } });
+  state = applyLiveTurnEvent(state, {
+    type: 'tool',
+    tool: { name, callId: 'c2', arguments: {}, renders: { number: 1, replaces: 'c1' } },
+  });
+  state = applyLiveTurnEvent(state, made('c2', 'v2', 'c1'));
+  const { blocks } = liveCaptionTranscript([], state);
+  assertEquals(
+    blocks.map((block) =>
+      block.kind === 'client-renderable' ? block.content?.source : block.kind,
+    ),
+    ['tool', 'v2', 'text', 'tool'],
+  );
+});
+
+Deno.test('a live tool call shows the media it returned where the chat shows it', () => {
+  const call = { name: 'draw_card', callId: 'c1', arguments: {} };
+  let state = applyLiveTurnEvent(emptyLiveCaptionState(), { type: 'tool', tool: call });
+  state = applyLiveTurnEvent(state, {
+    type: 'tool',
+    tool: {
+      ...call,
+      phase: 'complete',
+      at: 2,
+      output: { drawn: true },
+      parts: [
+        { type: 'image', mimeType: 'image/png', data: 'AAAA', sent: true },
+        { type: 'image', mimeType: 'image/png', data: 'BBBB' },
+        {
+          type: 'document',
+          mimeType: 'application/pdf',
+          uri: 'https://files.example.com/card.pdf',
+        },
+      ],
+    },
+  });
+
+  const media = liveCaptionTranscript([], state).blocks.flatMap((block) =>
+    block.kind === 'media' ? [block] : [],
+  );
+  assertEquals(
+    media.map((block) => ({ ...block, id: undefined })),
+    [
+      {
+        id: undefined,
+        kind: 'media',
+        mimeType: 'image/png',
+        fromTool: true,
+        data: 'AAAA',
+        sent: true,
+      },
+      { id: undefined, kind: 'media', mimeType: 'image/png', fromTool: true, data: 'BBBB' },
+      {
+        id: undefined,
+        kind: 'media',
+        mimeType: 'application/pdf',
+        fromTool: true,
+        uri: 'https://files.example.com/card.pdf',
+        type: 'document',
+        sent: true,
+      },
+    ],
+  );
+  // The call view shows what the tool sent, as a chat does by default.
+  assertEquals(
+    media.map((block) => toolMediaShows(block, 'sent')),
+    [true, false, true],
+  );
+});
+
 Deno.test('liveCaptionTranscript turns captions into the transcript blocks the chat draws', () => {
-  const past = [[{ id: 'a', role: 'user' as const, text: 'Earlier' }], []];
+  const past = [[{ id: 'a', line: UNNAMED, role: 'user' as const, text: 'Earlier' }], []];
   const captions = {
     turns: [
-      { id: 'a', role: 'user' as const, text: 'Hi' },
+      { id: 'a', line: UNNAMED, role: 'user' as const, text: 'Hi' },
       thought('b', '**Greeting**'),
-      { id: 'c', role: 'agent' as const, text: 'Hello.' },
+      { id: 'c', line: UNNAMED, role: 'agent' as const, text: 'Hello.' },
     ],
     interimUser: 'And',
     interimAgent: '',
     working: false,
+    lastFinished: null,
+    openLines: { user: UNNAMED, agent: UNNAMED },
   };
   assertEquals(liveCaptionTranscript(past, captions), {
     blocks: [
@@ -307,23 +407,28 @@ Deno.test('liveCaptionTranscript drops speech the agent broke off and began agai
   const again =
     'Lisbon in November is a fantastic choice for a tight budget. You get lower prices.';
   const ids = (turns: Parameters<typeof liveCaptionTranscript>[1]['turns'], interimAgent = '') =>
-    liveCaptionTranscript([], { turns, interimUser: '', interimAgent, working: false }).blocks.map(
-      (block) => block.id,
-    );
+    liveCaptionTranscript([], {
+      turns,
+      interimUser: '',
+      interimAgent,
+      working: false,
+      lastFinished: null,
+      openLines: { user: UNNAMED, agent: UNNAMED },
+    }).blocks.map((block) => block.id);
   const start = [
-    { id: 'q', role: 'user' as const, text: 'Plan a trip' },
+    { id: 'q', line: UNNAMED, role: 'user' as const, text: 'Plan a trip' },
     thought('t1', 'Plan'),
-    { id: 'a1', role: 'agent' as const, text: cutOff },
+    { id: 'a1', line: UNNAMED, role: 'agent' as const, text: cutOff },
     thought('t2', 'Searched'),
   ];
-  assertEquals(ids([...start, { id: 'a2', role: 'agent', text: again }]), [
+  assertEquals(ids([...start, { id: 'a2', line: UNNAMED, role: 'agent', text: again }]), [
     'q',
     't1-1',
     't2-1',
     'a2',
   ]);
   // The first line stays until the second has repeated enough of it, heard or still arriving.
-  assertEquals(ids([...start, { id: 'a2', role: 'agent', text: 'Lisbon in' }]), [
+  assertEquals(ids([...start, { id: 'a2', line: UNNAMED, role: 'agent', text: 'Lisbon in' }]), [
     'q',
     't1-1',
     'a1',
@@ -332,32 +437,31 @@ Deno.test('liveCaptionTranscript drops speech the agent broke off and began agai
   ]);
   assertEquals(ids(start, again), ['q', 't1-1', 't2-1', 'interim-agent']);
   // Different words after a thought are a second line, and a later reply never replaces an earlier one.
-  assertEquals(ids([...start, { id: 'a2', role: 'agent', text: 'Here is the plan.' }]), [
-    'q',
-    't1-1',
-    'a1',
-    't2-1',
-    'a2',
-  ]);
+  assertEquals(
+    ids([...start, { id: 'a2', line: UNNAMED, role: 'agent', text: 'Here is the plan.' }]),
+    ['q', 't1-1', 'a1', 't2-1', 'a2'],
+  );
   assertEquals(
     ids([
       ...start,
-      { id: 'q2', role: 'user', text: 'Again?' },
-      { id: 'a2', role: 'agent', text: again },
+      { id: 'q2', line: UNNAMED, role: 'user', text: 'Again?' },
+      { id: 'a2', line: UNNAMED, role: 'agent', text: again },
     ]),
     ['q', 't1-1', 'a1', 't2-1', 'q2', 'a2'],
   );
   // A short line is restarted only by one that opens with all of it.
-  const short = [{ id: 'a1', role: 'agent' as const, text: 'Okay.' }, thought('t', 'x')];
-  assertEquals(ids([...short, { id: 'a2', role: 'agent', text: 'Okay. Here it is.' }]), [
-    't-1',
-    'a2',
-  ]);
-  assertEquals(ids([...short, { id: 'a2', role: 'agent', text: 'Okra is cheap.' }]), [
-    'a1',
-    't-1',
-    'a2',
-  ]);
+  const short = [
+    { id: 'a1', line: UNNAMED, role: 'agent' as const, text: 'Okay.' },
+    thought('t', 'x'),
+  ];
+  assertEquals(
+    ids([...short, { id: 'a2', line: UNNAMED, role: 'agent', text: 'Okay. Here it is.' }]),
+    ['t-1', 'a2'],
+  );
+  assertEquals(
+    ids([...short, { id: 'a2', line: UNNAMED, role: 'agent', text: 'Okra is cheap.' }]),
+    ['a1', 't-1', 'a2'],
+  );
 });
 
 Deno.test('groupTranscriptBlocks starts a new turn at a break', () => {
@@ -397,6 +501,41 @@ Deno.test('groupTranscriptBlocks closes a message whose turn was stopped', () =>
   );
   assertEquals(groups[2]?.kind === 'assistant' && groups[2].workedMs, 5);
   assertEquals(groups[2]?.kind === 'assistant' && groups[2].stop, { kind: 'completed' });
+});
+
+Deno.test('groupTranscriptBlocks keeps answers the reply took in its turn', () => {
+  const answers = { callId: 'c1', status: 'skipped' as const };
+  const steered = groupTranscriptBlocks([
+    { id: 'u', kind: 'user-text', text: 'Plan my shelf' },
+    { id: 'a', kind: 'text', text: 'While you answer, a note.' },
+    { id: 'n', kind: 'user-text', text: 'Skipped', answers },
+    { id: 'b', kind: 'text', text: 'You skipped it.' },
+    { id: 'd', kind: 'turn-done', stop: { kind: 'completed' }, workedMs: 5, endedAt: 9 },
+  ]);
+  assertEquals(
+    steered.map((group) => [group.key, group.kind, group.blocks.map((block) => block.id)]),
+    [
+      ['u', 'user', ['u']],
+      ['a', 'assistant', ['a', 'n', 'b']],
+    ],
+  );
+  assertEquals(steered[1]?.kind === 'assistant' && steered[1].workedMs, 5);
+  assertEquals(
+    composeAssistantTurn(steered[1]?.blocks ?? []).body.map((block) => block.id),
+    ['a', 'b'],
+    'the answers show under the call that asked, not in the reply',
+  );
+  const after = groupTranscriptBlocks([
+    { id: 'a', kind: 'text', text: 'Answer when you can.' },
+    { id: 'd', kind: 'turn-done', stop: { kind: 'completed' } },
+    { id: 'n', kind: 'user-text', text: 'Skipped', answers },
+    { id: 'b', kind: 'text', text: 'You skipped it.' },
+  ]);
+  assertEquals(
+    after.map((group) => group.key),
+    ['a', 'n', 'b'],
+    'answers after the reply ended start the next turn',
+  );
 });
 
 Deno.test('inkWaveDriver and computeInkBarTargets calculate animations', () => {
@@ -464,6 +603,38 @@ Deno.test("a live call's tool line is the tool's activity label, else its name i
   assertEquals(liveStateLabel(t, 'calling_tool', { name: 'search_web' }), 'calling search web');
 });
 
+Deno.test("a live call's tool line keeps the label as written unless told to raise its first character", () => {
+  const tool = { name: 'note', activity: 'wrote a note and saved the list' };
+  assertEquals(liveStateLabel(t, 'calling_tool', tool), 'wrote a note and saved the list');
+  assertEquals(
+    liveStateLabel(t, 'calling_tool', tool, 'sentence'),
+    'Wrote a note and saved the list',
+  );
+  assertEquals(
+    liveStateLabel(
+      t,
+      'calling_tool',
+      { name: 'note', activity: 'Brought back Revive Plant' },
+      'lower',
+    ),
+    'brought back revive plant',
+  );
+  assertEquals(
+    liveStateLabel(t, 'calling_tool', tool, 'as-written'),
+    'wrote a note and saved the list',
+  );
+});
+
+Deno.test('toolLabelText raises one character, by code point, only for sentence case', () => {
+  assertEquals(toolLabelText('saved a and saved b', 'sentence'), 'Saved a and saved b');
+  assertEquals(toolLabelText('Saved', 'sentence'), 'Saved');
+  assertEquals(toolLabelText('', 'sentence'), '');
+  assertEquals(toolLabelText('élan up', 'sentence'), 'Élan up');
+  assertEquals(toolLabelText('𐐨x', 'sentence'), '𐐀x');
+  assertEquals(toolLabelText('Saved Plan İ', 'lower'), 'saved plan i̇');
+  assertEquals(toolLabelText('saved', 'as-written'), 'saved');
+  assertEquals(toolLabelText('saved'), 'saved');
+});
 Deno.test('liveState maps all states and connect phases; liveStateLabel words them', () => {
   assertEquals(
     liveLine({ status: 'ready', connectPhase: null, toolName: 'search', isMuted: false }),
@@ -669,13 +840,20 @@ Deno.test('composer hint suggests stashing only when the whole draft is selected
   );
 });
 
-Deno.test('stash shortcut is mod+shift+S', () => {
-  const key = { code: 'KeyS', metaKey: false, ctrlKey: false, shiftKey: true, altKey: false };
-  assertEquals(isStashShortcut({ ...key, metaKey: true }), true);
-  assertEquals(isStashShortcut({ ...key, ctrlKey: true }), true);
-  assertEquals(isStashShortcut(key), false);
-  assertEquals(isStashShortcut({ ...key, metaKey: true, shiftKey: false }), false);
-  assertEquals(isStashShortcut({ ...key, metaKey: true, altKey: true }), false);
+Deno.test('composer shortcuts: mod+Enter steers, mod+shift+Enter sends now, mod+shift+S stashes', () => {
+  const key = { code: '', key: '', metaKey: false, ctrlKey: false, shiftKey: false, altKey: false };
+  const enter = { ...key, code: 'Enter', key: 'Enter' };
+  const s = { ...key, code: 'KeyS', key: 's' };
+  assertEquals(composerShortcut({ ...enter, metaKey: true }), 'steer');
+  assertEquals(composerShortcut({ ...enter, ctrlKey: true }), 'steer');
+  assertEquals(composerShortcut({ ...enter, metaKey: true, shiftKey: true }), 'send_now');
+  assertEquals(composerShortcut({ ...s, metaKey: true, shiftKey: true }), 'stash');
+  assertEquals(composerShortcut({ ...s, ctrlKey: true, shiftKey: true }), 'stash');
+  // why: Plain Enter is the field's own send or queue, not a menu action.
+  assertEquals(composerShortcut(enter), null);
+  assertEquals(composerShortcut({ ...enter, shiftKey: true }), null);
+  assertEquals(composerShortcut({ ...s, metaKey: true }), null);
+  assertEquals(composerShortcut({ ...enter, metaKey: true, altKey: true }), null);
 });
 
 Deno.test('composeAssistantTurn streams the answer after the latest tool in the body', () => {
@@ -688,7 +866,7 @@ Deno.test('composeAssistantTurn streams the answer after the latest tool in the 
     { id: 'r', kind: 'thought', text: 'Planning' },
     { id: 'n', kind: 'text', text: 'Let me check.' },
     tool,
-    { id: 'm', kind: 'media', mimeType: 'image/jpeg', url: 'https://example.com/a.jpg' },
+    { id: 'm', kind: 'media', mimeType: 'image/jpeg', data: 'AAAA' },
     { id: 'a', kind: 'text', text: 'Here is **the plan**.' },
   ];
   const turn = composeAssistantTurn(blocks);
@@ -700,6 +878,89 @@ Deno.test('composeAssistantTurn streams the answer after the latest tool in the 
     turn.body.map((block) => block.id),
     ['m', 'a'],
   );
+});
+
+Deno.test('composeAssistantTurn keeps a call that asked the person in the open, with the words around it', () => {
+  const asked: TranscriptBlock = {
+    id: 'q',
+    kind: 'tool',
+    tool: foldedCall(
+      { name: 'ask_user_question', callId: 'q1' },
+      {},
+      {
+        phase: 'complete',
+        output: {
+          status: 'awaiting_user_input',
+          kind: 'questions',
+          prompt: 'Light',
+          card: {
+            title: 'Light',
+            questions: [{ id: 'sun', kind: 'textarea', label: 'Where does the sun fall?' }],
+          },
+          allows: { agentDecides: true, somethingElse: true, skip: true },
+          resolved: [],
+        },
+      },
+    ),
+  };
+  const looked: TranscriptBlock = {
+    id: 't',
+    kind: 'tool',
+    tool: foldedCall({ name: 'plan_day', callId: 'p1' }, {}, { phase: 'complete', output: {} }),
+  };
+  const blocks = withCards([
+    { id: 'n', kind: 'text', text: 'Let me check.' },
+    looked,
+    asked,
+    { id: 'a', kind: 'text', text: 'The card is open.' },
+  ]);
+  const turn = composeAssistantTurn(blocks);
+  assertEquals(
+    turn.trace.map((item) => item.kind),
+    ['narration', 'tool'],
+  );
+  assertEquals(
+    turn.body.map((block) => block.id),
+    ['q', 'q-renderable', 'a'],
+  );
+});
+
+Deno.test('composeAssistantTurn in place keeps every step and word where it came, and drops steps that say nothing', () => {
+  const call = (id: string): TranscriptBlock => ({
+    id,
+    kind: 'tool',
+    tool: foldedCall({ name: 'plan_day', callId: id }, {}, { phase: 'complete', output: {} }),
+  });
+  const blocks: TranscriptBlock[] = [
+    { id: 'blank', kind: 'text', text: '' },
+    { id: 'n', kind: 'text', text: 'Let me check.' },
+    call('t1'),
+    { id: 'r', kind: 'thought', text: 'Two hints, one lamp.' },
+    { id: 'empty', kind: 'thought', text: '  ' },
+    call('t2'),
+    call('t3'),
+    { id: 'a', kind: 'text', text: 'Cleaned up.' },
+  ];
+  const turn = composeAssistantTurn(blocks, { stepLayout: 'inline' });
+  assertEquals(turn.trace, []);
+  assertEquals(turn.hasTrace, false);
+  assertEquals(turn.hasSteps, true);
+  assertEquals(
+    turn.body.map((block) => block.id),
+    ['n', 't1', 'r', 't2', 't3', 'a'],
+  );
+  // The answer after the last call stays while it streams in, empty at first.
+  const starting = composeAssistantTurn([call('t1'), { id: 'a', kind: 'text', text: '' }], {
+    stepLayout: 'inline',
+  });
+  assertEquals(
+    starting.body.map((block) => block.id),
+    ['t1', 'a'],
+  );
+  const plain = composeAssistantTurn([{ id: 'a', kind: 'text', text: 'Hi.' }], {
+    stepLayout: 'inline',
+  });
+  assertEquals(plain.hasSteps, false);
 });
 
 Deno.test('groupTranscriptBlocks keeps tools and text in one assistant turn', () => {
@@ -786,12 +1047,21 @@ function workLine(args: Parameters<typeof workStatus>[0]): string {
 }
 
 Deno.test('workStatus is working while streaming and worked after; workStatusLabel words it', () => {
-  assertEquals(workLine({ streaming: true, hasTrace: false }), 'Working…');
-  assertEquals(workLine({ streaming: true, hasTrace: true }), 'Working…');
-  assertEquals(workLine({ streaming: false, hasTrace: false }), '');
-  assertEquals(workLine({ streaming: false, hasTrace: true, elapsedMs: 2300 }), 'Worked for 2.3s');
-  assertEquals(workLine({ streaming: false, hasTrace: false, elapsedMs: 2300 }), 'Worked for 2.3s');
-  assertEquals(workLine({ streaming: false, hasTrace: true }), 'Worked');
+  assertEquals(workLine({ streaming: true, hasSteps: false }), 'Working…');
+  assertEquals(workLine({ streaming: true, hasSteps: true }), 'Working…');
+  assertEquals(workLine({ streaming: false, hasSteps: false }), '');
+  assertEquals(workLine({ streaming: false, hasSteps: true, elapsedMs: 2300 }), 'Worked for 2.3s');
+  assertEquals(workLine({ streaming: false, hasSteps: false, elapsedMs: 2300 }), 'Worked for 2.3s');
+  assertEquals(workLine({ streaming: false, hasSteps: true }), 'Worked');
+});
+
+Deno.test('workStatus with the status turned off keeps only a fold trigger, without its time', () => {
+  const off = { shown: false, elapsedMs: 2300 } as const;
+  assertEquals(workLine({ ...off, streaming: true, hasSteps: true, folds: true }), 'Working…');
+  assertEquals(workLine({ ...off, streaming: false, hasSteps: true, folds: true }), 'Worked');
+  assertEquals(workLine({ ...off, streaming: true, hasSteps: true, folds: false }), '');
+  assertEquals(workLine({ ...off, streaming: false, hasSteps: true, folds: false }), '');
+  assertEquals(workLine({ ...off, streaming: false, hasSteps: false, folds: true }), '');
 });
 
 Deno.test('formatAttachmentSize covers B/KB/MB', () => {
@@ -863,30 +1133,29 @@ Deno.test('assistantTurnTiming keys replies by their prompt; a stopped reply rea
   });
   // Block ids restart every reply, so both replies' groups carry the same key.
   const groups = [user('u1'), reply('turn-1', 2), user('u2'), reply('turn-1')];
-  const timeOf = (key: string) => (key === 'u1' ? 10 : 20);
-  // u2 paused 3 on an approval before it streamed again.
-  const spans = new Map([['u2', { pausedMs: 3 }]]);
+  // u2 started at 20 and paused 3 on an approval before it streamed again.
+  const replyStart = (prompt: TranscriptTurnGroup) => (prompt.key === 'u2' ? 23 : undefined);
   assertEquals(replyKey(groups, 1), 'u1:reply');
   assertEquals(replyKey(groups, 3), 'u2:reply');
-  assertEquals(assistantTurnTiming({ groups, index: 1, streaming: true, timeOf, spans }), {
+  assertEquals(assistantTurnTiming({ groups, index: 1, streaming: true, replyStart }), {
     key: 'u1:reply',
     live: false,
     workedMs: 2,
     endedAt: 15,
   });
-  assertEquals(assistantTurnTiming({ groups, index: 3, streaming: true, timeOf, spans }), {
+  assertEquals(assistantTurnTiming({ groups, index: 3, streaming: true, replyStart }), {
     key: 'u2:reply',
     live: true,
     startedAt: 23,
   });
   // Stopped without a stamp (a host that doesn't stamp, a failed run): untimed.
-  assertEquals(assistantTurnTiming({ groups, index: 3, streaming: false, timeOf, spans }), {
+  assertEquals(assistantTurnTiming({ groups, index: 3, streaming: false, replyStart }), {
     key: 'u2:reply',
     live: false,
   });
   // The stamp needs no span: it survives a remount or a reload of saved blocks.
   assertEquals(
-    assistantTurnTiming({ groups, index: 1, streaming: false, timeOf, spans: new Map() }),
+    assistantTurnTiming({ groups, index: 1, streaming: false, replyStart: () => undefined }),
     {
       key: 'u1:reply',
       live: false,
@@ -895,7 +1164,7 @@ Deno.test('assistantTurnTiming keys replies by their prompt; a stopped reply rea
     },
   );
   assertEquals(
-    assistantTurnTiming({ groups: [reply('a0')], index: 0, streaming: false, timeOf, spans }),
+    assistantTurnTiming({ groups: [reply('a0')], index: 0, streaming: false, replyStart }),
     {
       key: 'a0',
       live: false,
@@ -982,9 +1251,8 @@ Deno.test('source citations link only http(s) sources', () => {
   );
 });
 
-Deno.test('a source favicon names only its site, never the page', () => {
+Deno.test("a source names its site for the host's icon, never the page", () => {
   const web = (title: string, uri: string): Source => ({ type: 'web', title, uri });
-  const favicon = (site: string) => `https://www.google.com/s2/favicons?domain=${site}&sz=32`;
   const citations = citationsFromBlock({
     kind: 'citation',
     id: 'c1',
@@ -1000,29 +1268,62 @@ Deno.test('a source favicon names only its site, never the page', () => {
     ],
   });
   assertEquals(
-    citations.map((citation) => citation.icon),
-    [favicon('docs.example.org'), favicon('lisboa.pt'), undefined, undefined],
+    citations.map((citation) => citation.site),
+    ['docs.example.org', 'lisboa.pt', undefined, undefined],
   );
 });
 
+Deno.test('background jobs are the calls still running in the background, until their results land', () => {
+  const tool = (callId: string, operationId: string, phase: 'background' | 'complete') => ({
+    kind: 'tool' as const,
+    tool: {
+      name: 'render_video',
+      callId,
+      operationId,
+      arguments: {},
+      activity: `Rendering ${callId}`,
+      state:
+        phase === 'background'
+          ? { phase, name: 'render_video', callId, at: 1, readBack: 'still running' }
+          : { phase, name: 'render_video', callId, at: 2, output: {} },
+    },
+  });
+  const blocks = [
+    tool('a', 'op-a', 'background'),
+    tool('b', 'op-b', 'background'),
+    tool('c', 'op-c', 'complete'),
+  ] as unknown as TranscriptBlock[];
+  assertEquals(backgroundJobs(blocks), [
+    { callId: 'a', label: 'Rendering a', tool: 'render_video' },
+    { callId: 'b', label: 'Rendering b', tool: 'render_video' },
+  ]);
+  const landed = [
+    ...blocks,
+    { kind: 'late-results', text: '', operationIds: ['op-a'], inReply: false },
+  ] as unknown as TranscriptBlock[];
+  assertEquals(backgroundJobs(landed), [
+    { callId: 'b', label: 'Rendering b', tool: 'render_video' },
+  ]);
+});
+
 Deno.test('a tool row reads as its filled activity label, else the tool name in words', () => {
-  const call = { name: 'save_to_collection', callId: 'c1', arguments: {}, artifacts: [] };
+  const call = { name: 'save_to_collection', callId: 'c1', arguments: {} };
   assertEquals(toolCallLabel(call), 'Save to collection');
   const running = {
     ...call,
-    activity: 'Saving Monty to your collection',
-    activityPast: 'Saved Monty',
+    activity: 'Saving Max to your collection',
+    activityPast: 'Saved Max',
   };
-  assertEquals(toolCallLabel(running), 'Saving Monty to your collection');
+  assertEquals(toolCallLabel(running), 'Saving Max to your collection');
   const complete = {
     ...running,
     state: { phase: 'complete' as const, name: call.name, callId: 'c1', at: 1, output: {} },
   };
-  assertEquals(toolCallLabel(complete), 'Saved Monty');
+  assertEquals(toolCallLabel(complete), 'Saved Max');
   assertEquals(toolCallLabel({ ...complete, activityPast: undefined }), 'Save to collection');
   const failed = {
     ...running,
-    activityPast: "Couldn't save Monty",
+    activityPast: "Couldn't save Max",
     state: {
       phase: 'error' as const,
       name: call.name,
@@ -1031,10 +1332,109 @@ Deno.test('a tool row reads as its filled activity label, else the tool name in 
       failure: { code: 'upstream', kind: 'failed' as const, message: 'x' },
     },
   };
-  assertEquals(toolCallLabel(failed), "Couldn't save Monty");
+  assertEquals(toolCallLabel(failed), "Couldn't save Max");
   const cancelled = {
     ...running,
     state: { phase: 'cancel' as const, name: call.name, callId: 'c1', at: 1 },
   };
-  assertEquals(toolCallLabel(cancelled), 'Save to collection');
+  // A stopped call never ended, so it keeps the words it ran with.
+  assertEquals(toolCallLabel(cancelled), 'Saving Max to your collection');
+  assertEquals(toolCallLabel({ ...cancelled, activity: undefined }), 'Save to collection');
+});
+
+Deno.test('applyLiveTurnEvent keeps the step that ended last, by when it ended', () => {
+  const search = { name: 'search_shops', callId: 'c1', arguments: {} };
+  const note = { name: 'write_note', callId: 'c2', arguments: {} };
+  let state = applyLiveTurnEvent(emptyLiveCaptionState(), { type: 'tool', tool: search });
+  assertEquals(state.lastFinished, null);
+  state = applyLiveTurnEvent(state, { type: 'tool', tool: note });
+  state = applyLiveTurnEvent(state, {
+    type: 'tool',
+    tool: { ...note, phase: 'complete', at: 2, output: {}, activityPast: 'Wrote a note' },
+  });
+  assertEquals(state.lastFinished, {
+    callId: 'c2',
+    name: 'write_note',
+    activityPast: 'Wrote a note',
+  });
+  // The earlier call ends later, in the work that made it: it is the one that ended last.
+  state = applyLiveTurnEvent(state, {
+    type: 'tool',
+    tool: {
+      ...search,
+      phase: 'error',
+      at: 3,
+      failure: { code: 'offline', kind: 'failed', message: 'offline' },
+    },
+  });
+  assertEquals(state.lastFinished, { callId: 'c1', name: 'search_shops' });
+  state = applyLiveTurnEvent(state, { type: 'tool', tool: { ...note, phase: 'cancel', at: 4 } });
+  assertEquals(state.lastFinished, { callId: 'c2', name: 'write_note' });
+  // A gate is no ending, and a new call's captions start with none.
+  const gated = applyLiveTurnEvent(state, {
+    type: 'tool',
+    tool: { ...search, phase: 'gate', at: 5, gate: { kind: 'confirmation', tool: 'search_shops' } },
+  });
+  assertEquals(gated.lastFinished, state.lastFinished);
+  assertEquals(emptyLiveCaptionState().lastFinished, null);
+});
+
+Deno.test("a live call's step line is the running step, else the held one as the chat words it", () => {
+  const running = { name: 'search_web', activity: 'Searching the web' };
+  const held = { callId: 'c1', name: 'write_note', activityPast: 'wrote a note' };
+  assertEquals(liveStepLabel(t, 'calling_tool', running, held), 'Searching the web');
+  assertEquals(liveStepLabel(t, 'listening', null, held, 'sentence'), 'Wrote a note');
+  assertEquals(
+    liveStepLabel(t, 'listening', null, { callId: 'c1', name: 'write_note' }),
+    'Write note',
+  );
+  assertEquals(liveStepLabel(t, 'listening', null, null), null);
+});
+
+Deno.test('a named line folds its words and its work under the id the session sent', () => {
+  const call = { callId: 'c1', name: 'weather', arguments: {} };
+  let state = applyLiveTurnEvent(emptyLiveCaptionState(), {
+    type: 'line',
+    line: { id: 'msg.1', role: 'user' },
+  });
+  state = applyLiveTranscript(state, 'Weather', true, true);
+  state = applyLiveTranscript(state, 'Weather in Lisbon?', true, false);
+  state = applyLiveTurnEvent(state, { type: 'line', line: { id: 'msg.2', role: 'assistant' } });
+  state = applyLiveTurnEvent(state, { type: 'tool', tool: call });
+  state = applyLiveTranscript(state, 'Sunny.', false, false);
+  // why: The keeper speaks over the reply; the reply's late words still go to its own line.
+  state = applyLiveTurnEvent(state, { type: 'line', line: { id: 'msg.3', role: 'user' } });
+  state = applyLiveTranscript(state, 'Thanks', true, false);
+  state = applyLiveTranscript(state, 'And warm.', false, false);
+  state = applyLiveTranscript(state, 'and', true, true);
+
+  assertEquals(
+    liveCaptionLines(state).map((line) => [
+      line.id,
+      line.role,
+      line.blocks.map((block) =>
+        block.kind === 'text' || block.kind === 'user-text' ? block.text : block.kind,
+      ),
+    ]),
+    [
+      ['msg.1', 'user', ['Weather in Lisbon?']],
+      ['msg.2', 'agent', ['tool', 'Sunny. And warm.']],
+      ['msg.3', 'user', ['Thanks', 'and']],
+    ],
+  );
+});
+
+Deno.test('without a line event the fold splits lines on a side switch, and names none', () => {
+  let state = applyLiveTranscript(emptyLiveCaptionState(), 'Hi', true, false);
+  state = applyLiveTranscript(state, 'Hello.', false, false);
+  state = applyLiveTranscript(state, 'Typed', true, false, { forceNew: true });
+  assertEquals(
+    state.turns.map((turn) => [turn.role, turn.line.kind]),
+    [
+      ['user', 'unnamed'],
+      ['agent', 'unnamed'],
+      ['user', 'unnamed'],
+    ],
+  );
+  assertEquals(liveCaptionLines(state), []);
 });

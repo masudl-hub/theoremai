@@ -56,9 +56,6 @@ type ToolPhaseEvent = {
     step?: {
       name: string;
     };
-    artifact?: {
-      id: string;
-    };
     warning?: {
       code: string;
     };
@@ -133,8 +130,6 @@ Deno.test('tools mutation helpers classify resume, pauses, and permissions preci
 Deno.test('tools mutation helpers preserve side-event payloads', () => {
   const sideEvents = [
     { kind: 'progress' as const, data: { n: 1 } },
-    { kind: 'trace' as const, step: { name: 's', kind: 'test', status: 'ok' } },
-    { kind: 'artifact' as const, artifact: { id: 'a' } },
     { kind: 'warning' as const, warning: { code: 'w', message: 'slow' } },
   ];
   const events = sideEvents.flatMap((event) =>
@@ -142,17 +137,18 @@ Deno.test('tools mutation helpers preserve side-event payloads', () => {
   );
   assertEquals(
     events.map((event) => event.tool.phase),
-    ['progress', 'trace', 'artifact', 'warning'],
+    ['progress', 'warning'],
   );
   assertEquals(events[0]?.tool.data, { n: 1 });
-  assertEquals(events[1]?.tool.step?.name, 's');
-  assertEquals(events[2]?.tool.artifact?.id, 'a');
-  assertEquals(events[3]?.tool.warning?.code, 'w');
+  assertEquals(events[1]?.tool.warning?.code, 'w');
 });
 Deno.test('tools mutation helpers project and format model results exactly', () => {
   const visible = { exposeToModel: true } as FunctionToolDef;
   const hidden = { exposeToModel: false } as FunctionToolDef;
-  assertEquals(projectForModel(hidden, { finding: 'secret' }), { finding: 'Completed.' });
+  assertEquals(projectForModel(hidden, { finding: 'secret' }), {
+    finding: 'Completed.',
+    hidden: true,
+  });
   assertEquals(projectForModel(visible, { finding: 'hello' }), { finding: 'hello' });
   assertEquals(projectForModel(visible, { value: 2 }), { finding: '{"value":2}' });
   // The model reads each result once: no summary means the output is the finding, not repeated.
@@ -169,13 +165,15 @@ Deno.test('tools mutation helpers project and format model results exactly', () 
       parts: [
         { type: 'text', text: '1. palm' },
         { type: 'image', mimeType: 'image/jpeg', data: '/9j/abc' },
-        { type: 'image', mimeType: 'image/jpeg', data: '' },
-        { type: 'bogus', mimeType: 'x', data: 'y' },
       ],
     }),
     {
       finding: 'shortlist',
       data: { items: [{ index: 1 }] },
+      media: [
+        { type: 'text', text: '1. palm' },
+        { type: 'image', mimeType: 'image/jpeg', data: '/9j/abc' },
+      ],
       parts: [
         { type: 'text', text: '1. palm' },
         { type: 'image', mimeType: 'image/jpeg', data: '/9j/abc' },
@@ -390,14 +388,14 @@ Deno.test('tools mutation coverage asserts low-level execution event payloads', 
   const valid = startToolExecution({ input }, { value: 2 }, context);
   assertEquals(valid, { ok: true, data: { value: 2 } });
   let claimed = 0;
-  const dispatch = dispatchToolBody({}, { value: 2 }, context, base, () => {
+  const dispatch = dispatchToolBody({ access: 'read-only' }, { value: 2 }, context, base, () => {
     claimed++;
     return Promise.resolve(undefined);
   });
   const runningEvent = await dispatch.next();
   assertEquals(claimed, 0);
   const { at, ...running } = asValue<{ tool: { at: unknown } }>(runningEvent.value).tool;
-  assertEquals(running, { phase: 'running', name: 'probe', callId: 'c1' });
+  assertEquals(running, { phase: 'running', access: 'read-only', name: 'probe', callId: 'c1' });
   assertEquals(typeof at, 'number');
   const handOff = await dispatch.next();
   assertEquals([handOff.done, claimed], [true, 0]);
@@ -419,24 +417,26 @@ Deno.test('tools mutation coverage asserts low-level execution event payloads', 
   });
   const builtinCtx = asValue<ToolContext>({ profile: {} });
   const builtin = executeBuiltin(
-    { name: 'googleSearch' },
+    { name: 'googleSearch', access: 'read-only' },
     builtinCtx,
     base,
     asValue<TurnToolSnapshot>({
       builtins: ['googleSearch'],
     }),
+    { input: {}, stages: undefined },
   ) as AsyncGenerator;
   assertEquals((await builtin.next()).value.tool.phase, 'running');
   const builtinFailure = (await builtin.next()).value.tool.failure;
   assertEquals(builtinFailure.code, 'provider_native');
   assertEquals(builtinFailure.kind, 'request');
   const missing = executeBuiltin(
-    { name: 'googleSearch' },
+    { name: 'googleSearch', access: 'read-only' },
     builtinCtx,
     base,
     asValue<TurnToolSnapshot>({
       builtins: [],
     }),
+    { input: {}, stages: undefined },
   ) as AsyncGenerator;
   await missing.next();
   const missingFailure = (await missing.next()).value.tool.failure;
@@ -566,21 +566,29 @@ Deno.test('tools mutation coverage exercises policy and function execution trans
     [...denied].reverse().find((e) => asValue<ToolPhaseEvent>(e).tool?.failure),
   ).tool?.failure?.code;
   assertEquals(deniedFailure, 'not_authorized');
-  let preToolThrew = false;
-  try {
-    await run(
-      makeTool({
-        preTool: () => {
-          throw new Error('nope');
-        },
-      }),
-      { value: 1 },
-    );
-  } catch (err) {
-    preToolThrew = true;
-    assertEquals(err instanceof Error && err.message.includes('nope'), true);
-  }
-  assertEquals(preToolThrew, true);
+  const crashed = await run(
+    makeTool({
+      preTool: () => {
+        throw new Error('nope');
+      },
+    }),
+    { value: 1 },
+  );
+  const crashFailure = asValue<ToolPhaseEvent>(
+    [...crashed].reverse().find((e) => asValue<ToolPhaseEvent>(e).tool?.failure),
+  ).tool?.failure;
+  assertEquals(
+    [crashFailure?.code, crashFailure?.message],
+    ['hook_failed', 'This tool call did not run: the app hit an error before it could start.'],
+  );
+  const crashReport = crashed.find((e) => asValue<{ type: string }>(e).type === 'hook_failed');
+  assertEquals(
+    [
+      asValue<{ hook: string }>(crashReport).hook,
+      asValue<{ errorInternal: string }>(crashReport).errorInternal,
+    ],
+    ['tools.preTool', 'nope'],
+  );
   const preToolFailure = await run(
     makeTool({
       preTool: () => ({ deny: { code: 'blocked', message: 'stop' } }),

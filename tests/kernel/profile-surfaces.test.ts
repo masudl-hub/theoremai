@@ -43,10 +43,11 @@ Deno.test('profileToolAllow returns tools.allow, or none for types without a too
   assertEquals(profileToolAllow(speech), []);
   assertEquals(profileToolAllow(decision), []);
 });
-Deno.test('profileToolsSpec returns the tiered spec for text and image only', () => {
+Deno.test('profileToolsSpec returns the tiered spec for text, image, and live only', () => {
   assertEquals(profileToolsSpec(textProfile())?.t2Loader, 'lookup');
   assertEquals(profileToolsSpec(imageProfile())?.t2Loader, 'lookup');
-  for (const profile of [liveProfile(), host, speech, decision]) {
+  assertEquals(profileToolsSpec(liveProfile())?.allow, ['live-tool']);
+  for (const profile of [host, speech, decision]) {
     assertEquals(profileToolsSpec(profile), undefined, profile.type);
   }
 });

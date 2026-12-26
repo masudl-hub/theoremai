@@ -114,14 +114,14 @@ goes on, and an `events` envelope's other events stand.
 The live client starts with an open message validated by `parseLiveOpenMessage`.
 It contains options, client context, portable history, optional `providerState`, and absence duration.
 The relay uses `createTheoremSessionBoundary` to authenticate the conversation before upstream transport.
-Its `prepareLiveOpen` rejects unowned checkpoints and removes system-role history.
+Its `prepareLiveOpen(open, profile, serverContext?)` rejects unowned checkpoints and removes system-role history. It refuses a model or effort the page picked unless `profile` sets `allowModelSelect` (or the binding sets `allowEffortSelect`).
 Put its `toolExecution` and `pageExecution` on the `SessionRequest` as `execution` and `pageExecution`. To run [background tool calls](./kernel.md#background-tool-calls), also set your `background` service there.
 Persist checkpoints with `recordCheckpoint` before browser delivery. Forward page results to `answerPageResult`.
 The opening frame is not a `LiveClientMessage`. Sending it later produces a request error.
 
 The live client's `context` message carries the page's whole package, replacing the last. It goes to `session.sendContext` as the `client` sender's package: background the model reads without replying, such as the page the visitor is on. The profile's `inputs.context` decides whether the browser may send it and how long it may be.
 
-The live client takes a dropped call up again when the provider gave a resumption handle (`live.sessionResumption`): status `reconnecting`, a try after 0.5, 1, 2, 4 and 8 seconds, then a `network` failure. The session's `ended` event (the provider's time limit) is taken up the same way when there is a handle; without one it is the end of the call. A close after an `error` envelope is the end of the call, not a drop.
+The live client takes a dropped call up again when the provider gave a resumption handle (`live.sessionResumption`): status `reconnecting`, a try after each wait in `reconnectDelaysMs` (default 0.5, 1, 2, 4 and 8 seconds; `[]` never tries), then a `network` failure. The session's `ended` event (the provider's time limit) is taken up the same way when there is a handle, unless the host set `resumeOnEnded: false`; without a handle it is the end of the call. A close after an `error` envelope is the end of the call, not a drop. So is a close after an `error` event with `errorKind: 'safety'`, which a guardrail sends when it ends the session: the client never takes that session up again, so its withheld reply goes no further. A close after another `error` event is a drop.
 
 A relay only forwards the live client's tool messages. The session holds the
 model's calls and gates (see [`stages.md`](stages.md), "`LiveSession.executeTool`"),
@@ -137,17 +137,32 @@ so the relay passes the browser's `executeTool` message, less its `type`, to
 
 A tool the browser answers (a `function` tool whose result lives in the page) is
 dispatched to the page with a grant. `LiveSessionClient` answers the grant with the
-`pageTools` function of that name: `{ callId, operationId, grantId, output }`, or
+`pageTools` function of that name: `{ callId, operationId, grantId, output }`,
+`failed: { code, message?, details? }` when the function returns `{ failed }`, or
 `unanswered: true` when the page has no function for the tool or its function throws.
 The relay passes the answer to `answerPageResult`. The tool is registered with `answeredBy: 'page'` and no handler: the kernel
 returns what the page sent, so the tool's `output` schema checks it
-and a mismatch reaches the model as an ordinary tool failure. With no
+and a mismatch reaches the model as an ordinary tool failure. A `failed` answer settles the
+call as a handler that throws `ToolFailed` does: kind `failed`, the page's `code`, and its
+`message`, or the `code` when there is none, for the model. The page picks the code. With no
 `page` the call fails to the model, naming the tool.
 
 In a chat, the turn's stream carries the same dispatch as a `dispatch` tool event. The page
-answers its grant on `/page-result` with `page: { output }`, or `page: { unanswered: true }` when it
-has no function for the tool. `withPageToolDispatch` does this from its `pageTools`, and
+answers its grant on `/page-result` with `page: { output }`, `page: { failed }`, or
+`page: { unanswered: true }` when it has no function for the tool. `withPageToolDispatch` does this from its `pageTools`, and
 `useTheoremChat` applies it, with no prompt.
+
+A relay whose tools run on another server can start each call itself. Its `ready`
+envelope then carries `startsToolCalls: 'relay'`, and the page sends no `executeTool`
+until the relay pushes it an unasked `executeToolResult`: `dispatched` runs the page
+tool and `gated` calls `onGate`. The tool server runs the call with `invokeTool` and the
+same session store, with `sessionPageDispatch` on a page broker the two servers share. The relay
+settles the call with `session.answerToolCall({ callId, events })` and waits on its `amended`. Left out, the page
+starts each call, as above. See the [web README](../../web/README.md#run-calls-on-another-server).
+
+A relay sends the page its own messages with `liveHostEnvelope(message)`: a `host`
+envelope Theorem does not read. `LiveSessionClient` gives each one to `onHostMessage`
+as it arrives. Without that option, it reaches `onTurnEvent` as `unsupported`.
 
 The kernel never times out an ungated held call, so the relay does:
 `attachStudioLiveSession` starts a timer when the model makes a call
@@ -160,10 +175,10 @@ late answer is then refused like any `executeTool` for a settled call.
 
 | Export | Role |
 | --- | --- |
-| `forClient(event, options?)` | Copy one event for its reader. For a visitor (the default), without `errorInternal` (it rides error events, an ended Live session, a tool call's failure such as a refused OAuth refresh, guardrail decisions, and a compaction's `failure`; `errorKind` and the user's `error` stay) and a guardrail decision's `errorSummary`; strips `evidence.raw` unless `includeEvidenceRaw: true`; always strips `GuardrailHit.match`. With `reader: 'builder'`, the raw reason stands where the visitor's wording did: an error event's `error` and an ended session's `message` are their `errorInternal`, a tool call's `failure.error` is its `failure.message`, and a guardrail decision keeps its `errorInternal` and `errorSummary` |
+| `forClient(event, options?)` | Copy one event for its reader. For a visitor (the default), without `errorInternal` (it rides error events, an ended Live session, a tool call's failure such as a refused OAuth refresh, a host hook's crash (`hook_failed`), guardrail decisions, and a compaction's `failure`; `errorKind` and the user's `error` stay), an error event's `refusedMedia`, and a guardrail decision's `errorSummary`; strips `evidence.raw` unless `includeEvidenceRaw: true`; strips a tool loader's `loadedTools` and a `stage` event's `tools`; always strips `GuardrailHit.match`. With `reader: 'builder'`, the raw reason stands where the visitor's wording did: an error event's `error` and an ended session's `message` are their `errorInternal`, a tool call's `failure.error` is its `failure.message`, and a guardrail decision keeps its `errorInternal` and `errorSummary`. A called agent's event, which rides in its call's `progress` `data.event`, is copied by the same rule. With `redact`, the app's own rule runs on each copy last, the called agent's event included |
 | `forClientEvents(events, options?)` | Batch helper for Live relays and HTTP stream flush |
 | `clientError(err, labels?, options?)` | A caught failure as `{ error, errorKind }`, by the same rule as `forClient`: the profile's wording for a visitor, the raw reason for a builder. The body of an error reply |
-| `ClientTurnOptions` | `{ includeEvidenceRaw?: boolean; reader?: 'visitor' \| 'builder' }` |
+| `ClientTurnOptions` | `{ includeEvidenceRaw?: boolean; reader?: 'visitor' \| 'builder'; redact?: (event: TurnEvent) => TurnEvent }` |
 
 `reader` says who reads the copy, and `'visitor'` is the default. `'builder'` is for a
 development tool that runs on the builder's own machine with the builder's own keys, as the
@@ -228,6 +243,8 @@ Does not validate full JSON documents.
 | `forClient`, `forClientEvents`, `clientError`, `ClientError`, `ClientTurnOptions` | Client-safe turn events |
 | `flushMintTrace`, `CutoutTape` | Cutout mint trace |
 | `readStreamingJsonStringField` | Structured JSON preview |
+| `inputSchemaForModel`, `markedFieldsIn` | A tool's input schema as a model reads it, and the fields marked `exposeToModel: false` that an input sets ([kernel](kernel.md#input-fields-the-host-fills)); for a door whose client is a model |
+| `outputForModel` | A value as a model reads it under a schema: every field marked `exposeToModel: false` left out, at any depth ([kernel](kernel.md#output-fields-the-model-does-not-read)); for a host that gives a model a tool's output outside a tool result |
 
 ```theorem-evidence
 {

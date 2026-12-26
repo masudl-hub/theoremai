@@ -17,7 +17,11 @@ Deno.test('forClient strips errorInternal from error events', () => {
 });
 
 Deno.test('forClient leaves error events without errorInternal unchanged', () => {
-  const event: TurnEvent = { type: 'error', errorKind: 'internal', error: 'Something went wrong.' };
+  const event: TurnEvent = {
+    type: 'error',
+    errorKind: 'internal',
+    error: 'Something went wrong.',
+  };
   assertEquals(forClient(event), event);
 });
 
@@ -66,7 +70,12 @@ Deno.test('forClient strips evidence.raw by default', () => {
   };
   assertEquals(forClient(event), {
     type: 'evidence',
-    evidence: { provider: 'google', kind: 'code_execution_call', id: 'step-1', code: 'print(1)' },
+    evidence: {
+      provider: 'google',
+      kind: 'code_execution_call',
+      id: 'step-1',
+      code: 'print(1)',
+    },
   });
 });
 
@@ -74,7 +83,12 @@ Deno.test('forClient keeps evidence.raw when includeEvidenceRaw is true', () => 
   const raw = { type: 'url_context_result' };
   const event: TurnEvent = {
     type: 'evidence',
-    evidence: { provider: 'google', kind: 'provider_step', step: 'url_context_result', raw },
+    evidence: {
+      provider: 'google',
+      kind: 'provider_step',
+      step: 'url_context_result',
+      raw,
+    },
   };
   assertEquals(
     firstOf([forClient(event, { includeEvidenceRaw: true })], 'evidence')?.evidence.raw,
@@ -84,12 +98,18 @@ Deno.test('forClient keeps evidence.raw when includeEvidenceRaw is true', () => 
 
 Deno.test('forClient passes through text, media, citations, and grounding unchanged', () => {
   const text: TurnEvent = { type: 'text', text: 'hello' };
-  const media: TurnEvent = { type: 'media', media: { mimeType: 'image/png', data: 'abc' } };
+  const media: TurnEvent = {
+    type: 'media',
+    media: { mimeType: 'image/png', data: 'abc' },
+  };
   const citation: TurnEvent = {
     type: 'citation',
     sources: [{ title: 'Example', uri: 'https://example.com', type: 'web' }],
   };
-  const grounding: TurnEvent = { type: 'grounding', grounding: { searchHtml: '<div></div>' } };
+  const grounding: TurnEvent = {
+    type: 'grounding',
+    grounding: { searchHtml: '<div></div>' },
+  };
   assertEquals(forClient(text), text);
   assertEquals(forClient(media), media);
   assertEquals(forClient(citation), citation);
@@ -192,4 +212,126 @@ Deno.test('clientError words a caught failure by the same rule as forClient', ()
     error: "The vault has no credential in slot 'openrouter'",
     errorKind: 'auth',
   });
+});
+
+Deno.test("forClient strips a called agent's diagnostics from its call's progress", () => {
+  const nested: TurnEvent = {
+    type: 'error',
+    errorKind: 'unavailable',
+    error: 'Sorry, the model is busy.',
+    errorInternal: 'HTTP 503: busy',
+  };
+  const event: TurnEvent = {
+    type: 'tool',
+    tool: {
+      name: 'ask_researcher',
+      callId: 'c1',
+      phase: 'progress',
+      at: 1,
+      data: { agent: 'researcher', event: nested },
+    },
+  };
+  const visitor = JSON.stringify(forClient(event));
+  assertEquals(visitor.includes('HTTP 503: busy'), false);
+  assertEquals(visitor.includes('Sorry, the model is busy.'), true);
+  const builder = JSON.stringify(forClient(event, { reader: 'builder' }));
+  assertEquals(builder.includes('HTTP 503: busy'), true);
+});
+
+Deno.test("forClient runs the app's redact last, on the copy Theorem already stripped", () => {
+  const seen: TurnEvent[] = [];
+  const event: TurnEvent = {
+    type: 'tool',
+    tool: {
+      name: 'save_item',
+      callId: 'c1',
+      phase: 'complete',
+      at: 1,
+      output: { cost: 3, name: 'lamp' },
+    },
+    errorInternal: 'raw reason',
+  };
+  const copy = forClient(event, {
+    redact: (read) => {
+      seen.push(read);
+      if (read.type !== 'tool' || read.tool.phase !== 'complete') return read;
+      return { ...read, tool: { ...read.tool, output: { name: 'lamp' } } };
+    },
+  });
+  assertEquals(Object.hasOwn(seen[0] ?? {}, 'errorInternal'), false);
+  assertEquals(JSON.stringify(copy).includes('cost'), false);
+  assertEquals(JSON.stringify(copy).includes('lamp'), true);
+});
+
+Deno.test("forClient runs the app's redact on a called agent's event too", () => {
+  const nested: TurnEvent = {
+    type: 'tool',
+    tool: {
+      name: 'look_up',
+      callId: 'c2',
+      phase: 'complete',
+      at: 1,
+      output: { cost: 3 },
+    },
+  };
+  const event: TurnEvent = {
+    type: 'tool',
+    tool: {
+      name: 'ask_researcher',
+      callId: 'c1',
+      phase: 'progress',
+      at: 1,
+      data: { agent: 'researcher', event: nested },
+    },
+  };
+  const copy = forClient(event, {
+    redact: (read) =>
+      read.type === 'tool' && read.tool.phase === 'complete'
+        ? { ...read, tool: { ...read.tool, output: {} } }
+        : read,
+  });
+  assertEquals(JSON.stringify(copy).includes('cost'), false);
+});
+
+Deno.test("forClient strips a stage's tool changes for a visitor and keeps them for the builder", () => {
+  const tools = {
+    loaded: [
+      { type: 'function' as const, name: 'look_up', description: 'looks up', parameters: {} },
+    ],
+    unloaded: ['send_mail'],
+  };
+  const event: TurnEvent = { type: 'stage', stage: 'post_tool', callId: 'c3', tools };
+  assertEquals(forClient(event), { type: 'stage', stage: 'post_tool', callId: 'c3' });
+  const builder = forClient(event, { reader: 'builder' });
+  assertEquals(builder.type === 'stage' && builder.tools, tools);
+});
+
+Deno.test("forClient strips a loader's declarations for a visitor and keeps them for the builder", () => {
+  const loadedTools = [
+    { type: 'function' as const, name: 'look_up', description: 'looks up', parameters: {} },
+  ];
+  const event: TurnEvent = {
+    type: 'tool',
+    tool: {
+      name: 'load_tools',
+      callId: 'c3',
+      phase: 'complete',
+      at: 1,
+      output: { loaded: ['look_up'] },
+      loadedTools,
+    },
+  };
+  const visitor = forClient(event);
+  assertEquals(visitor.type === 'tool' && 'loadedTools' in visitor.tool, false);
+  assertEquals(
+    visitor.type === 'tool' && visitor.tool.phase === 'complete' && visitor.tool.output,
+    {
+      loaded: ['look_up'],
+    },
+  );
+  const builder = forClient(event, { reader: 'builder' });
+  assertEquals(
+    builder.type === 'tool' && builder.tool.phase === 'complete' && builder.tool.loadedTools,
+    loadedTools,
+  );
 });

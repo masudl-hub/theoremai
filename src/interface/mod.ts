@@ -11,11 +11,25 @@ export type {
   AttachmentValidationParams,
 } from '../kernel/types.ts';
 export {
+  hasRef,
+  messageParts,
+  type RefText,
+  refIdText,
+  textOfParts,
+  type UserPart,
+  type UserRef,
+  userPartSchema,
+} from '../kernel/user-parts.ts';
+export type { AnswersDraftResult } from './answers.ts';
+export { answersDraft, askedIn } from './answers.ts';
+export {
   buildUserTurnBlocks,
   foldConversationTurn,
   foldTurnEvents,
   resetBlockIds,
 } from './blocks.ts';
+export type { RenderableTools } from './client-renderable.ts';
+export { withClientRenderables, withoutClientRenderables } from './client-renderable.ts';
 export type {
   ComposerActionContext,
   ComposerMenuAction,
@@ -58,6 +72,7 @@ export {
   interfaceModelOptions,
   MODEL_SELECT_MIN_MODELS,
   modelSelectEnabled,
+  refuseInterfacePick,
 } from './models.ts';
 export type {
   ComposerPendingKind,
@@ -78,6 +93,8 @@ export {
   promoteComposerPendingKind,
   removeComposerPendingMessage,
   removeLandedSteers,
+  saveComposerPendingMessage,
+  takeSavedComposerPending,
   updateComposerPendingDraft,
   userDraftHasPayload,
 } from './pending.ts';
@@ -90,7 +107,9 @@ export type {
 } from './session.ts';
 export {
   applyTurnEventsToSession,
+  askedCalls,
   awaitingFromEvents,
+  awaitingOf,
   branchInterfaceTurnSession,
   emptyInterfaceTurnSession,
   gatedToolFromEvents,
@@ -99,20 +118,30 @@ export {
 export type { WordedStopKind } from './stop.ts';
 export { stopText, WORDED_STOP_KINDS } from './stop.ts';
 export type { SettledToolCallEvent } from './tool-calls.ts';
-export { argumentsSoFar, settlesToolCall, toolCallRanWith, toolCallsOf } from './tool-calls.ts';
+export {
+  applyToolEvent,
+  argumentsSoFar,
+  settlesToolCall,
+  toolCallRanWith,
+  toolCallsOf,
+  withCallStep,
+} from './tool-calls.ts';
+export {
+  blockWithoutToolData,
+  eventWithoutToolData,
+  interfaceShowsToolData,
+  profileShowsToolData,
+} from './tool-data.ts';
 export {
   promotedToolIdsFromEvents,
   type ReplyCarried,
   replyCarriedFromEvents,
+  toolSnapshotAfterEvents,
   toolSnapshotFromEvents,
 } from './tool-invoke.ts';
-export type { PromotedToolMedia } from './tool-media.ts';
-export {
-  collectPromotedMediaFromToolOutput,
-  promotedMediaFromUrlString,
-} from './tool-media.ts';
 export type {
   AttachmentValidationResult,
+  ClientRenderableBlock,
   ComposerInterfaceFields,
   ComposerProfileInterface,
   FoldTurnEventsOptions,
@@ -128,6 +157,9 @@ export type {
   ProfileToolsView,
   SpeechProfileInterface,
   TextProfileInterface,
+  ToolBlock,
+  ToolCall,
+  ToolEndBlock,
   TranscriptBlock,
   TranscriptBlockKind,
   TranscriptionProfileInterface,

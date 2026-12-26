@@ -8,6 +8,7 @@ import {
   type LabelKey,
   liveIngressChannelDefault,
   profileAllowsInject,
+  resendsFailedCalls,
   resolveGuardrailPolicy,
 } from '@theoremjs/agents';
 import {
@@ -15,10 +16,10 @@ import {
   BOUNDARIES,
   type Boundary,
   DETECTORS,
-  type DestinationGate,
   type DetectAction,
   type Detector,
   detects,
+  type LiveSpeechMode,
   PATTERN_DETECTORS,
   recordOf,
   type TaintGate,
@@ -29,6 +30,7 @@ import {
   type JsonObject,
   mimeAllowed,
   type ProfileItemRule,
+  type ProfileSystem,
   type ProviderLimits,
   profileTypesForField,
 } from '@theoremjs/agents/kernel';
@@ -43,6 +45,7 @@ import {
   type LiveActivityHandling,
   type LiveEndSensitivity,
   type LiveStartSensitivity,
+  type PartialReplyMode,
   PROFILE_GRAPH,
   PROFILE_TYPES,
   type ProfileGraphFacetId,
@@ -99,10 +102,11 @@ export interface IdentityDraft {
   profileType: StudioProfileType | '';
   handle: string;
   /**
-   * The whole prompt as typed: a blank line starts a new line, and private sections are wrapped as
-   * `{private: …}`. Unused on speech, which has no system channel.
+   * The prompt exactly as the file writes it, its lines and private parts as written; a blank one
+   * is ''. Shown and typed as markup, which is only a view of it. Unused on speech, which has no
+   * system channel.
    */
-  system: string;
+  system: ProfileSystem;
   options: OptionDraft[];
 }
 
@@ -183,9 +187,6 @@ export const MODEL_LIMITS = [
   isTimer: boolean;
 }[];
 
-/** The longest a timer runs: the most a JavaScript timer takes, in ms. */
-export const TIMER_MAX_MS = 2_147_483_647;
-
 /** Where compaction starts when a builder turns it on; every number stays theirs to change. */
 export const COMPACTION_DRAFT_DEFAULTS = {
   compactMaxTokens: 32_000,
@@ -198,6 +199,12 @@ export interface ToolsDraft {
   t2Loader: string;
   /** True: a step's calls run side by side. False omits it: one at a time. */
   parallel: boolean;
+  /** True omits it: the people in the chat read each call's input and output. False: its labelled row only. */
+  showData: boolean;
+  /** True: a call the same as the one that just failed is refused. False omits it. */
+  sameCall: boolean;
+  /** How many counted failures of one tool in a turn close it; null omits it. */
+  toolFailures: number | null;
 }
 
 /** One custom tool: compiles to `registerTool` plus a `tools.allow` entry. */
@@ -207,7 +214,11 @@ export interface ToolSpecDraft extends StudioToolSpecSeed {
 
 export interface InputsDraft {
   text: boolean;
+  /** The longest text, in characters, one message may send; null sets no limit. */
+  maxTextChars: number | null;
   attachmentsAccept: string[];
+  /** A person may attach photos and videos taken on another device, such as their phone. */
+  attachmentsAnotherDevice: boolean;
   voiceAccept: string[];
   maxFiles: number | null;
   maxBytes: number | null;
@@ -243,11 +254,22 @@ export interface OutputsDraft {
 
 export type ItemRuleOnFail = ProfileItemRule['onFail'];
 
+/**
+ * Whose `autoContinue` list the draft shows. `'own'`: the profile names it, and it is written.
+ * `'left_out'`: the profile leaves it out, and the list shown is the kernel's for a stop the host
+ * continues; left out, a turn sends no failed call again and repairs no cut itself, so it is not
+ * written until the list is edited.
+ */
+export type AutoContinueList = 'own' | 'left_out';
+
 export interface TurnBehaviourDraft {
   resumeEnabled: boolean;
   allowContinue: ContinueStopKind[];
   autoContinue: ContinueStopKind[];
+  autoContinueList: AutoContinueList;
   maxContinues: number | null;
+  /** What becomes of a failed call's words when it is sent again; `''` until picked. */
+  partialReply: PartialReplyMode | '';
   continueInstruction: string;
   allowSteering: boolean;
   atStepLimit: StepLimitMode;
@@ -286,6 +308,8 @@ export interface OwnDetectorDraft {
   label: string;
   /** What it does with a match, at every boundary. */
   at: Record<Boundary, DetectAction>;
+  /** Which tools' content for the person it reads. `tools` counts for `only` and `except`. */
+  contentOf: { reads: 'everything' | 'only' | 'except'; tools: string[] };
   patterns: PatternDraft[];
   /** What a retry tells the model about a match. `''` keeps the labels'. */
   hint: string;
@@ -311,6 +335,8 @@ export interface GuardrailsDraft {
   blockedReplyOnBlock: BlockedReplyOnBlock | '';
   /** `null` omits it (kernel default: 1). */
   blockedReplyMaxRetries: number | null;
+  /** When a live reply's sound plays. `''` omits it (kernel default: after_check). */
+  speech: LiveSpeechMode | '';
   egressRepairGuidance: string;
   /** What the user reads in place of a refused reply. `''` keeps the labels'. */
   egressRefusal: string;
@@ -319,9 +345,11 @@ export interface GuardrailsDraft {
   /** Empty omits it: https, plus http with private networks. */
   allowedSchemes: string[];
   /** `''` omits it (kernel default: off). */
-  taintAfterRemoteRead: TaintGate | '';
+  taintWrite: TaintGate | '';
+  /** `''` omits it (kernel default: the same as `taintWrite`). */
+  taintDestructive: TaintGate | '';
   /** `''` omits it (kernel default: off). */
-  taintRemoteDestination: DestinationGate | '';
+  taintRemoteDestination: TaintGate | '';
 }
 
 export interface ObservabilityDraft {
@@ -581,6 +609,7 @@ export function newOwnDetector(): OwnDetectorDraft {
     key: '',
     label: '',
     at: recordOf(BOUNDARIES, () => 'ignore' as const),
+    contentOf: { reads: 'everything', tools: [] },
     patterns: [newPattern()],
     hint: '',
   };
@@ -605,12 +634,14 @@ function defaultGuardrails(): GuardrailsDraft {
     innocentNames: [],
     blockedReplyOnBlock: '',
     blockedReplyMaxRetries: null,
+    speech: '',
     egressRepairGuidance: '',
     egressRefusal: '',
     allowPrivateNetworks: false,
     allowedHosts: [],
     allowedSchemes: [],
-    taintAfterRemoteRead: '',
+    taintWrite: '',
+    taintDestructive: '',
     taintRemoteDestination: '',
   };
 }
@@ -807,11 +838,13 @@ export function createBlankDraft(): StudioDraft {
     models: { defaultModel: '', allowModelSelect: false, maxSteps: null, key: '' },
     modelBindings: [],
     providers: [...STUDIO_PROVIDERS],
-    tools: { t2Loader: '', parallel: false },
+    tools: { t2Loader: '', parallel: false, showData: true, sameCall: false, toolFailures: null },
     toolSpecs: [],
     inputs: {
       text: true,
+      maxTextChars: null,
       attachmentsAccept: [],
+      attachmentsAnotherDevice: false,
       voiceAccept: [],
       maxFiles: null,
       maxBytes: null,
@@ -835,7 +868,9 @@ export function createBlankDraft(): StudioDraft {
       resumeEnabled: false,
       allowContinue: [],
       autoContinue: [],
+      autoContinueList: 'own',
       maxContinues: null,
+      partialReply: '',
       continueInstruction: '',
       allowSteering: profileAllowsInject({ type: 'text' }),
       atStepLimit: 'stop',
@@ -914,7 +949,7 @@ export function draftAllows(draft: StudioDraft, path: string): boolean {
 
 /**
  * Why `tool` never loads on this draft: the studio can't write a T1 policy, so a T2 tool loads
- * only through the T2 loader. In a workspace every agent shows the whole library, so `allowed`
+ * only through the T2 loader. A live call with no loader declares every allowed tool. In a workspace every agent shows the whole library, so `allowed`
  * says which tools this agent runs: the rest are not its to load.
  */
 export function loadTierWarning(
@@ -925,6 +960,7 @@ export function loadTierWarning(
   if (allowed && !allowed.includes(tool.key)) return undefined;
   if (
     tool.loadTier === 'T2' &&
+    draft.identity.profileType !== 'live' &&
     draftAllows(draft, 'tools.t2Loader') &&
     !draft.tools.t2Loader.trim()
   ) {
@@ -972,6 +1008,7 @@ function transcriptionInputs(inputs: InputsDraft): InputsDraft {
     ...inputs,
     text: false,
     attachmentsAccept: [],
+    attachmentsAnotherDevice: false,
     voiceAccept: inputs.voiceAccept.length ? inputs.voiceAccept : ['audio/*'],
   };
 }
@@ -1137,4 +1174,14 @@ export function includeFacet(draft: StudioDraft, id: ProfileGraphFacetId): Studi
 /** Its values stay on the draft for when it comes back. */
 export function excludeFacet(draft: StudioDraft, id: ProfileGraphFacetId): StudioDraft {
   return { ...draft, included: draft.included.filter((facet) => facet !== id) };
+}
+
+/** True when the profile the draft compiles to sends a failed model call again itself, so it says what becomes of its words. */
+export function draftResendsFailedCalls(draft: StudioDraft): boolean {
+  const turn = draft.turnBehaviour;
+  return (
+    turn.resumeEnabled &&
+    turn.autoContinueList === 'own' &&
+    resendsFailedCalls(draft.identity.profileType, { autoContinue: turn.autoContinue })
+  );
 }

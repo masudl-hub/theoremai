@@ -35,3 +35,9 @@ Deno.test('a T0 tool needs no loader', () => {
     undefined,
   );
 });
+
+Deno.test('a T2 tool on a live agent with no loader loads at setup', () => {
+  const draft = draftWith('');
+  const live = { ...draft, identity: { ...draft.identity, profileType: 'live' as const } };
+  assertEquals(loadTierWarning(live, tool, ['tool-a']), undefined);
+});

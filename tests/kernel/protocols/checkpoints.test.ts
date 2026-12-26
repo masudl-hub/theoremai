@@ -187,7 +187,7 @@ async function continuedTurn(suffix: string, released?: number) {
           if (stage !== 'before_end' || injected) return undefined;
           injected = true;
           return {
-            inject: [{ role: 'user', content: 'and the fern?' }],
+            inject: [{ role: 'user', content: 'and the lamp?' }],
             injectId: 'late',
             ...(released === undefined ? {} : { released }),
           };
@@ -209,7 +209,7 @@ Deno.test('a turn keeps its checkpoint across a step that wrote text before its 
     sent.map(({ state, uncovered }) => [state, uncovered.map((m) => [m.role, m.content])]),
     [
       [{ cursor: 'one' }, [['tool', sent[0]?.uncovered[0]?.content]]],
-      [{ cursor: 'c2' }, [['user', 'and the fern?']]],
+      [{ cursor: 'c2' }, [['user', 'and the lamp?']]],
     ],
   );
 });
@@ -226,11 +226,10 @@ Deno.test('a turn rebuilds its checkpoint once an inject drops a draft the user 
     sent[1]?.uncovered
       .slice(1)
       .filter((m) => m.role !== 'tool')
-      .map((m) => [m.role, m.content ?? null]),
+      .map((m) => [m.role, m.content ?? null, m.tool_calls?.length ?? 0]),
     [
-      ['assistant', 'Let me check.'],
-      ['assistant', null],
-      ['user', 'and the fern?'],
+      ['assistant', 'Let me check.', 1],
+      ['user', 'and the lamp?', 0],
     ],
   );
 });

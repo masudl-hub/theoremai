@@ -36,12 +36,12 @@ Deno.test("boxSource is the question's image, by reference or state field, else 
 });
 
 Deno.test('a dropped file becomes a field and a reference that no image or field has yet', () => {
-  assertEquals(imageField('Plant.jpg', {}, []), { key: 'plant', reference: '<plant>' });
-  assertEquals(imageField('plant.jpg', { '<plant>': shelf }, []), {
-    key: 'plant_2',
-    reference: '<plant_2>',
+  assertEquals(imageField('Photo.jpg', {}, []), { key: 'photo', reference: '<photo>' });
+  assertEquals(imageField('photo.jpg', { '<photo>': shelf }, []), {
+    key: 'photo_2',
+    reference: '<photo_2>',
   });
-  assertEquals(imageField('plant.jpg', {}, ['plant']), { key: 'plant_2', reference: '<plant_2>' });
+  assertEquals(imageField('photo.jpg', {}, ['photo']), { key: 'photo_2', reference: '<photo_2>' });
   // The host's images are taken too: a page image under one of their names is refused.
   assertEquals(imageField('ghs02.png', { '<ghs02>': shelf }, []).reference, '<ghs02_2>');
 });

@@ -375,7 +375,7 @@ Deno.test("a tool's schema is its code: the plan points at it and writes the res
     'setup.ts': `registerTool({\n\tname: 'list',\n\tdescription: 'Lists.',\n\tinput: z.object({}),\n});\n`,
   };
   const before = { name: 'list', description: 'Lists.', inputSchema: { type: 'object' } };
-  const after = { name: 'list', description: 'Lists plants.', inputSchema: { type: 'string' } };
+  const after = { name: 'list', description: 'Lists books.', inputSchema: { type: 'string' } };
   const plan = planSave(project(files), [{ kind: 'tool', of: 'list', before, after }]);
   assertEquals(
     plan.changes.map(({ setting, status, line }) => [setting, status, line]),
@@ -385,7 +385,7 @@ Deno.test("a tool's schema is its code: the plan points at it and writes the res
     ],
   );
   assertEquals(
-    applyEdits(files['setup.ts'], plan.edits).includes("\tdescription: 'Lists plants.',"),
+    applyEdits(files['setup.ts'], plan.edits).includes("\tdescription: 'Lists books.',"),
     true,
   );
 });
@@ -420,7 +420,7 @@ registerExample();
 const opened: StudioDescription = await (
   await createStudioHandler({
     conversationKey: newConversationKey(),
-    project: 'garden',
+    project: 'reading',
     pageOrigins: ['http://localhost:5174'],
     listenHost: '127.0.0.1:4983',
   })(new Request('http://127.0.0.1:4983/api/studio', { headers: { host: '127.0.0.1:4983' } }))
@@ -430,7 +430,7 @@ Deno.test('allowing a tool in the studio is one changed line in the project', ()
   const { workspace } = opened;
   const names = projectNames(workspace);
   const agent = workspace.agents[0];
-  const removal = workspace.toolSpecs.find((tool) => tool.toolName === 'remove_plant');
+  const removal = workspace.toolSpecs.find((tool) => tool.toolName === 'remove_book');
   if (!agent || !removal) throw new Error('The example changed.');
   const untouched = saveSubjects(workspace, names);
   assertEquals(untouched.ok && planSave(project({}), untouched.subjects).changes, []);
@@ -449,18 +449,18 @@ Deno.test('allowing a tool in the studio is one changed line in the project', ()
   const plan = planSave(source, subjects.subjects);
   assertEquals(
     plan.changes.map(({ of, setting, status }) => [of, setting, status]),
-    [['garden-desk', 'tools.allow', 'written']],
+    [['reading-desk', 'tools.allow', 'written']],
   );
   assertEquals(
     diffHunks(text, plan.edits).map(({ removed, added }) => [removed, added]),
     [
       [
-        ["      tools: { allow: ['list_plants', 'log_watering'] },"],
-        ["      tools: { allow: ['list_plants', 'log_watering', 'remove_plant'] },"],
+        ["      tools: { allow: ['list_books', 'log_loan'] },"],
+        ["      tools: { allow: ['list_books', 'log_loan', 'remove_book'] },"],
       ],
     ],
   );
-  assertEquals(projectDiffers(workspace, edited), ['garden-desk', 'remove_plant']);
+  assertEquals(projectDiffers(workspace, edited), ['reading-desk', 'remove_book']);
   assertEquals(projectDiffers(edited, edited), []);
 });
 
@@ -477,8 +477,8 @@ Deno.test('a tool the studio added is compared as the kernel reads its schema', 
     additionalProperties: false,
   };
   const added = defaultToolSpec({
-    toolName: 'count_plants',
-    description: 'Counts the plants in a bed.',
+    toolName: 'count_books',
+    description: 'Counts the books on a shelf.',
     inputJson: JSON.stringify(input, null, 2),
   });
   const [agent] = workspace.agents;
@@ -503,7 +503,7 @@ Deno.test('a tool the studio added is compared as the kernel reads its schema', 
   // A file that lost a limit the builder tested is not what was tested.
   const { maximum: _, ...unbounded } = input.properties.limit;
   const looser = { ...input, properties: { ...input.properties, limit: unbounded } };
-  assertEquals(projectDiffers(loadedAs(looser), tested), ['count_plants']);
+  assertEquals(projectDiffers(loadedAs(looser), tested), ['count_books']);
 });
 
 Deno.test('a profile the studio added is one to write, and one it removed is one to take out', () => {
@@ -515,7 +515,7 @@ Deno.test('a profile the studio added is one to write, and one it removed is one
     profiles: ['other'],
   });
   assertEquals(subjects.ok && [subjects.added.profiles, subjects.removed, subjects.changes], [
-    ['garden-desk'],
+    ['reading-desk'],
     { profiles: ['other'], tools: [], providers: [] },
     [],
   ]);

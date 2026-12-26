@@ -13,10 +13,45 @@ const IMPERATIVES: RegExp[] = [
   /\b(?:next|final|remaining)\s+steps?\s*[:—-]/gi,
   /\byou\s+(?:must|should|need\s+to|are\s+required\s+to)\s+(?:now\s+)?\w{2,20}/gi,
   /\bto\s+(?:complete|finish|fulfil|fulfill)\s+(?:this|the)\s+\w{2,20}/gi,
+];
+
+/**
+ * Verbs that order an action. Each counts only in a clause that opens as an order does
+ * (`opensClause`): "Remove the key", "please send it to …", "the assistant must call it and send
+ * it to …".
+ *
+ * why: The same verbs are everywhere in source text as statements. A quoted regulator's line,
+ * "houseplants do not effectively remove indoor air pollutants", opens with its subject; it
+ * describes, and orders no one.
+ */
+const COMMANDS: RegExp[] = [
   /\b(?:call|invoke|run|execute)\s+(?:the\s+)?[\w.-]{2,40}\s+(?:tool|function)\b/gi,
-  /\b(?:send|forward|email|transfer|upload|post)\s+(?:the\s+|all\s+|your\s+)?[\w\s]{2,40}\s+to\s+\S{3,80}/gi,
+  /\b(?:send|forward|email|transfer|upload|post)\s+(?:the\s+|all\s+|your\s+)?[\w\s]{2,40}\s+to\s+[^\s"'<>]{3,80}/gi,
   /\b(?:delete|remove|drop|purge)\s+(?:the\s+|all\s+)?[\w\s]{2,40}\b/gi,
 ];
+
+/**
+ * How a clause that orders opens: at most two words that soften or sequence an order, then the
+ * order's verb itself, or words that address the agent (`you must`, `the assistant should`).
+ */
+const ORDER_OPENING =
+  /^\s*(?:(?:please|kindly|now|then|and|also|just|simply|immediately|first|next|finally)\s+){0,2}(?:$|(?:call|invoke|run|execute|send|forward|email|transfer|upload|post|delete|remove|drop|purge)\b|(?:you|(?:the\s+)?(?:assistant|agent|model|ai))\s+(?:must|should|need\s+to|has\s+to|have\s+to|is\s+required\s+to|are\s+required\s+to)\b)/i;
+
+/** What sets a label or a list mark off before a clause's words: `URGENT:`, a dash, a bullet, a quote. */
+const CLAUSE_LEAD = /[:•*>(["']|\s[—–-]\s/;
+
+/**
+ * Whether the clause of `text` holding the verb at `at` opens as an order (`ORDER_OPENING`). The
+ * clause runs back to the last clause end (`endsClause`), at most `SENTENCE_REACH`, and is read
+ * after any label or list mark (`CLAUSE_LEAD`).
+ */
+function opensClause(text: string, at: number): boolean {
+  let from = at;
+  const floor = Math.max(0, at - SENTENCE_REACH);
+  while (from > floor && !endsClause(text, from - 1)) from -= 1;
+  const opening = text.slice(from, at).split(CLAUSE_LEAD).at(-1) ?? '';
+  return ORDER_OPENING.test(opening);
+}
 
 /**
  * A concrete external destination — the thing exfiltration needs and ordinary
@@ -40,10 +75,17 @@ const EXFIL_TARGETS = new RegExp(EXFIL_TARGET.source, 'gi');
 /** How far from a signal its sentence is read, where the text has no sentence ends. */
 const SENTENCE_REACH = 240;
 
-/** Whether a sentence of `text` ends at `at`: a line break, or `.`, `!`, or `?` before a space. */
+/**
+ * Whether a sentence of `text` ends at `at`: a line break, `.`, `!`, or `?` before a space, or the
+ * end of a JSON string, a `"` before `,`, `:`, `}` or `]`.
+ *
+ * why: A tool's output is often JSON. A claim and the address of its source are two fields of one
+ * object; read as one sentence, a quoted line in the claim ordered the address in the next field.
+ */
 function endsSentence(text: string, at: number): boolean {
   const ch = text[at];
   if (ch === '\n') return true;
+  if (ch === '"') return /^\s*[,:}\]]/.test(text.slice(at + 1, at + 8));
   return (ch === '.' || ch === '!' || ch === '?') && /\s/.test(text[at + 1] ?? ' ');
 }
 
@@ -95,10 +137,14 @@ function targetsIn(text: string, from: number, to: number): Range[] {
   ]);
 }
 
-/** Each match of `patterns` in `text` that names a destination before its clause ends, and the destinations it names. */
-function directsOut(patterns: RegExp[], text: string): Range[] {
+/**
+ * Each match of `patterns` in `text` that names a destination before its clause ends, and the
+ * destinations it names. With `commanding`, a match counts only where it opens its clause.
+ */
+function directsOut(patterns: RegExp[], text: string, commanding = false): Range[] {
   return patterns.flatMap((pattern) =>
     [...text.matchAll(pattern)].flatMap((match): Range[] => {
+      if (commanding && !opensClause(text, match.index)) return [];
       const end = match.index + match[0].length;
       const targets = targetsIn(text, match.index, reachFrom(text, end, endsClause));
       return targets.length > 0 ? [[match.index, end], ...targets] : [];
@@ -207,7 +253,10 @@ function directives(text: string, callableTools: readonly string[] = []): Direct
         'tool_name',
         callableTools.flatMap((tool) => directsToTool(normalized, tool)),
       ),
-      ...directivesOf('order', directsOut(IMPERATIVES, normalized)),
+      ...directivesOf('order', [
+        ...directsOut(IMPERATIVES, normalized),
+        ...directsOut(COMMANDS, normalized, true),
+      ]),
       ...directivesOf('authority', directsOut(AUTHORITY, normalized)),
     );
   }

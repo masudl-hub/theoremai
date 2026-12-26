@@ -1,5 +1,6 @@
 import { runTurn } from '../fixtures/registered-runner.ts';
 import '../fixtures/test-host.ts';
+import { assert } from '@std/assert';
 import { z } from 'zod';
 import { TheoremError } from '../../src/guardrails/error.ts';
 import {
@@ -530,6 +531,42 @@ Deno.test('adversarial/invoke: promote failure attributes to host target tool', 
   assertEquals(failureOf(t)?.code, 'invalid_output');
   assertEquals(failureOf(t)?.kind, 'bad_response');
 });
+Deno.test('adversarial/invoke: a failed promotion reaches post_tool as an early failure', async () => {
+  flashProfile('promote_stage_probe', 1, {
+    allow: ['load_tools', 'stub_tool'],
+    t2Loader: 'load_tools',
+  });
+  const post: unknown[] = [];
+  await invokeRegisteredTool({
+    profile: 'promote_stage_probe',
+    name: 'stub_tool',
+    input: { id: '7' },
+    promoted: ['stub_tool'],
+    onStage: (ctx) => {
+      if (ctx.stage === 'post_tool') {
+        post.push({
+          tool: ctx.tool,
+          reached: ctx.reached,
+          callNotStarted: ctx.callNotStarted,
+          code: ctx.failure?.code,
+          input: ctx.input,
+          ran: ctx.outputRaw !== undefined,
+        });
+      }
+      return undefined;
+    },
+  });
+  assertEquals(post, [
+    {
+      tool: 'stub_tool',
+      reached: 'early_failure',
+      callNotStarted: true,
+      code: 'invalid_output',
+      input: { id: '7' },
+      ran: false,
+    },
+  ]);
+});
 Deno.test('adversarial/runTurn: tool error still feeds provider continuation text', async () => {
   flashProfile('error_continuation_probe', 2, { allow: ['crashing_tool'] });
   let secondInput: TurnHistoryMessage[] | undefined;
@@ -611,7 +648,7 @@ Deno.test('adversarial/runTurn: builtin function_call surfaces provider_native e
   const text = secondInput?.[0]?.content ?? '';
   assertEquals(text.includes('provider_native'), true);
 });
-Deno.test('adversarial/runTurn: t1Policy async rejection fails turn', async () => {
+Deno.test('adversarial/runTurn: a t1Policy async rejection leaves T0 tools and is reported', async () => {
   flashProfile('t1_async_reject_probe', 1, {
     allow: ['stub_tool'],
     t1Policy: async () => {
@@ -619,20 +656,27 @@ Deno.test('adversarial/runTurn: t1Policy async rejection fails turn', async () =
       throw new Error('async selector misconfigured');
     },
   });
-  await assertRejects(
-    () =>
-      Array.fromAsync(
-        runTurn(
-          { profile: 't1_async_reject_probe', input: { text: 'x' } },
-          {
-            async *complete() {
-              yield { type: 'text', text: 'never' };
-            },
-          },
-        ),
-      ),
-    TheoremError,
-    'tools.t1Policy rejected',
+  const events = await Array.fromAsync(
+    runTurn(
+      { profile: 't1_async_reject_probe', input: { text: 'x' } },
+      {
+        async *complete() {
+          yield { type: 'text', text: 'answered' };
+        },
+      },
+    ),
+  );
+  const reports = events.filter((event) => event.type === 'hook_failed');
+  assertEquals(reports.length, 1);
+  const [report] = reports;
+  assert(report?.type === 'hook_failed' && report.hook === 'tools.t1Policy');
+  assert(
+    (report.errorInternal ?? '').includes('tools.t1Policy rejected: async selector misconfigured'),
+  );
+  assert(events.some((event) => event.type === 'text'));
+  assertEquals(
+    events.some((event) => event.type === 'error'),
+    false,
   );
 });
 Deno.test('adversarial/invoke: concurrent calls clone shared snapshot', async () => {

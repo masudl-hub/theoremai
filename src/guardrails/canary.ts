@@ -1,6 +1,5 @@
 import { sha256 } from '../kernel/engine/hash.ts';
 import { mapStrings } from '../kernel/engine/tree.ts';
-import type { ContextSender } from '../kernel/schema.ts';
 import {
   type ModelEvent,
   type TurnEvent,
@@ -8,10 +7,12 @@ import {
   turnEventSchema,
 } from '../kernel/turn-events.ts';
 import type { ModelRequest, SystemPiece } from '../kernel/types.ts';
+import type { ContextSender } from '../kernel/vocabulary.ts';
 import { OMIT_CANARY } from '../observability/spans.ts';
+import { TheoremError } from './error.ts';
 import { type LabelOverrides, labelText } from './labels.ts';
 import { promptEchoScanFrom, scanTextForPromptEcho } from './prompt-echo.ts';
-import { scanTextOf, textForScan } from './serialize.ts';
+import { givenText, scanTextOf } from './serialize.ts';
 
 /** The tag that opens the fence around user content. */
 const USER_OPEN = '<user_data>';
@@ -61,7 +62,7 @@ function requestGivesCanary(
   for (const part of given) {
     if (('role' in part && part.role === 'assistant') || scanned.has(part)) continue;
     scanned.add(part);
-    if (scanTextForCanaryLeak(textForScan(part).text, canary)) return true;
+    if (scanTextForCanaryLeak(givenText(part), canary)) return true;
   }
   return false;
 }
@@ -78,10 +79,12 @@ function stripUserFences(text: string): string {
 
 /**
  * Removes pre-existing user-data fences, trims the input, and encloses the result
- * in the canonical user-data fence used by the guardrail prompt contract.
+ * in the canonical user-data fence used by the guardrail prompt contract, with
+ * the message's id on the opening tag when there is one.
  */
-function wrapUserData(text: string): string {
-  return `${USER_OPEN}\n${stripUserFences(text)}\n${USER_CLOSE}`;
+function wrapUserData(text: string, messageId?: string): string {
+  const open = messageId === undefined ? USER_OPEN : `<user_data id="${messageId}">`;
+  return `${open}\n${stripUserFences(text)}\n${USER_CLOSE}`;
 }
 
 /**
@@ -90,6 +93,22 @@ function wrapUserData(text: string): string {
  */
 function wrapContext(sender: ContextSender, text: string): string {
   return `<turn_context from="${sender}">\n${stripUserFences(text)}\n${CONTEXT_CLOSE}`;
+}
+
+/**
+ * `text` with `sender`'s context fence replaced by `block`, where it stands; with none, `block`
+ * goes first, as the host's fence opens a turn's message. `wrapContext` and `wrapUserData` took
+ * every fence out of what they wrapped, so the first close after the sender's opening tag is its
+ * own.
+ */
+function replaceContext(text: string, sender: ContextSender, block: string): string {
+  const start = text.indexOf(`<turn_context from="${sender}">`);
+  if (start === -1) return text ? `${block}\n\n${text}` : block;
+  const close = text.indexOf(CONTEXT_CLOSE, start);
+  if (close === -1) {
+    throw new TheoremError('internal', `The ${sender} context fence has no close`); // labels-exempt: invariant
+  }
+  return text.slice(0, start) + block + text.slice(close + CONTEXT_CLOSE.length);
 }
 
 /** The labels' `context.note`, which tells the model what `wrapContext`'s tags mean. */
@@ -1027,6 +1046,7 @@ type BareEvent = Extract<
   {
     type:
       | 'attempt'
+      | 'resend'
       | 'media'
       | 'tokens'
       | 'guardrail'
@@ -1034,12 +1054,14 @@ type BareEvent = Extract<
       | 'done'
       | 'response'
       | 'provider_checkpoint'
-      | 'provider_warning';
+      | 'provider_warning'
+      | 'line';
   }
 >;
 
 const BARE_EVENT_TYPES: ReadonlySet<string> = new Set<BareEvent['type']>([
   'attempt',
+  'resend',
   'media',
   'tokens',
   'guardrail',
@@ -1048,6 +1070,7 @@ const BARE_EVENT_TYPES: ReadonlySet<string> = new Set<BareEvent['type']>([
   'response',
   'provider_checkpoint',
   'provider_warning',
+  'line',
 ]);
 
 /** An event that carries nothing to the host. */
@@ -1082,10 +1105,15 @@ function hostContentOf(event: ModelEvent): unknown[] {
       return [event.tool];
     case 'tool_draft':
     case 'structured_draft':
+    case 'client_renderable_draft':
     case 'late_results':
       return [event.text];
+    case 'client_renderable':
+      return [event.content];
     case 'error':
       return [event.error, event.errorCopy];
+    case 'hook_failed':
+      return [];
     case 'custom':
       return [event.data];
     case 'reasoning':
@@ -1241,8 +1269,10 @@ export {
   RELEASED_LOOKBACK,
   redactCanary,
   redactCanaryText,
+  replaceContext,
   requestGivesCanary,
   scanTextForCanaryLeak,
+  stripUserFences,
   USER_CLOSE,
   USER_OPEN,
   userDataNote,

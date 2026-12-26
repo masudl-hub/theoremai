@@ -35,12 +35,19 @@ type Snap = {
 };
 
 const REST_HEIGHT = 0.06;
+/** A frozen bar this close to its target no longer visibly moves. */
+const SETTLED_HEIGHT = 0.002;
 
+/**
+ * Each variant's drawing space. `strokeWidth` is in screen pixels for a wave that stretches to its
+ * box (`preserveAspect: 'none'`): its lines keep their weight at any size, and its tallest bar
+ * stops inside the box. Only `default` keeps its shape, and scales its lines with it.
+ */
 const WAVE_CONFIG = {
   hero: {
     viewWidth: 960,
     viewHeight: 720,
-    preserveAspect: 'xMidYMax slice',
+    preserveAspect: 'none',
     strokeWidth: 2,
     barCount: INK_WAVE_HERO_BAR_COUNT,
   },
@@ -48,7 +55,7 @@ const WAVE_CONFIG = {
     viewWidth: 480,
     viewHeight: 120,
     preserveAspect: 'none',
-    strokeWidth: 3,
+    strokeWidth: 2,
     barCount: INK_WAVE_BAR_COUNT,
   },
   strip: {
@@ -69,8 +76,8 @@ const WAVE_CONFIG = {
 
 function resolveWaveDimensions(variant: NonNullable<InkWaveformProps['variant']>) {
   const cfg = WAVE_CONFIG[variant] ?? WAVE_CONFIG.default;
-  const gap = (cfg.viewWidth - cfg.strokeWidth * cfg.barCount) / (cfg.barCount + 1);
-  return { ...cfg, gap };
+  const barGap = (cfg.viewWidth - cfg.strokeWidth * cfg.barCount) / (cfg.barCount + 1);
+  return { ...cfg, barGap };
 }
 
 /** One frame's bar targets. The live ref's levels win over the last render's; a frozen wave moves to none. */
@@ -93,7 +100,9 @@ function frameTargets(snap: Snap, phases: readonly number[], timeMs: number) {
 /**
  * Paints bar heights onto the mounted lines. The motion is the same as
  * `computeInkBarTargets` plus the per-frame ease; React never sees a frame,
- * so a strip of bars does not reconcile on the audio clock.
+ * so a strip of bars does not reconcile on the audio clock. A frozen wave stops
+ * asking for frames once its bars are still: every frame re-lays out the page
+ * around the lines, however far off screen they are.
  */
 function usePaintedWave(
   svgRef: RefObject<SVGSVGElement | null>,
@@ -101,35 +110,40 @@ function usePaintedWave(
   phases: readonly number[],
   barCount: number,
   viewHeight: number,
+  frozen: boolean,
 ) {
+  const heightsRef = useRef<Float64Array | null>(null);
   useEffect(() => {
     const svg = svgRef.current;
     if (!svg) return;
     const lines = svg.children;
     const count = Math.min(barCount, lines.length);
-    const heights = new Float64Array(count);
-    heights.fill(REST_HEIGHT);
-    const restY = viewHeight - REST_HEIGHT * (viewHeight - 4);
-    for (let index = 0; index < count; index++) {
-      (lines[index] as SVGLineElement).y2.baseVal.value = restY;
+    // why: Heights outlive the effect, so a wave that freezes or thaws moves on from where it stood.
+    let heights = heightsRef.current;
+    if (heights?.length !== count) {
+      heights = new Float64Array(count).fill(REST_HEIGHT);
+      heightsRef.current = heights;
     }
+    const bars = heights;
     let frame = 0;
     const tick = (time: number) => {
       const snap = snapRef.current;
       const targets = frameTargets(snap, phases, time);
       const alpha = snap.frozen ? 0.2 : 0.14;
+      let moved = 0;
       for (let index = 0; index < count; index++) {
-        const height = heights[index] + (targets[index] - heights[index]) * alpha;
-        heights[index] = height;
+        const height = bars[index] + (targets[index] - bars[index]) * alpha;
+        bars[index] = height;
+        moved = Math.max(moved, Math.abs(targets[index] - height));
         (lines[index] as SVGLineElement).y2.baseVal.value = viewHeight - height * (viewHeight - 4);
       }
-      frame = requestAnimationFrame(tick);
+      if (!frozen || moved >= SETTLED_HEIGHT) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(frame);
     };
-  }, [svgRef, snapRef, phases, barCount, viewHeight]);
+  }, [svgRef, snapRef, phases, barCount, viewHeight, frozen]);
 }
 
 export function InkWaveform({
@@ -141,16 +155,16 @@ export function InkWaveform({
   frozen = false,
   variant = 'default',
 }: InkWaveformProps) {
-  const { viewWidth, viewHeight, preserveAspect, strokeWidth, barCount, gap } =
+  const { viewWidth, viewHeight, preserveAspect, strokeWidth, barCount, barGap } =
     resolveWaveDimensions(variant);
   const phases = useMemo(() => inkWavePhases(barCount), [barCount]);
   const xs = useMemo(() => {
     const next = new Array<number>(barCount);
     for (let index = 0; index < barCount; index++) {
-      next[index] = gap + index * (strokeWidth + gap) + strokeWidth / 2;
+      next[index] = barGap + index * (strokeWidth + barGap) + strokeWidth / 2;
     }
     return next;
-  }, [barCount, gap, strokeWidth]);
+  }, [barCount, barGap, strokeWidth]);
   const svgRef = useRef<SVGSVGElement>(null);
   const snapRef = useRef<Snap>({
     status,
@@ -166,7 +180,7 @@ export function InkWaveform({
   snapRef.current.levelsRef = levelsRef;
   snapRef.current.toolActive = toolActive;
   snapRef.current.frozen = frozen;
-  usePaintedWave(svgRef, snapRef, phases, barCount, viewHeight);
+  usePaintedWave(svgRef, snapRef, phases, barCount, viewHeight, frozen);
 
   const className = [
     'ink-wave',
@@ -177,6 +191,8 @@ export function InkWaveform({
     .filter(Boolean)
     .join(' ');
   const restY = viewHeight - REST_HEIGHT * (viewHeight - 4);
+  // why: A stretched wave would stretch its lines too: as thick as the box is wide.
+  const stretches = preserveAspect === 'none';
 
   return (
     <svg
@@ -202,7 +218,9 @@ export function InkWaveform({
           y2={restY}
           strokeWidth={strokeWidth}
           stroke="currentColor"
-          strokeLinecap="square"
+          // why: A butt end stops at y2, inside the box; a square one reaches past the top.
+          strokeLinecap="butt"
+          vectorEffect={stretches ? 'non-scaling-stroke' : undefined}
         />
       ))}
     </svg>

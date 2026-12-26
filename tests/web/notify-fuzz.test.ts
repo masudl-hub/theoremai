@@ -17,6 +17,7 @@ import {
 } from '../../web/src/server/mod.ts';
 import { registerFixtureProviders } from '../fixtures/provider-scope.ts';
 import { fixtureHostOptions } from '../fixtures/registered-runner.ts';
+import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
 
 const TOOL = 'web_notify_fuzz_job';
 const SEEDS = 60;
@@ -55,14 +56,14 @@ registerTool({
   },
 });
 
+/** A model that starts the job on a person's message and answers in text otherwise (a tool's or a wake's). */
 function caller(): TurnModel {
-  let step = 0;
   return {
-    complete: () =>
+    complete: (req) =>
       (async function* () {
         await Promise.resolve();
-        step += 1;
-        if (step === 1) {
+        const last = req.history?.at(-1);
+        if (last?.role === 'user' && !last.metadata?.lateResults) {
           calls += 1;
           yield {
             type: 'tool' as const,
@@ -97,13 +98,15 @@ function waitFor(check: () => boolean, why: string): Promise<void> {
 }
 
 /**
- * invariant: Whatever order the ends, turns, cut streams and leaving tabs come in, a page that
- * stays ends up drawing what a fresh read shows, with no stream left open and no turn sent for it.
+ * invariant: Whatever order the ends, turns, wakes, cut streams and leaving tabs come in, a page
+ * that stays ends up drawing what a fresh read shows, with no stream left open and nothing left to
+ * wake for.
  */
 async function run(seed: number): Promise<void> {
   const random = randomFrom(seed);
   const handles: ToolBackgroundHandle[] = [];
   const handler = createTheoremHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: PROFILE,
     provider: () => fixtureHostOptions(caller()),
     conversationStore: createMemoryConversationStore(),
@@ -120,11 +123,11 @@ async function run(seed: number): Promise<void> {
   const open = new Set<AbortController>();
   const notify = transport.notify?.bind(transport);
   assert(notify);
-  transport.notify = async (changed, signal) => {
+  transport.notify = async (body, changed, signal) => {
     const cut = new AbortController();
     open.add(cut);
     try {
-      await notify(changed, AbortSignal.any([signal, cut.signal]));
+      await notify(body, changed, AbortSignal.any([signal, cut.signal]));
     } finally {
       open.delete(cut);
     }
@@ -164,16 +167,31 @@ async function run(seed: number): Promise<void> {
   while (bodies.length) bodies.shift()?.();
   await Promise.all(handles.map((handle) => handle.done));
   await waitFor(() => {
-    const blocks = chat.getState().blocks.filter((block) => block.kind === 'tool');
-    return blocks.every((block) => block.kind === 'tool' && block.tool.state?.phase === 'complete');
+    const { blocks } = chat.getState();
+    const ended = new Set(
+      blocks.flatMap((block) =>
+        block.kind === 'tool-end' && block.tool.state?.phase === 'complete'
+          ? [block.tool.operationId]
+          : [],
+      ),
+    );
+    return blocks.every(
+      (block) =>
+        block.kind !== 'tool' ||
+        block.tool.state?.phase === 'complete' ||
+        ended.has(block.tool.operationId),
+    );
   }, `seed ${seed}: the page never drew an end`);
   await waitFor(() => open.size === 0, `seed ${seed}: the stream stayed open`);
   assert(ref);
   const fresh = await transport.conversation({ conversation: ref });
   const phases = (blocks: typeof fresh.transcript) =>
-    blocks.flatMap((block) => (block.kind === 'tool' ? [block.tool.state?.phase] : []));
+    blocks.flatMap((block) =>
+      block.kind === 'tool' || block.kind === 'tool-end' ? [block.tool.state?.phase] : [],
+    );
   assertEquals(phases(chat.getState().blocks), phases(fresh.transcript), `seed ${seed}`);
   assertEquals(fresh.notify, undefined, `seed ${seed}`);
+  assertEquals(fresh.wake, undefined, `seed ${seed}`);
   stay();
 }
 

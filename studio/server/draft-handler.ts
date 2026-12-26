@@ -19,14 +19,16 @@ import {
   checkRequest,
   createMemoryPageToolBroker,
   createMemorySessionStore,
-  createMemorySteerInbox,
+  createOwnInbox,
   createSealedConversationStore,
   createTheoremSessionBoundary,
+  type OwnInbox,
   type PageToolBroker,
   pageToolResultSchema,
+  personMessageOf,
   readBody,
-  type SteerInbox,
-  steerUnitOf,
+  scopedStop,
+  steerRun,
   type TheoremSessionBoundary,
   type TheoremSessionStore,
   theoremConversationRequestSchema,
@@ -41,6 +43,7 @@ import {
 import { newConversationKey } from '../conversation-key.ts';
 import { FORWARD_ROUTE } from '../forwarded-fetch.ts';
 import type { LentKeys } from '../lent-keys.ts';
+import { STUDIO_RUN_SCOPE } from '../policy.ts';
 import type { StructuredRegistration, ToolRegistration } from '../registrations.ts';
 import {
   rewindStudio,
@@ -52,6 +55,7 @@ import {
   studioConversation,
 } from '../runtime.ts';
 import type { StudioDependency, StudioRuntime } from '../runtime-scope.ts';
+import { STUDIO_OPERATION_RETENTION_MS } from '../runtime-scope.ts';
 import { draftDecide } from './draft-decide.ts';
 import { draftEmbedding } from './draft-embedding.ts';
 import { draftProbe, type ProbeEntry } from './draft-probe.ts';
@@ -93,10 +97,10 @@ export type StudioDraftHandlerOptions = {
   /** Where page tool results wait for their run. Default: in memory. */
   pageToolBroker?: PageToolBroker;
   /**
-   * Where a running chat's steers queue, by the inbox id the run sends its page. A host on several
-   * isolates needs one store they all reach. Default: in memory.
+   * Where a running chat's steers queue, by the inbox id the run sends its page, and where its stop
+   * waits. The runs of this handler share it, so a steer reaches a run of this isolate only.
    */
-  steer?: SteerInbox;
+  own?: OwnInbox;
   /** The key chat conversations are sealed with. Default: a new one, for this handler's lifetime. */
   conversationKey?: string;
   /**
@@ -173,7 +177,7 @@ export function createStudioDraftHandler(
   const resolveHost = options.resolveHost ?? lent?.resolveHost;
   const sessionStore = options.sessionStore ?? createMemorySessionStore();
   const pageToolBroker = options.pageToolBroker ?? createMemoryPageToolBroker();
-  const steer = options.steer ?? createMemorySteerInbox();
+  const own = options.own ?? createOwnInbox();
   const conversationStore = createSealedConversationStore({
     keys: { 1: options.conversationKey ?? newConversationKey() },
     keyVersion: 1,
@@ -234,6 +238,7 @@ export function createStudioDraftHandler(
       const boundary = await createTheoremSessionBoundary({
         request,
         sessionStore,
+        operationRetentionMs: STUDIO_OPERATION_RETENTION_MS,
         pageToolBroker,
       });
       const response = await handle(draft, boundary);
@@ -264,7 +269,7 @@ export function createStudioDraftHandler(
             request: checkRequest(theoremTurnRequestSchema, draft, 'request body'),
             conversations: conversationsOf(boundary),
             signal: request.signal,
-            steer,
+            own,
           }),
         ),
       ),
@@ -341,7 +346,11 @@ export function createStudioDraftHandler(
           await readBody(request, z.unknown()),
           'request body',
         );
-        if (!(await steer.enqueue(asked.turnId, steerUnitOf(asked)))) {
+        // why: the studio's turns run on this server, each by its id; a steer by the conversation reaches none
+        const opened =
+          'turnId' in asked &&
+          steerRun(own, STUDIO_RUN_SCOPE, asked.turnId, personMessageOf(asked));
+        if (!opened) {
           // labels-exempt: internal diagnostic; the user reads session.turn_ended
           throw new TheoremError('request', 'steer: no open run has this inbox', {
             copy: { key: 'session.turn_ended' },
@@ -360,7 +369,9 @@ export function createStudioDraftHandler(
           await readBody(request, z.unknown()),
           'request body',
         );
-        if (!(await steer.stop(asked.turnId))) {
+        const stopped =
+          'turnId' in asked && (await scopedStop(own.stop, STUDIO_RUN_SCOPE).ask(asked.turnId));
+        if (!stopped) {
           // labels-exempt: internal diagnostic; the user reads session.turn_ended
           throw new TheoremError('request', 'stop: no open run has this inbox', {
             copy: { key: 'session.turn_ended' },
@@ -376,6 +387,7 @@ export function createStudioDraftHandler(
         const boundary = await createTheoremSessionBoundary({
           request,
           sessionStore,
+          operationRetentionMs: STUDIO_OPERATION_RETENTION_MS,
           pageToolBroker,
         });
         await boundary.answerPageResult(await readBody(request, pageToolResultSchema));

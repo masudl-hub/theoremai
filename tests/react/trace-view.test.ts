@@ -60,7 +60,7 @@ const turn = record(
       'gen_ai.input.messages': [{ role: 'user', parts: [{ type: 'text', content_sha256: 'h1' }] }],
     }),
   ],
-  { h1: 'Water the fern' },
+  { h1: 'Switch on the lamp' },
 );
 
 Deno.test('the tree nests spans across records in start order, and a late parent adopts its children', () => {
@@ -137,11 +137,11 @@ Deno.test('filters keep matching spans under their ancestors and search stored t
     traceSpans(cut.nodes).map((node) => node.span.spanId),
     ['root', 'c2'],
   );
-  const fern: TraceFilter[] = [
-    { field: TRACE_TEXT_FIELD, operator: 'contains', value: { type: 'string', value: 'FERN' } },
+  const lamp: TraceFilter[] = [
+    { field: TRACE_TEXT_FIELD, operator: 'contains', value: { type: 'string', value: 'LAMP' } },
   ];
   assertEquals(
-    traceSpans(filterTraceTree(tree, fern).nodes).map((node) => node.span.spanId),
+    traceSpans(filterTraceTree(tree, lamp).nodes).map((node) => node.span.spanId),
     ['root', 'c1'],
   );
   const slow: TraceFilter[] = [

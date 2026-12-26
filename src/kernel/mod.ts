@@ -69,14 +69,23 @@ export {
   liveIngressEnabled,
   liveIngressEnabledFromSpec,
 } from './engine/live-ingress.ts';
-export type { RunSessionOptions, SignInGatePolicy } from './engine/session/mod.ts';
+export type {
+  LiveLine,
+  LiveLineEnd,
+  LiveLineEvent,
+  LiveLineRole,
+  LiveLines,
+  LiveLineWork,
+  RunSessionOptions,
+  SignInGatePolicy,
+} from './engine/session/mod.ts';
 export type { TokenCount, TokenEstimator } from './engine/token-estimate.ts';
 export {
   loadTokenEstimator,
   TOKEN_TEXT_ENCODING,
 } from './engine/token-estimate.ts';
 export { sumTokens } from './engine/usage.ts';
-export { isMediaRefPart, wireInteractionPart } from './interaction-parts.ts';
+export { isMediaRefPart } from './interaction-parts.ts';
 export type { JsonObject, JsonValue } from './json.ts';
 export { jsonObjectSchema, jsonValueSchema } from './json.ts';
 export type {
@@ -191,66 +200,19 @@ export type { SchemaRegistry } from './registry/schemas.ts';
 export { createSchemaRegistry } from './registry/schemas.ts';
 export { resolveTurnSystemPrompt } from './registry/system-prompt.ts';
 export type { CredentialContext, CredentialResolver, KeyCredential } from './registry/vault.ts';
-export type {
-  AuthUnauthenticatedPolicy,
-  CustomToolType,
-  HttpMethod,
-  StudioAuthType,
-  ToolAccess,
-  ToolAuthType,
-  ToolPermission,
-  ToolType,
-} from './schema.ts';
 export {
   API_EXPORTS,
-  ATTACHMENT_ACCEPT_MIMES,
-  AUTH_UNAUTHENTICATED_POLICIES,
-  AWAITING_USER_INPUT_KINDS,
-  AWAITING_USER_INPUT_STATUS,
-  CACHE_MODES,
-  CACHE_TTLS,
-  COMPACTION_METERS,
-  COMPACTION_OUTCOMES,
-  COMPACTION_TIMINGS,
-  CONTINUE_STOP_KINDS,
   catalogPathFor,
   EXTRA_FIELDS,
   fieldMeta,
-  HTTP_METHODS,
-  IMAGE_ATTACHMENT_ACCEPT_MIMES,
-  isKeySlotName,
-  isToolGateKind,
-  isTurnInjectStage,
-  isTurnStage,
-  KEY_SLOT_NAME,
-  MEDIA_INPUT_KIND_VALUES,
-  MEDIA_INPUT_KINDS,
-  MEDIA_WILDCARDS,
   PROFILE_FIELDS,
-  PROFILE_HANDLE_MAX_CHARS,
-  PROFILE_ID_MAX_CHARS,
-  PROFILE_TYPES,
   REQUEST_FIELDS,
-  SPEECH_AUDIO_FORMATS,
-  STREAM_MODES,
-  STUDIO_AUTH_TYPES,
-  SUMMARY_MODES,
-  THINKING_LEVELS,
-  TOOL_ACCESS,
-  TOOL_AUTH_TYPES,
-  TOOL_GATE_KINDS,
-  TOOL_LOAD_TIERS,
-  TOOL_PERMISSION,
-  TOOL_TYPES,
-  TURN_INJECT_STAGES,
-  TURN_STAGES,
-  TURN_STOP_KINDS,
-  VOICE_ACCEPT_MIMES,
 } from './schema.ts';
 export type { KernelScope } from './scope.ts';
 export { createKernelScope, defaultKernelScope } from './scope.ts';
 export type {
   AwaitingUserInput,
+  PostToolReached,
   StageAffordance,
   StageApplyInput,
   StageApplyOutput,
@@ -259,7 +221,9 @@ export type {
   StageContext,
   StageEventExtra,
   StageHandler,
+  StageInject,
   StageMutate,
+  StageMutateSubject,
   StageResult,
 } from './stages.ts';
 export {
@@ -289,13 +253,14 @@ export {
   profileAllowsInject,
   profileAllowsSteering,
   profileTurnResumption,
+  resendsFailedCalls,
   shouldAutoContinue,
   turnStopFromClientStreamEnd,
-  turnStopFromInteractionStatus,
-  turnStopFromOpenAiFinishReason,
 } from './stop.ts';
-export { systemLinesProblem } from './system-lines.ts';
+export type { SystemReadingLine } from './system-lines.ts';
+export { systemLinesProblem, systemReading } from './system-lines.ts';
 export { systemPromptProblem } from './system-parts.ts';
+export { decidedAccessForCall, toolAccessCeiling, toolAccessForCall } from './tools/access.ts';
 export { activityLabelProblem } from './tools/activity-label.ts';
 export { agentToolInputFor, agentToolOutput } from './tools/agent.ts';
 export type {
@@ -305,7 +270,14 @@ export type {
   ToolBackgroundService,
   ToolBackgroundSettled,
   ToolSteerReceipt,
+  ToolSteerRefusal,
 } from './tools/background.ts';
+export { declaredInputSchema } from './tools/call-order.ts';
+export type { ClientRenderable, ClientRenderableContent } from './tools/client-renderable.ts';
+export type { ToolCallCost, ToolCallUsage } from './tools/cost.ts';
+export { failedActivity } from './tools/events.ts';
+export type { StatedToolFailure } from './tools/failed.ts';
+export { ToolFailed } from './tools/failed.ts';
 export {
   type AnsweredGate,
   answerGatedCall,
@@ -318,24 +290,86 @@ export {
   sessionPermissionsAfterApproval,
   type ToolGateAuth,
 } from './tools/gate-answer.ts';
+export type { LiveToolBehavior, LiveToolScheduling, ToolLive } from './tools/live.ts';
+export { LIVE_TOOL_BEHAVIORS, LIVE_TOOL_SCHEDULINGS } from './tools/live.ts';
 export type { MemoryToolExecutionOptions } from './tools/memory-execution.ts';
 export { createMemoryToolExecution } from './tools/memory-execution.ts';
 export type {
+  AskAgentDecides,
+  AskAllows,
+  AskAnswer,
+  AskAnswered,
+  AskAnswerOf,
+  AskAnswerValues,
+  AskAsked,
+  AskCard,
+  AskCardInput,
+  AskCardInputSchema,
+  AskCardShown,
+  AskConstraints,
+  AskDates,
+  AskIssue,
+  AskIssueCode,
+  AskOption,
+  AskOptionImage,
+  AskOptionInput,
+  AskOptionResolver,
+  AskQuestion,
+  AskQuestionBase,
+  AskQuestionInput,
+  AskQuestionKind,
+  AskQuestionOf,
+  AskRefOption,
+  AskResolvedField,
+  AskResolvedOption,
+  AskResolvedReadBack,
+  AskResponse,
+  AskSentFile,
+  AskSomethingElse,
+  AskSomethingElseKind,
+  AskUnknownRef,
+  AskUpload,
+  AskUserQuestionConfig,
+  AskUserQuestionOutput,
+  AskUserQuestionOutputSchema,
+  AskUserQuestionToolDef,
+  AskWrittenOption,
   CredentialQuery,
   McpProtocolVersion,
   McpRpcResponse,
+  ProbeToolOptions,
+  SealedCredentialHostOptions,
+  SealedSlot,
+  ToolProbe,
+  ToolProbeAnswer,
+  ToolProbeTarget,
   ToolRegistry,
 } from './tools/mod.ts';
 export {
-  askUserTool,
+  ASK_ISSUE_CODES,
+  ASK_MAX_QUESTIONS,
+  ASK_QUESTION_KINDS,
+  ASK_SCALE_STOPS,
+  ASK_SOMETHING_ELSE_KINDS,
+  askAnswerText,
+  askCardInputSchema,
+  askCardSchema,
+  askNumberStart,
+  askResponseIssues,
+  askResponseSchema,
+  askResponseText,
+  askTakesSomethingElse,
+  askUploadTakes,
+  askUserQuestionOutputSchema,
+  askUserQuestionTool,
   assertToolSettings,
   authorizeToolReplay,
-  coerceToolResultParts,
   createToolRegistry,
   credentialPlacement,
   executeHttpTool,
   executeMcpTool,
   executeRegisteredTool,
+  formatToolFailureForModel,
   formatToolResult,
   isUnsupportedMcpProtocolError,
   leanToolResultData,
@@ -343,9 +377,13 @@ export {
   mcpRequestMeta,
   parseMcpRpcResponse,
   prepareTurnToolSnapshot,
+  probeTool,
   projectForModel,
   registerHarnessTools,
   resolveToolAuth,
+  sealedCredentialHost,
+  showAskCard,
+  toolOutputPartSchema,
   withCredentialQuery,
 } from './tools/mod.ts';
 export type {
@@ -368,14 +406,29 @@ export {
   toolOperationOutcomeSchema,
   toolOperationReplySchema,
 } from './tools/operation.ts';
+export { pageFailureSchema } from './tools/page-answer.ts';
+export { toolAuthForCall } from './tools/registry.ts';
+export type {
+  RunToolStepRequest,
+  SettledToolCall,
+  ToolCallResult,
+  ToolStepCallResult,
+} from './tools/run.ts';
 export { jsonSchemaFromZod } from './tools/schema.ts';
 export { CredentialRefusedError } from './tools/signed-in-fetch.ts';
 export type {
   ModelToolResult,
   PageAnswer,
+  PageFailure,
+  ToolAccessByInput,
   ToolAuthConfig,
+  ToolAuthFor,
   ToolContext,
   ToolLabels,
+  ToolMediaEntry,
+  ToolStepDef,
+  ToolStepEvent,
+  ToolStreamEvent,
 } from './tools/types.ts';
 export {
   awaitingUserInputSchema,
@@ -384,6 +437,7 @@ export {
   isAwaitingUserInput,
   keptReply,
   reasoningPartSchema,
+  type ToolOutputPart,
   TURN_EVENT_SCHEMAS,
   toolGateSchema,
   turnDoneOf,
@@ -392,6 +446,63 @@ export {
   turnToolSnapshotSchema,
 } from './turn-events.ts';
 export type * from './types.ts';
+export {
+  messageParts,
+  type RefText,
+  refIdText,
+  textOfParts,
+  type UserPart,
+  type UserRef,
+  userPartSchema,
+} from './user-parts.ts';
 export { base64ToBytes, bytesToBase64 } from './util/base64.ts';
 export type { Equals } from './util/exact-type.ts';
 export { isRecord } from './util/record.ts';
+export type {
+  AuthUnauthenticatedPolicy,
+  CustomToolType,
+  HttpMethod,
+  StudioAuthType,
+  ToolAccess,
+  ToolAuthType,
+  ToolPermission,
+  ToolType,
+} from './vocabulary.ts';
+export {
+  ATTACHMENT_ACCEPT_MIMES,
+  AUTH_UNAUTHENTICATED_POLICIES,
+  AWAITING_USER_INPUT_KINDS,
+  AWAITING_USER_INPUT_STATUS,
+  COMPACTION_METERS,
+  COMPACTION_OUTCOMES,
+  COMPACTION_TIMINGS,
+  CONTINUE_STOP_KINDS,
+  HTTP_METHODS,
+  IMAGE_ATTACHMENT_ACCEPT_MIMES,
+  isKeySlotName,
+  isToolGateKind,
+  isTurnInjectStage,
+  isTurnStage,
+  KEY_SLOT_NAME,
+  MEDIA_INPUT_KIND_VALUES,
+  MEDIA_INPUT_KINDS,
+  MEDIA_WILDCARDS,
+  PROFILE_HANDLE_MAX_CHARS,
+  PROFILE_ID_MAX_CHARS,
+  PROFILE_TYPES,
+  SPEECH_AUDIO_FORMATS,
+  STREAM_MODES,
+  STUDIO_AUTH_TYPES,
+  SUMMARY_MODES,
+  THINKING_LEVELS,
+  TOOL_ACCESS,
+  TOOL_AUTH_TYPES,
+  TOOL_GATE_KINDS,
+  TOOL_LOAD_TIERS,
+  TOOL_PERMISSION,
+  TOOL_TYPES,
+  TURN_INJECT_STAGES,
+  TURN_STAGES,
+  TURN_STOP_KINDS,
+  VOICE_ACCEPT_MIMES,
+} from './vocabulary.ts';

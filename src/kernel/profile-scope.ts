@@ -1,7 +1,7 @@
 // invariant: Leaf module: `schema.ts` and `profile-graph.ts` read it at load time.
 /** labels-exempt-file: authoring field-meta scope reasons — not runtime user or model copy (P2) */
 import { HOST_GUARDRAIL_FIELDS } from '../guardrails/types.ts';
-import type { ProfileType } from './schema.ts';
+import type { ProfileType } from './vocabulary.ts';
 /**
  * Mirrors `PROFILE_TYPES` — a value import would cycle through `schema.ts`.
  * Drift is gated by tests/kernel/profile-scope.test.ts.
@@ -139,14 +139,16 @@ export const PROFILE_FIELD_SCOPE: Readonly<Record<string, ProfileFieldScope>> = 
     reason: 'speech, transcription, decision, and embedding profiles call no tools',
   },
   'tools.t1Policy': {
-    profileTypes: ['text', 'image'],
-    reason:
-      'live wires every allowed tool once at session setup, and a host profile can execute every allowed tool',
+    profileTypes: ['text', 'image', 'live'],
+    reason: 'a host profile can execute every allowed tool',
   },
   'tools.t2Loader': {
-    profileTypes: ['text', 'image'],
-    reason:
-      'live function declarations are fixed at session setup, and a host profile can execute every allowed tool',
+    profileTypes: ['text', 'image', 'live'],
+    reason: 'a host profile can execute every allowed tool',
+  },
+  'tools.loopGuard': {
+    profileTypes: ['text', 'image', 'live'],
+    reason: 'a host profile runs its own calls, and the guard reads only calls from the model',
   },
   inputs: {
     profileTypes: ['text', 'image', 'transcription', 'live', 'decision', 'embedding'],
@@ -161,9 +163,18 @@ export const PROFILE_FIELD_SCOPE: Readonly<Record<string, ProfileFieldScope>> = 
     profileTypes: [...TURN_INPUT_TYPES, 'transcription', 'embedding'],
     reason: TURN_INPUT_REASON,
   },
+  'inputs.maxTextChars': {
+    profileTypes: TURN_INPUT_TYPES,
+    reason: TURN_INPUT_REASON,
+  },
   'inputs.attachments': {
     profileTypes: [...TURN_INPUT_TYPES, 'embedding'],
     reason: TURN_INPUT_REASON,
+  },
+  'inputs.attachments.anotherDevice': {
+    profileTypes: TURN_INPUT_TYPES,
+    reason:
+      'only a chat composer stages files a person attaches; an embedding call has no composer',
   },
   'inputs.maxFiles': {
     profileTypes: [...TURN_INPUT_TYPES, 'transcription', 'embedding'],
@@ -239,6 +250,10 @@ export const PROFILE_FIELD_SCOPE: Readonly<Record<string, ProfileFieldScope>> = 
     profileTypes: ['text', 'image', 'live'],
     reason:
       'only a reply can be blocked, and speech, transcription, decision, embedding, and host profiles write none',
+  },
+  'guardrails.speech': {
+    profileTypes: ['live'],
+    reason: 'only a live call speaks its reply as it streams',
   },
   'guardrails.network': {
     profileTypes: ['text', 'image', 'live', 'host'],

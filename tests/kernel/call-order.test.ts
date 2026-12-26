@@ -2,11 +2,17 @@ import { runTurn } from '../fixtures/registered-runner.ts';
 import '../fixtures/test-host.ts';
 import { z } from 'zod';
 import { TheoremError } from '../../src/guardrails/error.ts';
+import { labelText } from '../../src/guardrails/labels.ts';
 import { invokeTool, registerProfile, registerTool } from '../../src/kernel/default-scope.ts';
 import { assertEquals, assertThrows } from '../../src/kernel/engine/assert.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import type { StageHandler } from '../../src/kernel/stages.ts';
-import { stepCallIds, withCallOrder } from '../../src/kernel/tools/call-order.ts';
+import {
+  declaredInputSchema,
+  stepCallIds,
+  withCallOrder,
+} from '../../src/kernel/tools/call-order.ts';
+import { jsonSchemaFromZod } from '../../src/kernel/tools/schema.ts';
 import type { TurnEvent, TurnModel } from '../../src/kernel/types.ts';
 import { geminiModels } from '../fixtures/models.ts';
 
@@ -111,6 +117,23 @@ Deno.test('after a tool with no other call in the step fails the call', async ()
   assertEquals(probe.log, [[probe.second, {}]]);
 });
 
+Deno.test('a call id in after fails the call and tells the model after takes tool names', async () => {
+  const probe = orderedProbe('after_call_id');
+  const events = await probe.run(['c2']);
+  const failed = events.flatMap((event) =>
+    event.type === 'tool' && event.tool.phase === 'error' ? [event.tool.failure] : [],
+  );
+  assertEquals(
+    failed.map(({ code, message }) => ({ code, message })),
+    [
+      {
+        code: 'wait_unknown',
+        message: labelText('tool.after_unknown', { tool: probe.first, calls: 'c2' }),
+      },
+    ],
+  );
+});
+
 Deno.test('after outside a step waits on nothing, and a resumed call drops it', async () => {
   const probe = orderedProbe('after_outside');
   const call = {
@@ -156,6 +179,17 @@ Deno.test('after is refused on a tool whose input already has the field', () => 
   );
 });
 
+Deno.test('a registered tool that sets after registers again with the one field it has', () => {
+  const once = withCallOrder('again', z.object({ word: z.string() }));
+  const twice = withCallOrder('again', once);
+  assertEquals(Object.keys(jsonSchemaFromZod(twice).properties ?? {}), ['word', 'after']);
+  const kinds = withCallOrder(
+    'again_kinds',
+    z.union([z.object({ a: z.string() }), z.object({ b: z.string() })]),
+  );
+  withCallOrder('again_kinds', kinds);
+});
+
 Deno.test('after is refused on an input that is not an object', () => {
   assertThrows(() => withCallOrder('text', z.string()), TheoremError, "Tool 'text' sets after");
 });
@@ -171,6 +205,20 @@ Deno.test('after reaches each option of a union', () => {
   assertEquals(kinds.parse({ kind: 'b', after: ['x'] }), { kind: 'b', after: ['x'] });
   const either = withCallOrder('either', z.union([z.object({ a: z.string() }), z.object({})]));
   assertEquals(either.parse({ after: ['x'] }), { after: ['x'] });
+});
+
+Deno.test('a union tool read back from its schema takes after again, as a union', () => {
+  const input = z.discriminatedUnion('action', [
+    z.strictObject({ action: z.literal('find'), q: z.string() }),
+    z.strictObject({ action: z.literal('list'), limit: z.number() }),
+  ]);
+  const inputSchema = jsonSchemaFromZod(withCallOrder('union_read', input), 'input');
+  assertEquals(inputSchema.type, 'object');
+  const declared = declaredInputSchema({ after: true, inputSchema });
+  assertEquals(declared.type, undefined);
+  const read = z.fromJSONSchema(declared as Parameters<typeof z.fromJSONSchema>[0]);
+  const again = withCallOrder('union_read', read);
+  assertEquals(again.safeParse({ action: 'find', q: 'lamp', after: ['x'] }).success, true);
 });
 
 Deno.test('a call outside a step has nothing to wait on', () => {

@@ -26,6 +26,12 @@ export const LABEL_AREAS = [
     audience: 'visitor',
   },
   {
+    prefix: 'text',
+    title: 'Text',
+    note: "When a message's text is too long.",
+    audience: 'visitor',
+  },
+  {
     prefix: 'voice',
     title: 'Voice',
     note: "When a voice note can't be recorded or used.",
@@ -68,6 +74,12 @@ export const LABEL_AREAS = [
     audience: 'visitor',
   },
   {
+    prefix: 'request',
+    title: 'Refusals',
+    note: 'When your app refuses a request.',
+    audience: 'visitor',
+  },
+  {
     prefix: 'quota',
     title: 'Quota',
     note: 'When the daily limit is reached.',
@@ -77,6 +89,12 @@ export const LABEL_AREAS = [
     prefix: 'tool',
     title: 'Tools',
     note: "When a tool call can't run.",
+    audience: 'model',
+  },
+  {
+    prefix: 'ask',
+    title: 'Questions',
+    note: 'ask_user_question as the model reads it: what each question kind is for, and the answers.',
     audience: 'model',
   },
   {
@@ -95,6 +113,12 @@ export const LABEL_AREAS = [
     prefix: 'continue',
     title: 'Resumption',
     note: 'Picking up a reply that stopped short.',
+    audience: 'model',
+  },
+  {
+    prefix: 'resume',
+    title: 'Failed calls',
+    note: "Going on from a failed call's words.",
     audience: 'model',
   },
   {

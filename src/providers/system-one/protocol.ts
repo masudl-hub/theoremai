@@ -56,12 +56,6 @@ export const systemOne: Protocol<SystemOneOptions> = defineProtocol({
         const holdsImages = asksBox || (request.assets && Object.keys(request.assets).length > 0);
         if (holdsImages && !context.options.images)
           throw new TheoremError('unsupported', labelText('provider.decision_images_off'));
-        // why: Only a pinned 1.13 is known to refuse a box; aliases such as `jev-latest` move, so they pass.
-        if (asksBox && /^jev-1\.13(\.|$)/.test(context.apiId))
-          throw new TheoremError(
-            'unsupported',
-            labelText('provider.decision_box_model', { apiId: context.apiId }),
-          );
         const headers: Record<string, string> = {};
         if (holdsImages) headers[IMAGES_HEADER] = 'true';
         if (context.options.longContext) headers[LONG_CONTEXT_HEADER] = 'true';

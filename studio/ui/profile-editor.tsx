@@ -55,6 +55,7 @@ import {
   IconEyeOff,
   IconFeather,
   IconFileOff,
+  IconFilter,
   IconFlag,
   IconFlame,
   IconFlask,
@@ -98,6 +99,7 @@ import {
   IconShieldSearch,
   IconSquareRoundedNumber0,
   IconSquareRoundedNumber2,
+  IconTextSize,
   IconTool,
   IconTrash,
   IconUser,
@@ -119,6 +121,7 @@ import {
   IMAGE_ATTACHMENT_ACCEPT_MIMES,
   type LabelKey,
   labelDefault,
+  type PartialReplyMode,
   PROFILE_HANDLE_MAX_CHARS,
   PROFILE_ID_MAX_CHARS,
   type ProfileGraphFacetId,
@@ -147,6 +150,7 @@ import {
   DETECTORS,
   type DetectAction,
   type Detector,
+  type LiveSpeechMode,
   TOOL_BOUNDARIES,
   TOOL_KINDS,
 } from '@theoremjs/agents/guardrails';
@@ -184,6 +188,7 @@ import {
   definitionOf,
   draftAllows,
   draftKey,
+  draftResendsFailedCalls,
   expandAccept,
   GOOGLE_BUILTIN_TOOLS,
   GOOGLE_IMAGE_ASPECT_RATIOS,
@@ -272,6 +277,7 @@ import {
   InspectorRow,
   InspectorSection,
   JsonRow,
+  LABEL_COLUMN,
   ListRow,
   NamesInput,
   NamesRow,
@@ -302,7 +308,12 @@ import {
   type WorkspaceAgent,
   WorkspaceContext,
 } from './inspector-context.ts';
-import { CONTEXT_PLACEHOLDER, contextErrorOf, usePageValues } from './lib/studio-page.ts';
+import {
+  CONTEXT_PLACEHOLDER,
+  contextErrorOf,
+  pickedValue,
+  usePageValues,
+} from './lib/studio-page.ts';
 import { useProject } from './lib/studio-project.ts';
 import {
   setToolCredential,
@@ -363,6 +374,12 @@ const HISTORY_HOLDER_SEGMENTS: Segment<'host' | 'stateless' | 'provider'>[] = [
   { value: 'host', label: 'Host', icon: IconDeviceDesktop },
   { value: 'stateless', label: 'Stateless', icon: IconBan },
   { value: 'provider', label: 'Provider', icon: IconServer },
+];
+
+const CONTENT_OF_SEGMENTS: Segment<OwnDetectorDraft['contentOf']['reads']>[] = [
+  { value: 'everything', label: 'All', icon: IconCheck },
+  { value: 'only', label: 'Only', icon: IconFilter },
+  { value: 'except', label: 'Except', icon: IconBan },
 ];
 
 /** How the studio's own providers are named. A project's provider is named by its id. */
@@ -518,15 +535,10 @@ function SystemPromptSection({
   );
 }
 
-/** The value an option states: the page's pick while the option still takes it, or its first. */
-const statedValue = (option: OptionDraft, picked: string | undefined) => {
-  const values = option.choices.map(({ value }) => value);
-  return values.find((value) => value === picked) ?? values[0];
-};
-
 /** A value's hover: what the catalog says of it, then what pressing it does here. */
-const valueHint = (meta: ReturnType<typeof fieldMeta>) => ({
-  marked: `${meta?.doc ?? ''} The studio states this value.`.trim(),
+const valueHint = (meta: ReturnType<typeof fieldMeta>, canUnset: boolean) => ({
+  marked:
+    `${meta?.doc ?? ''} The studio states this value.${canUnset ? ' Press to leave it unset.' : ''}`.trim(),
   other: `${meta?.doc ?? ''} Press to state this value.`.trim(),
 });
 
@@ -644,61 +656,66 @@ function OptionRow({
   const status = useFieldStatus()('options', at);
   const row = `Option ${String(at + 1)}`;
   return (
-    <VStack gap={0} paddingBlockEnd={2} className="option-row">
-      <HStack gap={1} vAlign="center">
-        <StackItem size="fill">
-          <TextInput
-            label={`${row} name`}
-            isLabelHidden
-            size="sm"
-            status={status}
-            value={option.name}
-            placeholder="plan"
-            onChange={(name) => {
-              onChange({ name });
-            }}
-          />
-        </StackItem>
-        <Popover
-          placement="below"
-          alignment="end"
-          width={OPTION_FIELDS_WIDTH}
-          label={`${row} in interface`}
-          content={<OptionFields option={option} canShow={canShow} onChange={onChange} />}
-        >
-          <IconButton
-            label={`${row} ${option.isShownInChat ? 'shown' : 'not shown'} in interface`}
-            tooltip={option.isShownInChat ? 'Shown in interface' : 'Not shown in interface'}
-            variant="ghost"
-            size="sm"
-            icon={<Icon icon={IconPencil} size="sm" />}
-          />
-        </Popover>
+    <HStack gap={1} vAlign="start" paddingBlockEnd={2} className="option-row">
+      <StackItem size="static">
+        <HStack width={LABEL_COLUMN}>
+          <StackItem size="fill">
+            <TextInput
+              label={`${row} name`}
+              isLabelHidden
+              size="sm"
+              status={status}
+              value={option.name}
+              placeholder="plan"
+              onChange={(name) => {
+                onChange({ name });
+              }}
+            />
+          </StackItem>
+        </HStack>
+      </StackItem>
+      <StackItem size="fill">
+        <NamesInput
+          label={`${row} values`}
+          value={option.choices.map(({ value }) => value)}
+          placeholder="free"
+          overflow="none"
+          marked={stated}
+          onMark={onState}
+          markHint={valueHint(
+            option.isShownInChat
+              ? fieldMeta('inputs.options.*.choices.*.value')
+              : fieldMeta('identity.options.*.choices.*.value'),
+            !option.isShownInChat,
+          )}
+          onChange={(values) => {
+            onChange({ choices: optionChoices(values, option.choices) });
+          }}
+        />
+      </StackItem>
+      <Popover
+        placement="below"
+        alignment="end"
+        width={OPTION_FIELDS_WIDTH}
+        label={`${row} in interface`}
+        content={<OptionFields option={option} canShow={canShow} onChange={onChange} />}
+      >
         <IconButton
-          label={`Remove ${row.toLowerCase()}`}
+          label={`${row} ${option.isShownInChat ? 'shown' : 'not shown'} in interface`}
+          tooltip={option.isShownInChat ? 'Shown in interface' : 'Not shown in interface'}
           variant="ghost"
           size="sm"
-          icon={<Icon icon={IconX} size="sm" />}
-          onClick={onRemove}
+          icon={<Icon icon={IconPencil} size="sm" />}
         />
-      </HStack>
-      <NamesInput
-        label={`${row} values`}
-        value={option.choices.map(({ value }) => value)}
-        placeholder="free"
-        overflow="none"
-        marked={stated}
-        onMark={onState}
-        markHint={valueHint(
-          option.isShownInChat
-            ? fieldMeta('inputs.options.*.choices.*.value')
-            : fieldMeta('identity.options.*.choices.*.value'),
-        )}
-        onChange={(values) => {
-          onChange({ choices: optionChoices(values, option.choices) });
-        }}
+      </Popover>
+      <IconButton
+        label={`Remove ${row.toLowerCase()}`}
+        variant="ghost"
+        size="sm"
+        icon={<Icon icon={IconX} size="sm" />}
+        onClick={onRemove}
       />
-    </VStack>
+    </HStack>
   );
 }
 
@@ -725,9 +742,18 @@ function OptionRows({
               option={option}
               at={at}
               canShow={canShow}
-              stated={statedValue(option, values.options[option.name])}
+              stated={pickedValue(
+                option.choices.map(({ value }) => value),
+                values.options[option.name],
+                option.isShownInChat,
+              )}
               onState={(value) => {
-                setValues({ ...values, options: { ...values.options, [option.name]: value } });
+                const { [option.name]: stated, ...rest } = values.options;
+                const isUnpick = stated === value && !option.isShownInChat;
+                setValues({
+                  ...values,
+                  options: isUnpick ? rest : { ...rest, [option.name]: value },
+                });
               }}
               onChange={(change) => {
                 set({
@@ -2193,13 +2219,23 @@ function AcceptRow({
   );
 }
 
+/** The length a message's text starts with when its limit is switched on. */
+const TEXT_MAX_CHARS_START = 4000;
+
 function InputAcceptsSection({
   inputs,
   set,
   image,
   voiceOnly,
   hasSizes,
-}: InputsSectionProps & { image: boolean; voiceOnly: boolean; hasSizes: boolean }) {
+  anotherDevice,
+}: InputsSectionProps & {
+  image: boolean;
+  voiceOnly: boolean;
+  hasSizes: boolean;
+  /** The profile type has a composer that can take shots from a phone. */
+  anotherDevice: boolean;
+}) {
   const attachmentPicker = image ? IMAGE_ATTACHMENT_PICKER : ATTACHMENT_PICKER;
   return (
     <InspectorSection title="Accepts" path="inputs">
@@ -2213,6 +2249,32 @@ function InputAcceptsSection({
               set({ text });
             }}
           />
+          <SwitchRow
+            label="Limit length"
+            path="inputs.maxTextChars"
+            field="maxTextChars"
+            value={inputs.maxTextChars !== null}
+            isDisabled={!inputs.text}
+            onChange={(limited) => {
+              // why: The kernel has no default length; switching on starts one to edit.
+              set({ maxTextChars: limited ? TEXT_MAX_CHARS_START : null });
+            }}
+          />
+          {inputs.maxTextChars !== null && (
+            <NumberRow
+              label="Max characters"
+              path="inputs.maxTextChars"
+              units="characters"
+              field="maxTextChars"
+              isRequired
+              value={inputs.maxTextChars}
+              min={1}
+              isIntegerOnly
+              onChange={(maxTextChars) => {
+                set({ maxTextChars });
+              }}
+            />
+          )}
           <AcceptRow
             label="Attachments"
             path="inputs.attachments.accept"
@@ -2223,6 +2285,19 @@ function InputAcceptsSection({
               set({ attachmentsAccept: accept, limitsByMime: limits });
             }}
           />
+          {anotherDevice && (
+            <SwitchRow
+              label="Photos or videos from a phone"
+              path="inputs.attachments.anotherDevice"
+              field="attachmentsAnotherDevice"
+              value={inputs.attachmentsAnotherDevice}
+              isDisabled={!inputs.attachmentsAccept.length}
+              disabledMessage="Accept attachments first."
+              onChange={(attachmentsAnotherDevice) => {
+                set({ attachmentsAnotherDevice });
+              }}
+            />
+          )}
         </>
       )}
       {!image && (
@@ -2379,6 +2454,7 @@ function InputsEditor({ draft, setDraft }: { draft: StudioDraft; setDraft: SetDr
           image={image}
           voiceOnly={voiceOnly}
           hasSizes={draftAllows(draft, 'inputs.limitsByMime')}
+          anotherDevice={draftAllows(draft, 'inputs.attachments.anotherDevice')}
         />
       )}
       {draftAllows(draft, 'inputs.maxFiles') && <InputLimitsSection inputs={inputs} set={set} />}
@@ -3623,6 +3699,7 @@ function ResumptionSection({
             resumeEnabled: allow.length > 0 || auto.length > 0,
             allowContinue: allow,
             autoContinue: auto,
+            autoContinueList: 'own',
           });
         }}
       />
@@ -3640,6 +3717,20 @@ function ResumptionSection({
               set({ maxContinues });
             }}
           />
+          {draftResendsFailedCalls(draft) && (
+            <ChoiceRow
+              label="Failed call's words"
+              path="turnBehaviour.resumption.partialReply"
+              field="partialReply"
+              isRequired
+              hasClear={false}
+              value={turn.partialReply}
+              options={catalogChoices<PartialReplyMode>('turnBehaviour.resumption.partialReply')}
+              onChange={(partialReply) => {
+                set({ partialReply });
+              }}
+            />
+          )}
           {takesContinueInstruction(draft) && (
             <TextAreaRow
               label="Instruction"
@@ -3706,22 +3797,95 @@ const ON_BLOCK_SEGMENTS: Segment<BlockedReplyOnBlock>[] = [
   { value: 'refuse', label: 'Refuse', icon: IconHandStop },
 ];
 
-type TaintGate = Exclude<GuardrailsDraft['taintAfterRemoteRead'], ''>;
-
-/** Each threshold wears the icon of the tool access it starts refusing; none is the guard off. */
-const TAINT_SEGMENTS: Segment<TaintGate>[] = [
-  { value: 'off', label: 'None', icon: IconShieldOff },
-  { value: 'destructive', label: 'Destructive', icon: IconFlame },
-  { value: 'write', label: 'Writes', icon: IconPencil },
+const SPEECH_SEGMENTS: Segment<LiveSpeechMode>[] = [
+  { value: 'after_check', label: 'After check', icon: IconShieldSearch },
+  { value: 'as_it_arrives', label: 'As it arrives', icon: IconPlayerPlay },
 ];
 
-type DestinationGate = Exclude<GuardrailsDraft['taintRemoteDestination'], ''>;
+/** When a live reply's sound plays: once its words pass the checks, or as it arrives. */
+function SpeechSection({ guardrails, set }: GuardrailsSectionProps) {
+  return (
+    <InspectorSection path="guardrails.speech">
+      <SegmentedRow
+        label="Speech"
+        path="guardrails.speech"
+        value={guardrails.speech || 'after_check'}
+        segments={SPEECH_SEGMENTS}
+        onChange={(speech) => {
+          set({ speech: speech === 'after_check' ? '' : speech });
+        }}
+      />
+    </InspectorSection>
+  );
+}
 
-const DESTINATION_SEGMENTS: Segment<DestinationGate>[] = [
+type TaintGate = Exclude<GuardrailsDraft['taintWrite'], ''>;
+
+/** In the kernel's order, weakest first. */
+const TAINT_SEGMENTS: Segment<TaintGate>[] = [
   { value: 'off', label: 'Log', icon: IconFlag },
   { value: 'confirm', label: 'Ask', icon: IconUserCheck },
   { value: 'block', label: 'Refuse', icon: IconBan },
 ];
+
+const taintRank = (gate: TaintGate) => TAINT_SEGMENTS.findIndex((s) => s.value === gate);
+
+/** A destructive call also writes, so the picks weaker than writes are closed. */
+function destructiveSegments(write: TaintGate): Segment<TaintGate>[] {
+  return TAINT_SEGMENTS.map((segment) =>
+    taintRank(segment.value) < taintRank(write)
+      ? {
+          ...segment,
+          isDisabled: true,
+          disabledMessage: 'A destructive call also writes, so it is held at least as writes are.',
+        }
+      : segment,
+  );
+}
+
+/** The After a remote read rows: each access, then destinations only remote content named. */
+function TaintSection({ guardrails, set }: GuardrailsSectionProps) {
+  const on = useContext(RunsOn);
+  const write = guardrails.taintWrite || 'off';
+  const destructive = guardrails.taintDestructive || write;
+  return (
+    <InspectorSection
+      title="After a remote read"
+      path="guardrails.taint"
+      note={studioTaintNote(on)}
+    >
+      <SegmentedRow
+        label="Writes"
+        path="guardrails.taint.afterRemoteRead.write"
+        value={write}
+        segments={TAINT_SEGMENTS}
+        onChange={(gate) => {
+          // why: A destructive pick no stricter than the new writes would be refused, or say nothing.
+          const keeps = taintRank(destructive) > taintRank(gate) && guardrails.taintDestructive;
+          set({ taintWrite: gate === 'off' ? '' : gate, taintDestructive: keeps || '' });
+        }}
+      />
+      <SegmentedRow
+        label="Destructive"
+        path="guardrails.taint.afterRemoteRead.destructive"
+        value={destructive}
+        segments={destructiveSegments(write)}
+        onChange={(gate) => {
+          set({ taintDestructive: gate === write ? '' : gate });
+        }}
+      />
+      <SegmentedRow
+        label="New address"
+        path="guardrails.taint.remoteDestination"
+        value={guardrails.taintRemoteDestination || 'off'}
+        segments={TAINT_SEGMENTS}
+        onChange={(gate) => {
+          set({ taintRemoteDestination: gate === 'off' ? '' : gate });
+        }}
+      />
+    </InspectorSection>
+  );
+}
 
 type UrlDetector = keyof GuardrailsDraft['allow'];
 type UrlAllowDraft = GuardrailsDraft['allow'][UrlDetector];
@@ -4793,6 +4957,26 @@ function OwnDetectorPage({
         onChange={setActions}
       />
       <InspectorSection>
+        <SegmentedRow<OwnDetectorDraft['contentOf']['reads']>
+          label="Tools’ content"
+          path="guardrails.detect.*.contentOf"
+          value={detector.contentOf.reads}
+          segments={CONTENT_OF_SEGMENTS}
+          onChange={(reads) => {
+            onChange({ ...detector, contentOf: { ...detector.contentOf, reads } });
+          }}
+        />
+        {detector.contentOf.reads !== 'everything' && (
+          <NamesRow
+            label="Tools"
+            path="guardrails.detect.*.contentOf"
+            field={`own.${String(index)}.contentOf`}
+            value={detector.contentOf.tools}
+            onChange={(tools) => {
+              onChange({ ...detector, contentOf: { ...detector.contentOf, tools } });
+            }}
+          />
+        )}
         <PatternList
           detector="*"
           field={`own.${String(index)}.patterns`}
@@ -4965,7 +5149,6 @@ function GuardrailTestButton() {
 function GuardrailsEditor({ draft, setDraft }: { draft: StudioDraft; setDraft: SetDraft }) {
   const { guardrails } = draft;
   const set = patch(setDraft, 'guardrails');
-  const on = useContext(RunsOn);
   const boundaries = draft.identity.profileType === 'host' ? TOOL_BOUNDARIES : BOUNDARIES;
   const { open, show, frame } = usePageSwap<OpenDetector>();
   const page = openDetectorPage(open, { guardrails, set }, boundaries, plantsCanary(draft), () => {
@@ -4984,33 +5167,11 @@ function GuardrailsEditor({ draft, setDraft }: { draft: StudioDraft; setDraft: S
           set={set}
         />
       )}
-      <NetworkSection guardrails={guardrails} set={set} />
-      {draftAllows(draft, 'guardrails.taint') && (
-        <InspectorSection
-          title="After a remote read"
-          path="guardrails.taint"
-          note={studioTaintNote(on)}
-        >
-          <SegmentedRow
-            label="Refuse calls"
-            path="guardrails.taint.afterRemoteRead"
-            value={guardrails.taintAfterRemoteRead || 'off'}
-            segments={TAINT_SEGMENTS}
-            onChange={(gate) => {
-              set({ taintAfterRemoteRead: gate === 'off' ? '' : gate });
-            }}
-          />
-          <SegmentedRow
-            label="New address"
-            path="guardrails.taint.remoteDestination"
-            value={guardrails.taintRemoteDestination || 'off'}
-            segments={DESTINATION_SEGMENTS}
-            onChange={(gate) => {
-              set({ taintRemoteDestination: gate === 'off' ? '' : gate });
-            }}
-          />
-        </InspectorSection>
+      {draftAllows(draft, 'guardrails.speech') && (
+        <SpeechSection guardrails={guardrails} set={set} />
       )}
+      <NetworkSection guardrails={guardrails} set={set} />
+      {draftAllows(draft, 'guardrails.taint') && <TaintSection guardrails={guardrails} set={set} />}
       <QuotaSection guardrails={guardrails} set={set} />
     </>,
   );
@@ -5575,6 +5736,48 @@ function ToolsEditor({
             value={draft.tools.parallel}
             onChange={(parallel) => {
               set({ parallel });
+            }}
+          />
+        </InspectorSection>
+      )}
+      {draftAllows(draft, 'tools.showData') && (
+        <InspectorSection path="tools.showData">
+          <SwitchRow
+            label="Show tool data"
+            path="tools.showData"
+            field="showData"
+            value={draft.tools.showData}
+            onChange={(showData) => {
+              set({ showData });
+            }}
+          />
+        </InspectorSection>
+      )}
+      {draftAllows(draft, 'tools.loopGuard.sameCall') && (
+        <InspectorSection path="tools.loopGuard.sameCall">
+          <SwitchRow
+            label="Refuse a failed call sent again"
+            path="tools.loopGuard.sameCall"
+            field="sameCall"
+            value={draft.tools.sameCall}
+            onChange={(sameCall) => {
+              set({ sameCall });
+            }}
+          />
+        </InspectorSection>
+      )}
+      {draftAllows(draft, 'tools.loopGuard.toolFailures') && (
+        <InspectorSection path="tools.loopGuard.toolFailures">
+          <NumberRow
+            label="Failures that close a tool"
+            path="tools.loopGuard.toolFailures"
+            units="failures"
+            field="toolFailures"
+            value={draft.tools.toolFailures}
+            min={1}
+            isIntegerOnly
+            onChange={(toolFailures) => {
+              set({ toolFailures });
             }}
           />
         </InspectorSection>
@@ -6544,6 +6747,7 @@ function ToolSpecEditor({
 const LABEL_AREA_ICONS: Record<LabelAreaPrefix, IconType> = {
   error: IconAlertTriangle,
   attachments: IconPaperclip,
+  text: IconTextSize,
   voice: IconMicrophone,
   session: IconHourglass,
   stop: IconPlayerStop,
@@ -6551,6 +6755,7 @@ const LABEL_AREA_ICONS: Record<LabelAreaPrefix, IconType> = {
   'detect.blocked': IconShieldOff,
   thought: IconBulb,
   live: IconHeadset,
+  request: IconBan,
   quota: IconGauge,
   tool: IconTool,
   repair: IconBandage,
@@ -6593,6 +6798,7 @@ const LABEL_TITLES: Partial<Record<LabelKey, string>> = {
   'attachments.mime_not_allowed': 'File type not allowed',
   'attachments.limits_unconfigured': 'Files turned off',
   'quota.exhausted': 'Limit reached',
+  'text.too_long': 'Text too long',
 };
 
 /** `rate_limit` → "Rate limit". */
@@ -6607,16 +6813,16 @@ function labelTitle(key: LabelKey): string {
 function labelPlaceholder(draft: StudioDraft, key: LabelKey): string {
   const { inputs, guardrails } = draft;
   const text = labelDefault(key, {
+    maxTextChars: inputs.maxTextChars ?? Number.NaN,
     maxFiles: inputs.maxFiles ?? '{maxFiles}',
     maxBytes: inputs.maxBytes ?? Number.NaN,
     maxTurnBytes: inputs.maxTurnBytes ?? Number.NaN,
     perDay: guardrails.quotaPerDay ?? '{perDay}',
   });
   // A size the draft leaves unset formats as NaN: show the placeholder the template takes instead.
-  return text.replace(
-    'NaN MB',
-    key === 'attachments.turn_too_large' ? '{maxTurnBytes}' : '{maxBytes}',
-  );
+  return text
+    .replace('NaN MB', key === 'attachments.turn_too_large' ? '{maxTurnBytes}' : '{maxBytes}')
+    .replace('NaN characters', '{maxTextChars} characters');
 }
 
 /**

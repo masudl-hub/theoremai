@@ -111,7 +111,11 @@ function validateProtocolEvent(raw: unknown): ProtocolEvent {
       return {
         type: 'response',
         response: z
-          .strictObject({ id: z.string().optional(), model: z.string().optional() })
+          .strictObject({
+            id: z.string().optional(),
+            model: z.string().optional(),
+            upstreamProvider: z.string().optional(),
+          })
           .parse(raw.response),
       };
     default:

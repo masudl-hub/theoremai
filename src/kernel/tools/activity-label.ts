@@ -21,6 +21,7 @@ const JOINED = /^\+\s+/;
 /** The colon that ends a line's condition: the first one followed by a space or the line's end. */
 const WHEN_ENDS = /:(?:\s|$)/;
 const CHECK = /^(\S+) is (?:(not) )?(\S.*)$/;
+const HAS = /^(\S+) has (\S+)$/;
 
 /** One line of wording, or a list of lines read top to bottom: the first that fits is shown. */
 export type LabelTemplate = string | readonly string[];
@@ -30,8 +31,14 @@ type Side = 'input' | 'output';
 type Forms = { one: string; other: string };
 type Placeholder = { path: string; fallback?: string; forms?: Forms | 'unreadable' };
 type Route = { side: Side; keys: string[]; prefixed: boolean };
-/** `expected: null` is the check "is null". */
-export type Check = { path: string; negated: boolean; expected: string | null };
+/**
+ * `when status is archived`, or `when action has erase`: whether the group at `path` holds the
+ * field `has`; `when input has location` asks the whole input. `expected: null` is the check
+ * "is null".
+ */
+export type Check =
+  | { path: string; negated: boolean; expected: string | null }
+  | { path: string; has: string };
 export type Line = { joined: boolean; when: Check[] | 'unreadable'; text: string };
 /** A line on its own, or a run of neighbouring `+` lines that show together. */
 type Entry = { joined: boolean; lines: { line: Line; number: number }[] };
@@ -82,17 +89,50 @@ function dateText(text: string): string | undefined {
   return (match[4] === undefined ? DAY : DAY_TIME).format(at);
 }
 
-function labelValue(value: unknown): string | undefined {
+/**
+ * The host's name for a text value a label shows, such as a record's name for its id. `undefined`
+ * shows the value as the call has it; `null` says the value is not for the person to read (an id
+ * the host has no name for), so a line that would show it does not fit and the next line shows.
+ */
+export type LabelName = (value: string) => string | null | undefined;
+
+function printable(value: string): string {
+  return value.replace(UNPRINTABLE, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** The host's name for `text`, made printable; `undefined` when it has none, `null` when it holds the value back. */
+function hostName(text: string, labelName: LabelName | undefined): string | null | undefined {
+  if (!labelName) return undefined;
+  let name: string | null | undefined;
+  try {
+    name = labelName(text);
+  } catch {
+    // why: A label is words about a call; a lookup that throws must not fail the call, so the value shows as sent.
+    return undefined;
+  }
+  if (name === null) return null;
+  return typeof name === 'string' ? printable(name) || undefined : undefined;
+}
+
+function labelValue(value: unknown, labelName?: LabelName): string | undefined {
   if (typeof value === 'number') return Number.isFinite(value) ? NUMBER.format(value) : undefined;
   if (typeof value !== 'string') return undefined;
-  const text = value.replace(UNPRINTABLE, ' ').replace(/\s+/g, ' ').trim();
-  return (dateText(text) ?? text) || undefined;
+  const text = printable(value);
+  if (!text) return undefined;
+  const name = hostName(text, labelName);
+  if (name === null) return undefined;
+  return name ?? dateText(text) ?? text;
 }
 
 function parseChecks(raw: string): Check[] | 'unreadable' {
   const checks: Check[] = [];
   // why: one space between words first, so no pattern below can try a run of spaces two ways.
   for (const part of raw.replace(/\s+/g, ' ').split(' and ')) {
+    const has = HAS.exec(part.trim());
+    if (has?.[1] && has[2]) {
+      checks.push({ path: has[1], has: has[2] });
+      continue;
+    }
     const match = CHECK.exec(part.trim());
     const [, path, not, expected] = match ?? [];
     if (!path || !expected) return 'unreadable';
@@ -130,17 +170,22 @@ function entriesOf(template: LabelTemplate): Entry[] {
   return entries;
 }
 
-/** The input keys a check reads, or `undefined` when it names the output. */
-function checkKeys(path: string): string[] | undefined {
-  const [route] = routes(path, ['input']);
+/**
+ * The input keys a check reads, or `undefined` when it names the output. `input has <field>`
+ * asks the whole input, so a flat tool's label can say whether a top-level field was sent.
+ */
+function checkKeys(check: Check): string[] | undefined {
+  if ('has' in check && check.path === 'input') return [];
+  const [route] = routes(check.path, ['input']);
   return route?.side === 'input' ? route.keys : undefined;
 }
 
 // why: "is not" is the plain opposite of "is", so a field the model left out is not any value.
 export function checkHolds(check: Check, input: unknown): boolean {
-  const keys = checkKeys(check.path);
+  const keys = checkKeys(check);
   if (!keys) return false;
   const value = valueAt(input, keys);
+  if ('has' in check) return isRecord(value) && Object.hasOwn(value, check.has);
   const comparable =
     typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
   const is = check.expected === null ? value === null : comparable && `${value}` === check.expected;
@@ -175,6 +220,7 @@ function fillText(
   template: string,
   values: { input: unknown; output?: unknown },
   sides: readonly Side[],
+  labelName: LabelName | undefined,
 ): string | undefined {
   let missing = false;
   const filled = template.replace(PLACEHOLDER, (_, raw: string) => {
@@ -182,7 +228,9 @@ function fillText(
     const found = path
       ? routes(path, sides).map((route) => valueAt(values[route.side], route.keys))
       : [];
-    const value = forms ? countText(found, forms) : found.map(labelValue).find(Boolean);
+    const value = forms
+      ? countText(found, forms)
+      : found.map((each) => labelValue(each, labelName)).find(Boolean);
     if (value === undefined && fallback === undefined) missing = true;
     return value ?? fallback ?? '';
   });
@@ -195,11 +243,13 @@ function fillText(
  * fill, and a count fills only from a number; a line fits when every placeholder has a value or a
  * fallback and its `when` holds. A list shows its first
  * line that fits, and a run of `+` lines shows every member that fits, joined in words. When no
- * line fits the label is `undefined`, and the transcript names the tool.
+ * line fits the label is `undefined`, and the transcript names the tool. `labelName` gives the
+ * host's name for each text value a placeholder shows; a `when` still reads the value as sent.
  */
 export function fillActivityLabel(
   template: LabelTemplate | undefined,
   values: { input: unknown; output?: unknown },
+  labelName?: LabelName,
 ): string | undefined {
   if (template === undefined) return undefined;
   const sides: Side[] = 'output' in values ? ['input', 'output'] : ['input'];
@@ -207,7 +257,7 @@ export function fillActivityLabel(
     const fitting = entry.lines.flatMap(({ line }) => {
       if (line.when === 'unreadable') return [];
       if (!line.when.every((check) => checkHolds(check, values.input))) return [];
-      const text = fillText(line.text, values, sides);
+      const text = fillText(line.text, values, sides, labelName);
       return text === undefined ? [] : [text];
     });
     if (fitting.length) return joinedInWords(fitting);
@@ -409,6 +459,39 @@ function schemaLeavesAt(node: unknown, keys: readonly string[]): Leaf[] {
   return types.length === 0 && rawTypes(node).length === 0 ? [OPEN_LEAF] : [];
 }
 
+/** The field names a group at `keys` can hold, or `'any'` when the schema doesn't say. */
+function schemaFieldsAt(node: unknown, keys: readonly string[]): string[] | 'any' {
+  if (!isRecord(node) || '$ref' in node) return 'any';
+  const branches = schemaBranches(node);
+  if (branches.length) {
+    const found = branches.map((branch) => schemaFieldsAt(branch, keys));
+    return found.includes('any')
+      ? 'any'
+      : found.flatMap((fields) => (fields === 'any' ? [] : fields));
+  }
+  const [key, ...rest] = keys;
+  if (key === undefined) {
+    if (isRecord(node.properties)) return Object.keys(node.properties);
+    return schemaTypes(node).length === 0 ? 'any' : [];
+  }
+  if (schemaTypes(node).includes('array') && INDEX.test(key)) {
+    return schemaFieldsAt(node.items, rest);
+  }
+  if (isRecord(node.properties)) {
+    return Object.hasOwn(node.properties, key) ? schemaFieldsAt(node.properties[key], rest) : [];
+  }
+  return schemaTypes(node).length === 0 ? 'any' : [];
+}
+
+function hasProblem(path: string, has: string, holds: Holds['holds'], fields: string[] | 'any') {
+  if (holds !== 'group') {
+    return `"${path}" in the "when" is not a group, so it has no "${has}". "has" asks which field a group holds.`; // labels-exempt: builder diagnostic
+  }
+  if (fields === 'any' || fields.includes(has)) return undefined;
+  const itHas = fields.length ? ` It has ${oneOf(fields)}.` : ''; // labels-exempt: builder diagnostic
+  return `"${path}" never has "${has}".${itHas}`; // labels-exempt: builder diagnostic
+}
+
 /** The input's own field names, flags included: what a `when` can compare. */
 function inputFields(node: unknown): string[] {
   if (!isRecord(node)) return [];
@@ -429,7 +512,7 @@ export function checkProblem(
   input: unknown,
   reads = "this tool's input", // labels-exempt: builder diagnostic
 ): string | undefined {
-  const keys = checkKeys(check.path);
+  const keys = checkKeys(check);
   if (!keys) {
     return `A "when" reads what the model sent; "${check.path}" is only there once the call is done.`; // labels-exempt: builder diagnostic
   }
@@ -439,8 +522,11 @@ export function checkProblem(
     const tryThese = fields.length ? ` Try ${oneOf(fields)}.` : ''; // labels-exempt: builder diagnostic
     return `"${check.path}" in the "when" is not a field of ${reads}.${tryThese}`; // labels-exempt: builder diagnostic
   }
+  if ('has' in check) {
+    return hasProblem(check.path, check.has, found.holds, schemaFieldsAt(input, keys));
+  }
   if (found.holds === 'group') {
-    return `"${check.path}" in the "when" is a list or group; a "when" compares text, a number, or true or false.`; // labels-exempt: builder diagnostic
+    return `"${check.path}" in the "when" is a list or group; a "when" compares text, a number, or true or false, or says which field a group has, like "when ${check.path} has <field>".`; // labels-exempt: builder diagnostic
   }
   const leaves = schemaLeavesAt(input, keys);
   if (check.expected === null) {
@@ -463,7 +549,7 @@ function lineProblem(
   mustShow: boolean,
 ): string | undefined {
   if (line.when === 'unreadable') {
-    return 'A line that opens with "when" needs a condition and a colon, like "when status is archived: archiving {name}". A condition uses "is", "is not", "is null", and "and".'; // labels-exempt: builder diagnostic
+    return 'A line that opens with "when" needs a condition and a colon, like "when status is archived: archiving {name}". A condition uses "is", "is not", "is null", "has", and "and".'; // labels-exempt: builder diagnostic
   }
   for (const check of line.when) {
     const problem = checkProblem(check, schemas.input);

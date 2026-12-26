@@ -3,11 +3,21 @@ import { TheoremError } from '../../guardrails/error.ts';
 import { profileInputs } from '../registry/catalog.ts';
 import { toolFieldProblems } from '../schema.ts';
 import type { Profile, ProfileId } from '../types.ts';
+import { TOOL_ACCESS } from '../vocabulary.ts';
 import { activityLabelProblem } from './activity-label.ts';
 import { agentToolInputFor, agentToolOutput, agentToolProfile, normalizeAgent } from './agent.ts';
 import { assertBackgroundSetting, backgroundField, type ToolBackground } from './background.ts';
 import { withCallOrder, withModelField } from './call-order.ts';
+import {
+  REPLACES_FIELD,
+  renderedInputFields,
+  renderedOutputFields,
+  rendersInput,
+  replacesField,
+} from './client-renderable.ts';
+import { assertToolLive, type ToolLive } from './live.ts';
 import { createMcpSessionCache, type McpSessionCache } from './mcp-sessions.ts';
+import { assertModelMarks } from './model-view.ts';
 import { pageAnswerHandler } from './page-answer.ts';
 import {
   assertFixedEndpointOrigin,
@@ -26,6 +36,7 @@ import type {
   ToolDefinitionInput,
   ToolHandler,
   ToolLabels,
+  ToolStepDef,
 } from './types.ts';
 
 /** Each zod pair's JSON Schemas, as converted and checked: a zod schema is never changed. */
@@ -53,6 +64,39 @@ function checkedSchemas(input: z.ZodType, output: z.ZodType) {
   return schemas;
 }
 
+/** Each label fills only from what its call has: the input, and the output once it completed. */
+function assertLabels(
+  owner: string,
+  labels: ToolLabels | undefined,
+  inputSchema: JsonSchema,
+  outputSchema: JsonSchema,
+): void {
+  const reads = {
+    activity: { input: inputSchema },
+    activityPast: { input: inputSchema, output: outputSchema },
+    activityFailed: { input: inputSchema },
+    request: { input: inputSchema },
+  };
+  for (const field of ['activity', 'activityPast', 'activityFailed', 'request'] as const) {
+    const template = labels?.[field];
+    const problem = template ? activityLabelProblem(template, reads[field]) : undefined;
+    if (problem) {
+      throw new TheoremError(
+        'config',
+        `${owner} ${field} label: ${problem}`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+      );
+    }
+  }
+}
+
+/** A function tool's steps are worded as its calls are, so their labels are checked the same way. */
+function assertSteps(name: string, steps: Record<string, ToolStepDef> | undefined): void {
+  for (const [step, def] of Object.entries(steps ?? {})) {
+    const { inputSchema, outputSchema } = checkedSchemas(def.input, def.output);
+    assertLabels(`Tool "${name}" step "${step}"`, def.labels, inputSchema, outputSchema);
+  }
+}
+
 function schemasFromZod<TIn, TOut>(def: {
   name: string;
   input: z.ZodType<TIn>;
@@ -61,24 +105,27 @@ function schemasFromZod<TIn, TOut>(def: {
 }) {
   // why: A studio compile registers each tool once for every agent that uses it, again on each edit that settles.
   const { inputSchema, outputSchema } = checkedSchemas(def.input, def.output);
-  const labels = {
-    activity: { input: inputSchema },
-    activityPast: { input: inputSchema, output: outputSchema },
-    activityFailed: { input: inputSchema },
-    request: { input: inputSchema },
-  };
-  for (const field of ['activity', 'activityPast', 'activityFailed', 'request'] as const) {
-    const template = def.labels?.[field];
-    const problem = template ? activityLabelProblem(template, labels[field]) : undefined;
-    if (problem) {
-      throw new TheoremError(
-        'config',
-        `Tool "${def.name}" ${field} label: ${problem}`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-      );
-    }
-  }
+  assertModelMarks(inputSchema, `Tool "${def.name}" input`, 'input');
+  assertModelMarks(outputSchema, `Tool "${def.name}" output`, 'output');
+  assertLabels(`Tool "${def.name}"`, def.labels, inputSchema, outputSchema);
   // invariant: Each registration gets its own copy, so nothing a tool does to its schemas reaches another.
   return { inputSchema: structuredClone(inputSchema), outputSchema: structuredClone(outputSchema) };
+}
+
+/**
+ * The sign-in a tool uses for one call: its `auth`, or what its `auth` function picks from the
+ * call's input, checked as a registered one is. Input the schema refuses picks none. Throws what
+ * the function throws, or a `config` error for a pick that fails the checks.
+ */
+export function toolAuthForCall(tool: RegisteredTool, input: unknown): ToolAuthConfig | undefined {
+  if (!('auth' in tool)) return undefined;
+  if (typeof tool.auth !== 'function') return tool.auth;
+  const parsed = tool.input.safeParse(input);
+  if (!parsed.success) return undefined;
+  const auth = tool.auth(parsed.data);
+  assertAuthService(tool.name, auth);
+  assertQueryParam(tool.name, auth);
+  return auth;
 }
 
 /** The person is told which service they sign in to; the tool's builder names it, never the model or the server. */
@@ -111,6 +158,34 @@ function assertQueryParam(
     throw new TheoremError(
       'config',
       `Tool "${name}" auth.queryParam ${problem}`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    );
+  }
+}
+
+/**
+ * An access picked per call lists each access it can pick once, from the three there are, and
+ * picks with a function. Only a tool with an input schema to pick from can pick per call.
+ */
+function assertAccess(def: { name: string; type?: string; access?: unknown }): void {
+  const { access } = def;
+  if (typeof access !== 'object' || access === null) return;
+  const { values, of } = access as { values?: unknown; of?: unknown };
+  const problem =
+    def.type === 'builtin' || def.type === 'agent'
+      ? `picks per call on a '${def.type}' tool, which has no input schema to pick from` // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+      : !Array.isArray(values) || values.length === 0
+        ? 'values needs at least one access' // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+        : values.some((value) => !(TOOL_ACCESS as readonly unknown[]).includes(value))
+          ? `values takes only ${TOOL_ACCESS.map((value) => `'${value}'`).join(', ')}` // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+          : new Set(values).size !== values.length
+            ? 'values names an access twice' // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+            : typeof of !== 'function'
+              ? "of needs a function from the call's input to its access" // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+              : undefined;
+  if (problem) {
+    throw new TheoremError(
+      'config',
+      `Tool "${def.name}" access ${problem}`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     );
   }
 }
@@ -161,28 +236,46 @@ function assertReadLimits(
 function assertToolSettings(
   def: Pick<HttpToolDef, 'name'> &
     Partial<
-      Pick<HttpToolDef, 'endpoint' | 'auth' | 'mapping' | 'limit' | 'timeoutMs'> &
+      Pick<HttpToolDef, 'endpoint' | 'mapping' | 'limit' | 'timeoutMs'> &
+        Pick<FunctionToolDef, 'auth'> &
         Pick<HttpToolDef, 'maxResponseBytes' | 'imageLimits'> &
         Pick<McpToolDef, 'session'> &
-        Pick<FunctionToolDef, 'answeredBy'>
-    > & { type?: string; background?: ToolBackground },
+        Pick<FunctionToolDef, 'answeredBy' | 'keepsMedia'>
+    > & {
+      type?: string;
+      background?: ToolBackground;
+      access?: unknown;
+      live?: ToolLive;
+      clientRenderable?: unknown;
+    },
 ): void {
+  assertAccess(def);
+  if (def.clientRenderable && def.type !== 'function') {
+    throw new TheoremError(
+      'config',
+      `Tool '${def.name}' sets clientRenderable; only a function tool can`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    );
+  }
+  assertToolLive(def.name, def.live);
   if (def.type !== 'builtin') {
     assertBackgroundSetting({
       name: def.name,
       ...(def.background !== undefined ? { background: def.background } : {}),
       ...(def.answeredBy ? { answeredBy: def.answeredBy } : {}),
+      ...(def.keepsMedia !== undefined ? { keepsMedia: def.keepsMedia } : {}),
     });
   }
   if (def.type === 'builtin' || def.type === 'agent') return;
-  assertAuthService(def.name, def.auth);
+  // why: A sign-in a function picks per call is checked on each call, by `toolAuthForCall`.
+  const auth = typeof def.auth === 'function' ? undefined : def.auth;
+  assertAuthService(def.name, auth);
   if (def.type === 'http') {
     if (def.endpoint?.trim()) assertFixedEndpointOrigin(def.endpoint);
-    assertQueryParam(def.name, def.auth, def.mapping?.queryParams);
+    assertQueryParam(def.name, auth, def.mapping?.queryParams);
     assertLimit(def.name, def.limit);
     assertTimeout(def.name, def.timeoutMs);
   } else {
-    assertQueryParam(def.name, def.auth);
+    assertQueryParam(def.name, auth);
   }
   if (def.type === 'http' || def.type === 'mcp') assertReadLimits(def);
   if (def.type === 'mcp') {
@@ -227,7 +320,55 @@ function normalizeFunction<TIn = unknown, TOut = unknown>(
       `Tool '${def.name}' needs a handler, or answeredBy: 'page'`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     );
   }
-  return { ...def, handler, type: 'function', ...schemasFromZod(def) };
+  assertSteps(def.name, def.steps);
+  const schemas = schemasFromZod(def);
+  assertClientRenderable(def, schemas);
+  return { ...def, handler, type: 'function', ...schemas, ...schemaWithReplaces(def) };
+}
+
+/** The input schema the model gets for a tool whose arguments it can draw again. */
+function schemaWithReplaces(
+  def: Pick<FunctionToolDef, 'name' | 'input' | 'output' | 'clientRenderable'>,
+): { inputSchema?: JsonSchema } {
+  if (!rendersInput(def)) return {};
+  const input: z.ZodType = def.input;
+  const numbered = withModelField(def.name, input, REPLACES_FIELD, replacesField, 'first');
+  return { inputSchema: checkedSchemas(numbered, def.output).inputSchema };
+}
+
+/** Each field a tool shows is one it declares, and its call settles in the turn that shows it. */
+function assertClientRenderable(
+  def: Pick<FunctionToolDef, 'name' | 'clientRenderable' | 'background'>,
+  schemas: { inputSchema: JsonSchema; outputSchema: JsonSchema },
+): void {
+  if (!def.clientRenderable) return;
+  if ((def.background ?? 'never') !== 'never') {
+    throw new TheoremError(
+      'config',
+      `Tool '${def.name}' sets clientRenderable and background; what it shows belongs to its turn`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    );
+  }
+  const missing = [
+    ...renderedInputFields(def).filter((field) => !declaresField(schemas.inputSchema, field)),
+    ...renderedOutputFields(def).filter((field) => !declaresField(schemas.outputSchema, field)),
+  ];
+  if (missing.length > 0) {
+    throw new TheoremError(
+      'config',
+      `Tool '${def.name}' sets clientRenderable for fields its schema does not have: ${missing.join(', ')}`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    );
+  }
+}
+
+/** Whether an object schema, or an option of a union, has `field`. */
+function declaresField(schema: JsonSchema, field: string): boolean {
+  const { properties, oneOf, anyOf } = schema as Record<string, unknown>;
+  if (properties && typeof properties === 'object' && Object.hasOwn(properties, field)) return true;
+  return [oneOf, anyOf].some(
+    (options) =>
+      Array.isArray(options) &&
+      options.some((option) => declaresField(option as JsonSchema, field)),
+  );
 }
 
 /** Gives an `ask` tool the schema a turn with the service sends. */
@@ -285,6 +426,8 @@ interface ToolRegistry {
   list(): RegisteredTool[];
   /** A profile in this scope, for the agent tools that run one. */
   findProfile(id: ProfileId): Profile | undefined;
+  /** The reply schemas a profile in this scope can give, read when an agent tool's call settles. */
+  structuredReplies(id: ProfileId): JsonSchema[];
   /** Also forgets the MCP sessions. */
   reset(): void;
   /** Sessions for this scope's MCP servers that require one; never shared across scopes. */
@@ -297,6 +440,7 @@ interface ToolRegistry {
  */
 function createToolRegistry(
   findProfile: (id: ProfileId) => Profile | undefined = () => undefined,
+  structuredReplies: (id: ProfileId) => JsonSchema[] = () => [],
 ): ToolRegistry {
   const tools = new Map<string, RegisteredTool>();
   const mcpSessions = createMcpSessionCache();
@@ -320,6 +464,7 @@ function createToolRegistry(
     has: (name) => tools.has(name),
     list: () => [...tools.values()],
     findProfile,
+    structuredReplies,
     reset: () => {
       tools.clear();
       mcpSessions.clear();

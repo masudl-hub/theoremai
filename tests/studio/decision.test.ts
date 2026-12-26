@@ -394,12 +394,12 @@ Deno.test("a box's image is one of the decision's own, and goes to source and ba
     decision: {
       ...draft.decision,
       questions: draft.decision.questions.map((question, index) =>
-        index === 3 ? { ...question, image: '<orchard>' } : question,
+        index === 3 ? { ...question, image: '<harbour>' } : question,
       ),
     },
   };
   assertEquals(
     issues(moved).map(({ field, index, message }) => [field, index, message]),
-    [['questions', 3, 'No image is named <orchard>.']],
+    [['questions', 3, 'No image is named <harbour>.']],
   );
 });

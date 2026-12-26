@@ -396,7 +396,7 @@ Deno.test('a builder: each decision asks the questions built from its state and 
   });
   const response = await handler(
     decideWith({
-      state: { passages: { p1: 'Ferns like shade.', p2: 'Menu' } },
+      state: { passages: { p1: 'Lamps need bulbs.', p2: 'Menu' } },
       input: { topic: 'light' },
     }),
   );

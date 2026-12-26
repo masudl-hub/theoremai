@@ -3,7 +3,6 @@ import { FieldLabel } from '@astryxdesign/core/Field';
 import { FileInput } from '@astryxdesign/core/FileInput';
 import { HStack } from '@astryxdesign/core/HStack';
 import { IconButton } from '@astryxdesign/core/IconButton';
-import { Lightbox } from '@astryxdesign/core/Lightbox';
 import { NumberInput } from '@astryxdesign/core/NumberInput';
 import { StackItem } from '@astryxdesign/core/Stack';
 import { Switch } from '@astryxdesign/core/Switch';
@@ -13,14 +12,16 @@ import { TextInput } from '@astryxdesign/core/TextInput';
 import { Thumbnail } from '@astryxdesign/core/Thumbnail';
 import { Tokenizer } from '@astryxdesign/core/Tokenizer';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconPlus, IconX } from '@tabler/icons-react';
 import type { DecisionJson } from '@theoremjs/agents';
-import { humanize, isPlain } from '@theoremjs/web/client';
+import { isPlain } from '@theoremjs/web/client';
 import { createContext, useContext, useId, useState } from 'react';
 import { type DecisionImages, IMAGE_ACCEPT, imageSrc } from '../client/decision-images.ts';
 import { blankLike, isWordList, tableColumns } from '../client/state-fields.ts';
 import { useImageReader } from './DecisionImages.tsx';
+import { Icons } from './icons.ts';
+import { fieldNameLabel } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
+import { useMediaViewer } from './media-viewer.tsx';
 import { useKeyedRows } from './row-keys.ts';
 
 export type Edit<T = DecisionJson> = { value: T; onChange: (next: T) => void };
@@ -54,24 +55,17 @@ function ImageField({
   const t = useLabels();
   const { images, onImages } = useContext(StateImages);
   const { read, status } = useImageReader();
-  const [isOpen, setOpen] = useState(false);
   const src = Object.hasOwn(images, value) ? imageSrc(images[value]) : undefined;
+  const viewer = useMediaViewer(src ? [{ type: 'image', src, alt: label, caption: value }] : []);
   return (
     <HStack gap={2} vAlign="center">
       <Thumbnail
         src={src}
         alt={label}
         label={value}
-        onClick={src ? () => setOpen(true) : undefined}
+        onClick={src ? () => viewer.open() : undefined}
       />
-      {src ? (
-        <Lightbox
-          isOpen={isOpen}
-          onOpenChange={setOpen}
-          media={{ src, alt: label, caption: value }}
-          hasZoom
-        />
-      ) : null}
+      {viewer.element}
       <StackItem size="fill">
         <FileInput
           label={label}
@@ -193,7 +187,7 @@ export function AddRow({ field, onAdd }: { field: string; onAdd: () => void }) {
         label={t('@theorem.decision.add_item', { field })}
         size="sm"
         variant="ghost"
-        icon={<IconPlus size={14} />}
+        icon={<Icons.add size={14} />}
         onClick={onAdd}
       />
     </HStack>
@@ -210,19 +204,20 @@ export function RemoveRow({ index, onRemove }: { index: number; onRemove: () => 
       })}
       size="sm"
       variant="ghost"
-      icon={<IconX size={14} />}
+      icon={<Icons.remove size={14} />}
       onClick={onRemove}
     />
   );
 }
 
 function ObjectFields({ value, onChange }: Edit<{ [key: string]: DecisionJson }>) {
+  const t = useLabels();
   return (
     <VStack gap={3}>
       {Object.entries(value).map(([key, entry]) => (
         <Field
           key={key}
-          label={humanize(key)}
+          label={fieldNameLabel(t, key)}
           value={entry}
           onChange={(next) => onChange({ ...value, [key]: next })}
         />
@@ -273,7 +268,7 @@ function ListField({ value, onChange, label }: Edit<DecisionJson[]> & { label: s
         <div style={grid} aria-hidden>
           {columns.map((column) => (
             <Text key={column.key} type="supporting" color="secondary" maxLines={1}>
-              {humanize(column.key)}
+              {fieldNameLabel(t, column.key)}
             </Text>
           ))}
           <span style={{ width: 28 }} />
@@ -285,7 +280,7 @@ function ListField({ value, onChange, label }: Edit<DecisionJson[]> & { label: s
               {columns.map((column) => (
                 <PlainField
                   key={column.key}
-                  label={`${humanize(column.key)} ${String(index + 1)}`}
+                  label={`${fieldNameLabel(t, column.key)} ${String(index + 1)}`}
                   isLabelHidden
                   value={row[column.key] ?? null}
                   onChange={(next) =>

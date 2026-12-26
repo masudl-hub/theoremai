@@ -1,4 +1,22 @@
 export {
+  type AskDraft,
+  type AskDraftAction,
+  type AskSend,
+  askDraftAction,
+  askDraftAnswer,
+  askDraftClear,
+  askDraftDecide,
+  askDraftGo,
+  askDraftIssues,
+  askDraftQuestion,
+  askDraftSend,
+  askDraftStart,
+  askDraftUpload,
+  askOwnWords,
+  askSkipped,
+  askWithOwnWords,
+} from './ask-draft.ts';
+export {
   float32Rms,
   float32RmsToLevel,
   INPUT_LEVEL_GAIN,
@@ -6,12 +24,18 @@ export {
 } from './audio-level.ts';
 export {
   type ChatController,
+  type ChatHold,
   type ChatOptionPicks,
   type ChatOptions,
   type ChatState,
   type ChatUpdate,
   createChatController,
+  isEditable,
+  keptOutgoing,
+  keptPending,
   type MessageDelivery,
+  type NotSentMessage,
+  type OutgoingMessage,
   type SendTextOptions,
   type SentTurn,
 } from './chat.ts';
@@ -21,15 +45,16 @@ export {
   composerDrawerSummary,
 } from './composer-drawer.ts';
 export {
+  COMPOSER_SHORTCUTS,
   type ComposerHint,
-  isStashShortcut,
+  composerShortcut,
   resolveComposerHint,
-  STASH_SHORTCUT,
 } from './composer-hints.ts';
 export {
   type ComposerActionState,
   composerActionState,
   composerHasPayload,
+  composerShowsEmptyAction,
 } from './composer-primary.ts';
 export {
   createDecisionTransport,
@@ -103,23 +128,26 @@ export {
   hostInterface,
   type TheoremHostCallRequest,
 } from './host-transport.ts';
+export type { LiveAudioOptions, LiveClientTuning } from './live/live-options.ts';
 export type {
   LiveCallOptions,
   PageTool,
   PageToolAnswer,
+  PageToolResult,
   PageTools,
 } from './live/live-page-tool.ts';
 export { pageToolMismatch, warnPageToolMismatch } from './live/live-page-tool.ts';
 export {
+  type LiveCallEnd,
   type LiveConnectPhase,
   type LiveSessionStatus,
   type LiveState,
   liveState,
 } from './live/live-state.ts';
 export type { LiveGateAnswer, LiveGateReply, LiveToolGatePrompt } from './live/live-tool.ts';
-export type { LiveConnection } from './live-client.ts';
-export { LiveSessionClient } from './live-client.ts';
-export type { ExecuteToolOnRelay, LiveSocket } from './live-messages.ts';
+export type { LiveClientOptions, LiveConnection, LiveConnectOptions } from './live-client.ts';
+export { LiveSessionClient, prepareLiveAudio } from './live-client.ts';
+export type { ExecuteToolOnRelay, LiveSocket, LiveSocketOpen } from './live-messages.ts';
 export { isOAuthComplete, notifyOAuthComplete } from './oauth-popup.ts';
 export { type PageDispatchResult, withPageToolDispatch } from './page-dispatch.ts';
 export { sessionAfter, stampWorked } from './run-commit.ts';
@@ -133,8 +161,14 @@ export {
 } from './run-session.ts';
 export {
   blankRow,
+  branchField,
+  branchSample,
+  branchValue,
+  chosenBranch,
+  inBranch,
   type JsonSchema,
   missingFields,
+  type SchemaBranch,
   type SchemaControl,
   type SchemaField,
   sampleFromSchema,
@@ -151,6 +185,7 @@ export {
   isProse,
   isRow,
   json,
+  type KeyNamer,
   type ListRow,
   layoutChars,
   MAX_ROWS,
@@ -187,6 +222,7 @@ export {
   type ResultImage,
   type ResultLayout,
   type ResultMedia,
+  referencesIn,
   returnedMedia,
   timeFormats,
 } from './tool-result.ts';
@@ -206,6 +242,7 @@ export {
   type ConversationView,
   createHttpTransport,
   fetchConversation,
+  fetchEarlierPage,
   fetchRewound,
   fetchStarted,
   type HostErrorBody,
@@ -217,20 +254,26 @@ export {
   type NotifyLine,
   postJson,
   postNdjson,
+  type RunningReply,
   readNdjsonStream,
   type StatedTurn,
   type TheoremConversationRequest,
+  type TheoremEarlierPage,
+  type TheoremFollowRequest,
   type TheoremInvokeRequest,
   type TheoremReplay,
   type TheoremRewindRequest,
   type TheoremRewound,
+  type TheoremSavedMessage,
   type TheoremStartRequest,
+  type TheoremSteerReply,
   type TheoremSteerRequest,
   type TheoremStopRequest,
   TheoremStreamError,
   type TheoremTransport,
   type TheoremTurnInput,
   type TheoremTurnRequest,
+  type TheoremWakeRequest,
   type TurnEventSink,
   type UnsupportedEvent,
   type WireLines,

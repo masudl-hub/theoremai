@@ -1,10 +1,11 @@
+import type { TurnStop } from './turn-events.ts';
 import {
   CONTINUE_STOP_KINDS,
   type ContinueStopKind,
+  type PartialReplyMode,
   type ProfileType,
   type StepLimitMode,
-} from './schema.ts';
-import type { TurnStop } from './turn-events.ts';
+} from './vocabulary.ts';
 
 export type { TurnStop };
 
@@ -49,17 +50,19 @@ export interface ProfileTurnResumptionSpec {
   allowContinue?: ContinueStopKind[];
   /**
    * Which early stops are continued without asking, whether or not allowContinue offers a Continue
-   * for them. When set, a text turn sends a listed failed model call that gave no reply again
-   * itself; the host continues the rest. Naming length also repairs a call the output limit cut
+   * for them. When set, a text turn sends a listed failed model call again itself; the host
+   * continues the rest. Naming length also repairs a call the output limit cut
    * off: the model gets back what it wrote, or that it wrote nothing, and is asked again to fit.
    *
    * @remarks Omit → length / stream_incomplete; `[]` = none. Apart from `allowContinue`: a stop can
    * be continued without Continue being offered for it. The host sends the `continueFrom` turn with
    * `continuation`. A text turn also sends a failed model call (`provider_error`,
-   * `stream_incomplete`) again itself when this list is set and names that stop, and the call gave
-   * no reply and no tool call: the turn keeps its history, its step count and what it has read. A
+   * `stream_incomplete`) again itself when this list is set and names that stop. A tool call the failed call
+   * streamed never ran, so it goes with the call. The turn keeps its history, its step count and what it has read, and
+   * `partialReply` says what becomes of the words the call wrote. A
    * failure the same call would meet again (the provider refused the request) is not sent again,
-   * except once without its files when it carried any: accepted that way, the turn goes on and
+   * except without its files when it carried any: once per type the provider named, or once a turn
+   * without this turn's files when it named none. Accepted that way, the turn goes on and
    * `done.mediaRefused` names them. Named here, `length` also repairs a call the output limit cut
    * off: the model gets back what it wrote, or that it wrote nothing, and is asked again to fit.
    * Omitted, a turn sends nothing again.
@@ -74,6 +77,19 @@ export interface ProfileTurnResumptionSpec {
    * calls one text turn sends again itself, failed calls and cut-off repairs together; omit → one.
    */
   maxContinues?: number;
+  /**
+   * What a text turn does with the words a failed model call already wrote, when autoContinue
+   * sends that call again: take them back, or keep them and have the model go on from where they
+   * stop. Required when autoContinue names provider_error or stream_incomplete.
+   *
+   * @remarks `'retract'`: the words leave the reply with the sources they cited (a `resend` event
+   * withdraws them), and the call is sent again as it was. `'continue'`: the words and their
+   * sources stay; the call is sent again with the words as the model's own, then a note (label
+   * `resume.partial_reply`) that its call failed there, and the model goes on from where they stop.
+   * Only words continue: a call that showed a structured reply or its draft, or a file, is withdrawn
+   * whole in either mode.
+   */
+  partialReply?: PartialReplyMode;
 }
 
 const CONTINUE_KIND_SET = new Set<string>(CONTINUE_STOP_KINDS);
@@ -145,6 +161,17 @@ export function isFailedStopKind(kind: TurnStop['kind']): boolean {
   return FAILED_STOP_KINDS.has(kind);
 }
 
+/**
+ * True when a profile of `type` sends a failed model call again itself: a text profile whose
+ * `autoContinue` names `provider_error` or `stream_incomplete`. Such a profile sets `partialReply`.
+ */
+export function resendsFailedCalls(
+  type: ProfileType | '',
+  resumption: ProfileTurnResumptionSpec | undefined,
+): boolean {
+  return type === 'text' && (resumption?.autoContinue ?? []).some(isFailedStopKind);
+}
+
 /** True for a turn that ended in failure: its model call failed, or the model never gave its answer. */
 export function isFailedTurnStop(kind: TurnStop['kind']): boolean {
   return isFailedStopKind(kind) || kind === 'answer_missing';
@@ -207,59 +234,6 @@ export function profileAllowsInject(profile: {
     return profile.turnBehaviour?.allowSteering !== false;
   }
   return false;
-}
-
-/** OpenAI-compatible normalized `finish_reason` (+ optional `native_finish_reason`). */
-export function turnStopFromOpenAiFinishReason(
-  finishReason: string | null | undefined,
-  nativeFinishReason?: string | null,
-): TurnStop {
-  const native = nativeFinishReason?.trim() || finishReason?.trim() || undefined;
-  const effective = (nativeFinishReason || finishReason || '').toLowerCase();
-  if (!effective) return { kind: 'stream_incomplete', native };
-  if (effective === 'network_error' || effective.includes('network')) {
-    return { kind: 'provider_error', native };
-  }
-  return openAiFinishKind((finishReason || '').toLowerCase(), effective, native);
-}
-
-function openAiFinishKind(finish: string, effective: string, native: string | undefined): TurnStop {
-  if (finish === 'stop') {
-    return /error|fail/.test(effective)
-      ? { kind: 'provider_error', native }
-      : { kind: 'completed', native };
-  }
-  // probed 2026-11-04: OpenRouter ends a call the output limit cut off with `tool_calls`; only the upstream's own reason says `length`.
-  if (finish === 'length' || effective === 'length') return { kind: 'length', native };
-  if (finish === 'tool_calls' || finish === 'tool-calls') return { kind: 'tool', native };
-  if (finish === 'content_filter' || finish === 'content-filter') {
-    return { kind: 'filtered', native };
-  }
-  return { kind: 'provider_error', native };
-}
-
-/** Gemini Interactions terminal `status`. */
-export function turnStopFromInteractionStatus(status: string | null | undefined): TurnStop {
-  const s = (status || '').toLowerCase();
-  const native = status || undefined;
-  switch (s) {
-    case 'completed':
-      return { kind: 'completed', native };
-    case 'incomplete':
-    case 'budget_exceeded':
-      return { kind: 'length', native };
-    case 'requires_action':
-      return { kind: 'tool', native };
-    case 'cancelled':
-      return { kind: 'cancelled', native };
-    case 'failed':
-      return { kind: 'provider_error', native };
-    case 'in_progress':
-    case 'queued':
-      return { kind: 'stream_incomplete', native };
-    default:
-      return { kind: 'stream_incomplete', native };
-  }
 }
 
 /** `null` when `sawTerminal`, so the host keeps the provider's stop. */

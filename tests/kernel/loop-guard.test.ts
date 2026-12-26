@@ -1,0 +1,204 @@
+import { runTurn } from '../fixtures/registered-runner.ts';
+import '../fixtures/test-host.ts';
+import { assertEquals, assertThrows } from '@std/assert';
+import { z } from 'zod';
+import { registerProfile, registerTool, type TurnEvent } from '../../mod.ts';
+import { TheoremError } from '../../src/guardrails/error.ts';
+import { ToolFailed } from '../../src/kernel/tools/failed.ts';
+import type { TurnModel } from '../../src/kernel/types.ts';
+import { toolEventsOf } from '../fixtures/events.ts';
+import { geminiModels } from '../fixtures/models.ts';
+
+const ran: string[] = [];
+
+registerTool({
+  type: 'function',
+  name: 'loop_lookup',
+  description: 'Look up an item',
+  category: 'test',
+  access: 'read-only',
+  paths: ['*'],
+  loadTier: 'T0',
+  permission: 'auto',
+  input: z.object({ item: z.string(), note: z.string().optional() }),
+  output: z.object({ found: z.boolean() }),
+  handler: (input) => {
+    ran.push(input.item);
+    if (input.item.startsWith('bad')) {
+      throw new ToolFailed({ code: 'no_item', kind: 'failed', message: 'No such item.' });
+    }
+    if (input.item === 'slow') {
+      throw new ToolFailed({ code: 'slow', kind: 'timeout', message: 'Took too long.' });
+    }
+    return { found: true };
+  },
+});
+registerTool({
+  type: 'function',
+  name: 'loop_other',
+  description: 'Do something else',
+  category: 'test',
+  access: 'read-only',
+  paths: ['*'],
+  loadTier: 'T0',
+  permission: 'auto',
+  input: z.object({}),
+  output: z.object({ done: z.boolean() }),
+  handler: () => {
+    ran.push('other');
+    return { done: true };
+  },
+});
+
+const base = {
+  type: 'text',
+  ...geminiModels('gemini35FlashLite'),
+  maxSteps: 12,
+  inputs: { text: true },
+} as const;
+registerProfile({
+  ...base,
+  id: 'loop_guarded',
+  identity: { handle: 'loop_guarded', system: 'You help.' },
+  tools: {
+    allow: ['loop_lookup', 'loop_other'],
+    loopGuard: { sameCall: true, toolFailures: 3 },
+  },
+});
+registerProfile({
+  ...base,
+  id: 'loop_open',
+  identity: { handle: 'loop_open', system: 'You help.' },
+  tools: { allow: ['loop_lookup', 'loop_other'] },
+});
+
+type Call = { name: string; arguments: Record<string, unknown> };
+
+/** A model that makes each step's calls in order, then answers. */
+function scripted(steps: readonly (readonly Call[])[]): TurnModel {
+  let step = 0;
+  return {
+    async *complete() {
+      await Promise.resolve();
+      const calls = steps[step];
+      step += 1;
+      if (!calls) {
+        yield { type: 'text', text: 'Done.' };
+        return;
+      }
+      for (const [index, call] of calls.entries()) {
+        yield { type: 'tool', tool: { ...call, callId: `c${step}-${index}` } };
+      }
+    },
+  };
+}
+
+const lookup = (item: string, note?: string): Call => ({
+  name: 'loop_lookup',
+  arguments: note === undefined ? { item } : { item, note },
+});
+const other: Call = { name: 'loop_other', arguments: {} };
+
+async function codes(profile: string, steps: readonly (readonly Call[])[]): Promise<string[]> {
+  ran.length = 0;
+  const events: TurnEvent[] = [];
+  for await (const event of runTurn({ profile, input: { text: 'Find it.' } }, scripted(steps)))
+    events.push(event);
+  return toolEventsOf(events, 'error').map((error) => error.failure.code);
+}
+
+Deno.test('the same failed call sent again is refused, and the tool closes at its third failure', async () => {
+  const refused = await codes(
+    'loop_guarded',
+    Array.from({ length: 6 }, () => [lookup('bad')]),
+  );
+  assertEquals(ran, ['bad']);
+  assertEquals(refused, [
+    'no_item',
+    'same_call',
+    'same_call',
+    'tool_failing',
+    'tool_failing',
+    'tool_failing',
+  ]);
+});
+
+Deno.test('a call is the same only when the call just before it was: another call between lets it run', async () => {
+  const refused = await codes('loop_guarded', [[lookup('bad')], [other], [lookup('bad')]]);
+  assertEquals(ran, ['bad', 'other', 'bad']);
+  assertEquals(refused, ['no_item', 'no_item']);
+});
+
+Deno.test('input that differs only in key order is the same call', async () => {
+  const refused = await codes('loop_guarded', [
+    [{ name: 'loop_lookup', arguments: { item: 'bad', note: 'a' } }],
+    [{ name: 'loop_lookup', arguments: { note: 'a', item: 'bad' } }],
+  ]);
+  assertEquals(ran, ['bad']);
+  assertEquals(refused, ['no_item', 'same_call']);
+});
+
+Deno.test("a tool's failures count across the turn; another tool's success does not reset them", async () => {
+  const refused = await codes('loop_guarded', [
+    [lookup('bad', '1')],
+    [other],
+    [lookup('bad', '2')],
+    [other],
+    [lookup('bad', '3')],
+    [lookup('bad', '4')],
+  ]);
+  assertEquals(ran, ['bad', 'other', 'bad', 'other', 'bad']);
+  assertEquals(refused, ['no_item', 'no_item', 'no_item', 'tool_failing']);
+});
+
+Deno.test('a success of the tool itself sets its count back to 0', async () => {
+  const refused = await codes('loop_guarded', [
+    [lookup('bad', '1')],
+    [lookup('bad', '2')],
+    [lookup('good')],
+    [lookup('bad', '3')],
+    [lookup('bad', '4')],
+  ]);
+  assertEquals(ran, ['bad', 'bad', 'good', 'bad', 'bad']);
+  assertEquals(refused, ['no_item', 'no_item', 'no_item', 'no_item']);
+});
+
+Deno.test('a failure that may pass later never counts: the same call runs again', async () => {
+  const refused = await codes(
+    'loop_guarded',
+    Array.from({ length: 4 }, () => [lookup('slow')]),
+  );
+  assertEquals(ran, ['slow', 'slow', 'slow', 'slow']);
+  assertEquals(refused, ['slow', 'slow', 'slow', 'slow']);
+});
+
+Deno.test("a step's calls are read against the calls before the step", async () => {
+  const refused = await codes('loop_guarded', [[lookup('bad'), lookup('bad')], [lookup('bad')]]);
+  assertEquals(ran, ['bad', 'bad']);
+  assertEquals(refused, ['no_item', 'no_item', 'same_call']);
+});
+
+Deno.test('a profile without tools.loopGuard runs every call', async () => {
+  const refused = await codes(
+    'loop_open',
+    Array.from({ length: 4 }, () => [lookup('bad')]),
+  );
+  assertEquals(ran, ['bad', 'bad', 'bad', 'bad']);
+  assertEquals(refused, ['no_item', 'no_item', 'no_item', 'no_item']);
+});
+
+Deno.test('tools.loopGuard.toolFailures must be a whole number, 1 or more', () => {
+  for (const toolFailures of [0, 1.5]) {
+    assertThrows(
+      () =>
+        registerProfile({
+          ...base,
+          id: `loop_bad_${toolFailures}`,
+          identity: { handle: 'loop_bad', system: 'You help.' },
+          tools: { allow: ['loop_lookup'], loopGuard: { toolFailures } },
+        }),
+      TheoremError,
+      'tools.loopGuard.toolFailures',
+    );
+  }
+});

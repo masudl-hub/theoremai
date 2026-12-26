@@ -44,6 +44,25 @@ Deno.test('the concierge file reads back into the same file', () => {
   roundTrip(createExampleDraft());
 });
 
+Deno.test('a Max characters limit reads back from the file, and an absent one stays off', () => {
+  const draft = createExampleDraft();
+  const limited = { ...draft, inputs: { ...draft.inputs, text: true, maxTextChars: 4000 } };
+  roundTrip(limited);
+  const compiled = compileStudio(limited, ON_OWN_KEYS);
+  assert(compiled.ok);
+  const read = readStudioSource(studioSource(compiled), draft);
+  assert(read.ok);
+  assertEquals(read.draft.inputs.maxTextChars, 4000);
+  const plain = compileStudio(
+    { ...draft, inputs: { ...draft.inputs, maxTextChars: null } },
+    ON_OWN_KEYS,
+  );
+  assert(plain.ok);
+  const back = readStudioSource(studioSource(plain), limited);
+  assert(back.ok);
+  assertEquals(back.draft.inputs.maxTextChars, null);
+});
+
 Deno.test('a list label reads back from the file as a line each', () => {
   const draft = createExampleDraft();
   const list = 'when name is Paris: Finding the capital\n+ Finding {name}\nFinding a place';
@@ -98,7 +117,7 @@ Deno.test('a prompt and its options read back as one box and a row each', () => 
   assertEquals(read.draft.identity.options, edited.identity.options);
 });
 
-Deno.test('a when line with a blank line in it is refused, since one box would split it', () => {
+Deno.test('a when line with a blank line in it reads back exactly as written', () => {
   const draft = createExampleDraft();
   const line = 'when plan is paid: Take your time.';
   const compiled = compileStudio(
@@ -118,7 +137,7 @@ Deno.test('a when line with a blank line in it is refused, since one box would s
             ],
           },
         ],
-        system: `Be brief.\n\n${line}`,
+        system: ['Be brief.', line],
       },
     },
     ON_OWN_KEYS,
@@ -127,22 +146,21 @@ Deno.test('a when line with a blank line in it is refused, since one box would s
   const source = studioSource(compiled);
   assert(source.includes(line));
   const read = readStudioSource(source.replace(line, `${line}\\n\\nAnd more.`), draft);
-  assert(!read.ok);
-  assertEquals(
-    read.errors[0]?.message,
-    'A "when" line in the system prompt can\'t hold a blank line.',
-  );
+  assert(read.ok);
+  assertEquals(read.draft.identity.system, ['Be brief.', `${line}\n\nAnd more.`]);
 });
 
 Deno.test('both taint settings in the file come back into the draft', () => {
   const draft = createExampleDraft();
-  draft.guardrails.taintAfterRemoteRead = 'write';
+  draft.guardrails.taintWrite = 'confirm';
+  draft.guardrails.taintDestructive = 'block';
   draft.guardrails.taintRemoteDestination = 'block';
   const compiled = compileStudio(draft, ON_OWN_KEYS);
   assert(compiled.ok);
   const read = readStudioSource(studioSource(compiled), createExampleDraft());
   assert(read.ok);
-  assertEquals(read.draft.guardrails.taintAfterRemoteRead, 'write');
+  assertEquals(read.draft.guardrails.taintWrite, 'confirm');
+  assertEquals(read.draft.guardrails.taintDestructive, 'block');
   assertEquals(read.draft.guardrails.taintRemoteDestination, 'block');
 });
 
@@ -322,6 +340,36 @@ Deno.test('a continue list the file leaves out opens as the kernel reads it, not
     'answer_missing',
   ]);
   assertEquals(read.draft.turnBehaviour.resumeEnabled, true);
+});
+
+Deno.test("what becomes of a failed call's words reads back, and a left-out continue-by-itself list stays left out", () => {
+  const draft = createExampleDraft();
+  const resends = {
+    ...draft,
+    turnBehaviour: {
+      ...draft.turnBehaviour,
+      resumeEnabled: true,
+      autoContinueList: 'own' as const,
+      autoContinue: ['provider_error' as const],
+      partialReply: 'continue' as const,
+    },
+  };
+  const compiled = compileStudio(resends, ON_OWN_KEYS);
+  assert(compiled.ok);
+  const read = readStudioSource(studioSource(compiled), draft);
+  assert(read.ok);
+  assertEquals(read.draft.turnBehaviour.partialReply, 'continue');
+  assertEquals(read.draft.turnBehaviour.autoContinueList, 'own');
+  const leftOut = studioSource(compiled)
+    .replace(/\n\s*autoContinue: \[[^\]]*\],/, '')
+    .replace(/\n\s*partialReply: '[a-z]+',/, '');
+  const back = readStudioSource(leftOut, draft);
+  assert(back.ok);
+  assertEquals(back.draft.turnBehaviour.autoContinueList, 'left_out');
+  assertEquals(back.draft.turnBehaviour.partialReply, '');
+  const again = compileStudio(back.draft, ON_OWN_KEYS);
+  assert(again.ok);
+  assertEquals(studioSource(again).includes('autoContinue'), false);
 });
 
 Deno.test('a live profile’s session settings read back', () => {

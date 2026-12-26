@@ -6,6 +6,7 @@ import { labelText } from '../../src/guardrails/labels.ts';
 import { registerProfile } from '../../src/kernel/default-scope.ts';
 import { assertEquals } from '../../src/kernel/engine/assert.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
+import type { PartialReplyMode } from '../../src/kernel/schema.ts';
 import { keptReply } from '../../src/kernel/turn-events.ts';
 import type {
   ContinueStopKind,
@@ -17,9 +18,13 @@ import type {
 } from '../../src/kernel/types.ts';
 import { geminiModels } from '../fixtures/models.ts';
 
-const CUT = 'Repot in spring, when the roots';
+const CUT = 'Paint in spring, when the walls';
 
-function textProfile(id: string, autoContinue: ContinueStopKind[] = ['length']): string {
+function textProfile(
+  id: string,
+  autoContinue: ContinueStopKind[] = ['length'],
+  partialReply?: PartialReplyMode,
+): string {
   registerProfile(
     defineProfile({
       type: 'text',
@@ -30,7 +35,7 @@ function textProfile(id: string, autoContinue: ContinueStopKind[] = ['length']):
       tools: { allow: ['fetch_sensor'] },
       inputs: { text: true },
       outputs: {},
-      turnBehaviour: { resumption: { autoContinue } },
+      turnBehaviour: { resumption: { autoContinue, ...(partialReply ? { partialReply } : {}) } },
       guardrails: { quota: { perDay: 100 } },
     }),
   );
@@ -58,7 +63,7 @@ const cutText: ModelEvent[] = [
 ];
 
 const replied: ModelEvent[] = [
-  { type: 'text', text: 'Repot in spring.' },
+  { type: 'text', text: 'Paint in spring.' },
   { type: 'done', stop: { kind: 'completed' } },
 ];
 
@@ -89,7 +94,7 @@ Deno.test('a text reply cut off at the output limit is sent back with what it wr
     of(events, 'attempt').map((e) => e.reason),
     ['validation'],
   );
-  assertEquals(replyText(events), 'Repot in spring.');
+  assertEquals(replyText(events), 'Paint in spring.');
   assertEquals(of(events, 'error'), []);
   assertEquals(of(events, 'done').at(-1)?.stop.kind, 'completed');
 });
@@ -119,7 +124,7 @@ Deno.test('a tool call cut off on a text turn is sent back with its arguments', 
   assertStringIncludes(repair, raw);
   assertStringIncludes(repair, labelText('repair.call_cut_off', { tool: 'fetch_sensor' }));
   assertStringIncludes(repair, labelText('repair.call_cut_off_guidance', { tool: 'fetch_sensor' }));
-  assertEquals(replyText(events), 'Repot in spring.');
+  assertEquals(replyText(events), 'Paint in spring.');
   assertEquals(of(events, 'error'), []);
 });
 
@@ -136,7 +141,7 @@ Deno.test('a call that wrote nothing before the output limit is told so, and the
   const repair = repairOf(requests[1]);
   assertStringIncludes(repair, labelText('repair.nothing_written'));
   assertStringIncludes(repair, labelText('repair.nothing_written_guidance'));
-  assertEquals(replyText(events), 'Repot in spring.');
+  assertEquals(replyText(events), 'Paint in spring.');
   assertEquals(of(events, 'error'), []);
 });
 
@@ -156,7 +161,7 @@ Deno.test('a reply cut off after a tool ran keeps the tool result and does not r
     [
       {
         type: 'tool',
-        tool: { name: 'fetch_sensor', callId: 'sensor_1', arguments: { sensor: 'soil' } },
+        tool: { name: 'fetch_sensor', callId: 'sensor_1', arguments: { sensor: 'room' } },
       },
       { type: 'done', stop: { kind: 'tool' } },
     ],
@@ -171,7 +176,7 @@ Deno.test('a reply cut off after a tool ran keeps the tool result and does not r
   assertEquals(requests[2]?.history?.slice(0, cutCall.length), cutCall);
   assertStringIncludes(JSON.stringify(cutCall), 'Sensor raw value: 22%');
   assertStringIncludes(repairOf(requests[2]), CUT);
-  assertEquals(replyText(events), 'Repot in spring.');
+  assertEquals(replyText(events), 'Paint in spring.');
 });
 
 Deno.test('a Chat Completions call cut off inside a tool call sends back every character it wrote', async () => {
@@ -254,7 +259,7 @@ Deno.test('a Chat Completions call cut off inside a tool call sends back every c
 
 Deno.test('a text reply cut off is not repaired when autoContinue does not name length', async () => {
   const { model, requests } = scripted([cutText, replied]);
-  const events = await collect(textProfile('cut_text_off', ['provider_error']), model);
+  const events = await collect(textProfile('cut_text_off', ['provider_error'], 'retract'), model);
   assertEquals(requests.length, 1);
   assertEquals(of(events, 'attempt'), []);
   assertEquals(replyText(events), CUT);

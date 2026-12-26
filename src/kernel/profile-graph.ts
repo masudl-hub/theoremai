@@ -1,5 +1,5 @@
 import { ALL_PROFILE_TYPES, profileTypesForField } from './profile-scope.ts';
-import type { ProfileType } from './schema.ts';
+import type { ProfileType } from './vocabulary.ts';
 
 /** The editor a graph facet is edited with: schema-driven or structural. */
 export type ProfileGraphEditor = 'schema' | 'structural';

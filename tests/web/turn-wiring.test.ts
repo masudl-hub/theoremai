@@ -6,6 +6,7 @@ import { createHttpTransport } from '../../web/src/client/transport.ts';
 import { createMemoryConversationStore, createTheoremHandler } from '../../web/src/server/mod.ts';
 import { credentialsInOrder, stagesInOrder } from '../../web/src/server/turn-wiring.ts';
 import { fixtureHostOptions } from '../fixtures/registered-runner.ts';
+import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
 
 function profile(id: string): ProfileDefinition {
   return {
@@ -51,6 +52,7 @@ Deno.test("a handler runs the application's own turn, given the application's co
   const systems: (string | undefined)[] = [];
   const hosts: unknown[] = [];
   const handler = createTheoremHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: profile('wiring-system'),
     provider: () => fixtureHostOptions(replying('hi', systems)),
     conversationStore: createMemoryConversationStore(),
@@ -72,6 +74,7 @@ Deno.test("a handler runs the application's own turn, given the application's co
 Deno.test('a handler keeps its own profile whatever prepare returns', async () => {
   const systems: (string | undefined)[] = [];
   const handler = createTheoremHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: profile('wiring-kept'),
     provider: () => fixtureHostOptions(replying('kept', systems)),
     conversationStore: createMemoryConversationStore(),
@@ -105,7 +108,7 @@ Deno.test("the application's stage handler goes first, and the handler's runs wh
   assertEquals(ran, ['app']);
 });
 
-Deno.test('credentials are read from the application first, and saved where the slot lives', async () => {
+Deno.test('credentials are read from the application first, saved where the slot lives, and forgotten in both', async () => {
   const key = (value: string): ToolCredential => ({ type: 'api_key', key: value });
   const app = memoryCredentialSource({ github: key('app-token') });
   const session = memoryCredentialSource({ github: key('session-token'), notion: key('n1') });
@@ -117,4 +120,9 @@ Deno.test('credentials are read from the application first, and saved where the 
   assertEquals(await app.get('github'), key('refreshed'));
   assertEquals(await app.get('linear'), undefined);
   assertEquals(await session.get('linear'), key('signed-in'));
+  await session.set('github', key('session-copy'));
+  await both.delete('github');
+  assertEquals(await both.get('github'), undefined);
+  assertEquals(await app.get('github'), undefined);
+  assertEquals(await session.get('github'), undefined);
 });

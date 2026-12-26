@@ -44,7 +44,7 @@ If the upstream connection drops, an API key rotates, or the profile fails over 
 
 ## Continuation Policies (`providerContinuation.history`)
 
-The profile's [`providerContinuation`](file:///Users/masudlewis/Development/theoremai/src/kernel/checkpoint.ts#L62-L74) block establishes who owns conversation memory:
+The profile's [`providerContinuation`](../../../src/kernel/checkpoint.ts) block establishes who owns conversation memory:
 
 ```ts
 import { registerProfile } from '@theoremjs/agents';
@@ -74,7 +74,7 @@ Continuation policies are scoped strictly to turn types (`text`, `image`, `speec
 
 ## Checkpoint Structure
 
-A [`ProviderCheckpoint`](file:///Users/masudlewis/Development/theoremai/src/kernel/checkpoint.ts#L8-L23) encapsulates the upstream state alongside validation digests:
+A [`ProviderCheckpoint`](../../../src/kernel/checkpoint.ts) encapsulates the upstream state alongside validation digests:
 
 ```ts
 interface ProviderCheckpoint {

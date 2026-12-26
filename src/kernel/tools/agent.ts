@@ -2,8 +2,9 @@ import { z } from 'zod';
 import { TheoremError } from '../../guardrails/error.ts';
 import type { ToolOrigin } from '../../guardrails/types.ts';
 import type { SpanHandle } from '../../observability/trace-span.ts';
+import { mediaKindForMime } from '../registry/catalog.ts';
 import { optionValues } from '../registry/options.ts';
-import { interactionPartSchema, keptReply, sourceSchema } from '../turn-events.ts';
+import { keptReply, removedItemSchema, sourceSchema } from '../turn-events.ts';
 import type {
   Profile,
   ProfileId,
@@ -13,6 +14,7 @@ import type {
   TurnTokens,
 } from '../types.ts';
 import { findLast } from '../util/find-last.ts';
+import { toolOutputPartSchema } from './output-parts.ts';
 import { profileToolAllow } from './resolve.ts';
 import type { SteerQueue } from './steer.ts';
 import type {
@@ -46,18 +48,12 @@ interface AgentCaller {
   takesSteers(tool: RegisteredAgentTool): boolean;
 }
 
-/** A call that settled without a reply; the model reads `failure`. */
-class AgentCallFailed extends Error {
-  constructor(readonly failure: ToolFailure) {
-    super(failure.message);
-  }
-}
-
 /** The agents an agent tool can run: each has a turn that takes text, which a transcription turn does not. */
 const AGENT_TOOL_TYPES: ReadonlySet<Profile['type']> = new Set(['text', 'image', 'speech']);
 
 // why: Bytes that are not base64, or a text of only spaces, would be refused inside the called turn as the host's error and end the caller's turn; checked here, the model reads a failed call.
-const textInput = z.string().regex(/\S/);
+// why: The check is a refine, so the schema the model reads carries no pattern: an endpoint that decodes against the schema writes only what a pattern matches whole, and `\S` let it write one letter.
+const textInput = z.string().refine((text) => /\S/.test(text));
 
 const blobInput = z.strictObject({
   mimeType: z.string(),
@@ -180,10 +176,8 @@ function agentToolInputFor(
 const agentToolOutput: z.ZodType<AgentToolOutput> = z.object({
   text: z.string().optional(),
   structured: z.unknown().optional(),
-  removed: z
-    .array(z.object({ path: z.string(), reason: z.string(), item: z.unknown() }))
-    .optional(),
-  parts: z.array(interactionPartSchema).optional(),
+  removed: z.array(removedItemSchema).optional(),
+  parts: z.array(toolOutputPartSchema).optional(),
   sources: z.array(sourceSchema).optional(),
 });
 
@@ -196,9 +190,10 @@ function profileTakesText(profile: Profile): boolean {
 function toolCanGate(tool: RegisteredTool): boolean {
   if (tool.type === 'builtin') return false;
   if (tool.permission !== 'auto') return true;
-  return (
-    'auth' in tool && tool.auth !== undefined && (tool.auth.onUnauthenticated ?? 'gate') === 'gate'
-  );
+  if (!('auth' in tool) || tool.auth === undefined) return false;
+  // why: Which sign-in, and so whether it gates, is only known once a call picks it.
+  if (typeof tool.auth === 'function') return true;
+  return (tool.auth.onUnauthenticated ?? 'gate') === 'gate';
 }
 
 /** Why `profile` can't be run by an agent tool, or `undefined` when it can. */
@@ -269,9 +264,11 @@ function agentToolOutputOf(turn: readonly TurnEvent[]): AgentToolOutput {
     e.type === 'media'
       ? [
           {
-            type: e.media.mimeType.startsWith('audio/') ? ('audio' as const) : ('image' as const),
+            type: mediaKindForMime(e.media.mimeType) ?? ('document' as const),
             mimeType: e.media.mimeType,
             data: e.media.data,
+            // why: The called agent made it to be seen, as a top-level agent's own media is shown.
+            sent: true as const,
           },
         ]
       : [],
@@ -302,7 +299,6 @@ function normalizeAgent(
 
 export type { AgentCaller, AgentRun };
 export {
-  AgentCallFailed,
   agentProfileProblem,
   agentToolInputFor,
   agentToolOrigin,

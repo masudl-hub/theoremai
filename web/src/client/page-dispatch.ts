@@ -1,13 +1,14 @@
 import { errorKind, publicError } from '@theoremjs/agents';
 import type { HostTransport } from './host-transport.ts';
-import type { PageTools } from './live/live-page-tool.ts';
+import { type PageTools, pageToolAnswer } from './live/live-page-tool.ts';
+import type { PagePart } from './tool-resume.ts';
 import type { ChatLineSink, TheoremTransport, TurnEventSink } from './transport.ts';
 
 export type PageDispatchResult = {
   callId: string;
   operationId: string;
   grantId: string;
-  page: { output: unknown } | { unanswered: true };
+  page: PagePart;
 };
 
 export function withPageToolDispatch(
@@ -21,8 +22,23 @@ export function withPageToolDispatch(
 ): TheoremTransport | HostTransport {
   const sink = (onEvent: TurnEventSink, signal?: AbortSignal): TurnEventSink => {
     const dispatched = new Set<string>();
+    /** Page tools' `afterHeard` steps: a chat has no sound, so they run when its reply ends. */
+    let heard: Array<() => void> = [];
+    const runHeard = () => {
+      const steps = heard;
+      heard = [];
+      for (const step of steps) step();
+    };
+    signal?.addEventListener('abort', runHeard, { once: true });
     return (event) => {
       onEvent(event);
+      // why: a turn that ended in a call waits for its answer; the reply to it is still to come.
+      if (
+        event.type === 'done' &&
+        (event.interrupted ||
+          (event.stop.kind !== 'tool' && event.stop.kind !== 'generation_complete'))
+      )
+        runHeard();
       if (event.type !== 'tool' || event.tool.phase !== 'dispatch') return;
       const { tool } = event;
       if (!transport.pageResult || !tool.operationId || signal?.aborted) return;
@@ -38,12 +54,15 @@ export function withPageToolDispatch(
       void Promise.resolve()
         .then(async () => {
           if (signal?.aborted) return;
-          const page = callback
+          const result = callback
             ? await Promise.resolve()
                 .then(() => callback(tool.arguments, reference))
-                .catch(() => ({ unanswered: true }) as const)
-            : ({ unanswered: true } as const);
+                .catch(() => undefined)
+            : undefined;
+          const page = result ? pageToolAnswer(result) : ({ unanswered: true } as const);
           await transport.pageResult?.({ ...reference, page }, signal);
+          result?.afterDelivered?.();
+          if (result?.afterHeard) heard.push(result.afterHeard);
         })
         .catch((error: unknown) => {
           if (!signal?.aborted)
@@ -72,6 +91,12 @@ export function withPageToolDispatch(
     invoke: (request, onLine, signal) =>
       transport.invoke(request, chatSink(onLine, signal), signal),
     turn: (request, onLine, signal) => transport.turn(request, chatSink(onLine, signal), signal),
+    ...(transport.wake
+      ? {
+          wake: (request, onLine, signal) =>
+            transport.wake?.(request, chatSink(onLine, signal), signal) ?? Promise.resolve(),
+        }
+      : {}),
     steer: transport.steer.bind(transport),
     stop: transport.stop.bind(transport),
     conversation: transport.conversation.bind(transport),

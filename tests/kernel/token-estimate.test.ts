@@ -17,7 +17,7 @@ Deno.test('text estimates empty, short, Unicode, and structured input', async ()
     ['hello world', 3],
     ['你好世界', 1],
     ['🌱🌱🌱', 2],
-    ['{"q":"fern"}', 3],
+    ['{"q":"lamp"}', 3],
   ] as const) {
     assertEquals(estimator.text(text), tokens, text);
   }
@@ -52,7 +52,7 @@ Deno.test('parts and messages estimate text and report media as unknown', async 
       {
         role: 'assistant',
         tool_calls: [
-          { id: 'c1', type: 'function', function: { name: 'search', arguments: '{"q":"fern"}' } },
+          { id: 'c1', type: 'function', function: { name: 'search', arguments: '{"q":"lamp"}' } },
         ],
       },
       { role: 'tool', tool_call_id: 'c1', name: 'search', content: 'results' },

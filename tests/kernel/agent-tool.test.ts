@@ -1,7 +1,7 @@
 import { createTestKernelScope as createKernelScope } from '../fixtures/provider-scope.ts';
 import { fixtureHostOptions, runScopedTurn } from '../fixtures/registered-runner.ts';
 import '../fixtures/test-host.ts';
-import { assertRejects, assertThrows } from '@std/assert';
+import { assert, assertRejects, assertThrows } from '@std/assert';
 import { z } from 'zod';
 import { TEST_OPENAI_KEY } from '../../src/guardrails/corpus/secrets.ts';
 import type { DetectSpec } from '../../src/guardrails/detectors.ts';
@@ -203,8 +203,8 @@ Deno.test('a structured reply comes back once, as the object and not also as its
     async *complete(req) {
       await Promise.resolve();
       if (isResearcher(req)) {
-        yield { type: 'text', text: '{"summary":"water less"}' };
-        yield { type: 'structured', structured: { summary: 'water less' } };
+        yield { type: 'text', text: '{"summary":"dim it"}' };
+        yield { type: 'structured', structured: { summary: 'dim it' } };
         return;
       }
       const last = req.history?.at(-1);
@@ -215,9 +215,71 @@ Deno.test('a structured reply comes back once, as the object and not also as its
   const events = await collect(scope, provider);
   const [complete] = toolPhases(events, 'complete');
   assertEquals((complete as { output: unknown }).output, {
-    structured: { summary: 'water less' },
+    structured: { summary: 'dim it' },
   });
-  assertEquals(read, ['{"structured":{"summary":"water less"}}']);
+  assertEquals(read, ['{"structured":{"summary":"dim it"}}']);
+});
+
+Deno.test('a reply field marked exposeToModel: false reaches the host, never the calling model or the provider', async () => {
+  const scope = createKernelScope();
+  scope.schemas.register('agent_tool_marked_reply', {
+    jsonSchema: {
+      type: 'object',
+      properties: {
+        summary: { type: 'string' },
+        photoUrl: { type: 'string', exposeToModel: false },
+      },
+    },
+  });
+  scope.profiles.register(
+    defineProfile({
+      ...textProfile(RESEARCHER, RESEARCHER_SYSTEM, []),
+      outputs: { structured: 'agent_tool_marked_reply' },
+    }),
+  );
+  scope.tools.register(agentTool());
+  scope.profiles.register(textProfile(CALLER, 'You help.', ['ask_researcher']));
+  const read: string[] = [];
+  const sentToResearcher: string[] = [];
+  const caller = routedProvider();
+  const reply = { summary: 'dim it', photoUrl: 'https://img.example/lamp.png' };
+  const provider: TurnModel = {
+    async *complete(req) {
+      await Promise.resolve();
+      if (isResearcher(req)) {
+        sentToResearcher.push(JSON.stringify(req));
+        yield { type: 'text', text: JSON.stringify(reply) };
+        yield { type: 'structured', structured: reply };
+        return;
+      }
+      const last = req.history?.at(-1);
+      if (last?.role === 'tool' && typeof last.content === 'string') read.push(last.content);
+      yield* caller.complete(req);
+    },
+  };
+  const forModel: unknown[] = [];
+  const events: TurnEvent[] = [];
+  for await (const event of runScopedTurn(
+    scope,
+    {
+      profile: CALLER,
+      input: { text: 'Help' },
+      onStage: (ctx) => {
+        if (ctx.stage === 'post_tool') forModel.push(ctx.outputForModel);
+      },
+    },
+    provider,
+  ))
+    events.push(event);
+  const [complete] = toolPhases(events, 'complete');
+  assertEquals((complete as { output: unknown }).output, { structured: reply });
+  assertEquals(read, ['{"structured":{"summary":"dim it"}}']);
+  assertEquals(forModel, [{ structured: { summary: 'dim it' } }]);
+  assert(sentToResearcher.length > 0);
+  assertEquals(
+    sentToResearcher.some((req) => req.includes('exposeToModel')),
+    false,
+  );
 });
 
 Deno.test("the caller's done.tokens includes the agent call, which carries its own", async () => {
@@ -372,6 +434,30 @@ Deno.test('an agent tool is checked when it is registered', () => {
   );
 });
 
+Deno.test('an agent whose tool picks its sign-in per call can stop on a gate', () => {
+  const scope = createKernelScope();
+  scope.tools.register({
+    type: 'function',
+    name: 'read_account',
+    description: 'Reads one of several accounts.',
+    category: 'test',
+    access: 'read-only',
+    paths: ['*'],
+    loadTier: 'T0',
+    permission: 'auto',
+    input: z.object({ account: z.string() }),
+    output: z.object({}),
+    auth: ({ account }) => ({ slot: account, type: 'bearer', service: account }),
+    handler: () => ({}),
+  });
+  scope.profiles.register(textProfile(RESEARCHER, RESEARCHER_SYSTEM, ['read_account']));
+  assertThrows(
+    () => scope.tools.register(agentTool()),
+    TheoremError,
+    "its tool 'read_account' can stop on a gate",
+  );
+});
+
 Deno.test('an agent with no tools of its own is trusted; one with tools taints', () => {
   assertEquals(agentToolOrigin(textProfile('bare', 'x', [])), 'local');
   assertEquals(agentToolOrigin(textProfile('tooled', 'x', ['lookup'])), 'delegated');
@@ -407,7 +493,7 @@ Deno.test("an image agent's picture comes back as parts", async () => {
   const [complete] = toolPhases(events, 'complete');
   assertEquals((complete as { output: unknown }).output, {
     text: '',
-    parts: [{ type: 'image', mimeType: 'image/png', data: 'cGl4' }],
+    parts: [{ type: 'image', mimeType: 'image/png', data: 'cGl4', sent: true }],
   });
 });
 
@@ -442,7 +528,7 @@ Deno.test("a speech agent's audio comes back as parts", async () => {
   const [complete] = toolPhases(events, 'complete');
   assertEquals((complete as { output: unknown }).output, {
     text: '',
-    parts: [{ type: 'audio', mimeType: 'audio/pcm', data: 'c291bmQ=' }],
+    parts: [{ type: 'audio', mimeType: 'audio/pcm', data: 'c291bmQ=', sent: true }],
   });
 });
 
@@ -499,7 +585,7 @@ function pictureScope(): KernelScope {
   return scope;
 }
 
-function speechScope(): KernelScope {
+function speechScope(tool: Partial<AgentToolDef> = {}): KernelScope {
   const scope = createKernelScope();
   scope.profiles.register(
     defineProfile({
@@ -510,7 +596,7 @@ function speechScope(): KernelScope {
       speech: { voice: 'Kore', format: 'pcm' },
     }),
   );
-  scope.tools.register(agentTool());
+  scope.tools.register(agentTool(tool));
   scope.profiles.register(textProfile(CALLER, 'You help.', ['ask_researcher']));
   return scope;
 }
@@ -611,6 +697,19 @@ Deno.test('the calling model sets how a speech agent speaks; the host can overru
   });
 });
 
+Deno.test('a speech channel kept for the host is out of the model input, and the hook sets it', async () => {
+  const scope = speechScope({ hostOnly: ['speech'] });
+  const tool = scope.tools.get('ask_researcher');
+  assertEquals(tool?.type === 'agent' ? Object.keys(tool.inputSchema.properties ?? {}) : [], [
+    'text',
+  ]);
+  const seen: ModelRequest[] = [];
+  await collect(scope, sendingProvider({ text: 'Hello there' }, seen), () => ({
+    speech: { voice: 'Aoede', style: 'warmly' },
+  }));
+  assertEquals(seen[0]?.speech, { voice: 'Aoede', format: 'pcm', style: 'warmly' });
+});
+
 Deno.test("a stage after the call can replace the agent's reply before the caller reads it", async () => {
   const seen: ModelRequest[] = [];
   const events: TurnEvent[] = [];
@@ -632,7 +731,7 @@ Deno.test("a stage after the call can replace the agent's reply before the calle
 });
 
 Deno.test("what the called agent cited comes back, and the caller's turn cites it", async () => {
-  const source = { title: 'Kew', uri: 'https://kew.org/monstera', type: 'web' as const };
+  const source = { title: 'Guide', uri: 'https://guide.example/sofa', type: 'web' as const };
   const caller = routedProvider();
   const provider: TurnModel = {
     async *complete(req) {
@@ -720,6 +819,7 @@ function busyResearcher(busy: number, errorKind: ErrorKind = 'unavailable'): Tur
 const KEEPS_GOING: ProfileTurnResumptionSpec = {
   autoContinue: ['provider_error'],
   maxContinues: 1,
+  partialReply: 'retract',
 };
 
 Deno.test('a called agent whose model fails mid-work picks up where it stopped', async () => {
@@ -740,6 +840,54 @@ Deno.test('a called agent whose model fails mid-work picks up where it stopped',
     resumed.map((event) => event.attributes),
     [{ step: 2, resume: 1, stop: 'provider_error', error: 'HTTP 503: busy' }],
   );
+});
+
+/** The researcher writes `half`, then its model fails, then its next call writes `rest`. */
+function halfThenBusy(half: string, rest: string): TurnModel {
+  const caller = routedProvider();
+  let researcherStep = 0;
+  return {
+    async *complete(req) {
+      await Promise.resolve();
+      if (!isResearcher(req)) {
+        yield* caller.complete(req);
+        return;
+      }
+      researcherStep += 1;
+      if (researcherStep === 1) {
+        yield { type: 'text', text: half };
+        yield { type: 'error', errorKind: 'unavailable', errorInternal: 'HTTP 503: busy' };
+        return;
+      }
+      yield { type: 'text', text: rest };
+    },
+  };
+}
+
+function draftText(events: TurnEvent[]): string {
+  return toolPhases(events, 'draft')
+    .map((tool) => (tool as { text: string }).text)
+    .join('');
+}
+
+Deno.test("a called agent's words withdrawn by a re-send end its drafts, and its answer is the re-sent call's", async () => {
+  const events = await collect(
+    scopeWith({}, [], KEEPS_GOING),
+    halfThenBusy('Room', 'Room reads 22%.'),
+  );
+  assertEquals(draftText(events), 'Room');
+  const [done] = toolPhases(events, 'complete');
+  assertEquals((done as { output?: unknown }).output, { text: 'Room reads 22%.' });
+});
+
+Deno.test("a called agent that goes on from its failed call's words keeps drafting them as one reply", async () => {
+  const events = await collect(
+    scopeWith({}, [], { ...KEEPS_GOING, partialReply: 'continue' }),
+    halfThenBusy('Room reads', ' 22%.'),
+  );
+  assertEquals(draftText(events), 'Room reads 22%.');
+  const [done] = toolPhases(events, 'complete');
+  assertEquals((done as { output?: unknown }).output, { text: 'Room reads 22%.' });
 });
 
 Deno.test('a called agent still failing after its re-sends fails the call with the reason', async () => {
@@ -843,7 +991,7 @@ Deno.test('fieldText puts the host line on an input field, and refuses a field t
   const scope = scopeWith({ fieldText: { text: 'The question, whole.' } });
   const tool = scope.tools.get('ask_researcher');
   assertEquals(tool?.type === 'agent' ? tool.inputSchema.properties : undefined, {
-    text: { type: 'string', pattern: '\\S', description: 'The question, whole.' },
+    text: { type: 'string', description: 'The question, whole.' },
   });
   assertThrows(
     () => scopeWith({ fieldText: { voice: 'Speech.' } }),
@@ -856,7 +1004,7 @@ Deno.test('a host field reaches the hook and never the called agent', async () =
   const scope = scopeWith({ hostFields: { media: z.string().describe('A stored file.') } });
   const tool = scope.tools.get('ask_researcher');
   assertEquals(tool?.type === 'agent' ? tool.inputSchema.properties : undefined, {
-    text: { type: 'string', pattern: '\\S' },
+    text: { type: 'string' },
     media: { type: 'string', description: 'A stored file.' },
   });
   const calls: AgentCall[] = [];
@@ -937,15 +1085,28 @@ Deno.test('a host-only channel is out of the model input, and the hook still sen
   );
 });
 
-Deno.test("a hook that throws ends the caller's turn with its error", async () => {
-  await assertRejects(
-    () =>
-      collect(scopeWith(), routedProvider(), () => {
-        throw new Error('storage read failed');
-      }),
-    Error,
-    'storage read failed',
+Deno.test('a hook that throws fails the call as not started, and the caller goes on', async () => {
+  const events = await collect(scopeWith(), routedProvider(), () => {
+    throw new Error('storage read failed');
+  });
+  const [failed] = toolPhases(events, 'error');
+  assert(failed?.phase === 'error');
+  assertEquals(
+    [failed.failure.code, failed.failure.message],
+    ['hook_failed', 'This tool call did not run: the app hit an error before it could start.'],
   );
+  assertEquals(
+    events.flatMap((event) =>
+      event.type === 'hook_failed' ? [[event.hook, event.callId, event.errorInternal]] : [],
+    ),
+    [['onAgentCall', failed.callId, 'storage read failed']],
+  );
+  assertEquals(
+    events.some((event) => event.type === 'error'),
+    false,
+  );
+  const done = events.find((event) => event.type === 'done');
+  assertEquals(done?.type === 'done' && done.stop?.kind, 'completed');
 });
 
 /** What the researcher's `lookup` read as `ctx.host`, on a turn whose own host is set. */
@@ -971,6 +1132,99 @@ Deno.test("a called agent's tools read the host the hook gives", async () => {
 Deno.test("a called agent's tools read no host when the hook gives none", async () => {
   assertEquals(await hostSeenByAgentTools(), [undefined]);
   assertEquals(await hostSeenByAgentTools(() => ({})), [undefined]);
+});
+
+/** The tools the researcher was offered, when its `lookup` is only on the web path. */
+async function researcherToolsOnWeb(onAgentCall?: AgentCallHook): Promise<string[]> {
+  const scope = createKernelScope();
+  scope.tools.register({
+    type: 'function',
+    name: 'lookup',
+    description: 'Look something up.',
+    category: 'test',
+    access: 'read-only',
+    paths: ['web'],
+    loadTier: 'T0',
+    permission: 'auto',
+    input: z.object({}),
+    output: z.object({ found: z.string() }),
+    handler: () => ({ found: 'fact' }),
+  });
+  scope.profiles.register(textProfile(RESEARCHER, RESEARCHER_SYSTEM, ['lookup']));
+  scope.tools.register(agentTool());
+  scope.profiles.register(textProfile(CALLER, 'You help.', ['ask_researcher']));
+  const offered: string[] = [];
+  const routed = routedProvider();
+  const provider: TurnModel = {
+    complete(req) {
+      if (isResearcher(req)) offered.push(...(req.wireTools ?? []).map((tool) => tool.name));
+      return routed.complete(req);
+    },
+  };
+  const req = {
+    profile: CALLER,
+    input: { text: 'Help' },
+    path: 'web',
+    ...(onAgentCall ? { onAgentCall } : {}),
+  };
+  for await (const _ of runScopedTurn(scope, req, provider)) {
+    // why: The turn runs to its end; only what the researcher was offered is checked.
+  }
+  return offered;
+}
+
+Deno.test("a called agent's turn runs on the path the hook gives", async () => {
+  assertEquals(await researcherToolsOnWeb(() => ({ path: 'web' })), ['lookup']);
+});
+
+Deno.test("a called agent's turn has no path when the hook gives none", async () => {
+  assertEquals(await researcherToolsOnWeb(), []);
+  assertEquals(await researcherToolsOnWeb(() => ({})), []);
+});
+
+/** The lines the researcher's turn was sent when its profile has one line for each topic. */
+async function researcherLines(onAgentCall?: AgentCallHook): Promise<string> {
+  const scope = createKernelScope();
+  scope.profiles.register(
+    defineProfile({
+      ...textProfile(RESEARCHER, RESEARCHER_SYSTEM, []),
+      identity: {
+        handle: RESEARCHER,
+        options: { topic: { choices: [{ value: 'room' }, { value: 'light' }] } },
+        system: [
+          RESEARCHER_SYSTEM,
+          'when topic is room: Read room.',
+          'when topic is light: Read light.',
+        ],
+      },
+    }),
+  );
+  scope.tools.register(agentTool());
+  scope.profiles.register(textProfile(CALLER, 'You help.', ['ask_researcher']));
+  let system = '';
+  const routed = routedProvider();
+  const provider: TurnModel = {
+    complete(req) {
+      if (isResearcher(req)) system = req.system;
+      return routed.complete(req);
+    },
+  };
+  const req = { profile: CALLER, input: { text: 'Help' }, ...(onAgentCall ? { onAgentCall } : {}) };
+  for await (const _ of runScopedTurn(scope, req, provider)) {
+    // why: The turn runs to its end; only the researcher's lines are checked.
+  }
+  return system;
+}
+
+Deno.test("a called agent's when lines read the options the hook gives", async () => {
+  const system = await researcherLines(() => ({ options: { topic: 'room' } }));
+  assertEquals(system.includes('Read room.'), true);
+  assertEquals(system.includes('Read light.'), false);
+});
+
+Deno.test("a called agent's when lines fit none when the hook gives no options", async () => {
+  const system = await researcherLines();
+  assertEquals(system.includes('Read room.') || system.includes('Read light.'), false);
 });
 
 Deno.test("a stop on the caller stops its called agent, and the caller's turn ends after the agent's", async () => {
@@ -1274,4 +1528,59 @@ Deno.test("what an agent tool's call shows the person is read at tool_shown_agen
   assertEquals((complete as { output: unknown }).output, labelText('detect.shown_blocked', {}));
   const [event] = guardrailAt(events, 'tool_shown_agent');
   assertEquals([event?.action, event?.hits[0]?.rule], ['block', 'detect.credentials']);
+});
+
+Deno.test("a crash inside a detached agent's turn reaches the host's background service", async () => {
+  const scope = scopeWith({ background: 'always' }, ['lookup']);
+  const memory = createMemoryToolExecution();
+  let begins = 0;
+  const execution = {
+    ...memory,
+    begin: (...args: Parameters<typeof memory.begin>) => {
+      begins += 1;
+      if (begins > 1) throw new Error('child store down');
+      return memory.begin(...args);
+    },
+  };
+  const handles: ToolBackgroundHandle[] = [];
+  const late: TurnEvent[] = [];
+  let researcherStep = 0;
+  const model: TurnModel = {
+    async *complete(req) {
+      await Promise.resolve();
+      if (!isResearcher(req)) {
+        yield { type: 'tokens', tokens: CALLER_TOKENS };
+        if (!JSON.stringify(req.history).includes('still running')) {
+          yield {
+            type: 'tool',
+            tool: { name: 'ask_researcher', arguments: { text: 'q' }, callId: 'call_0' },
+          };
+          return;
+        }
+        yield { type: 'text', text: 'Looking into it.' };
+        return;
+      }
+      researcherStep += 1;
+      yield { type: 'tokens', tokens: RESEARCHER_TOKENS };
+      if (researcherStep === 1) {
+        yield { type: 'tool', tool: { name: 'lookup', arguments: {}, callId: 'child' } };
+        return;
+      }
+      yield { type: 'text', text: 'found' };
+    },
+  };
+  const background = {
+    detached: (handle: ToolBackgroundHandle) => handles.push(handle),
+    event: (event: TurnEvent) => {
+      late.push(event);
+    },
+  };
+  await Array.fromAsync(
+    runScopedTurn(scope, { profile: CALLER, input: { text: 'Go' }, execution, background }, model),
+  );
+  await handles[0]?.done;
+  const crashes = late.flatMap((e) =>
+    e.type === 'hook_failed' ? [[e.hook, e.errorInternal]] : [],
+  );
+  assertEquals(crashes, [['execution', 'child store down']]);
 });

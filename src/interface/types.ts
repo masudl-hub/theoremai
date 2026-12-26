@@ -1,10 +1,18 @@
 import type { Boundary } from '../guardrails/boundaries.ts';
-import type { DetectAction, DetectMatrix, Detector, UrlDetector } from '../guardrails/detectors.ts';
+import type {
+  ContentOf,
+  DetectAction,
+  DetectMatrix,
+  Detector,
+  UrlDetector,
+} from '../guardrails/detectors.ts';
 import type { GuardrailEvent } from '../guardrails/event-schemas.ts';
 import type { LabelOverrides } from '../guardrails/labels.ts';
 import type { ResolvedGuardrailPolicy } from '../guardrails/types.ts';
+import type { JsonObject } from '../kernel/json.ts';
+import type { AskResponse } from '../kernel/tools/ask/answers.ts';
 import type { ProfileToolsSpec, ToolCallEdit, ToolPhaseEvent } from '../kernel/tools/types.ts';
-import type { ReasoningPart } from '../kernel/turn-events.ts';
+import type { ReasoningPart, RenderedItem, ToolFailure } from '../kernel/turn-events.ts';
 import type {
   AttachmentValidationIssue,
   CompactionSpec,
@@ -24,6 +32,8 @@ import type {
   TurnStop,
   TurnTokens,
 } from '../kernel/types.ts';
+import type { UserPart } from '../kernel/user-parts.ts';
+import type { MediaInputKind, ToolAccess } from '../kernel/vocabulary.ts';
 import type { ResolvedObservabilityPolicy } from '../observability/types.ts';
 
 /** What a URL detector lets through besides the given URLs, with its defaults applied. */
@@ -51,6 +61,8 @@ export interface HostDetectorView {
   names: string[];
   /** Whether it also reads with a function of the host's. */
   find: boolean;
+  /** Which tools' content for the person it reads. Absent: it reads everything. */
+  contentOf?: ContentOf;
 }
 
 /** Guardrails visible to UI — a host detector's `find` is told of, not sent. */
@@ -78,7 +90,10 @@ export type ProfileObservabilityView = Pick<
 /** Resolved `inputs` — `ProfileInputsSpec` plus `acceptAttr` for file pickers. */
 export interface ProfileInputsInterface {
   text: boolean;
-  attachments: { accept: string[]; acceptAttr: string } | null;
+  /** The longest text, in characters as JavaScript counts them, one message may send, counted as the agent receives it, after the page's redaction. */
+  maxTextChars?: number;
+  /** `anotherDevice`: the composer offers taking a photo or video on another device. */
+  attachments: { accept: string[]; acceptAttr: string; anotherDevice: boolean } | null;
   voice: { accept: string[] } | null;
   maxFiles?: number;
   maxBytes?: number;
@@ -93,7 +108,10 @@ export interface ProfileInputsInterface {
  * A tool's definition (handler, schemas, endpoint, headers) stays on the host; `t1Policy` too.
  * `page` names the tools the page answers (`answeredBy: 'page'`): the page needs a function for each.
  */
-export type ProfileToolsView = Pick<ProfileToolsSpec, 'allow' | 't2Loader' | 'parallel'> & {
+export type ProfileToolsView = Pick<
+  ProfileToolsSpec,
+  'allow' | 't2Loader' | 'parallel' | 'showData'
+> & {
   page: string[];
 };
 
@@ -184,6 +202,8 @@ export type TranscriptBlockKind =
   | 'thought'
   | 'text'
   | 'tool'
+  | 'tool-end'
+  | 'client-renderable'
   | 'structured'
   | 'media'
   | 'grounding'
@@ -191,17 +211,27 @@ export type TranscriptBlockKind =
   | 'evidence'
   | 'guardrail'
   | 'late-results'
+  | 'resumed'
   | 'error'
   | 'turn-done';
 
 export interface TranscriptBlockBase {
   id: string;
   kind: TranscriptBlockKind;
+  /**
+   * The app's own values for this block, such as the id of the row it is saved as. Theorem keeps
+   * them with the block and never reads them, and the model never sees them.
+   */
+  host?: JsonObject;
 }
 
 export interface UserTextBlock extends TranscriptBlockBase {
   kind: 'user-text';
   text: string;
+  /** The message's words and refs, when it names the host's objects; `text` is their plain copy. */
+  parts?: UserPart[];
+  /** The person's answers to a card of questions; `text` is them in words, as the model read them. */
+  answers?: AskResponse;
 }
 
 export interface UserAttachmentBlock extends TranscriptBlockBase {
@@ -209,8 +239,17 @@ export interface UserAttachmentBlock extends TranscriptBlockBase {
   name: string;
   mimeType: string;
   sizeBytes: number;
-  /** Optional base64 payload for inline image/audio preview in the host UI. */
+  /** Optional base64 payload for inline image/audio preview in the host UI. Absent when `uri` is set. */
   data?: string;
+  /**
+   * A file the app saved, shown through the app's own resolver as a tool's reference is: never a
+   * `src` itself. Absent when `data` is set.
+   */
+  uri?: string;
+  /** The kind of media `uri` names. */
+  type?: MediaInputKind;
+  /** The app's own values for the file, passed to its resolver with `uri`; Theorem does not read them. */
+  metadata?: Record<string, unknown>;
 }
 
 export interface ThoughtBlock extends TranscriptBlockBase {
@@ -223,13 +262,37 @@ export interface TextBlock extends TranscriptBlockBase {
   text: string;
 }
 
-/** Where a call stands: the latest phase that changes its status. */
-export type ToolCallState = Extract<
-  ToolPhaseEvent,
-  { phase: 'running' | 'gate' | 'background' | 'complete' | 'error' | 'cancel' }
->;
+/**
+ * A saved call as a host found it from its own records after its run ended; the kernel never emits
+ * it. `background`: the call went on as a job, `ToolCall.operationId` names it, and the job's end
+ * follows as a `tool-end` block. `complete` and `error`: the call ended where its run left it
+ * running, as the host's record of it holds. `readBack`: what the model read of the call, when the
+ * host holds those words; history leaves a call with none out.
+ */
+export type ToolCallHostState = Pick<ToolPhaseEvent, 'name' | 'callId' | 'at'> & {
+  setBy: 'host';
+  readBack?: string;
+} & (
+    | { phase: 'background' }
+    | { phase: 'complete'; output: unknown; activityPast?: string }
+    | { phase: 'error'; failure: ToolFailure; activityPast?: string }
+  );
+
+/** Where a call stands: the latest phase that changes its status, or what a host found of it. */
+export type ToolCallState =
+  | Extract<
+      ToolPhaseEvent,
+      { phase: 'running' | 'gate' | 'background' | 'complete' | 'error' | 'cancel' }
+    >
+  | ToolCallHostState;
 
 /** invariant: An issued operation joins its request and phases; historical calls use callId. */
+/** A call that went on in the background: `ToolCall.detached`. */
+export interface ToolCallDetached {
+  at: number;
+  readBack?: string;
+}
+
 export interface ToolCall {
   operationId?: string;
   name: string;
@@ -245,12 +308,19 @@ export interface ToolCall {
   reasoning?: ReasoningPart[];
   /** The call's `ToolCallRequest.stepId`: calls sharing it replay as one assistant message. */
   stepId?: string;
+  /** The call's `ToolCallRequest.renders`: the item it draws for the person. */
+  renders?: RenderedItem;
   /** The user's edit on approval; `to` is what ran. */
   edited?: ToolCallEdit;
-  /** What the call is doing, in the tool's words, from its last `running` phase. */
+  /** What the call is doing, in the tool's words: from the call's first event, then from its last `running` phase. */
   activity?: string;
   /** What the call did, from its `complete` phase, or that it failed, from its `error` phase. */
   activityPast?: string;
+  /**
+   * The call's access, from its first event, then from its last `running` phase. Absent: no tool had
+   * the call's name, the tool could not pick one for this input, or the call was saved without it.
+   */
+  access?: ToolAccess;
   /**
    * While the call runs: what the tool has written of its output so far, from its `draft` phases
    * (an agent tool's: its agent's reply). Gone once the call settles; `state` has the output.
@@ -262,14 +332,64 @@ export interface ToolCall {
   startedAt?: number;
   /** When it last settled: complete, failed, cancelled, or gated (epoch ms). */
   endedAt?: number;
-  artifacts: unknown[];
+  /**
+   * Set once the call went on in the background, and kept after it ends: when it detached (epoch
+   * ms), and what the model read as its result then. History replays that read-back, whatever the
+   * call's end, because the model read the end later, in its own message.
+   */
+  detached?: ToolCallDetached;
   /** An agent tool's: the calls its agent made, in order, from the call's `progress` phases. */
   steps?: ToolCall[];
+  /**
+   * Set once the call ran again after its sign-in gate (`auth`), and kept after it ends: the
+   * service and slot the person signed in to, and when the call went on (epoch ms).
+   */
+  signedIn?: ToolCallSignedIn;
 }
 
+/** A sign-in the call passed: `ToolCall.signedIn`. */
+export interface ToolCallSignedIn {
+  service: string;
+  slot: string;
+  at: number;
+}
+
+/** A tool call, at its place in the transcript. */
 export interface ToolBlock extends TranscriptBlockBase {
   kind: 'tool';
   tool: ToolCall;
+}
+
+/**
+ * How a call that went on in the background ended, at the place in the transcript where it ended.
+ * The call's own `tool` block stays as it detached; `tool.operationId` joins the two. Its place is
+ * where it stands among the blocks. History skips it: the model reads the end in `late-results`.
+ */
+export interface ToolEndBlock extends TranscriptBlockBase {
+  kind: 'tool-end';
+  /** The call as it ended. */
+  tool: ToolCall;
+}
+
+/**
+ * What a tool's call made for the person (`clientRenderable`), for the page to draw. It is shown
+ * whatever `tools.showData` says. A reply can hold several; a call that draws one again changes its
+ * block in place and keeps its `id`. A host never saves the block: `withClientRenderables` builds it
+ * from the saved calls.
+ */
+export interface ClientRenderableBlock extends TranscriptBlockBase {
+  kind: 'client-renderable';
+  /** The tool's name. */
+  name: string;
+  /** The call it shows: the one writing `draft`, else the one that made `content`. */
+  callId: string;
+  /** The declared fields of the last call that completed. Absent until one has. */
+  content?: Record<string, unknown>;
+  /**
+   * The text fields a call is writing now, as far as they have come. With `content` beside it, the
+   * call draws it again: `content` is what stood there before, and stays if the call fails.
+   */
+  draft?: Record<string, string>;
 }
 
 export interface StructuredBlock extends TranscriptBlockBase {
@@ -286,12 +406,21 @@ export interface StructuredBlock extends TranscriptBlockBase {
 export interface MediaBlock extends TranscriptBlockBase {
   kind: 'media';
   mimeType: string;
-  /** Base64 for media a model generated, a tool returned or a person attached. Absent when `url` is set. */
+  /** Base64 for media a model generated, a tool returned or a person attached. Absent when `uri` is set. */
   data?: string;
-  /** Remote URL from completed tool output or a tool's media part. Absent when `data` is set. */
-  url?: string;
-  /** A smaller copy of `url` for previews, when the tool output offered one. */
-  previewUrl?: string;
+  /**
+   * A reference a tool returned, `{ type, mimeType, uri }`. The model never read it, and it is
+   * never a `src` itself: only what the app's own resolver makes of it is shown. Absent when `data` is set.
+   */
+  uri?: string;
+  /** The kind of media `uri` names, as the tool gave it. */
+  type?: MediaInputKind;
+  /** A tool returned it, rather than a model generating it or a person attaching it. */
+  fromTool?: true;
+  /** The tool sent it to the person: a reference always is; media bytes when the tool said `sent: true`. */
+  sent?: true;
+  /** The tool's own values for the file, as it gave them in the part's `metadata`. */
+  metadata?: Record<string, unknown>;
 }
 
 export interface GroundingBlock extends TranscriptBlockBase {
@@ -322,12 +451,26 @@ export interface GuardrailBlock extends TranscriptBlockBase {
 }
 
 /**
- * The message `input.lateResults` put in the conversation, as the model read it. Theorem's own
+ * The message `TurnRequest.lateResults` put in the conversation, as the model read it. Theorem's own
  * transcript shows nothing for it: the block keeps it in a history rebuilt from blocks.
  */
 export interface LateResultsBlock extends TranscriptBlockBase {
   kind: 'late-results';
   text: string;
+  /** The calls whose results the message holds. */
+  operationIds: string[];
+  /** They landed inside a reply; otherwise they opened one. */
+  inReply: boolean;
+}
+
+/**
+ * A reply whose model call failed part-way and went on from the words it had shown
+ * (`resend` with reply `continued`): `message` is the profile's notice. It comes before the words it
+ * marks, as a guardrail's decision does, so the words stay one block.
+ */
+export interface ResumedBlock extends TranscriptBlockBase {
+  kind: 'resumed';
+  message: string;
 }
 
 export interface ErrorBlock extends TranscriptBlockBase {
@@ -357,6 +500,8 @@ export type TranscriptBlock =
   | ThoughtBlock
   | TextBlock
   | ToolBlock
+  | ToolEndBlock
+  | ClientRenderableBlock
   | StructuredBlock
   | MediaBlock
   | GroundingBlock
@@ -364,6 +509,7 @@ export type TranscriptBlock =
   | EvidenceBlock
   | GuardrailBlock
   | LateResultsBlock
+  | ResumedBlock
   | ErrorBlock
   | TurnDoneBlock;
 
@@ -376,7 +522,7 @@ export interface PendingAttachment {
   data?: string;
 }
 
-/** Whether the pending attachments pass the profile's limits, and the issues if not. */
+/** Whether the draft's text and pending attachments pass the profile's limits, and the issues if not. */
 export interface AttachmentValidationResult {
   ok: boolean;
   issues: AttachmentValidationIssue[];
@@ -385,6 +531,10 @@ export interface AttachmentValidationResult {
 /** What the user has composed and not yet sent. */
 export interface UserTurnDraft {
   text?: string;
+  /** The message's words and refs; when given, `text` is written from them. */
+  parts?: UserPart[];
+  /** The person's answers to the open card (`answersDraft` writes `text` from them). */
+  answers?: AskResponse;
   attachments?: PendingAttachment[];
   voice?: PendingAttachment[];
 }

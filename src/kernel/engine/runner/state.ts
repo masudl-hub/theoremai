@@ -6,23 +6,34 @@ import {
   turnDestinations,
 } from '../../../guardrails/destinations.ts';
 import { addSeenUrls, type GivenUrlSets, givenUrlSets } from '../../../guardrails/egress-urls.ts';
+import { TheoremError } from '../../../guardrails/error.ts';
 import { labelText } from '../../../guardrails/labels.ts';
-import { isLateResult, readToolData } from '../../../guardrails/tool-fence.ts';
+import {
+  isLateResult,
+  landedInReply,
+  lateResultIds,
+  lateResultsMessage,
+  readToolData,
+} from '../../../guardrails/tool-fence.ts';
 import type { OwnTools } from '../../../guardrails/tool-leak.ts';
 import { isRemoteOrigin, recordTaint, wrapToolData } from '../../../guardrails/tool-result.ts';
 import type { GuardrailHit, TurnTaint } from '../../../guardrails/types.ts';
 import type { SpanHandle } from '../../../observability/trace-span.ts';
 import type { AgentCaller } from '../../tools/agent.ts';
 import type { ToolBackgroundSupport } from '../../tools/background.ts';
+import { RenderedItems } from '../../tools/client-renderable.ts';
 import { originOfTool } from '../../tools/execute.ts';
+import { NO_TURN_CALLS, type TurnCalls } from '../../tools/loop-guard.ts';
 import { isFramedToolFailure } from '../../tools/model-text.ts';
 import type { ToolOperationOutcome } from '../../tools/operation.ts';
 import { ownToolsOf } from '../../tools/project.ts';
 import type { ToolRegistry } from '../../tools/registry.ts';
 import type { SteerQueue } from '../../tools/steer.ts';
+import type { ModelToolResult } from '../../tools/types.ts';
 import type { MediaRefused } from '../../turn-events.ts';
 import type {
   InteractionPart,
+  LateResultsSource,
   ModelBinding,
   Profile,
   ResolvedGeneration,
@@ -32,6 +43,9 @@ import type {
   TurnStop,
   TurnToolResult,
 } from '../../types.ts';
+import { partialJsonObject } from '../../util/partial-json.ts';
+import type { TurnInjectStage } from '../../vocabulary.ts';
+import type { RefusedMediaTry } from './refused-media.ts';
 import type { ItemFailure } from './schema-validation.ts';
 import type { CallUsage } from './usage.ts';
 
@@ -59,11 +73,24 @@ interface StepExecutionState {
   turnStart: number;
   /** Set by a retry: from then on the model reads this turn only, from `turnStart`. */
   turnOnly?: boolean;
+  /**
+   * Where the turn's opening message is in `currentHistory`: the user's input with the host's and
+   * the page's context before it, which a `post_step` `context` rewrites. Unset when the turn opened
+   * without one (a run that goes on from a tool result).
+   */
+  openingAt?: number;
+  /** This run goes on with a reply an earlier run began (`continuesReply`). */
+  continuesReply?: boolean;
   stepCount: number;
   /** Model calls sent again this turn under the profile's resumption (`executeResumedStep`). */
   resumes: number;
-  /** A refused call was sent without its files this turn; a turn tries that once. */
-  triedWithoutMedia?: boolean;
+  /**
+   * The model call being sent goes on from the words of the one that failed before it
+   * (`partialReply` `continue`): its text joins the reply with no break.
+   */
+  goesOnFromFailedCall?: true;
+  /** The files this turn's refused calls went without: each type the provider named once, or every file once. */
+  mediaTry?: RefusedMediaTry;
   mediaRefused?: MediaRefused;
   allEmittedEvents: TurnEvent[];
   attemptEvents: TurnEvent[];
@@ -86,8 +113,8 @@ interface StepExecutionState {
   replyMessages: { message: TurnHistoryMessage; at: number }[];
   /** The tool call this attempt was writing when the output limit cut its arguments off. */
   cutOffCall?: { name: string; text: string };
-  /** The message `input.lateResults` opened, until the run can emit it. */
-  lateResults?: string;
+  /** Gives the late results the turn reads at its moments (`TurnRequest.lateResults`). */
+  lateResults?: LateResultsSource;
   /** The canary opening the last provider call ended on, read in front of the next call's reply. */
   canaryCarry?: string;
   /** What the last provider call's thoughts ended on, read in front of the next call's thoughts. */
@@ -96,6 +123,10 @@ interface StepExecutionState {
   promptLeaks?: GuardrailHit[];
   /** Untrusted content read so far, so a later tool call is judged against all the turn ingested. */
   taint?: TurnTaint;
+  /** The model's calls so far this run, for the loop guard (`tools.loopGuard`). */
+  calls: TurnCalls;
+  /** What this reply's tool calls have drawn for the person, by number. */
+  rendered: RenderedItems;
   /** The destinations the turn has read, by who wrote them, so a tool call's own are judged against them. */
   destinations: TurnDestinations;
   /** Every URL the model has been given this turn (`GuardrailContext.givenUrls`). */
@@ -110,6 +141,8 @@ interface StepExecutionState {
   toolResults: TurnToolResult[];
   /** Last provider stop from a discarded provider `done` event. */
   lastStop?: TurnStop;
+  /** A `post_tool` stage ended this attempt: no model step follows, and `before_end` does not run. */
+  endedByStage?: true;
   providerState?: import('../../checkpoint.ts').ProviderCheckpoint;
   /** Usage of the last model call; a continuation's prompt estimate extends it. */
   lastCall?: CallUsage;
@@ -120,8 +153,6 @@ interface PendingItemFix {
   /** The reply the items were refused in; the rewritten ones go back into it. */
   reply: unknown;
   refused: ItemFailure[];
-  /** The profile's own structured schema, put back once the rewrite returns. */
-  structured: ResolvedGeneration['structured'];
 }
 
 interface AttemptFlowState {
@@ -154,10 +185,19 @@ function continuesReply({ continueFrom, input }: TurnRequest): boolean {
   return input?.history?.at(-1)?.role === 'tool';
 }
 
-/** The reply's part of the history. Late results that opened it stand before its first message. */
+/**
+ * The reply's part of the history. Late results that opened it stand before its first message; a
+ * late result that landed inside it is part of it.
+ */
 function replyTail(history: readonly TurnHistoryMessage[]): readonly TurnHistoryMessage[] {
-  let start = history.findLastIndex((message) => message.role === 'user');
-  while (start > 0 && isLateResult(history[start - 1] as TurnHistoryMessage)) start -= 1;
+  let start = history.findLastIndex(
+    (message) => message.role === 'user' && !landedInReply(message),
+  );
+  while (start > 0) {
+    const before = history[start - 1] as TurnHistoryMessage;
+    if (!isLateResult(before) || landedInReply(before)) break;
+    start -= 1;
+  }
   return history.slice(Math.max(start, 0));
 }
 
@@ -184,41 +224,102 @@ function carryReplyReads(state: StepExecutionState, history: readonly TurnHistor
   }
 }
 
-/**
- * A late result is read as a tool's result, so its message is no one's word to the model.
- * invariant: A history holds a late result once, however often the host passes it. Its marks count on each run.
- */
-function openLateResults(
+/** Numbers what the reply drew before it paused as the run before did, from the calls it made. */
+function carryRenderedItems(
   state: StepExecutionState,
-  outcomes: readonly ToolOperationOutcome[],
-  labels: Profile['labels'],
+  history: readonly TurnHistoryMessage[],
 ): void {
-  if (outcomes.length === 0) return;
-  const blocks = outcomes.map(({ event, replay }) => {
-    const { name, readBack = '' } = event.tool;
+  for (const { tool_calls } of replyTail(history)) {
+    for (const { id, function: call } of tool_calls ?? []) {
+      const tool = state.tools.get(call.name);
+      if (tool) state.rendered.take(tool, partialJsonObject(call.arguments), id);
+    }
+  }
+}
+
+/**
+ * Those of `outcomes` that `history` does not hold yet, each once.
+ *
+ * invariant: A history holds a late result once, however often the host gives it.
+ */
+function unreadLateResults(
+  history: readonly TurnHistoryMessage[],
+  outcomes: readonly ToolOperationOutcome[],
+): ToolOperationOutcome[] {
+  const read = new Set(history.flatMap(lateResultIds));
+  return outcomes.filter(({ event }) => {
+    const { operationId } = event.tool;
+    if (!operationId) {
+      // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+      throw new TheoremError('request', 'A late result needs the operationId of its call');
+    }
+    if (read.has(operationId)) return false;
+    read.add(operationId);
+    return true;
+  });
+}
+
+/** One late result as the model reads it, and what it read, for the reader's marks. */
+export interface LateResultRead {
+  readBack: string;
+  result: ModelToolResult | undefined;
+}
+
+/**
+ * The text the model reads for `unread`: each result fenced as a tool's result, under its tool's
+ * name. A text turn and a live call land the same text.
+ */
+function lateResultsText(
+  unread: readonly ToolOperationOutcome[],
+  labels: Profile['labels'],
+): { text: string; operationIds: string[]; reads: LateResultRead[] } {
+  const blocks = unread.map(({ event, replay }) => {
+    const { name, operationId = '', readBack = '' } = event.tool;
     const result = replay.modelResult;
     const provenance = result?.provenance ?? { origin: 'local' as const, tool: name, depth: 1 };
+    const fenced =
+      readToolData(readBack).length > 0 ? readBack : wrapToolData(readBack, provenance);
+    return {
+      operationId,
+      read: { readBack, result },
+      text: `${labelText('tool.late_result', { tool: name }, labels)}\n${fenced}`,
+    };
+  });
+  return {
+    text: blocks.map((block) => block.text).join('\n\n'),
+    operationIds: blocks.map((block) => block.operationId),
+    reads: blocks.map((block) => block.read),
+  };
+}
+
+/**
+ * Puts `unread` (from {@linkcode unreadLateResults}) into turn history as one message, and gives
+ * what it put there. A late result is read as a tool's result, so its message is no one's word to
+ * the model. Its marks count on each run.
+ */
+function landLateResults(
+  state: StepExecutionState,
+  unread: readonly ToolOperationOutcome[],
+  labels: Profile['labels'],
+  stage: TurnInjectStage,
+): { text: string; operationIds: string[]; inReply: boolean } {
+  const { text, operationIds, reads } = lateResultsText(unread, labels);
+  for (const { readBack, result } of reads) {
     if (result?.provenance) {
       state.taint = recordTaint(state.taint, result.provenance, result.suspicious);
       addResultDestinations(state.destinations, result, result.provenance);
     }
     addSeenUrls(state.givenUrls.tools, readBack);
-    const fenced =
-      readToolData(readBack).length > 0 ? readBack : wrapToolData(readBack, provenance);
-    return `${labelText('tool.late_result', { tool: name }, labels)}\n${fenced}`;
-  });
-  const unread = blocks.filter(
-    (block) =>
-      !state.currentHistory.some(
-        (message) => isLateResult(message) && message.content?.includes(block),
-      ),
-  );
-  if (unread.length === 0) return;
-  const text = unread.join('\n\n');
-  const message: TurnHistoryMessage = { role: 'user', content: text };
+  }
+  // why: At the opening, a reply is under way when the person's message came first or an earlier run began it.
+  const inReply =
+    stage !== 'pre_turn' ||
+    state.continuesReply === true ||
+    state.currentHistory.length > state.turnStart;
+  const message = lateResultsMessage(text, operationIds, inReply);
   state.givenUrls.own.add(message);
   state.currentHistory.push(message);
-  state.lateResults = text;
+  return { text, operationIds, inReply };
 }
 
 /**
@@ -250,6 +351,8 @@ function openTurnState(args: {
     stepCount: 0,
     resumes: 0,
     toolResults: [],
+    calls: NO_TURN_CALLS,
+    rendered: new RenderedItems(),
     allEmittedEvents: args.allEmittedEvents ?? [],
     attemptEvents: [],
     released: '',
@@ -266,11 +369,17 @@ function openTurnState(args: {
   };
   if (profile.type === 'text') {
     if (args.request && continuesReply(args.request)) {
-      carryReplyReads(state, args.request.input?.history ?? []);
+      state.continuesReply = true;
+      const history = args.request.input?.history ?? [];
+      carryReplyReads(state, history);
+      carryRenderedItems(state, history);
     }
+    const before = state.currentHistory.length;
     appendUserInput(state, generation.input);
+    if (state.currentHistory.length > before) state.openingAt = before;
     generation.input = [];
-    openLateResults(state, args.request?.input?.lateResults ?? [], profile.labels);
+    // why: Only a text turn reads late results: an image or speech call reads its input alone.
+    if (args.request?.lateResults) state.lateResults = args.request.lateResults;
   }
   return state;
 }
@@ -286,4 +395,13 @@ function cutConversation(state: StepExecutionState): boolean {
 }
 
 export type { AttemptFlowState, PendingItemFix, StepExecutionState, TurnTraceState };
-export { appendUserInput, cutConversation, modelHistory, openTurnState, recordStepEvent };
+export {
+  appendUserInput,
+  cutConversation,
+  landLateResults,
+  lateResultsText,
+  modelHistory,
+  openTurnState,
+  recordStepEvent,
+  unreadLateResults,
+};

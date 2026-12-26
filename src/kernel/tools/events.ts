@@ -10,10 +10,17 @@ import { recordToolCheck } from '../engine/tool-trace.ts';
 import { type Source, sourceSchema } from '../turn-events.ts';
 import type { TurnEvent, TurnEventOf } from '../types.ts';
 import { isRecord } from '../util/record.ts';
-import { fillActivityLabel, toolNameInWords } from './activity-label.ts';
+import type { ToolAccess } from '../vocabulary.ts';
+import { accessOfParsed, toolAccessForCall } from './access.ts';
+import { fillActivityLabel, type LabelName, toolNameInWords } from './activity-label.ts';
+import type { ClientRenderableContent } from './client-renderable.ts';
 import { formatToolFailureForModel, formatToolResult } from './model-text.ts';
+import { inputForModel } from './model-view.ts';
 import type { ToolOperationClaim } from './operation.ts';
+import { issuePath, schemaIssueDetails } from './schema-issues.ts';
 import type {
+  RegisteredTool,
+  ToolAccessByInput,
   ToolCallRequest,
   ToolContext,
   ToolFailure,
@@ -25,6 +32,15 @@ export type ToolCallBase = Pick<ToolPhaseEvent, 'name' | 'callId'> & {
   operationId?: string;
   /** The call's failed label, from {@linkcode failedActivity}; absent, a failure names the tool. */
   activityFailed?: string;
+  /**
+   * What the approval card says the call wants to do, from the tool's `labels.request` filled from
+   * the input; absent when the tool has no `request` label or a placeholder has no value.
+   */
+  request?: string;
+  /** What the call made for the person, set once the `reply` guardrails read it. */
+  content?: ClientRenderableContent;
+  /** What the model is told after the call's result: the number of the item it drew. */
+  itemNote?: string;
 };
 
 export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -53,11 +69,26 @@ export function failedActivity(
   profileLabels?: LabelOverrides,
   labels?: ToolLabels,
   input?: unknown,
+  labelName?: LabelName,
 ): string {
   return (
-    fillActivityLabel(labels?.activityFailed, { input }) ??
+    fillActivityLabel(labels?.activityFailed, { input }, labelName) ??
     labelText('tool.activity_failed', { tool: toolNameInWords(name) }, profileLabels)
   );
+}
+
+/** The tool's `request` label filled from the input the model sent; undefined when it has none. */
+export function requestOf(
+  labels: ToolLabels | undefined,
+  input: unknown,
+  labelName?: LabelName,
+): string | undefined {
+  return fillActivityLabel(labels?.request, { input }, labelName);
+}
+
+/** `request` as a spreadable field: nothing when the call has none. */
+export function requestField(request: string | undefined): { request?: string } {
+  return request === undefined ? {} : { request };
 }
 
 /** The failed label of the call `base` names. */
@@ -79,6 +110,31 @@ export function failureEvent(
   });
 }
 
+/** What a call's tool says of it, as its events carry it. */
+export type CallFacts = Pick<ToolCallRequest, 'activity' | 'access'>;
+
+function factsOf(
+  labels: ToolLabels | undefined,
+  access: ToolAccess | undefined,
+  input: unknown,
+  labelName: LabelName | undefined,
+): CallFacts {
+  const activity = fillActivityLabel(labels?.activity, { input }, labelName);
+  return { ...(activity ? { activity } : {}), ...(access ? { access } : {}) };
+}
+
+/**
+ * The tool's `activity` label filled from `input` as the model sent it, and the call's access: no
+ * access when no tool has the call's name or the tool cannot pick one for this input.
+ */
+export function callFacts(
+  tool: RegisteredTool | undefined,
+  input: unknown,
+  labelName?: LabelName,
+): CallFacts {
+  return factsOf(tool?.labels, tool && toolAccessForCall(tool, input), input, labelName);
+}
+
 /** The first event of every call. */
 export function toolCallRequestEvent(
   base: ToolCallBase,
@@ -87,7 +143,10 @@ export function toolCallRequestEvent(
     reasoning,
     stepId,
     stepCallCount,
-  }: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount'> = {},
+    renders,
+    activity,
+    access,
+  }: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount' | 'renders'> & CallFacts = {},
 ): TurnEventOf<'tool'> {
   return {
     type: 'tool',
@@ -96,11 +155,23 @@ export function toolCallRequestEvent(
       callId: base.callId,
       ...(base.operationId ? { operationId: base.operationId } : {}),
       arguments: args,
+      ...(activity ? { activity } : {}),
+      ...(access ? { access } : {}),
       ...(reasoning?.length ? { reasoning } : {}),
       ...(stepId ? { stepId } : {}),
       ...(stepCallCount ? { stepCallCount } : {}),
+      ...(renders ? { renders } : {}),
     },
   };
+}
+
+/** What a completed call made for the person; nothing when it made none. */
+export function* clientRenderableEvents(
+  base: ToolCallBase,
+  content: ClientRenderableContent | undefined,
+): Generator<TurnEvent> {
+  if (!content || Object.keys(content).length === 0) return;
+  yield { type: 'client_renderable', callId: base.callId, name: base.name, content };
 }
 
 /** Unique: readers join a call's events by it. */
@@ -147,7 +218,7 @@ export function* sourceEvents(
     if (parsed.success) cited.push(parsed.data);
     else
       invalid.push(
-        `[${String(index)}] ${parsed.error.issues.map((i) => `${i.path.join('.') || 'source'}: ${i.message}`).join('; ')}`,
+        `[${String(index)}] ${parsed.error.issues.map((i) => `${issuePath(i.path) || 'source'}: ${i.message}`).join('; ')}`,
       );
   });
   if (invalid.length > 0) {
@@ -156,18 +227,30 @@ export function* sourceEvents(
   if (cited.length > 0) yield { type: 'citation', sources: cited, callId: base.callId };
 }
 
+export type DispatchedTool = {
+  labels?: ToolLabels;
+  access: ToolAccess | ToolAccessByInput<unknown>;
+  inputSchema?: Record<string, unknown>;
+};
+
 function toolRunningEvent(
-  tool: { labels?: ToolLabels },
+  tool: DispatchedTool,
   rawInput: unknown,
   ctx: ToolContext,
   base: ToolCallBase,
 ): TurnEvent {
   const edited = ctx.resume?.edited;
-  const activity = fillActivityLabel(tool.labels?.activity, { input: rawInput });
   return toolEvent(base, {
     phase: 'running',
-    ...(edited ? { edited: { from: edited.from, to: toolCallArguments(rawInput) } } : {}),
-    ...(activity ? { activity } : {}),
+    ...(edited
+      ? {
+          edited: {
+            from: edited.from,
+            to: toolCallArguments(inputForModel(tool.inputSchema ?? {}, rawInput)),
+          },
+        }
+      : {}),
+    ...factsOf(tool.labels, accessOfParsed(tool, rawInput), rawInput, ctx.labelName),
   });
 }
 
@@ -193,7 +276,7 @@ export class HandOff {
 }
 
 export async function* dispatchToolBody(
-  tool: { labels?: ToolLabels },
+  tool: DispatchedTool,
   input: unknown,
   ctx: ToolContext,
   base: ToolCallBase,
@@ -218,7 +301,7 @@ export function startToolExecution<T>(
         code: 'invalid_input',
         kind: 'bad_response',
         message: labelText('tool.input_invalid', {}, ctx.profile.labels),
-        details: parsed.error.flatten(),
+        details: schemaIssueDetails(parsed.error.issues),
       },
     };
   }

@@ -1,16 +1,24 @@
 import { Banner } from '@astryxdesign/core/Banner';
 import { Center } from '@astryxdesign/core/Center';
-import { type ChatComposerInputHandle, ChatLayout } from '@astryxdesign/core/Chat';
+import {
+  type ChatComposerInputHandle,
+  type ChatComposerStatus,
+  type ChatComposerTrigger,
+  ChatLayout,
+} from '@astryxdesign/core/Chat';
 import { Layout, LayoutContent } from '@astryxdesign/core/Layout';
 import { Text } from '@astryxdesign/core/Text';
 import type { DefinedTheme } from '@astryxdesign/core/theme';
 import { VStack } from '@astryxdesign/core/VStack';
+import type { RefText, UserRef } from '@theoremjs/agents/interface';
 import {
   type ComposerPendingMessage,
   type ComposerProfileInterface,
+  interfaceShowsToolData,
   removeComposerPendingMessage,
 } from '@theoremjs/agents/interface';
-import type { ChatController, PageTools, StatedTurn } from '@theoremjs/web/client';
+import type { JsonObject } from '@theoremjs/agents/kernel';
+import type { ChatController, NotSentMessage, PageTools, StatedTurn } from '@theoremjs/web/client';
 import {
   type ConversationView,
   createHttpTransport,
@@ -29,22 +37,29 @@ import { parseAspectRatio } from '../client/image-output.ts';
 import {
   type SendTextOptions,
   type SentTurn,
+  type TheoremChatState,
   type UseTheoremChatOptions,
+  useChatDraft,
   useTheoremChat,
 } from '../hooks/use-theorem-chat.ts';
 import { useTheoremInterface } from '../hooks/use-theorem-interface.ts';
-import { ChatComposerBar } from './ChatComposerBar.tsx';
-import { ChatTranscript } from './ChatTranscript.tsx';
+import type { AnotherDeviceCaptureOptions } from './AnotherDeviceCaptureDialog.tsx';
+import type { AskComposerOptions } from './AskComposer.tsx';
+import type { ComposerInputComponent, ComposerVoice } from './ChatComposerBar.tsx';
+import { ChatComposerBar, type ComposerLayout } from './ChatComposerBar.tsx';
+import type { ComposerPill, ComposerPillWords, ComposerTrayChevron } from './ChatComposerRow.tsx';
+import { ChatTranscript, type ChatTranscriptProps } from './ChatTranscript.tsx';
 import { useGlide } from './glide.ts';
-import type { TheoremLabels } from './labels.ts';
-import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
-import { MarkdownPluginsProvider } from './markdown-plugins.tsx';
+import type { TheoremLabels, ToolLabelCase } from './labels.ts';
+import { useLabels } from './labels-provider.tsx';
+import type { MediaViewer } from './media-viewer.tsx';
 import { PaneFailure, PaneLoading } from './PaneState.tsx';
 import { SidePanelHeader } from './SidePanel.tsx';
+import { TheoremSurface } from './TheoremSurface.tsx';
 import { useTraceInspector, WithTrace } from './TraceInspectorPanel.tsx';
-import { TheoremThemeProvider } from './theme.tsx';
+import type { ResolveMedia, ToolMediaShown } from './tool-media.tsx';
 
-export type TheoremChatProps = {
+export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
   /** Where `createTheoremHandler` is mounted. Default `/api/theorem`. Ignored when `transport` is set. */
   endpoint?: string;
   /** Extra fetch options for the default HTTP transport (auth headers, custom fetch). */
@@ -61,11 +76,37 @@ export type TheoremChatProps = {
    */
   labels?: TheoremLabels;
   /**
+   * How a tool's activity label is cased where it stands alone: a call's row, a background
+   * pill, a live call's status. Default `'as-written'`: the label as the profile wrote it.
+   * `'sentence'` raises its first character ("Worked for 3.2s" begins the same way). The stored
+   * label never changes.
+   */
+  toolLabelCase?: ToolLabelCase;
+  /**
    * Colour code the reply left untagged: a fence with no language is read and, when it is plainly
    * one of JavaScript, TypeScript, Python, shell, JSON, CSS, HTML, XML, YAML, or Markdown, shown as it.
    * A fence with a language is never changed. Off by default.
    */
   detectCodeLanguage?: boolean;
+  /**
+   * The media a tool returned that the transcript shows: `sent` (default), only what the tool sent
+   * to the person; `all`, every piece the model read as well, for an evaluation view. Media a model
+   * generated and files a person attached always show. Hiding is not withholding: the page still
+   * receives every piece.
+   */
+  media?: ToolMediaShown;
+  /**
+   * Turns a reference a tool sent (`{ type, mimeType, uri }`) into an address the page may load,
+   * under the viewer's own sign-in, or `null`. Without it, or on `null`, the reference shows as a
+   * named file. The model never reads a reference.
+   */
+  resolveMedia?: ResolveMedia;
+  /**
+   * The viewer every picture and video opens in: the transcript's, a tool's, a decision's and a
+   * form field's. It is given the items, which one shows, and whether it is open; each item names
+   * the saved file it came from, when there is one. Default: Astryx's Lightbox, with zoom.
+   */
+  mediaViewer?: MediaViewer;
   /**
    * The value chosen for each of the profile's `inputs.options`, sent with every turn. An option you
    * name is fixed to that value; one you leave out gets a selector in the composer bar, beside
@@ -132,9 +173,20 @@ export type TheoremChatProps = {
   initialVoice?: readonly File[];
   /**
    * The messages the composer starts with set aside: queued, stashed or steering, as
-   * `createComposerPendingMessage` makes them. Read once, when the chat mounts.
+   * `createComposerPendingMessage` makes them, or `keptPending` kept them before a reload. A queued
+   * one sends once the chat has read the conversation and is idle. Read once, when the chat mounts.
    */
   initialPending?: readonly ComposerPendingMessage[];
+  /**
+   * The messages the transcript starts with Not sent, as `ChatState.outgoing` held them before a
+   * reload. Read once, when the chat mounts.
+   */
+  initialNotSent?: readonly NotSentMessage[];
+  /**
+   * The id a message the host saved was sent under, read from the `host` of its blocks. A message
+   * on its way, or Not sent, leaves the transcript once the host shows its own copy.
+   */
+  sentIdOf?: (host: JsonObject) => string | undefined;
   /**
    * Called with each new ref the host issues for the conversation: once the message posts, and
    * again as the reply's runs are saved. Keep the latest to resume the chat later. `undefined`
@@ -149,7 +201,58 @@ export type TheoremChatProps = {
    * through `chatRef`. Gates are still answered in the transcript. Default `true`.
    */
   composer?: boolean;
+  /**
+   * The card of questions the composer grows into once the reply asks the person
+   * (`ask_user_question`), while the reply may go on: its fields, slots, styles and picture
+   * upload. `false` keeps the composer, and the person answers in words.
+   */
+  ask?: false | AskComposerOptions;
+  /**
+   * How the composer is laid out: `stacked` (default), Astryx's composer with the field above its
+   * controls; or `row`, the field and its buttons on one line, with a pill row above it for the
+   * reply in progress and the background jobs. See {@link ComposerLayout}.
+   */
+  composerLayout?: ComposerLayout;
+  /** How the `row` composer's tray chevron shows the tray open; see `ChatComposerBarProps.trayChevron`. */
+  composerTrayChevron?: ComposerTrayChevron;
+  /** The composer's text field; Astryx's `ChatComposerInput` when absent. */
+  composerInput?: ComposerInputComponent;
+  /** The composer field's triggers, such as a list opened by a typed character. */
+  composerTriggers?: ChatComposerTrigger[];
+  /** Writes a ref into the message's text; the ref's id when absent. Give the server the same one. */
+  refText?: RefText;
+  /** Draws a ref, as a chip in the composer and in the person's message. */
+  renderRef?: (ref: UserRef) => ReactNode;
+  /** Stands in for the send button while the composer is empty; see `ChatComposerBarProps.emptyAction`. */
+  composerEmptyAction?: ReactNode;
+  /** Draws the composer's status in place of Theorem's; see `ChatComposerBarProps.renderStatus`. */
+  renderComposerStatus?: (status: ChatComposerStatus) => ReactNode;
+  /** Draws the words of the composer's pills; see `ChatComposerBarProps.renderPillWords`. */
+  renderComposerPillWords?: (said: ComposerPillWords) => ReactNode;
+  /** Draws the composer's voice note, recording and waiting; see `ChatComposerBarProps.renderVoice`. */
+  renderComposerVoice?: (voice: ComposerVoice) => ReactNode;
+  /** The line under the composer; see `ChatComposerBarProps.footnote`. */
+  composerFootnote?: ReactNode;
+  /** The host's own status over the composer, which holds no send; see `ChatComposerBarProps.notice`. */
+  composerNotice?: ChatComposerStatus | null;
+  /** Photos and videos taken on another device; see `ChatComposerBarProps.anotherDevice`. */
+  anotherDevice?: AnotherDeviceCaptureOptions;
+  /**
+   * The transcript's own options, given to {@link TheoremChatTranscript} as they are: its `slots`,
+   * such as the `reply` slot, its `turnKeyOf`, and how it lays out a reply. `Host` is the type of
+   * the values your server sets on blocks in `beforeSave`.
+   */
+  transcript?: TheoremChatTranscriptOptions<Host>;
 };
+
+/**
+ * What {@link TheoremChat} gives its transcript from the `transcript` prop: every option of
+ * {@link TheoremChatTranscript} that the chat does not set itself.
+ */
+export type TheoremChatTranscriptOptions<Host extends JsonObject = JsonObject> = Omit<
+  TheoremChatTranscriptProps<Host>,
+  'chat' | 'iface' | 'handle' | 'usage' | 'renderRef' | 'emptyState'
+>;
 
 /** What a host can do to a mounted {@link TheoremChat}. */
 export type TheoremChatHandle = {
@@ -194,40 +297,139 @@ function ChatColumn({
   );
 }
 
-type ChatBodyProps = Omit<
-  TheoremChatProps,
-  'endpoint' | 'http' | 'transport' | 'theme' | 'mode' | 'labels' | 'detectCodeLanguage'
+type ChatBodyProps<Host extends JsonObject = JsonObject> = Omit<
+  TheoremChatProps<Host>,
+  | 'endpoint'
+  | 'http'
+  | 'transport'
+  | 'theme'
+  | 'mode'
+  | 'labels'
+  | 'detectCodeLanguage'
+  | 'toolLabelCase'
 > & {
   transport: TheoremTransport;
   iface: ComposerProfileInterface;
 };
 
-/** The composer bar wired to a `useTheoremChat` model. */
-function ChatComposerForChat({
+export type TheoremChatComposerProps = {
+  /** The chat it writes to (`useTheoremChat`). */
+  chat: TheoremChatState;
+  /** The profile's interface (`useTheoremInterface`). */
+  iface: ComposerProfileInterface;
+  placeholder?: string;
+  /** Focus the field from outside. */
+  inputRef?: Ref<ChatComposerInputHandle>;
+  layout?: ComposerLayout;
+  /** The text field; Astryx's `ChatComposerInput` when absent. */
+  inputComponent?: ComposerInputComponent;
+  /** The field's triggers. */
+  triggers?: ChatComposerTrigger[];
+  /** Writes a ref into the message's text; give the chat's own (`useTheoremChat`). */
+  refText?: RefText;
+  /** Draws a ref's chip. */
+  renderRef?: (ref: UserRef) => ReactNode;
+  /** The app's own pills, in the `row` layout's pill row after the background jobs. */
+  pills?: readonly ComposerPill[];
+  /** How the tray chevron shows the tray open; see `ChatComposerBarProps.trayChevron`. */
+  trayChevron?: ComposerTrayChevron;
+  /** Stands in for the send button while the composer is empty; see `ChatComposerBarProps.emptyAction`. */
+  emptyAction?: ReactNode;
+  /** Draws the composer's status in place of Theorem's; see `ChatComposerBarProps.renderStatus`. */
+  renderStatus?: (status: ChatComposerStatus) => ReactNode;
+  /** Draws the words of the composer's pills; see `ChatComposerBarProps.renderPillWords`. */
+  renderPillWords?: (said: ComposerPillWords) => ReactNode;
+  /** Draws the composer's voice note, recording and waiting; see `ChatComposerBarProps.renderVoice`. */
+  renderVoice?: (voice: ComposerVoice) => ReactNode;
+  /** The line under the composer; see `ChatComposerBarProps.footnote`. */
+  footnote?: ReactNode;
+  /** The host's own status, which holds no send; see `ChatComposerBarProps.notice`. */
+  notice?: ChatComposerStatus | null;
+  /** Photos and videos taken on another device; see `ChatComposerBarProps.anotherDevice`. */
+  anotherDevice?: AnotherDeviceCaptureOptions;
+  /** How a background pill's tool label is cased; see `TheoremChatProps.toolLabelCase`. */
+  toolLabelCase?: ToolLabelCase;
+  /**
+   * The card of questions, when the conversation waits on one (`chat.asked`): the composer grows
+   * into it and back. `false` keeps the composer, and the person answers in words.
+   */
+  ask?: AskComposerOptions | false;
+};
+
+/**
+ * The composer bound to a chat: drafts, files, voice, the pending queue, send and stop, and the
+ * working pill on the chat's turn clock, and the card of questions it grows into. Place it
+ * anywhere; `TheoremChat` is built from it and `TheoremChatTranscript`.
+ */
+export function TheoremChatComposer({
   chat,
   iface,
   placeholder,
   inputRef,
-}: {
-  chat: ReturnType<typeof useTheoremChat>;
-  iface: ComposerProfileInterface;
-  placeholder?: string;
-  inputRef: RefObject<ChatComposerInputHandle | null>;
-}) {
+  layout,
+  pills,
+  trayChevron,
+  inputComponent,
+  triggers,
+  refText,
+  renderRef,
+  emptyAction,
+  renderStatus,
+  renderPillWords,
+  renderVoice,
+  footnote,
+  notice,
+  toolLabelCase,
+  anotherDevice,
+  ask,
+}: TheoremChatComposerProps) {
+  const { draftText, draftParts } = useChatDraft(chat.controller);
+  const { asked, handleAnswer } = chat;
   return (
     <ChatComposerBar
+      ask={
+        ask !== false && asked
+          ? {
+              ...ask,
+              asked,
+              onAnswer: ({ response, files }) => {
+                void handleAnswer(response, files);
+              },
+            }
+          : undefined
+      }
+      emptyAction={emptyAction}
+      renderStatus={renderStatus}
+      renderPillWords={renderPillWords}
+      renderVoice={renderVoice}
+      footnote={footnote}
+      notice={notice}
+      anotherDevice={anotherDevice}
+      toolLabelCase={toolLabelCase}
       iface={iface}
-      draftText={chat.draftText}
+      layout={layout}
+      pills={pills}
+      trayChevron={trayChevron}
+      workingSince={chat.workingSince}
+      backgroundJobs={chat.backgroundJobs}
+      draftText={draftText}
       pendingFiles={chat.pendingFiles}
       pendingVoice={chat.pendingVoice}
       pendingMessages={chat.pendingMessages}
       issues={chat.issues}
       phase={chat.phase}
+      held={chat.held}
       failure={chat.failure}
       selectedModel={chat.session.selectedModel}
       selectedEffort={chat.session.selectedEffort}
       placeholder={placeholder}
       inputRef={inputRef}
+      inputComponent={inputComponent}
+      triggers={triggers}
+      refText={refText}
+      renderRef={renderRef}
+      draftParts={draftParts}
+      onDraftPartsChange={chat.setDraftParts}
       onDraftTextChange={chat.setDraftText}
       onFilesSelected={(files) => {
         chat.setPendingFiles((prev) => [...prev, ...files]);
@@ -264,59 +466,9 @@ function ChatComposerForChat({
   );
 }
 
-function ChatBody({
-  transport,
-  iface,
-  placeholder,
-  emptyState,
-  density,
-  maxWidth = DEFAULT_CHAT_MAX_WIDTH,
-  scrollRef,
-  trace,
-  usage,
-  className,
-  style,
-  conversation,
-  conversationView,
-  initialText,
-  initialFiles,
-  initialVoice,
-  initialPending,
-  onConversationChange,
-  chatRef,
-  composer: hasComposer = true,
-  options,
-  onOptionsChange,
-  stated,
-  context,
-  pageTools,
-  onTurnEvent,
-}: ChatBodyProps) {
-  const t = useLabels();
-  const chat = useTheoremChat({
-    transport,
-    iface,
-    conversation,
-    conversationView,
-    initialText,
-    initialFiles,
-    initialVoice,
-    initialPending,
-    onConversationChange,
-    options,
-    onOptionsChange,
-    stated,
-    context,
-    pageTools,
-    onTurnEvent,
-  });
+/** The handle `chatRef` gets: send, stop, focus and the controller. */
+function useChatHandle(chatRef: ChatBodyProps['chatRef'], chat: TheoremChatState) {
   const { sendText, handleStop, controller } = chat;
-  const blocks = useMemo(
-    () => [...chat.blocks, ...chat.streamBlocks],
-    [chat.blocks, chat.streamBlocks],
-  );
-  const handle = t('@theorem.agent.handle', { handle: iface.identity.handle });
-  const landing = blocks.length === 0;
   const inputRef = useRef<ChatComposerInputHandle | null>(null);
   useImperativeHandle(
     chatRef,
@@ -330,16 +482,107 @@ function ChatBody({
     }),
     [sendText, handleStop, controller],
   );
+  return inputRef;
+}
+
+/** The composer, or, with none, the failed turn's error where the composer was. */
+function ChatBodyComposer({
+  body,
+  chat,
+  inputRef,
+}: {
+  body: Omit<ChatBodyProps, 'transcript'>;
+  chat: TheoremChatState;
+  inputRef: Ref<ChatComposerInputHandle>;
+}) {
+  if (body.composer ?? true)
+    return (
+      <TheoremChatComposer
+        chat={chat}
+        ask={body.ask}
+        iface={body.iface}
+        placeholder={body.placeholder}
+        inputRef={inputRef}
+        layout={body.composerLayout}
+        trayChevron={body.composerTrayChevron}
+        inputComponent={body.composerInput}
+        triggers={body.composerTriggers}
+        refText={body.refText}
+        renderRef={body.renderRef}
+        emptyAction={body.composerEmptyAction}
+        renderStatus={body.renderComposerStatus}
+        renderPillWords={body.renderComposerPillWords}
+        renderVoice={body.renderComposerVoice}
+        footnote={body.composerFootnote}
+        notice={body.composerNotice}
+        anotherDevice={body.anotherDevice}
+      />
+    );
+  const failure = chat.failure;
+  return failure ? <Banner status="error" role="alert" title={failure.error} /> : null;
+}
+
+function ChatBody<Host extends JsonObject>(props: ChatBodyProps<Host>) {
+  const {
+    transport,
+    iface,
+    emptyState,
+    density,
+    maxWidth = DEFAULT_CHAT_MAX_WIDTH,
+    scrollRef,
+    trace,
+    usage,
+    className,
+    style,
+    conversation,
+    conversationView,
+    initialText,
+    initialFiles,
+    initialVoice,
+    initialPending,
+    initialNotSent,
+    sentIdOf,
+    onConversationChange,
+    chatRef,
+    refText,
+    renderRef,
+    options,
+    onOptionsChange,
+    stated,
+    context,
+    pageTools,
+    onTurnEvent,
+    transcript,
+  } = props;
+  const t = useLabels();
+  const chat = useTheoremChat({
+    transport,
+    iface,
+    conversation,
+    conversationView,
+    initialText,
+    initialFiles,
+    initialVoice,
+    initialPending,
+    initialNotSent,
+    sentIdOf,
+    onConversationChange,
+    options,
+    onOptionsChange,
+    stated,
+    context,
+    pageTools,
+    onTurnEvent,
+    refText,
+  });
+  const handle = t('@theorem.agent.handle', { handle: iface.identity.handle });
+  const landing = chat.shownBlocks.length === 0;
+  const inputRef = useChatHandle(chatRef, chat);
   const composerRef = useGlide<HTMLElement>(landing, () => inputRef.current?.focus());
   const inspector = useTraceInspector(iface, transport.traces, trace);
   const header = <SidePanelHeader floating>{inspector.toggle}</SidePanelHeader>;
 
-  // why: the composer says when a turn failed. Without one, the chat says it where the composer was.
-  const composer = hasComposer ? (
-    <ChatComposerForChat chat={chat} iface={iface} placeholder={placeholder} inputRef={inputRef} />
-  ) : (
-    chat.failure && <Banner status="error" role="alert" title={chat.failure.error} />
-  );
+  const composer = <ChatBodyComposer body={props} chat={chat} inputRef={inputRef} />;
 
   const docked = { composer, composerRef, maxWidth };
   return (
@@ -359,11 +602,12 @@ function ChatBody({
                 {...docked}
                 chat={chat}
                 iface={iface}
-                blocks={blocks}
                 handle={handle}
                 density={density}
                 scrollRef={scrollRef}
                 usage={usage}
+                renderRef={renderRef}
+                transcript={transcript}
               />
             )}
           </LayoutContent>
@@ -424,22 +668,22 @@ function ChatLanding({
  * why: the dock leaves 12px under the composer; paddingBlockEnd={3} adds 12px more for a 24px
  * bottom margin.
  */
-function ChatThread({
+function ChatThread<Host extends JsonObject>({
   composer,
   composerRef,
   maxWidth,
   chat,
   iface,
-  blocks,
   handle,
   density,
   scrollRef,
   usage,
+  renderRef,
+  transcript,
 }: DockedComposer &
-  Pick<ChatBodyProps, 'density' | 'scrollRef' | 'usage'> & {
-    chat: ReturnType<typeof useTheoremChat>;
+  Pick<ChatBodyProps<Host>, 'density' | 'scrollRef' | 'usage' | 'renderRef' | 'transcript'> & {
+    chat: TheoremChatState;
     iface: ComposerProfileInterface;
-    blocks: ReturnType<typeof useTheoremChat>['blocks'];
     handle: string;
   }) {
   return (
@@ -465,25 +709,13 @@ function ChatThread({
         }
       >
         <ChatColumn maxWidth={maxWidth}>
-          <ChatTranscript
-            blocks={blocks}
+          <TheoremChatTranscript<Host>
+            {...transcript}
+            chat={chat}
+            iface={iface}
             handle={handle}
-            streaming={chat.streaming}
-            delivery={chat.delivery}
-            answering={chat.answering}
             usage={usage}
-            labels={iface.labels}
-            imageOutput={
-              iface.type === 'image'
-                ? { ratio: parseAspectRatio(iface.image.aspectRatio) }
-                : undefined
-            }
-            onToolDecision={(index, action) => {
-              void chat.handleToolDecision(index, action);
-            }}
-            onAuthenticated={(index, secret) => {
-              void chat.handleAuthenticated(index, secret);
-            }}
+            renderRef={renderRef}
           />
         </ChatColumn>
       </ChatLayout>
@@ -491,10 +723,95 @@ function ChatThread({
   );
 }
 
-function ChatForTransport(
+export type TheoremChatTranscriptProps<Host extends JsonObject = JsonObject> = Omit<
+  ChatTranscriptProps<Host>,
+  | 'blocks'
+  | 'handle'
+  | 'streaming'
+  | 'delivery'
+  | 'outgoing'
+  | 'pendingMessages'
+  | 'onRetry'
+  | 'onEdit'
+  | 'answering'
+  | 'clock'
+  | 'onToolDecision'
+  | 'onAuthenticated'
+  | 'imageOutput'
+  | 'labels'
+  | 'showToolData'
+  | 'earlier'
+  | 'onLoadEarlier'
+> & {
+  /** The chat it shows (`useTheoremChat`). */
+  chat: TheoremChatState;
+  /** The profile's interface (`useTheoremInterface`). */
+  iface: ComposerProfileInterface;
+  /** The name over each reply. Default: the profile's handle. */
+  handle?: string;
+  /**
+   * Places blocks of your own among the chat's, such as a live call's lines your store does not
+   * hold yet: called with the chat's blocks, it answers the blocks to draw. The chat never holds,
+   * sends, or saves yours. Keep it stable (`useCallback`) so the transcript draws again only when
+   * the chat or your blocks change. Default: the chat's blocks as they are.
+   */
+  placeBlocks?: (
+    blocks: ChatTranscriptProps<Host>['blocks'],
+  ) => ChatTranscriptProps<Host>['blocks'];
+};
+
+/**
+ * The transcript bound to a chat: its blocks as they stream, its gates answered through the chat,
+ * and its times on the chat's turn clock, so they agree with `TheoremChatComposer` wherever each
+ * is placed.
+ */
+export function TheoremChatTranscript<Host extends JsonObject = JsonObject>({
+  chat,
+  iface,
+  handle,
+  placeBlocks,
+  ...props
+}: TheoremChatTranscriptProps<Host>) {
+  const t = useLabels();
+  const blocks = useMemo(
+    () => (placeBlocks === undefined ? chat.shownBlocks : placeBlocks(chat.shownBlocks)),
+    [chat.shownBlocks, placeBlocks],
+  );
+  return (
+    <ChatTranscript<Host>
+      {...props}
+      handle={handle ?? t('@theorem.agent.handle', { handle: iface.identity.handle })}
+      blocks={blocks}
+      streaming={chat.streaming}
+      delivery={chat.delivery}
+      outgoing={chat.outgoing}
+      pendingMessages={chat.pendingMessages}
+      // why: While the host holds sends, a Not sent message waits with Retry off; Edit still works.
+      onRetry={chat.held ? undefined : (id) => void chat.controller.retry(id)}
+      onEdit={(id) => void chat.controller.edit(id)}
+      answering={chat.answering}
+      clock={chat.turnClock}
+      earlier={chat.earlier}
+      onLoadEarlier={chat.handleLoadEarlier}
+      labels={iface.labels}
+      showToolData={interfaceShowsToolData(iface)}
+      imageOutput={
+        iface.type === 'image' ? { ratio: parseAspectRatio(iface.image.aspectRatio) } : undefined
+      }
+      onToolDecision={(index, action) => {
+        void chat.handleToolDecision(index, action);
+      }}
+      onAuthenticated={(index, secret) => {
+        void chat.handleAuthenticated(index, secret);
+      }}
+    />
+  );
+}
+
+function ChatForTransport<Host extends JsonObject>(
   props: Omit<
-    TheoremChatProps,
-    'endpoint' | 'http' | 'theme' | 'mode' | 'labels' | 'detectCodeLanguage'
+    TheoremChatProps<Host>,
+    'endpoint' | 'http' | 'theme' | 'mode' | 'labels' | 'detectCodeLanguage' | 'toolLabelCase'
   > & {
     transport: TheoremTransport;
   },
@@ -521,16 +838,20 @@ function ChatForTransport(
  * <TheoremChat endpoint="/api/theorem" />
  * ```
  */
-export function TheoremChat({
+export function TheoremChat<Host extends JsonObject = JsonObject>({
   endpoint,
   http,
   transport,
   theme,
   mode,
   labels,
+  toolLabelCase,
   detectCodeLanguage,
+  media,
+  resolveMedia,
+  mediaViewer,
   ...rest
-}: TheoremChatProps) {
+}: TheoremChatProps<Host>) {
   const httpRef = useRef(http);
   httpRef.current = http;
   const resolved = useMemo(
@@ -538,12 +859,17 @@ export function TheoremChat({
     [transport, endpoint],
   );
   return (
-    <TheoremThemeProvider theme={theme} mode={mode}>
-      <TheoremLabelsProvider labels={labels}>
-        <MarkdownPluginsProvider detectCodeLanguage={detectCodeLanguage}>
-          <ChatForTransport {...rest} transport={resolved} />
-        </MarkdownPluginsProvider>
-      </TheoremLabelsProvider>
-    </TheoremThemeProvider>
+    <TheoremSurface
+      theme={theme}
+      mode={mode}
+      labels={labels}
+      toolLabelCase={toolLabelCase}
+      detectCodeLanguage={detectCodeLanguage}
+      media={media}
+      resolveMedia={resolveMedia}
+      mediaViewer={mediaViewer}
+    >
+      <ChatForTransport<Host> {...rest} transport={resolved} />
+    </TheoremSurface>
   );
 }

@@ -8,7 +8,6 @@ import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/Segme
 import { StackItem } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconCheck, IconCopy } from '@tabler/icons-react';
 import type { EmbeddingInput, EmbeddingResult } from '@theoremjs/agents';
 import type { ClientFailure, EmbeddingMatch, QueryMatch } from '@theoremjs/web/client';
 import {
@@ -24,6 +23,7 @@ import { Arrive } from './arrive.tsx';
 import { useBytes } from './ConsoleFrame.tsx';
 import { ResultStack, Share, useNumbers } from './DecisionAnswers.tsx';
 import { documentLabel, type EmbeddingDocument } from './EmbeddingDocuments.tsx';
+import { Icons } from './icons.ts';
 import { useLabels } from './labels-provider.tsx';
 import { keyedByContent } from './row-keys.ts';
 import { ChartBody, ChartCard } from './trace-patterns.tsx';
@@ -152,7 +152,7 @@ function CopyText({ text, label, isIcon }: { text: string; label: string; isIcon
       tooltip={shown}
       size="sm"
       variant="ghost"
-      icon={<Icon icon={isCopied ? IconCheck : IconCopy} size="xsm" color="secondary" />}
+      icon={<Icon icon={isCopied ? Icons.copied : Icons.copy} size="xsm" color="secondary" />}
       onClick={() => void copy(text)}
     />
   ) : (

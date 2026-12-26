@@ -391,7 +391,7 @@ Deno.test('a stream cut off before the interaction reports a status stops as str
       row('step.stop', { index: 0 }),
       row('step.start', {
         index: 1,
-        step: { id: 'call_7', name: 'get_soil_moisture', arguments: {}, type: 'function_call' },
+        step: { id: 'call_7', name: 'get_room_humidity', arguments: {}, type: 'function_call' },
       }),
     ]),
   );

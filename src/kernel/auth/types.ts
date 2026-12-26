@@ -1,4 +1,5 @@
 import type { ResolveHost } from '../../guardrails/network.ts';
+import type { ErrorKind } from '../../guardrails/theorem-error.ts';
 import type { NetworkGuardrailSpec } from '../../guardrails/types.ts';
 
 /** RFC 9728. */
@@ -17,6 +18,8 @@ export interface AuthorizationServerMetadata {
   authorization_endpoint: string;
   token_endpoint: string;
   registration_endpoint?: string;
+  /** RFC 7009 §4 (via RFC 8414 §2). */
+  revocation_endpoint?: string;
   scopes_supported?: string[];
   response_types_supported?: string[];
   grant_types_supported?: string[];
@@ -77,6 +80,11 @@ export interface OAuthTransportOptions {
   /** A host that resolves to a private address is refused. */
   resolveHost?: ResolveHost;
   fetchFn?: typeof fetch;
+  /**
+   * How long each request to the authorization server may take, its body read included, in
+   * milliseconds. Past it the request fails `timeout`. Without it, no limit.
+   */
+  timeoutMs?: number;
 }
 
 /** The endpoints of an OAuth authorization server. */
@@ -116,8 +124,8 @@ export interface CreatePkceFlowOptions extends OAuthTransportOptions {
   /** Skips discovery. */
   preResolved?: OAuthEndpoints;
   /**
-   * Parameters a provider reads beyond the standard ones (e.g. Google's
-   * `access_type: 'offline'`, without which it issues no refresh token). A name the
+   * Parameters an authorization server reads beyond the standard ones, such as one it needs
+   * before it issues a refresh token. A name the
    * flow sets itself is refused.
    */
   authorizationParams?: Readonly<Record<string, string>>;
@@ -147,10 +155,33 @@ export interface ExchangePkceCodeOptions extends OAuthTransportOptions {
   clientSecret?: string;
 }
 
-/** The tokens and credential a PKCE exchange yields. */
+/**
+ * One HTTP request a sign-in helper sent. `endpoint` is the origin and path, never the query,
+ * which can carry a code or a token. Read `outcome` first: a request the server answered has a
+ * `status`; one that got no answer has the `reason`, and no status.
+ */
+export type OAuthCall = {
+  method: string;
+  endpoint: string;
+} & (
+  | {
+      outcome: 'answered';
+      /** The HTTP status the server answered, success or not. */
+      status: number;
+    }
+  | {
+      outcome: 'no_answer';
+      /** `timeout` when `timeoutMs` ran out; `network` for any other failure to get an answer. */
+      reason: 'network' | 'timeout';
+    }
+);
+
+/** The tokens and credential a PKCE exchange or a refresh yields. */
 export interface ExchangePkceCodeResult {
   tokens: OAuthTokens;
   credential: OAuth2Credential;
+  /** Every request the helper sent, in order. */
+  calls: readonly OAuthCall[];
 }
 
 /** Options for refreshing an OAuth access token. */
@@ -163,4 +194,62 @@ export interface RefreshOAuthTokenOptions extends OAuthTransportOptions {
   issuer: string;
   /** A confidential client's secret, sent in the token request body (RFC 6749 §2.3.1); never stored. */
   clientSecret?: string;
+}
+
+/** Options for revoking a sign-in at its authorization server (RFC 7009). */
+export interface RevokeOAuthTokenOptions extends OAuthTransportOptions {
+  /** Its refresh token is revoked first, else its access token; its `issuer` finds the endpoint. */
+  credential: Pick<OAuth2Credential, 'issuer' | 'clientId' | 'accessToken' | 'refreshToken'>;
+  /** Skips discovery; an https URL. */
+  revocationEndpoint?: string;
+  /** A confidential client's secret, sent in the request body (RFC 6749 §2.3.1); never stored. */
+  clientSecret?: string;
+}
+
+/** What the authorization server did with a revoked sign-in. */
+export type OAuthRevocation = 'revoked' | 'already_invalid' | 'unsupported';
+
+/** The answer to a revocation and the requests that led to it. */
+export interface OAuthRevokeResult {
+  revocation: OAuthRevocation;
+  /**
+   * Every request sent, in order: the metadata lookups when the endpoint was not given, then
+   * the refresh token's revocation, then the access token's. `unsupported` for want of an
+   * endpoint has only the lookups.
+   */
+  calls: readonly OAuthCall[];
+}
+
+/**
+ * A token renewal that a credential's readiness did not need or did not attempt: the token was
+ * not expired, or it could not be renewed at all.
+ */
+export interface NoRenewal {
+  state: 'none';
+}
+
+/**
+ * Who sent a renewal's requests. Calls that find the same expired token share one renewal, so a
+ * host that logs `calls` from every caller logs them twice. `this_call` made the requests;
+ * `another_call` joined a renewal that was already running and holds the same `calls`.
+ */
+export type RenewalMaker = 'this_call' | 'another_call';
+
+/** A renewal that stored a new credential. */
+export interface RenewedCredential {
+  state: 'renewed';
+  madeBy: RenewalMaker;
+  calls: readonly OAuthCall[];
+}
+
+/** A renewal the token server refused or never answered. `calls` is empty when none was sent. */
+export interface FailedRenewal {
+  state: 'failed';
+  madeBy: RenewalMaker;
+  /**
+   * Why it failed, as the refresh error's kind: `auth` when the token server refused the grant
+   * (the person signs in again); any other kind when it failed or never answered.
+   */
+  kind: ErrorKind;
+  calls: readonly OAuthCall[];
 }

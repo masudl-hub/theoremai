@@ -8,22 +8,27 @@ import type { ToolCallEvent, TurnEvent, TurnEventOf } from '../kernel/types.ts';
 import { partialJsonObject } from '../kernel/util/partial-json.ts';
 import type { ToolCall } from './types.ts';
 
+/** A call as its first event makes it. */
+function madeCall(tool: Extract<ToolCallEvent, { phase?: undefined }>): ToolCall {
+  return {
+    name: tool.name,
+    callId: tool.callId,
+    ...(tool.operationId ? { operationId: tool.operationId } : {}),
+    arguments: tool.arguments,
+    ...(tool.activity ? { activity: tool.activity } : {}),
+    ...(tool.access ? { access: tool.access } : {}),
+    ...(tool.reasoning ? { reasoning: tool.reasoning } : {}),
+    ...(tool.stepId ? { stepId: tool.stepId } : {}),
+    ...(tool.renders ? { renders: tool.renders } : {}),
+  };
+}
+
 /**
  * The raw call comes first for every call (`turnEventSchema`); a phase for a call never made is a
  * broken stream.
  */
 function applyToolEvent(call: ToolCall | undefined, tool: ToolCallEvent): ToolCall {
-  if (tool.phase === undefined) {
-    return {
-      name: tool.name,
-      callId: tool.callId,
-      ...(tool.operationId ? { operationId: tool.operationId } : {}),
-      arguments: tool.arguments,
-      ...(tool.reasoning ? { reasoning: tool.reasoning } : {}),
-      ...(tool.stepId ? { stepId: tool.stepId } : {}),
-      artifacts: [],
-    };
-  }
+  if (tool.phase === undefined) return madeCall(tool);
   if (call === undefined) {
     throw new TheoremError(
       'bad_response',
@@ -35,14 +40,17 @@ function applyToolEvent(call: ToolCall | undefined, tool: ToolCallEvent): ToolCa
   }
   switch (tool.phase) {
     case 'running': {
-      // why: A resumed call runs again: it is open until its next settle.
-      const { endedAt: _settled, outputDraft: _drafted, ...open } = call;
+      // why: A resumed call runs again: it is open until its next settle. Its activity is the
+      // running phase's own, worded from the input the tool got.
+      const { endedAt: _settled, outputDraft: _drafted, activity: _announced, ...open } = call;
       return {
         ...open,
         state: tool,
         startedAt: tool.at,
         ...(tool.edited ? { edited: tool.edited } : {}),
         ...(tool.activity ? { activity: tool.activity } : {}),
+        ...(tool.access ? { access: tool.access } : {}),
+        ...signedInAt(call, tool.at),
       };
     }
     case 'complete':
@@ -53,21 +61,45 @@ function applyToolEvent(call: ToolCall | undefined, tool: ToolCallEvent): ToolCa
         endedAt: tool.at,
         ...(tool.activityPast ? { activityPast: tool.activityPast } : {}),
       };
-    case 'cancel':
-    case 'gate':
     case 'background':
+      return {
+        ...settled(call),
+        state: tool,
+        endedAt: tool.at,
+        detached: {
+          at: tool.at,
+          ...(tool.readBack === undefined ? {} : { readBack: tool.readBack }),
+        },
+      };
+    case 'cancel':
       return { ...settled(call), state: tool, endedAt: tool.at };
+    case 'gate': {
+      // why: A sign-in asked again did not take: the call waits on it, so it has not passed one.
+      const { signedIn: _passed, ...held } = settled(call);
+      return {
+        ...(tool.gate.kind === 'auth' ? held : settled(call)),
+        state: tool,
+        endedAt: tool.at,
+      };
+    }
     case 'draft':
       return { ...call, outputDraft: (call.outputDraft ?? '') + tool.text };
-    case 'artifact':
-      return { ...call, artifacts: [...call.artifacts, tool.artifact] };
     case 'progress':
-      return withAgentStep(call, tool.data);
+      return withCallStep(call, tool.data);
     case 'dispatch':
-    case 'trace':
     case 'warning':
       return call;
   }
+}
+
+/**
+ * why: A call that runs again from its sign-in gate went on because the person signed in; the
+ * gate itself is gone from `state` once it runs, so the call keeps what it passed.
+ */
+function signedInAt(call: ToolCall, at: number): Pick<ToolCall, 'signedIn'> {
+  if (call.state?.phase !== 'gate' || call.state.gate.kind !== 'auth') return {};
+  const { service, slot } = call.state.gate.authChallenge;
+  return { signedIn: { service, slot, at } };
 }
 
 /** `call` without the preview of its output: it settled, and its output is whole. */
@@ -83,7 +115,6 @@ function settled(call: ToolCall): ToolCall {
 function applyToolDraft(call: ToolCall | undefined, draft: TurnEventOf<'tool_draft'>): ToolCall {
   return {
     arguments: {},
-    artifacts: [],
     ...call,
     name: draft.name,
     callId: draft.callId,
@@ -91,7 +122,7 @@ function applyToolDraft(call: ToolCall | undefined, draft: TurnEventOf<'tool_dra
   };
 }
 
-type ToolCallEventOf = TurnEventOf<'tool'> | TurnEventOf<'tool_draft'>;
+export type ToolCallEventOf = TurnEventOf<'tool'> | TurnEventOf<'tool_draft'>;
 
 /** Adds one call event to `calls`, keyed as `toolCallsOf` keys them. */
 function foldToolCall(calls: Map<string, ToolCall>, event: ToolCallEventOf): void {
@@ -118,28 +149,32 @@ function toolCallsOf(events: readonly TurnEvent[]): ToolCall[] {
 }
 
 /**
- * A call event of the agent an agent tool ran, which the kernel carries as the call's progress
- * (`{ agent, event }`); any other progress is not a step.
+ * A step's own call event, which the kernel carries as the call's progress: a call of the agent an
+ * agent tool ran (`{ agent, event }`), or a step a function tool's handler reported
+ * (`{ tool, event }`). Any other progress is not a step.
  */
-function agentStep(data: unknown): ToolCallEventOf | undefined {
-  if (typeof data !== 'object' || data === null || !('agent' in data) || !('event' in data)) {
-    return undefined;
-  }
+function callStep(data: unknown): ToolCallEventOf | undefined {
+  if (typeof data !== 'object' || data === null || !('event' in data)) return undefined;
+  if (!('agent' in data) && !('tool' in data)) return undefined;
   const { event } = data as { event: { type?: unknown } | null };
   if (event?.type !== 'tool' && event?.type !== 'tool_draft') return undefined;
   const parsed = turnEventSchema.safeParse(event);
   return parsed.success ? (parsed.data as ToolCallEventOf) : undefined;
 }
 
-/** `call` with the agent step its progress carries, if it carries one that fits. */
-function withAgentStep(call: ToolCall, data: unknown): ToolCall {
-  const step = agentStep(data);
+/**
+ * `call` with the step its progress `data` carries, if it carries one that fits; else `call`
+ * itself. For a host that holds one call and reads its later progress alone, such as a background
+ * call's service: `toolCallsOf` folds a whole turn's events the same way.
+ */
+function withCallStep(call: ToolCall, data: unknown): ToolCall {
+  const step = callStep(data);
   const steps = step && withStep(call.steps ?? [], step);
   return steps ? { ...call, steps } : call;
 }
 
 /**
- * `steps` with one more agent step folded in, or `undefined` when it does not fit.
+ * `steps` with one more step folded in, or `undefined` when it does not fit.
  * why: A step is progress, not the stream itself: one that does not fit its call is dropped, so it
  * never breaks the transcript of the call that carries it.
  */
@@ -191,7 +226,9 @@ export {
   applyToolDraft,
   applyToolEvent,
   argumentsSoFar,
+  callStep,
   settlesToolCall,
   toolCallRanWith,
   toolCallsOf,
+  withCallStep,
 };

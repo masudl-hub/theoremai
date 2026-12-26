@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { type ToolBoundary, type ToolKind, toolBoundary } from '../../guardrails/boundaries.ts';
 import { checkDestinationGate } from '../../guardrails/destinations.ts';
 import { type DetectScope, scopeOf } from '../../guardrails/detect-at.ts';
@@ -6,13 +7,13 @@ import { type LabelOverrides, labelText } from '../../guardrails/labels.ts';
 import { resolveGuardrailPolicy } from '../../guardrails/policy.ts';
 import {
   checkTaintGate,
-  guardShownValue,
   guardToolFailureText,
   guardToolResult,
+  guardToolValue,
   inspectToolArguments,
-  toolCallEvent,
 } from '../../guardrails/tool-result.ts';
 import type {
+  GuardrailEvent,
   GuardrailHit,
   Provenance,
   ResolvedGuardrailPolicy,
@@ -25,17 +26,39 @@ import {
   type ToolCallEnd,
   type ToolOutcome,
 } from '../engine/tool-trace.ts';
+import { mapStrings } from '../engine/tree.ts';
 import { sumTurnTokens } from '../engine/usage.ts';
 import { jsonObjectSchema } from '../json.ts';
+import { isTextFile, rewriteTextFile, textFileText } from '../registry/attachments.ts';
 import type { InjectUnit } from '../stages.ts';
-import { isAwaitingUserInput, type Source } from '../turn-events.ts';
-import type { InteractionPart, Profile, ToolId, TurnEvent, TurnTokens } from '../types.ts';
-import { isRecord } from '../util/record.ts';
-import { fillActivityLabel } from './activity-label.ts';
-import { type AgentCaller, AgentCallFailed, agentToolOrigin } from './agent.ts';
-import { planDetach, splitBackground, type ToolBackgroundSupport } from './background.ts';
-import { coordinateTool } from './coordinate.ts';
 import {
+  type InteractionPart,
+  isAwaitingUserInput,
+  type RenderedItem,
+  type Source,
+  type ToolOutputPart,
+  type ToolPhaseEvent,
+  toolOutputPartRecord,
+} from '../turn-events.ts';
+import type { Profile, ToolId, TurnEvent, TurnTokens } from '../types.ts';
+import { isRecord } from '../util/record.ts';
+import type { ToolAccess } from '../vocabulary.ts';
+import { fillActivityLabel, type LabelName } from './activity-label.ts';
+import { type AgentCaller, agentToolOrigin } from './agent.ts';
+import { planDetach, splitBackground, type ToolBackgroundSupport } from './background.ts';
+import {
+  type ClientRenderableContent,
+  contentOf,
+  renderedInputFields,
+  renderedOutputFields,
+  rendersInput,
+  replacesFailure,
+  splitReplaces,
+} from './client-renderable.ts';
+import { coordinateTool, keepsMediaOf, type SettleFailedCallFacts } from './coordinate.ts';
+import { type ToolCostMeter, toolCostMeter } from './cost.ts';
+import {
+  clientRenderableEvents,
   dispatchToolBody,
   failedActivity,
   failedActivityOf,
@@ -45,15 +68,20 @@ import {
   networkBlocked,
   networkBlockedEvent,
   requestChecks,
+  requestField,
+  requestOf,
   sourceEvents,
   startToolExecution,
   type ToolCallBase,
   toolCallArguments,
   toolEvent,
 } from './events.ts';
+import { ToolFailed } from './failed.ts';
 import { type HandlerEventChecks, HandlerEvents } from './handler-events.ts';
-import { fetchToolImages } from './image-fetch.ts';
+import { fetchToolMedia } from './image-fetch.ts';
+import { loopGuardFailure } from './loop-guard.ts';
 import { formatToolFailureForModel, formatToolResult, frameToolFailure } from './model-text.ts';
+import { agentOutputSchema, markedFieldsIn, outputForModel } from './model-view.ts';
 import type {
   ToolExecutionCoordinator,
   ToolOperationClaim,
@@ -67,18 +95,18 @@ import {
   isGateResumeGranted,
   isResumeContinuation,
 } from './permission.ts';
-import type { ToolRegistry } from './registry.ts';
+import { type ToolRegistry, toolAuthForCall } from './registry.ts';
 import {
-  type CredentialQuery,
   executeHttpTool,
   executeMcpTool,
   failureWithoutSecret,
   modelResultFromOutput,
-  omitSecret,
   outcomeFromUnauth,
   parseToolOutput,
+  readParts,
   refusedCredentialOutcome,
   resolveToolAuth,
+  type SignedInSend,
   withMedia,
 } from './remote.ts';
 import {
@@ -92,6 +120,7 @@ import { CredentialRefusedError, signedInFetch } from './signed-in-fetch.ts';
 import {
   emitGateSettlement,
   type PostToolStageOutcome,
+  runCallCheck,
   runPostToolStages,
   runPreToolPipeline,
   type ToolStageSupport,
@@ -110,8 +139,10 @@ import type {
   ToolFailure,
   ToolGate,
   ToolLabels,
+  ToolMediaEntry,
   ToolStreamEvent,
   TurnToolSnapshot,
+  WireFunctionTool,
 } from './types.ts';
 
 export {
@@ -121,6 +152,9 @@ export {
   permissionGranted,
 } from './permission.ts';
 
+import { decidedAccessForCall } from './access.ts';
+import { checkedToolOutputParts, toolOutputPartIssues } from './output-parts.ts';
+import { type SchemaIssue, schemaIssueDetails } from './schema-issues.ts';
 import { UncheckedOutput } from './unchecked-output.ts';
 
 export function originOfTool(tool: RegisteredTool, tools: ToolRegistry): ToolOrigin {
@@ -159,35 +193,6 @@ function isStreamHandler(handler: unknown): boolean {
   );
 }
 
-const MEDIA_PART_TYPES = new Set(['image', 'audio', 'video', 'document']);
-
-/** Invalid entries are dropped. */
-export function coerceToolResultParts(raw: unknown): InteractionPart[] | undefined {
-  if (!Array.isArray(raw) || raw.length === 0) return undefined;
-  const parts: InteractionPart[] = [];
-  for (const item of raw) {
-    if (!isRecord(item) || typeof item.type !== 'string') continue;
-    if (item.type === 'text' && typeof item.text === 'string') {
-      parts.push({ type: 'text', text: item.text });
-      continue;
-    }
-    if (
-      MEDIA_PART_TYPES.has(item.type) &&
-      typeof item.mimeType === 'string' &&
-      item.mimeType.trim() &&
-      typeof item.data === 'string' &&
-      item.data.length > 0
-    ) {
-      parts.push({
-        type: item.type as 'image' | 'audio' | 'video' | 'document',
-        mimeType: item.mimeType,
-        data: item.data,
-      });
-    }
-  }
-  return parts.length > 0 ? parts : undefined;
-}
-
 /** A tool's output without its `parts` key, which carries media the model receives separately; any other value is returned as it is. */
 export function leanToolResultData(output: unknown): unknown {
   if (!isRecord(output)) return output;
@@ -206,15 +211,19 @@ async function* runHandler<TIn, TOut>(
     const gen = (
       handler as (input: TIn, ctx: ToolContext) => AsyncGenerator<ToolStreamEvent<TOut>>
     )(input, ctx);
-    for await (const event of gen) {
-      throwIfAborted(ctx.signal);
-      if (event.kind === 'complete') {
-        output = event.output;
-        continue;
+    try {
+      for await (const event of gen) {
+        throwIfAborted(ctx.signal);
+        if (event.kind === 'complete') {
+          output = event.output;
+          continue;
+        }
+        yield* shown.show(event);
       }
-      yield* shown.show(event);
+      yield* shown.end();
+    } finally {
+      yield* shown.closeSteps();
     }
-    yield* shown.end();
     return output;
   }
   const output = await handler(input, ctx);
@@ -227,22 +236,23 @@ export function projectForModel(
   output: unknown,
   labels?: LabelOverrides,
 ): ModelToolResult {
-  if (tool.exposeToModel === false) {
-    return { finding: labelText('tool.completed_hidden', {}, labels) };
-  }
+  const media = checkedToolOutputParts(output);
+  if (tool.exposeToModel === false) return hiddenResult(media, labels);
+  const seen = outputForModel(tool.outputSchema, output);
   if (isAwaitingUserInput(output)) {
+    // invariant: the waiting line is the one finding; a host's own `finding` beside it would say the call is done.
+    const lean = leanToolResultData(seen);
+    const { finding: _done, ...data } = isRecord(lean) ? lean : {};
     return {
       finding: labelText(
         'tool.awaiting_user',
         { kind: output.kind, prompt: output.prompt },
         labels,
       ),
-      data: leanToolResultData(output),
+      data,
     };
   }
-  const parts =
-    isRecord(output) && 'parts' in output ? coerceToolResultParts(output.parts) : undefined;
-  const lean = leanToolResultData(output);
+  const lean = leanToolResultData(seen);
   const summarized = isRecord(lean) && 'finding' in lean;
   const { finding: summary, ...rest } = summarized ? lean : {};
   const result = summarized
@@ -250,8 +260,42 @@ export function projectForModel(
         finding: String(summary),
         ...(Object.keys(rest).length > 0 ? { data: rest } : {}),
       }
-    : modelResultFromOutput(lean);
-  return { ...result, ...(parts ? { parts } : {}) };
+    : modelResultFromOutput(lean, undefined);
+  return withMedia(result, media);
+}
+
+/** Whether the person is shown a part of a hidden tool's media: what it sent, and each reference. */
+const isShownPart = (part: ToolOutputPart) =>
+  part.type !== 'text' && ('uri' in part || part.sent === true);
+
+/**
+ * What the model is told of a hidden tool's call (`exposeToModel: false`), whatever its type: only
+ * `Completed.`. Of its media, the person is shown what it sent and its references.
+ * invariant: every tool type hides through here, so a hidden tool reads the same on every transport.
+ */
+function hiddenResult(
+  media: readonly ToolOutputPart[] | undefined,
+  labels?: LabelOverrides,
+): ModelToolResult {
+  const shown = media?.filter(isShownPart);
+  return {
+    finding: labelText('tool.completed_hidden', {}, labels),
+    hidden: true,
+    ...(shown?.length ? { media: shown } : {}),
+  };
+}
+
+/** A media hook for a hidden tool: only the entries the person is shown, so no picture is fetched for the model. */
+function shownEntries<T>(media: (output: T) => ToolMediaEntry[]): (output: T) => ToolMediaEntry[] {
+  return (output) => media(output).filter((entry) => !('url' in entry) || entry.sent === true);
+}
+
+/** How the call's `post_tool` stage gets the output as the model reads it; nothing when the model reads none. */
+function forModelOf(tool: { exposeToModel?: boolean; outputSchema: Record<string, unknown> }): {
+  forModel?: (output: unknown) => unknown;
+} {
+  if (tool.exposeToModel === false) return {};
+  return { forModel: (output) => outputForModel(tool.outputSchema, output) };
 }
 
 function loadsT2(tool: FunctionToolDef, ctx: ToolContext): boolean {
@@ -264,7 +308,9 @@ function applyT2LoaderPromotion(
   checkedData: unknown,
   ctx: ToolContext,
   snapshot: TurnToolSnapshot | undefined,
-): { ok: true; output: unknown } | { ok: false; failure: ToolFailure } {
+):
+  | { ok: true; output: unknown; loadedTools?: WireFunctionTool[] }
+  | { ok: false; failure: ToolFailure } {
   if (!loadsT2(tool, ctx)) {
     return { ok: true, output: checkedData };
   }
@@ -293,12 +339,11 @@ function applyT2LoaderPromotion(
       },
     };
   }
-  const { promoted, failure: promoteFailure } = promoteLoadedTools(
-    tools,
-    snapshot,
-    loaded,
-    ctx.profile,
-  );
+  const {
+    promoted,
+    declared,
+    failure: promoteFailure,
+  } = promoteLoadedTools(tools, snapshot, loaded, ctx.profile);
   if (promoteFailure) {
     return { ok: false, failure: promoteFailure };
   }
@@ -311,11 +356,11 @@ function applyT2LoaderPromotion(
         code: 'invalid_output',
         kind: 'bad_response',
         message: labelText('tool.t2_loader_output_invalid', {}, ctx.profile.labels),
-        details: rechecked.error.flatten(),
+        details: schemaIssueDetails(rechecked.error.issues),
       },
     };
   }
-  return { ok: true, output: rechecked.data };
+  return { ok: true, output: rechecked.data, loadedTools: declared };
 }
 
 export type ToolExecuteSettlement = {
@@ -332,6 +377,8 @@ export type ToolExecuteSettlement = {
   denied?: true;
   /** Landed after the provider tool result is recorded: the Interactions continuation must exist first. */
   pendingInject?: InjectUnit[];
+  /** `post_tool` ended the turn: no model step follows this call's step. */
+  ended?: true;
 };
 
 /** Unguarded; `settleToolCall` guards the result. */
@@ -349,6 +396,15 @@ interface ResultGuard {
   handlerEvents: (drafts: boolean) => HandlerEventChecks | undefined;
   /** What the person is shown of a value the call settles with, apart from what the model reads. */
   shown: (value: unknown) => Generator<TurnEvent, unknown>;
+  /** The parts the person is shown, each read with a text file's bytes decoded; one a match blocks is left out. */
+  shownParts: (parts: readonly ToolOutputPart[]) => Generator<TurnEvent, ToolOutputPart[]>;
+  /**
+   * An output with its fields for the person read as the reply is (`clientRenderable`), or the
+   * failure the call settles as when a match blocks them.
+   */
+  rendered: (
+    output: unknown,
+  ) => Generator<TurnEvent, { output: unknown } | { withheld: ToolFailure }>;
 }
 
 /** What the model reads back from a call. */
@@ -371,34 +427,16 @@ function* reviseAfterStages(
   post: PostToolStageOutcome,
   guard: ResultGuard,
   reproject: Reproject | undefined,
-): Generator<
-  TurnEvent,
-  | { failure?: ToolFailure; outputRaw: unknown; modelResult: ModelToolResult; awaiting: boolean }
-  | undefined
-> {
-  if (post.deny) {
-    const failure: ToolFailure = {
-      code: post.deny.code,
-      kind: 'blocked',
-      message: post.deny.message,
-    };
-    return {
-      failure,
-      outputRaw: undefined,
-      modelResult: (yield* guard.failure(failure)).modelResult,
-      awaiting: false,
-    };
+  failure: ToolFailure | undefined,
+): Generator<TurnEvent, Revised | undefined> {
+  if (post.deny) return yield* failedWith(guard, deniedFailure(post.deny));
+  if (post.mutate && 'details' in post.mutate) {
+    if (!failure) return undefined;
+    return yield* failedWith(guard, { ...failure, details: post.mutate.details });
   }
   if (!post.mutate || !reproject) return undefined;
   const next = reproject(plainToolInput(post.mutate.output));
-  if (!next.ok) {
-    return {
-      failure: next.failure,
-      outputRaw: undefined,
-      modelResult: (yield* guard.failure(next.failure)).modelResult,
-      awaiting: false,
-    };
-  }
+  if (!next.ok) return yield* failedWith(guard, next.failure);
   const guarded = yield* guard.result(next.modelResult);
   if (guarded.withheld) {
     return {
@@ -415,12 +453,34 @@ function* reviseAfterStages(
   };
 }
 
+/** The failure a host's post_tool `deny` settles a call with. */
+function deniedFailure(deny: NonNullable<PostToolStageOutcome['deny']>): ToolFailure {
+  return {
+    code: deny.code,
+    kind: 'blocked',
+    message: deny.message,
+    ...(deny.details ? { details: deny.details } : {}),
+  };
+}
+
+/** The call settled as `failure`, or as `output_blocked` when the guard blocked its details. */
+function* failedWith(guard: ResultGuard, failure: ToolFailure): Generator<TurnEvent, Revised> {
+  const guarded = yield* guard.failure(failure);
+  return {
+    failure: guarded.withheld ?? failure,
+    outputRaw: undefined,
+    modelResult: guarded.modelResult,
+    awaiting: false,
+  };
+}
+
 function pastActivity(
   labels: ToolLabels | undefined,
   input: unknown,
   output: unknown,
+  labelName: LabelName | undefined,
 ): string | undefined {
-  return fillActivityLabel(labels?.activityPast, { input, output });
+  return fillActivityLabel(labels?.activityPast, { input, output }, labelName);
 }
 
 function completeEvent(
@@ -429,20 +489,25 @@ function completeEvent(
     input: unknown;
     outputRaw: unknown;
     modelResult: ModelToolResult;
+    parts: readonly ToolOutputPart[];
     labels?: ToolLabels;
+    labelName?: LabelName;
     labelFailed?: true;
+    loadedTools?: readonly WireFunctionTool[];
   },
 ): TurnEvent {
-  const { input, outputRaw, modelResult } = settled;
+  const { input, outputRaw, modelResult, parts, loadedTools } = settled;
   const activityPast = settled.labelFailed
     ? failedActivityOf(base)
-    : pastActivity(settled.labels, input, outputRaw);
+    : pastActivity(settled.labels, input, outputRaw, settled.labelName);
   return toolEvent(base, {
     phase: 'complete',
     output: outputRaw,
     readBack: formatToolResult(modelResult),
-    ...(modelResult.parts?.length ? { parts: modelResult.parts } : {}),
+    ...(parts.length ? { parts: [...parts] } : {}),
+    ...(modelResult.hidden ? { hidden: true as const } : {}),
     ...(activityPast ? { activityPast } : {}),
+    ...(loadedTools ? { loadedTools: [...loadedTools] } : {}),
   });
 }
 
@@ -459,18 +524,26 @@ async function* settleToolCall(args: {
   provisional: Provisional;
   guard: ResultGuard;
   reproject?: Reproject;
+  /** The output as the model reads it, before it becomes text. */
+  forModel?: (output: unknown) => unknown;
   /** Run on the output the call settles with, after any `mutate`. */
   sources?: (output: unknown) => Source[];
   /** Fetches the pictures the settled output names; runs only for a result the guard let through. */
-  images?: (output: unknown) => ReturnType<typeof fetchToolImages>;
+  media?: (output: unknown) => ReturnType<typeof fetchToolMedia>;
   labels?: ToolLabels;
+  /** The run's names for the values `labels` show. */
+  labelName?: LabelName;
+  /** A loader's call: the declarations of the tools it loaded, which its complete event carries. */
+  loadedTools?: readonly WireFunctionTool[];
+  /** The output fields the tool makes for the person. */
+  rendersOutput?: readonly string[];
 }): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
-  const { base, toolName, callId, input, stages, provisional, guard, reproject, sources } = args;
+  const { base, stages, provisional, guard, sources } = args;
   const guarded = yield* 'failure' in provisional
     ? guard.failure(provisional.failure)
     : guard.result(provisional.modelResult);
   let modelResult = guarded.modelResult;
-  let failure = 'failure' in provisional ? provisional.failure : guarded.withheld;
+  let failure = guarded.withheld ?? ('failure' in provisional ? provisional.failure : undefined);
   let outputRaw = 'outputRaw' in provisional && !failure ? provisional.outputRaw : undefined;
   const callNotStarted = 'callNotStarted' in provisional ? provisional.callNotStarted : undefined;
   let denied = 'denied' in provisional ? provisional.denied : undefined;
@@ -478,50 +551,42 @@ async function* settleToolCall(args: {
   let post: PostToolStageOutcome | undefined;
 
   if (stages) {
-    const activityPast = failure ? undefined : pastActivity(args.labels, input, outputRaw);
-    post = yield* runPostToolStages({
-      stages,
-      toolName,
-      callId,
-      input,
+    let revised: Revised | undefined;
+    ({ post, revised } = yield* postToolOf(args, stages, {
       callNotStarted,
       outputRaw,
-      outputModel: modelResult,
-      ...(activityPast ? { activityPast } : {}),
-      activityFailed: failedActivityOf(base),
+      modelResult,
       failure,
-      awaiting: awaiting || undefined,
-      mutable: !failure && reproject !== undefined,
-    });
-    const revised = yield* reviseAfterStages(post, guard, reproject);
+      awaiting,
+    }));
     if (revised) {
       ({ failure, outputRaw, modelResult, awaiting } = revised);
       if (post.deny) denied = true;
     }
   }
 
+  if (!failure && args.rendersOutput?.length) {
+    ({ failure, outputRaw, modelResult, awaiting } = yield* renderedOf(guard, {
+      outputRaw,
+      modelResult,
+      awaiting,
+    }));
+  }
   if (!failure) {
     modelResult = yield* citeAndShow({
       base,
       sources,
-      images: args.images,
+      media: args.media,
       outputRaw,
       modelResult,
     });
   }
-  yield failure
-    ? failureEvent(
-        base,
-        { ...failure, message: String(yield* guard.shown(failure.message)) },
-        formatToolResult(modelResult),
-      )
-    : completeEvent(base, {
-        input,
-        outputRaw: yield* guard.shown(outputRaw),
-        modelResult,
-        labels: args.labels,
-        ...(post?.labelFailed ? { labelFailed: true as const } : {}),
-      });
+  modelResult = withItemNote(modelResult, base.itemNote);
+  if (failure) {
+    yield* settledFailure(base, guard, failure, modelResult);
+  } else {
+    yield* settledComplete(args, { outputRaw, modelResult, labelFailed: post?.labelFailed });
+  }
   return {
     modelResult,
     ...(failure ? { failure } : { outputRaw }),
@@ -532,51 +597,178 @@ async function* settleToolCall(args: {
   };
 }
 
-/** The settled output's cited sources, then the pictures its tool names; the result carrying them. */
+/** `result` with what the model is told of the item it drew; a hidden tool's result says nothing. */
+function withItemNote(result: ModelToolResult, note: string | undefined): ModelToolResult {
+  if (note === undefined || result.hidden) return result;
+  return {
+    ...result,
+    ...(result.modelText !== undefined
+      ? { modelText: `${result.modelText}\n${note}` }
+      : { finding: `${result.finding}\n${note}` }),
+  };
+}
+
+type Revised = {
+  failure?: ToolFailure;
+  outputRaw: unknown;
+  modelResult: ModelToolResult;
+  awaiting: boolean;
+};
+
+/** The call once what its output makes for the person is read: failed when that is withheld. */
+function* renderedOf(guard: ResultGuard, now: Revised): Generator<TurnEvent, Revised> {
+  const read = yield* guard.rendered(now.outputRaw);
+  if ('output' in read) return { ...now, outputRaw: read.output };
+  return {
+    failure: read.withheld,
+    outputRaw: undefined,
+    modelResult: frameToolFailure(read.withheld),
+    awaiting: false,
+  };
+}
+
+/** A completed call's event as the person may read it, then what it made for them. */
+function* settledComplete(
+  args: Parameters<typeof settleToolCall>[0],
+  settled: { outputRaw: unknown; modelResult: ModelToolResult; labelFailed?: boolean },
+): Generator<TurnEvent> {
+  const { base, guard } = args;
+  const { outputRaw, modelResult } = settled;
+  const shownOutput = shownFiles(yield* guard.shown(withFileTexts(outputRaw)), outputRaw);
+  yield completeEvent(base, {
+    input: args.input,
+    outputRaw: shownOutput,
+    modelResult,
+    parts: yield* guard.shownParts(modelResult.media ?? []),
+    labels: args.labels,
+    labelName: args.labelName,
+    ...(settled.labelFailed ? { labelFailed: true as const } : {}),
+    ...(args.loadedTools ? { loadedTools: args.loadedTools } : {}),
+  });
+  yield* clientRenderableEvents(
+    base,
+    base.content ?? contentOf(args.rendersOutput ?? [], shownOutput),
+  );
+}
+
+/** A failed call's event, with its message and details as the person may read them. */
+function* settledFailure(
+  base: ToolCallBase,
+  guard: ResultGuard,
+  failure: ToolFailure,
+  modelResult: ModelToolResult,
+): Generator<TurnEvent> {
+  yield failureEvent(
+    base,
+    {
+      ...failure,
+      message: String(yield* guard.shown(failure.message)),
+      ...(failure.details === undefined ? {} : { details: yield* guard.shown(failure.details) }),
+    },
+    formatToolResult(modelResult),
+  );
+}
+
+/** The host's post_tool stages on the call as it stands, and what their deny or `mutate` settles it with instead. */
+async function* postToolOf(
+  args: Parameters<typeof settleToolCall>[0],
+  stages: ToolStageSupport,
+  now: {
+    callNotStarted: boolean | undefined;
+    outputRaw: unknown;
+    modelResult: ModelToolResult;
+    failure: ToolFailure | undefined;
+    awaiting: boolean;
+  },
+): AsyncGenerator<TurnEvent, { post: PostToolStageOutcome; revised: Revised | undefined }> {
+  const { base, toolName, callId, input, guard, reproject, forModel } = args;
+  const { outputRaw, failure } = now;
+  const activityPast = failure
+    ? undefined
+    : pastActivity(args.labels, input, outputRaw, args.labelName);
+  const post = yield* runPostToolStages({
+    stages,
+    toolName,
+    callId,
+    input,
+    callNotStarted: now.callNotStarted,
+    reached: 'tool',
+    outputRaw,
+    ...(outputRaw !== undefined && forModel ? { outputForModel: forModel(outputRaw) } : {}),
+    outputModel: now.modelResult,
+    ...(activityPast ? { activityPast } : {}),
+    activityFailed: failedActivityOf(base),
+    ...requestField(base.request),
+    failure,
+    awaiting: now.awaiting || undefined,
+    mutates: failure ? 'details' : reproject ? 'output' : undefined,
+  });
+  return { post, revised: yield* reviseAfterStages(post, guard, reproject, failure) };
+}
+
+/** The settled output's cited sources, then the media its tool names; the result carrying them. */
 async function* citeAndShow(args: {
   base: ToolCallBase;
   sources: ((output: unknown) => Source[]) | undefined;
-  images: ((output: unknown) => ReturnType<typeof fetchToolImages>) | undefined;
+  media: ((output: unknown) => ReturnType<typeof fetchToolMedia>) | undefined;
   outputRaw: unknown;
   modelResult: ModelToolResult;
 }): AsyncGenerator<TurnEvent, ModelToolResult> {
-  const { base, sources, images, outputRaw, modelResult } = args;
+  const { base, sources, media, outputRaw, modelResult } = args;
   if (sources) yield* sourceEvents(base, sources, outputRaw);
-  if (!images || outputRaw === undefined) return modelResult;
-  return yield* withFetchedImages(base, modelResult, images, outputRaw);
+  if (!media || outputRaw === undefined) return modelResult;
+  return yield* withNamedMedia(base, modelResult, media, outputRaw);
 }
 
 /**
- * The result with the pictures its tool names, fetched after the guard and the stages passed it.
- * The addresses fetched are written into the result's text, so the egress rule on pictures the
- * model shows counts them as given by a tool.
+ * The result with the media its tool names, the pictures fetched after the guard and the stages
+ * passed it. The addresses fetched are written into the result's text, so the egress rule on
+ * pictures the model shows counts them as given by a tool; a reference's address never is.
  */
-async function* withFetchedImages(
+async function* withNamedMedia(
   base: ToolCallBase,
   result: ModelToolResult,
-  images: (output: unknown) => ReturnType<typeof fetchToolImages>,
+  named: (output: unknown) => ReturnType<typeof fetchToolMedia>,
   outputRaw: unknown,
 ): AsyncGenerator<TurnEvent, ModelToolResult> {
-  const fetched = await images(outputRaw);
+  const fetched = await named(outputRaw);
   if (fetched.warning) yield toolEvent(base, { phase: 'warning', warning: fetched.warning });
-  if (fetched.parts.length === 0) return result;
+  if (fetched.media.length === 0) return result;
+  if (result.hidden) {
+    const shown = [...(result.media ?? []), ...fetched.media.filter(isShownPart)];
+    return { ...result, ...(shown.length ? { media: shown } : {}) };
+  }
+  const withAll = withMedia(result, [...(result.media ?? []), ...fetched.media]);
+  if (fetched.urls.length === 0) return withAll;
   const note = `\n[Pictures shown with this result: ${fetched.urls.join(' ')}]`; // labels-exempt: a marker the egress rule reads the addresses from, not prose (P2)
   return {
-    ...result,
-    parts: [...(result.parts ?? []), ...fetched.parts],
+    ...withAll,
     ...(result.modelText !== undefined
       ? { modelText: result.modelText + note }
       : { finding: result.finding + note }),
   };
 }
 
-/** What the after-call stages add to a settlement: a turn to stop, input to hand the model. */
+/** What the after-call stages add to a settlement: a turn to stop or end, input to hand the model. */
 function stageSettlement(
   post: PostToolStageOutcome | undefined,
-): Pick<ToolExecuteSettlement, 'aborted' | 'pendingInject'> {
+): Pick<ToolExecuteSettlement, 'aborted' | 'pendingInject' | 'ended'> {
   return {
     ...(post?.abort !== undefined ? { aborted: post.abort } : {}),
     ...(post?.inject.length ? { pendingInject: post.inject } : {}),
+    ...(post?.end ? { ended: true as const } : {}),
+  };
+}
+
+/**
+ * A call a stage aborted before its body ran: it settles as `cancelled` through `post_tool`, and
+ * the model reads that it was stopped. The turn or the live cycle still ends cancelled.
+ */
+function abortedBeforeBody(toolName: string, labels: LabelOverrides | undefined): ToolFailure {
+  return {
+    code: 'cancelled',
+    kind: 'cancelled',
+    message: labelText('session.tool_aborted', { tool: toolName }, labels),
   };
 }
 
@@ -613,7 +805,7 @@ function resultGuard(
   tool: RegisteredTool,
   ctx: ToolContext,
   snapshot: TurnToolSnapshot | undefined,
-  span: SpanHandle | undefined,
+  stages: Pick<ToolStageSupport, 'span' | 'reply'> | undefined,
 ): ResultGuard {
   const provenance = provenanceFor(tool, tools);
   const policy = resolveGuardrailPolicy(ctx.profile.guardrails);
@@ -624,7 +816,7 @@ function resultGuard(
     kind: toolKindOf(tool),
     callableTools,
     labels: ctx.profile.labels,
-    span,
+    span: stages?.span,
   };
   const { kind } = inputs;
   const handlerEvents = (drafts: boolean): HandlerEventChecks | undefined =>
@@ -638,6 +830,8 @@ function resultGuard(
       drafts,
     };
   const shown = (value: unknown) => showValue(value, inputs);
+  const shownParts = (parts: readonly ToolOutputPart[]) => showParts(parts, inputs);
+  const rendered = (output: unknown) => readRendered(output, tool, inputs, stages?.reply);
   const service = isGateResumeGranted(ctx.resume) ? signInService(tool, ctx.resume) : undefined;
   if (!service) {
     return {
@@ -645,6 +839,8 @@ function resultGuard(
       failure: (failure) => guardFailure(failure, inputs),
       handlerEvents,
       shown,
+      shownParts,
+      rendered,
     };
   }
   const note = labelText('sign_in.done', { service }, ctx.profile.labels);
@@ -653,7 +849,28 @@ function resultGuard(
     failure: (failure) => afterSignIn(note, guardFailure(failure, inputs)),
     handlerEvents,
     shown,
+    shownParts,
+    rendered,
   };
+}
+
+/** What a tool returned for the person, read as the reply is; see `ResultGuard.rendered`. */
+function* readRendered(
+  output: unknown,
+  tool: RegisteredTool,
+  guard: GuardInputs,
+  reply: ToolStageSupport['reply'],
+): Generator<TurnEvent, { output: unknown } | { withheld: ToolFailure }> {
+  const read = guardToolValue(
+    contentOf(renderedOutputFields(tool), output),
+    guard.provenance,
+    guard.policy,
+    reply?.boundary ?? 'reply',
+    { ...reply?.scope, tool: tool.name },
+  );
+  if (read.event) yield { type: 'guardrail', guardrail: read.event };
+  if (!isRecord(read.value)) return { withheld: blockedOutput(guard) };
+  return { output: isRecord(output) ? { ...output, ...read.value } : output };
 }
 
 /** A call the person signed in for tells the model so before what it read back. */
@@ -678,7 +895,14 @@ async function* runFunctionPreBodyStages(args: {
   const pre = yield* runPreToolPipeline(args);
   if (pre.ok) return pre;
   if (pre.kind === 'aborted') {
-    return { aborted: pre.aborted, callNotStarted: true };
+    const stopped = abortedBeforeBody(tool.name, args.ctx.profile.labels);
+    const settled = yield* settleToolFailure(guard, base, stopped, stages, {
+      toolName: tool.name,
+      callId: base.callId,
+      input: args.input,
+      callNotStarted: true,
+    });
+    return { ...settled, aborted: pre.aborted };
   }
   if (pre.kind === 'gated') {
     return { gated: pre.gate, callNotStarted: true };
@@ -694,7 +918,15 @@ async function* runFunctionPreBodyStages(args: {
 
 type ParsedOutput =
   | { success: true; data: unknown }
-  | { success: false; error: { flatten: () => unknown } };
+  | { success: false; error: { issues: readonly SchemaIssue[] } };
+
+/** `value` checked by the tool's own output schema, then its `parts` by `toolOutputPartSchema`. */
+function checkOutput(tool: FunctionToolDef, value: unknown): ParsedOutput {
+  const checked = tool.output.safeParse(value);
+  if (!checked.success) return checked;
+  const issues = toolOutputPartIssues(checked.data);
+  return issues.length > 0 ? { success: false, error: { issues } } : checked;
+}
 
 function makeReproject(
   parse: (value: unknown) => ParsedOutput,
@@ -710,7 +942,7 @@ function makeReproject(
           code: 'invalid_output',
           kind: 'bad_response',
           message: labelText('tool.output_invalid_after_mutate', {}, labels),
-          details: checked.error.flatten(),
+          details: schemaIssueDetails(checked.error.issues),
         },
       };
     }
@@ -719,9 +951,8 @@ function makeReproject(
 }
 
 type FunctionSignIn = {
-  /** Set when the tool signs in and its credential resolved. */
-  prepared?: { authHeaders: Record<string, string>; query?: CredentialQuery; audience?: string };
-  secret?: string;
+  /** Set when the tool signs in and its credential is ready to go. */
+  signedIn?: SignedInSend;
   /** Set when the call settles here: a gate, the model told it is not signed in, or a failure. */
   outcome?: ToolBodyOutcome;
 };
@@ -731,18 +962,23 @@ async function* resolveFunctionSignIn(
   tool: FunctionToolDef,
   ctx: ToolContext,
   base: ToolCallBase,
+  stages: ToolStageSupport | undefined,
 ): AsyncGenerator<TurnEvent, FunctionSignIn> {
-  if (!tool.auth) return {};
-  const resolved = yield* resolveToolAuth(tool.name, tool.auth, ctx, base);
-  const outcome = outcomeFromUnauth(resolved);
-  if (outcome) return { outcome };
+  const auth = fixedAuth(tool);
+  if (!auth) return {};
+  const resolved = yield* resolveToolAuth(tool.name, auth, ctx, base, stages?.span);
+  if (resolved.auth === 'unauthenticated') return { outcome: outcomeFromUnauth(resolved) };
+  if (resolved.auth === 'failed') {
+    return { outcome: { kind: 'failed', failure: resolved.failure, callNotStarted: true } };
+  }
+  return resolved.auth === 'signed_in' ? { signedIn: resolved.signedIn } : {};
+}
+
+/** A credential the run holds, cleared from what a handler answers or throws; as it is when there is none. */
+function clearedOfCredential(omit: ((text: string) => string) | undefined) {
   return {
-    prepared: {
-      authHeaders: resolved.headers,
-      ...(resolved.query ? { query: resolved.query } : {}),
-      ...(resolved.audience ? { audience: resolved.audience } : {}),
-    },
-    ...(resolved.secret ? { secret: resolved.secret } : {}),
+    failure: (failure: ToolFailure) => (omit ? failureWithoutSecret(failure, omit) : failure),
+    output: (output: unknown) => (omit ? mapStrings(output, omit) : output),
   };
 }
 
@@ -800,14 +1036,16 @@ export async function* executeFunction(
   /** Set when `tool` runs an agent tool: its trust, and its handler's failures and faults. */
   agent?: RegisteredAgentTool,
   beginBody?: (preparedInput: unknown) => Promise<ToolOperationClaim | undefined>,
+  meter?: ToolCostMeter,
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
-  const guard = resultGuard(tools, agent ?? tool, ctx, snapshot, stages?.span);
+  const guard = resultGuard(tools, agent ?? tool, ctx, snapshot, stages);
   const callId = base.callId;
   const parsed = startToolExecution(tool, rawInput, ctx);
   if (!parsed.ok) {
     return yield* settleToolFailure(guard, base, parsed.failure, stages, {
       toolName: tool.name,
       callId,
+      input: rawInput,
       callNotStarted: true,
     });
   }
@@ -818,7 +1056,7 @@ export async function* executeFunction(
     tool.permission,
     ctx.sessionPermissions,
     ctx.resume,
-    gateDetails(tool, input),
+    gateDetails(tool, input, ctx.labelName),
   );
   if (permissionGate) {
     yield* emitGateSettlement({
@@ -845,7 +1083,7 @@ export async function* executeFunction(
       guard,
       labels: ctx.profile.labels,
     });
-  const signedIn = yield* resolveFunctionSignIn(tool, ctx, base);
+  const signedIn = yield* resolveFunctionSignIn(tool, ctx, base, stages);
   if (signedIn.outcome) return yield* settleOutcome(signedIn.outcome);
 
   const preBody = yield* runFunctionPreBodyStages({ tool, input, ctx, base, stages, guard });
@@ -856,7 +1094,11 @@ export async function* executeFunction(
 
   if (waitsForPage(tool, ctx)) {
     // why: Last of the checks, so the page is asked only for a call every guardrail and gate let through.
-    const gate: ToolGate = { kind: 'page', tool: tool.name, ...gateDetails(tool, input) };
+    const gate: ToolGate = {
+      kind: 'page',
+      tool: tool.name,
+      ...gateDetails(tool, input, ctx.labelName),
+    };
     yield* emitGateSettlement({
       base,
       gate,
@@ -870,51 +1112,80 @@ export async function* executeFunction(
   throwIfAborted(ctx.signal);
   const handOff = yield* dispatchToolBody(tool, input, ctx, base, beginBody);
   ctx = yield* receivePageAnswer(tool, ctx, handOff, base);
-  const { secret } = signedIn;
+  const cleared = clearedOfCredential(signedIn.signedIn?.omit);
   const fail = (failure: ToolFailure) =>
-    settleToolFailure(
-      guard,
-      base,
-      secret ? failureWithoutSecret(failure, secret) : failure,
-      stages,
-      { toolName: tool.name, callId, input },
-    );
+    settleToolFailure(guard, base, cleared.failure(failure), stages, {
+      toolName: tool.name,
+      callId,
+      input,
+    });
 
   const checks = requestChecks(stages?.span);
-  const handlerCtx: ToolContext = signedIn.prepared
-    ? { ...ctx, signedInFetch: signedInFetch(signedIn.prepared, ctx, checks) }
+  const handlerCtx: ToolContext = signedIn.signedIn
+    ? { ...ctx, signedInFetch: signedInFetch(signedIn.signedIn, ctx, checks) }
     : ctx;
   let output: unknown;
   await handOff.claim();
   try {
-    const shown = new HandlerEvents(base, guard.handlerEvents(stages?.drafts === true));
+    const shown = new HandlerEvents(base, guard.handlerEvents(stages?.drafts === true), {
+      declared: tool.steps,
+      profileLabels: ctx.profile.labels,
+      labelName: ctx.labelName,
+    });
     output = yield* runHandler(tool.handler, input as never, handlerCtx, shown);
     checks.record();
   } catch (err) {
-    if (agent) {
-      // why: Anything but a settled failure is the host's to fix, as a compactor's is.
-      if (err instanceof AgentCallFailed) return yield* fail(err.failure);
-      throw err;
-    }
-    if (signedIn.prepared && err instanceof CredentialRefusedError) {
+    if (err instanceof ToolFailed) return yield* fail(err.failure);
+    // why: Anything but a settled failure is the host's to fix, as a compactor's is.
+    if (agent) throw err;
+    if (signedIn.signedIn && err instanceof CredentialRefusedError) {
       checks.record();
       const refused = yield* refusedCredentialOutcome(
-        tool,
+        { name: tool.name, auth: fixedAuth(tool) },
         err.refusal,
-        signedIn.secret !== undefined,
+        true,
         ctx,
         base,
       );
       if (refused) return yield* settleOutcome(refused);
     }
-    if (signedIn.prepared && errorKind(err) === 'blocked') {
+    if (signedIn.signedIn && errorKind(err) === 'blocked') {
       const blocked = networkBlockedEvent();
       checks.record(blocked);
       return yield* fail(yield* networkBlocked(err, blocked));
     }
     return yield* fail(functionHandlerFailure(err));
   }
-  if (secret) output = omitSecret(output, secret);
+  return yield* settleFunctionOutput({
+    tools,
+    tool,
+    ctx,
+    base,
+    snapshot,
+    stages,
+    guard,
+    meter,
+    input,
+    output: cleared.output(output),
+    fail,
+  });
+}
+
+/** Checks what a handler returned, prices it, and settles the call with it. */
+async function* settleFunctionOutput(args: {
+  tools: ToolRegistry;
+  tool: FunctionToolDef;
+  ctx: ToolContext;
+  base: ToolCallBase;
+  snapshot: TurnToolSnapshot | undefined;
+  stages: ToolStageSupport | undefined;
+  guard: ReturnType<typeof resultGuard>;
+  meter: ToolCostMeter | undefined;
+  input: unknown;
+  output: unknown;
+  fail: (failure: ToolFailure) => AsyncGenerator<TurnEvent, ToolExecuteSettlement>;
+}): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
+  const { tools, tool, ctx, base, snapshot, output, fail } = args;
   if (output === undefined) {
     return yield* fail({
       code: 'invalid_output',
@@ -922,15 +1193,16 @@ export async function* executeFunction(
       message: labelText('tool.handler_no_output', {}, ctx.profile.labels),
     });
   }
-  const checked = tool.output.safeParse(output);
+  const checked = checkOutput(tool, output);
   if (!checked.success) {
     return yield* fail({
       code: 'invalid_output',
       kind: 'bad_response',
       message: labelText('tool.output_invalid', {}, ctx.profile.labels),
-      details: checked.error.flatten(),
+      details: schemaIssueDetails(checked.error.issues),
     });
   }
+  if (args.meter) yield* args.meter.price(base, tool.cost, checked.data);
   const promoted = applyT2LoaderPromotion(tools, tool, checked.data, ctx, snapshot);
   if (!promoted.ok) {
     return yield* fail(promoted.failure);
@@ -941,21 +1213,25 @@ export async function* executeFunction(
   return yield* settleToolCall({
     base,
     toolName: tool.name,
-    callId,
-    input,
-    stages,
-    guard,
+    callId: base.callId,
+    input: args.input,
+    stages: args.stages,
+    guard: args.guard,
     provisional: {
       outputRaw: promoted.output,
       modelResult: projectForModel(tool, promoted.output, ctx.profile.labels),
     },
     sources: tool.sources,
+    rendersOutput: renderedOutputFields(tool),
     labels: tool.labels,
+    labelName: ctx.labelName,
+    ...(promoted.loadedTools ? { loadedTools: promoted.loadedTools } : {}),
+    ...forModelOf(tool),
     ...(ownsOutput
       ? {}
       : {
           reproject: makeReproject(
-            (v) => tool.output.safeParse(v),
+            (v) => checkOutput(tool, v),
             (data) => projectForModel(tool, data, ctx.profile.labels),
             ctx.profile.labels,
           ),
@@ -975,34 +1251,77 @@ export function notLoadedMessage(
   return labelText('tool.not_visible', { tool: tool.name }, profile.labels);
 }
 
-function earlyFailure(failure: ToolFailure): ToolExecuteSettlement {
-  return { failure, callNotStarted: true, modelResult: formatToolFailureForModel(failure) };
+/**
+ * A call the kernel refused before its tool's own checks had it: post_tool reads it as
+ * `reached: 'early_failure'`, then the call shows its failure. A post_tool `deny` or
+ * `mutate { details }` settles it as on any failed call. Nothing here came from a tool, so the
+ * failure guard reads none of it, and the model reads the failure as the kernel words it.
+ */
+export async function* settleEarlyFailure(
+  base: ToolCallBase,
+  failure: ToolFailure,
+  stages: ToolStageSupport | undefined,
+  call: { input: unknown; denied?: true },
+): AsyncGenerator<
+  TurnEvent,
+  ToolExecuteSettlement & { failure: ToolFailure; modelResult: ModelToolResult }
+> {
+  let settled = failure;
+  let denied = call.denied;
+  let post: PostToolStageOutcome | undefined;
+  if (stages) {
+    post = yield* runPostToolStages({
+      stages,
+      toolName: base.name,
+      callId: base.callId,
+      input: call.input,
+      callNotStarted: true,
+      reached: 'early_failure',
+      outputModel: formatToolFailureForModel(failure),
+      activityFailed: failedActivityOf(base),
+      ...requestField(base.request),
+      failure,
+      mutates: 'details',
+    });
+    if (post.deny) {
+      settled = deniedFailure(post.deny);
+      denied = true;
+    } else if (post.mutate && 'details' in post.mutate) {
+      settled = { ...failure, details: post.mutate.details };
+    }
+  }
+  const modelResult = withItemNote(formatToolFailureForModel(settled), base.itemNote);
+  yield failureEvent(base, settled, formatToolResult(modelResult));
+  return {
+    failure: settled,
+    callNotStarted: true,
+    modelResult,
+    ...(denied ? { denied } : {}),
+    ...stageSettlement(post),
+  };
 }
 
 export async function* executeBuiltin(
-  tool: { name: string },
+  tool: { name: string; access: ToolAccess },
   ctx: ToolContext,
   base: ToolCallBase,
   snapshot: TurnToolSnapshot,
+  call: { input: unknown; stages: ToolStageSupport | undefined },
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
-  yield toolEvent(base, { phase: 'running' });
+  yield toolEvent(base, { phase: 'running', access: tool.access });
   throwIfAborted(ctx.signal);
-  if (!snapshot.builtins.includes(tool.name)) {
-    const failure: ToolFailure = {
-      code: 'not_loaded',
-      kind: 'request',
-      message: labelText('tool.builtin_not_enabled', { tool: tool.name }, ctx.profile.labels),
-    };
-    yield failureEvent(base, failure);
-    return earlyFailure(failure);
-  }
-  const failure: ToolFailure = {
-    code: 'provider_native',
-    kind: 'request',
-    message: labelText('tool.provider_native', { tool: tool.name }, ctx.profile.labels),
-  };
-  yield failureEvent(base, failure);
-  return earlyFailure(failure);
+  const failure: ToolFailure = snapshot.builtins.includes(tool.name)
+    ? {
+        code: 'provider_native',
+        kind: 'request',
+        message: labelText('tool.provider_native', { tool: tool.name }, ctx.profile.labels),
+      }
+    : {
+        code: 'not_loaded',
+        kind: 'request',
+        message: labelText('tool.builtin_not_enabled', { tool: tool.name }, ctx.profile.labels),
+      };
+  return yield* settleEarlyFailure(base, failure, call.stages, { input: call.input });
 }
 
 function registeredEligibilityFailure(args: {
@@ -1032,8 +1351,8 @@ function registeredEligibilityFailure(args: {
     };
   }
   if (!(args.visible ?? snapshot.visible).includes(name)) {
-    const skipLoadCheck = continuing && tool.loadTier === 'T0';
-    if (!skipLoadCheck) {
+    // why: The model made a resumed call while its tool was on the list, and it may have left since.
+    if (!continuing) {
       return {
         code: 'not_loaded',
         kind: 'request',
@@ -1044,12 +1363,35 @@ function registeredEligibilityFailure(args: {
   return undefined;
 }
 
+/** A model's call that sets a field the input schema keeps from the model: the host fills those. */
+function hostFieldsFailure(
+  args: RegisteredToolCall,
+  tool: { inputSchema: Record<string, unknown> },
+  input: unknown,
+): ToolFailure | undefined {
+  if (!args.fromModel) return undefined;
+  const notInputs = markedFieldsIn(tool.inputSchema, input);
+  if (notInputs.length === 0) return undefined;
+  return {
+    code: 'invalid_input',
+    kind: 'bad_response',
+    message: labelText(
+      'tool.input_host_fields',
+      { tool: args.name, fields: notInputs.join(', ') },
+      args.profile.labels,
+    ),
+    details: { notInputs },
+  };
+}
+
 export function authorizeToolReplay(args: {
   tools: ToolRegistry;
   profile: Profile;
   name: string;
   resume: ToolContext['resume'];
   snapshot?: TurnToolSnapshot;
+  /** The tools visible when the call began. */
+  visible?: readonly ToolId[];
   outcome?: ToolOperationOutcome;
 }): void {
   const tool = args.tools.get(args.name);
@@ -1070,7 +1412,7 @@ function authorizeSavedDisclosure(
     new TheoremError('blocked', labelText('detect.output_blocked', {}, args.profile.labels));
   const result = outcome.replay.modelResult;
   if (
-    tool.type === 'function' &&
+    tool.type !== 'builtin' &&
     tool.exposeToModel === false &&
     result?.finding !== labelText('tool.completed_hidden', {}, args.profile.labels)
   )
@@ -1116,7 +1458,13 @@ async function* settleBodyOutcome(args: {
     return { gated: outcome.gate, callNotStarted: true, ...(gateReadBack ? { gateReadBack } : {}) };
   }
   if (outcome.kind === 'aborted') {
-    return { aborted: outcome.aborted, callNotStarted: true };
+    const settled = yield* settleToolFailure(guard, base, abortedBeforeBody(name, labels), stages, {
+      toolName: name,
+      callId,
+      input: safeInput,
+      callNotStarted: true,
+    });
+    return { ...settled, aborted: outcome.aborted };
   }
   if (outcome.kind === 'failed') {
     return yield* settleToolFailure(guard, base, outcome.failure, stages, {
@@ -1127,6 +1475,10 @@ async function* settleBodyOutcome(args: {
       ...(outcome.denied ? { denied: true } : {}),
     });
   }
+  // why: a sign-in message is the kernel's, not the tool's result, so a hidden tool still says it.
+  const hidden = tool.exposeToModel === false && !outcome.unauthenticated;
+  const seen = (result: ModelToolResult) => (hidden ? hiddenResult(result.media, labels) : result);
+  const named = tool.type !== 'function' && tool.media;
   return yield* settleToolCall({
     base,
     toolName: name,
@@ -1134,19 +1486,22 @@ async function* settleBodyOutcome(args: {
     input: safeInput,
     stages,
     guard,
-    provisional: { outputRaw: outcome.outputRaw, modelResult: outcome.modelResult },
+    provisional: { outputRaw: outcome.outputRaw, modelResult: seen(outcome.modelResult) },
     sources: tool.sources,
-    ...(tool.type !== 'function' && tool.images
+    ...forModelOf(tool),
+    ...(named
       ? {
-          images: (output: unknown) =>
-            fetchToolImages(tool.images as never, output, ctx, tool.imageLimits),
+          media: (output: unknown) =>
+            fetchToolMedia(hidden ? shownEntries(named) : named, output, ctx, tool.imageLimits),
         }
       : {}),
     labels: tool.labels,
+    labelName: ctx.labelName,
     reproject: makeReproject(
       (v) => parseToolOutput(tool.output, v),
       // why: A hook's edit replaces the value; the media the tool returned stays.
-      (data) => withMedia(modelResultFromOutput(data), outcome.modelResult.parts),
+      (data) =>
+        seen(withMedia(modelResultFromOutput(data, tool.outputSchema), outcome.modelResult.media)),
       labels,
     ),
   });
@@ -1174,6 +1529,12 @@ interface RegisteredToolCall {
   agents?: AgentCaller;
   /** The canary and system instruction of the turn the model called from, read for in the arguments. */
   scope?: DetectScope;
+  /** The model made the call: a field its input schema keeps from the model is refused. */
+  fromModel?: boolean;
+  /** The item of this reply the call draws for the person; see `ToolCallRequest.renders`. */
+  renders?: RenderedItem;
+  /** Set for a traced call, whose span records what it cost. */
+  meter?: ToolCostMeter;
 }
 
 function turnReadBack({ modelResult }: ToolExecuteSettlement): ToolCallEnd['result'] {
@@ -1185,29 +1546,58 @@ function turnReadBack({ modelResult }: ToolExecuteSettlement): ToolCallEnd['resu
 /** The service a sign-in gate's answer names, from the tool's own auth config. */
 function signInService(tool: RegisteredTool, resume: ToolContext['resume']) {
   if (!resume?.signIn || tool.type === 'builtin' || tool.type === 'agent') return undefined;
-  return tool.auth?.service;
+  return fixedAuth(tool)?.service;
+}
+
+/** A tool's sign-in for this call; `pinCallAuth` has already picked one the input chooses. */
+function fixedAuth(tool: Extract<RegisteredTool, { auth?: unknown }>) {
+  if (typeof tool.auth !== 'function') return tool.auth;
+  throw new TheoremError(
+    'config',
+    `Tool "${tool.name}" reached its sign-in before the call picked one`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+  );
 }
 
 /**
- * A gate nobody answered: a sign-in for `expiredService` whose link expired, or any other gate
- * left behind. Both settle as `cancelled`.
+ * The tool with the sign-in its `auth` function picks from this call's input, so the gate, the
+ * resume and the notes all read one fixed sign-in. Input the schema refuses picks none; the call
+ * then fails on its input before anything signs in.
+ */
+function pinCallAuth(
+  tool: RegisteredTool,
+  input: unknown,
+): { tool: RegisteredTool } | { failure: ToolFailure } {
+  if (tool.type !== 'function' || typeof tool.auth !== 'function') return { tool };
+  try {
+    return { tool: { ...tool, auth: toolAuthForCall(tool, input) } };
+  } catch (err) {
+    return { failure: functionHandlerFailure(err) };
+  }
+}
+
+/**
+ * A gate that was not answered. `abandoned`: the person sent a new message. `expired`: its time
+ * limit passed; a sign-in names `service`, whose link expired. Each settles as `cancelled`.
  */
 export function lapsedGateFailure(
   toolName: string,
-  expiredService: string | undefined,
+  cause: 'abandoned' | 'expired',
+  service: string | undefined,
   labels: LabelOverrides | undefined,
 ): ToolFailure {
-  if (expiredService) {
+  if (cause === 'abandoned') {
     return {
-      code: 'expired',
+      code: 'cancelled',
       kind: 'cancelled',
-      message: labelText('sign_in.expired', { service: expiredService }, labels),
+      message: labelText('session.abandon_gated', { tool: toolName }, labels),
     };
   }
   return {
-    code: 'cancelled',
+    code: 'expired',
     kind: 'cancelled',
-    message: labelText('session.abandon_gated', { tool: toolName }, labels),
+    message: service
+      ? labelText('sign_in.expired', { service }, labels)
+      : labelText('session.gate_lapsed', { tool: toolName }, labels),
   };
 }
 
@@ -1228,7 +1618,7 @@ function refusalFailure(
         : labelText('session.tool_denied', { tool: tool.name }, labels),
     };
   }
-  return lapsedGateFailure(tool.name, cause === 'expired' ? service : undefined, labels);
+  return lapsedGateFailure(tool.name, cause, service, labels);
 }
 
 function resumeApproval(resume: ToolContext['resume']): boolean | undefined {
@@ -1240,6 +1630,7 @@ function resumeApproval(resume: ToolContext['resume']): boolean | undefined {
 function toolCallEnd(
   settlement: ToolExecuteSettlement,
   readBack: NonNullable<RegisteredToolCall['readBack']>,
+  cost: ToolCallEnd['cost'],
 ): ToolCallEnd {
   const { failure } = settlement;
   const result = readBack(settlement);
@@ -1256,36 +1647,72 @@ function toolCallEnd(
             : 'ok';
   return {
     outcome,
+    cost,
     ...(result ? { result } : {}),
     ...(!failure && 'outputRaw' in settlement ? { data: { value: settlement.outputRaw } } : {}),
     ...(failure ? { failure } : {}),
   };
 }
 
-/** Runs one registered tool call as a stream of turn events and returns how it settled; when `openSpan` is given the call is recorded as a tool span that ends with the outcome. */
+/** What reading a call's arguments needs of the call. */
+export type ArgumentsRead = Pick<RegisteredToolCall, 'tools' | 'profile' | 'name' | 'scope'> & {
+  stages?: Pick<ToolStageSupport, 'reply'>;
+};
+
+/**
+ * `input` as the call's tool gets it: read at `tool_arguments_<kind>`, then each field it makes for
+ * the person read as the reply is. `args` is absent when a match stops the call; `content` is set
+ * when the tool makes any.
+ */
+function readArguments(
+  call: ArgumentsRead,
+  tool: RegisteredTool | undefined,
+  input: unknown,
+): { args?: unknown; content?: ClientRenderableContent; events: GuardrailEvent[] } {
+  const policy = resolveGuardrailPolicy(call.profile.guardrails);
+  const provenance: Provenance = tool
+    ? provenanceFor(tool, call.tools)
+    : { origin: 'local', tool: call.name, depth: 1 };
+  const inspected = inspectToolArguments(
+    input,
+    provenance,
+    policy,
+    toolArgumentsBoundary(call.tools, call.name),
+    scopeOf(policy, call.scope ?? {}),
+  );
+  const events = inspected.event ? [inspected.event] : [];
+  if (!('args' in inspected)) return { events };
+  const { args } = inspected;
+  const fields = tool ? renderedInputFields(tool) : [];
+  if (fields.length === 0 || !isRecord(args)) return { args, events };
+  const read = guardToolValue(
+    contentOf(fields, args),
+    provenance,
+    policy,
+    call.stages?.reply?.boundary ?? 'reply',
+    { ...call.stages?.reply?.scope, tool: call.name },
+  );
+  if (read.event) events.push(read.event);
+  if (!isRecord(read.value)) return { events };
+  return { args: { ...args, ...read.value }, content: read.value, events };
+}
+
 /**
  * A call's arguments as its tool gets them, which is what the call's first
  * event shows the host: a detector's placeholder where it redacts, and none
  * when the call is stopped. A call no tool takes is read as a function tool's.
  */
 export function shownToolArguments(
-  call: Pick<RegisteredToolCall, 'tools' | 'profile' | 'name' | 'input' | 'scope'>,
+  call: ArgumentsRead & Pick<RegisteredToolCall, 'input'>,
 ): Record<string, unknown> {
   const tool = call.tools.get(call.name);
-  const policy = resolveGuardrailPolicy(call.profile.guardrails);
-  const inspected = inspectToolArguments(
-    plainToolInput(call.input),
-    tool ? provenanceFor(tool, call.tools) : { origin: 'local', tool: call.name, depth: 1 },
-    policy,
-    toolArgumentsBoundary(call.tools, call.name),
-    scopeOf(policy, call.scope ?? {}),
-  );
-  const { args } = inspected;
+  const { args } = readArguments(call, tool, plainToolInput(call.input));
   return args !== null && typeof args === 'object' && !Array.isArray(args)
     ? (args as Record<string, unknown>)
     : {};
 }
 
+/** Runs one registered tool call as a stream of turn events and returns how it settled; when `openSpan` is given the call is recorded as a tool span that ends with the outcome. */
 export async function* executeRegisteredTool(
   args: RegisteredToolCall,
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
@@ -1294,6 +1721,8 @@ export async function* executeRegisteredTool(
     ctx: { ...args.ctx, operationId: args.ctx.operationId ?? crypto.randomUUID() },
   };
   const operationId = args.ctx.operationId ?? crypto.randomUUID();
+  // why: The call's own `demote` can take its tool off the list before a replay is checked.
+  const visible = args.ctx.turn?.visible ?? (args.snapshot && [...args.snapshot.visible]);
   const detach = planDetach({
     tool: args.tools.get(args.name),
     input: args.input,
@@ -1302,7 +1731,7 @@ export async function* executeRegisteredTool(
     agents: args.agents,
     labels: args.profile.labels,
   });
-  return yield* coordinateTool(
+  const events = coordinateTool(
     args.execution,
     {
       operationId,
@@ -1337,9 +1766,52 @@ export async function* executeRegisteredTool(
         name: args.name,
         resume: args.ctx.resume,
         snapshot: args.snapshot,
+        visible,
       }),
-    detach,
+    {
+      detach,
+      labels: args.profile.labels,
+      settle: (failure, how) => settleCoordinatedFailure(args, failure, how),
+      changeTools: args.stages?.changeTools,
+      keepsMedia: keepsMediaOf(args.tools.get(args.name)),
+    },
   );
+  return yield* drawnAgain(events, args.renders?.replaces);
+}
+
+/** `events`, with what the call made for the person saying which call first drew it. */
+async function* drawnAgain(
+  events: AsyncGenerator<TurnEvent, ToolExecuteSettlement>,
+  replaces: string | undefined,
+): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
+  if (replaces === undefined) return yield* events;
+  try {
+    for (;;) {
+      const next = await events.next();
+      if (next.done) return next.value;
+      yield next.value.type === 'client_renderable' ? { ...next.value, replaces } : next.value;
+    }
+  } finally {
+    await events.return({});
+  }
+}
+
+/** A traced call's cost meter. An agent tool has none: its cost is on the spans of its own turn. */
+function costMetering(
+  tool: RegisteredTool | undefined,
+  beginBody: RegisteredToolCall['beginBody'],
+) {
+  const meter = tool?.type === 'agent' ? undefined : toolCostMeter();
+  return {
+    meter,
+    cost: (): ToolCallEnd['cost'] => meter?.cost() ?? 'nested',
+    // why: Every transport takes the claim right before it sends, so a taken claim is a sent call.
+    beginBody: async (input: unknown) => {
+      const claim = await beginBody?.(input);
+      meter?.markSent();
+      return claim;
+    },
+  };
 }
 
 async function* executeTracedTool(
@@ -1358,9 +1830,12 @@ async function* executeTracedTool(
     approved: resumeApproval(args.ctx.resume),
     step: args.ctx.turn?.step,
   });
+  const { meter, cost, beginBody } = costMetering(tool, args.beginBody);
   const exec = runRegisteredTool(
     {
       ...args,
+      meter,
+      beginBody,
       ctx: { ...args.ctx, traceparent: trace.span.traceparent() },
       ...(args.stages ? { stages: { ...args.stages, span: trace.span } } : {}),
     },
@@ -1370,46 +1845,114 @@ async function* executeTracedTool(
     for (;;) {
       const next = await exec.next();
       if (next.done) {
-        trace.end(toolCallEnd(next.value, args.readBack ?? turnReadBack));
+        trace.end(toolCallEnd(next.value, args.readBack ?? turnReadBack, cost()));
         return next.value;
       }
       trace.observe(next.value);
       yield next.value;
     }
   } catch (err) {
-    trace.end(isAbortError(err) ? { outcome: 'cancelled' } : { outcome: 'error', thrown: err });
+    trace.end(
+      isAbortError(err)
+        ? { outcome: 'cancelled', cost: cost() }
+        : { outcome: 'error', thrown: err, cost: cost() },
+    );
     throw err;
   } finally {
     // why: The host stopped reading mid-call.
     if (!trace.span.ended) {
-      trace.end({ outcome: 'cancelled' });
+      trace.end({ outcome: 'cancelled', cost: cost() });
       await exec.return({});
     }
   }
 }
 
-async function* runRegisteredTool(
-  args: RegisteredToolCall,
+/** A call's identity as its events show it, and the input its stages read. */
+function callShape(
+  args: Pick<RegisteredToolCall, 'profile' | 'name' | 'callId' | 'ctx' | 'input' | 'renders'>,
   tool: RegisteredTool | undefined,
-): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
-  const { profile, name, callId, ctx, snapshot, stages } = args;
+) {
+  const { profile, name, callId } = args;
   const { input } = splitBackground(tool?.type === 'builtin' ? undefined : tool, args.input);
-  const safeInput = plainToolInput(input);
-  const operationId = ctx.operationId ?? crypto.randomUUID();
-  const base = {
+  const safeInput = plainToolInput(tool ? splitReplaces(tool, input).input : input);
+  const operationId = args.ctx.operationId ?? crypto.randomUUID();
+  const base: ToolCallBase & { operationId: string } = {
     name,
     callId,
     operationId,
-    activityFailed: failedActivity(name, profile.labels, tool?.labels, safeInput),
+    ...(args.renders === undefined
+      ? {}
+      : {
+          itemNote: labelText(
+            'tool.renderable_number',
+            { tool: name, number: String(args.renders.number) },
+            profile.labels,
+          ),
+        }),
+    activityFailed: failedActivity(
+      name,
+      profile.labels,
+      tool?.labels,
+      safeInput,
+      args.ctx.labelName,
+    ),
+    ...requestField(requestOf(tool?.labels, safeInput, args.ctx.labelName)),
   };
+  return { safeInput, operationId, base };
+}
+
+/**
+ * A call the coordinator failed outside the run (its store crashed, its body threw past the reply,
+ * it was stopped), settled through `post_tool` as the run settles one. A call the kernel refused
+ * before its tool had it is an early failure; any other reached its tool.
+ */
+export function settleCoordinatedFailure(
+  args: RegisteredToolCall,
+  failure: ToolFailure,
+  how: SettleFailedCallFacts,
+): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
+  const { profile, name, callId, snapshot } = args;
+  const stages = args.stages && {
+    ...args.stages,
+    signal: how.signal,
+    changeTools: how.changeTools,
+  };
+  const tool = args.tools.get(name);
+  const { safeInput, operationId, base } = callShape(args, tool);
+  if (how.reached === 'early_failure') {
+    return settleEarlyFailure(base, failure, stages, { input: safeInput });
+  }
+  if (!tool) throw operationBroken(`The call to ${name} reached a tool that is not registered`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+  const ctx = { ...args.ctx, signal: how.signal, callId, profile, operationId };
+  return settleToolFailure(
+    resultGuard(args.tools, tool, ctx, snapshot, undefined),
+    base,
+    failure,
+    stages,
+    {
+      toolName: name,
+      callId,
+      input: safeInput,
+      callNotStarted: how.callNotStarted,
+    },
+  );
+}
+
+async function* runRegisteredTool(
+  args: RegisteredToolCall,
+  registered: RegisteredTool | undefined,
+): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
+  let tool = registered;
+  const { profile, name, callId, ctx, snapshot, stages } = args;
+  const { safeInput, operationId, base: shape } = callShape(args, tool);
+  let base = shape;
   if (!tool) {
     const failure: ToolFailure = {
       code: 'unknown_tool',
       kind: 'request',
       message: labelText('tool.not_registered', { tool: name }, profile.labels),
     };
-    yield failureEvent(base, failure);
-    return earlyFailure(failure);
+    return yield* settleEarlyFailure(base, failure, stages, { input: safeInput });
   }
   if (tool.type === 'builtin') {
     if (!snapshot) {
@@ -1418,35 +1961,46 @@ async function* runRegisteredTool(
         kind: 'request',
         message: labelText('tool.builtin_needs_snapshot', { tool: name }, profile.labels),
       };
-      yield failureEvent(base, failure);
-      return earlyFailure(failure);
+      return yield* settleEarlyFailure(base, failure, stages, { input: safeInput });
     }
     const fullCtx: ToolContext = { ...ctx, callId, profile, operationId };
-    return yield* executeBuiltin(tool, fullCtx, base, snapshot);
+    return yield* executeBuiltin(tool, fullCtx, base, snapshot, { input: safeInput, stages });
   }
 
-  const eligibility = registeredEligibilityFailure({
-    tool,
-    profile,
-    name,
-    resume: ctx.resume,
-    snapshot,
-    visible: ctx.turn?.visible,
-  });
+  const eligibility =
+    registeredEligibilityFailure({
+      tool,
+      profile,
+      name,
+      resume: ctx.resume,
+      snapshot,
+      visible: ctx.turn?.visible,
+    }) ??
+    hostFieldsFailure(args, tool, safeInput) ??
+    (args.fromModel && args.renders === undefined && rendersInput(tool)
+      ? replacesFailure(tool, args.input, profile.labels)
+      : undefined) ??
+    (args.fromModel
+      ? loopGuardFailure({
+          guard: profileToolsSpec(profile)?.loopGuard,
+          calls: ctx.turn?.calls,
+          tool: name,
+          input: args.input,
+          labels: profile.labels,
+        })
+      : undefined);
   if (eligibility) {
-    yield failureEvent(base, eligibility);
-    return earlyFailure(eligibility);
+    return yield* settleEarlyFailure(base, eligibility, stages, { input: safeInput });
   }
+  const pinned = pinCallAuth(tool, safeInput);
+  if ('failure' in pinned) {
+    return yield* settleEarlyFailure(base, pinned.failure, stages, { input: safeInput });
+  }
+  tool = pinned.tool;
 
   if (isGateResumeDenied(ctx.resume)) {
     return yield* settleToolFailure(
-      resultGuard(
-        args.tools,
-        tool,
-        { ...ctx, callId, profile, operationId },
-        snapshot,
-        stages?.span,
-      ),
+      resultGuard(args.tools, tool, { ...ctx, callId, profile, operationId }, snapshot, stages),
       base,
       refusalFailure(tool, ctx.resume, profile.labels),
       stages,
@@ -1459,53 +2013,34 @@ async function* runRegisteredTool(
   const provenance = provenanceFor(tool, args.tools);
 
   const argsStart = performance.now();
-  const kind = toolKindOf(tool);
-  const inspected = inspectToolArguments(
-    safeInput,
-    provenance,
-    policy,
-    kind && toolBoundary('tool_arguments', kind),
-    scopeOf(policy, args.scope ?? {}),
+  const inspected = readArguments(args, tool, safeInput);
+  recordToolCheck(
+    stages?.span,
+    'tool_arguments',
+    performance.now() - argsStart,
+    inspected.events[0],
   );
-  recordToolCheck(stages?.span, 'tool_arguments', performance.now() - argsStart, inspected.event);
-  if (inspected.event) {
-    yield { type: 'guardrail', guardrail: inspected.event };
-  }
+  for (const guardrail of inspected.events) yield { type: 'guardrail', guardrail };
   if (!('args' in inspected)) {
     const failure: ToolFailure = {
       code: 'arguments_blocked',
       kind: 'blocked',
       message: labelText('detect.call_blocked', {}, profile.labels),
     };
-    yield failureEvent(base, failure);
-    return { ...earlyFailure(failure), denied: true };
+    return yield* settleEarlyFailure(base, failure, stages, { input: safeInput, denied: true });
   }
 
-  const taintStart = performance.now();
-  const taintVerdict = checkTaintGate(ctx.turn?.taint, tool.access, policy, profile.labels);
-  const taintEvent = toolCallEvent(taintVerdict, provenance);
-  recordToolCheck(stages?.span, 'taint', performance.now() - taintStart, taintEvent);
-  if (taintEvent) {
-    yield { type: 'guardrail', guardrail: taintEvent };
-  }
-  if (taintVerdict.action === 'block') {
-    const failure: ToolFailure = {
-      code: 'tainted_turn',
-      kind: 'blocked',
-      message: taintVerdict.rejection,
-    };
-    yield failureEvent(base, failure);
-    return { ...earlyFailure(failure), denied: true };
-  }
+  if (inspected.content) base = { ...base, content: inspected.content };
 
-  const stopped = yield* settleRemoteDestination({
+  const stopped = yield* settleTaint({
     tool,
     input: inspected.args,
+    access: decidedAccessForCall(tool, inspected.args),
     ctx: fullCtx,
     base,
     provenance,
     policy,
-    span: stages?.span,
+    stages,
   });
   if (stopped) return stopped;
 
@@ -1519,48 +2054,59 @@ async function* runRegisteredTool(
     stages,
     args.agents,
     args.beginBody,
+    args.meter,
   );
 }
 
-/** The call's settlement when a destination in its arguments stops it: refused, or held for the user's answer. */
-async function* settleRemoteDestination(args: {
+/**
+ * The call's settlement when a taint check stops it: refused, or held for the user's answer.
+ * Both checks run first, so a call either rule holds asks the user once.
+ */
+async function* settleTaint(args: {
   tool: Parameters<typeof gateDetails>[0] & { name: string };
   input: unknown;
+  /** The access the call is decided by. */
+  access: ToolAccess;
   ctx: ToolContext;
   base: ToolCallBase;
   provenance: Provenance;
   policy: ResolvedGuardrailPolicy;
-  span: ToolStageSupport['span'];
+  stages: ToolStageSupport | undefined;
 }): AsyncGenerator<TurnEvent, ToolExecuteSettlement | undefined> {
-  const { tool, input, ctx, base } = args;
+  const { tool, input, ctx, base, policy, stages } = args;
   const { labels } = ctx.profile;
-  const start = performance.now();
-  const { verdict, confirm } = checkDestinationGate(
-    ctx.turn?.destinations,
-    input,
-    args.policy,
-    labels,
-  );
-  const event = toolCallEvent(verdict, args.provenance);
-  recordToolCheck(args.span, 'destination', performance.now() - start, event);
-  if (event) {
-    yield { type: 'guardrail', guardrail: event };
+  const checks = [
+    {
+      stage: 'taint' as const,
+      refused: { kind: 'blocked', code: 'tainted_turn' } as const,
+      run: () => checkTaintGate(ctx.turn?.taint, args.access, policy, labels),
+    },
+    {
+      stage: 'destination' as const,
+      refused: { kind: 'blocked', code: 'remote_destination' } as const,
+      run: () => checkDestinationGate(ctx.turn?.destinations, input, policy, labels),
+    },
+  ];
+  const asks: string[] = [];
+  for (const check of checks) {
+    const { verdict, confirm } = yield* runCallCheck(
+      check.stage,
+      check.run,
+      args.provenance,
+      stages?.span,
+    );
+    if (verdict.action === 'block') {
+      const failure: ToolFailure = { ...check.refused, message: verdict.rejection };
+      return yield* settleEarlyFailure(base, failure, stages, { input, denied: true });
+    }
+    if (confirm) asks.push(confirm);
   }
-  if (verdict.action === 'block') {
-    const failure: ToolFailure = {
-      code: 'remote_destination',
-      kind: 'blocked',
-      message: verdict.rejection,
-    };
-    yield failureEvent(base, failure);
-    return { ...earlyFailure(failure), denied: true };
-  }
-  if (!confirm || isGateResumeGranted(ctx.resume)) return undefined;
+  if (asks.length === 0 || isGateResumeGranted(ctx.resume)) return undefined;
   const gate: ToolGate = {
     kind: 'confirmation',
     tool: tool.name,
-    summary: confirm,
-    ...gateDetails(tool, input),
+    summary: asks.join(' '),
+    ...gateDetails(tool, input, args.ctx.labelName, args.access),
   };
   yield* emitGateSettlement({
     base,
@@ -1596,11 +2142,12 @@ async function* executeAgentTool(args: {
       kind: 'unsupported',
       message: labelText('tool.unsupported_type', { tool: tool.name }, ctx.profile.labels),
     };
-    yield failureEvent(base, failure);
-    return earlyFailure(failure);
+    return yield* settleEarlyFailure(base, failure, args.stages, { input: args.safeInput });
   }
   let tokens: TurnTokens | undefined;
   const span = args.stages?.span;
+  // why: A hook's crash goes to the host as its own event, never inside the call's progress.
+  const crashes: TurnEvent[] = [];
   const handler = async function* (
     input: unknown,
     handlerCtx: ToolContext,
@@ -1615,25 +2162,32 @@ async function* executeAgentTool(args: {
       ...(handlerCtx.signal ? { signal: handlerCtx.signal } : {}),
       ...(args.stages?.steers ? { steers: args.stages.steers } : {}),
     });
-    // why: A retry throws away the reply drafted so far; the drafts stop there, and the output arrives whole.
+    // why: A retry, or a resend that withdraws words, throws away part of the reply drafted so far;
+    // the drafts stop there, and the output arrives whole.
     let retried = false;
     const seen: TurnEvent[] = [];
     for (;;) {
       const next = await run.next();
       if (next.done) {
         tokens = next.value.tokens;
-        if ('failure' in next.value) throw new AgentCallFailed(next.value.failure);
+        if ('failure' in next.value) throw new ToolFailed(next.value.failure);
         yield { kind: 'complete', output: next.value.output };
         return;
       }
       const event = next.value;
+      if (event.type === 'hook_failed') {
+        crashes.push(event);
+        continue;
+      }
       if (event.type === 'tokens' || event.type === 'tool') {
         seen.push(event);
         const spent = sumTurnTokens(seen);
         // why: A stopped agent throws before it returns its usage.
         if (spent) args.stages?.spent?.(spent);
       }
-      if (event.type === 'attempt') retried = true;
+      if (event.type === 'attempt' || (event.type === 'resend' && event.reply === 'retracted')) {
+        retried = true;
+      }
       if (event.type === 'text' || event.type === 'structured_draft') {
         if (!retried) yield { kind: 'draft', text: event.text };
         continue;
@@ -1642,7 +2196,11 @@ async function* executeAgentTool(args: {
     }
   };
   // why: Its hooks take `AgentToolInput`, which the input schema has already checked.
-  const asFunction = { ...tool, type: 'function', handler } as FunctionToolDef;
+  const outputSchema = agentOutputSchema(
+    tool.outputSchema,
+    args.tools.structuredReplies(tool.profile),
+  );
+  const asFunction = { ...tool, type: 'function', handler, outputSchema } as FunctionToolDef;
   const exec = executeFunction(
     args.tools,
     asFunction,
@@ -1656,6 +2214,7 @@ async function* executeAgentTool(args: {
   );
   for (;;) {
     const next = await exec.next();
+    yield* crashes.splice(0);
     if (next.done) return next.value;
     yield withAgentTokens(next.value, base.callId, tokens);
   }
@@ -1683,6 +2242,7 @@ async function* settleByType(
   stages: ToolStageSupport | undefined,
   agents: AgentCaller | undefined,
   beginBody?: (preparedInput: unknown) => Promise<ToolOperationClaim | undefined>,
+  meter?: ToolCostMeter,
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
   const { name } = tool;
   if (tool.type === 'function') {
@@ -1696,6 +2256,7 @@ async function* settleByType(
       stages,
       undefined,
       beginBody,
+      meter,
     );
   }
   if (tool.type === 'agent') {
@@ -1713,13 +2274,14 @@ async function* settleByType(
   }
 
   if (tool.type !== 'http' && tool.type !== 'mcp') {
-    return earlyFailure({
+    const failure: ToolFailure = {
       code: 'unknown_tool',
       kind: 'request',
       message: labelText('tool.unsupported_type', { tool: name }, fullCtx.profile.labels),
-    });
+    };
+    return yield* settleEarlyFailure(base, failure, stages, { input: safeInput });
   }
-  const guard = resultGuard(tools, tool, fullCtx, snapshot, stages?.span);
+  const guard = resultGuard(tools, tool, fullCtx, snapshot, stages);
   const body: ToolBodyOutcome =
     tool.type === 'http'
       ? yield* executeHttpTool(
@@ -1732,6 +2294,10 @@ async function* settleByType(
           new HandlerEvents(base, guard.handlerEvents(stages?.drafts === true)),
         )
       : yield* executeMcpTool(tool, safeInput, fullCtx, base, stages, tools.mcpSessions, beginBody);
+  // why: The kernel's own not-signed-in note is not the tool's output, so it has no price.
+  if (meter && body.kind === 'ok' && !body.unauthenticated) {
+    yield* meter.price(base, tool.cost, body.outputRaw);
+  }
   return yield* settleBodyOutcome({
     outcome: body,
     ctx: fullCtx,
@@ -1759,27 +2325,36 @@ interface GuardInputs {
 /**
  * A remote server writes its own error strings, so a failure's message is read
  * at `tool_failure_<kind>` before the kernel frames it for the model as a system
- * report. A blocked message is replaced by the labels' words. The framed
- * report is the kernel's own text and is not read again.
+ * report. A blocked message is replaced by the labels' words. Its details are
+ * the tool's too, so they are read at the same boundary as a result's data is;
+ * blocked details settle the call as `output_blocked`. The frame is the kernel's
+ * own text and is not read again.
  */
 function* guardFailure(
   failure: ToolFailure,
   guard: GuardInputs,
 ): Generator<TurnEvent, GuardedResult> {
   const start = performance.now();
-  const checked = guardToolFailureText(
-    failure.message,
-    guard.provenance,
-    guard.policy,
-    guard.kind && toolBoundary('tool_failure', guard.kind),
-  );
+  const boundary = guard.kind && toolBoundary('tool_failure', guard.kind);
+  const checked = guardToolFailureText(failure.message, guard.provenance, guard.policy, boundary);
   recordToolCheck(guard.span, 'tool_failure', performance.now() - start, checked.event);
   if (checked.event) {
     yield { type: 'guardrail', guardrail: checked.event };
   }
   const message = checked.text ?? labelText('detect.output_blocked', {}, guard.labels);
+  const framed = frameToolFailure({ ...failure, message });
+  const read = yield* readBack(framed, guard, boundary, checked.suspicious, 'data');
+  if (read) return { modelResult: read };
+  const withheld = blockedOutput(guard);
+  return { modelResult: yield* reportFailure(withheld, guard, checked.suspicious), withheld };
+}
+
+/** The failure a call settles as when the guard blocks what the model would read of it. */
+function blockedOutput(guard: GuardInputs): ToolFailure {
   return {
-    modelResult: yield* reportFailure({ ...failure, message }, guard, checked.suspicious),
+    code: 'output_blocked',
+    kind: 'blocked',
+    message: labelText('detect.output_blocked', {}, guard.labels),
   };
 }
 
@@ -1802,24 +2377,166 @@ function* guardResult(
   result: ModelToolResult,
   guard: GuardInputs,
 ): Generator<TurnEvent, GuardedResult> {
-  const read = yield* readBack(
-    result,
-    guard,
-    guard.kind && toolBoundary('tool_output', guard.kind),
-  );
+  const boundary = guard.kind && toolBoundary('tool_output', guard.kind);
+  const texts = yield* readTextParts(result, guard, boundary);
+  const read = texts && (yield* readBack(texts, guard, boundary));
   if (read) return { modelResult: read };
-  const withheld: ToolFailure = {
-    code: 'output_blocked',
-    kind: 'blocked',
-    message: labelText('detect.output_blocked', {}, guard.labels),
-  };
+  const withheld = blockedOutput(guard);
   return { modelResult: yield* reportFailure(withheld, guard), withheld };
+}
+
+/**
+ * `result` with the text parts the model reads beside its read-back read at `boundary`, each
+ * match set to `redact` replaced; `undefined` when a match blocks them.
+ */
+function* readTextParts(
+  result: ModelToolResult,
+  guard: GuardInputs,
+  boundary: ToolBoundary | undefined,
+): Generator<TurnEvent, ModelToolResult | undefined> {
+  const media = result.media;
+  // invariant: a hidden tool's media is for the person only; the model reads none of it.
+  if (result.hidden) return result;
+  const texts = media?.map(partText) ?? [];
+  if (!media || texts.every((text) => text === null)) return result;
+  const read = guardToolValue(texts, guard.provenance, guard.policy, boundary, {
+    callable: guard.callableTools,
+  });
+  if (read.event) yield { type: 'guardrail', guardrail: read.event };
+  if (!('value' in read)) return undefined;
+  const kept = keptTexts.safeParse(read.value);
+  if (!kept.success || kept.data.length !== media.length) {
+    throw new TheoremError('internal', 'A guard changed the shape of the text parts it read'); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+  }
+  const { media: _media, parts: _parts, ...rest } = result;
+  return withMedia(
+    rest,
+    media.map((part, index) => {
+      const text = kept.data[index];
+      if (typeof text !== 'string') return part;
+      if (part.type === 'text') return { ...part, text };
+      return 'data' in part
+        ? { ...part, data: rewriteTextFile(part.mimeType, part.data, text) }
+        : part;
+    }),
+  );
+}
+
+/**
+ * What the model reads of the parts a call's `complete` event carries, for a call another process
+ * ran (`answerToolCall`): its pictures, audio and video. `undefined` for a hidden tool or none.
+ * why: the event's parts were read for the person (`tool_shown`), so a text part or a text file,
+ * which the guards read for the model apart, stays with the person; bytes no guard reads are the
+ * same for both.
+ */
+export function answeredModelParts(
+  tool: Extract<ToolPhaseEvent, { phase: 'complete' }>,
+): InteractionPart[] | undefined {
+  if (tool.hidden || !tool.parts) return undefined;
+  const parts = readParts(tool.parts.filter((part) => partText(part) === null));
+  return parts.length > 0 ? parts : undefined;
+}
+
+/** The text the detectors read in a part: a text part's words, or a text file's decoded bytes. */
+function partText(part: ToolOutputPart): string | null {
+  if (part.type === 'text') return part.text;
+  return 'data' in part && isTextFile(part.mimeType)
+    ? textFileText(part.mimeType, part.data)
+    : null;
+}
+
+const keptTexts = z.array(z.string().nullable());
+
+/** The parts the person is shown, each read at `tool_shown_<kind>` with a text file's bytes decoded; a blocked one is left out. */
+function* showParts(
+  parts: readonly ToolOutputPart[],
+  guard: GuardInputs,
+): Generator<TurnEvent, ToolOutputPart[]> {
+  const boundary = guard.kind && toolBoundary('tool_shown', guard.kind);
+  const shown: ToolOutputPart[] = [];
+  for (const part of parts) {
+    const file = 'data' in part ? part : undefined;
+    // why: a text file's bytes are read decoded; other bytes are not text the detectors read. Every other field of the part is read as it is shown.
+    const text = file ? partText(file) : null;
+    const checked = guardToolValue(
+      file ? readable(file, text) : part,
+      guard.provenance,
+      guard.policy,
+      boundary,
+    );
+    if (checked.event) yield { type: 'guardrail', guardrail: checked.event };
+    if (!('value' in checked)) continue;
+    const kept = toolOutputPartRecord.safeParse(
+      file && isRecord(checked.value)
+        ? { ...checked.value, data: shownData(checked.value.data, text, file) }
+        : checked.value,
+    );
+    if (!kept.success) {
+      throw new TheoremError('internal', 'A guard changed the shape of a part it read'); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    }
+    shown.push(kept.data);
+  }
+  return shown;
+}
+
+/** The output with each text file in its `parts` decoded, so the person's view of it is read as its parts are. */
+function withFileTexts(output: unknown): unknown {
+  if (!isRecord(output) || !Array.isArray(output.parts)) return output;
+  return {
+    ...output,
+    parts: output.parts.map((part) => {
+      const text = isFilePart(part) ? partText(part) : null;
+      return text === null ? part : { ...part, data: text };
+    }),
+  };
+}
+
+/** The read output with each text file's text encoded again, at the parts `output` held as files. */
+function shownFiles(read: unknown, output: unknown): unknown {
+  if (!isRecord(read) || !Array.isArray(read.parts) || !isRecord(output)) return read;
+  const given = Array.isArray(output.parts) ? output.parts : [];
+  return {
+    ...read,
+    parts: read.parts.map((part, index) => {
+      const file = given[index];
+      if (!isFilePart(file) || !isRecord(part) || typeof part.data !== 'string') return part;
+      const text = partText(file);
+      return text === null
+        ? part
+        : { ...part, data: rewriteTextFile(file.mimeType, file.data, part.data) };
+    }),
+  };
+}
+
+/** A part with bytes as the detectors read it: a text file's bytes as its text, other bytes left out. */
+function readable({ data: _data, ...fields }: { data: string }, text: string | null): unknown {
+  return text === null ? fields : { ...fields, data: text };
+}
+
+/** Whether `value` is a part that carries bytes. */
+function isFilePart(value: unknown): value is ToolOutputPart & { data: string; mimeType: string } {
+  return (
+    isRecord(value) &&
+    value.type !== 'text' &&
+    typeof value.data === 'string' &&
+    typeof value.mimeType === 'string'
+  );
+}
+
+/** A shown part's bytes after its read: a text file's read text encoded again, any other part's bytes as they were. */
+function shownData(
+  read: unknown,
+  text: string | null,
+  given: { mimeType: string; data: string },
+): unknown {
+  if (text === null) return given.data;
+  return typeof read === 'string' ? rewriteTextFile(given.mimeType, given.data, read) : read;
 }
 
 /** What the person is shown of `value`, read at `tool_shown_<kind>`; a blocked one is the labels' words. */
 function* showValue(value: unknown, guard: GuardInputs): Generator<TurnEvent, unknown> {
   const boundary = guard.kind && toolBoundary('tool_shown', guard.kind);
-  const shown = guardShownValue(value, guard.provenance, guard.policy, boundary);
+  const shown = guardToolValue(value, guard.provenance, guard.policy, boundary);
   if (shown.event) yield { type: 'guardrail', guardrail: shown.event };
   return 'value' in shown ? shown.value : labelText('detect.shown_blocked', {}, guard.labels);
 }
@@ -1830,6 +2547,7 @@ function* readBack(
   guard: GuardInputs,
   boundary: ToolBoundary | undefined,
   carried?: GuardrailHit[],
+  read?: 'data',
 ): Generator<TurnEvent, ModelToolResult | undefined> {
   const { provenance, span } = guard;
   const start = performance.now();
@@ -1842,6 +2560,7 @@ function* readBack(
     guard.callableTools,
     guard.labels,
     carried,
+    read,
   );
   recordToolCheck(span, 'tool_result', performance.now() - start, guarded.event);
   if (guarded.event) {

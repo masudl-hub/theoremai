@@ -88,7 +88,7 @@ export function computeInkBarTargets(args: {
   });
 }
 
-/** Smooth toward targets each animation frame (orchid ease feel). */
+/** Smooth toward targets each animation frame. */
 export function stepInkBarHeights(current: number[], targets: number[], alpha = 0.14): number[] {
   return current.map((value, index) => value + (targets[index] - value) * alpha);
 }

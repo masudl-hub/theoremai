@@ -299,3 +299,115 @@ Deno.test('a quota refusal backs off on the primary key before the fallback slot
   assertEquals(taped, ['main', 'main', 'main', 'spare']);
   assertEquals(waits, [1000, 2000]);
 });
+
+const ROUTING_404 = (step: string, kind: string) => ({
+  error: {
+    message: `No endpoints found that support ${kind}`,
+    code: 404,
+    metadata: { routing_funnel: [], failed_routing_step: step },
+  },
+});
+
+Deno.test('a model with no endpoint for a kind of file refuses every file of that kind', () => {
+  const cases = [
+    ['Filter by Image Support', 'image input', 'image/*'],
+    ['Filter by Input Audio Support', 'input audio', 'audio/*'],
+    ['Filter by Input Video Support', 'input video', 'video/*'],
+  ] as const;
+  for (const [step, kind, refused] of cases) {
+    const err = openRouterOpenAi.error?.({
+      status: 404,
+      body: ROUTING_404(step, kind),
+      headers: new Headers(),
+    });
+    assertEquals(err?.kind, 'unsupported');
+    assertEquals(err?.refusedMedia, [refused]);
+    assertEquals(err?.message.includes(`No endpoints found that support ${kind}`), true);
+  }
+});
+
+Deno.test('a refusal that names no kind of file names none, and openAi never names one', () => {
+  const headers = new Headers();
+  const other = ROUTING_404('Filter by Tool Support', 'tool use');
+  assertEquals(
+    openRouterOpenAi.error?.({ status: 404, body: other, headers })?.refusedMedia,
+    undefined,
+  );
+  const raw = { error: { message: 'Provider returned error', code: 400, metadata: { raw: 'x' } } };
+  assertEquals(
+    openRouterOpenAi.error?.({ status: 400, body: raw, headers })?.refusedMedia,
+    undefined,
+  );
+  assertEquals(
+    openRouterOpenAi.error?.({ status: 404, body: 'not json', headers })?.refusedMedia,
+    undefined,
+  );
+  const image = ROUTING_404('Filter by Image Support', 'image input');
+  assertEquals(openAi.error?.({ status: 404, body: image, headers })?.refusedMedia, undefined);
+});
+
+const UPSTREAM_AUDIO = {
+  error: {
+    message:
+      'Upstream error from Nvidia: Unsupported audio format: send WAV, MP3, FLAC or Ogg (Vorbis/Opus) audio.',
+    code: 400,
+    metadata: { error_type: 'invalid_request' },
+  },
+};
+
+type Failed = { errorKind?: string; refusedMedia?: string[] };
+
+async function failure(rows: JsonObject[]): Promise<unknown> {
+  try {
+    const events = await collect(callProtocol(setup(rows).call).complete(request));
+    return events.find((event) => event.type === 'error');
+  } catch (err) {
+    return err;
+  }
+}
+
+Deno.test('an upstream that cannot decode a clip refuses every audio file, before any reply', async () => {
+  const first = (await failure([UPSTREAM_AUDIO])) as Failed;
+  assertEquals(first.errorKind, 'unsupported');
+  assertEquals(first.refusedMedia, ['audio/*']);
+  const later = (await failure([
+    { id: 'r1', choices: [{ delta: { content: 'Hi' } }] },
+    UPSTREAM_AUDIO,
+  ])) as Failed;
+  assertEquals(later.errorKind, 'unavailable');
+  assertEquals(later.refusedMedia, undefined);
+  const other = (await failure([
+    { error: { message: 'Unsupported parameter: seed', code: 400 } },
+  ])) as Failed;
+  assertEquals(other.errorKind, 'unsupported');
+  assertEquals(other.refusedMedia, undefined);
+  const busy = (await failure([
+    { error: { message: 'Unsupported audio format', code: 503 } },
+  ])) as Failed;
+  assertEquals(busy.errorKind, 'busy');
+  assertEquals(busy.refusedMedia, undefined);
+  const headers = new Headers();
+  assertEquals(
+    openRouterOpenAi.error?.({ status: 400, body: UPSTREAM_AUDIO, headers })?.refusedMedia,
+    ['audio/*'],
+  );
+});
+
+Deno.test('a chunk naming its upstream host is reported once, and silence reports none', async () => {
+  const chunk = { choices: [{ delta: { content: 'Rain.' } }] };
+  const stop = { choices: [{ delta: {}, finish_reason: 'stop' }] };
+  const named = setup([
+    { ...chunk, provider: 'Upstream A' },
+    { ...stop, provider: 'Upstream A' },
+  ]);
+  const heard = await collect(callProtocol(named.call).complete(request));
+  assertEquals(
+    heard.filter((event) => event.type === 'response'),
+    [{ type: 'response', response: { upstreamProvider: 'Upstream A' } }],
+  );
+  const silent = await collect(callProtocol(setup([chunk, stop]).call).complete(request));
+  assertEquals(
+    silent.filter((event) => event.type === 'response'),
+    [],
+  );
+});

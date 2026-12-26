@@ -108,6 +108,44 @@ OAuth access tokens expire. When a tool with an OAuth credential executes, Theor
 * The kernel saves the newly issued tokens to your `credentials` source via `credentials.set()` before dispatching the request.
 * Multiple concurrent calls sharing the same credential slot consolidate into a single token refresh request.
 
+### When you refresh a token yourself
+
+`refreshOAuthToken` throws `OAuthTokenError` when the token endpoint refuses. Read its `kind` to decide what to do next:
+
+* `auth`: the refresh token is dead (`invalid_grant`), the client was refused (`invalid_client`), or the endpoint answered 401, 402 or 403. Ask the user to sign in again.
+* `unavailable`, `busy`, or `rate_limit`: the server could not answer now. Try again later.
+
+The error also has the HTTP `status` and the server's `error` code. A request that gets no answer throws a `TheoremError` with kind `network`. Pass `timeoutMs` to limit how long each request may take, its body included; past it the call throws a `TimeoutError` (kind `timeout`). Without it, there is no limit.
+
+### Log the requests a sign-in sends
+
+Use `calls` when your app keeps a record of each request it makes to a service. `exchangeOAuthPkce`, `refreshOAuthToken`, and `revokeOAuthToken` return every request they sent, in order. Each call has the `method`, the `endpoint` (origin and path, never the query), and an `outcome`:
+
+* `answered`: the server answered. `status` is its HTTP status, for a success and a refusal.
+* `no_answer`: the request got no answer. `reason` is `network` or `timeout`.
+
+`OAuthTokenError.calls` holds the calls up to the refused one. For any other failure after a request was sent, such as a timeout, `callsOfOAuthError(err)` returns the calls.
+
+When Theorem renews an expired token during a send, `sealedCredentialHost().prepare()` returns the requests as `renewal.calls`. Calls that share one renewal each get the same `calls`; log them from the call whose `renewal.madeBy` is `this_call`.
+
+---
+
+## Disconnect a Sign-in
+
+When the user disconnects a service, call `revokeOAuthToken` so the provider also forgets the sign-in (RFC 7009):
+
+```ts
+import { revokeOAuthToken } from '@theoremjs/agents/kernel';
+
+const { revocation, calls } = await revokeOAuthToken({ credential, clientSecret });
+// revocation: 'revoked' | 'already_invalid' | 'unsupported'
+await userCredentials.delete(slot);
+```
+
+* Theorem revokes the refresh token first. Revoking it also ends the access tokens of the same grant.
+* Theorem finds the endpoint in the issuer's `revocation_endpoint` metadata. Pass `revocationEndpoint` to skip discovery.
+* `unsupported` means the provider names no revocation endpoint. Call `delete(slot)` on your `ToolCredentialSource` in every case; the next call that needs the slot then asks the person to sign in.
+
 ---
 
 ## Related Guides

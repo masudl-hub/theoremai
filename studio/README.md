@@ -11,6 +11,12 @@ Edit, run, and test Theorem agents in a studio: on your own project with one com
 
 The **studio** is a screen for one agent **profile** (see [`@theoremjs/agents`](https://www.npmjs.com/package/@theoremjs/agents)) at a time. You edit the profile as a form or as code, run it in a chat beside the editor, and probe its guardrails.
 
+In the form, the system prompt opens formatted. Private text sits on a shaded ground. A block that starts and ends on private text is one shaded box, with its bullets inside it and any shared words in it cut out. Each option is one row: its name, then its values.
+
+The studio keeps the prompt exactly as your file writes it: its lines, its parts and the white space at their edges. A line you don't change stays as written when you save, and a prompt you don't touch never shows as different from your files.
+
+A value the files write once, in a constant or a helper, changes on every agent that shares it. Taking a model or a setting out of one agent takes it out of that agent only.
+
 The screen keeps the profile it edits in the browser, as a **draft**. It sends the draft with every request to a server under `/api/studio`. You choose which server answers:
 
 ```text
@@ -41,12 +47,12 @@ The screen keeps the profile it edits in the browser, as a **draft**. It sends t
 npm install -D @theoremjs/studio @theoremjs/agents @theoremjs/web
 ```
 
-The command needs [Deno](https://deno.com). The installed `@theoremjs/studio`, `@theoremjs/agents`, and `@theoremjs/web` versions must match exactly. The command does not need React, so it installs beside any React version, or none.
+The command needs [Deno](https://deno.com). The installed `@theoremjs/studio`, `@theoremjs/agents`, and `@theoremjs/web` versions must match exactly. The command does not need React, so it installs beside any React version, or none. It needs `zod` 4.6.6 or later.
 
 To show the screen in your app, also install `@theoremjs/react` at the same version, and React 19 and the design packages at the versions `@theoremjs/react` lists in `peerDependencies`:
 
 ```bash
-npm install @theoremjs/react react react-dom @astryxdesign/core@0.7.7 @astryxdesign/theme-neutral@0.7.7 @stylexjs/stylex@0.19.0
+npm install @theoremjs/react react react-dom @astryxdesign/core@0.7.28 @astryxdesign/theme-neutral@0.7.28 @stylexjs/stylex@0.19.0
 ```
 
 ## Open your project
@@ -72,6 +78,13 @@ theorem-studio [setup] [--editor <command>] [--deno-config <file>] [--no-watch] 
 | `--quiet` | Print nothing about the project. Without it, the command prints what loaded (the setup, its entry, each agent with its type and providers, the tools by kind), then each problem, difference and unregistered profile or tool the page flags, when the project opens and when the list changes, then one line for each provider's key, then one line for each run that fails and each error the page meets. A line that repeats the one before is printed once. A project with nothing to look at prints `theorem studio: nothing to look at`. |
 | `--offline` | Do not check the keys. Without it, the command sends each provider its models use one request, the `check` its definition declares, and prints whether the key works, is refused, is empty, or could not be checked. It never prints a key. |
 | `--verbose` | Also print a line for every run, as it answers. Without it, only a run that fails prints, with what it said. |
+
+### What the studio shows of your tools
+
+The studio shows each tool your project registers, read from its registration. What your files write as code stays in your files: the row shows the value, says where the file sets it, and Save does not change it.
+
+- **An access picked per call.** A tool with `access: { values, of }` shows the strongest of `values`, which is the access a tool has with no call in view. The `access` row says that the file sets it in code. A project run, and an edit to another setting of the tool, keep `of`, so each call still gets the access `of` picks.
+- **An agent tool's own input.** The studio holds an agent tool's `fieldText`, `hostOnly` and `hostFields`, with each host field as JSON Schema. It builds the tool's input from them as the kernel does, so a label can name a host field, such as `{topic}`. The `onAgentCall` hook that reads the host fields is your host's code: a run in the page has none.
 
 ### Reading an open studio
 
@@ -109,9 +122,10 @@ export const theorem: TurnWiring = {
 |---|---|
 | `register()` | Calls it once as it loads the project, before anything runs: register the project's profiles and tools here. It may be `async`. |
 | `provider` | The keys, network, and limits every model call runs on. Without it, a run's model call fails for want of a key. |
-| `prepare(turn)` | Gives it each text, image and speech turn, and runs the turn it returns: add the system prompt, history, credentials or `onStage` your app adds. The studio keeps the profile and the context the run was given. |
+| `prepare(turn)` | Gives it each text, image and speech turn, and runs the turn it returns: add the system prompt, history, credentials or `onStage` your app adds, and the `execution` and `background` that keep your app's late tool calls. The studio keeps the profile and the context the run was given, and records each call in its own session too. |
+| `lateResultsDecider` | Decides, as your server does, who tells a chat's model that a background call ended. Unset, no chat wakes and no reply reads a late result. |
 
-The studio's chat keeps its own conversation and never writes to your app's stores. `prepare` can change the history it is given.
+Unless the setup exports `conversation` for an agent, the studio's chat keeps its own conversation and never writes to your app's stores. `prepare` can change the history it is given.
 
 The studio loads your entry in the environment you start it in. If the entry reads its keys as it loads, from `Deno.env` or a file an environment variable names, set them on the command that starts the studio, as you do for your app: `OPENAI_API_KEY=… theorem-studio`.
 
@@ -123,10 +137,42 @@ The studio reads only these exports. `entry` is required; the others are optiona
 |---|---|
 | `entry` | The path of your app's entry point, from the setup file: `export const entry = './server/theorem.ts'`. The studio loads its `theorem`, and reads the files it imports as part of the project. |
 | `people`, `host` | Who a run's tools act for (below). |
+| `conversation` | The agents whose chat runs on your app's own conversation (below). |
 | `questions` | What each decision profile asks, by the profile's id: `{ [profileId]: { [questionId]: DecisionQuestion } }`. When your app builds a profile's questions for each decision, export the builder your app passes to `createTheoremDecisionHandler` instead, `{ input?, build }`: the run shows a form for `input` above the state, and each answer shows the questions `build` made. The editor shows where the builder is and lists no questions. |
 | `images` | The pictures each decision profile can send, by the profile's id. A decision sends only those its state or questions name: `{ [profileId]: { [reference]: DecisionAsset } }`, where a reference is the name its questions write, such as `'<ghs02>'`. |
 
 A setup file that still exports `default()` or `provider` does not open: the command names the move to the entry.
+
+### Run an agent's chat on your app's conversation
+
+Export `conversation` from the setup file when your app saves an agent's chats itself, and a studio chat must save there too. It takes an agent's profile id, and returns the conversation for that agent or `undefined`:
+
+```ts
+// theorem.studio.setup.ts
+import type { StudioConversations } from '@theoremjs/studio/conversation';
+
+export const conversation: StudioConversations = (profileId) =>
+  profileId === 'support' ? { core: supportCore(), intake: supportIntake, onContinue } : undefined;
+```
+
+| Field | Use |
+|---|---|
+| `core` | Your app's `ConversationCore` from `@theoremjs/web/server`. Each chat call for the agent runs on it: a turn, a steer, a stop, a read, a rewind, an answer to a gate and a follow-up. |
+| `intake` | Saves each message the page sends in your app, as the web handler's `intake`. |
+| `onContinue` | Says who runs the next reply when one ends with items that wait, as the web handler's `onContinue`. Theorem sets no default. |
+
+For that agent:
+
+- The core brings its own `prepare`, provider, keys, stores, inbox, notifier and background calls. The studio does not use `theorem.prepare`, `theorem.lateResultsDecider` or its own background calls for it.
+- A reply saves in your app, not in the studio's sealed store.
+- The open chat redraws when your core's notifier publishes under the session your core keeps the chat under, for example after your app saves a reply. With no `notifier` on the core, the chat redraws on its next turn or reload.
+- A reply the core refuses, with `{ refuse: { text } }` from `prepare`, shows as the reply and runs no model.
+- The core reads `host` from the setup's `host` export. Wrap each call as your app does for a request.
+- "Continue live" on a replay answers `409`, because a replay cannot go on in your app's conversation. Start a new chat.
+- The page shows no per-run trace for these replies.
+- Draft runs, guardrail probes and key tests do not use the core.
+
+Every other agent keeps the studio's own conversation.
 
 ### Keys a run uses
 
@@ -295,7 +341,7 @@ With `lent`, the handler also runs chats, calls, decisions, and embeddings. A dr
 | `spend` | Spends one `decision`, `call`, or `agent` turn for whoever sent the request, before it runs. Throw a `TheoremError` to refuse it; the screen shows its wording. Default: nothing is counted. |
 | `resolveHost` | Resolves the names the connection test calls, so the network guard refuses one that answers a private address. Workers have no DNS lookup: pass `dnsOverHttpsResolver(...)`. Default: `lent.resolveHost`. |
 | `onProbePassed` | Gets each probed text that some guardrail boundary let through, after the reply. |
-| `sessionStore`, `pageToolBroker`, `steer` | Where visitor sessions, page tool results, and a running chat's steers are kept. Default: in memory. A host on several isolates needs stores they all reach. |
+| `sessionStore`, `pageToolBroker`, `own` | Where visitor sessions, page tool results, and a running chat's steers and stops are kept. Default: in memory. A host on several isolates needs stores they all reach. |
 | `conversationKey` | The key chat conversations are sealed with. Default: a new one for this handler's lifetime. A restart, or another isolate, then cannot open a chat, and the chat continues from the page's transcript. Pass one key to every isolate to keep each conversation on the server. |
 | `draftNetwork` | True only when the handler serves the builder alone, on their own machine, as the command's does. A connection test then keeps to the draft's network guardrail. Otherwise it reaches public hosts only. |
 
@@ -309,6 +355,7 @@ Live calls on lent keys open a WebSocket to `/api/live/relay`, not `/api/studio`
 | `@theoremjs/studio/server` | `createStudioDraftHandler`, `STUDIO_BASE`, and their types. |
 | `@theoremjs/studio/ui/*` | The screen: `ui/studio-screen.tsx`, `ui/lib/studio-open.ts`, the theme in `ui/built/`, and the stylesheets. |
 | `@theoremjs/studio/vite` | `studioVite`. |
+| `@theoremjs/studio/conversation` | `StudioConversations` and `StudioConversation`, for a setup file. |
 | `@theoremjs/studio/people` | `StudioPeople` and `StudioActingAs`, for a setup file. |
 | `@theoremjs/studio/browser` | Runs a draft in the browser on the builder's keys, and `attachStudioLiveSession` for a live relay. |
 | `@theoremjs/studio/runtime` | `studioScope` and the run functions the handler is built on, for a server of your own. |
@@ -324,7 +371,7 @@ Use these when you build on the studio's draft yourself: compile it, export it a
 | `StudioDraft`, `createBlankDraft()`, `createExampleDraft()`, `COOKBOOKS` | Editable profile draft; blank, the travel concierge, or the canonical cookbook catalog (`research`, `concierge`, `architect`, `live-concierge`, `decision`, `gemini-embedding-2`, `narrator`, `console`) |
 | `createResearchWorkspace()`, `addResearchExample()`, `createResearchScoutDraft()`, `createPageReaderExampleDraft()`, `cookbookOpening()`, `openingFromRecords()` | The lead system cookbook: `research.scout` (OpenRouter `openrouter/free` by default, Gemini `gemini-3.8-flash` on `geminiInteractions` to pick, streamed thoughts, prose reply, liquid tool labels; no attachment accept list and no effort select — Goals examples turn those on) linked to `research.pagereader` (Jev decision profile that filters page passages at `post_tool`). `cookbookOpening('research')` projects its recorded `.trace.json` with the same helpers Replay exchange and Continue live use |
 | `projectProfileSlice()`, `projectToolSlice()`, `stitchCookbook()`, `resolveCookbookSlice()` | Project or stitch individual profile facets, tool sub-objects (`auth`, `mapping`, `labels`), or full runnable programs from `COOKBOOKS` |
-| `GOOGLE_BUILTIN_TOOLS`, `OPENROUTER_BUILTIN_TOOLS`, `GOOGLE_SPEECH_VOICES`, `googleBindingViolation()`, `localBindingViolation()`, `ollamaModelThinks()` | Provider and model cookbooks: hosted builtin tool definitions, provider media/voice vocabularies, and model binding checks |
+| `GOOGLE_BUILTIN_TOOLS`, `OPENROUTER_BUILTIN_TOOLS`, `GOOGLE_SPEECH_VOICES`, `localBindingViolation()`, `ollamaModelThinks()` | Provider and model cookbooks: hosted builtin tool definitions, provider media/voice vocabularies, and model binding checks |
 | `createDecisionExampleDraft()`, `decisionExampleDraft(images?)`, `DECISION_EXAMPLE_STATE`, `decisionExampleAssets()` | The Pantry cookbook (`COOKBOOKS.decision`, agent `pantry.jev`): Jev 1.14 asked about a pantry shelf, with box, Number and Choice questions. Its four pictures ship with it, and load only when the example is made, so `createDecisionExampleDraft` and `decisionExampleAssets` return a promise; `decisionExampleDraft` is the same draft with the pictures it is given, none by default, for a page that only shows its shape. The ginger, the colour chart and the flag are the decision's own; a decision sends each one its state or questions name. Each box question names the image it reads: the Ginger and Union Jack questions read `photo`, and the chart question reads `<apple_ripeness>`. The run tab starts with the shelf in its state. Each is written as its reference, such as `<ginger>`, in the state or in the questions. The shelf and ginger photos are CC0 and the flag is public domain, all from Wikimedia Commons. The colour chart was drawn for the example |
 | `createLiveExampleDraft()`, `createGeminiEmbeddingExampleDraft()`, `createNarratorExampleDraft()`, `createConsoleExampleDraft()`, `createArchitectWorkspace()` | The other examples: the concierge as a live agent, a multimodal embedding profile on Gemini Embeddings 2's free preview model that takes every file type it does, a speech narrator, a host tool console, and a code architect that calls the narrator through an agent tool |
 | `setProfileType()`, `includeFacet()`, `excludeFacet()`, `newModelBinding()`, `newToolSpec()` | Draft edits that keep it consistent with `PROFILE_GRAPH` |

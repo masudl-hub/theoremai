@@ -8,6 +8,7 @@ import {
 } from '../../../guardrails/error.ts';
 import { labelText } from '../../../guardrails/labels.ts';
 import type { SpanHandle } from '../../../observability/trace-span.ts';
+import { hookCrashFailure, hookFailed } from '../../hook-failure.ts';
 import { nestedTurnModel, resolveRegisteredTurnModel } from '../../provider-dispatch.ts';
 import type { KernelRegistry } from '../../registry/kernel-registry.ts';
 import { profileAllowsInject } from '../../stop.ts';
@@ -108,17 +109,25 @@ function createAgentCaller(args: {
           `Agent tool "${tool.name}" declares host fields, which need the request's onAgentCall`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
         );
       }
-      const shaped = await req.onAgentCall?.({
-        tool: tool.name,
-        callId,
-        profile: tool.profile,
-        input: modelInput,
-        ...(hostInput ? { hostInput } : {}),
-        caller: caller.id,
-        depth: args.depth + 1,
-        ...(req.metadata ? { metadata: req.metadata } : {}),
-        ...(signal ? { signal } : {}),
-      });
+      let shaped: Awaited<ReturnType<NonNullable<typeof req.onAgentCall>>>;
+      try {
+        shaped = await req.onAgentCall?.({
+          tool: tool.name,
+          callId,
+          profile: tool.profile,
+          input: modelInput,
+          ...(hostInput ? { hostInput } : {}),
+          caller: caller.id,
+          depth: args.depth + 1,
+          ...(req.metadata ? { metadata: req.metadata } : {}),
+          ...(signal ? { signal } : {}),
+        });
+      } catch (err) {
+        throwIfAborted(signal);
+        // why: The hook threw before the agent was sent, so no agent turn ran.
+        yield hookFailed('onAgentCall', err, { callId, span });
+        return { failure: hookCrashFailure(err, labels) };
+      }
       if (shaped && 'refuse' in shaped) {
         return settled('refused_by_host', 'declined', shaped.refuse);
       }

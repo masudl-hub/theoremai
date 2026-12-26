@@ -68,6 +68,8 @@ hostOnly: ['options', 'attachments'],
 
 The calling model sees only the `text` field. Only your host hook can supply the reserved channels.
 
+On a speech profile, `hostOnly: ['speech']` keeps the voice, its style and its speed from the calling model. Your hook returns `speech` with the call, and the profile's own `speech` fills what it leaves out.
+
 ### Host-Only Model Fields (`hostFields`)
 
 Declare fields that the calling model fills, but only the host application reads:
@@ -82,6 +84,8 @@ hostFields: {
 ```
 
 The kernel extracts `billingAccount` into `hostInput` for `onAgentCall` and strips it before the child agent runs.
+
+To keep a host field from the calling model as well, make it optional and mark it `exposeToModel: false`, as in `z.string().meta({ exposeToModel: false }).optional()`. The model never sees the field, and your host fills it in the `pre_tool` stage with `mutate: { input }`. A model call that sends the field fails with `invalid_input`.
 
 ## Host Interception (`onAgentCall`)
 

@@ -58,6 +58,7 @@ First-party providers do not read environment variables for credentials or endpo
 The host supplies a vault. It can also supply fetch, waits, and a WebSocket opener.
 A protocol never holds a key, a key slot, or a base URL.
 A protocol that extends another has its own id, as `openRouterOpenAi` extends `openAi`. A binding names the protocol its provider serves.
+A protocol's wire helpers ship beside it, so a protocol of your own can reuse them: `turnStopFromOpenAiFinishReason`, `turnStopFromInteractionStatus`, `wireInteractionPart`, and OpenRouter's `CACHE_MODES`, `CACHE_TTLS` and `CacheSpec`.
 
 ## Registered providers
 
@@ -97,7 +98,7 @@ scope.profiles.register(defineProfile({
 ```
 
 `defineProvider` checks the ID, name, description, and `serves`, and freezes the definition.
-A provider ID uses lowercase letters, digits, and `-`, and starts with a letter.
+A provider ID uses lowercase letters, digits, and `-`, and starts with a letter. A binding names its provider by this ID.
 Its `connection` and `key` are zod schemas. `authorize` signs each request: `bearer()`, `header(name)`, or `query(name)`.
 Each `Serve` names a protocol and a base URL. It can add headers, a different sign-in, or a `url` function.
 `prices` fill in cost when a reply carries none.
@@ -124,8 +125,8 @@ Use a binding to select a protocol, a registered provider, and an upstream model
 | Field | Contract |
 | --- | --- |
 | `protocol` | Nonempty ID of a protocol that the provider serves |
-| `provider` | Nonempty registered provider ID |
-| `apiId` | Nonempty upstream model or deployment ID |
+| `provider` | Nonempty ID of the registered provider: the service that runs the model or routes requests to one |
+| `apiId` | Nonempty model or deployment ID as the provider lists it, sent on every call |
 | Shared settings | Output tokens, temperature, effort aliases, and selection, summaries, builtins, and compaction |
 | `keySlot`, `fallbackKeySlot` | Optional overrides of the registration's credential slots |
 | `options` | JSON object, parsed by the protocol's options schema; defaults to an empty object |
@@ -166,7 +167,7 @@ Its `body` adds to each request. Its `read` sees each reply row before the base.
 `carriesTo` reports whether reasoning that one protocol wrote may go back to another protocol in its lineage.
 `modelOptions(protocol, apiId, options)` parses a model's options by the protocol's schema, less any option that model refuses, and throws a `config` error naming what does not fit. A binding is checked with it when it is registered, and a protocol may call it in its own operations.
 
-`ProtocolContext` supplies the profile type, model ID, parsed options, built-in tool IDs, merged limits, and abort signal.
+`ProtocolContext` supplies the profile type, model ID, parsed options, the provider's own tools the model may use (`builtInTools`), merged limits, and abort signal.
 `send` posts to the endpoint of the profile type and yields reply rows. `connect` opens the WebSocket and sends the first frame.
 `tapUpstream` records a row for tracing. The context never holds a key, a key slot, or a base URL.
 
@@ -182,6 +183,7 @@ Implement only the operations that the protocol provides.
 The kernel rejects a missing required operation. Requests contain normalized history, content, tools, and generation settings.
 The protocol converts these values to its upstream format.
 An `openSession` request can also carry `context`: the fenced texts of `SessionRequest.context`. Send them after `history` and before any input, in the same upstream message where the API allows it, so that the model reads them before the first thing the user says. The session's later `sendContext` calls arrive through `ProtocolSession.sendContext`.
+A live call that loads tools calls `openSession` again during the call, after it closes the first session with reason `tools-loaded`. That request declares the loaded tools, and its `history` can end on a tool call whose answer arrives next through `sendToolResult`. See [Loading tools on a live call](kernel.md#loading-tools-on-a-live-call).
 
 ### Embedding protocols
 
@@ -262,12 +264,12 @@ The kernel treats these declarations as provider facts, not product policy.
 
 The Google protocol sends a request's `task` the way each model takes it.
 `gemini-embedding-001` gets `RETRIEVAL_QUERY` or `RETRIEVAL_DOCUMENT` as its
-`taskType`, in place of the binding's default. Gemini Embedding 2 refuses
-`taskType`, so the protocol writes the task into an input that is all text,
+`taskType`, in place of the binding's default. Gemini Embedding 2 takes
+`taskType` and ignores it, so the protocol writes the task into an input that is all text,
 with Google's formats `task: search result | query: …` and
 `title: none | text: …`. An input with media is sent as it is, as Google
 advises. A binding that sets `taskType` on Gemini Embedding 2 fails with a
-`config` error. The OpenRouter and Ollama protocols send no task.
+`config` error, because Google would return vectors without the task. The OpenRouter and Ollama protocols send no task.
 
 The OpenRouter embedding protocol declares text and image content support for the selected
 embedding model. On 2026-10-16, the embedding model catalog listed
@@ -380,13 +382,13 @@ Pin the versioned id when a decision must not change under you.
 `systemOne` sends each image in the `assets` map as `data_base64` with its format. It does not send multipart bodies.
 TypeSafe reads a reference anywhere in a string, as the whole string or inside it, and puts the image there once for each use.
 Without `images`, a request that holds images or a `box` question fails before it leaves the process.
-A `box` question also fails on a pinned `jev-1.13.*` id.
 
 ## OpenRouter
 
 Use `openRouterProvider` for OpenRouter. It signs each request with a bearer key.
 Its connection takes `baseUrl`, `decisionUrl`, `siteUrl`, and `siteName`, and each is optional.
 `siteUrl` goes out as `HTTP-Referer` and `siteName` as `X-Title`.
+A turn's `sessionId` goes out as `session_id`, so OpenRouter routes and caches that session's calls together.
 
 The planned `openRouterEmbeddings` protocol uses the same bearer credential and
 connection headers as chat. It sends text or provider-supported multimodal
@@ -421,13 +423,31 @@ It ignores an `assets` map, so the protocol puts each image where its reference 
 It reads references as TypeSafe does, in `state`, instructions, and criteria: a string that is one reference becomes the image part, and a longer string becomes an array of its text and images in order.
 Model ids carry the vendor, such as `typesafe/jev-1.14`.
 A model that cannot read an image somewhere, or cannot answer a `box`, refuses with OpenRouter's own error.
+A model that has no endpoint for images, audio or video answers 404, and the routing step it failed names the kind. The error's `refusedMedia` is then `image/*`, `audio/*` or `video/*` (probed 2026-11-14). An upstream that cannot decode a clip says "Unsupported audio format" in the stream's first error row, and the error's `refusedMedia` is `audio/*`, so every audio file of the call goes. A file that is not an image, audio or video is not filtered by routing, and an upstream refusal of it names no type.
+An audio file goes as `input_audio` with `format` `wav` for a WAV type and `mp3` for any other. Chat Completions takes only those two names; the upstream reads the clip's real format from its bytes, so FLAC and Ogg are heard (probed 2026-11-14).
 
-Set chat caching in `options.cache`. Native image and speech operations reject client tools, structured output, and chat-only settings.
+Set chat caching in `options.cache`:
+
+```ts
+options: { cache: { mode: 'automatic' | 'system', ttl?: '5m' | '1h' } }
+```
+
+- `automatic` — top-level `cache_control` on the request.
+- `system` — `cache_control` on the system instruction only.
+- Omit — no opt-in (some upstream models may still cache on their own).
+
+Leave `ttl` out to keep the upstream's default, typically 5 minutes on Anthropic.
+Cache reads come from `prompt_tokens_details.cached_tokens` and writes from `cache_write_tokens`.
+`upstreamUsd` comes from `cost_details.upstream_inference_cost`, which OpenRouter reports only for calls on your own upstream key.
+`image.resolution` goes out as `resolution`.
+`openAi` and `openRouterOpenAi` refuse a reference part with a `TheoremError`. `openRouterImages` sends an http(s) reference as an image URL and refuses any other.
+Native image and speech operations reject client tools, structured output, and chat-only settings.
 The kernel controls transient retries and quota fallback for every protocol.
 
 ## Google Interactions
 
 Use `geminiProvider` with the `geminiInteractions` protocol for Gemini text, image, and speech.
+Every JSON Schema sent to Gemini, a tool's parameters and a structured reply's schema, writes each `const` as a one-value `enum` (`geminiSchema`). Gemini ignores `const` and guesses the value (probed 2026-12-16). `geminiLive` does the same for its tools.
 Its options contain `store` and `persistViaInteractionId`. Its `googleMaps` builtin takes a `location` from the request's `builtInArgs`.
 The provider signs each request with the key in the `x-goog-api-key` header. Its connection takes an optional `host`.
 
@@ -446,7 +466,16 @@ With persistence enabled, checkpoint data contains the interaction ID.
 After checkpoint validation, the protocol sends only history beyond the covered prefix.
 After a mismatch, it sends portable history without the native ID.
 Gemini speech returns `pcm` audio.
+Implicit cache hits come from `total_cached_tokens`.
+
+A reference part goes out as the documented Files input,
+`{ "type": "video", "uri": "files/<id>", "mime_type": "video/mp4" }`.
+`image.resolution` goes out as `imageSize`. With `image.includeText`, `response_format` asks for text and the image.
+Signed reasoning goes out as thought signatures. Google refuses a call from the current turn replayed without its thought signature, so a reply resumed after a gate keeps it.
+Google refuses a call replayed after an earlier call's result (probed 2026-09-25), so a step's words and calls go back as one assistant message, then their results.
+Code execution and URL context results count toward `toolUse`.
 A failed answer keeps Gemini's own error only when it says the key was refused. Otherwise the HTTP status decides its kind, so a 503 or 529 is `busy`.
+A refused document or image names its type, for example `Unsupported mime_type 'text/plain' in document content`, and that type becomes the error's `refusedMedia`. Gemini names only the first type it refused. A refused audio or video part names none (probed 2026-11-14).
 
 ## Local non-text models
 
@@ -478,6 +507,18 @@ The session's setup waits for `connectTimeoutMs` when it is set. With no limit, 
 | Compatible checkpoint | Send only history beyond its covered prefix |
 | Rebuilt session | Send the complete portable history |
 
+Without `contextCompression`, Gemini ends audio sessions at 15 minutes and audio-video sessions at 2.
+Left out, `triggerTokens` is Gemini's default, 80% of the model's context window, and `targetTokens` is half of `triggerTokens`.
+Sliding window is Gemini's only compression mechanism. `geminiLive` refuses a reference part with a `TheoremError`.
+
+Its options contain `proactivity`, Google's setup field, sent as given: `proactiveAudio` lets the model stay silent when the input asks nothing of it, and `proactiveVideo` lets it speak unprompted when the camera or screen shows something worth saying. Left out, setup has no `proactivity` and the model keeps its defaults. A model that does not take a value closes setup with Google's refusal, a `TheoremError` from the upstream.
+
+```ts
+const binding = gemini.model('geminiLive', 'model-id', {
+  options: { proactivity: { proactiveVideo: true } },
+});
+```
+
 The protocol requests input and output transcriptions for portable audio history.
 The kernel records final transcriptions only after the outbound gate releases them.
 Portable user text excludes the fences added to upstream input.
@@ -502,6 +543,7 @@ Register `localProvider` again with a different `id` to reach a second server.
 For a server that needs a different address scheme or sign-in, define a provider that serves `openAi`.
 The protocol assembles fragmented tool IDs, names, and arguments before it releases a call.
 A failed answer's kind follows its HTTP status. A 503 or 529 is `busy`.
+`openAi` reads the stop from `finish_reason`, or from `native_finish_reason` when a router sends it: `stop` is `completed` unless the native reason names an error or failure, `length` is `length`, `tool_calls` is `tool`, `content_filter` is `filtered`, no reason is `stream_incomplete`, and any other reason is `provider_error`.
 
 ## Speech roles
 
@@ -509,7 +551,7 @@ Use a speech profile to resolve voice, format, and media settings before the pro
 
 | Protocol | Audio operation |
 | --- | --- |
-| `openRouterOpenAi`, `openAi` | `/audio/speech` |
+| `openAi`, and `openRouterOpenAi` through it | `/audio/speech` |
 | `geminiInteractions` | Interactions output audio |
 
 Protocols preserve native media details and convert supported raw PCM to WAV.
@@ -555,7 +597,7 @@ The kernel creates the checkpoint envelope and history hash. The protocol suppli
 | Checkpoint field | Purpose |
 | --- | --- |
 | `protocol`, `provider` | Protocol ID and registered provider ID |
-| `version`, `apiId` | State format version and upstream model identity |
+| `version`, `apiId` | State format version, and the model ID as the provider lists it |
 | `keySlot` | The slot of the key that wrote the state |
 | `compatibilityKey` | Hash of the connection and the options the protocol keys its state on |
 | `coveredHistoryLength`, `coveredHistoryHash` | Portable history prefix represented by the native state, up to and including the step's own reply (its text, then its tool calls), as the turn's history holds it |
@@ -588,7 +630,7 @@ The root also exports the default-scope registry functions, the binding schemas,
 | --- | --- |
 | Providers | `defineProvider`, `createProviderRegistry`, `Provider`, `ProviderDefinition`, `Registration`, `RegisteredProvider`, `ProviderRegistry`, `geminiProvider`, `openRouterProvider`, `typesafeProvider`, `localProvider` |
 | Sign-in | `bearer`, `header`, `query`, `Authorize`, `Signer`, `Outgoing`, `Serve`, `endpointUrlSchema` |
-| Protocols | `defineProtocol`, `extendProtocol`, `carriesTo`, `modelOptions`, `geminiInteractions`, `geminiLive`, `geminiEmbeddings`, `openAi`, `openRouterOpenAi`, `openRouterImages`, `openRouterTranscriptions`, `OpenRouterTranscriptionsOptions`, `openRouterDecisions`, `openRouterEmbeddings`, `ollamaEmbeddings`, `embeddingModelLimits`, `systemOne`, `Protocol`, `ProtocolDefinition`, `ProtocolExtension`, `ExtensionBodyAt`, `ExtensionReader`, `ModelProfileType` |
+| Protocols | `defineProtocol`, `extendProtocol`, `carriesTo`, `modelOptions`, `geminiInteractions`, `geminiLive`, `geminiEmbeddings`, `openAi`, `openRouterOpenAi`, `openRouterImages`, `openRouterTranscriptions`, `OpenRouterTranscriptionsOptions`, `openRouterDecisions`, `openRouterEmbeddings`, `ollamaEmbeddings`, `embeddingModelLimits`, `systemOne`, `turnStopFromOpenAiFinishReason`, `turnStopFromInteractionStatus`, `wireInteractionPart`, `CACHE_MODES`, `CACHE_TTLS`, `CacheSpec`, `CacheMode`, `CacheTtl`, `Protocol`, `ProtocolDefinition`, `ProtocolExtension`, `ExtensionBodyAt`, `ExtensionReader`, `ModelProfileType` |
 | Protocol operations | `ProtocolContext`, `ProtocolOperations`, `ProtocolRequest`, `ProtocolSession`, `ProtocolSocket`, `ProtocolEvent`, `ProtocolContentEvent`, `SendInit`, `UpstreamFailure`, `Continuation`, `DecisionCall`, `EmbeddingCall`, `EmbeddingMediaKind`, `EmbeddingModelLimits`, `LiveToolResult` |
 | Model bindings | `ModelBinding`, `DecisionModelBinding` |
 | Provider data | `JsonValue`, `JsonObject`, `jsonValueSchema`, `jsonObjectSchema`, `PriceTable`, `ModelPrice`, `Rates` |
@@ -816,7 +858,7 @@ The protocol receives the merged limits through `ProtocolContext.limits`.
 Retries keep the original deadline and byte counts.
 Theorem sends a request again when it fails with a network error or a 408, 429, 500, 502, 503, 504 or 529 status, while the waits between tries stay within five seconds in all, and at most four times.
 A network error is any send that got no response and was not aborted or timed out. Its message is never read.
-Each wait is the response's `Retry-After` when it gives one. Otherwise it is 1, 2, 4, then 8 seconds. A wait that would pass the five seconds is not taken, and the last answer goes back as it came.
+Each wait is the response's `Retry-After` when it gives one. Otherwise it is 1, 2, 4, then 8 seconds. A wait that would pass the five seconds, or reach the end of the call's own timeout, is not taken, and the last answer or error goes back as it came.
 A timeout or an abort is not retried. A 429 moves to the fallback key slot only after the last try.
 Injected fetch counts decompressed bytes before forwarding each chunk. SSE records include incomplete records and comments.
 Injected WebSocket transport checks message bytes before protocol JSON parsing.

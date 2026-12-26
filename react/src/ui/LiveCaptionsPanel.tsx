@@ -2,7 +2,6 @@ import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Icon } from '@astryxdesign/core/Icon';
 import { StackItem } from '@astryxdesign/core/Stack';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconSubtitles } from '@tabler/icons-react';
 import type { ReactNode } from 'react';
 import {
   type LiveCaptionState,
@@ -12,6 +11,8 @@ import {
 } from '../client/live/live-captions.ts';
 import { ChatComposerBar } from './ChatComposerBar.tsx';
 import { ChatTranscript } from './ChatTranscript.tsx';
+import { Icons } from './icons.ts';
+import type { ToolLabelCase } from './labels.ts';
 import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
 import { PanelScroll } from './SidePanel.tsx';
 
@@ -27,8 +28,14 @@ export type LiveCaptionsPanelProps = {
   isDisabled: boolean;
   /** Omit the text field when the profile takes no text. */
   showComposer?: boolean;
+  /** How a tool's activity label is cased in the captions; see `ChatTranscriptProps.toolLabelCase`. */
+  toolLabelCase?: ToolLabelCase;
   /** Drawn above the transcript. The live runner puts the camera here. */
   leading?: ReactNode;
+  /** Drawn in place of the text composer; `null` draws none. Left out, Theorem's composer. */
+  composer?: ReactNode;
+  /** Drawn while there are no captions; `null` draws none. Left out, Theorem's empty state. */
+  empty?: ReactNode;
 };
 
 /**
@@ -37,7 +44,7 @@ export type LiveCaptionsPanelProps = {
  */
 export function LiveCaptionsPanel(props: LiveCaptionsPanelProps) {
   return (
-    <TheoremLabelsProvider>
+    <TheoremLabelsProvider toolLabelCase={props.toolLabelCase}>
       <LiveCaptionsBody {...props} />
     </TheoremLabelsProvider>
   );
@@ -53,13 +60,15 @@ function LiveCaptionsBody({
   isDisabled,
   showComposer = true,
   leading,
+  composer: hostComposer,
+  empty: hostEmpty,
 }: LiveCaptionsPanelProps) {
   const t = useLabels();
   const agentName = t('@theorem.agent.handle', { handle });
   const { blocks, callStarts } = liveCaptionTranscript(pastCalls, captions);
   const newSession = t('@theorem.live.new_session');
   const dividers = Object.fromEntries(callStarts.map((id) => [id, newSession]));
-  const composer = showComposer ? (
+  const standardComposer = showComposer ? (
     <ChatComposerBar
       handle={handle}
       draftText={draftText}
@@ -68,6 +77,20 @@ function LiveCaptionsBody({
       isDisabled={isDisabled}
     />
   ) : null;
+  const composer = hostComposer === undefined ? standardComposer : hostComposer;
+  const empty =
+    hostEmpty === undefined ? (
+      <VStack height="100%" vAlign="center" padding={4}>
+        <EmptyState
+          icon={<Icon icon={Icons.captions} size="lg" color="secondary" />}
+          title={t('@theorem.panel.captions.empty.title')}
+          description={t('@theorem.panel.captions.empty.description')}
+          isCompact
+        />
+      </VStack>
+    ) : (
+      hostEmpty
+    );
 
   return (
     <VStack height="100%">
@@ -83,14 +106,7 @@ function LiveCaptionsBody({
             />
           </PanelScroll>
         ) : (
-          <VStack height="100%" vAlign="center" padding={4}>
-            <EmptyState
-              icon={<Icon icon={IconSubtitles} size="lg" color="secondary" />}
-              title={t('@theorem.panel.captions.empty.title')}
-              description={t('@theorem.panel.captions.empty.description')}
-              isCompact
-            />
-          </VStack>
+          empty
         )}
       </StackItem>
       {composer}

@@ -61,6 +61,32 @@ Deno.test('origin-bound headers go out on the first request and same-origin hops
   );
 });
 
+Deno.test("the origin sender sends the first origin's hops only, never again once a redirect left it", async () => {
+  const hops = {
+    'https://a.example.com/1': redirect(302, '/2'),
+    'https://a.example.com/2': redirect(302, 'https://b.example.com/3'),
+    'https://b.example.com/3': redirect(302, 'https://a.example.com/4'),
+  };
+  const origin = recorder(hops);
+  const plain = recorder(hops);
+  await fetchGuarded(
+    'https://a.example.com/1',
+    { headers: {} },
+    { followRedirects: true, originFetchFn: origin.fetchFn, fetchFn: plain.fetchFn },
+  );
+  check(
+    origin.seen.map((hop) => hop.url),
+    ['https://a.example.com/1', 'https://a.example.com/2'],
+    'origin sender',
+  );
+  check(
+    plain.seen.map((hop) => hop.url),
+    // Back on the first origin, but the sender already lost it once.
+    ['https://b.example.com/3', 'https://a.example.com/4'],
+    'plain fetch',
+  );
+});
+
 Deno.test('a request without origin-bound headers sends only its own', async () => {
   const { fetchFn, seen } = recorder({});
   await fetchGuarded(
@@ -110,6 +136,25 @@ Deno.test('each redirect status rewrites only the methods the Fetch standard say
     check(seen[1]?.method, methodOut, label);
     check(seen[1]?.body, bodyKept ? 'payload' : undefined, label);
     check(seen[1]?.headers.get('content-type'), bodyKept ? 'text/plain' : null, label);
+  }
+});
+
+Deno.test('a byte body goes out whole, and a 307 or 308 sends the same bytes again', async () => {
+  const bytes = new Uint8Array([0, 1, 254, 255]);
+  for (const status of [307, 308]) {
+    const { seen, fetchFn } = recorder({
+      'https://push.example/send': redirect(status, 'https://push.example/again'),
+      'https://push.example/again': new Response('ok'),
+    });
+    await fetchGuarded(
+      'https://push.example/send',
+      { method: 'POST', body: bytes },
+      { followRedirects: true, fetchFn },
+    );
+    const label = String(status);
+    check(seen.length, 2, label);
+    check(seen[0]?.body, bytes, label);
+    check(seen[1]?.body, bytes, label);
   }
 });
 

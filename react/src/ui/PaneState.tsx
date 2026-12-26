@@ -2,9 +2,9 @@ import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Icon } from '@astryxdesign/core/Icon';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import { VStack } from '@astryxdesign/core/VStack';
-import { IconAlertTriangle } from '@tabler/icons-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
+import { Icons } from './icons.ts';
 import { liveDuration } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
 
@@ -88,7 +88,7 @@ export function PaneFailure({
 }) {
   return (
     <PaneState
-      icon={<Icon icon={IconAlertTriangle} size="lg" color="secondary" />}
+      icon={<Icon icon={Icons.paneError} size="lg" color="secondary" />}
       title={title}
       description={description}
       actions={actions}

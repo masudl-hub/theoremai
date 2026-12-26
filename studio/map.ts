@@ -375,7 +375,7 @@ const LINK_WORDS = {
   summarised: ['Summarised by', 'Summarises for'],
 } as const satisfies Record<MapLinkKind, readonly [string, string]>;
 
-/** What joins a node to the rest, in words: "Runs on gemini-2.5-flash. Allows get_weather, find_plant." */
+/** What joins a node to the rest, in words: "Runs on gemini-2.5-flash. Allows get_weather, find_book." */
 export function mapLinkWords(map: WorkspaceMap, id: string): string {
   const held = owners(map);
   const said = new Map<string, string[]>();

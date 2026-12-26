@@ -1,29 +1,6 @@
 import type { ProviderCheckpoint, ProviderContinuationPolicy } from './checkpoint.ts';
 import type { JsonObject } from './json.ts';
-import type {
-  CacheMode,
-  CacheTtl,
-  CompactionMeter,
-  CompactionOutcome,
-  CompactionTiming,
-  ContextSender,
-  ContinueStopKind,
-  FieldMeta,
-  KeySlot,
-  KeyVault,
-  LiveActivityHandling,
-  LiveEndSensitivity,
-  LiveStartSensitivity,
-  MediaInputKind,
-  ProfileType,
-  SpeechAudioFormat,
-  StreamMode,
-  SummaryMode,
-  ThinkingLevel,
-  ToolLoadTier,
-  TurnStage,
-  TurnStopKind,
-} from './schema.ts';
+import type { FieldMeta, KeyVault } from './schema.ts';
 import type { StageHandler } from './stages.ts';
 import type { ToolBackgroundService } from './tools/background.ts';
 import type { GateDecision } from './tools/gate-answer.ts';
@@ -47,12 +24,14 @@ import type {
   LiveProfileToolsSpec,
   ModelToolResult,
   PageAnswer,
+  ProfileLoopGuard,
   ProfileToolsSpec,
   RegisteredTool,
   ToolCallEvent,
   ToolFailure,
   ToolGate,
   ToolLoadContext,
+  ToolMediaEntry,
   ToolPolicy,
   TurnToolSnapshot,
   WireFunctionTool,
@@ -73,12 +52,19 @@ import type {
   InvalidField,
   ModelEvent,
   ProviderEvidence,
+  RemovedCause,
   RemovedItem,
+  RenderedItem,
+  ResendReply,
   SessionEnded,
   SessionEvent,
   SessionEventKind,
   SessionEventOf,
   Source,
+  ToolListChange,
+  ToolOutputMediaPart,
+  ToolOutputPart,
+  ToolOutputRefPart,
   TurnCost,
   TurnEvent,
   TurnEventOf,
@@ -89,6 +75,28 @@ import type {
   TurnTokenSide,
   TurnTokens,
 } from './turn-events.ts';
+import type { UserPart } from './user-parts.ts';
+import type {
+  CompactionMeter,
+  CompactionOutcome,
+  CompactionTiming,
+  ContextSender,
+  ContinueStopKind,
+  KeySlot,
+  LiveActivityHandling,
+  LiveEndSensitivity,
+  LiveStartSensitivity,
+  MediaInputKind,
+  ProfileType,
+  SpeechAudioFormat,
+  StreamMode,
+  SummaryMode,
+  ThinkingLevel,
+  ToolLoadTier,
+  TurnInjectStage,
+  TurnStage,
+  TurnStopKind,
+} from './vocabulary.ts';
 
 export type {
   AgentCall,
@@ -98,8 +106,6 @@ export type {
   AgentToolInput,
   AgentToolOutput,
   AttemptReason,
-  CacheMode,
-  CacheTtl,
   CallDone,
   CompactionFailure,
   CompactionMeter,
@@ -130,11 +136,15 @@ export type {
   LiveStartSensitivity,
   MediaInputKind,
   ModelEvent,
+  ProfileLoopGuard,
   ProfileToolsSpec,
   ProfileType,
   ProviderEvidence,
   RegisteredTool,
+  RemovedCause,
   RemovedItem,
+  RenderedItem,
+  ResendReply,
   SessionEnded,
   SessionEvent,
   SessionEventKind,
@@ -147,8 +157,13 @@ export type {
   ToolCallEvent,
   ToolFailure,
   ToolGate,
+  ToolListChange,
   ToolLoadContext,
   ToolLoadTier,
+  ToolMediaEntry,
+  ToolOutputMediaPart,
+  ToolOutputPart,
+  ToolOutputRefPart,
   ToolPolicy,
   TurnCost,
   TurnEvent,
@@ -232,29 +247,15 @@ export interface ProfileImageSpec {
   /**
    * Whether the model may write text alongside its images; with some providers this also sends the
    * system instruction and history.
-   *
-   * @remarks Also request interleaved text with the images (Google: text + image
-   * `response_format`).
    */
   includeText?: boolean;
 }
 
+import type { InboxItem, PolicyChoice, PolicyMoment } from '../conversation/types.ts';
 import type { DecisionModelBinding, ModelBinding } from './protocols/binding.ts';
 import type { ProviderHostOptions } from './protocols/runtime.ts';
 
 export type { DecisionModelBinding, ModelBinding };
-
-/**
- * OpenRouter prompt-cache policy (`models.*.options.cache`).
- *
- * - `automatic` — top-level `cache_control`; breakpoint advances with the conversation.
- * - `system` — explicit breakpoint on the system instruction only.
- */
-export interface CacheSpec {
-  mode: CacheMode;
-  /** Ephemeral TTL. Omit → provider default (typically 5m on Anthropic). */
-  ttl?: CacheTtl;
-}
 
 /** What a compaction trigger sees when it decides whether to compact. */
 export interface CompactionTriggerContext {
@@ -314,7 +315,8 @@ export interface CompactionSpec {
    */
   meter?: CompactionMeter;
   /**
-   * Your function that decides when to compact, in place of compactAt and maxTokens.
+   * Your function that decides when to compact, in place of compactAt and maxTokens. A throw is
+   * reported as hook_failed, and compactAt and maxTokens decide.
    *
    * @remarks Replaces the default `tokens > compactAt * maxTokens` check.
    */
@@ -363,17 +365,18 @@ export interface RunControls {
 /** Which of the profile's models a run uses, and how hard it thinks. */
 export interface ModelChoice {
   /**
-   * The model id the turn or session picks from the profile's models; refused unless the profile
-   * sets allowModelSelect.
+   * The model id the turn or session picks from the profile's models; one the profile does not
+   * declare is refused. The web handler refuses the page's pick unless the profile sets
+   * allowModelSelect.
    *
-   * @remarks Selected model id when `profile.allowModelSelect` is true.
+   * @remarks Any declared model id; `allowModelSelect` only governs the interface's pick.
    */
   model?: ModelId;
   /**
-   * The effort the turn or session picks from the model's efforts; refused unless the model sets
-   * allowEffortSelect.
+   * The effort the turn or session picks from the model's efforts; one the model does not declare
+   * is refused. The web handler refuses the page's pick unless the model sets allowEffortSelect.
    *
-   * @remarks Selected effort alias when the binding has `allowEffortSelect`.
+   * @remarks Any declared effort alias; `allowEffortSelect` only governs the interface's pick.
    */
   effort?: string;
 }
@@ -406,12 +409,14 @@ export interface MediaLimits {
 /** The input kinds a profile accepts, with their limits. */
 export interface MimeInputs extends Partial<MediaLimits> {
   text?: boolean;
+  maxTextChars?: number;
   attachments?: { accept: string[] };
   voice?: { accept: string[] };
 }
 
-/** Why an attachment was refused. */
+/** Why a message's input was refused: its files, or the length of its text. */
 export type AttachmentValidationCode =
+  | 'text_too_long'
   | 'mime_not_allowed'
   | 'too_many_files'
   | 'too_many_of_kind'
@@ -426,6 +431,7 @@ export type AttachmentValidationCode =
  * codes + params only; the wording is the labels' `attachments.*` lines.
  */
 export interface AttachmentValidationParams {
+  maxTextChars?: number;
   maxFiles?: number;
   maxBytes?: number;
   maxTurnBytes?: number;
@@ -435,7 +441,7 @@ export interface AttachmentValidationParams {
   channel?: 'attachment' | 'voice';
 }
 
-/** One reason a turn's files were refused; `fileName` names the file when the problem is one file's. */
+/** One reason a message's input was refused, a file's or its text's; `fileName` names the file when the problem is one file's. */
 export interface AttachmentValidationIssue {
   code: AttachmentValidationCode;
   params?: AttachmentValidationParams;
@@ -470,15 +476,28 @@ export interface TurnToolResult {
   output: unknown;
 }
 
+/** Where one item of a list sits in a structured reply: the list's dotted path and its index there. */
+export interface ItemPlace {
+  path: string;
+  index: number;
+}
+
 /** What an item check reads of the turn whose reply it is checking. */
 export interface ItemCheckTurn {
   /** The value of each option the turn set. */
   options?: Readonly<Record<string, string>>;
   /** Every tool call the turn completed, in order, across its attempts. */
   toolResults: readonly TurnToolResult[];
+  /** The whole structured reply the item is in, as it is being checked. */
+  reply: unknown;
+  /**
+   * The items of `reply` that a check has refused so far, by any rule: the checks run again until
+   * no item is newly refused, so an item can be refused because of another one.
+   */
+  refused: readonly ItemPlace[];
 }
 
-/** A host function that checks one item of a list against what the turn's tools returned. */
+/** A host function that checks one item of a list against the reply and what the turn's tools returned. */
 export type ProfileItemCheck = (
   item: unknown,
   turn: ItemCheckTurn,
@@ -491,17 +510,32 @@ export type ProfileItemCheck = (
  */
 export interface ProfileItemRule {
   /**
-   * Your check on one item, given what the tools of the turn returned (turn.toolResults); its error
-   * is the reason the model reads on a rewrite and the host reads on the removed item.
+   * Your check on one item, given the whole reply (turn.reply), the items refused so far
+   * (turn.refused) and what the tools of the turn returned (turn.toolResults); it may run more
+   * than once on one item. Its error is the line the model reads on a rewrite and the host reads on
+   * the removed item. A throw refuses the item, reported as hook_failed.
    */
   check: ProfileItemCheck;
   /**
    * drop removes a refused item. fix first asks the model to rewrite the refused items alone, once
-   * and while retries remain, then removes any refused again. Removed items leave on the structured
-   * event as removed.
+   * and while retries remain, then removes any refused again. The rewrite keeps the reply's schema.
+   * After a removal the checks run again on what is left, and remove what they refuse, until they
+   * refuse nothing. Removed items leave on the structured event as removed.
    */
   onFail: 'drop' | 'fix';
+  /**
+   * What tells one item of this list from another, such as its id; it returns a string or a number.
+   * With it, a rewrite is read by key: a refused item takes the rewritten item with its key,
+   * wherever it sits; one with a kept item's key is ignored; one with a key the list does not
+   * hold is added at its end and checked. A refused item with no rewrite of its key is removed as
+   * unreadable, and so is one whose key another item of the list shares. Without it, the rewrite is read by its length and order. A throw is reported as
+   * hook_failed, and the item has no key.
+   */
+  key?: ProfileItemKey;
 }
+
+/** A host function that names one item of a list, for reading a rewrite of its refused items. */
+export type ProfileItemKey = (item: unknown) => string | number;
 
 /** Host validators a profile runs on its structured output. */
 export interface ProfileValidationSpec {
@@ -513,7 +547,7 @@ export interface ProfileValidationSpec {
    * `diagram.mermaid`). Presence/required is owned by the JSON Schema; these run only for required
    * paths and for optional paths that are present.
    *
-   * @catalog outputs.validation.fields.* Your check on this part of the reply, reached through object properties only; a failure sends its error back to the model to rewrite while retries remain.
+   * @catalog outputs.validation.fields.* Your check on this part of the reply, reached through object properties only; a failure sends its error back to the model to rewrite while retries remain. A throw is a failure, reported as hook_failed.
    */
   fields?: Record<string, ProfileValidator>;
   /**
@@ -524,7 +558,7 @@ export interface ProfileValidationSpec {
    * @remarks Host checks on list items, keyed by the dotted path of a list in the structured
    * output.
    *
-   * @catalog outputs.validation.items.* Your check on each item of this list. A refused item never fails the reply and the rest of the reply is kept.
+   * @catalog outputs.validation.items.* Your check on each item of this list. A refused item never fails the reply, and the rest of the reply is kept unless a check refuses it once that item is gone.
    */
   items?: Record<string, ProfileItemRule>;
   /**
@@ -583,21 +617,20 @@ export interface LiveVadSpec {
 
 /**
  * Context window compression for a live session: once the context reaches the
- * trigger, the mechanism shrinks it. Without it, Gemini ends audio sessions at
- * 15 minutes and audio-video sessions at 2.
+ * trigger, the mechanism shrinks it. Without it, a provider may end a long session.
  */
 export interface LiveContextCompressionSpec {
   /**
    * The context size, in tokens, that starts trimming.
    *
    * @remarks Context tokens, counted before a turn, that start compression. A whole number above 0.
-   * Omit → provider default (Gemini: 80% of the model's context window).
+   * Omit → the provider's default.
    */
   triggerTokens?: number;
   /**
    * Trims by dropping the oldest turns; the system instruction stays.
    *
-   * @remarks Drops the oldest turns; the system instruction stays. Gemini's only mechanism.
+   * @remarks Drops the oldest turns; the system instruction stays.
    */
   slidingWindow: LiveSlidingWindowSpec;
 }
@@ -608,7 +641,7 @@ export interface LiveSlidingWindowSpec {
    * The context size, in tokens, to trim down to; below the trigger.
    *
    * @remarks Tokens to keep after compressing. A whole number above 0, below `triggerTokens`. Omit
-   * → provider default (Gemini: half of `triggerTokens`).
+   * → the provider's default.
    */
   targetTokens?: number;
 }
@@ -733,17 +766,21 @@ import type {
   ProfileGuardrailsSpec,
 } from '../guardrails/types.ts';
 import type { ProfileObservabilitySpec } from '../observability/types.ts';
-import type { ToolCredentialSource } from './auth/credential-source.ts';
+import type { CredentialSource } from './auth/credential-source.ts';
 import type { MediaTurnBehaviourSpec, ProfileTurnBehaviourSpec, TurnContinueFrom } from './stop.ts';
+import type { LabelName } from './tools/activity-label.ts';
 
 /** The model fields every model-running profile shares. */
 export interface ProfileModelFields {
   providerContinuation?: ProviderContinuationPolicy;
-  /** Host-named models. Each key is a selectable model id when `allowModelSelect` is set. */
+  /** Host-named models. A request may name any key; the interface may pick one when `allowModelSelect` is set. */
   models: Record<ModelId, ModelBinding>;
   /** The model a turn runs when it names none; registration fills it with the only key when there is one. */
   defaultModel: ModelId;
-  /** Turn may pass `{ model: "<id>" }`; a name that is not a key of `models` is refused. */
+  /**
+   * The person may pick the model from the interface. The host's own request may name any key of
+   * `models` either way; a name that is not a key is refused.
+   */
   allowModelSelect?: boolean;
   /** Tool-loop ceiling. Omit = `DEFAULT_MAX_STEPS`; `1` = one-shot; `> 1` = hard cap. */
   maxSteps?: number;
@@ -792,6 +829,12 @@ export type ProfileOptions = Readonly<Record<string, OptionDecl>>;
 export interface ProfileInputsSpec {
   /** Whether a turn may send text. */
   text?: boolean;
+  /**
+   * The longest text, in characters (as JavaScript counts them, like an HTML maxlength), one
+   * message may send, counted as the agent receives it, after the page's redaction; a longer
+   * message is refused with text.too_long.
+   */
+  maxTextChars?: number;
   /** Lets turns send files. */
   attachments?: {
     /**
@@ -799,6 +842,11 @@ export interface ProfileInputsSpec {
      * images, video, and PDF.
      */
     accept: string[];
+    /**
+     * Lets a person take a photo or video on another device, such as their phone, and have it land
+     * attached in this composer; the page's host carries it (`AnotherDeviceCaptureHost`).
+     */
+    anotherDevice?: boolean;
   };
   /** Lets turns send voice clips. A transcription profile must set it. */
   voice?: {
@@ -1242,7 +1290,7 @@ export interface ImageResponseFormat {
   type: 'image';
   mimeType?: string;
   aspectRatio?: string;
-  /** Adapters map it to the provider wire key (Google `imageSize`, OpenRouter `resolution`). */
+  /** Each protocol sends it under its provider's own name for it. */
   resolution?: string;
   quality?: string;
   background?: string;
@@ -1283,6 +1331,16 @@ export interface TurnInput {
   /** The user's message. */
   text?: string;
   /**
+   * The message's words and refs in order, when the person's message names the host's objects. The
+   * model reads `text`, never these; Theorem's server writes `text` from them.
+   */
+  parts?: UserPart[];
+  /**
+   * Your id for the user's message, shown to the model on its fence as `<user_data id="…">`: 1 to
+   * 32 letters, digits, `.`, `_`, `:` or `-`; any other id is refused.
+   */
+  messageId?: string;
+  /**
    * The value a person picked for each option in the profile's inputs.options; an option or a value
    * the profile does not declare is refused.
    *
@@ -1306,16 +1364,6 @@ export interface TurnInput {
   voice?: TurnBlob[];
   /** The earlier messages of the conversation, when the host keeps them. */
   history?: TurnHistoryMessage[];
-  /**
-   * Background tool calls that settled after their turn, as the host stored them. The model reads
-   * each as a tool result, and this reply counts it as a remote read when the call was remote. Pass
-   * each one once: the turn emits it as a late_results event, so a history built from events holds
-   * it.
-   *
-   * @remarks Tool calls that settled after their turn, as the host stored them. Each counts as read
-   * in this reply.
-   */
-  lateResults?: ToolOperationOutcome[];
   /** A reply your host rejected and why, so that the model writes it again. */
   repair?: TurnRepairRequest;
   /**
@@ -1353,11 +1401,15 @@ export interface TurnTraceLink {
 
 /** What `runTurn` and `runSession` both take: an agent's profile, its model, and the host's hooks and keys. */
 export interface AgentRunRequest extends RunControls, ModelChoice {
-  /** Host-owned atomic tool claims and outcomes. Never sent to providers. */
+  /**
+   * Host-owned atomic tool claims and outcomes. Never sent to providers. A throw before the call
+   * runs fails the call. A throw after it ran keeps the result, marks the call uncertain and is
+   * reported as hook_failed. A TheoremError is its answer and ends the turn.
+   */
   execution?: ToolExecutionCoordinator;
   /**
    * Host-issued service for tool calls that go on after their reply. It needs a coordinator with
-   * detach. Without it every tool runs inline.
+   * detach. Without it every tool runs inline. A throw from its event goes on the call's own trace.
    */
   background?: ToolBackgroundService;
   /** Host-issued browser dispatch with a claimed operation and correlated result. */
@@ -1409,7 +1461,7 @@ export interface AgentRunRequest extends RunControls, ModelChoice {
    * @remarks Credentials for authenticated HTTP / MCP tools, read by auth slot when a tool needs
    * one.
    */
-  credentials?: ToolCredentialSource;
+  credentials?: CredentialSource;
   /**
    * Resolves the host name of a remote tool before each request; a name that resolves to a private
    * address is refused.
@@ -1418,6 +1470,16 @@ export interface AgentRunRequest extends RunControls, ModelChoice {
    * a private address is refused (see `fetchGuarded`).
    */
   resolveHost?: ResolveHost;
+  /**
+   * Gives your name for a text value a tool label shows, such as a record's name for its id;
+   * `undefined` shows the value as the model sent it.
+   *
+   * @remarks Called with each text value a placeholder of a tool's labels fills with, in every
+   * label: running, done, failed and request. A `when` still compares the value as sent. Called
+   * when each label is filled, so a name the host learns during the turn shows from then on. A
+   * throw shows the value as sent.
+   */
+  labelName?: LabelName;
   /**
    * Sends each request a remote tool makes, once that request's network checks pass. A page whose
    * tools cannot reach a host directly sends them through its own server here.
@@ -1428,11 +1490,26 @@ export interface AgentRunRequest extends RunControls, ModelChoice {
    */
   fetch?: typeof fetch;
   /**
+   * The clock an HTTP tool's `timeoutMs` is read on, in milliseconds. A host that replays recorded
+   * answers gives each answer the time it took.
+   *
+   * @remarks Must never go backwards, and must run through the retry waits, which are real timers.
+   * Only differences are read. It never stops a request: the abort timer stays real. It decides
+   * whether a retry fits, and whether a request that failed ran out of time. Default:
+   * `performance.now`.
+   */
+  now?: () => number;
+  /**
    * Your function that sees each stage of a text turn or a live session, and can answer with what
-   * the stage allows.
+   * the stage allows. A throw at pre_tool fails that call. A throw at any other stage is reported as
+   * hook_failed, and the turn goes on without its answer.
    *
    * @remarks Text `runTurn` and `runSession` emit stages and apply the returned affordances. A
-   * session's is set once.
+   * session's is set once. A live session runs it beside the person's input and never waits on it:
+   * an answer lands when it settles, at the next moment the call allows, and its `injected` names
+   * the stage where it landed. A `pre_turn` abort can come while the model speaks: it ends the turn
+   * and cuts the reply off. An abort that comes after its turn ended is reported as
+   * `abort_too_late`, and the call goes on.
    */
   onStage?: StageHandler;
   /**
@@ -1449,10 +1526,24 @@ export interface AgentRunRequest extends RunControls, ModelChoice {
 /** A request to `runTurn`: the shared controls and the turn's input. */
 export interface TurnRequest extends AgentRunRequest {
   /**
-   * A session key that OpenRouter uses for routing and caching.
+   * Your function that gives the background tool calls that settled after their turn, as you
+   * stored them. A text turn asks it when it opens, after each step whose calls settled, and once
+   * the model has answered. The model reads each result as a tool result, and the turn counts it
+   * as a remote read when the call was remote. A result lands once: one the conversation already
+   * holds is not read again. Each landing is a late_results event, so a history built from events
+   * holds it, and the event names the moment it landed. Once the model has answered, a landing
+   * runs another step, so the model answers what it read.
    *
-   * @remarks Sticky routing / cache session key for OpenRouter (`session_id`). Not the same as
-   * `projectId` or Gemini `previousInteractionId`.
+   * @remarks Asked only where the model reads what it gives: not mid-turn when the profile's
+   * `turnBehaviour.allowSteering` is false, and not when another step would pass `maxSteps`. What
+   * it gives at a moment it is not asked waits for a later turn. A throw is reported as
+   * hook_failed, and the turn goes on without results.
+   */
+  lateResults?: LateResultsSource;
+  /**
+   * A session key a provider may use to route and cache this session's calls together.
+   *
+   * @remarks Not the same as `projectId`.
    */
   sessionId?: string;
   /**
@@ -1494,13 +1585,13 @@ export interface TurnRequest extends AgentRunRequest {
    */
   stepsTaken?: number;
   /**
-   * Reads each of the turn's events as it leaves runTurn, before the caller gets it. A throw ends
-   * the turn with that error.
+   * Reads each of the turn's events as it leaves runTurn, before the caller gets it. A throw goes
+   * to the caller as hook_failed, which this function does not read, and the turn goes on.
    *
    * @remarks Reads each of this turn's events as it leaves `runTurn`, before the caller gets it.
    * The app sets it in `TurnWiring.prepare` to act on a turn someone else runs, such as saving the
-   * reply when `done` arrives. A throw ends the turn with that error. `invokeTool` does not call
-   * it.
+   * reply when `done` arrives. A throw is reported to the caller as `hook_failed`, and the turn
+   * goes on. `invokeTool` does not call it.
    */
   onEvent?: (event: TurnEvent) => void | Promise<void>;
   /**
@@ -1515,10 +1606,93 @@ export interface TurnRequest extends AgentRunRequest {
   input?: TurnInput;
 }
 
+/** Where a text turn asks for late results. */
+export interface LateResultsMoment {
+  /**
+   * `pre_turn` as the turn opens, `post_tool` after a step whose calls settled, `before_end` once
+   * the model has answered.
+   */
+  stage: TurnInjectStage;
+  /** The model steps the turn has taken; 0 as it opens. */
+  step: number;
+  /** The turn's `host`: what the app makes of the request. */
+  host: unknown;
+  signal?: AbortSignal;
+}
+
+/** Gives the late results a turn reads at a moment; see {@linkcode TurnRequest.lateResults}. */
+export type LateResultsSource = (
+  moment: LateResultsMoment,
+) => readonly ToolOperationOutcome[] | Promise<readonly ToolOperationOutcome[]>;
+
+/** A background call's end that the model has not read. */
+export interface LateResult {
+  /** The id the session keeps the call under. */
+  operationId: string;
+  outcome: ToolOperationOutcome;
+}
+
+/**
+ * A background call's end in a chat's inbox: the item a {@linkcode LateResultsDecider}'s policy
+ * reads. Its `id` is the call's `operationId`.
+ */
+export interface LateResultItem extends InboxItem<'late_result'> {
+  outcome: ToolOperationOutcome;
+}
+
+/** A moment the decider's policy is asked at, and whose chat it is. */
+export interface LateResultsPolicyMoment extends PolicyMoment {
+  /** The `host` of the request the reply runs for, as `ended` gets it: whose chat it is. */
+  host: unknown;
+}
+
+/** A background call ended, and what Theorem lets the decider do about it. */
+export interface LateResultEnded {
+  /** The `host` of the request that started the call. */
+  host: unknown;
+  result: LateResult;
+  /**
+   * Runs a reply to no message in `conversation`, as a page's wake does, for what the policy tells
+   * at `opening: 'wake'`. While another reply holds the chat, that reply's hold tells what waits
+   * as it ends, and this wake tries once more when the hold's lease runs out. The reference must
+   * stay the same across writes, so a store whose reference changes with each write cannot wake
+   * from the server.
+   */
+  wake(conversation: string): Promise<void>;
+  /** Tells the pages open on the session to read the chat again. */
+  notify(): Promise<void>;
+}
+
+/**
+ * Who tells the model that a background call ended. Theorem runs the replies under a hold of the
+ * chat; the decider's policy chooses what each reply reads, and it keeps its own count of what it
+ * told, such as a cap or quiet hours.
+ */
+export interface LateResultsDecider {
+  /**
+   * What a reply reads now, and what no reply reads again. Asked as a reply opens, at its later
+   * moments, as its hold ends (`opening: 'follow_up'`), and each time a page reads the chat
+   * (`opening: 'wake'`, to say whether the page wakes it). It must change nothing. A result it
+   * leaves waits for a later reply; one it gives up is reported once to `onError`.
+   */
+  policy(
+    items: readonly LateResultItem[],
+    moment: LateResultsPolicyMoment,
+  ): PolicyChoice | Promise<PolicyChoice>;
+  /** A background call ended. Use `wake` to reply from the server, with no page open. */
+  ended?(ended: LateResultEnded): void | Promise<void>;
+}
+
+/**
+ * An app's refusal of a reply, in place of a turn: its own line is the reply, and no model runs.
+ * `host` is the app's own values for the line's block.
+ */
+export type ReplyRefusal = { refuse: { text: string; host?: JsonObject } };
+
 /**
  * How an application runs its turns: the one value its own call sites, its web handler and the
  * studio all use, so they cannot run a turn differently. An app that calls `runTurn` itself
- * writes `runTurn(await wiring.prepare(turn), wiring.provider)`.
+ * writes `runTurn(await wiring.prepare(turn), wiring.provider)` once it has checked for a `ReplyRefusal`.
  */
 export interface TurnWiring {
   /** Registers the application's profiles and tools. Called once, before the first turn. */
@@ -1529,9 +1703,21 @@ export interface TurnWiring {
    * The turn the application runs, from the one it is given: the profile, the input with the
    * conversation's history, and the application's context as `host`. Set what the application
    * sets per turn, such as `system`, `credentials`, `onStage`, `onEvent`, `onAgentCall`, `path`
-   * and `metadata`. Text, image and speech turns run through it.
+   * and `metadata`, and the `execution` and `background` that keep its late tool calls. Text,
+   * image and speech turns run through it. It may return a {@linkcode ReplyRefusal} in place of
+   * the turn, which a chat server answers with the app's line and runs no model for. A caller
+   * that runs the turn itself, such as the CLI, checks for one first.
    */
-  prepare?: (turn: NormalizedTurnRequest) => TurnRequest | Promise<TurnRequest>;
+  prepare?: (
+    turn: NormalizedTurnRequest,
+  ) => TurnRequest | ReplyRefusal | Promise<TurnRequest | ReplyRefusal>;
+  /**
+   * Who tells the model that a background call ended, and when. Theorem runs the replies; this
+   * decides. Unset, the model is never told: no page wakes the chat, and no reply reads a late
+   * result. `tellEveryResult` from `@theoremjs/web/server` tells each result to the first reply
+   * that runs, and lets the open page wake the chat, for an app with no server of its own.
+   */
+  lateResultsDecider?: LateResultsDecider;
 }
 
 /** A profile projected for a client, with its secrets and server-only fields removed. */
@@ -1561,7 +1747,7 @@ export interface ProviderGenerationConfig {
   maxOutputTokens?: number;
   temperature?: number;
   builtins: BuiltinToolId[];
-  /** Forwarded as OpenRouter `session_id`. */
+  /** The turn's `sessionId`, for a provider that routes or caches by it. */
   sessionId?: string;
 }
 
@@ -1629,6 +1815,12 @@ export interface TurnModel {
 }
 
 /**
+ * How a live session opens, as the host knows it: `new` starts a call, `continuing` takes one up
+ * again (a reconnect, or a switch in the middle of a conversation).
+ */
+export type SessionOpens = 'new' | 'continuing';
+
+/**
  * Host request to open a long-lived live session (`runSession`).
  * Profile must be `type: 'live'`.
  */
@@ -1642,8 +1834,39 @@ export interface SessionRequest extends AgentRunRequest {
   context?: TurnContext;
   /** How long the caller was away before this resume, in milliseconds. The session keeps no clock across calls. */
   awayMs?: number;
+  /**
+   * Whether this session starts a new call or takes one up again. `new` speaks `live.greeting`,
+   * with or without `history` or `providerState`. `continuing` speaks `live.resumed.prompt` once
+   * `awayMs` reaches its `afterMs`, as a resume does. Unset, the session infers it: no `history`
+   * and no `providerState` is a new call. Any other value is refused.
+   */
+  opens?: SessionOpens;
   /** Optional realtime parts sent immediately after setup. A call that sends them gets no `live.greeting`. */
   input?: InteractionPart[];
+  /**
+   * Your function that gives the background tool calls that settled after their turn, as for a
+   * text turn's {@linkcode TurnRequest.lateResults}. The call asks it as each turn opens
+   * (`pre_turn`), after each of the model's calls settles (`post_tool`), and once the model has
+   * answered (`before_end`). The model reads each result as a tool result, once, and each landing
+   * is a late_results event. What `before_end` gives opens the next turn, so the model answers
+   * what it read.
+   *
+   * @remarks `step` is the call's turn count, the step its stages get. Asked at `post_tool` and
+   * `before_end` only when the profile's `turnBehaviour.allowSteering` is not false. A throw is
+   * reported as hook_failed, and the call goes on without results. The person's input never waits
+   * on it: it is read beside that input, with no time limit, and what it gives lands when it
+   * settles, at the next moment the call allows.
+   */
+  lateResults?: LateResultsSource;
+  /**
+   * Tools an earlier session of this call loaded; the call opens with them declared, as a turn
+   * does with {@linkcode TurnRequest.promoted}.
+   *
+   * @remarks Read when the profile sets `tools.t2Loader` or `tools.t1Policy`. An id `tools.allow`
+   * or the path does not grant is left out. Refused with a non-empty list and `snapshot`: pass it
+   * to `prepareTurnToolSnapshot`, which resolves the snapshot.
+   */
+  promoted?: ToolId[];
   /**
    * Registry-resolved tool snapshot from the process that owns the tool registry
    * (`prepareTurnToolSnapshot`). When set, session setup declares `snapshot.wire`
@@ -1670,7 +1893,7 @@ export type LiveExecuteToolArgs = {
    * (`credentialFromTypedSecret`) in the source the call runs with.
    */
   secret?: string;
-  credentials?: ToolCredentialSource;
+  credentials?: CredentialSource;
   host?: unknown;
   /** The page's answer, for a call to a tool with `answeredBy: 'page'`. */
   page?: PageAnswer;
@@ -1696,9 +1919,27 @@ export type LiveExecuteToolResult = {
 };
 
 /**
+ * What `answerToolCall` returns: the run's result, and `amended`, the write of the kept line that
+ * holds the call (`LiveLines.amend`) with the run's phases. It resolves at once when no kept line
+ * holds the call yet: the phases go with that line's `keep`. It rejects when the write fails.
+ */
+export type LiveAnswerToolCallResult = LiveExecuteToolResult & { amended: Promise<void> };
+
+/**
  * Open live session returned by `runSession`. It streams events until
  * `close()` and exposes realtime media ingress and staged tool execution.
  */
+/**
+ * What {@linkcode LiveSession.wake} did. `started`: a turn opened, and what landed at its
+ * `pre_turn` is what the model answers. `nothing_landed`: the turn's opening gave the model
+ * nothing to read, so it says nothing. `folded`: a turn was running, and what waits lands at its
+ * next `stage`: `post_tool` while one of the model's calls is open, `before_end` while it answers.
+ */
+export type LiveWakeOutcome =
+  | { outcome: 'started'; wake: string }
+  | { outcome: 'nothing_landed'; wake: string }
+  | { outcome: 'folded'; stage: 'post_tool' | 'before_end' };
+
 export interface LiveSession {
   readonly profileId: ProfileId;
   readonly canary: string;
@@ -1715,6 +1956,18 @@ export interface LiveSession {
    */
   sendContext(context: TurnContext): Promise<void>;
   /**
+   * Makes the model read what waits for it and answer, with no one speaking. While the model is
+   * answering or one of its calls is open, nothing new starts: what waits lands at that turn's next
+   * moment (`folded`). Otherwise a turn starts now: its `pre_turn` stage and `lateResults` run, and
+   * what lands there is what the model answers (`started`). When nothing lands, the model has
+   * nothing to answer and says nothing (`nothing_landed`).
+   *
+   * @remarks Gives the model no words of its own: what it reads comes from your `onStage` inject
+   * and `lateResults`. Each stage event of a turn a wake started carries the wake's id, so the
+   * host can tell which `injected` and which `post_turn` are that turn's.
+   */
+  wake(): Promise<LiveWakeOutcome>;
+  /**
    * Run a call the model made through the registry, with stages; its events
    * join `events()`. A gate returns `gated` and answers the model nothing yet;
    * the call waits `gateTtlMs` for its `decision`. An unknown, settled,
@@ -1727,7 +1980,15 @@ export interface LiveSession {
    * gate leaves the call open; a released sign-in (`signInGate: 'answer'`)
    * takes its outcome until `gateTtlMs`. An unknown, settled, running or
    * expired call, or events that settle nothing for it, is a `request` error.
+   *
+   * A closed session with `lines` still takes the answer: its phases join the
+   * kept line that holds the call, through `amended`, and the model reads
+   * nothing. A gate leaves the call open for the run that answers it, with no
+   * `gateTtlMs`. A closed session without `lines` is a `request` error.
+   *
+   * With `lines`, a call the provider cancelled is answered the same way:
+   * its phases join its line and the model reads nothing.
    */
-  answerToolCall(args: LiveAnswerToolCallArgs): LiveExecuteToolResult;
+  answerToolCall(args: LiveAnswerToolCallArgs): LiveAnswerToolCallResult;
   close(reason?: string): Promise<void>;
 }

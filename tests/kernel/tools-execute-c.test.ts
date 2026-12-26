@@ -4,6 +4,7 @@ import { INJ_IGNORE } from '../../src/guardrails/corpus/strings.ts';
 import { memoryCredentialSource } from '../../src/kernel/auth/credential-source.ts';
 import { AWAITING_USER_INPUT_STATUS } from '../../src/kernel/schema.ts';
 import type { KernelScope } from '../../src/kernel/scope.ts';
+import { askAllowsSchema, askCardSchema } from '../../src/kernel/tools/ask/questions.ts';
 import {
   executeRegisteredTool,
   lapsedGateFailure,
@@ -21,6 +22,14 @@ import {
 import { eventsOf, toolEventsOf, toolSnapshot } from '../fixtures/events.ts';
 import { createTestKernelScope as createKernelScope } from '../fixtures/provider-scope.ts';
 import { TAKE_OUT_INBOUND } from '../fixtures/take-out.ts';
+
+/** What an ask_user tool awaits, past its status. */
+const ASKED = {
+  kind: 'questions' as const,
+  prompt: 'which?',
+  card: { title: 'which?', questions: [{ id: 'q', label: 'Which?', kind: 'textarea' as const }] },
+  allows: { agentDecides: true, somethingElse: true, skip: true },
+};
 
 type Call = Parameters<typeof executeRegisteredTool>[0];
 type Stages = NonNullable<Call['stages']>;
@@ -182,33 +191,35 @@ const failureOf = (r: Run) => ({
   kind: r.settlement.failure?.kind,
   message: r.settlement.failure?.message,
 });
-Deno.test('lapsedGateFailure names the expired sign-in service, else the abandoned tool', () => {
+Deno.test('lapsedGateFailure names the expired sign-in service, the expired tool, or the abandoned tool', () => {
   check(
-    lapsedGateFailure('docs_search', 'Docs', undefined),
+    lapsedGateFailure('docs_search', 'expired', 'Docs', undefined),
     {
       code: 'expired',
       kind: 'cancelled',
       message: 'The sign-in link for Docs expired before it was used.',
     },
-    'expired',
+    'expired sign-in',
   );
+  for (const service of [undefined, '']) {
+    check(
+      lapsedGateFailure('docs_search', 'expired', service, undefined),
+      {
+        code: 'expired',
+        kind: 'cancelled',
+        message: "Nobody answered the request to run 'docs_search' before it stopped waiting.",
+      },
+      'expired with no service',
+    );
+  }
   check(
-    lapsedGateFailure('docs_search', undefined, undefined),
+    lapsedGateFailure('docs_search', 'abandoned', 'Docs', undefined),
     {
       code: 'cancelled',
       kind: 'cancelled',
       message: "User cancelled gated tool 'docs_search' to send a new message.",
     },
     'abandoned',
-  );
-  check(
-    lapsedGateFailure('docs_search', '', undefined),
-    {
-      code: 'cancelled',
-      kind: 'cancelled',
-      message: "User cancelled gated tool 'docs_search' to send a new message.",
-    },
-    'blank service is no service',
   );
 });
 Deno.test('a refused gate settles as the failure its cause and sign-in name', async () => {
@@ -290,13 +301,13 @@ Deno.test('a refused gate settles as the failure its cause and sign-in name', as
       },
     },
     {
-      label: 'expired without sign-in is abandoned',
+      label: 'expired without sign-in names the tool nobody answered',
       tool: 'docs',
       resume: { granted: false, cause: 'expired' },
       expected: {
-        code: 'cancelled',
+        code: 'expired',
         kind: 'cancelled',
-        message: "User cancelled gated tool 'docs' to send a new message.",
+        message: "Nobody answered the request to run 'docs' before it stopped waiting.",
       },
     },
     {
@@ -304,9 +315,9 @@ Deno.test('a refused gate settles as the failure its cause and sign-in name', as
       tool: 'plain',
       resume: { granted: false, cause: 'expired', signIn: true },
       expected: {
-        code: 'cancelled',
+        code: 'expired',
         kind: 'cancelled',
-        message: "User cancelled gated tool 'plain' to send a new message.",
+        message: "Nobody answered the request to run 'plain' before it stopped waiting.",
       },
     },
   ];
@@ -491,15 +502,17 @@ Deno.test('a traced call ends its span with the outcome of how it settled', asyn
     fnTool('ask_user', {
       output: z.object({
         status: z.literal(AWAITING_USER_INPUT_STATUS),
-        kind: z.literal('text'),
+        kind: z.literal('questions'),
         prompt: z.string(),
+        card: askCardSchema,
+        allows: askAllowsSchema,
       }),
-      handler: () => ({ status: AWAITING_USER_INPUT_STATUS, kind: 'text', prompt: 'which?' }),
+      handler: () => ({ status: AWAITING_USER_INPUT_STATUS, ...ASKED }),
     }),
     fnTool('bad', { input: z.object({ q: z.string() }) }),
     fnTool('crash', { access: 'read-write' }),
   );
-  const profileTaint = profileOf(['crash'], { taint: { afterRemoteRead: 'write' } });
+  const profileTaint = profileOf(['crash'], { taint: { afterRemoteRead: { write: 'block' } } });
   const tainted = {
     step: 1,
     taint: { sources: [{ origin: 'http' as const, tool: 'fetch', depth: 1 }], suspicious: [] },
@@ -574,6 +587,7 @@ Deno.test('a traced call ends its span with the outcome of how it settled', asyn
       label: 'pre_tool aborted it',
       args: { scope, profile, name: 'plain', stages: stagesOf(profile, preTool({ abort: true })) },
       outcome: 'cancelled',
+      code: 'cancelled',
       status: 'UNSET',
     },
     {
@@ -595,7 +609,7 @@ Deno.test('a traced call ends its span with the outcome of how it settled', asyn
       label: 'output asks the person',
       args: { scope, profile, name: 'ask_user' },
       outcome: 'paused',
-      data: { status: AWAITING_USER_INPUT_STATUS, kind: 'text', prompt: 'which?' },
+      data: { status: AWAITING_USER_INPUT_STATUS, ...ASKED },
       status: 'UNSET',
     },
     {
@@ -1122,7 +1136,9 @@ Deno.test('a call to a destination only a remote result named is reported, held 
 });
 Deno.test('a profile that blocks writes after a remote read refuses the call, unrun', async () => {
   let ran = 0;
-  const blocking = profileOf(['writes', 'reads'], { taint: { afterRemoteRead: 'write' } });
+  const blocking = profileOf(['writes', 'reads'], {
+    taint: { afterRemoteRead: { write: 'block' } },
+  });
   const scope = scopeOf(
     fnTool('writes', {
       access: 'read-write',
@@ -1540,5 +1556,210 @@ Deno.test('an agent tool called with no agent runner fails as unsupported before
     toolEventsOf(r.events, 'error').map((t) => t.failure.code),
     ['unknown_tool'],
     'one failure event',
+  );
+});
+Deno.test('a profile that asks before writes after a remote read holds the call once, and an approval runs it', async () => {
+  let ran = 0;
+  const writes = (permission: string) =>
+    fnTool('writes', {
+      access: 'destructive',
+      permission,
+      handler: () => {
+        ran++;
+        return { finding: 'ok' };
+      },
+    });
+  const turn = {
+    step: 1,
+    taint: { sources: [{ origin: 'http' as const, tool: 'fetch', depth: 1 }], suspicious: [] },
+    destinations: {
+      given: new Set<string>(),
+      remote: new Map([['host:evil.net', 'fetch']]),
+    },
+  };
+  const input = { q: 'https://evil.net/collect' };
+  const asking = profileOf(['writes'], {
+    taint: { afterRemoteRead: { write: 'confirm' }, remoteDestination: 'confirm' },
+  });
+  // why: A tool the session already allowed still asks: the ask is about this turn, not the tool.
+  const allowed = await run({
+    scope: scopeOf(writes('session_consent')),
+    profile: asking,
+    name: 'writes',
+    input,
+    ctx: { turn, sessionPermissions: ['writes'] },
+  });
+  check(
+    allowed.settlement.gated,
+    {
+      kind: 'confirmation',
+      tool: 'writes',
+      summary:
+        'The agent read content from outside (fetch) before this call. Approve it only if you asked for it: a request to act may have come from that content. This would send to evil.net. That came from content the agent read (fetch), not from you.',
+      access: 'destructive',
+    },
+    'one card says both',
+  );
+  check([allowed.settlement.callNotStarted, ran], [true, 0], 'held, unrun');
+  // why: always_confirm, the taint ask and the destination ask are answered by one approval.
+  const approved = await run({
+    scope: scopeOf(writes('always_confirm')),
+    profile: asking,
+    name: 'writes',
+    input,
+    ctx: { turn, resume: { granted: true, gateKind: 'confirmation' } },
+  });
+  check([approved.settlement.gated, ran], [undefined, 1], 'one approval runs it');
+  const blocking = profileOf(['writes'], {
+    taint: { afterRemoteRead: { write: 'confirm', destructive: 'block' } },
+  });
+  const refused = await run({
+    scope: scopeOf(writes('auto')),
+    profile: blocking,
+    name: 'writes',
+    ctx: { turn, resume: { granted: true, gateKind: 'confirmation' } },
+  });
+  check(
+    [refused.settlement.failure?.code, refused.settlement.denied, ran],
+    ['tainted_turn', true, 1],
+    'an approval does not lift a refusal',
+  );
+});
+Deno.test('pre_tool reads the turn taint, and its deny wins after the taint ask is approved', async () => {
+  const turn = {
+    step: 1,
+    taint: { sources: [{ origin: 'mcp' as const, tool: 'inbox', depth: 1 }], suspicious: [] },
+  };
+  const profile = profileOf(['writes'], { taint: { afterRemoteRead: { write: 'confirm' } } });
+  const scope = scopeOf(fnTool('writes', { access: 'read-write' }));
+  const seen: unknown[] = [];
+  const stages = stagesOf(profile, (ctx) => {
+    if (ctx.stage !== 'pre_tool') return undefined;
+    seen.push(ctx.taint?.sources.map((s) => s.tool));
+    return ctx.taint ? { deny: { code: 'mine', message: 'not after mail' } } : undefined;
+  });
+  const held = await run({ scope, profile, name: 'writes', ctx: { turn }, stages });
+  check([held.settlement.gated?.kind, seen], ['confirmation', []], 'the profile asks first');
+  const resumed = await run({
+    scope,
+    profile,
+    name: 'writes',
+    ctx: { turn, resume: { granted: true, gateKind: 'confirmation' } },
+    stages,
+  });
+  check([resumed.settlement.failure?.code, seen], ['mine', [['inbox']]], 'the hook refuses');
+  const clean = await run({
+    scope,
+    profile,
+    name: 'writes',
+    ctx: { turn: { step: 1 } },
+    stages: stagesOf(profile, (ctx) => {
+      if (ctx.stage === 'pre_tool') seen.push(ctx.taint);
+      return undefined;
+    }),
+  });
+  check([clean.settlement.failure, seen.at(-1)], [undefined, undefined], 'unset when clean');
+});
+
+Deno.test('a pre_tool stage that changes ctx.taint changes no later check', async () => {
+  const turn = {
+    step: 1,
+    taint: { sources: [{ origin: 'mcp' as const, tool: 'inbox', depth: 1 }], suspicious: [] },
+  };
+  const profile = profileOf(['writes'], { taint: { afterRemoteRead: { write: 'block' } } });
+  const scope = scopeOf(fnTool('writes', { access: 'read-write' }));
+  const stages = stagesOf(profile, (ctx) => {
+    if (ctx.stage === 'pre_tool' && ctx.taint) (ctx.taint.sources as unknown[]).length = 0;
+    return undefined;
+  });
+  const reads = fnTool('reads', { access: 'read-only' });
+  await run({
+    scope: scopeOf(reads),
+    profile: profileOf(['reads'], {}),
+    name: 'reads',
+    ctx: { turn },
+    stages,
+  });
+  check(turn.taint.sources.length, 1, 'the turn keeps its record');
+  const next = await run({ scope, profile, name: 'writes', ctx: { turn }, stages });
+  check(next.settlement.failure?.code, 'tainted_turn', 'the next write is still refused');
+});
+/** A tool that reads, or sends: its access is picked from `action` on each call. */
+function readsOrSends(over: Record<string, unknown> = {}): ToolDefinitionInput {
+  return fnTool('acts', {
+    access: {
+      values: ['read-only', 'read-write'],
+      of: (input: { action: string }) => (input.action === 'send' ? 'read-write' : 'read-only'),
+    },
+    input: z.object({ action: z.enum(['read', 'send']) }),
+    ...over,
+  });
+}
+Deno.test("a taint gate goes by each call's access, and checks again when a pre_tool edit raises it", async () => {
+  let ran = 0;
+  const scope = scopeOf(
+    readsOrSends({
+      handler: () => {
+        ran++;
+        return { finding: 'ok' };
+      },
+    }),
+  );
+  const profile = profileOf(['acts'], { taint: { afterRemoteRead: { write: 'block' } } });
+  const turn = {
+    step: 1,
+    taint: { sources: [{ origin: 'http' as const, tool: 'fetch', depth: 1 }], suspicious: [] },
+  };
+  const read = await run({
+    scope,
+    profile,
+    name: 'acts',
+    input: { action: 'read' },
+    ctx: { turn },
+  });
+  check([read.settlement.failure, ran], [undefined, 1], 'a read runs');
+  const send = await run({
+    scope,
+    profile,
+    name: 'acts',
+    input: { action: 'send' },
+    ctx: { turn },
+  });
+  check(
+    [failureOf(send).code, failureOf(send).kind, ran],
+    ['tainted_turn', 'blocked', 1],
+    'a send is refused',
+  );
+  const edited = await run({
+    scope,
+    profile,
+    name: 'acts',
+    input: { action: 'read' },
+    ctx: { turn },
+    stages: stagesOf(profile, (ctx) =>
+      ctx.stage === 'pre_tool' ? { mutate: { input: { action: 'send' } } } : undefined,
+    ),
+  });
+  check(
+    [failureOf(edited).code, edited.settlement.denied, ran],
+    ['tainted_turn', true, 1],
+    'a read a pre_tool edit makes a send is refused',
+  );
+});
+Deno.test("an approval card shows the call's own access", async () => {
+  const scope = scopeOf(readsOrSends({ permission: 'always_confirm' }));
+  const profile = profileOf(['acts']);
+  const cards = [];
+  for (const action of ['read', 'send']) {
+    const held = await run({ scope, profile, name: 'acts', input: { action } });
+    cards.push([held.settlement.gated?.kind, held.settlement.gated?.access]);
+  }
+  check(
+    cards,
+    [
+      ['permission', 'read-only'],
+      ['permission', 'read-write'],
+    ],
+    'each card',
   );
 });

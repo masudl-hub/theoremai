@@ -24,7 +24,7 @@ The studio is a projection of what the kernel holds. It never holds a rule of it
 
 ## Runs and sessions
 
-A project run takes its wiring from the app: the setup names the entry in `entry`, and the entry exports `theorem`, a `TurnWiring`. The studio loads both with `loadSetup` from `@theoremjs/agents/cli`, the loader `agents test --setup` and `agents run --setup` use. The studio calls `register` once at load, runs every model call on `provider`, and passes `prepare` to the web handler, so a studio turn is the turn the app runs. The handler keeps its own profile, execution, page execution, provider state and signal; the app's `onStage` answers first; credentials are read from the app before the session.
+A project run takes its wiring from the app: the setup names the entry in `entry`, and the entry exports `theorem`, a `TurnWiring`. The studio loads both with `loadSetup` from `@theoremjs/agents/cli`, the loader `agents test --setup` and `agents run --setup` use. The studio calls `register` once at load, runs every model call on `provider`, and passes `prepare` to the web handler, so a studio turn is the turn the app runs. The handler keeps its own profile, page execution, provider state and signal; the app's `onStage` answers first; credentials are read from the app before the session. An `execution` the app's `prepare` returns decides each call, and the studio's session still records it; a `background` it returns holds the calls that go on after their turn, so a studio turn's late call reaches the app's own store as on its other channels. The studio's chat has a notifier, so an open chat redraws when a late call ends. A setup can export `conversation`, which names, for an agent, a `core` (a web `ConversationCore`), an `intake` and an `onContinue`. That agent's chat then runs on the core, which brings its own `prepare`, provider, stores, inbox, notifier and background calls, so the studio does not pass `prepare`, `lateResultsDecider`, its notifier or its background calls for it. The open chat hears the core's notifier under the session the core keeps the chat under. The handler answers `/conversation/start` for that agent with `409`. Every other agent is as above.
 A setup that exports `default` or `provider` fails to load and names the move; there is no fallback.
 A decision whose setup `questions` entry is a builder (`{ input?, build }`) opens with `decision.questionsBuilt` and no questions; it compiles without them, and Save never writes questions for it. Its project run is served by `createTheoremDecisionHandler` with that builder, so the page's input form and the questions each answer names come from the same code the app runs.
 Studio runs resolve their models through an isolated kernel scope's provider registry.
@@ -39,7 +39,7 @@ While a project's edits are unsaved, the saved agent and the edited agent run si
 Exported agent handoffs ask the builder to supply shared atomic session storage when deployment uses several server instances.
 The session contract of the `@theoremjs/web/server` handler uses `load` and `compareAndSwap`. Tool credentials use a separate store.
 Exported handlers fit each session to its store's declared `capacity`, when it declares one, before accepting new execution claims.
-Builders set `capacity` on the session store and `operationRetentionMs` in the host handler options.
+Builders set `capacity` on the session store and the required `operationRetentionMs` in the host handler options.
 These settings are host code; they do not enter the exported profile.
 The handler stores version 3 operation records. It retains unresolved claims instead of restoring approvals after dispatch.
 A trusted `StudioRuntime.execution` service can supply the same kernel coordination contract to Studio turns, invokes, and host calls.
@@ -96,7 +96,7 @@ These rules must stay true:
 The kernel's boundary rule, "Host decides, Theorem runs", keeps assistants and
 demo product out of the `@theoremjs/agents` package.
 `scripts/verify-publish-bundle.ts` checks that `studio/` stays out of the
-kernel's npm and JSR packages. `scripts/build-npm-studio.ts` builds the npm package
+kernel's npm and JSR packages, and that no public entrypoint re-exports a test hook. `scripts/build-npm-studio.ts` builds the npm package
 `@theoremjs/studio` (`npm run build:npm:studio`), and copies `studio/README.md` into it.
 
 The studio's server, its runs and its exported handlers use `@theoremjs/web`, which has no React. Its peers are `zod`, `@theoremjs/agents` and `@theoremjs/web`, and `@theoremjs/react` as an optional exact peer. React, React DOM and the design packages are not peers, so `npx theorem-studio` installs beside any React, or none: npm refuses an install when a peer, even an optional one, is present at a version outside its range. The command runs the built page and checks only those packages (`studio/installed.mjs`). A host that shows the screen in its app installs `@theoremjs/react` and its peers.

@@ -96,7 +96,7 @@ Deno.test('runTurn records what the host received on the turn root, beside what 
   const into: TraceRecord[] = [];
   await Array.fromAsync(
     runTurn(
-      { profile: 'trace_quiet_thoughts', input: { text: 'fern?' } },
+      { profile: 'trace_quiet_thoughts', input: { text: 'lamp?' } },
       provider,
       catalogedSink(into),
     ),

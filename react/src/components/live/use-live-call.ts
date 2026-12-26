@@ -1,6 +1,6 @@
-import { liveIngressEnabledFromSpec } from '@theoremjs/agents';
+import { liveIngressEnabledFromSpec, TheoremError } from '@theoremjs/agents';
 import type { LiveProfileInterface } from '@theoremjs/agents/interface';
-import type { LiveCallOptions, LiveConnection } from '@theoremjs/web/client';
+import type { LiveCallEnd, LiveCallOptions, LiveConnection } from '@theoremjs/web/client';
 import { createTraceFeed, liveState } from '@theoremjs/web/client';
 import { type MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -8,12 +8,30 @@ import {
   type LiveCaptionTurn,
   stashLiveCaptionCall,
 } from '../../client/live/live-captions.ts';
+import {
+  type LiveVideoFrame,
+  type LiveVideoOptions,
+  resolveVideoOptions,
+} from '../../client/live/live-video.ts';
 import { usePageToolWarnings } from '../../hooks/use-page-tool-warnings.ts';
+import { useHeldStep } from './use-held-step.ts';
 import { useLiveRunnerControls } from './use-live-runner-controls.ts';
 import { useLiveRunnerGate, useLiveRunnerUiState } from './use-live-runner-ui.ts';
 import { useLiveSessionClient } from './use-live-session-client.ts';
 
 type LiveControls = ReturnType<typeof useLiveRunnerControls>;
+
+/** How `startCall` starts a call. */
+export interface LiveStartOptions {
+  /** Turn the camera on once the call connects, when the profile takes video. */
+  video: boolean;
+  /**
+   * The audio output the host opened with `prepareLiveAudio` in the person's press, such as one
+   * made before this call existed. The call plays through it, opens no other, keeps it across
+   * reconnects, and closes it once when the call ends. Default: the call opens its own.
+   */
+  audio?: AudioContext;
+}
 
 /**
  * Calls start from the landing (voice, or video + voice), not on mount. Once
@@ -33,11 +51,11 @@ function useLiveCallLifecycle(
   const videoOnConnectRef = useRef(false);
 
   const startCall = useCallback(
-    (options: { video: boolean }) => {
+    (options: LiveStartOptions) => {
       videoOnConnectRef.current = options.video && videoAvailable;
       setCallStarted(true);
       setEnded(false);
-      void controls.startSession();
+      void controls.startSession(options.audio);
     },
     [controls, videoAvailable],
   );
@@ -90,6 +108,22 @@ export type LiveCallInput = {
    * returns its draft as the relay's open message.
    */
   connection: () => LiveConnection | Promise<LiveConnection>;
+  /**
+   * How the call captures the camera; see {@link LiveVideoOptions}. Required when the profile
+   * takes video ingress, since only the host picks the frame rate.
+   */
+  video?: LiveVideoOptions;
+  /**
+   * What the snapshot control does. Left out, the call shows no snapshot control. Pressed while
+   * the camera is on, it gets the camera's picture, or `null` before the first one. Theorem keeps
+   * and sends nothing for it: the host sends the session what it chooses.
+   */
+  onSnapshot?: (frame: LiveVideoFrame | null) => void;
+  /**
+   * How long a tool step that has ended stays on the call's status line, unless a newer step
+   * replaces it. Left out, a step shows only while it runs.
+   */
+  finishedStepHoldMs?: number;
 } & LiveCallOptions;
 
 /** One live call: its state, captions, and controls. `LiveRunner` draws it. */
@@ -100,7 +134,13 @@ export type LiveCall = ReturnType<typeof useLiveCall>;
  * long as the component that calls this hook, so a host that calls it above its
  * routes keeps the call while the person moves between pages.
  */
-export function useLiveCall({ iface, connection, ...options }: LiveCallInput) {
+export function useLiveCall({
+  iface,
+  connection,
+  video,
+  finishedStepHoldMs,
+  ...options
+}: LiveCallInput) {
   const ui = useLiveRunnerUiState(iface.labels);
   const gate = useLiveRunnerGate({
     setCaptions: ui.setCaptions,
@@ -109,6 +149,8 @@ export function useLiveCall({ iface, connection, ...options }: LiveCallInput) {
   });
   const connectionRef = useRef(connection);
   connectionRef.current = connection;
+  const videoOptionsRef = useRef(video);
+  videoOptionsRef.current = video;
 
   const voiceAvailable = liveIngressEnabledFromSpec(iface.live.ingress, 'audio');
   const videoAvailable = liveIngressEnabledFromSpec(iface.live.ingress, 'video');
@@ -126,6 +168,14 @@ export function useLiveCall({ iface, connection, ...options }: LiveCallInput) {
     [ui.activeTool, ui.connectPhase, ui.isMuted, ui.status, voiceAvailable],
   );
 
+  const held = useHeldStep(ui.captions.lastFinished, finishedStepHoldMs);
+  // why: A held step belongs to the call that is on; an ended call shows how it ended.
+  const heldStep = ui.sessionActive ? held : null;
+
+  const onCallEndedRef = useRef(options.onCallEnded);
+  onCallEndedRef.current = options.onCallEnded;
+  const callEnded = useCallback((end: LiveCallEnd) => onCallEndedRef.current?.(end), []);
+
   // why: One feed per call: every session it opens adds its records.
   const traces = useMemo(createTraceFeed, []);
   const { clientRef, ensureClient, clearClient } = useLiveSessionClient({
@@ -135,6 +185,16 @@ export function useLiveCall({ iface, connection, ...options }: LiveCallInput) {
     effort: options.effort,
     context: options.context,
     pageTools: options.pageTools,
+    reconnectDelaysMs: options.reconnectDelaysMs,
+    connectTimeoutMs: options.connectTimeoutMs,
+    resumeOnEnded: options.resumeOnEnded,
+    audio: options.audio,
+    onTurnEvent: options.onTurnEvent,
+    onSessionClosing: options.onSessionClosing,
+    onSessionReady: options.onSessionReady,
+    onCallEnded: options.onCallEnded,
+    hangUpReason: options.hangUpReason,
+    onHostMessage: options.onHostMessage,
     voiceAvailable,
     traces,
     handleLiveTurnEvent: gate.handleLiveTurnEvent,
@@ -163,11 +223,13 @@ export function useLiveCall({ iface, connection, ...options }: LiveCallInput) {
     clientRef,
     videoCaptureRef: ui.videoCaptureRef,
     connectionRef,
+    videoOptionsRef,
     statusRef: ui.statusRef,
     isMutedRef: ui.isMutedRef,
     sessionPermissionsRef: ui.sessionPermissionsRef,
     ensureClient,
     clearClient,
+    callEnded,
     cancelGateDecision: gate.cancelGateDecision,
     stopVideo: ui.stopVideo,
     resetCaptions: ui.resetCaptions,
@@ -214,7 +276,34 @@ export function useLiveCall({ iface, connection, ...options }: LiveCallInput) {
     clientRef.current?.setStated(statedJson === undefined ? undefined : JSON.parse(statedJson));
   }, [clientRef, statedJson]);
 
+  // why: A video option that cannot work throws here, at setup, not later as a camera failure.
+  if (videoAvailable && !video) {
+    // labels-exempt: builder config error at setup; no user sees it
+    throw new TheoremError(
+      'config',
+      'live video takes video ingress, so it needs video.frameIntervalMs',
+    );
+  }
+  if (video) resolveVideoOptions(video);
+  // why: A new rate reaches the running camera at once, as the host's own tool may set it mid-call.
+  const frameIntervalMs = video?.frameIntervalMs;
+  useEffect(() => {
+    if (ui.isVideoOn && frameIntervalMs !== undefined)
+      ui.videoCaptureRef.current?.setFrameIntervalMs(frameIntervalMs);
+  }, [frameIntervalMs, ui.isVideoOn, ui.videoCaptureRef]);
+
   usePageToolWarnings(iface.tools.page, options.pageTools);
+
+  const videoCaptureRef = ui.videoCaptureRef;
+  const grabFrame = useCallback(
+    (): LiveVideoFrame | null => videoCaptureRef.current?.grab() ?? null,
+    [videoCaptureRef],
+  );
+  const onSnapshotRef = useRef(options.onSnapshot);
+  onSnapshotRef.current = options.onSnapshot;
+  const handleSnapshot = useCallback(() => {
+    onSnapshotRef.current?.(grabFrame());
+  }, [grabFrame]);
 
   return {
     iface,
@@ -232,6 +321,8 @@ export function useLiveCall({ iface, connection, ...options }: LiveCallInput) {
     sessionActive: ui.sessionActive,
     liveState: state,
     activeTool: ui.activeTool,
+    /** The step that ended last, while the host's `finishedStepHoldMs` holds it; else `null`. */
+    heldStep,
     status: ui.status,
     textAvailable,
     textDraft: ui.textDraft,
@@ -240,6 +331,9 @@ export function useLiveCall({ iface, connection, ...options }: LiveCallInput) {
     videoFacingMode: ui.videoFacingMode,
     videoPreview: ui.videoPreview,
     voiceAvailable,
+    snapshotAvailable: options.onSnapshot !== undefined,
+    grabFrame,
+    handleSnapshot,
     // why: Also after ending (or failing) before the first connect, so the call can't get stuck.
     canRestart:
       !ui.sessionActive &&
@@ -248,6 +342,7 @@ export function useLiveCall({ iface, connection, ...options }: LiveCallInput) {
     gatePrompt: gate.gatePrompt,
     setTextDraft: ui.setTextDraft,
     handleEnd,
+    prepareAudio: controls.prepareAudio,
     startCall,
     handleRestart,
     handleSendText: controls.handleSendText,

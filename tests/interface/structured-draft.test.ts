@@ -12,11 +12,11 @@ function structuredBlocks(events: TurnEvent[]): StructuredBlock[] {
 }
 
 Deno.test('a structured draft folds into one block the reply settles where it stood', () => {
-  const events: TurnEvent[] = [draft('{"title":"Gar'), draft('den","tags":["a"')];
+  const events: TurnEvent[] = [draft('{"title":"Read'), draft('ing","tags":["a"')];
   const [drafted] = structuredBlocks(events);
   assertEquals(structuredBlocks(events).length, 1);
-  assertEquals(drafted?.draft, '{"title":"Garden","tags":["a"');
-  assertEquals(drafted?.value, { title: 'Garden' });
+  assertEquals(drafted?.draft, '{"title":"Reading","tags":["a"');
+  assertEquals(drafted?.value, { title: 'Reading' });
 
   const settled = structuredBlocks([
     ...events,
@@ -24,12 +24,12 @@ Deno.test('a structured draft folds into one block the reply settles where it st
       type: 'guardrail',
       guardrail: { stage: 'output_final', trust: 'untrusted', action: 'flag', hits: [] },
     },
-    { type: 'structured', structured: { title: 'Garden', tags: ['a', 'b'] } },
+    { type: 'structured', structured: { title: 'Reading', tags: ['a', 'b'] } },
   ]);
   assertEquals(settled.length, 1);
   assertEquals(settled[0]?.id, drafted?.id);
   assertEquals(settled[0]?.draft, undefined);
-  assertEquals(settled[0]?.value, { title: 'Garden', tags: ['a', 'b'] });
+  assertEquals(settled[0]?.value, { title: 'Reading', tags: ['a', 'b'] });
 });
 
 Deno.test("a retry drops the first attempt's draft, and the kept reply folds alone", () => {

@@ -4,6 +4,7 @@ import { forClient } from '../../src/host/client-turn.ts';
 import { registerProfile, registerTool, runSession } from '../../src/kernel/default-scope.ts';
 import { assertEquals } from '../../src/kernel/engine/assert.ts';
 import { sha256Base64 } from '../../src/kernel/engine/hash.ts';
+import type { LiveLines } from '../../src/kernel/engine/session/mod.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import type { LiveSession, SessionRequest, TurnEvent } from '../../src/kernel/types.ts';
 import {
@@ -61,6 +62,19 @@ registerProfile(
   }),
 );
 /** The same live profile with its own ended-call wording. */
+const AUDIO_PROFILE = `${PROFILE}_audio`;
+registerProfile(
+  defineProfile({
+    type: 'live',
+    id: AUDIO_PROFILE,
+    identity: { handle: 'live', system: 'hi' },
+    models: { gemini31FlashLive: { ...HOST_BINDINGS.gemini31FlashLive, keySlot: 'main' } },
+    live: { voice: 'Aoede', ingress: { text: true, audio: true } },
+    tools: { allow: [] },
+  }),
+);
+const AUDIO = { data: 'AAAA', mimeType: 'audio/pcm;rate=16000' };
+
 const WORDED_PROFILE = `${PROFILE}_worded`;
 const ENDED_WORDING = 'That call is over. Start another any time.';
 registerProfile(
@@ -83,13 +97,14 @@ interface Harness {
   seen: TurnEvent[];
   events: Promise<TurnEvent[]>;
 }
-async function open(extra: Partial<SessionRequest> = {}): Promise<Harness> {
+async function open(extra: Partial<SessionRequest> = {}, lines?: LiveLines): Promise<Harness> {
   const records: TraceRecord[] = [];
   let socket: MockLiveWebSocket | undefined;
   const session = await runSession(
     { profile: PROFILE, ...extra },
     {
       vault: { main: 'test-key' },
+      ...(lines ? { lines } : {}),
       openWebSocket: () => {
         socket = new MockLiveWebSocket();
         setTimeout(() => socket?.open(), 0);
@@ -559,4 +574,203 @@ Deno.test("a session's trace names its project, beside its conversation", async 
   const root = rootOf(sessionRecord(harness.records));
   assertEquals(root.attributes['theorem.project.id'], 'p1');
   assertEquals(root.attributes['gen_ai.conversation.id'], 'c1');
+});
+
+Deno.test('a hook and a late-results read that never settle hold no input: the ingress drains, and the close names both reads', async () => {
+  const harness = await open({
+    onStage: ({ stage }) => (stage === 'pre_turn' ? new Promise(() => {}) : undefined),
+    lateResults: () => new Promise(() => {}),
+  });
+  await harness.session.sendText('first');
+  await harness.session.sendText('second');
+  await finish(harness);
+  const root = rootOf(sessionRecord(harness.records));
+  assertEquals(root.attributes['theorem.ingress.accepted'], 2);
+  assertEquals(root.attributes['theorem.ingress.written'], 2);
+  assertEquals(root.attributes['theorem.ingress.depth'], 0);
+  assertEquals(root.attributes['theorem.ingress.awaiting'], [
+    'lateResults:pre_turn',
+    'onStage:pre_turn',
+  ]);
+});
+
+Deno.test('with every stage and late-results read hung, audio across a turn boundary all reaches the model', async () => {
+  const harness = await open({
+    profile: AUDIO_PROFILE,
+    onStage: () => new Promise(() => {}),
+    lateResults: () => new Promise(() => {}),
+  });
+  await harness.session.sendAudio(AUDIO);
+  await harness.session.sendAudio(AUDIO);
+  await deliver(
+    harness,
+    { serverContent: { modelTurn: { parts: [{ text: 'Hello' }] } } },
+    { serverContent: { turnComplete: true } },
+  );
+  await harness.session.sendAudio(AUDIO);
+  await harness.session.sendAudio(AUDIO);
+  const audioFrames = harness.socket.sent.filter((frame) => frame.includes(AUDIO.data)).length;
+  await finish(harness);
+  assertEquals(audioFrames, 4);
+  const root = rootOf(sessionRecord(harness.records));
+  assertEquals(root.attributes['theorem.ingress.accepted'], 4);
+  assertEquals(root.attributes['theorem.ingress.written'], 4);
+  assertEquals(root.attributes['theorem.ingress.depth'], 0);
+  assertEquals(root.attributes['theorem.ingress.awaiting'], [
+    'lateResults:before_end',
+    'lateResults:pre_turn',
+    'onStage:before_end',
+    'onStage:post_turn',
+    'onStage:pre_turn',
+  ]);
+});
+
+Deno.test('a line id the host never gives holds no input, and the close names lines.reserve', async () => {
+  let reserved = 0;
+  const lines: LiveLines = {
+    reserve: () => {
+      reserved += 1;
+      return reserved <= 2 ? Promise.resolve(`msg.${reserved}`) : new Promise<string>(() => {});
+    },
+    note: ({ id, role }) => `[note] ${role} ${id}`,
+    keep: () => Promise.resolve(),
+    amend: () => Promise.resolve(),
+  };
+  const harness = await open({ profile: AUDIO_PROFILE }, lines);
+  await harness.session.sendAudio(AUDIO);
+  await deliver(
+    harness,
+    { serverContent: { inputTranscription: { text: 'Hello.' } } },
+    { serverContent: { modelTurn: { parts: [{ text: 'Hi.' }] } } },
+  );
+  await harness.session.sendAudio(AUDIO);
+  await harness.session.sendAudio(AUDIO);
+  await finish(harness);
+  assertEquals(reserved > 2, true);
+  const root = rootOf(sessionRecord(harness.records));
+  assertEquals(root.attributes['theorem.ingress.accepted'], 3);
+  assertEquals(root.attributes['theorem.ingress.written'], 3);
+  assertEquals(root.attributes['theorem.ingress.depth'], 0);
+  assertEquals(root.attributes['theorem.ingress.awaiting'], ['lines.reserve']);
+});
+
+Deno.test('input the session sent leaves no wait open, and the close counts it on the open socket', async () => {
+  const harness = await open({ lateResults: () => [] });
+  await harness.session.sendText('first');
+  await harness.session.sendText('second');
+  await finish(harness);
+  const root = rootOf(sessionRecord(harness.records));
+  assertEquals(root.attributes['theorem.ingress.accepted'], 2);
+  assertEquals(root.attributes['theorem.ingress.written'], 2);
+  assertEquals(root.attributes['theorem.ingress.depth'], 0);
+  assertEquals(root.attributes['theorem.ingress.awaiting'], []);
+});
+
+const RELOAD_PROFILE = `${PROFILE}_reload`;
+const LOADER = 'live_trace_loader';
+const DEFERRED = 'live_trace_deferred';
+registerTool({
+  type: 'function',
+  name: LOADER,
+  description: 'loads tools',
+  category: 'test',
+  access: 'read-only',
+  paths: ['*'],
+  loadTier: 'T0',
+  permission: 'auto',
+  input: z.object({ names: z.array(z.string()) }),
+  output: z.object({ loaded: z.array(z.string()) }),
+  handler: () => ({ loaded: [DEFERRED] }),
+});
+registerTool({
+  type: 'function',
+  name: DEFERRED,
+  description: 'T2 tool',
+  category: 'test',
+  access: 'read-only',
+  paths: ['*'],
+  loadTier: 'T2',
+  permission: 'auto',
+  input: z.object({}),
+  output: z.object({ finding: z.string() }),
+  handler: () => ({ finding: 'ok' }),
+});
+registerProfile(
+  defineProfile({
+    type: 'live',
+    id: RELOAD_PROFILE,
+    identity: { handle: 'live', system: 'hi' },
+    models: { gemini31FlashLive: { ...HOST_BINDINGS.gemini31FlashLive, keySlot: 'main' } },
+    live: { voice: 'Aoede', ingress: { text: true } },
+    tools: { allow: [LOADER, DEFERRED], t2Loader: LOADER },
+  }),
+);
+
+Deno.test("a tool reload's reconnect span counts the input of the socket it closed; the close counts the new socket's", async () => {
+  const records: TraceRecord[] = [];
+  const sockets: MockLiveWebSocket[] = [];
+  const session = await runSession(
+    { profile: RELOAD_PROFILE },
+    {
+      vault: { main: 'test-key' },
+      openWebSocket: () => {
+        const socket = new MockLiveWebSocket();
+        sockets.push(socket);
+        setTimeout(() => socket.open(), 0);
+        return Promise.resolve(socket as unknown as WebSocket);
+      },
+    },
+    catalogedSink(records),
+  );
+  const seen: TurnEvent[] = [];
+  const drained = (async () => {
+    for await (const event of session.events()) seen.push(event);
+  })();
+  await session.sendText('before the reload');
+  const [first] = sockets;
+  first?.deliver({
+    toolCall: { functionCalls: [{ id: 'w1', name: LOADER, args: { names: [DEFERRED] } }] },
+  });
+  for (let i = 0; i < 50 && !seen.some((e) => e.type === 'tool'); i += 1) await tick();
+  const call = seen.find((e) => e.type === 'tool');
+  if (call?.type !== 'tool') throw new Error('no loader call');
+  await session.executeTool({ callId: call.tool.callId });
+  first?.deliver({ serverContent: { generationComplete: true } });
+  first?.deliver(complete);
+  for (let i = 0; i < 50 && sockets.length < 2; i += 1) await tick();
+  await session.sendText('after the reload');
+  await session.sendText('and again');
+  await session.close();
+  await drained;
+  const record = sessionRecord(records);
+  const reconnect = record.spans.find((span) => span.name === 'reconnect');
+  assertEquals(reconnect?.attributes['theorem.ingress.accepted'], 1);
+  assertEquals(reconnect?.attributes['theorem.ingress.written'], 1);
+  const root = rootOf(record);
+  assertEquals(root.attributes['theorem.ingress.accepted'], 2);
+  assertEquals(root.attributes['theorem.ingress.written'], 2);
+});
+Deno.test('a response records how long the gate held its audio, what released it, and the longest gap between chunks', async () => {
+  const harness = await open();
+  const speech = { inlineData: { data: 'AAAA', mimeType: 'audio/pcm;rate=24000' } };
+  await harness.session.sendText('say something');
+  await deliver(harness, { serverContent: { modelTurn: { parts: [speech] } } });
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  await deliver(
+    harness,
+    { serverContent: { modelTurn: { parts: [speech] }, outputTranscription: { text: 'Hello' } } },
+    complete,
+  );
+  const events = await finish(harness);
+  assertEquals(events.filter((e) => e.type === 'media').length, 2);
+  const call = rootOf(recordNamed(harness.records, 'generate_content')[0]);
+  assertEquals(call.attributes['theorem.media.chunks'], 2);
+  assertEquals(call.attributes['theorem.media.untranscribed'], 2);
+  const long = call.attributes['theorem.media.long_holds'] as string[];
+  // Both chunks came before a transcript; only the first waited long, for the next message's.
+  assertEquals(long.length, 1);
+  assertEquals(long[0]?.endsWith(':transcript'), true);
+  assertEquals(Number(long[0]?.split(':')[0]) >= 150, true);
+  assertEquals((call.attributes['theorem.media.hold_max_ms'] as number) >= 150, true);
+  assertEquals((call.attributes['theorem.media.arrival_gap_max_ms'] as number) >= 150, true);
 });

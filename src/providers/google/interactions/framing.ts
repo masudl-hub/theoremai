@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { TheoremError } from '../../../guardrails/error.ts';
-import { historyMessageParts, wireInteractionPart } from '../../../kernel/interaction-parts.ts';
+import { historyMessageParts } from '../../../kernel/interaction-parts.ts';
 import type {
   InteractionPart,
   ModelRequest,
@@ -11,7 +11,7 @@ import { withCarriedToolFiles } from '../../shared/carried-tool-files.ts';
 import { historyToolArguments, historyToolIdentity } from '../../shared/tool-args.ts';
 import { interactionsBuiltinTool } from '../builtins.ts';
 import { GOOGLE_SPEECH_FORMATS } from '../limits.ts';
-import { assertGoogleThinkingLevel } from '../thinking.ts';
+import { geminiSchema } from '../schema.ts';
 
 /** A turn as Interactions frames it: the request, plus whether Google keeps it and what it continues. */
 export type InteractionsRequest = ModelRequest & {
@@ -44,19 +44,26 @@ export function toGoogleValue(value: unknown): unknown {
   return value;
 }
 
-export function wirePart(part: InteractionPart): Record<string, string> {
-  return wireInteractionPart(part);
+/** A part in camel case; `toGoogleValue` snake-cases `mimeType` to the documented `mime_type`. */
+export function wireInteractionPart(part: InteractionPart): Record<string, string> {
+  if (part.type === 'text') {
+    return { type: 'text', text: part.text };
+  }
+  if ('uri' in part) {
+    return { type: part.type, mimeType: part.mimeType, uri: part.uri };
+  }
+  return { type: part.type, mimeType: part.mimeType, data: part.data };
 }
 
 const USER_INPUT = 'user_input';
 
 export function userInputStep(parts: InteractionPart[]): Record<string, unknown> {
-  return { type: USER_INPUT, content: parts.map(wirePart) };
+  return { type: USER_INPUT, content: parts.map(wireInteractionPart) };
 }
 
 function historyContent(msg: TurnHistoryMessage): Record<string, string>[] {
   const parts = historyMessageParts(msg);
-  return parts.length > 0 ? parts.map(wirePart) : [{ type: 'text', text: '' }];
+  return parts.length > 0 ? parts.map(wireInteractionPart) : [{ type: 'text', text: '' }];
 }
 
 // why: Google refuses any other part inside a `function_result`: "The value 'document' is not supported for 'type' at 'input[8].result[2]'. Supported values: 'function', 'image', 'text', 'video'." (live, 13/10/2026, gemini-3.5-flash-lite).
@@ -71,7 +78,7 @@ function functionResultStep(msg: TurnHistoryMessage): Record<string, unknown> {
   return {
     type: 'function_result',
     ...historyToolIdentity({ name: msg.name, call_id: msg.tool_call_id }),
-    result: parts.length > 0 ? parts.map(wirePart) : [{ type: 'text', text: '' }],
+    result: parts.length > 0 ? parts.map(wireInteractionPart) : [{ type: 'text', text: '' }],
   };
 }
 
@@ -159,7 +166,7 @@ export function historyStep(msg: TurnHistoryMessage): Record<string, unknown> {
 }
 
 export function jsonResponseFormat(schema: Record<string, unknown>): unknown[] {
-  return [{ type: 'text', mimeType: 'application/json', schema }];
+  return [{ type: 'text', mimeType: 'application/json', schema: geminiSchema(schema) }];
 }
 
 export function attachResponseFormat(
@@ -259,7 +266,7 @@ function speechInputStep(
       type: USER_INPUT,
       content: [
         { type: 'text', text: `Read the following aloud. ${style.trim()}\n` },
-        ...parts.map(wirePart),
+        ...parts.map(wireInteractionPart),
       ],
     };
   }
@@ -268,7 +275,7 @@ function speechInputStep(
   return {
     type: USER_INPUT,
     content: parts
-      .map(wirePart)
+      .map(wireInteractionPart)
       .map((part) => (part.type === 'text' ? { ...part, annotations } : part)),
   };
 }
@@ -278,7 +285,7 @@ function wireInteractionsFunctionTool(decl: WireFunctionTool): Record<string, un
     type: 'function',
     name: decl.name,
     description: decl.description,
-    parameters: decl.parameters,
+    parameters: geminiSchema(decl.parameters),
   };
 }
 
@@ -349,7 +356,6 @@ export function baseInteractionsBody(req: InteractionsRequest): Record<string, u
     // why: TTS models reject chat thinking knobs; voice lives under speech_config.
     attachSpeechConfig(req, generationConfig);
   } else {
-    assertGoogleThinkingLevel(req.thinking);
     if (req.thinking) {
       generationConfig.thinkingLevel = req.thinking;
     }

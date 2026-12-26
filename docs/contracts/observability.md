@@ -104,7 +104,7 @@ defineProfile({
 | `upstreamLog` | on | `theorem.upstream.row` events (scrubbed provider rows and frames) |
 | `outboundWire` | off when authored | `theorem.wire.request` events (scrubbed outbound request bodies) |
 | `evidenceRaw` | off when authored | `raw` on `theorem.grounding` events; normalized sources stay |
-| `usage` | on | `gen_ai.usage.*` and `theorem.usage.*` attributes |
+| `usage` | on | `gen_ai.usage.*`, `theorem.usage.*` and `theorem.tool.usage.*` attributes |
 | `guardrailDecisions` | on | `theorem.guardrail` events |
 | `guardrailMatchPreview` | off | `match` on guardrail hits, in the trace and the live stream |
 
@@ -146,7 +146,8 @@ from the turn. The patterns are written once, on the detector.
 
 A side left out of the object is on. The canary is Theorem's alone, so
 `canary: { theorem: false }` keeps it. A host detector's `find` reads stored
-text too, with no `boundary`; a text it throws on is stored as `[omitted]`.
+text too, with no `boundary`, once for each different text in a record; a text it
+throws on is stored as `[omitted]`.
 `buildRecord` reads the host's patterns from `policy.detect`, which
 `resolveTraceWriter` fills from the profile; without it Theorem's patterns
 clean the record alone.
@@ -246,6 +247,8 @@ carry text inline: `buildRecord` resolves every content marker once, under
 - Credential headers are recorded as `[redacted]`; every other header is kept.
 - With `scrub.canary` on for Theorem's side, every canary bound in the record
   (the turn's and any nested turn's) is removed from stored text.
+- With `include.usage` off, a record keeps no token, cost or tool usage
+  attribute.
 - A hash identifies the text *after* scrub, so original bytes are unrecoverable
   when scrub is on.
 - Scrub leaves email addresses, phone numbers, and bank account numbers in
@@ -255,6 +258,33 @@ carry text inline: `buildRecord` resolves every content marker once, under
   so a missing field reads as "not recorded", never as "did not happen".
 - A record states its format as `v` (`TRACE_VERSION`, now 3);
   `traceRecordSchema` refuses any other version rather than guessing at its fields.
+
+`buildRecord` works through a record one value at a time. A long agent run can hold tens of
+thousands of upstream rows, and all of them in progress together can use up the process's memory.
+
+### What is cleaned once
+
+A record repeats its longest texts: each model call stores the instructions, the
+tool definitions and the messages before it. `buildRecord` cleans each different
+text once for each record, in `$content` and in `$json` alike.
+
+The instructions and tool definitions (`gen_ai.system_instructions`,
+`gen_ai.tool.definitions`) are also the same from turn to turn, so the process
+keeps their cleaned text for the next record (`src/observability/clean-memory.ts`).
+
+- **What must match.** The whole text, whose patterns each switch cleans with,
+  the host's patterns, and the record's canaries in order. If one differs, the
+  text is cleaned again.
+- **What is never kept.** Any text recorded only outside those two attributes,
+  and any text while a host detector's `find` cleans the trace.
+- **The limit.** `REMEMBERED_CHARS`, 8,000,000 characters, counts each text and
+  its cleaned form together. Past it, the text used longest ago is dropped. A
+  dropped text is cleaned in full when it comes back, so the limit costs time and
+  never cleaning.
+- **What stays in memory.** The instructions and tool definitions as the host
+  wrote them, with their canary, after the turn ends. If a host writes a user's
+  data into its instructions, that data stays too, until the limit drops it or
+  the process ends. It is never written anywhere from there.
 
 Restrict trace directories to the host process. Do not expose JSONL files or
 `memorySink` dumps to clients. Use `forClientEvents` before any user-visible
@@ -290,7 +320,7 @@ arrives over a wire (the live relay's `trace` envelope) is parsed with
 | Specialist run by a tool | Its own `invoke_agent` record | The calling `execute_tool` span |
 | `invokeTool` | `execute_tool {name}` — one record per invoke | The request's `traceparent` |
 | `invokeToolStep` | `tool_step {profile}` — one record per step, an `execute_tool {name}` span per call under it | The request's `traceparent` |
-| Live session | One record per model response (`{operation} {model}`), one per tool call, and the session root at close | Responses under the session root; a tool under the response that asked for it |
+| Live session | One record per model response (`{operation} {model}`), one per tool call, and the session root at close, which holds a `reconnect` span for each reopen that loaded tools | Responses under the session root; a tool under the response that asked for it |
 | `flushMintTrace` (host) | One `cutout` span | The held turn's root |
 
 Every record of one conversation step shares a trace id, so a reader joins them
@@ -327,6 +357,26 @@ A reference says how to read it:
 becomes its string, and beside other keys becomes `content` (the semconv part
 field); a lone JSON reference becomes the parsed JSON, inlined recursively,
 and beside other keys a parsed object merges under them; a blob keeps its hash.
+
+A host hook that threw while the turn went on leaves a `theorem.hook_failed` event: `hook`,
+`stage` (for `onStage`), `error_kind`, and `reason`, the thrown text. A call that went on
+after its reply has it on its own record. See [kernel.md](./kernel.md#host-hook-crashes).
+
+A model call's span and `invoke_agent` carry `theorem.usage.cost_kind` with
+`theorem.usage.cost_usd`: `reported` when the provider stated the cost,
+`estimated` when it came from the provider's price table. A total is
+`estimated` when any part of it is. With no amount, both are absent.
+
+An `execute_tool` span carries `theorem.usage.cost_kind` and, where there is an
+amount, `theorem.usage.cost_usd`. Where the tool's `cost` gave a `usage`, it also
+carries `theorem.tool.usage.amount` and `theorem.tool.usage.unit` (see
+[Tool cost](./kernel.md#tool-cost)). An
+agent tool's span carries neither: its cost is on the spans of its own turn. No
+tool cost is added to `invoke_agent`.
+
+A model call whose gateway names the upstream host that served it records
+`theorem.response.upstream_provider`. `gen_ai.provider.name` stays the
+gateway. When no host is named, the attribute is absent.
 
 A failed span's `error.type` is its error kind: a provider too busy for the call
 is `busy`, one that is down is `unavailable`.
@@ -441,9 +491,10 @@ also carry:
   are inlined. A text part that is the structured part's JSON as the model
   typed it is shown once, as the JSON. Tool calls and tool results keep their
   ids, names, and arguments.
-- Only model calls and decisions carry usage: a viewer sums them across a
+- Only model calls and decisions get OpenInference usage; a tool call's cost
+  keeps its `theorem.*` names. A viewer sums usage across a
   trace, and an agent span's usage is already the sum of its calls.
-- A model call with no reported cost (Google reports none) gets no
+- A model call with no cost (none reported, and no listed price) gets no
   `llm.cost.total`; Phoenix then prices it from its own model table, for
   display only.
 - A partial cost keeps only its `theorem.*` name, so it never reads as a total.

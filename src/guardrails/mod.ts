@@ -36,7 +36,7 @@ export {
 } from './canary.ts';
 export type { CanaryGateSession } from './canary-gate.ts';
 export { createCanaryGateSession, filterCanaryGatedEvents } from './canary-gate.ts';
-export type { DestinationVerdict, TurnDestinations } from './destinations.ts';
+export type { TurnDestinations } from './destinations.ts';
 export {
   addGivenDestinations,
   addHistoryDestinations,
@@ -48,6 +48,7 @@ export {
 export type { Detection, DetectOutcome } from './detect-at.ts';
 export { detectAt } from './detect-at.ts';
 export type {
+  ContentOf,
   DetectAction,
   DetectMatrix,
   DetectMeta,
@@ -122,7 +123,7 @@ export {
   patternListProblem,
 } from './host-patterns.ts';
 export { injectionSpans } from './injection.ts';
-export type { ClientLabelKey, LabelKey, LabelOverrides, LabelParams } from './labels.ts';
+export type { ClientLabelKey, LabelKey, LabelOverrides, LabelParams, ReasonKey } from './labels.ts';
 export {
   CLIENT_LABEL_KEYS,
   HOST_LABEL_KEYS,
@@ -211,13 +212,13 @@ export type {
   DecisionDisclosureEnforcer,
   DecisionDisclosureVerdict,
   DecisionGuardrailsSpec,
-  DestinationGate,
   GuardrailAction,
   GuardrailContext,
   GuardrailEvent,
   GuardrailHit,
   GuardrailStage,
   HostGuardrailsSpec,
+  LiveSpeechMode,
   NetworkGuardrailSpec,
   OutboundPayload,
   ProfileGuardrailsSpec,
@@ -226,8 +227,10 @@ export type {
   ResolvedBlockedReply,
   ResolvedGuardrailPolicy,
   Severity,
+  TaintAccessGates,
   TaintGate,
   TaintGuardrailSpec,
+  TaintVerdict,
   ToolOrigin,
   TrustLevel,
   TurnTaint,
@@ -236,8 +239,8 @@ export type {
 export {
   ADVISORY_LEVELS,
   BLOCKED_REPLY_ON_BLOCK,
-  DESTINATION_GATES,
   GUARDRAIL_STAGES,
+  LIVE_SPEECH_MODES,
   SEVERITIES,
   TAINT_GATES,
   TOOL_ORIGINS,

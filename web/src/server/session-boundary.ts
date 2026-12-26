@@ -2,7 +2,6 @@ import {
   labelText,
   type PageToolExecution,
   type ProviderCheckpoint,
-  type SessionRequest,
   TheoremError,
   type ToolExecutionCoordinator,
   type TurnHistoryMessage,
@@ -24,11 +23,7 @@ import {
 import { checkRequest } from './request-check.ts';
 import { sessionStateStore } from './session-authority.ts';
 import { theoremSession } from './session-identity.ts';
-import {
-  DEFAULT_OPERATION_RETENTION_MS,
-  detachedReply,
-  type TheoremSessionStore,
-} from './session-store.ts';
+import { detachedReply, type TheoremSessionStore } from './session-store.ts';
 import { sessionToolCoordinator } from './tool-operations.ts';
 import { liveSessionOpen } from './turn-input.ts';
 
@@ -37,7 +32,8 @@ export interface SessionBoundaryOptions {
   session?: (request: Request) => string | undefined | Promise<string | undefined>;
   sessionStore: TheoremSessionStore;
   gateTtlMs?: number;
-  operationRetentionMs?: number;
+  /** As `TheoremHandlerOptions.operationRetentionMs`. */
+  operationRetentionMs: number;
   /** As `TheoremHandlerOptions.pageStatesTurn`: refuses a live call's `stated` unless set. */
   pageStatesTurn?: boolean;
   pageToolBroker?: PageToolBroker;
@@ -45,15 +41,17 @@ export interface SessionBoundaryOptions {
   pageToolTimeoutMs?: number;
 }
 
-export type PreparedLiveOpen = Pick<
-  SessionRequest,
-  'history' | 'inputOptions' | 'context' | 'providerState' | 'awayMs' | 'path' | 'options'
->;
+export type PreparedLiveOpen = ReturnType<typeof liveSessionOpen>;
 
 export interface TheoremSessionBoundary {
   sessionId: string;
   setCookie?: string;
-  prepareLiveOpen(open: LiveOpenMessage, serverContext?: unknown): Promise<PreparedLiveOpen>;
+  /** Checks the page's open message against the profile the call opens on. */
+  prepareLiveOpen(
+    open: LiveOpenMessage,
+    profile: Parameters<typeof liveSessionOpen>[1],
+    serverContext?: unknown,
+  ): Promise<PreparedLiveOpen>;
   prepareProviderState(
     checkpoint: ProviderCheckpoint | undefined,
     history?: readonly TurnHistoryMessage[],
@@ -73,7 +71,7 @@ export async function createTheoremSessionBoundary(
     throw new TheoremError('auth', labelText('session.sign_in'), {
       copy: { key: 'session.sign_in' },
     });
-  const retention = options.operationRetentionMs ?? DEFAULT_OPERATION_RETENTION_MS;
+  const retention = options.operationRetentionMs;
   if (!Number.isSafeInteger(retention) || retention <= 0)
     throw new TheoremError('config', labelText('error.config'));
   const store = sessionStateStore(
@@ -95,12 +93,12 @@ export async function createTheoremSessionBoundary(
     sessionId: id,
     ...(cookie?.setCookie ? { setCookie: cookie.setCookie } : {}),
     toolExecution: sessionToolCoordinator(store, id),
-    async prepareLiveOpen(raw, server) {
+    async prepareLiveOpen(raw, profile, server) {
       const open = checkRequest(liveOpenMessageSchema, raw, 'live open');
       if (open.stated && !options.pageStatesTurn) {
         throw new TheoremError('request', labelText('error.request'));
       }
-      const prepared = liveSessionOpen(open, server);
+      const prepared = liveSessionOpen(open, profile, server);
       const state = await store.read(id);
       const providerState = await requireOwnedCheckpoint(
         state.providerCheckpoints,

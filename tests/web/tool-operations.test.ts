@@ -16,6 +16,7 @@ import { labelText } from '../../src/guardrails/labels.ts';
 import { createMemorySessionStore, createTheoremHostHandler } from '../../web/src/server/mod.ts';
 import { sessionToolCoordinator } from '../../web/src/server/tool-operations.ts';
 import { registerFixtureProviders } from '../fixtures/provider-scope.ts';
+import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
 import { sqliteSessionStore } from '../fixtures/sqlite-session-store.ts';
 
 async function post(
@@ -66,6 +67,7 @@ function capacityHandler(
 ) {
   const store = createMemorySessionStore({ capacity });
   const handler = createTheoremHostHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: { type: 'host', id: name, tools: { allow: [name] } },
     session: () => name,
     sessionStore: store,
@@ -94,6 +96,7 @@ Deno.test('a store that declares no capacity keeps a result of any size', async 
   const calls = countingTool(name, () => 'x'.repeat(2 * 1024 * 1024));
   const store = createMemorySessionStore();
   const handler = createTheoremHostHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: { type: 'host', id: name, tools: { allow: [name] } },
     session: () => name,
     sessionStore: store,
@@ -154,6 +157,7 @@ Deno.test('settlement retention is absolute and independent of a replacement han
   });
   const store = createMemorySessionStore();
   const options = {
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: { type: 'host' as const, id: name, tools: { allow: [name] } },
     session: () => name,
     sessionStore: store,
@@ -196,6 +200,7 @@ Deno.test('current resource authorization can withhold replay without reopening 
   });
   const store = createMemorySessionStore();
   const handler = createTheoremHostHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: { type: 'host', id: name, tools: { allow: [name] } },
     session: () => name,
     sessionStore: store,
@@ -247,6 +252,7 @@ for (const backend of ['memory', 'sqlite'] as const) {
         handler: () => ({ count: ++effects }),
       });
       const options = {
+        operationRetentionMs: TEST_OPERATION_RETENTION_MS,
         profile: { type: 'host' as const, id: name, tools: { allow: [name] } },
         sessionStore: store,
         session: () => name,
@@ -276,18 +282,22 @@ for (const backend of ['memory', 'sqlite'] as const) {
 
 Deno.test('claims reject a stale worker and allow the original worker to settle uncertainty', async () => {
   const store = createMemorySessionStore();
+  const empty = () => ({
+    version: 3 as const,
+    operations: {},
+    permissions: [],
+    gates: {},
+    providerCheckpoints: [],
+  });
   const coordinator = sessionToolCoordinator(
     {
       capacity: store.capacity,
+      async read(id) {
+        return (await store.load(id))?.state ?? empty();
+      },
       async mutate(id, change) {
         const snapshot = await store.load(id);
-        const state = snapshot?.state ?? {
-          version: 3 as const,
-          operations: {},
-          permissions: [],
-          gates: {},
-          providerCheckpoints: [],
-        };
+        const state = snapshot?.state ?? empty();
         const result = change(state);
         const written = await store.compareAndSwap(id, snapshot?.revision ?? null, state);
         assert(written.written);
@@ -425,7 +435,7 @@ Deno.test('kernel replay preserves guarded read-back without dispatching the han
   assertEquals(preparations, 1);
 });
 
-Deno.test('settlement write failure retains uncertainty before the client receives completion', async () => {
+Deno.test('a settlement write failure keeps the operation uncertain, and the client reads the result and the crash', async () => {
   const memory = createMemorySessionStore();
   let rejected = false;
   let effects = 0;
@@ -458,6 +468,7 @@ Deno.test('settlement write failure retains uncertainty before the client receiv
     },
   };
   const options = {
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: { type: 'host' as const, id: name, tools: { allow: [name] } },
     sessionStore: store,
     session: () => name,
@@ -475,8 +486,12 @@ Deno.test('settlement write failure retains uncertainty before the client receiv
   const failed = await post(handler, 'invoke', answer);
   assertEquals(
     failed.events.some((event) => event.type === 'tool' && event.tool.phase === 'complete'),
-    false,
+    true,
   );
+  const reports = failed.events.filter((event) => event.type === 'hook_failed');
+  assertEquals(reports.length, 1);
+  assertEquals(reports[0]?.type === 'hook_failed' && reports[0].hook, 'execution');
+  assertEquals(reports[0]?.type === 'hook_failed' && reports[0].errorInternal, undefined);
   const operation = (await memory.load(name))?.state.operations[issued.tool.operationId];
   assert(operation?.status === 'uncertain');
   assertEquals(operation.reason, 'settlement_write_failed');
@@ -509,6 +524,7 @@ Deno.test('ready invocation survives a pre-dispatch validator fault and rejects 
     handler: () => ({ count: ++effects }),
   });
   const options = {
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: { type: 'host' as const, id: name, tools: { allow: [name] } },
     sessionStore: store,
     session: () => name,
@@ -563,6 +579,7 @@ Deno.test('a pre-dispatch sign-in gate replaces ready authority under the same o
     handler: () => ({ count: ++effects }),
   });
   const handler = createTheoremHostHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: { type: 'host', id: name, tools: { allow: [name] } },
     sessionStore: store,
     session: () => name,
@@ -661,6 +678,7 @@ Deno.test('shared session storage cannot approve a gate through another profile'
   });
   const handler = (id: string) =>
     createTheoremHostHandler({
+      operationRetentionMs: TEST_OPERATION_RETENTION_MS,
       profile: { type: 'host', id, tools: { allow: [name] } },
       sessionStore: store,
       session: () => 'shared-profile-session',
@@ -713,6 +731,7 @@ Deno.test('dispatch retains accepted intent and final prepared input for current
   });
   const store = createMemorySessionStore();
   const handler = createTheoremHostHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: { type: 'host', id: name, tools: { allow: [name] } },
     session: () => name,
     sessionStore: store,
@@ -762,6 +781,7 @@ Deno.test('unserializable prepared input refuses dispatch before effects', async
   });
   const store = createMemorySessionStore();
   const handler = createTheoremHostHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: { type: 'host', id: name, tools: { allow: [name] } },
     session: () => name,
     sessionStore: store,
@@ -795,6 +815,7 @@ for (const stricter of ['block', 'redact'] as const) {
     const store = createMemorySessionStore();
     const make = (action: 'ignore' | typeof stricter) =>
       createTheoremHostHandler({
+        operationRetentionMs: TEST_OPERATION_RETENTION_MS,
         profile: {
           id: name,
           type: 'host',
@@ -843,7 +864,12 @@ Deno.test('a hidden tool replays only the words that say it finished', async () 
   });
   const store = createMemorySessionStore();
   const profile = defineProfile({ id: name, type: 'host', tools: { allow: [name] } });
-  const handler = createTheoremHostHandler({ profile, session: () => name, sessionStore: store });
+  const handler = createTheoremHostHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
+    profile,
+    session: () => name,
+    sessionStore: store,
+  });
   const issued = (await post(handler, 'call', { name, input: {} })).events.findLast(
     (event) => event.type === 'tool' && event.tool.phase === 'gate',
   );
@@ -868,6 +894,36 @@ Deno.test('a hidden tool replays only the words that say it finished', async () 
   const shown = { ...outcome.replay.modelResult, finding: 'kept from the model' };
   assertThrows(
     () => replay({ ...outcome, replay: { ...outcome.replay, modelResult: shown } }),
+    TheoremError,
+  );
+  const http = `${name}_http`;
+  registerTool({
+    type: 'http',
+    name: http,
+    description: 'Read a secret the model never sees, over HTTP',
+    endpoint: 'https://api.example.com/secret',
+    method: 'GET',
+    category: 'test',
+    access: 'read-only',
+    permission: 'auto',
+    loadTier: 'T0',
+    paths: ['*'],
+    exposeToModel: false,
+    input: z.object({}),
+    output: z.object({ text: z.string() }),
+  });
+  const remote = defineProfile({ id: http, type: 'host', tools: { allow: [http] } });
+  const replayRemote = (saved: typeof outcome) =>
+    authorizeToolReplay({
+      tools: defaultKernelScope.tools,
+      profile: remote,
+      name: http,
+      resume: undefined,
+      outcome: saved,
+    });
+  replayRemote(outcome);
+  assertThrows(
+    () => replayRemote({ ...outcome, replay: { ...outcome.replay, modelResult: shown } }),
     TheoremError,
   );
 });

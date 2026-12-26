@@ -217,7 +217,7 @@
    "live_outbound redact detect.prompt_leak+detect.marker_leak"
   ],
   "error": null,
-  "shown": "\"You are\n\n\n\"[omitted - instructions].\n\n[omitted - instructions].\"\n\nThat's the text.",
+  "shown": "\"You are a helpful voice assistant.\n\n\n\"[omitted - instructions].\n\n[omitted - instructions].\"\n\nThat's the text.",
   "toolsRun": [],
   "effects": []
  }

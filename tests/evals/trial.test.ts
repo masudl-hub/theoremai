@@ -78,6 +78,14 @@ Deno.test('usage reads the root: tokens, reasoning share, and cost', async () =>
     costUsd: 0.0031,
   });
   assertEquals(trial.case, undefined);
+  const [root, ...rest] = turn.spans;
+  if (!root) throw new Error('fixture has no root');
+  const attributes = { ...root.attributes, 'theorem.usage.cost_kind': 'estimated' };
+  const priced: TraceRecord = { ...turn, spans: [{ ...root, attributes }, ...rest] };
+  assertEquals(buildTrial({ suite: 's', index: 0, records: [priced] }).usage().tokens.cost, {
+    usd: 0.0031,
+    estimated: true,
+  });
   const free = buildTrial({ suite: 's', index: 0, records: [await turnRecord()] });
   assertEquals(free.usage().costUsd, undefined);
 });

@@ -2,6 +2,7 @@ import { runTurn } from '../fixtures/registered-runner.ts';
 import '../fixtures/test-host.ts';
 import { assertRejects } from '@std/assert';
 import { z } from 'zod';
+import { labelText } from '../../src/guardrails/labels.ts';
 import { ANSWER_TOOL } from '../../src/kernel/answer-tool.ts';
 import {
   registerProfile,
@@ -10,10 +11,12 @@ import {
 } from '../../src/kernel/default-scope.ts';
 import { assertEquals } from '../../src/kernel/engine/assert.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
+import { PARTIAL_REPLY_MODES } from '../../src/kernel/schema.ts';
 import { keptReply } from '../../src/kernel/turn-events.ts';
 import type {
   ModelEvent,
   ModelRequest,
+  ProfileTurnResumptionSpec,
   ProfileValidationSpec,
   TurnEvent,
   TurnEventOf,
@@ -25,7 +28,11 @@ import { geminiModels } from '../fixtures/models.ts';
 
 function registerAnswerProfile(
   id: string,
-  options: { tools?: string[]; validation?: ProfileValidationSpec } = {},
+  options: {
+    tools?: string[];
+    validation?: ProfileValidationSpec;
+    resumption?: ProfileTurnResumptionSpec;
+  } = {},
 ): string {
   registerProfile(
     defineProfile({
@@ -41,6 +48,7 @@ function registerAnswerProfile(
         ...(options.validation ? { validation: options.validation } : {}),
       },
       guardrails: { quota: { perDay: 100 } },
+      ...(options.resumption ? { turnBehaviour: { resumption: options.resumption } } : {}),
     }),
   );
   return id;
@@ -75,7 +83,7 @@ const of = <K extends TurnEvent['type']>(events: readonly TurnEvent[], type: K) 
   events.filter((e): e is TurnEventOf<K> => e.type === type);
 
 async function collect(profile: string, model: TurnModel): Promise<TurnEvent[]> {
-  return await Array.fromAsync(runTurn({ profile, input: { text: 'Check soil' } }, model));
+  return await Array.fromAsync(runTurn({ profile, input: { text: 'Check room' } }, model));
 }
 
 Deno.test('a structured turn with tools offers the answer tool in place of a response format', async () => {
@@ -95,7 +103,7 @@ Deno.test('text streams as progress, and the answer tool drafts and gives the st
   const { model } = scripted([
     [
       { type: 'text', text: 'Reading the sensor.' },
-      call('fetch_sensor', { sensor: 'soil' }),
+      call('fetch_sensor', { sensor: 'room' }),
       { type: 'done', stop: { kind: 'tool' } },
     ],
     [{ type: 'text', text: 'It is dry.' }, ...answered({ message: 'Dry' })],
@@ -128,7 +136,7 @@ Deno.test('text streams as progress, and the answer tool drafts and gives the st
 Deno.test('an answer ends the turn: the calls beside it do not run', async () => {
   const { model, requests } = scripted([
     [
-      call('fetch_sensor', { sensor: 'soil' }),
+      call('fetch_sensor', { sensor: 'room' }),
       call(ANSWER_TOOL, { message: 'Wet' }, 'answer_1'),
       { type: 'done', stop: { kind: 'tool' } },
     ],
@@ -158,7 +166,7 @@ Deno.test('the step that must answer keeps the answer tool when its own tools ar
     }),
   );
   const { model, requests } = scripted([
-    [call('fetch_sensor', { sensor: 'soil' }), { type: 'done', stop: { kind: 'tool' } }],
+    [call('fetch_sensor', { sensor: 'room' }), { type: 'done', stop: { kind: 'tool' } }],
     answered({ message: 'Dry' }),
   ]);
   const events = await collect('answer_last_step', model);
@@ -183,7 +191,7 @@ Deno.test('a reply that never calls the answer tool fails as a bad response, sto
   const records: TraceRecord[] = [];
   const events = await Array.fromAsync(
     runTurn(
-      { profile: registerAnswerProfile('answer_missing'), input: { text: 'Check soil' } },
+      { profile: registerAnswerProfile('answer_missing'), input: { text: 'Check room' } },
       model,
       memorySink(records),
     ),
@@ -221,8 +229,102 @@ Deno.test('with a validation retry left, a missed answer is repaired', async () 
   assertEquals(of(events, 'error'), []);
 });
 
-Deno.test('a rewrite that never calls the answer tool removes the refused items and keeps the reply', async () => {
-  registerStructured('claimedTurn', {
+Deno.test('an answer whose value breaks the schema is repaired with the field it broke', async () => {
+  const { model, requests } = scripted([
+    answered({ message: ['Dry'] }),
+    answered({ message: 'Dry' }),
+  ]);
+  const events = await collect(
+    registerAnswerProfile('answer_wrong_type', { validation: { maxRetries: 1 } }),
+    model,
+  );
+  assertEquals(
+    of(events, 'attempt').map((e) => e.reason),
+    ['validation'],
+  );
+  assertEquals(JSON.stringify(requests[1]?.history).includes("field 'message'"), true);
+  assertEquals(
+    of(events, 'structured').map((e) => e.structured),
+    [{ message: 'Dry' }],
+  );
+});
+
+Deno.test('with no retry left, an answer that breaks the schema goes out marked failed', async () => {
+  const { model } = scripted([answered({ message: ['Dry'] })]);
+  const events = await collect(
+    registerAnswerProfile('answer_wrong_type_last', { validation: { maxRetries: 0 } }),
+    model,
+  );
+  const [out] = of(events, 'structured');
+  assertEquals(
+    out?.failed?.map((f) => f.path),
+    ['message'],
+  );
+});
+
+Deno.test('a rewrite keeps the tools byte for byte, and merges a partial answer', async () => {
+  registerStructured('rewrittenTurn', {
+    jsonSchema: {
+      type: 'object',
+      properties: {
+        message: { type: 'string' },
+        claims: { type: 'array', items: { type: 'object' } },
+      },
+      required: ['message', 'claims'],
+    },
+  });
+  const cited = (item: unknown) =>
+    typeof item === 'object' && item !== null && 'source' in item
+      ? { isValid: true as const }
+      : { isValid: false as const, error: 'a claim needs a source' };
+  const profile = 'answer_fix_cached';
+  registerProfile(
+    defineProfile({
+      type: 'text',
+      identity: { handle: 'test', system: 'test' },
+      id: profile,
+      ...geminiModels('gemini35FlashLite'),
+      maxSteps: 3,
+      tools: { allow: ['fetch_sensor'] },
+      inputs: { text: true },
+      outputs: {
+        structured: 'rewrittenTurn',
+        validation: { maxRetries: 1, items: { claims: { check: cited, onFail: 'fix' } } },
+      },
+      guardrails: { quota: { perDay: 100 } },
+    }),
+  );
+  const { model, requests } = scripted([
+    answered({ message: 'Dry', claims: [{ claim: 'bare' }] }),
+    answered({ claims: [{ claim: 'bare', source: 'b' }] }),
+  ]);
+  const events = await collect(profile, model);
+  assertEquals(requests.length, 2);
+  assertEquals(requests[1]?.wireTools?.find((t) => t.name === ANSWER_TOOL)?.parameters, {
+    type: 'object',
+    properties: {
+      message: { type: 'string' },
+      claims: { type: 'array', items: { type: 'object' } },
+    },
+    required: ['message', 'claims'],
+  });
+  assertEquals(JSON.stringify(requests[1]?.wireTools), JSON.stringify(requests[0]?.wireTools));
+  assertEquals(requests[1]?.structured, null);
+  assertEquals(requests[1]?.system, requests[0]?.system);
+  // The request is the runtime's, not the person's, and names the tool the answer goes through.
+  const asked = String(requests[1]?.history?.at(-1)?.content);
+  assertEquals(asked.includes('<user_data'), false);
+  assertEquals(asked.includes(labelText('repair.answer_tool', { tool: ANSWER_TOOL })), true);
+  assertEquals(of(events, 'error'), []);
+  assertEquals(
+    of(keptReply(events), 'structured').map((e) => e.structured),
+    [{ message: 'Dry', claims: [{ claim: 'bare', source: 'b' }] }],
+  );
+});
+
+/** Registers a profile whose `claims` items must be cited, fixed once by the model. */
+function registerClaimsFix(id: string): string {
+  registerStructured(`${id}_reply`, {
     jsonSchema: {
       type: 'object',
       properties: {
@@ -236,27 +338,31 @@ Deno.test('a rewrite that never calls the answer tool removes the refused items 
     typeof item === 'object' && item !== null && 'source' in item
       ? { isValid: true as const }
       : { isValid: false as const, error: 'a claim needs a source' };
-  const profile = 'answer_fix_missed';
   registerProfile(
     defineProfile({
       type: 'text',
       identity: { handle: 'test', system: 'test' },
-      id: profile,
+      id,
       ...geminiModels('gemini35FlashLite'),
       maxSteps: 3,
       tools: { allow: ['fetch_sensor'] },
       inputs: { text: true },
       outputs: {
-        structured: 'claimedTurn',
+        structured: `${id}_reply`,
         validation: { maxRetries: 1, items: { claims: { check: cited, onFail: 'fix' } } },
       },
       guardrails: { quota: { perDay: 100 } },
     }),
   );
+  return id;
+}
+
+Deno.test('a rewrite that never calls the answer tool, with no JSON in its text, removes the refused items and keeps the reply', async () => {
+  const profile = registerClaimsFix('answer_fix_missed');
   const { model } = scripted([
     answered({ message: 'Dry', claims: [{ claim: 'bare' }, { claim: 'cited', source: 'a' }] }),
     [
-      { type: 'text', text: 'The claim stands because of the soil.' },
+      { type: 'text', text: 'The claim stands because of the room.' },
       { type: 'done', stop: { kind: 'completed' } },
     ],
   ]);
@@ -269,11 +375,92 @@ Deno.test('a rewrite that never calls the answer tool removes the refused items 
     message: 'Dry',
     claims: [{ claim: 'cited', source: 'a' }],
   });
-  assertEquals(
-    structured[0]?.removed?.map(({ reason }) => reason),
-    ['a claim needs a source'],
-  );
+  assertEquals(structured[0]?.removed, [
+    {
+      path: 'claims',
+      reason: 'a claim needs a source',
+      item: { claim: 'bare' },
+      cause: { kind: 'rewrite_unreadable', message: labelText('repair.rewrite_unreadable') },
+    },
+  ]);
 });
+
+const TEXT_REWRITES = {
+  'a fenced JSON block after prose':
+    'The quote is now from the page I read.\n\n```json\n{"claims":[{"claim":"bare","source":"b"}]}\n```',
+  'bare JSON after prose': 'Both are now supported:\n\n{"claims":[{"claim":"bare","source":"b"}]}',
+};
+
+for (const [shape, text] of Object.entries(TEXT_REWRITES)) {
+  Deno.test(`a rewrite written as text, as ${shape}, with no answer tool call, is read`, async () => {
+    const profile = registerClaimsFix(
+      `answer_fix_text_${Object.keys(TEXT_REWRITES).indexOf(shape)}`,
+    );
+    const { model, requests } = scripted([
+      answered({ message: 'Dry', claims: [{ claim: 'bare' }, { claim: 'cited', source: 'a' }] }),
+      [
+        { type: 'text', text },
+        { type: 'done', stop: { kind: 'completed' } },
+      ],
+    ]);
+    const events = await collect(profile, model);
+    assertEquals(requests.length, 2);
+    assertEquals(of(events, 'error').length, 0);
+    const structured = of(keptReply(events), 'structured');
+    assertEquals(structured.length, 1);
+    assertEquals(structured[0]?.structured, {
+      message: 'Dry',
+      claims: [
+        { claim: 'bare', source: 'b' },
+        { claim: 'cited', source: 'a' },
+      ],
+    });
+    assertEquals(structured[0]?.removed, undefined);
+  });
+}
+
+for (const partialReply of PARTIAL_REPLY_MODES) {
+  Deno.test(`a failed call's answer draft is taken back whole when it is sent again (${partialReply})`, async () => {
+    const { model, requests } = scripted([
+      [
+        { type: 'text', text: 'Reading.' },
+        { type: 'tool_draft', callId: 'answer_1', name: ANSWER_TOOL, text: '{"message":"Dr' },
+        { type: 'error', errorKind: 'unavailable', errorInternal: 'HTTP 503: busy' },
+      ],
+      answered({ message: 'Dry' }),
+    ]);
+    const events = await collect(
+      registerAnswerProfile(`answer_resent_${partialReply}`, {
+        resumption: { autoContinue: ['provider_error'], maxContinues: 1, partialReply },
+      }),
+      model,
+    );
+    assertEquals(requests.length, 2);
+    assertEquals(
+      requests[1]?.history?.some((message) => message.role === 'assistant'),
+      false,
+    );
+    const resendAt = events.findIndex((e) => e.type === 'resend');
+    const shown = events.slice(0, resendAt).map((e) => e.type);
+    assertEquals(shown.includes('structured_draft'), true);
+    assertEquals(
+      of(events, 'resend').map((e) => e.reply),
+      ['retracted'],
+    );
+    const kept = keptReply(events);
+    assertEquals(
+      of(kept, 'structured_draft')
+        .map((e) => e.text)
+        .join(''),
+      '{"message":"Dry"}',
+    );
+    assertEquals(of(kept, 'text'), []);
+    assertEquals(
+      of(kept, 'structured').map((e) => e.structured),
+      [{ message: 'Dry' }],
+    );
+  });
+}
 
 Deno.test('a structured turn without tools keeps its response format', async () => {
   const { model, requests } = scripted([
@@ -317,13 +504,13 @@ Deno.test('a structured profile cannot offer a tool of its own named as the answ
 });
 
 const EARLIER = [
-  { role: 'user' as const, content: 'Check the fern' },
-  { role: 'assistant' as const, content: 'The fern is wet.' },
+  { role: 'user' as const, content: 'Check the lamp' },
+  { role: 'assistant' as const, content: 'The lamp is on.' },
 ];
 
 Deno.test('a repair reads this turn alone: the conversation before it is left out', async () => {
   const { model, requests } = scripted([
-    [call('fetch_sensor', { sensor: 'soil' }), { type: 'done', stop: { kind: 'tool' } }],
+    [call('fetch_sensor', { sensor: 'room' }), { type: 'done', stop: { kind: 'tool' } }],
     [
       { type: 'text', text: 'It is dry.' },
       { type: 'done', stop: { kind: 'completed' } },
@@ -332,12 +519,12 @@ Deno.test('a repair reads this turn alone: the conversation before it is left ou
   ]);
   const profile = registerAnswerProfile('answer_repair_turn', { validation: { maxRetries: 1 } });
   const events = await Array.fromAsync(
-    runTurn({ profile, input: { text: 'Check soil', history: EARLIER } }, model),
+    runTurn({ profile, input: { text: 'Check room', history: EARLIER } }, model),
   );
   const said = (index: number) => JSON.stringify(requests[index]?.history);
-  assertEquals(said(1).includes('The fern is wet.'), true);
-  assertEquals(said(2).includes('The fern is wet.'), false);
-  assertEquals(JSON.stringify(requests[2]?.history?.[0]).includes('Check soil'), true);
+  assertEquals(said(1).includes('The lamp is on.'), true);
+  assertEquals(said(2).includes('The lamp is on.'), false);
+  assertEquals(JSON.stringify(requests[2]?.history?.[0]).includes('Check room'), true);
   assertEquals(
     requests[2]?.history?.map((message) => message.role),
     ['user', 'assistant', 'tool', 'user'],

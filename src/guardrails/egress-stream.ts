@@ -517,6 +517,27 @@ interface ScanPattern {
   hit?: (match: string, reply: string, at: number, lower: () => string) => boolean;
   /** In place of the regex: where the first hit starting in a settled stretch [from, to) starts. */
   find?: (reply: string, from: number, to: number) => number | undefined;
+  /** Whether a match still being written from `start` holds the reply back. Left out, every one does. */
+  holds?: (reply: string, start: number) => boolean;
+}
+
+const MARKER_WORD_CHAR = /[\p{L}\p{N}]/u;
+/** A word, the space after it, and the first character of the next. */
+const SECOND_WORD = /\S+\s+\S/y;
+
+/**
+ * Whether a marker still being written from `start` holds a spoken reply: from
+ * a `<`, or from a word's start once it reaches the marker's second word. A
+ * reply's "t" or "your" alone is ordinary speech; the most a block lets be heard
+ * first is the marker's first word, or all but its last letter when it is
+ * written onto the end of another word. The markers are not secret, and the
+ * canary after them is held by its own check.
+ */
+function markerHolds(reply: string, start: number): boolean {
+  if (reply.charAt(start) === '<') return true;
+  if (start > 0 && MARKER_WORD_CHAR.test(reply.charAt(start - 1))) return false;
+  SECOND_WORD.lastIndex = start;
+  return SECOND_WORD.test(reply);
 }
 
 const INJECTION_KINDS: ReadonlySet<EgressPatternKind> = new Set([
@@ -583,7 +604,12 @@ function patternReading(
 /** The patterns of `detectors`, read on the reply as written. */
 function forwardPatterns(
   detectors: readonly Detector[],
-  { given, allow, skipImages }: Pick<EgressStreamOptions, 'given' | 'allow' | 'skipImages'>,
+  {
+    given,
+    allow,
+    skipImages,
+    spoken,
+  }: Pick<EgressStreamOptions, 'given' | 'allow' | 'skipImages' | 'spoken'>,
 ): ScanPattern[] {
   const scope = (check: object | undefined) => ({ ...check, ...(given ? { given } : {}) });
   const urls: UrlReadings = {
@@ -602,6 +628,7 @@ function forwardPatterns(
       id,
       regex: freshPattern(entry.pattern),
       ...patternReading(entry.kind, entry.pattern, urls),
+      ...(spoken && entry.kind === 'boundary' ? { holds: markerHolds } : {}),
     });
   });
   return out;
@@ -732,7 +759,14 @@ function createScan(view: View, automaton: Automaton, patterns: ScanPattern[]) {
     }
   }
 
-  /** Per pattern: the earliest start still under way, and whether it sits on a final state. */
+  const holdsOf = patterns.map((p) => p.holds);
+  /** Whether a thread of pattern `p` from `start` holds the reply back. */
+  const holding = (p: number, start: number): boolean => holdsOf[p]?.(view.text, start) ?? true;
+
+  /**
+   * Per pattern: the earliest start still under way, and whether it sits on a final state; returns
+   * the earliest start that holds the reply back.
+   */
   function live(): number {
     const end = view.text.length;
     liveFrom.fill(end);
@@ -743,14 +777,16 @@ function createScan(view: View, automaton: Automaton, patterns: ScanPattern[]) {
       const p = local[automaton.pattern[node] as number] as number;
       const start = from[i] as number;
       if (start < (liveFrom[p] as number)) liveFrom[p] = start;
-      if (automaton.final[node]) atFinal[p] = 1;
-      if (start < earliest) earliest = start;
+      const final = Boolean(automaton.final[node]);
+      if (final) atFinal[p] = 1;
+      // invariant: a whole match holds until it settles, whatever `holds` says of it.
+      if (start < earliest && (final || holding(p, start))) earliest = start;
     }
     for (const p of led) {
       const run = runFrom[leadOf[p] as number] as number;
       if (run < 0) continue;
       if (run < (liveFrom[p] as number)) liveFrom[p] = run;
-      if (run < earliest) earliest = run;
+      if (run < earliest && holding(p, run)) earliest = run;
     }
     return earliest;
   }
@@ -854,6 +890,11 @@ interface EgressStreamOptions {
   given?: GivenUrls;
   /** The words of the profile's own canary note, for `marker_leak` (`boundaryNote`). */
   note?: string;
+  /**
+   * Whether the reply is heard as it is released (Live): a marker still being written holds only
+   * as `markerHolds` says, since a hold there is silence mid-sentence. Default false.
+   */
+  spoken?: boolean;
   /** The names of the profile's tools and of their parameters, for `tool_leak`. */
   tools?: OwnTools;
 }
@@ -907,7 +948,10 @@ function createEgressStream(options: EgressStreamOptions = {}): EgressStream {
   }
   if (detectors.includes('marker_leak') && options.note) {
     const regex = notePattern(options.note);
-    scans.push(scan(raw, literalAutomaton(options.note), [{ ...MARKER_RULE, id: 0, regex }]));
+    const holds = options.spoken ? { holds: markerHolds } : {};
+    scans.push(
+      scan(raw, literalAutomaton(options.note), [{ ...MARKER_RULE, id: 0, regex, ...holds }]),
+    );
   }
   if (detectors.includes('tool_leak') && options.tools) {
     const names = namePatterns(options.tools);

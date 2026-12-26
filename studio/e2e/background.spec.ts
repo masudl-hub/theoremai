@@ -6,8 +6,11 @@ import { expect, open, PROJECT, putProjectBack, seen, send, test } from './drive
 const tools = path.join(PROJECT, 'tools.ts');
 const STARTED = 'has started and is still running';
 
+/** A background call's end has a row of its own, where it ended: the one that holds its output. */
+const endRow = (page: Page) => page.getByRole('button', { name: /Complete Slow report/ });
+
 async function toolPage(page: Page, name: string) {
-  await page.getByRole('radio', { name: /Tools, 5/ }).click();
+  await page.getByRole('radio', { name: /Tools, 8/ }).click();
   await page.getByRole('button', { name, exact: true }).first().click();
 }
 
@@ -27,9 +30,42 @@ test('a tool set to always answers the model at once, and a reload shows how it 
   await page.waitForTimeout(2000);
   await page.reload();
   await page.getByRole('button', { name: 'desk', exact: true }).first().click();
-  await page.getByRole('button', { name: /Worked for/ }).click();
-  await page.getByRole('button', { name: /Slow report/ }).click();
+  await endRow(page).click();
   await expect(page.getByText('pages')).toBeVisible();
+});
+
+test('a late call that ends redraws the open chat, with the project keeping its own record', async ({
+  page,
+}) => {
+  await open(page);
+  await send(page, '[call slow_report {}]');
+  await expect(page.getByText(/Tool answered on full/)).toBeVisible();
+  await endRow(page).click({ timeout: 10_000 });
+  await expect(page.getByText('pages')).toBeVisible();
+  await expect(page.getByText(/Fake reply on full/)).toBeVisible();
+  await expect(page.getByText('pages')).toBeVisible();
+});
+
+test('the chat wakes when a background call ends, and the model reads its result once', async ({
+  page,
+}) => {
+  await open(page);
+  await send(page, '[call slow_report {}]');
+  await expect(page.getByText(/Tool answered on full/)).toBeVisible();
+  await expect(page.getByText(/Fake reply on full/)).toBeVisible();
+  const woken = (await seen(page)).filter((call) =>
+    JSON.stringify(call.body.messages?.at(-1)).includes('pages'),
+  );
+  expect(woken).toHaveLength(1);
+  await page.reload();
+  await page.getByRole('button', { name: 'desk', exact: true }).first().click();
+  await expect(page.getByText(/Fake reply on full/)).toHaveCount(1);
+  await page.waitForTimeout(1000);
+  expect(
+    (await seen(page)).filter((call) =>
+      JSON.stringify(call.body.messages?.at(-1)).includes('pages'),
+    ),
+  ).toHaveLength(1);
 });
 
 test('the tool page sets when the model gets its reply, and save writes it', async ({ page }) => {

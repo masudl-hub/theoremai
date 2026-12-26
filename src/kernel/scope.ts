@@ -5,10 +5,12 @@ import { compactHistoryInRegistry, runTurnInRegistry } from './engine/runner/mod
 import { type RunSessionOptions, runSessionInRegistry } from './engine/session/mod.ts';
 import type { ProviderHostOptions } from './protocols/runtime.ts';
 import { resolveRegisteredTurnModel } from './provider-dispatch.ts';
+import { assertTurnText } from './registry/attachments.ts';
 import { createKernelRegistry, type KernelRegistry } from './registry/kernel-registry.ts';
 import { projectProfileInRegistry, resolveTurnInRegistry } from './registry/resolve.ts';
 import { invokeTool, invokeToolStep, startInvoke, startInvokeStep } from './tools/invoke.ts';
 import {
+  type RunToolStepRequest,
   settledCall,
   settledCalls,
   type ToolCallResult,
@@ -53,7 +55,7 @@ interface KernelScope extends KernelRegistry {
   ): AsyncGenerator<TurnEvent>;
   runTool(request: InvokeToolRequest, sinkOverride?: TraceSink): Promise<ToolCallResult>;
   runToolStep(
-    request: InvokeToolStepRequest,
+    request: RunToolStepRequest,
     sinkOverride?: TraceSink,
   ): AsyncGenerator<ToolStepCallResult>;
   resolveTurn(req: TurnRequest): ReturnType<typeof resolveTurnInRegistry>;
@@ -100,9 +102,13 @@ function createKernelScope(): KernelScope {
     invokeTool: (request, sinkOverride) => invokeTool(registry, request, sinkOverride),
     invokeToolStep: (request, sinkOverride) => invokeToolStep(registry, request, sinkOverride),
     runTool: (request, sinkOverride) => settledCall(startInvoke(registry, request, sinkOverride)),
-    runToolStep: (request, sinkOverride) =>
-      settledCalls(startInvokeStep(registry, request, sinkOverride)),
-    resolveTurn: (req) => resolveTurnInRegistry(registry, req),
+    runToolStep: ({ onEvent, ...request }, sinkOverride) =>
+      settledCalls(startInvokeStep(registry, request, sinkOverride), onEvent),
+    resolveTurn: (req) => {
+      // invariant: A host's request is refused here for its text's length; the runner reads a request it built through `resolveTurnInRegistry` itself.
+      assertTurnText(registry.profiles.get(req.profile), req.input?.text);
+      return resolveTurnInRegistry(registry, req);
+    },
     projectProfile: (id) => projectProfileInRegistry(registry, id),
     runDecision: (request, options) => runDecisionInRegistry(registry, request, options),
     runEmbedding: (request, options = {}) => runEmbeddingInRegistry(registry, request, options),

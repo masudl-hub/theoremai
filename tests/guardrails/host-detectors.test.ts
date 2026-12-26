@@ -1,8 +1,9 @@
 import '../fixtures/test-host.ts';
 import { recordOf } from '../../src/guardrails/boundaries.ts';
-import { detectAt, detectReads } from '../../src/guardrails/detect-at.ts';
+import { detectAt, detectReads, storedHostReading } from '../../src/guardrails/detect-at.ts';
 import {
   actionAt,
+  type ContentOf,
   DETECTORS,
   type DetectorRule,
   type DetectSpec,
@@ -156,7 +157,7 @@ Deno.test('detectProblem says what a detector of the host’s own is missing', (
   );
   check(
     { 'acme.record': { label: 'R', find: finds('x'), action: 'flag', theorem: false } },
-    'd.acme.record.theorem is not a setting of a detector of your own (label, action, at, patterns, compiled, find, hint)',
+    'd.acme.record.theorem is not a setting of a detector of your own (label, action, at, patterns, compiled, find, contentOf, hint)',
   );
   check(
     { 'acme.record': { find: finds('x'), action: 'flag' } },
@@ -174,6 +175,19 @@ Deno.test('detectProblem says what a detector of the host’s own is missing', (
     { 'acme.record': { label: 'R', action: 'flag', find: 'falcon' } },
     'd.acme.record.find must be a function',
   );
+  const read = { label: 'R', action: 'flag', find: finds('x') } as const;
+  for (const contentOf of ['draw_note', {}, { only: ['a'], except: ['b'] }, { tools: ['a'] }]) {
+    check(
+      { 'acme.record': { ...read, contentOf } },
+      'd.acme.record.contentOf takes one of only and except',
+    );
+  }
+  for (const names of [[], [''], [7], 'draw_note']) {
+    check(
+      { 'acme.record': { ...read, contentOf: { except: names } } },
+      'd.acme.record.contentOf.except must be a list with at least one tool name',
+    );
+  }
   check(
     { 'acme.record': { label: 'R', action: 'flag', patterns: RECORDS } },
     'd.acme.record.patterns need their compiled table: set d.acme.record.compiled from `agents detect-compile`, or wrap the detect setting in compileDetect from @theoremjs/agents/guardrails/compile',
@@ -249,6 +263,28 @@ Deno.test('a reply read by find holds a fixed tail, and a match inside it never 
   const replaced = await streamed(redact, `${lead}falcon then more.`);
   assertEquals(replaced.blocked, false);
   assertEquals(replaced.shown, `${lead}[omitted] then more.`);
+});
+
+Deno.test('contentOf says whose content a host detector reads, and a stored text is read by all', () => {
+  const spec = (contentOf: ContentOf) =>
+    resolved({
+      ...recordOf(DETECTORS, (): DetectorRule => 'ignore'),
+      'acme.record': { label: 'R', patterns: RECORDS, at: { reply: 'block' }, contentOf },
+    });
+  const reads = (contentOf: ContentOf, tool?: string) => {
+    const detect = spec(contentOf);
+    const scope = tool ? { tool } : {};
+    const { action } = detectAt(RECORD, 'reply', detect, scope);
+    assertEquals(detectReads(['reply'], detect, scope), action === 'block');
+    return action === 'block';
+  };
+  assertEquals(reads({ only: ['draw_note'] }), false);
+  assertEquals(reads({ only: ['draw_note'] }, 'draw_card'), false);
+  assertEquals(reads({ only: ['draw_note'] }, 'draw_note'), true);
+  assertEquals(reads({ except: ['draw_note'] }), true);
+  assertEquals(reads({ except: ['draw_note'] }, 'draw_card'), true);
+  assertEquals(reads({ except: ['draw_note'] }, 'draw_note'), false);
+  assertEquals(storedHostReading(spec({ only: ['draw_note'] })).spans(RECORD).length, 1);
 });
 
 Deno.test('a find that throws mid-stream stops the reply', async () => {

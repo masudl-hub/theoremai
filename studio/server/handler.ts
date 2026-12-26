@@ -29,9 +29,15 @@ import {
   type TurnWiring,
 } from '@theoremjs/agents';
 import { compileDetect } from '@theoremjs/agents/guardrails/compile';
-import { createProviderRegistry } from '@theoremjs/agents/kernel';
+import {
+  createProviderRegistry,
+  declaredInputSchema,
+  jsonSchemaFromZod,
+  toolAccessCeiling,
+} from '@theoremjs/agents/kernel';
 import type { TheoremRewound } from '@theoremjs/web/client';
 import {
+  createMemoryNotifier,
   createSealedConversationStore,
   createTheoremDecisionHandler,
   createTheoremEmbeddingHandler,
@@ -42,11 +48,13 @@ import {
   readBody,
   startConversation,
   type TheoremConversationStore,
+  type TheoremHandlerOptions,
   type TheoremSessionStore,
   theoremStartRequestSchema,
 } from '@theoremjs/web/server';
 import { differingSettings } from '../agreement.ts';
 import { compileWorkspace } from '../compile-workspace.ts';
+import type { StudioConversation, StudioConversations } from '../conversation.ts';
 import { createBlankDraft, type StudioDraft, type ToolSpecDraft } from '../draft.ts';
 import { FORWARD_HEADERS, FORWARD_STATUS } from '../forwarded-fetch.ts';
 import { shownConnection, withoutCredentials } from '../held-credentials.ts';
@@ -73,7 +81,11 @@ import {
 import { readStudioSource } from '../read-source.ts';
 import { STUDIO_READER } from '../reader.ts';
 import type { ToolRegistration } from '../registrations.ts';
-import { STUDIO_BACKGROUND, withPatterns } from '../runtime-scope.ts';
+import {
+  STUDIO_BACKGROUND,
+  STUDIO_OPERATION_RETENTION_MS,
+  withPatterns,
+} from '../runtime-scope.ts';
 import { studioSource } from '../source.ts';
 import { createStudioDraftHandler, STUDIO_BASE } from './draft-handler.ts';
 import { errorJson } from './draft-replies.ts';
@@ -151,6 +163,15 @@ export type StudioHandlerOptions = {
   provider?: ProviderHostOptions;
   /** The application's own turn, from the one a chat builds: its entry's `theorem.prepare`. */
   prepare?: TurnWiring['prepare'];
+  /** Who tells a chat's model that a background call ended: its entry's `theorem.lateResultsDecider`. */
+  lateResultsDecider?: TurnWiring['lateResultsDecider'];
+  /**
+   * The agents whose chats run on the application's own conversation core, as its setup file's
+   * `conversation` names them. An agent it names runs on that core and nothing of the studio's
+   * own: not `prepare`, `lateResultsDecider`, the studio's conversation store or its background
+   * service. Unset, every chat keeps the studio's own conversation.
+   */
+  conversation?: StudioConversations;
   /** What each decision profile asks, by the profile's id: the questions the application passes when it decides. */
   questions?: ProjectQuestions;
   /** The pictures each decision profile sends, by the profile's id: the images the application passes when it decides. */
@@ -187,7 +208,25 @@ function registeredTools(): ToolRegistration[] {
       // A provider's built-in tool is a model's setting, not a tool the project registers.
       .filter((tool) => tool.type !== 'builtin')
       .map((tool) => {
-        const fields: Record<string, unknown> = { ...tool };
+        // The input as the project declared it: the kernel adds `after` again when the studio registers it.
+        // An access picked per call shows as its ceiling, what a reader with no call in view takes:
+        // the function that picks is the file's, set in code there, and an edit keeps it.
+        // An agent tool's host fields are schemas, sent as JSON Schema like its input.
+        const fields: Record<string, unknown> = {
+          ...tool,
+          access: toolAccessCeiling(tool),
+          inputSchema: declaredInputSchema(tool),
+          ...(tool.type === 'agent' && tool.hostFields
+            ? {
+                hostFields: Object.fromEntries(
+                  Object.entries(tool.hostFields).map(([field, schema]) => [
+                    field,
+                    jsonSchemaFromZod(schema, 'input'),
+                  ]),
+                ),
+              }
+            : {}),
+        };
         for (const own of ['handler', 'input', 'output']) delete fields[own];
         // What the file writes as code (a hook before the call, its sources) is left to the file.
         // A credential in its URL or headers stays in this load: the page gets a mask.
@@ -639,6 +678,31 @@ export function questionsFault(profileId: string, questions: unknown): string | 
 const NO_SOCKET =
   'A live profile runs over a socket, and this server was not given a way to take one (`upgrade`).';
 
+/**
+ * What runs a chat's turns: the application's own conversation when the setup names one for the
+ * agent, which brings its own prepare, provider, stores, notifier and background calls, else the
+ * studio's own, on the app's `prepare` and `lateResultsDecider`.
+ */
+function turnWiring(
+  options: StudioHandlerOptions,
+  own: StudioConversation | undefined,
+): Partial<TheoremHandlerOptions> {
+  if (own) {
+    return {
+      core: own.core,
+      ...(own.intake ? { intake: own.intake } : {}),
+      ...(own.onContinue ? { onContinue: own.onContinue } : {}),
+    };
+  }
+  return {
+    ...(options.prepare ? { prepare: options.prepare } : {}),
+    ...(options.lateResultsDecider ? { lateResultsDecider: options.lateResultsDecider } : {}),
+    background: () => STUDIO_BACKGROUND,
+    // why: A call that ends after its turn redraws the open chat, as it would on the project's page.
+    notifier: createMemoryNotifier(),
+  };
+}
+
 /** Each registered profile's own handler, by id; a profile that cannot be served is a problem. */
 function profileHandlers(
   options: StudioHandlerOptions,
@@ -725,6 +789,7 @@ function profileHandlers(
             createTheoremHostHandler({
               profile: tracedToPage(profile),
               ...sessionsOf(profile.id),
+              operationRetentionMs: STUDIO_OPERATION_RETENTION_MS,
               ...shared,
             }),
           ),
@@ -733,21 +798,26 @@ function profileHandlers(
       }
       // A stateless profile keeps no conversation, so it takes no store.
       const isStateless = profile.providerContinuation?.history === 'stateless';
+      const own = options.conversation?.(profile.id);
       const chat = createTheoremHandler({
         profile: tracedToPage(profile),
         provider: options.provider ?? {},
-        ...(options.prepare ? { prepare: options.prepare } : {}),
+        ...turnWiring(options, own),
         ...(isStateless ? {} : { conversationStore: chatStore() }),
         ...sessionsOf(profile.id),
         // The studio's page is the builder's own: its picks choose the prompt lines.
         pageStatesTurn: true,
-        background: () => STUDIO_BACKGROUND,
+        operationRetentionMs: STUDIO_OPERATION_RETENTION_MS,
         ...shared,
       });
       served.set(
         profile.id,
         withRunTraces(
-          isStateless ? chat : startsConversations(chat, profile, chatStore(), shared.session),
+          isStateless
+            ? chat
+            : own
+              ? withoutReplayStart(chat)
+              : startsConversations(chat, profile, chatStore(), shared.session),
         ),
       );
     } catch (error) {
@@ -784,6 +854,27 @@ function startsConversations(
     } catch (error) {
       return errorJson(error);
     }
+  };
+}
+
+/**
+ * `serve`, with `<profile>/conversation/start` refused in words. A replay that goes on live opens
+ * its chat in the studio's own store, which the application's conversation core cannot read.
+ */
+function withoutReplayStart(serve: Serve): Serve {
+  return (request) => {
+    if (!new URL(request.url).pathname.endsWith('/conversation/start')) return serve(request);
+    return Promise.resolve(
+      json(
+        409,
+        {
+          error:
+            "This agent's chat runs on your app's own conversation, so a replay cannot go on live in it. Start a new chat to run it.",
+          errorKind: 'request',
+        },
+        {},
+      ),
+    );
   };
 }
 

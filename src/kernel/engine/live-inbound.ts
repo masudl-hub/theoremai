@@ -1,12 +1,12 @@
-import { wrapContext, wrapUserData } from '../../guardrails/canary.ts';
+import { stripUserFences, wrapContext, wrapUserData } from '../../guardrails/canary.ts';
 import { boundaryReader, detectAt, detectEvent } from '../../guardrails/detect-at.ts';
 import { guardrailTurnEvent, projectGuardrailTurnEvent } from '../../guardrails/events.ts';
 import { resolveGuardrailPolicy } from '../../guardrails/policy.ts';
 import { sanitizeContext } from '../../guardrails/sanitize.ts';
 import { resolveObservabilityPolicy } from '../../observability/resolve-policy.ts';
-import { CONTEXT_SENDERS } from '../schema.ts';
 import type { TurnEventOf } from '../turn-events.ts';
 import type { Profile, TurnContext } from '../types.ts';
+import { CONTEXT_SENDERS } from '../vocabulary.ts';
 
 export interface LiveInboundPrepareResult {
   /** The message to send, wrapped as user data. Absent when a match blocks: it does not reach the model. */
@@ -60,4 +60,24 @@ function prepareLiveContext(profile: Profile, context: TurnContext): LiveContext
   return { texts, guardrails };
 }
 
-export { prepareLiveContext, prepareLiveInboundText };
+/** One message of a stage inject a live call can send: the person's words, or the host's. */
+export interface LiveInjectMessage {
+  role: 'user' | 'system';
+  text: string;
+  /** On a system message: the host's context, sent in its fence (`TurnHistoryMessage.from`). */
+  from?: 'server';
+}
+
+/**
+ * A stage inject's message, read at `injected` already, as the model reads it in a live call:
+ * `sent` is a user message in the user-data fence, the host's context in its context fence, and
+ * any other system message as host words, outside both, with any fence in it removed so nothing
+ * passes as the person's; `kept` is what history keeps.
+ */
+function liveInjectText({ role, text, from }: LiveInjectMessage): { sent: string; kept: string } {
+  const kept = stripUserFences(text);
+  if (role === 'user') return { sent: wrapUserData(text), kept };
+  return { sent: from === undefined ? kept : wrapContext(from, text), kept };
+}
+
+export { liveInjectText, prepareLiveContext, prepareLiveInboundText };

@@ -1,3 +1,5 @@
+import type { SessionEventOf } from '@theoremjs/agents';
+
 export type LiveSessionStatus =
   | 'disconnected'
   | 'connecting'
@@ -44,3 +46,18 @@ export function liveState(args: {
   if (args.status === 'error') return 'error';
   return 'ended';
 }
+
+/**
+ * Why a live call ended, as `onCallEnded` gets it.
+ *
+ * - `cancelled`: the person ended the call before it first connected.
+ * - `user`: the person ended the call after it connected.
+ * - `agent`: the other side closed the call: the relay closed the socket, or the provider ended
+ *   the session (`session`) and the call was not taken up again.
+ * - `failed`: the call failed, with the error, as `onError` got it.
+ */
+export type LiveCallEnd =
+  | { cause: 'cancelled' }
+  | { cause: 'user' }
+  | { cause: 'agent'; session?: SessionEventOf<'ended'> }
+  | { cause: 'failed'; error: Error };

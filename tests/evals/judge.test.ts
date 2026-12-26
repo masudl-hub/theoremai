@@ -139,7 +139,7 @@ function judgeRoot(record: TraceRecord | undefined): TraceSpan | undefined {
 const SURE = { correct: 0.93, incorrect: 0.05, unknown: 0.02 };
 
 /** A photo's bytes as a case attaches them (base64). */
-const PHOTO = btoa('a photo of a monstera');
+const PHOTO = btoa('a photo of a sofa');
 const PHOTO_ATTACHMENT = { mimeType: 'image/jpeg', data: PHOTO };
 /** A user message that sent the photo, as the turn trace stores it. */
 const PHOTO_MESSAGE = { role: 'user', text: 'what is this?', media: PHOTO_ATTACHMENT };
@@ -150,7 +150,7 @@ async function photoTrial(attachments: { mimeType: string; data: string }[]) {
     suite: 's',
     case: { ...CASE, input: { text: 'what is this?', attachments } },
     index: 0,
-    records: [await turnRecord({ text: 'a monstera', input: [PHOTO_MESSAGE] })],
+    records: [await turnRecord({ text: 'a sofa', input: [PHOTO_MESSAGE] })],
   });
 }
 

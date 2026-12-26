@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { TheoremError } from '../../guardrails/error.ts';
 import { labelText } from '../../guardrails/labels.ts';
 import type { SpanHandle, TraceAttributes } from '../../observability/trace-span.ts';
+import type { HookName } from '../turn-events.ts';
 import type { TurnEvent } from '../types.ts';
 import type { AgentCaller } from './agent.ts';
 import { type ToolCallBase, toolEvent } from './events.ts';
@@ -73,12 +74,15 @@ export interface ToolBackgroundSettled {
 /** The host's service for detached calls. Without it every tool runs inline. */
 export interface ToolBackgroundService {
   detached(call: ToolBackgroundHandle): void;
+  /** Each later event of the call, with `hook_failed` for a store crash after the reply. */
   event(event: TurnEvent, call: ToolBackgroundCall): void | Promise<void>;
 }
 
 /** A detached call's own trace record, joined to its turn through `traceparent`. */
 export interface DetachedToolTrace {
   open: (name: string, attributes: TraceAttributes) => SpanHandle;
+  /** Records a host hook's crash on the call's span, where no turn is left to read it. */
+  hookFailed: (hook: HookName, err: unknown) => void;
   end: () => void | Promise<void>;
 }
 
@@ -186,6 +190,7 @@ export function assertBackgroundSetting(tool: {
   name: string;
   background?: ToolBackground;
   answeredBy?: string;
+  keepsMedia?: boolean;
 }): void {
   const { name, background } = tool;
   if (background === undefined || background === 'never') return;
@@ -193,6 +198,12 @@ export function assertBackgroundSetting(tool: {
     throw new TheoremError(
       'config',
       `Tool '${name}' sets background, which a tool answered by the page cannot`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    );
+  }
+  if (tool.keepsMedia === false) {
+    throw new TheoremError(
+      'config',
+      `Tool '${name}' sets background, which a tool with keepsMedia: false cannot: a background reply is read from the saved outcome`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     );
   }
   if (toolBackgroundSchema.safeParse(background).success) return;

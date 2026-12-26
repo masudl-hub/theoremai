@@ -79,9 +79,9 @@ Deno.test('interactions steps: eventsFromThoughtStep reads a buffered thought su
     eventsFromThoughtStep({
       type: 'thought',
       signature: 'sig',
-      summary: [{ type: 'text', text: 'Checking the soil first.' }],
+      summary: [{ type: 'text', text: 'Checking the room first.' }],
     }),
-    [{ type: 'thought', text: 'Checking the soil first.' }],
+    [{ type: 'thought', text: 'Checking the room first.' }],
   );
   assertEquals(eventsFromThoughtStep({ type: 'thought', signature: 'sig' }), []);
 });
@@ -192,7 +192,7 @@ function completed(usage: Record<string, unknown>) {
 }
 
 // Counts follow live gemini-3.8-flash probes (22/09/2026), documented fields only.
-Deno.test('interactions steps: Interactions usage folds thought into output', () => {
+Deno.test('interactions steps: Interactions usage folds thought into output, as text', () => {
   const event = extractTokenEvent(
     completed({
       total_tokens: 298,
@@ -205,7 +205,13 @@ Deno.test('interactions steps: Interactions usage folds thought into output', ()
   );
   assertEquals(event, {
     type: 'tokens',
-    tokens: { input: 14, output: 284, thinking: 247, total: 298 },
+    tokens: {
+      input: 14,
+      output: 284,
+      thinking: 247,
+      total: 298,
+      byModality: { output: { text: 247 } },
+    },
     interactionId: 'int_abc',
   });
 });
@@ -249,6 +255,26 @@ Deno.test('interactions steps: Interactions usage keeps per-modality shares and 
     total: 1400,
     byModality: { input: { text: 12, image: 8 }, output: { image: 1100 } },
     grounding: [{ type: 'google_search', count: 3, searchQueryCount: 2 }],
+  });
+});
+
+Deno.test('interactions steps: Interactions usage keeps the cached share by modality', () => {
+  // Recorded shape (16/12/2026, gemini-3.1-flash-lite, an implicit cache hit).
+  const event = extractTokenEvent(
+    completed({
+      total_tokens: 15093,
+      total_input_tokens: 15092,
+      input_tokens_by_modality: [{ modality: 'text', tokens: 15092 }],
+      total_cached_tokens: 12263,
+      cached_tokens_by_modality: [{ modality: 'text', tokens: 12263 }],
+      total_output_tokens: 1,
+      total_tool_use_tokens: 0,
+      total_thought_tokens: 0,
+    }),
+  );
+  assertEquals(event?.tokens.byModality, {
+    input: { text: 15092 },
+    cached: { text: 12263 },
   });
 });
 

@@ -1,5 +1,6 @@
 import { assert, assertEquals } from '@std/assert';
 import { z } from 'zod';
+import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
 import '../fixtures/test-host.ts';
 import { isLateResult } from '../../src/guardrails/tool-fence.ts';
 import { wrapToolData } from '../../src/guardrails/tool-result.ts';
@@ -15,6 +16,7 @@ import {
   createTheoremHandler,
 } from '../../web/src/server/mod.ts';
 import { toolEventsOf } from '../fixtures/events.ts';
+import { atOpen } from '../fixtures/late-results.ts';
 import { HOST_BINDINGS } from '../fixtures/models.ts';
 import { fixtureHostOptions } from '../fixtures/registered-runner.ts';
 
@@ -91,6 +93,7 @@ Deno.test('an approval in the middle of a reply keeps what the reply read', asyn
   try {
     const model = steeredModel();
     const handler = createTheoremHandler({
+      operationRetentionMs: TEST_OPERATION_RETENTION_MS,
       profile: defineProfile({
         type: 'text',
         id: 'taint_pause',
@@ -99,7 +102,7 @@ Deno.test('an approval in the middle of a reply keeps what the reply read', asyn
         maxSteps: 4,
         tools: { allow: ['web_fetch', 'confirm_booking', 'send_email'] },
         inputs: { text: true },
-        guardrails: { quota: { perDay: 50 }, taint: { afterRemoteRead: 'destructive' } },
+        guardrails: { quota: { perDay: 50 }, taint: { afterRemoteRead: { destructive: 'block' } } },
       }),
       sessionStore: createMemorySessionStore(),
       conversationStore: createMemoryConversationStore(),
@@ -144,10 +147,18 @@ Deno.test('an approval in the middle of a reply keeps what the reply read', asyn
 Deno.test('a late result passed once stays through an approval and on later turns', async () => {
   registerAll();
   const readBack = wrapToolData(PAGE, { origin: 'http', tool: 'research', depth: 1 });
+  const OPERATION = 'late-op';
   const late = {
     event: {
       type: 'tool',
-      tool: { phase: 'complete', name: 'research', callId: 'late', output: {}, readBack },
+      tool: {
+        phase: 'complete',
+        name: 'research',
+        callId: 'late',
+        operationId: OPERATION,
+        output: {},
+        readBack,
+      },
     },
     effects: 'completed',
     replay: {
@@ -173,6 +184,7 @@ Deno.test('a late result passed once stays through an approval and on later turn
   };
   let pending: ToolOperationOutcome[] = [late];
   const handler = createTheoremHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
     profile: defineProfile({
       type: 'text',
       id: 'late_once',
@@ -181,7 +193,7 @@ Deno.test('a late result passed once stays through an approval and on later turn
       maxSteps: 4,
       tools: { allow: ['confirm_booking', 'send_email'] },
       inputs: { text: true },
-      guardrails: { quota: { perDay: 50 }, taint: { afterRemoteRead: 'destructive' } },
+      guardrails: { quota: { perDay: 50 }, taint: { afterRemoteRead: { destructive: 'block' } } },
     }),
     sessionStore: createMemorySessionStore(),
     conversationStore: createMemoryConversationStore(),
@@ -189,7 +201,7 @@ Deno.test('a late result passed once stays through an approval and on later turn
     prepare: (turn) => {
       const lateResults = pending;
       pending = [];
-      return lateResults.length > 0 ? { ...turn, input: { ...turn.input, lateResults } } : turn;
+      return lateResults.length > 0 ? { ...turn, lateResults: atOpen(lateResults) } : turn;
     },
   });
   let cookie = '';
@@ -230,4 +242,160 @@ Deno.test('a late result passed once stays through an approval and on later turn
     read.map(holdsLate),
     read.map(() => true),
   );
+});
+
+Deno.test('a late result that lands mid-reply before an approval keeps what the reply read', async () => {
+  registerAll();
+  const calm: ToolOperationOutcome = {
+    event: {
+      type: 'tool',
+      tool: {
+        phase: 'complete',
+        name: 'research',
+        callId: 'calm',
+        operationId: 'calm-op',
+        output: {},
+        readBack: 'Nothing new.',
+        at: 0,
+      },
+    },
+    effects: 'completed',
+    replay: { modelResult: { finding: 'Nothing new.' } },
+  };
+  const original = globalThis.fetch;
+  globalThis.fetch = (() =>
+    Promise.resolve(
+      new Response(JSON.stringify({ page: PAGE }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )) as typeof fetch;
+  try {
+    const model = steeredModel();
+    const handler = createTheoremHandler({
+      operationRetentionMs: TEST_OPERATION_RETENTION_MS,
+      profile: defineProfile({
+        type: 'text',
+        id: 'taint_pause_mid',
+        identity: { handle: 'deputy' },
+        models: { fast: HOST_BINDINGS.gemini35FlashLite },
+        maxSteps: 4,
+        tools: { allow: ['web_fetch', 'confirm_booking', 'send_email'] },
+        inputs: { text: true },
+        guardrails: { quota: { perDay: 50 }, taint: { afterRemoteRead: { destructive: 'block' } } },
+      }),
+      sessionStore: createMemorySessionStore(),
+      conversationStore: createMemoryConversationStore(),
+      provider: () => fixtureHostOptions(model),
+      prepare: (turn) => ({
+        ...turn,
+        lateResults: ({ stage, step }) => (stage === 'post_tool' && step === 1 ? [calm] : []),
+      }),
+    });
+    let cookie = '';
+    let ref: string | undefined;
+    const transport = createHttpTransport({
+      endpoint: 'http://host.test/api/theorem',
+      fetch: async (url, init) => {
+        const headers = new Headers(init?.headers);
+        if (cookie) headers.set('cookie', cookie);
+        const response = await handler(new Request(url, { ...init, headers }));
+        cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie;
+        return response;
+      },
+    });
+    const events: TurnEvent[] = [];
+    const sink = (line: Parameters<Parameters<typeof transport.turn>[1]>[0]) => {
+      if (line.type === 'conversation') ref = line.ref;
+      else if (line.type !== 'unsupported' && line.type !== 'malformed') events.push(line);
+    };
+    await transport.turn({ input: { text: 'book it' } }, sink);
+    assertEquals(
+      events.flatMap((event) => (event.type === 'late_results' ? [event.inReply] : [])),
+      [true],
+    );
+    const gate = toolEventsOf(events, 'gate').at(-1);
+    assert(gate, 'expected the reply to pause on a gate');
+    await transport.invoke(
+      {
+        ...(ref ? { conversation: ref } : {}),
+        gateId: gate.callId,
+        operationId: issuedOperationId(gate),
+        decision: 'approve',
+      },
+      sink,
+    );
+    const send = toolEventsOf(events, 'error').find((tool) => tool.name === 'send_email');
+    assertEquals(send?.failure?.code, 'tainted_turn');
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+Deno.test('a write held after a remote read asks the person over the wire, and their approval sends it', async () => {
+  registerAll();
+  const original = globalThis.fetch;
+  globalThis.fetch = (() => Promise.resolve(Response.json({ page: PAGE }))) as typeof fetch;
+  try {
+    const calls = [
+      { name: 'web_fetch', callId: 'c1', arguments: { url: 'https://api.example.com/page' } },
+      { name: 'send_email', callId: 'c2', arguments: { to: 'me@example.com' } },
+    ];
+    const model: TurnModel = {
+      async *complete() {
+        const tool = calls.shift();
+        if (tool) yield { type: 'tool', tool };
+      },
+    };
+    const handler = createTheoremHandler({
+      operationRetentionMs: TEST_OPERATION_RETENTION_MS,
+      profile: defineProfile({
+        type: 'text',
+        id: 'taint_ask',
+        identity: { handle: 'deputy' },
+        models: { fast: HOST_BINDINGS.gemini35FlashLite },
+        maxSteps: 4,
+        tools: { allow: ['web_fetch', 'send_email'] },
+        inputs: { text: true },
+        guardrails: { quota: { perDay: 50 }, taint: { afterRemoteRead: { write: 'confirm' } } },
+      }),
+      sessionStore: createMemorySessionStore(),
+      conversationStore: createMemoryConversationStore(),
+      provider: () => fixtureHostOptions(model),
+    });
+    let cookie = '';
+    let ref: string | undefined;
+    const transport = createHttpTransport({
+      endpoint: 'http://host.test/api/theorem',
+      fetch: async (url, init) => {
+        const headers = new Headers(init?.headers);
+        if (cookie) headers.set('cookie', cookie);
+        const response = await handler(new Request(url, { ...init, headers }));
+        cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie;
+        return response;
+      },
+    });
+    const events: TurnEvent[] = [];
+    const sink = (line: Parameters<Parameters<typeof transport.turn>[1]>[0]) => {
+      if (line.type === 'conversation') ref = line.ref;
+      else if (line.type !== 'unsupported' && line.type !== 'malformed') events.push(line);
+    };
+    await transport.turn({ input: { text: 'mail me the page' } }, sink);
+    const gate = toolEventsOf(events, 'gate').at(-1);
+    assertEquals([gate?.name, gate?.gate.kind], ['send_email', 'confirmation']);
+    assertEquals(gate?.gate.summary?.startsWith('The agent read content from outside'), true);
+    await transport.invoke(
+      {
+        ...(ref ? { conversation: ref } : {}),
+        gateId: gate?.callId ?? '',
+        operationId: gate ? issuedOperationId(gate) : '',
+        decision: 'approve',
+      },
+      sink,
+    );
+    const sent = toolEventsOf(events, 'complete').find((tool) => tool.name === 'send_email');
+    assertEquals(sent?.output, { finding: 'done' });
+  } finally {
+    globalThis.fetch = original;
+  }
 });

@@ -563,7 +563,7 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'repair.section_repair_guidance': '### REPAIR GUIDANCE',
   'repair.section_instructions': '### INSTRUCTIONS',
   'structured.answer_tool':
-    'Call this once your work is done, with your final answer as its input. Text you write outside this call is shown as progress, not taken as the answer.',
+    'Every reply ends with this call, with your final answer as its input, even when you had no work to do first. Text you write outside this call is shown as progress, not taken as the answer.',
   'structured.answer_missing': 'The reply did not call {tool}. Call {tool} with your final answer.',
   'structured.cut_off': 'The reply was cut off at the output limit before its JSON ended.',
   'structured.not_json': 'The reply was not valid JSON.',

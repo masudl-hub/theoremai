@@ -45,6 +45,7 @@ import type { InvokeToolRequest } from '../../tools/types.ts';
 import { keptReply, turnDoneOf } from '../../turn-events.ts';
 import type {
   CompactHistoryRequest,
+  CompactionFailure,
   CompactionResult,
   CompactionSignal,
   CompactionSpec,
@@ -277,8 +278,9 @@ async function runCompactor(args: CompactorArgs): Promise<CompactorRun> {
   const own = await runProviderSummary(args);
   if (own && 'summary' in own) return own;
   const run = await runCompactorTurn(args);
-  const tokens = own?.tokens && run.tokens ? sumTokens([own.tokens, run.tokens]) : own?.tokens;
-  return tokens ? { ...run, tokens } : run;
+  if (!own) return run;
+  const tokens = own.tokens && run.tokens ? sumTokens([own.tokens, run.tokens]) : own.tokens;
+  return { ...run, ...(tokens ? { tokens } : {}), providerFailure: own.failure };
 }
 
 async function runCompactorTurn(args: CompactorArgs): Promise<CompactorRun> {
@@ -342,12 +344,14 @@ async function readSummary(
   }
   const error = reported?.errorKind;
   if (stop !== 'completed' || error) {
+    const native = done?.stop.native;
+    const reason = reported?.errorInternal ?? (native && `the provider stopped with '${native}'`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     return {
       droppedMedia,
       failure: {
         ...(stop ? { stop } : {}),
         ...(error ? { error } : {}),
-        ...(reported?.errorInternal ? { errorInternal: reported.errorInternal } : {}),
+        ...(reason ? { errorInternal: reason } : {}),
       },
       ...usage,
     };
@@ -396,6 +400,21 @@ function compactionDecision(
   };
 }
 
+/** Why a summary failed, each attribute's name opening with `prefix`. */
+function failureAttributes(
+  prefix: 'failure' | 'provider_failure',
+  failure: CompactionFailure | undefined,
+): TraceAttributes {
+  if (!failure) return {};
+  return {
+    ...(failure.stop ? { [`${prefix}_stop`]: failure.stop } : {}),
+    ...(failure.error ? { [`${prefix}_error`]: failure.error } : {}),
+    ...(failure.errorInternal ? { [`${prefix}_reason`]: traceContent(failure.errorInternal) } : {}),
+    ...(failure.empty ? { [`${prefix}_empty`]: true } : {}),
+    ...(failure.unreadable ? { [`${prefix}_unreadable`]: true } : {}),
+  };
+}
+
 /** A compaction that ran, as `theorem.compaction` attributes beside its decision. */
 function compactionOutcome(
   result: Omit<CompactionResult, 'toCompact'>,
@@ -406,13 +425,8 @@ function compactionOutcome(
     messages_before: messagesBefore,
     messages_after: result.history.length,
     dropped_media: result.droppedMedia,
-    ...(result.failure?.stop ? { failure_stop: result.failure.stop } : {}),
-    ...(result.failure?.error ? { failure_error: result.failure.error } : {}),
-    ...(result.failure?.errorInternal
-      ? { failure_reason: traceContent(result.failure.errorInternal) }
-      : {}),
-    ...(result.failure?.empty ? { failure_empty: true } : {}),
-    ...(result.failure?.unreadable ? { failure_unreadable: true } : {}),
+    ...failureAttributes('failure', result.failure),
+    ...failureAttributes('provider_failure', result.providerFailure),
     ...(result.summary === undefined ? {} : { summary: traceContent(result.summary) }),
   };
 }

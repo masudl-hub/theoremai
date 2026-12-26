@@ -111,6 +111,26 @@ Deno.test('a named kind takes every file of that kind, and a type of it named la
   assertEquals(canDropMedia(state, ['application/pdf'], tried), true);
 });
 
+/** Checks one message after its drops: each file of a named type is a note, and the rest is kept. */
+function checkDropped(
+  message: TurnHistoryMessage,
+  original: TurnHistoryMessage | undefined,
+  named: ReadonlySet<string>,
+  seed: number,
+): void {
+  check(message.role, original?.role, `seed ${seed} role`);
+  check(message.parts?.length, original?.parts?.length, `seed ${seed} length`);
+  const gone = (part: InteractionPart) => part.type !== 'text' && anyNamed(part.mimeType, named);
+  const were = original?.parts ?? [];
+  const order =
+    message.role === 'user' ? [...were.filter((part) => !gone(part)), ...were.filter(gone)] : were;
+  for (const [p, part] of (message.parts ?? []).entries()) {
+    const was = order[p];
+    if (was && gone(was)) check(part.type, 'text', `seed ${seed} gone`);
+    else check(part, was, `seed ${seed} kept`);
+  }
+}
+
 Deno.test('fuzz: named drops take out every file of each named type and nothing else', () => {
   for (let seed = 1; seed <= SEEDS; seed += 1) {
     const next = random(seed);
@@ -146,26 +166,7 @@ Deno.test('fuzz: named drops take out every file of each named type and nothing 
       named.add(key(type));
       check(tried.dropped.length > droppedBefore, true, `seed ${seed} dropped`);
     }
-    for (const [at, message] of history.entries()) {
-      const original = before[at];
-      check(message.role, original?.role, `seed ${seed} role`);
-      check(message.parts?.length, original?.parts?.length, `seed ${seed} length`);
-      const gone = (part: InteractionPart) =>
-        part.type !== 'text' && anyNamed(part.mimeType, named);
-      const were = original?.parts ?? [];
-      const order =
-        message.role === 'user'
-          ? [...were.filter((part) => !gone(part)), ...were.filter(gone)]
-          : were;
-      for (const [p, part] of (message.parts ?? []).entries()) {
-        const was = order[p];
-        if (was && gone(was)) {
-          check(part.type, 'text', `seed ${seed} gone`);
-        } else {
-          check(part, was, `seed ${seed} kept`);
-        }
-      }
-    }
+    for (const [at, message] of history.entries()) checkDropped(message, before[at], named, seed);
     const gone = before.flatMap((m) =>
       (m.parts ?? []).filter((part) => part.type !== 'text' && anyNamed(part.mimeType, named)),
     );

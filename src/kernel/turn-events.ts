@@ -990,6 +990,11 @@ export interface CompactionResult {
   summary?: string;
   /** On `deferred` and `dropped`. */
   failure?: CompactionFailure;
+  /**
+   * Why the provider's own summary failed, whatever the outcome: the compactor ran in its place, so
+   * the messages after the summary go back without the model's thinking.
+   */
+  providerFailure?: CompactionFailure;
   /** Media parts in `toCompact` the compactor's profile does not accept, left out of what it read. */
   droppedMedia: number;
   /** The compaction call's own usage. */
@@ -1422,6 +1427,7 @@ const TURN_EVENTS = {
     history: z.array(turnHistoryMessage),
     summary: z.string().optional(),
     failure: compactionFailure.optional(),
+    providerFailure: compactionFailure.optional(),
     droppedMedia: z.number(),
     tokens: turnTokens.optional(),
     providerState: providerCheckpointSchema.optional(),

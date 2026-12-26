@@ -1,0 +1,123 @@
+import { assert, assertEquals } from '@std/assert';
+import { anthropicProvider, defaultKernelScope, type ProfileDefinition } from '../../mod.ts';
+import {
+  createMemoryConversationStore,
+  createMemorySessionStore,
+  createTheoremConversationCore,
+  type ReplyCompaction,
+  type ReplyLine,
+  type TheoremConversationCoreOptions,
+} from '../../web/src/server/mod.ts';
+import { strictAnthropic, thinkingOf } from '../fixtures/anthropic-api.ts';
+import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
+
+const now = { compact: false };
+const claude = defaultKernelScope.providers.register(anthropicProvider, { keySlot: 'anthropic' });
+
+const PROFILE: ProfileDefinition = {
+  type: 'text',
+  id: 'web-compaction',
+  identity: { handle: 'helper', system: 'You help.' },
+  models: {
+    main: {
+      ...claude.model('anthropicMessages', 'claude-haiku-5-5'),
+      compaction: {
+        timing: 'after',
+        previousExchanges: 1,
+        maxTokens: 100_000,
+        compactAt: 0.5,
+        trigger: () => now.compact,
+      },
+    },
+  },
+  tools: { allow: [] },
+  inputs: { text: true },
+};
+
+/** A chat the core keeps, against an API that checks each body. */
+function chat(options: Partial<TheoremConversationCoreOptions> = {}, fails?: 'refused') {
+  const api = strictAnthropic([], fails);
+  const core = createTheoremConversationCore({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
+    profile: PROFILE,
+    provider: () => ({ fetch: api.send, vault: { anthropic: 'fixture-key' } }),
+    conversationStore: createMemoryConversationStore(),
+    sessionStore: createMemorySessionStore(),
+    ...options,
+  });
+  let ref: string | undefined;
+  /** Sends a message, and answers with how its reply stopped. */
+  const say = async (text: string, compact = false) => {
+    now.compact = compact;
+    const lines: ReplyLine[] = [];
+    const reply = await core.message(
+      { sessionId: 'person-1', signal: new AbortController().signal },
+      { ...(ref ? { ref } : {}), input: { text } },
+    );
+    for (let next = await reply.next(); !next.done; next = await reply.next())
+      lines.push(next.value);
+    now.compact = false;
+    for (const line of lines) if (line.type === 'conversation') ref = line.ref;
+    const done = lines.findLast((line) => line.type === 'done');
+    return done?.type === 'done' ? done.stop.kind : undefined;
+  };
+  return { ...api, say };
+}
+
+Deno.test("a saved chat compacts with Claude's own summary, and keeps the thinking after it", async () => {
+  const { bodies, summaries, say } = chat();
+  const stops = [
+    await say('One.'),
+    await say('Two.'),
+    await say('Three.', true),
+    await say('Four.'),
+    await say('Five.'),
+  ];
+  assertEquals(stops, Array(5).fill('completed'));
+  assertEquals(summaries.length, 1);
+  assertEquals(bodies.at(-1)?.messages[0]?.content[0]?.type, 'compaction');
+  const [kept, replies] = thinkingOf(bodies);
+  assertEquals(kept, replies - 1, 'a reply after the summary lost its thinking');
+});
+
+Deno.test('a compaction runs with the prompt that the app prepared for the reply', async () => {
+  const { bodies, summaries, say } = chat({
+    prepare: (turn) => ({ ...turn, system: 'You help Ada.' }),
+  });
+  await say('One.');
+  await say('Two.');
+  await say('Three.', true);
+  assertEquals(await say('Four.'), 'completed');
+  assertEquals(summaries.length, 1);
+  assertEquals(summaries[0]?.system, bodies[0]?.system);
+  assert(JSON.stringify(summaries[0]?.system).includes('You help Ada.'));
+  const [kept, replies] = thinkingOf(bodies);
+  assertEquals(kept, replies - 1);
+});
+
+Deno.test('a saved chat goes on when Claude gives no summary', async () => {
+  const { bodies, summaries, say } = chat({}, 'refused');
+  await say('One.');
+  await say('Two.');
+  await say('Three.', true);
+  assertEquals([await say('Four.'), await say('Five.')], ['completed', 'completed']);
+  assertEquals(summaries.length, 0);
+  assert(JSON.stringify(bodies.at(-1)?.messages[0]).includes('Ok.'), "the agent's summary is gone");
+});
+
+Deno.test("the app's own compaction is given what compactHistory needs to keep the thinking", async () => {
+  const given: ReplyCompaction[] = [];
+  const { say } = chat({
+    compact: (_at, due) => {
+      given.push(due);
+      return Promise.resolve();
+    },
+  });
+  await say('One.');
+  await say('Two.');
+  await say('Three.', true);
+  const [due] = given;
+  assertEquals(given.length, 1);
+  assertEquals([due?.history.length, due?.following.length], [4, 2]);
+  assert(due?.providerState, 'the checkpoint did not reach the app');
+});

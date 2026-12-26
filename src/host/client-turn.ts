@@ -81,11 +81,15 @@ function stripErrorInternal(event: TurnEvent): TurnEvent {
 }
 
 function stripCompactionInternal(event: TurnEvent): TurnEvent {
-  if (event.type !== 'compaction' || event.failure?.errorInternal === undefined) {
-    return event;
+  if (event.type !== 'compaction') return event;
+  const copy = { ...event };
+  for (const field of ['failure', 'providerFailure'] as const) {
+    const failed = event[field];
+    if (failed?.errorInternal === undefined) continue;
+    const { errorInternal: _internal, ...failure } = failed;
+    copy[field] = failure;
   }
-  const { errorInternal: _internal, ...failure } = event.failure;
-  return { ...event, failure };
+  return copy;
 }
 
 function stripGuardrailInternal(event: TurnEvent): TurnEvent {

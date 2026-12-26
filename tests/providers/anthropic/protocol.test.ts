@@ -11,6 +11,7 @@ import {
 } from '../../../src/kernel/protocols/mod.ts';
 import type { WireFunctionTool } from '../../../src/kernel/types.ts';
 import type { SavedReplies } from '../../../src/providers/anthropic/messages.ts';
+import { anthropicMessages } from '../../../src/providers/anthropic/protocol.ts';
 import { anthropicProvider } from '../../../src/providers/anthropic/provider.ts';
 import { failureOf } from '../../fixtures/failure.ts';
 
@@ -348,6 +349,38 @@ Deno.test('anthropicMessages refuses settings the API does not take, before it s
 Deno.test('anthropicMessages caps output at the model’s own limit unless the profile sets one', async () => {
   assertEquals((await bodyOf({}, { apiId: 'claude-haiku-4-5-20251001' })).max_tokens, 64_000);
   assertEquals((await bodyOf({ maxOutputTokens: 900 })).max_tokens, 900);
+});
+
+Deno.test('anthropicMessages leaves a summary the room the API advises for its effort', async () => {
+  const history = [ASKED, { role: 'assistant', content: '18.' }] as Request['history'];
+  const summarize = { messages: 2, instructions: 'Summarize.' };
+  const levels = [undefined, 'high', 'xhigh', 'max'] as const;
+  const limits = await Promise.all(
+    levels.map(async (thinking) => {
+      const request = { input: [], history, summarize, maxOutputTokens: 900 };
+      return (await bodyOf({ ...request, ...(thinking ? { thinking } : {}) })).max_tokens;
+    }),
+  );
+  assertEquals(limits, [16_000, 16_000, 64_000, 64_000]);
+});
+
+Deno.test('anthropicMessages has the API summarize only where the model can', () => {
+  const can = (apiId: string) => anthropicMessages.summarizes?.(apiId);
+  for (const apiId of [
+    'claude-haiku-5-5',
+    'claude-opus-5-6',
+    'claude-sonnet-4-6',
+    'claude-opus-4-7',
+  ])
+    assertEquals([apiId, can(apiId)], [apiId, true]);
+  for (const apiId of [
+    'claude-haiku-4-5-20251001',
+    'claude-sonnet-4-5',
+    'claude-opus-4-1-20250805',
+    'claude-sonnet-4-20250514',
+    'claude-3-7-sonnet-20250219',
+  ])
+    assertEquals([apiId, can(apiId)], [apiId, false]);
 });
 
 Deno.test('anthropicMessages places the cache breakpoint by mode', async () => {

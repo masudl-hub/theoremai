@@ -247,7 +247,10 @@ export function compactorHistory(
 }
 
 /** What the compactor returned: a summary, or why there is none. */
-export type CompactorRun =
+export type CompactorRun = {
+  /** Why the provider's own summary failed, when the compactor ran in its place. */
+  providerFailure?: CompactionFailure;
+} & (
   | {
       summary: string;
       droppedMedia: number;
@@ -255,7 +258,8 @@ export type CompactorRun =
       /** The state for the summary and `toRetain`, when the provider wrote the summary itself. */
       providerState?: ProviderCheckpoint;
     }
-  | { failure: CompactionFailure; droppedMedia: number; tokens?: TurnTokens };
+  | { failure: CompactionFailure; droppedMedia: number; tokens?: TurnTokens }
+);
 
 /**
  * The history after one compaction. A failed compactor never leaves a hollow
@@ -273,6 +277,7 @@ export function compactionResult(
     toCompact: split.toCompact,
     droppedMedia: run.droppedMedia,
     ...(run.tokens ? { tokens: run.tokens } : {}),
+    ...(run.providerFailure ? { providerFailure: run.providerFailure } : {}),
   };
   if ('summary' in run) {
     return {

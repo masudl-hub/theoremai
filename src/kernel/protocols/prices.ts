@@ -110,6 +110,19 @@ function hasModalityRates(rates: Readonly<Record<string, number>> | undefined): 
 }
 
 /**
+ * Whether the call holds a token whose rate depends on its modality, and whose modality the
+ * provider did not say. It gives none for a written token.
+ */
+function rateUnknown(rates: Rates, tokens: TurnTokens, cached: number, written: number): boolean {
+  const modalInput = hasModalityRates(rates.byModality?.input);
+  const modalCached = modalInput || hasModalityRates(rates.byModality?.cachedInput);
+  return (
+    (modalInput && (written > 0 || !typesKnown(tokens.input, tokens.byModality?.input))) ||
+    (modalCached && !typesKnown(cached, tokens.byModality?.cached))
+  );
+}
+
+/**
  * The cost of one call from its tokens, or nothing for a model the table doesn't price. Nothing,
  * too, when the model's input or cached rate depends on the modality and the provider's shares do
  * not account for every input or cached token: a token of unknown type has no known price.
@@ -126,18 +139,10 @@ export function costFromPrices(
   // why: a price with no cached rate bills a cached token as any other input token.
   const cached = rates.cachedInput === undefined ? 0 : Math.min(tokens.cached ?? 0, tokens.input);
   const cachedShares = cached > 0 ? tokens.byModality?.cached : undefined;
-  const modalInput = hasModalityRates(rates.byModality?.input);
-  // invariant: no guessed rate. A token whose modality is unknown, where the rate depends on it, leaves the call unpriced.
-  if (modalInput && !typesKnown(tokens.input, tokens.byModality?.input)) return undefined;
-  if (
-    (modalInput || hasModalityRates(rates.byModality?.cachedInput)) &&
-    !typesKnown(cached, cachedShares)
-  )
-    return undefined;
   const written =
     rates.cacheWrite === undefined ? 0 : Math.min(tokens.cacheWrite ?? 0, tokens.input - cached);
-  // invariant: no guessed rate. A provider gives no modality for a written token, so where the input rate depends on it the call stays unpriced.
-  if (modalInput && written > 0) return undefined;
+  // invariant: no guessed rate. A token whose modality is unknown, where the rate depends on it, leaves the call unpriced.
+  if (rateUnknown(rates, tokens, cached, written)) return undefined;
   const usd =
     (sideUsd(cached, rates.cachedInput ?? 0, rates.byModality?.cachedInput, cachedShares) +
       sideUsd(

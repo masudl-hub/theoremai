@@ -994,6 +994,30 @@ Deno.test('applyTurnEventsToSession stores tool snapshot and promoted ids', () =
   assertEquals(session.toolSnapshot?.visible, ['record_lookup']);
   assertEquals(session.gatedTool, null);
 });
+Deno.test('applyTurnEventsToSession takes the checkpoint a compaction left', () => {
+  const compaction: TurnEvent = {
+    type: 'compaction',
+    timing: 'before',
+    meter: 'history',
+    tokensBefore: 600,
+    unknownMedia: 0,
+    messagesBefore: 4,
+    messagesAfter: 1,
+    outcome: 'compacted',
+    history: [],
+    droppedMedia: 0,
+  };
+  const before = {
+    ...emptyInterfaceTurnSession(),
+    providerState: { ...checkpointFixture, version: 9 },
+  };
+  assertEquals(
+    applyTurnEventsToSession(before, [{ ...compaction, providerState: checkpointFixture }])
+      .providerState,
+    checkpointFixture,
+  );
+  assertEquals(applyTurnEventsToSession(before, [compaction]).providerState?.version, 9);
+});
 Deno.test('applyTurnEventsToSession captures checkpoints and input tokens', () => {
   const session = applyTurnEventsToSession(emptyInterfaceTurnSession(), [
     { type: 'tokens', tokens: { input: 42, output: 1, total: 43 }, interactionId: 'ix_1' },

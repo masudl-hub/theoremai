@@ -192,6 +192,15 @@ function answerResults(reply: readonly JsonObject[]): JsonObject[] {
   );
 }
 
+/**
+ * What closes a reply that ended the turn with calls, after their results.
+ *
+ * invariant: probed 2026-12-26: the API joins two user messages in a row, so without this the next
+ * question joins the results, and a summary that ends on them breaks every later signature. Its
+ * words never change: they stand in the prefix every later signature is bound to.
+ */
+const ANSWER_CLOSED: JsonObject[] = [{ type: 'text', text: 'Done.' }];
+
 /** A user message as it first went out, when its words are still the same. */
 function askedBlocks(message: TurnHistoryMessage, sent: SentText | undefined): JsonObject[] {
   const blocks = contentBlocks(historyMessageParts(message));
@@ -265,7 +274,11 @@ function wireMessages(
       }
       since.set(reply, out.slice(replyEnd));
       push('assistant', reply.content);
-      if (!message.tool_calls) push('user', answerResults(reply.content));
+      const answered = message.tool_calls ? [] : answerResults(reply.content);
+      if (answered.length > 0) {
+        push('user', answered);
+        push('assistant', ANSWER_CLOSED);
+      }
       replyEnd = out.length;
     }
     // why: a later system message goes on the user's side; only some models take one mid-conversation.
@@ -378,8 +391,7 @@ export function summaryRequest(
  * the summary message now stands, then the replies after them.
  *
  * invariant: probed 2026-12-26: thinking in the messages that directly follow the summarized ones
- * stays good behind the block, as long as those were sent as they were when Claude wrote it. After
- * an answer given through a tool none does: the API joins that call's result to the next question.
+ * stays good behind the block, as long as those were sent as they were when Claude wrote it.
  */
 export async function savedSummary(
   request: ProtocolRequest<SavedReplies>,
@@ -391,13 +403,7 @@ export async function savedSummary(
       entry.at < messages ? [] : [{ ...entry, at: entry.at - messages + 1 }],
     );
   const whole = await promptOf({ ...request, input: [] });
-  const last = whole.replies.find(({ at }) => at === messages - 1);
-  const joined = last !== undefined && answerResults(last.content).length > 0;
-  const kept = moved(whole.replies);
-  const replies = [
-    { at: 0, content: [block], since: '' },
-    ...(joined ? kept.map(withoutThinking) : kept),
-  ];
+  const replies = [{ at: 0, content: [block], since: '' }, ...moved(whole.replies)];
   const asked = moved(whole.asked);
   const summary: TurnHistoryMessage = { role: 'assistant', content: '' };
   const history = [summary, ...(request.history ?? []).slice(messages)];

@@ -1767,7 +1767,7 @@ On a turn that answers by tool:
 - The step that `turnBehaviour.atStepLimit: 'answer'` leaves without tools still has the answer tool.
 - A turn that ends without the call is repaired while `outputs.validation.maxRetries` has a retry left. The repair's rejection is the label `structured.answer_missing`. With no retry left, the turn fails with a `bad_response` error and the stop `answer_missing`. The provider answered, so the stop does not blame it.
 - A call the output limit cuts off is repaired as below. The repair carries the call's input as the model wrote it.
-- The tool's description is the label `structured.answer_tool`.
+- The tool's description is the label `structured.answer_tool`. It tells the model to end every reply with the call, also when the reply needed no other tool.
 - A profile with `outputs.structured` cannot offer a tool of its own named as `ANSWER_TOOL`. The turn throws a `config` error.
 
 A text or structured turn repairs a call cut at `length` only when the profile's `turnBehaviour.resumption.autoContinue` names `length`. It repairs up to `maxContinues` times (once when unset), and those repairs count against the same `maxContinues` as resent failed calls. Without `length` in `autoContinue`, nothing is sent again: a cut text reply stops at `length`, and a cut call or structured reply fails with `bad_response`. The repair sends back what the model wrote before the cut, with a rejection and guidance that depend on what was cut:
@@ -2116,8 +2116,8 @@ A protocol whose API can write the summary does so in place of that turn, when
 the profile compacts itself, the turn has saved provider state, and the split
 retains something. The request keeps the agent's instructions and tools, because
 the state is bound to them. The result then carries `providerState` for its
-`history`. If that request fails, the summary turn above runs. See
-[Anthropic](providers.md#anthropic).
+`history`. If that request fails, the summary turn above runs, and the result's
+`providerFailure` says why. See [Anthropic](providers.md#anthropic).
 
 Compaction applies to `runTurn` profiles (`text`, `image`, `speech`);
 `live` compacts with `live.contextCompression`.
@@ -2159,13 +2159,20 @@ never leaves a partial summary.
 `failure.errorInternal` holds why, for the builder only: `forClient` strips it
 for a visitor.
 
+`providerFailure` has the same fields for a summary that the provider's API did
+not give. It can stand beside any `outcome`, because the compactor then ran in
+its place. On `compacted`, it is the one sign that the kept turns lost their
+thinking.
+
 Errors only the host can fix are thrown, not failures: a compactor that throws
 or reports a `config`, `request`, `auth`, or `internal` error throws it from
 `runTurn` before the turn's model call, or from `compactHistory`. The host's
 abort is not a failure either: the turn ends `cancelled`, with no `compaction`
 event. The `theorem.compaction` trace event records `outcome`, the message
 counts, `dropped_media`, `failure_stop` / `failure_error` / `failure_reason` / `failure_empty` /
-`failure_unreadable` and the `summary`; `gen_ai.conversation.compacted` is set only on
+`failure_unreadable`, the same for the provider's own summary as
+`provider_failure_stop` / `provider_failure_error` / `provider_failure_reason` /
+`provider_failure_empty`, and the `summary`; `gen_ai.conversation.compacted` is set only on
 `compacted`.
 
 ### After-turn signal

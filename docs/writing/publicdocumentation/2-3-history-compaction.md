@@ -119,6 +119,7 @@ Compaction operates with deterministic rules to prevent data loss or context ove
 4. **Resilient Failure Handling**:
    * If a compactor fails and current tokens are **under `maxTokens`**, the history remains uncompacted (`outcome: 'deferred'`) so subsequent turns can reattempt compaction.
    * If tokens **exceed `maxTokens`**, `toCompact` is dropped entirely (`outcome: 'dropped'`) to ensure the primary turn does not crash on upstream context length limits.
+   * If Claude's API gives no summary, the agent writes it. The result's `providerFailure` says why, and Claude's thinking from the retained exchanges is lost.
 
 ---
 

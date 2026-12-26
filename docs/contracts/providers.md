@@ -420,13 +420,19 @@ If a message in the history changed, the protocol sends the thinking from before
 A tool with `keepsMedia: false` changes the history in this way, because the history does not hold its files. Only the thinking that followed the files in that turn is left out.
 
 When a profile compacts its own history, the API writes the summary and signs it, so the thinking of the kept turns goes back behind it (probed 2026-12-26). This applies to Claude 4.6 and later models.
-The summary request asks for at least 16,000 output tokens, and it and each later request that holds the summary carry the `compact-2026-09-04` beta header.
+The summary request asks for at least 16,000 output tokens, or 64,000 at the thinking levels `xhigh` and `max`. It and each later request that holds the summary carry the `compact-2026-09-04` beta header.
 The kept turns go back with no thinking in these cases:
 
 - The compaction names another `profile`, or the host shortens the history itself.
 - `previousExchanges` is `0` on a `before` compaction, so there are no kept turns.
-- The compaction request has no saved state, or the API refuses it. The agent then writes the summary as it does on other providers.
-- The summary ends on an answer given through the answer tool. The API joins that call's result to the next question, so no signature after it holds.
+- The history starts with a `system` message, or the part to summarize does not end with a finished reply.
+- The compaction request has no saved state, or the API gives no summary. The agent then writes the summary as it does on other providers.
+
+The API can refuse a summary request, or answer it with no summary, for example when Claude calls a tool in its place.
+The compaction result then has `providerFailure`, which says why. The empty answer's tokens count in the compaction's `tokens`.
+
+When a turn answers through the answer tool, the protocol sends that call's result, then a short reply from Claude: `Done.`.
+Without that reply, the API joins the result to the next question, and the thinking after a summary is refused (probed 2026-12-26).
 
 The API stores no conversation. A request that has a checkpoint and lacks the history it covers fails with a `request` error.
 On the last step of `atStepLimit: 'answer'`, the tools stay in the request with `tool_choice: none`, because the signatures are bound to them.

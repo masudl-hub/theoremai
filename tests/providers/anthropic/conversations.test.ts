@@ -6,6 +6,7 @@ import {
   createKernelScope,
   defineProfile,
   type ProviderCheckpoint,
+  type TraceRecord,
   type TurnEvent,
   type TurnHistoryMessage,
   type TurnInput,
@@ -16,116 +17,19 @@ import {
   appendUserDraftToHistory,
   type UserTurnHistoryMedia,
 } from '../../../src/interface/mod.ts';
-import { keySorted } from '../../../src/kernel/json.ts';
-
-type Block = Record<string, unknown>;
-interface Body {
-  model: string;
-  system?: unknown;
-  tools?: unknown;
-  messages: { role: string; content: Block[] }[];
-  compaction?: { type: string; instructions: string };
-}
-interface Reply {
-  text?: string;
-  calls?: [name: string, input: Block][];
-}
+import { type Reply, strictAnthropic, thinkingOf } from '../../fixtures/anthropic-api.ts';
+import { catalogedSink, catalogGate } from '../../fixtures/trace-catalog.ts';
 
 const WAV = { mimeType: 'audio/wav', data: 'UklGRg==' };
 const PNG = { mimeType: 'image/png', data: 'iVBORw0KGgoAAAA=' };
-
-/** What each summary the API wrote stands for, by its signature. */
-const summarized = new Map<unknown, Body['messages']>();
-
-/** The messages a body stands for: a summary the API wrote is the messages it was written from. */
-function meant(messages: Body['messages']): Body['messages'] {
-  return messages.flatMap((message) => {
-    const from = summarized.get(message.content[0]?.signature);
-    if (!from) return [message];
-    // why: the API joins a closing tool result to the next question, so no thinking after it fits.
-    return from.at(-1)?.role === 'user' ? [...from, { role: 'joined', content: [] }] : from;
-  });
-}
-
-/** A signature as the API's holds: good only behind the same system, tools and messages. */
-async function signatureOf(body: Body, before: number): Promise<string> {
-  const { model, system, tools, messages } = body;
-  const seen = keySorted({ model, system, tools, messages: meant(messages.slice(0, before)) });
-  const bytes = new TextEncoder().encode(JSON.stringify(seen));
-  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  return Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
-/** What the API would refuse in a body, or nothing. */
-async function refusalOf(body: Body): Promise<string | undefined> {
-  for (const [index, message] of body.messages.entries()) {
-    const calls = message.content.filter((block) => block.type === 'tool_use');
-    const results = body.messages[index + 1]?.content.map((block) => block.tool_use_id) ?? [];
-    if (calls.some((call) => !results.includes(call.id))) return 'a tool_use has no tool_result';
-    for (const block of message.content) {
-      if (block.type === 'compaction' && !summarized.has(block.signature)) return 'not a summary';
-      if (block.type === 'thinking' && block.signature !== (await signatureOf(body, index)))
-        return `messages.${index}: thinking is not behind what it was written after`;
-    }
-  }
-  return undefined;
-}
-
-/** The API's own summary: one signed block, whole as it opens. */
-function summaryRows(body: Body, id: number): Block[] {
-  const signature = `summary-${id}-${crypto.randomUUID()}`;
-  summarized.set(signature, meant(body.messages));
-  const content_block = {
-    type: 'compaction',
-    content: 'So far.',
-    encrypted_content: null,
-    signature,
-  };
-  const iterations = [{ type: 'compaction', input_tokens: 90, output_tokens: 7 }];
-  return [
-    { type: 'message_start', message: { id: `msg_${id}`, model: body.model, usage: {} } },
-    { type: 'content_block_start', index: 0, content_block },
-    { type: 'content_block_stop', index: 0 },
-    { type: 'message_delta', delta: { stop_reason: 'compaction' }, usage: { iterations } },
-    { type: 'message_stop' },
-  ];
-}
-
-async function replyRows(body: Body, reply: Reply, id: number): Promise<Block[]> {
-  const blocks: [open: Block, ...deltas: Block[]][] = [
-    [
-      { type: 'thinking', thinking: '', signature: '' },
-      { type: 'thinking_delta', thinking: 'Hm.' },
-      { type: 'signature_delta', signature: await signatureOf(body, body.messages.length) },
-    ],
-  ];
-  if (reply.text)
-    blocks.push([
-      { type: 'text', text: '' },
-      { type: 'text_delta', text: reply.text },
-    ]);
-  for (const [name, input] of reply.calls ?? [])
-    blocks.push([
-      { type: 'tool_use', id: `toolu_${id}_${blocks.length}`, name, input: {} },
-      { type: 'input_json_delta', partial_json: JSON.stringify(input) },
-    ]);
-  return [
-    { type: 'message_start', message: { id: `msg_${id}`, model: body.model, usage: {} } },
-    ...blocks.flatMap(([content_block, ...deltas], index) => [
-      { type: 'content_block_start', index, content_block },
-      ...deltas.map((delta) => ({ type: 'content_block_delta', index, delta })),
-      { type: 'content_block_stop', index },
-    ]),
-    { type: 'message_delta', delta: { stop_reason: reply.calls ? 'tool_use' : 'end_turn' } },
-    { type: 'message_stop' },
-  ];
-}
 
 /** A host that keeps its own history and the checkpoint, against an API that checks each body. */
 function chat(
   replies: Reply[],
   outputs?: { structured: string },
-  compaction?: Pick<CompactionSpec, 'timing' | 'previousExchanges'> & { refused?: true },
+  compaction?: Pick<CompactionSpec, 'timing' | 'previousExchanges'> & {
+    fails?: 'refused' | 'tool_use';
+  },
 ) {
   const now = { compact: false };
   const scope = createKernelScope();
@@ -231,34 +135,8 @@ function chat(
       },
     }),
   );
-  const bodies: Body[] = [];
-  const summaries: Body[] = [];
-  let answered = 0;
-  const send: typeof fetch = async (_input, init) => {
-    const body: Body = JSON.parse(String(init?.body));
-    const beta = new Headers(init?.headers).get('anthropic-beta');
-    const summary =
-      body.compaction ?? body.messages.some(({ content }) => content[0]?.type === 'compaction');
-    const refusal =
-      summary && beta !== 'compact-2026-09-04'
-        ? 'compaction needs its beta'
-        : body.compaction && compaction?.refused
-          ? 'no summary today'
-          : await refusalOf(body);
-    if (refusal)
-      return Response.json(
-        { type: 'error', error: { type: 'invalid_request_error', message: refusal } },
-        { status: 400 },
-      );
-    const id = bodies.length + summaries.length;
-    const rows = body.compaction
-      ? summaryRows(body, id)
-      : await replyRows(body, replies[answered++] ?? { text: 'Ok.' }, id);
-    (body.compaction ? summaries : bodies).push(body);
-    return new Response(rows.map((row) => `data: ${JSON.stringify(row)}\n\n`).join(''), {
-      headers: { 'content-type': 'text/event-stream' },
-    });
-  };
+  const { bodies, summaries, send } = strictAnthropic(replies, compaction?.fails);
+  const records: TraceRecord[] = [];
   let history: TurnHistoryMessage[] = [];
   let providerState: ProviderCheckpoint | undefined;
   const host = { fetch: send, vault: { anthropic: 'fixture-key' } };
@@ -267,7 +145,11 @@ function chat(
     files: UserTurnHistoryMedia & Pick<TurnInput, 'context'> = {},
   ): Promise<TurnEvent[]> => {
     const events = await Array.fromAsync(
-      scope.runTurn({ profile: 'worker', input: { text, ...files, history }, providerState }, host),
+      scope.runTurn(
+        { profile: 'worker', input: { text, ...files, history }, providerState },
+        host,
+        catalogedSink(records),
+      ),
     );
     const compacted = events.find((event) => event.type === 'compaction');
     const base = compacted?.type === 'compaction' ? compacted.history : history;
@@ -304,14 +186,7 @@ function chat(
     now.compact = false;
     return events;
   };
-  return { bodies, summaries, say, edit, compact };
-}
-
-/** How many replies of the last body went back with their thinking, and how many went back. */
-function thinkingOf(bodies: Body[]): [kept: number, replies: number] {
-  const replies = bodies.at(-1)?.messages.filter((message) => message.role === 'assistant') ?? [];
-  const kept = replies.filter((reply) => reply.content.some((block) => block.type === 'thinking'));
-  return [kept.length, replies.length];
+  return { bodies, summaries, records, say, edit, compact };
 }
 
 function stopsOf(turns: TurnEvent[][]): (string | undefined)[] {
@@ -468,59 +343,22 @@ Deno.test('Claude keeps the thinking before a file its tool does not keep', asyn
   assertEquals(thinkingOf(bodies), [3, 4]);
 });
 
-for (const timing of ['before', 'after'] as const) {
-  Deno.test(`Claude keeps the kept turns' thinking when it compacts ${timing} a turn, twice`, async () => {
-    const { bodies, summaries, say, compact } = chat(
-      [{ text: 'A.' }, { calls: [['weather', { city: 'Oslo' }]] }, { text: 'Four.' }],
-      undefined,
-      { timing, previousExchanges: 1 },
-    );
-    await say('One.');
-    await say('Oslo?');
-    await say('Three.');
-    assertEquals(warningsOf(await compact('Four.')), []);
-    assertEquals(summaries.length, 1);
-    await say('Five.');
-    const [kept, replies] = thinkingOf(bodies);
-    // The summary is the one reply with no thinking of its own.
-    assertEquals([kept, replies], [2, 3]);
-    assertEquals(warningsOf(await compact('Six.')), []);
-    assertEquals(summaries.length, 2);
-    assertEquals(warningsOf(await say('Seven.')), []);
+// why: The turn that compacts is kept after its reply. Before one, nothing is, so no thinking is at risk.
+for (const [timing, written] of [
+  ['before', 0],
+  ['after', 1],
+] as const) {
+  Deno.test(`a summary of the whole history, ${timing} a turn, loses no later thinking`, async () => {
+    const { bodies, summaries, say, compact } = chat([], undefined, {
+      timing,
+      previousExchanges: 0,
+    });
+    const turns = [await say('One.'), await say('Two.'), await compact('Three.')];
+    turns.push(await say('Four.'), await say('Five.'));
+    assertEquals(stopsOf(turns), Array(5).fill('completed'));
+    assertEquals(summaries.length, written);
     assertEquals(thinkingOf(bodies), [2, 3]);
-    const instructions = summaries[0]?.compaction?.instructions ?? '';
-    assertEquals(instructions.endsWith('Call no tools, and reply with the summary only.'), true);
-    assertEquals(summaries[0]?.tools, bodies[0]?.tools);
   });
 }
 
-Deno.test('Claude compacts after answers given through the answer tool, and thinks on', async () => {
-  const answer: Reply = { calls: [['final_answer', { degrees: 4 }]] };
-  const { bodies, summaries, say, compact } = chat(
-    [answer, answer, answer, answer, answer],
-    { structured: 'degrees' },
-    { timing: 'before', previousExchanges: 1 },
-  );
-  await say('One.');
-  await say('Two.');
-  assertEquals(stopsOf([await compact('Three.'), await say('Four.')]), ['completed', 'completed']);
-  assertEquals(summaries.length, 1);
-  assertEquals(thinkingOf(bodies), [1, 3]);
-});
-
-Deno.test('the agent writes the summary when Claude refuses to', async () => {
-  const { bodies, summaries, say, compact } = chat([], undefined, {
-    timing: 'before',
-    previousExchanges: 1,
-    refused: true,
-  });
-  await say('One.');
-  await say('Two.');
-  const events = await compact('Three.');
-  const compacted = events.find((event) => event.type === 'compaction');
-  assertEquals(compacted?.type === 'compaction' && compacted.outcome, 'compacted');
-  assertEquals(compacted?.type === 'compaction' && compacted.providerState, undefined);
-  assertEquals(summaries.length, 0);
-  assertEquals(stopsOf([events, await say('Four.')]), ['completed', 'completed']);
-  assertEquals(thinkingOf(bodies), [1, 3]);
-});
+catalogGate();

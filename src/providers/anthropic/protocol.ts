@@ -85,7 +85,9 @@ const NO_SUMMARY = /^claude-(3|(opus|sonnet|haiku)-4(-[0-5])?(-\d{8})?$)/;
 const SUMMARY_BETA = { 'anthropic-beta': 'compact-2026-09-04' };
 
 /** The fewest output tokens the API advises for a summary: thinking counts against them. */
-const SUMMARY_TOKENS = 16_000;
+function summaryTokens(level: ThinkingLevel | undefined): number {
+  return level === 'xhigh' || level === 'max' ? 64_000 : 16_000;
+}
 
 /** A streamed block, and its tool input as text while that arrives. */
 interface OpenBlock {
@@ -179,7 +181,7 @@ function summaryBody(
   );
   return {
     ...body,
-    max_tokens: Math.max(Number(body.max_tokens), SUMMARY_TOKENS),
+    max_tokens: Math.max(Number(body.max_tokens), summaryTokens(request.thinking)),
     compaction: { type: 'summarize', instructions },
   };
 }
@@ -386,7 +388,8 @@ async function summaryEnd(
 ): Promise<ProtocolEvent<SavedReplies>> {
   const block = [...reply.blocks.values()].find((open) => open.block.type === 'compaction')?.block;
   const written = reply.stop === 'compaction' && block?.content ? block : undefined;
-  // why: any other end, even `end_turn`, comes with no summary.
+  // why: any other end, even `end_turn`, comes with no summary. Its own kind would have the kernel
+  // repair a reply or run a tool, so the kind says only that it failed, and `native` says how.
   if (!written)
     return { type: 'done', stop: { kind: 'provider_error', native: reply.stop ?? 'none' } };
   return {

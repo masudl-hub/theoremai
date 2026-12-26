@@ -57,6 +57,28 @@ Deno.test('forClient strips errorInternal from guardrail events', () => {
   assertEquals(firstOf(forClientEvents([event]), 'guardrail')?.guardrail.errorInternal, undefined);
 });
 
+Deno.test('forClient strips errorInternal from both failures of a compaction', () => {
+  const failed = { stop: 'provider_error' as const, errorInternal: 'HTTP 400 at 10.0.0.7' };
+  const event: TurnEvent = {
+    type: 'compaction',
+    timing: 'before',
+    meter: 'history',
+    tokensBefore: 600,
+    unknownMedia: 0,
+    messagesBefore: 4,
+    messagesAfter: 4,
+    outcome: 'deferred',
+    history: [],
+    droppedMedia: 0,
+    failure: failed,
+    providerFailure: failed,
+  };
+  const client = firstOf([forClient(event)], 'compaction');
+  assertEquals(client?.failure, { stop: 'provider_error' });
+  assertEquals(client?.providerFailure, { stop: 'provider_error' });
+  assertEquals(event.providerFailure, failed);
+});
+
 Deno.test('forClient strips evidence.raw by default', () => {
   const event: TurnEvent = {
     type: 'evidence',

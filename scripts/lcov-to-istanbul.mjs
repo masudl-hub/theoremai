@@ -113,6 +113,7 @@ function sourceFunctions(path, source) {
           end: at(node.name?.getEnd() ?? start + 1),
         },
         loc: { start: at(start), end: at(node.getEnd()) },
+        span: { start, end: node.getEnd() },
         statementLine: statement ? at(statement.getStart(tree)).line : null,
       });
     }
@@ -122,15 +123,21 @@ function sourceFunctions(path, source) {
   return found;
 }
 
+/** The hits the lcov lists for a function by name: undefined for one it does not list. */
+function namedHits({ names, loc }, functions) {
+  return names
+    .map((name) => functions.get(functionKey(loc.start.line, name)))
+    .find((hits) => hits !== undefined);
+}
+
 /**
  * What the runs measured for a function, or null when the lcov does not say.
  * An arrow without a block has no line of its own: Deno's lcov gives even the later lines of an
  * uncalled one the hits of the code around it.
  */
-function functionHits({ names, loc, statementLine }, { functions, lines }) {
-  const recorded = names
-    .map((name) => functions.get(functionKey(loc.start.line, name)))
-    .find((hits) => hits !== undefined);
+function functionHits(fn, { functions, lines }) {
+  const recorded = namedHits(fn, functions);
+  const { loc, statementLine } = fn;
   if (recorded !== undefined) return Number.isNaN(recorded) ? null : recorded;
   if (statementLine === null || statementLine === loc.start.line) return null;
   for (let line = statementLine; line < loc.end.line; line++) {
@@ -139,11 +146,35 @@ function functionHits({ names, loc, statementLine }, { functions, lines }) {
   return null;
 }
 
-function toIstanbul(path, source, file) {
-  const measured = (source === null ? [] : sourceFunctions(path, source))
-    .map((fn) => ({ ...fn, hits: functionHits(fn, file) }))
+function contains(outer, inner) {
+  return outer !== inner && outer.start <= inner.start && inner.end <= outer.end;
+}
+
+/**
+ * The file's functions and lines with their hits. Nothing in a function listed by name with 0 hits
+ * ran: not the functions inside it, and not its lines after the first, which it shares.
+ * why: only a listed 0 says so. A line can have 0 hits when just a part of it did not run.
+ */
+function measure(functions, file) {
+  const neverRan = functions.filter((fn) => namedHits(fn, file.functions) === 0);
+  const measured = functions
+    .map((fn) => ({
+      ...fn,
+      hits: neverRan.some(({ span }) => contains(span, fn.span)) ? 0 : functionHits(fn, file),
+    }))
     .filter((fn) => fn.hits !== null);
-  const statements = [...file.lines].sort(([a], [b]) => a - b);
+  const statements = [...file.lines]
+    .map(([line, hits]) => {
+      const unrun = neverRan.some(({ loc }) => loc.start.line < line && line <= loc.end.line);
+      return [line, unrun ? 0 : hits];
+    })
+    .sort(([a], [b]) => a - b);
+  return { measured, statements };
+}
+
+function toIstanbul(path, source, file) {
+  const functions = source === null ? [] : sourceFunctions(path, source);
+  const { measured, statements } = measure(functions, file);
   const indexed = (rows, value) =>
     Object.fromEntries(rows.map((row, i) => [String(i), value(row, i)]));
   return {

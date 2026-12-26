@@ -77,12 +77,50 @@ Deno.test('a method is placed at its name, and an unnamed function has the hits 
   }
 });
 
-Deno.test('an uncalled function on a line that ran is never reported as run', async () => {
+type FileCoverage = {
+  statementMap: Record<string, { start: { line: number } }>;
+  s: Record<string, number>;
+  fnMap: Record<string, { name: string }>;
+  f: Record<string, number>;
+};
+
+/** What the script writes for `source` from Deno's own coverage of a test that runs `body`. */
+async function covered(source: string, body: string) {
   const directory = await Deno.makeTempDir();
+  const run = async (command: string, args: string[], cwd?: string) => {
+    const result = await new Deno.Command(command, { args, cwd }).output();
+    assertEquals(result.code, 0, new TextDecoder().decode(result.stderr));
+  };
   try {
+    await Deno.writeTextFile(`${directory}/lines.ts`, source);
     await Deno.writeTextFile(
-      `${directory}/lines.ts`,
-      `export function outer() {
+      `${directory}/lines.test.ts`,
+      `import * as lines from './lines.ts';\nDeno.test('t', () => { ${body} });\n`,
+    );
+    await run('deno', ['test', '--no-check', '--coverage=v8', 'lines.test.ts'], directory);
+    await run('deno', ['coverage', 'v8', '--lcov', '--output=input.lcov'], directory);
+    await run('node', [
+      'scripts/lcov-to-istanbul.mjs',
+      `${directory}/input.lcov`,
+      `${directory}/output.json`,
+    ]);
+    const files: [string, FileCoverage][] = Object.entries(
+      JSON.parse(await Deno.readTextFile(`${directory}/output.json`)),
+    );
+    const data = files.find(([path]) => path.endsWith('/lines.ts'))?.[1];
+    if (!data) throw new Error('no coverage was written for lines.ts');
+    return {
+      functions: Object.entries(data.fnMap).map(([id, { name }]) => [name, data.f[id]]),
+      lines: Object.entries(data.statementMap).map(([id, { start }]) => [start.line, data.s[id]]),
+    };
+  } finally {
+    await Deno.remove(directory, { recursive: true });
+  }
+}
+
+Deno.test('an uncalled function on a line that ran is never reported as run', async () => {
+  const { functions } = await covered(
+    `export function outer() {
   const o = { go: () => 1, 'q-r': () => 2, get z() { return 3; } };
   return [o, [].map((n) => n)];
 }
@@ -102,40 +140,45 @@ export const later = [].map((n) =>
 export const twins = [{ a: () => 5 }, { a: () => 6 }];
 twins[0].a();
 `,
-    );
-    await Deno.writeTextFile(
-      `${directory}/lines.test.ts`,
-      `import { Kept, outer, Page } from './lines.ts';\nDeno.test('t', () => { outer(); new Page(); new Kept(); });\n`,
-    );
-    const run = async (command: string, args: string[], cwd?: string) => {
-      const result = await new Deno.Command(command, { args, cwd }).output();
-      assertEquals(result.code, 0, new TextDecoder().decode(result.stderr));
-    };
-    await run('deno', ['test', '--no-check', '--coverage=v8', 'lines.test.ts'], directory);
-    await run('deno', ['coverage', 'v8', '--lcov', '--output=input.lcov'], directory);
-    await run('node', [
-      'scripts/lcov-to-istanbul.mjs',
-      `${directory}/input.lcov`,
-      `${directory}/output.json`,
-    ]);
-    const files: [
-      string,
-      { fnMap: Record<string, { name: string }>; f: Record<string, number> },
-    ][] = Object.entries(JSON.parse(await Deno.readTextFile(`${directory}/output.json`)));
-    const data = files.find(([path]) => path.endsWith('/lines.ts'))?.[1];
-    assertEquals(
-      Object.entries(data?.fnMap ?? {}).map(([id, { name }]) => [name, data?.f[id]]),
-      [
-        ['outer', 1],
-        ['go', 0],
-        ['q-r', 0],
-        ['get z', 0],
-        ['draw', 0],
-        ['pick', 0],
-        ['Kept', 1],
-      ],
-    );
-  } finally {
-    await Deno.remove(directory, { recursive: true });
-  }
+    'lines.outer(); new lines.Page(); new lines.Kept();',
+  );
+  assertEquals(functions, [
+    ['outer', 1],
+    ['go', 0],
+    ['q-r', 0],
+    ['get z', 0],
+    ['draw', 0],
+    ['pick', 0],
+    ['Kept', 1],
+  ]);
+});
+
+Deno.test('nothing inside a function that never ran is reported as run', async () => {
+  const { functions, lines } = await covered(
+    `export const wrapped = (n: number) =>
+  n > 1 ? 'many' : 'one';
+export function idle(rows: number[]) {
+  const short = rows.map((n) => n + 1);
+  return short.map((n) =>
+    n > 1 ? 'many' : 'one'
+  );
+}
+export function busy(rows: number[]) {
+  if (rows.length === 0) return [];
+  return rows.map((n) => n + 1);
+}
+`,
+    'lines.busy([1]);',
+  );
+  assertEquals(functions, [
+    ['wrapped', 0],
+    ['idle', 0],
+    ['(anonymous_2)', 0],
+    ['(anonymous_3)', 0],
+    ['busy', 1],
+  ]);
+  assertEquals(
+    lines.filter(([line]) => [2, 4, 5, 6, 8].includes(Number(line))),
+    [2, 4, 5, 6, 8].map((line) => [line, 0]),
+  );
 });

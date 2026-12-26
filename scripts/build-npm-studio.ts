@@ -28,7 +28,6 @@ type StudioManifest = {
   exports: Record<string, string>;
   dependencies: Record<string, string>;
   peerDependencies: Record<string, string>;
-  devDependencies: Record<string, string>;
 };
 
 const manifest: StudioManifest = JSON.parse(await Deno.readTextFile(`${studioDir}/package.json`));
@@ -105,8 +104,7 @@ const pkg = {
   exports: Object.fromEntries(
     Object.entries(manifest.exports).flatMap(([entry, source]) => builtExports(entry, source)),
   ),
-  // The project's server reads and writes the project's TypeScript with the compiler.
-  dependencies: { ...manifest.dependencies, typescript: manifest.devDependencies.typescript },
+  dependencies: manifest.dependencies,
   peerDependencies: {
     ...manifest.peerDependencies,
     '@theoremjs/agents': version,

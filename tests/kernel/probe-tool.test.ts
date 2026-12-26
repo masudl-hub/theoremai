@@ -66,7 +66,7 @@ Deno.test('401 and 403 refuse a sent credential; without one, or for 402 and 500
 
 Deno.test('a redirect is followed as a call follows it, and the key stays with the first origin', async () => {
   const { sent, fetch } = service((one) =>
-    one.url.startsWith('https://api.station.example')
+    new URL(one.url).origin === 'https://api.station.example'
       ? new Response(null, { status: 302, headers: { location: 'https://cdn.example/devices' } })
       : new Response('[]'),
   );

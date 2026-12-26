@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { entriesForFile, lintDocsTruth, normalizePath, pathRuleMatches } from './graph.mjs';
+import {
+  entriesForFile,
+  lintDocsTruth,
+  normalizePath,
+  onlyDevInstallsDiffer,
+  pathRuleMatches,
+} from './graph.mjs';
 
 // why: No changed sections, so a touched doc counts as touched throughout and the working tree's own diff stays out of these cases.
 const WHOLE_DOCS = new Map();
@@ -10,6 +16,24 @@ test('pathRuleMatches supports trailing slash and globs', () => {
   assert.equal(pathRuleMatches('src/kernel/', 'src/providers/mod.ts'), false);
   assert.equal(pathRuleMatches('src/providers/*.ts', 'src/providers/mod.ts'), true);
   assert.equal(pathRuleMatches('src/**/stop.ts', 'src/kernel/stop.ts'), true);
+});
+
+test('only devDependencies and overrides leave a package.json the same for its docs', () => {
+  const manifest = (fields) =>
+    JSON.stringify({ name: 'p', peerDependencies: { zod: '1' }, ...fields });
+  const before = manifest({ devDependencies: { a: '1' } });
+  assert.equal(
+    onlyDevInstallsDiffer(before, manifest({ devDependencies: { a: '2' }, overrides: { b: '1' } })),
+    true,
+  );
+  for (const change of [
+    { dependencies: { c: '1' } },
+    { peerDependencies: { zod: '2' } },
+    { exports: './mod.js' },
+    { scripts: { build: 'x' } },
+  ]) {
+    assert.equal(onlyDevInstallsDiffer(before, manifest(change)), false, JSON.stringify(change));
+  }
 });
 
 test('providers owns openrouter adapter modules', async () => {

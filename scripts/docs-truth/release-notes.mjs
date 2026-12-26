@@ -2,7 +2,10 @@
 /**
  * Release notes lint: the version in package.json has its notes in docs/releases/v<version>.md,
  * and every notes file there keeps the pattern in docs/releases/README.md. The publish workflow
- * posts the file as the GitHub release, so a release can never go out without its notes.
+ * writes the GitHub release from the file, so a release can never go out without its notes.
+ *
+ * Usage: node scripts/docs-truth/release-notes.mjs             lint every notes file
+ *        node scripts/docs-truth/release-notes.mjs body X.Y.Z  print the GitHub release body
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,6 +15,27 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const NOTES_DIR = 'docs/releases';
 
 export const SECTIONS = ['Summary', "What's New", "What's Fixed", 'Breaking Changes', 'Notes'];
+
+const RELEASE_SECTIONS = ['Summary', 'Breaking Changes', 'Notes'];
+// GitHub refuses a release body over this many characters (HTTP 422, 2026-12-26).
+const GITHUB_BODY_MAX = 125_000;
+
+function sectionBodies(text) {
+  return text.split(/^## .*$/m).slice(1);
+}
+
+/** The GitHub release's text: what a builder decides an upgrade on, and a link to the whole file. */
+export function releaseBody(text, version) {
+  const file = `https://github.com/masudl-hub/theoremai/blob/v${version}/${NOTES_DIR}/v${version}.md`;
+  // A link in the file is relative to it, and the release page is somewhere else.
+  const bodies = sectionBodies(text).map((body) =>
+    body.replace(/\]\(([^)\s]+)\)/g, (_, href) => `](${new URL(href, file).href})`),
+  );
+  const sections = RELEASE_SECTIONS.map(
+    (section) => `## ${section}\n\n${bodies[SECTIONS.indexOf(section)].trim()}`,
+  );
+  return `${[...sections, `[Everything new and fixed in v${version}](${file})`].join('\n\n')}\n`;
+}
 
 /** The ways one notes file breaks the pattern; an empty list when it keeps it. */
 export function notesProblems(text, version) {
@@ -27,7 +51,7 @@ export function notesProblems(text, version) {
     );
     return problems;
   }
-  const bodies = text.split(/^## .*$/m).slice(1);
+  const bodies = sectionBodies(text);
   SECTIONS.forEach((section, index) => {
     if (!bodies[index]?.trim())
       problems.push(`"## ${section}" is empty; write "None." when there is nothing`);
@@ -35,10 +59,16 @@ export function notesProblems(text, version) {
   if (/github\.com\/[^\s)]+\/pull\/\d+/.test(text)) {
     problems.push('the notes list pull requests; say what changed for the builder instead');
   }
+  const { length } = releaseBody(text, version);
+  if (length > GITHUB_BODY_MAX) {
+    problems.push(
+      `the GitHub release (${RELEASE_SECTIONS.join(', ')}) is ${length} characters; GitHub takes ${GITHUB_BODY_MAX}`,
+    );
+  }
   return problems;
 }
 
-function main() {
+function lint() {
   const { version } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const dir = path.join(ROOT, NOTES_DIR);
   const files = fs.existsSync(dir)
@@ -61,4 +91,11 @@ function main() {
   if (errors.length > 0) process.exitCode = 1;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [command, version] = process.argv.slice(2);
+  if (command === undefined) lint();
+  else if (command === 'body' && version) {
+    const notes = fs.readFileSync(path.join(ROOT, NOTES_DIR, `v${version}.md`), 'utf8');
+    process.stdout.write(releaseBody(notes, version));
+  } else throw new Error('usage: release-notes.mjs [body <version>]');
+}

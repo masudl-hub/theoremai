@@ -1,6 +1,7 @@
 /** Deterministic: no waivers, no LLM. Ownership, evidence, and freshness only. */
 
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { access, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -460,6 +461,32 @@ export async function collectChangedSectionsByDoc(
   return changedSectionsByDoc;
 }
 
+/** Whether two versions of a package.json differ only in what installs this repo for development. */
+export function onlyDevInstallsDiffer(before, after) {
+  const published = (source) => {
+    const { devDependencies: _dev, overrides: _overrides, ...rest } = JSON.parse(source);
+    return JSON.stringify(rest);
+  };
+  return published(before) === published(after);
+}
+
+// why: npm ignores a published package's devDependencies and overrides, so no doc describes them,
+// and a security update of one has nothing to say in a README.
+function changesDocumentedFields(repoRoot, base, file) {
+  if (path.posix.basename(file) !== 'package.json') return true;
+  const forkPoint = readGit(repoRoot, ['merge-base', base, 'HEAD']).trim();
+  const before = forkPoint && readGit(repoRoot, ['show', `${forkPoint}:${file}`]);
+  if (!before) return true;
+  let after;
+  try {
+    after = readFileSync(path.resolve(repoRoot, file), 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return true;
+    throw error;
+  }
+  return !onlyDevInstallsDiffer(before, after);
+}
+
 export function collectChangedFiles(
   repoRoot,
   { base = process.env.THEOREM_DOCS_BASE ?? 'origin/main' } = {},
@@ -479,7 +506,9 @@ export function collectChangedFiles(
   for (const line of run(['ls-files', '--others', '--exclude-standard']).split('\n')) {
     if (line.trim()) files.add(normalizePath(line.trim()));
   }
-  return [...files].sort((a, b) => a.localeCompare(b));
+  return [...files]
+    .filter((file) => changesDocumentedFields(repoRoot, base, file))
+    .sort((a, b) => a.localeCompare(b));
 }
 
 export async function lintDocsTruth({

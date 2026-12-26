@@ -35,14 +35,14 @@ Deterministic document-health lint for THEOREM. No waivers. No LLM.
 | --- | --- |
 | Full ownership | Every production-root file has exactly one `owns` entry in `docs/_map.mjs` |
 | Schema validation | Manifest specifies `theorem.docs-truth/v1` schema |
-| Doc freshness | Changed existing production or explicitly mapped files require their owning or watching document in the diff. Deleted files are skipped. The base is `THEOREM_DOCS_BASE...HEAD` (default `origin/main`), plus staged and unstaged edits. |
+| Doc freshness | Changed existing production or explicitly mapped files require their owning or watching document in the diff. Deleted files are skipped. So is a `package.json` where only `devDependencies` or `overrides` changed, because no doc describes them. The base is `THEOREM_DOCS_BASE...HEAD` (default `origin/main`), plus staged and unstaged edits. |
 | Section freshness | Watches/`section_triggers` → specific `##` headings must change, read from one diff between the fork point with the base and the working tree, so uncommitted edits cannot shift a hunk into the wrong section. A caller that names its changed files may name the changed sections too |
 | Owned fallback | Owned files → at least one behavioral section hunk |
 | Evidence | ≥ `min_evidence_supports` supports (default 2); behavioral sections require `contract_test` or `validation` evidence |
 | Export drift | `deno doc` reads every name that a published entry point (each `deno.json` export) exports, `export *` included. Each name is in the `Symbols` or `Export` column of a table under `## Exported API` (or `###`) in the doc of the graph entry that owns that export. Names that come through `export type *`, or through `export *` from another published entry point, are covered by reference. Every name in that column is exported by some entry point. The root README's `## Public Entrypoints` table names each `deno.json` export, and only those (`export-drift.mjs`) |
 | README claims | The README's profile-type and provider tables equal the registered first-party providers and the protocols they serve. Each profile field path in its prose is a full catalog key. The host-profile guardrail line equals `HOST_GUARDRAIL_FIELDS`. Its `ts` examples type-check as one program (`tests/docs/readme.test.ts`) |
 | Copy lint | A string literal of ≥3 alphabetic words in `src/kernel` / `src/guardrails` / `src/interface` headless `react/src` (`client`, `components`, `hooks`), or `web/src` (`client`, `server`) fails outside `src/guardrails/labels.ts` (`copy-lint.mjs`). `react/src/ui` owns its wording and is not scanned. `// labels-exempt: <reason>` goes on the string line, or above it in the same statement; `labels-exempt-file: <reason>` goes in the first 40 lines of a non-runtime fixture module |
-| Release notes | `docs/releases/v<version>.md` exists for the `package.json` version. Every `docs/releases/v*.md` opens with `# v<version>`, then has the `##` sections Summary, What's New, What's Fixed, Breaking Changes, and Notes, in that order. No section is empty (`None.` when there is nothing) and no notes link a pull request (`release-notes.mjs`) |
+| Release notes | `docs/releases/v<version>.md` exists for the `package.json` version. Every `docs/releases/v*.md` opens with `# v<version>`, then has the `##` sections Summary, What's New, What's Fixed, Breaking Changes, and Notes, in that order. No section is empty (`None.` when there is nothing) and no notes link a pull request. Summary, Breaking Changes, and Notes make the GitHub release, and together they fit GitHub's limit of 125,000 characters (`release-notes.mjs`) |
 
 ## Package vs repo documentation
 
@@ -75,7 +75,7 @@ owned by those contracts for freshness — change code, update the matching cont
 | Root | Files |
 | --- | --- |
 | `mod.ts` | Package barrel (`@theoremjs/agents`) |
-| `package.json` | Published exports |
+| `package.json` | Published exports, peers and scripts. A change to `devDependencies` or `overrides` alone needs no doc |
 | `src/**/*.ts` | Kernel + adapters (live tree only; deleted paths skip freshness) |
 | `scripts/docs-truth/**/*.mjs` | Docs-truth linter; changes require the relevant section of this document. Its tests name their changed files and sections, so the working tree never reaches them |
 

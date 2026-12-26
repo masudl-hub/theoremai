@@ -76,3 +76,66 @@ Deno.test('a method is placed at its name, and an unnamed function has the hits 
     await Deno.remove(directory, { recursive: true });
   }
 });
+
+Deno.test('an uncalled function on a line that ran is never reported as run', async () => {
+  const directory = await Deno.makeTempDir();
+  try {
+    await Deno.writeTextFile(
+      `${directory}/lines.ts`,
+      `export function outer() {
+  const o = { go: () => 1, 'q-r': () => 2, get z() { return 3; } };
+  return [o, [].map((n) => n)];
+}
+export class Page {
+  draw = () => 4;
+}
+export class Kept {
+  static all = 1;
+  pick = () => 4;
+  constructor() {}
+}
+export const later = [].map((n) =>
+  String(
+    n,
+  )
+);
+export const twins = [{ a: () => 5 }, { a: () => 6 }];
+twins[0].a();
+`,
+    );
+    await Deno.writeTextFile(
+      `${directory}/lines.test.ts`,
+      `import { Kept, outer, Page } from './lines.ts';\nDeno.test('t', () => { outer(); new Page(); new Kept(); });\n`,
+    );
+    const run = async (command: string, args: string[], cwd?: string) => {
+      const result = await new Deno.Command(command, { args, cwd }).output();
+      assertEquals(result.code, 0, new TextDecoder().decode(result.stderr));
+    };
+    await run('deno', ['test', '--no-check', '--coverage=v8', 'lines.test.ts'], directory);
+    await run('deno', ['coverage', 'v8', '--lcov', '--output=input.lcov'], directory);
+    await run('node', [
+      'scripts/lcov-to-istanbul.mjs',
+      `${directory}/input.lcov`,
+      `${directory}/output.json`,
+    ]);
+    const files: [
+      string,
+      { fnMap: Record<string, { name: string }>; f: Record<string, number> },
+    ][] = Object.entries(JSON.parse(await Deno.readTextFile(`${directory}/output.json`)));
+    const data = files.find(([path]) => path.endsWith('/lines.ts'))?.[1];
+    assertEquals(
+      Object.entries(data?.fnMap ?? {}).map(([id, { name }]) => [name, data?.f[id]]),
+      [
+        ['outer', 1],
+        ['go', 0],
+        ['q-r', 0],
+        ['get z', 0],
+        ['draw', 0],
+        ['pick', 0],
+        ['Kept', 1],
+      ],
+    );
+  } finally {
+    await Deno.remove(directory, { recursive: true });
+  }
+});

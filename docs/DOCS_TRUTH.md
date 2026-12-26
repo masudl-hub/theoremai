@@ -35,7 +35,7 @@ Deterministic document-health lint for THEOREM. No waivers. No LLM.
 | --- | --- |
 | Full ownership | Every production-root file has exactly one `owns` entry in `docs/_map.mjs` |
 | Schema validation | Manifest specifies `theorem.docs-truth/v1` schema |
-| Doc freshness | Changed existing production or explicitly mapped files require their owning or watching document in the diff. Deleted files are skipped. So is a `package.json` where only `devDependencies` or `overrides` changed, because no doc describes them. The base is `THEOREM_DOCS_BASE...HEAD` (default `origin/main`), plus staged and unstaged edits. |
+| Doc freshness | Changed existing production or explicitly mapped files require their owning or watching document in the diff. Deleted files are skipped. So is a `package.json` where only `devDependencies` changed, or `overrides` of packages that the lockfile installs for development only: a builder never installs those. The base is `THEOREM_DOCS_BASE...HEAD` (default `origin/main`), plus staged and unstaged edits. |
 | Section freshness | Watches/`section_triggers` → specific `##` headings must change, read from one diff between the fork point with the base and the working tree, so uncommitted edits cannot shift a hunk into the wrong section. A caller that names its changed files may name the changed sections too |
 | Owned fallback | Owned files → at least one behavioral section hunk |
 | Evidence | ≥ `min_evidence_supports` supports (default 2); behavioral sections require `contract_test` or `validation` evidence |
@@ -75,7 +75,7 @@ owned by those contracts for freshness — change code, update the matching cont
 | Root | Files |
 | --- | --- |
 | `mod.ts` | Package barrel (`@theoremjs/agents`) |
-| `package.json` | Published exports, peers and scripts. A change to `devDependencies` or `overrides` alone needs no doc |
+| `package.json` | Published exports, peers and scripts. A change to `devDependencies`, or to an override of a development-only package, needs no doc |
 | `src/**/*.ts` | Kernel + adapters (live tree only; deleted paths skip freshness) |
 | `scripts/docs-truth/**/*.mjs` | Docs-truth linter; changes require the relevant section of this document. Its tests name their changed files and sections, so the working tree never reaches them |
 

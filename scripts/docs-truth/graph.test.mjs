@@ -18,21 +18,37 @@ test('pathRuleMatches supports trailing slash and globs', () => {
   assert.equal(pathRuleMatches('src/**/stop.ts', 'src/kernel/stop.ts'), true);
 });
 
-test('only devDependencies and overrides leave a package.json the same for its docs', () => {
-  const manifest = (fields) =>
-    JSON.stringify({ name: 'p', peerDependencies: { zod: '1' }, ...fields });
-  const before = manifest({ devDependencies: { a: '1' } });
-  assert.equal(
-    onlyDevInstallsDiffer(before, manifest({ devDependencies: { a: '2' }, overrides: { b: '1' } })),
-    true,
-  );
+test('only devDependencies and overrides of dev packages leave a package.json the same for its docs', () => {
+  const lock = JSON.stringify({
+    packages: {
+      'node_modules/@s/dev': { dev: true },
+      'node_modules/both': { dev: true },
+      'node_modules/shipped': {},
+      'node_modules/shipped/node_modules/both': {},
+    },
+  });
+  const version = (fields) => ({
+    manifest: JSON.stringify({ name: 'p', peerDependencies: { zod: '1' }, ...fields }),
+    lock,
+  });
+  const before = version({ devDependencies: { a: '1' } });
+  for (const change of [
+    { devDependencies: { a: '2' } },
+    { overrides: { '@s/dev': '1' } },
+    { overrides: { '@s/dev@^1': { shipped: '2' } } },
+  ]) {
+    assert.equal(onlyDevInstallsDiffer(before, version(change)), true, JSON.stringify(change));
+  }
   for (const change of [
     { dependencies: { c: '1' } },
     { peerDependencies: { zod: '2' } },
     { exports: './mod.js' },
     { scripts: { build: 'x' } },
+    { overrides: { shipped: '1' } },
+    { overrides: { both: '1' } },
+    { overrides: { 'not-in-the-lockfile': '1' } },
   ]) {
-    assert.equal(onlyDevInstallsDiffer(before, manifest(change)), false, JSON.stringify(change));
+    assert.equal(onlyDevInstallsDiffer(before, version(change)), false, JSON.stringify(change));
   }
 });
 

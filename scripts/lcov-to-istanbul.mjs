@@ -2,7 +2,8 @@
 // A file recorded more than once (several runs' lcov joined) has its hits summed.
 // The functions are the source's own, placed as Istanbul places them (a method's `decl` is its
 // name, an arrow's is its start), because Fallow finds a function's coverage by its position.
-// Deno's lcov lists only named functions; an unnamed one has the hits of its first recorded line.
+// Deno's lcov lists only named functions. One it does not list has the hits of its first statement's
+// line, when that line is its own; otherwise it is left out, and Fallow estimates its coverage.
 // The output is written whole or not at all: a concurrent reader never sees half a file.
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, extname } from 'node:path';
@@ -33,15 +34,22 @@ function functionKey(line, name) {
   return `${line}:${name}`;
 }
 
-/** Adds one lcov record to the file's sums. FNDA names no line, so the nth FNDA is the nth FN. */
+/**
+ * Adds one lcov record to the file's sums. FNDA names no line, so the nth FNDA is the nth FN.
+ * Functions that share a line and a name cannot be told apart: unequal hits make the sum NaN.
+ */
 function readRecord(rows, { functions, lines }) {
   const starts = rows.filter((row) => row.startsWith('FN:')).map((row) => fields(row, 'FN:'));
   const counts = rows.filter((row) => row.startsWith('FNDA:')).map((row) => fields(row, 'FNDA:'));
-  counts.forEach(([hits, name], index) => {
+  const run = new Map();
+  counts.forEach(([raw, name], index) => {
     const [line, declared] = starts[index] ?? [];
     if (declared !== name) throw new Error(`lcov: FNDA ${index} is ${name}, its FN is ${declared}`);
-    add(functions, functionKey(line, name), hitCount(hits));
+    const key = functionKey(line, name);
+    const hits = hitCount(raw);
+    run.set(key, (run.get(key) ?? hits) === hits ? hits : Number.NaN);
   });
+  for (const [key, hits] of run) add(functions, key, hits);
   for (const row of rows) {
     if (!row.startsWith('DA:')) continue;
     const [line, hits] = fields(row, 'DA:');
@@ -72,6 +80,20 @@ async function readSource(path) {
   }
 }
 
+/**
+ * The names V8 may give a function: its own, or that of the variable, property or field it is set
+ * to. V8 writes a field's name alone in one class and after the class name in another.
+ */
+function recordedNames(node) {
+  const { parent } = node;
+  if (ts.isConstructorDeclaration(node)) return parent.name ? [parent.name.text] : [];
+  const text = (node.name ?? (parent.initializer === node ? parent.name : null))?.text;
+  if (text === undefined) return [];
+  if (ts.isGetAccessor(node)) return [`get ${text}`];
+  if (ts.isSetAccessor(node)) return [`set ${text}`];
+  return ts.isPropertyDeclaration(parent) ? [text, `${parent.parent.name?.text}.${text}`] : [text];
+}
+
 function sourceFunctions(path, source) {
   const kind = ['.tsx', '.jsx'].includes(extname(path)) ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
   const tree = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, kind);
@@ -82,16 +104,16 @@ function sourceFunctions(path, source) {
   const found = [];
   const visit = (node) => {
     if (ts.isFunctionLike(node) && node.body) {
-      const named = node.name ?? (ts.isVariableDeclaration(node.parent) ? node.parent.name : null);
       const start = node.getStart(tree);
+      const statement = node.body.statements?.[0];
       found.push({
-        name: named?.getText(tree) ?? null,
+        names: recordedNames(node),
         decl: {
           start: at(node.name?.getStart(tree) ?? start),
           end: at(node.name?.getEnd() ?? start + 1),
         },
         loc: { start: at(start), end: at(node.getEnd()) },
-        bodyLine: at((node.body.statements?.[0] ?? node.body).getStart(tree)).line,
+        statementLine: statement ? at(statement.getStart(tree)).line : null,
       });
     }
     ts.forEachChild(node, visit);
@@ -100,11 +122,18 @@ function sourceFunctions(path, source) {
   return found;
 }
 
-/** What the runs measured for a function: null when no line of it was recorded. */
-function functionHits({ name, loc, bodyLine }, { functions, lines }) {
-  const recorded = functions.get(functionKey(loc.start.line, name));
-  if (recorded !== undefined) return recorded;
-  for (let line = bodyLine; line <= loc.end.line; line++) {
+/**
+ * What the runs measured for a function, or null when the lcov does not say.
+ * An arrow without a block has no line of its own: Deno's lcov gives even the later lines of an
+ * uncalled one the hits of the code around it.
+ */
+function functionHits({ names, loc, statementLine }, { functions, lines }) {
+  const recorded = names
+    .map((name) => functions.get(functionKey(loc.start.line, name)))
+    .find((hits) => hits !== undefined);
+  if (recorded !== undefined) return Number.isNaN(recorded) ? null : recorded;
+  if (statementLine === null || statementLine === loc.start.line) return null;
+  for (let line = statementLine; line < loc.end.line; line++) {
     if (lines.has(line)) return lines.get(line);
   }
   return null;
@@ -123,8 +152,8 @@ function toIstanbul(path, source, file) {
       start: { line, column: 0 },
       end: { line, column: 1 },
     })),
-    fnMap: indexed(measured, ({ name, decl, loc }, i) => ({
-      name: name ?? `(anonymous_${i})`,
+    fnMap: indexed(measured, ({ names, decl, loc }, i) => ({
+      name: names[0] ?? `(anonymous_${i})`,
       decl,
       loc,
     })),

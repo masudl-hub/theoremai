@@ -65,6 +65,8 @@ jobs:
         env:
           BASE: ${{ github.event.before }}
           CONFIG: stryker.${{ matrix.config }}.config.json
+        # why: turns on pipefail, so a failed git diff fails the step instead of reading as no changes.
+        shell: bash
         run: |
           # The config's own mutate globs, as git pathspecs.
           mapfile -t globs < <(jq -er '.mutate[]

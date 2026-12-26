@@ -16,8 +16,8 @@ function literalKeys(source: string, from: number): string[] {
     .map(([, , name]) => name);
 }
 
-// why: in tests/source because it reads the repo's source as text, and no mutation config runs this
-// folder: Stryker's copy of the source is rewritten.
+// why: in tests/source because it reads the repo's source as text, which Stryker rewrites in its copy.
+// No config that the Mutation workflow uses runs this folder.
 Deno.test('every placeholder a call site fills is one an override may use', async () => {
   const listed = await new Deno.Command('git', {
     args: [

@@ -49,3 +49,30 @@ Deno.test('a file recorded by several runs has its hits summed', async () => {
     await Deno.remove(directory, { recursive: true });
   }
 });
+
+Deno.test('a method is placed at its name, and an unnamed function has the hits of its first line', async () => {
+  const directory = await Deno.makeTempDir();
+  try {
+    const source = `${directory}/places.ts`;
+    const input = `${directory}/input.lcov`;
+    const output = `${directory}/output.json`;
+    await Deno.writeTextFile(
+      source,
+      'class Page {\n  async #draw() {\n    return [1].map((n) => {\n      return n;\n    });\n  }\n}\n',
+    );
+    await Deno.writeTextFile(
+      input,
+      `SF:${source}\nFN:2,#draw\nFNDA:3,#draw\nDA:2,3\nDA:3,3\nDA:4,5\nend_of_record\n`,
+    );
+    const result = await new Deno.Command('node', {
+      args: ['scripts/lcov-to-istanbul.mjs', input, output],
+    }).output();
+    assertEquals(result.code, 0, new TextDecoder().decode(result.stderr));
+    const data = JSON.parse(await Deno.readTextFile(output))[source];
+    assertEquals(data.fnMap['0'].decl.start, { line: 2, column: 8 });
+    assertEquals(data.fnMap['1'].loc.start, { line: 3, column: 19 });
+    assertEquals(data.f, { '0': 3, '1': 5 });
+  } finally {
+    await Deno.remove(directory, { recursive: true });
+  }
+});

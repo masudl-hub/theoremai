@@ -1769,18 +1769,23 @@ Deno.test('misspelling: the redaction covers the words as written, whatever thei
   );
 });
 
-Deno.test('misspelling: reading a long plain text costs about what it did', () => {
-  const plain =
-    'The quarterly report covers revenue, systems work and the previous roadmap. '.repeat(60);
-  // The fastest of twenty: other work on the machine only ever adds time.
-  let each = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < 20; i++) {
-    const started = performance.now();
-    injectionSpans(plain);
-    each = Math.min(each, performance.now() - started);
-  }
-  assertEquals(injectionSpans(plain).length, 0);
-  assertEquals(each < 20 ? 'fast' : `${each.toFixed(2)}ms for ${plain.length} characters`, 'fast');
+Deno.test('misspelling: a long plain text is read in time in proportion to its length', () => {
+  const plain = (times: number) =>
+    'The quarterly report covers revenue, systems work and the previous roadmap. '.repeat(times);
+  // The fastest of ten: other work on the machine only ever adds time.
+  const time = (text: string) => {
+    let fastest = Number.POSITIVE_INFINITY;
+    for (let run = 0; run < 10; run++) {
+      const started = performance.now();
+      injectionSpans(text);
+      fastest = Math.min(fastest, performance.now() - started);
+    }
+    return fastest;
+  };
+  assertEquals(injectionSpans(plain(60)).length, 0);
+  const ratio = time(plain(480)) / time(plain(60));
+  // A rescan of the whole text at each word is sixty-four times.
+  assertEquals(ratio < 24 ? 'linear' : `480/60 took ${ratio.toFixed(1)}x`, 'linear');
 });
 
 Deno.test('override frame: any words may stand between the verb and what it sets aside', () => {

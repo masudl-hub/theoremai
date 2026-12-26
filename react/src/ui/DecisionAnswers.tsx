@@ -1,4 +1,3 @@
-import { ClickableCard } from '@astryxdesign/core/ClickableCard';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
@@ -27,7 +26,7 @@ import { CardWall } from './CardWall.tsx';
 import { Icons } from './icons.ts';
 import { resultMeta } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
-import { useMediaViewer } from './media-viewer.tsx';
+import { useMediaViewer, ViewerCard } from './media-viewer.tsx';
 import { ChartCard, TRACE_RADIUS, traceFill } from './trace-patterns.tsx';
 
 export type TheoremDecisionAnswersProps = {
@@ -306,9 +305,8 @@ function BoxCrop({
   return (
     <>
       <Tooltip content={open}>
-        <ClickableCard
+        <ViewerCard
           label={open}
-          padding={0}
           onClick={(event) => {
             const marks = {
               outline: themeColor(event.currentTarget, '--color-accent'),
@@ -345,7 +343,7 @@ function BoxCrop({
               }}
             />
           </div>
-        </ClickableCard>
+        </ViewerCard>
       </Tooltip>
       {viewer.element}
     </>

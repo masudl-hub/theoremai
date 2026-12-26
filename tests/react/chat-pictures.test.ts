@@ -78,11 +78,14 @@ sizes.set(address(TALL), [420, 800]);
 
 /** What the page's viewer was opened on, newest last. */
 const opened: string[] = [];
+/** What held focus as the viewer was last drawn: Astryx's viewer gives focus back to it. */
+let opener: Element | null = null;
 /** How many items the page's viewer was last given. */
 let walked = 0;
 const viewer = (props: { media: readonly { src: string }[]; index: number }) => {
   walked = props.media.length;
   opened.push(props.media[props.index]?.src ?? '');
+  opener = document.activeElement;
   return null;
 };
 
@@ -159,6 +162,22 @@ Deno.test('a picture the person sent shows at half the column, at its own shape,
   assertEquals(widthOf(picture), CHAT_PICTURE_WIDTH);
   assertEquals(ratioOf(picture), 600 / 800);
   assert(await opens(picture), 'a tap opens it full size');
+  await page.end();
+});
+
+Deno.test('a press on a picture gives its card the focus, so the viewer returns there and not to the messages', async () => {
+  const page = await shown([
+    { id: 'u1', kind: 'user-text', text: 'Show me' },
+    { id: 'm1', kind: 'media', mimeType: 'image/png', data: PORTRAIT },
+  ]);
+  // A browser gives a press's focus to the nearest thing around it that takes focus: the messages.
+  page.host.tabIndex = 0;
+  page.host.focus();
+  const picture = page.host.querySelector<HTMLImageElement>('img[src^="data:"]');
+  assert(picture, 'the picture shows');
+  await act(() => picture.click());
+  assertEquals(opened.at(-1), picture.src);
+  assert(opener && opener === cardOf(picture)?.querySelector('button'), "the card's own button");
   await page.end();
 });
 

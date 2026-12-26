@@ -1,8 +1,8 @@
 import { AspectRatio } from '@astryxdesign/core/AspectRatio';
-import { ClickableCard } from '@astryxdesign/core/ClickableCard';
 import { HStack } from '@astryxdesign/core/HStack';
 import { VStack } from '@astryxdesign/core/VStack';
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
+import { ViewerCard } from './media-viewer.tsx';
 
 /**
  * How wide a column of pictures in the chat is: half the column, less half the gap between the two
@@ -82,17 +82,16 @@ function PictureCard(props: {
   // whole width, and draw it at none.
   const picture = `calc(${pixels}px + 2 * var(--border-width))`;
   return (
-    <ClickableCard
+    <ViewerCard
       label={props.label}
       onClick={props.onOpen}
-      padding={0}
       width={props.width}
       maxWidth={props.maxWidth !== undefined && props.maxWidth < pixels ? props.maxWidth : picture}
     >
       <AspectRatio ratio={props.shape.ratio} fit="cover">
         <img src={props.src} alt={props.alt} />
       </AspectRatio>
-    </ClickableCard>
+    </ViewerCard>
   );
 }
 

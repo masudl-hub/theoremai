@@ -1,5 +1,4 @@
 import { AspectRatio } from '@astryxdesign/core/AspectRatio';
-import { ClickableCard } from '@astryxdesign/core/ClickableCard';
 import { useLocale } from '@astryxdesign/core/i18n';
 import { Skeleton } from '@astryxdesign/core/Skeleton';
 import { VStack } from '@astryxdesign/core/VStack';
@@ -18,7 +17,7 @@ import { CardWall } from './CardWall.tsx';
 import { MediaGallery, ReferencedMedia, showsInGallery } from './ChatTranscript.tsx';
 import { keyNamer } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
-import { PageMediaViewer } from './media-viewer.tsx';
+import { PageMediaViewer, ViewerCard } from './media-viewer.tsx';
 import { keyedByContent } from './row-keys.ts';
 import { ShapedData } from './ShapedData.tsx';
 import { ChartCard } from './trace-patterns.tsx';
@@ -84,15 +83,11 @@ function ResultLead({
         ))}
         {images.map((image, index) => (
           <Arrive key={`image:${image.src}`}>
-            <ClickableCard
-              label={image.alt || 'Open image'}
-              padding={0}
-              onClick={() => setOpen(index)}
-            >
+            <ViewerCard label={image.alt || 'Open image'} onClick={() => setOpen(index)}>
               <AspectRatio ratio={4 / 3} fit="cover">
                 <img src={image.src} alt={image.alt} loading="lazy" />
               </AspectRatio>
-            </ClickableCard>
+            </ViewerCard>
           </Arrive>
         ))}
       </CardWall>

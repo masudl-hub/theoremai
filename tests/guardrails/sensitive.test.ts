@@ -336,9 +336,21 @@ Deno.test('sensitiveSpans finds an email address, whole', () => {
 });
 
 Deno.test('sensitiveSpans reads a long run of letters with no @ once', () => {
-  const started = performance.now();
-  sensitiveSpans(`${'a'.repeat(16000)} ${'a.'.repeat(8000)}`, ONLY('email'));
-  assertEquals(performance.now() - started < 50, true);
+  // The fastest of ten: other work on the machine only ever adds time.
+  const time = (length: number) => {
+    const text = `${'a'.repeat(length)} ${'a.'.repeat(length / 2)}`;
+    let fastest = Number.POSITIVE_INFINITY;
+    for (let run = 0; run < 10; run++) {
+      const started = performance.now();
+      sensitiveSpans(text, ONLY('email'));
+      fastest = Math.min(fastest, performance.now() - started);
+    }
+    return fastest;
+  };
+  time(16_000);
+  const ratio = time(128_000) / time(16_000);
+  // A scan from each letter to the end of the run is sixty-four times.
+  assertEquals(ratio < 24 ? 'linear' : `128k/16k took ${ratio.toFixed(1)}x`, 'linear');
 });
 
 Deno.test('sensitiveSpans finds a phone number in each shape', () => {

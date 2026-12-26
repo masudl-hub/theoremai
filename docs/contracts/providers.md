@@ -156,7 +156,8 @@ Reuse a protocol when the endpoint speaks it. An endpoint address alone does not
 | `endpoints` | The path for each profile type. A type with no entry is not served |
 | `operationNames` | The `gen_ai.operation.name` for each served profile type, e.g. `chat`. It must name each type in `endpoints` and no other. Use a GenAI semantic-conventions value where one applies |
 | `options` | Zod schema for binding options |
-| `continuation` | Optional version, state schema, the options that change what saved state means, and `afterAnswer`: the protocol goes on from a reply that ended in the answer tool's call |
+| `continuation` | Optional version, state schema, the options that change what saved state means, `afterAnswer`: the protocol goes on from a reply that ended in the answer tool's call, and `upTo`: the part of the state that still holds for the first messages of a history whose later messages changed |
+| `summarizes` | Optional: whether a named model's API can write the summary for a compaction itself. The kernel then sends the compaction to this protocol with `summarize` set. Absent: the compactor writes it |
 | `reasoning`, `custom` | Optional schemas for the reasoning data and custom content that it emits |
 | `framing` | Optional reader of the reply framing. Absent: SSE for a stream, one JSON row otherwise |
 | `error` | Optional typing of a failed answer. Absent: the kind follows the HTTP status (`kindOfHttpStatus`) |
@@ -415,8 +416,18 @@ Claude signs its thinking, and a signature holds only behind the same system tex
 The protocol saves each reply's blocks in the provider checkpoint and sends them back word for word.
 It also saves how each user message went out: the text with its tags, and its place among the files. The host's history has no tags and puts the files first. The files are not saved, so the history must still hold them.
 The thinking also stays after a tool that returned files, after a structured answer, and after a file that the API cannot read.
-A tool with `keepsMedia: false` is the exception. The history does not hold its files, so the turns after it send the earlier replies with no thinking.
-If anything before the replies changed, the protocol sends the same replies with no thinking. The API takes that, and refuses a signature that is out of place.
+If a message in the history changed, the protocol sends the thinking from before the change, and the replies after the change with no thinking. The API refuses a signature that is out of place. What Claude thinks on later turns goes back as before.
+A tool with `keepsMedia: false` changes the history in this way, because the history does not hold its files. Only the thinking that followed the files in that turn is left out.
+
+When a profile compacts its own history, the API writes the summary and signs it, so the thinking of the kept turns goes back behind it (probed 2026-12-26). This applies to Claude 4.6 and later models.
+The summary request asks for at least 16,000 output tokens, and it and each later request that holds the summary carry the `compact-2026-09-04` beta header.
+The kept turns go back with no thinking in these cases:
+
+- The compaction names another `profile`, or the host shortens the history itself.
+- `previousExchanges` is `0` on a `before` compaction, so there are no kept turns.
+- The compaction request has no saved state, or the API refuses it. The agent then writes the summary as it does on other providers.
+- The summary ends on an answer given through the answer tool. The API joins that call's result to the next question, so no signature after it holds.
+
 The API stores no conversation. A request that has a checkpoint and lacks the history it covers fails with a `request` error.
 On the last step of `atStepLimit: 'answer'`, the tools stay in the request with `tool_choice: none`, because the signatures are bound to them.
 
@@ -648,6 +659,7 @@ The kernel creates the checkpoint envelope and history hash. The protocol suppli
 | `keySlot` | The slot of the key that wrote the state |
 | `compatibilityKey` | Hash of the connection and the options the protocol keys its state on |
 | `coveredHistoryLength`, `coveredHistoryHash` | Portable history prefix represented by the native state, up to and including the step's own reply (its text, then its tool calls), as the turn's history holds it |
+| `coveredMessageHashes` | A hash of each covered message, for a protocol whose continuation has `upTo` |
 | `data` | Protocol state validated by its continuation schema |
 | `wireCallIds` | Optional map from Theorem tool-call IDs to upstream IDs |
 | `refusedMedia` | The file types that the provider named as unreadable (`types`), and its reasons (`said`). The next turn on the same provider and model leaves such files out of the history before its first call |
@@ -659,6 +671,7 @@ Interface helpers retain checkpoints separately from displayed history. A branch
 Protocol, provider, model, version, connection, key slot, or covered-history changes cause a mismatch.
 A change to the binding's `limits` keeps the checkpoint, because limits do not change what the state means.
 The kernel rebuilds from portable history and emits `provider_warning` with `provider_state_rebuilt` and the reason.
+When only the history changed and the protocol has `upTo`, the kernel keeps the state for the messages before the first change. It emits the warning only if a reply follows the change.
 A key fallback starts without saved state. A request with a checkpoint and no history then fails, because the turn needs the conversation.
 Set `providerContinuation.history` to `provider` when the provider's stored conversation is the only history: pass `providerState` alone, and a request that also carries history is a mismatch.
 With `'stateless'`, a request that carries history or a checkpoint is refused, and completion returns no checkpoint.

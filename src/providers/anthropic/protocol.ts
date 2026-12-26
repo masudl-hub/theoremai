@@ -19,17 +19,26 @@ import { structuredEvent } from '../shared/structured-output.ts';
 import { toolCallEvents } from '../shared/tool-args.ts';
 import { type StreamingToolCall, toolDraftEvents } from '../shared/tool-draft.ts';
 import {
+  holdsSummary,
   type Prompt,
   promptOf,
   type SavedReplies,
   savedReplies,
+  savedSummary,
+  savedUpTo,
+  summaryRequest,
   unreadableTypes,
 } from './messages.ts';
 import { outputSchema } from './schema.ts';
 
 const state: z.ZodType<SavedReplies> = z.strictObject({
+  head: z.string().min(1),
   replies: z.array(
-    z.strictObject({ at: z.number().int().min(0), content: z.array(jsonObjectSchema) }),
+    z.strictObject({
+      at: z.number().int().min(0),
+      content: z.array(jsonObjectSchema),
+      since: z.string().min(1),
+    }),
   ),
   asked: z.array(
     z.strictObject({
@@ -38,8 +47,6 @@ const state: z.ZodType<SavedReplies> = z.strictObject({
       block: z.number().int().min(0),
     }),
   ),
-  messages: z.number().int().min(1),
-  digest: z.string().min(1),
 });
 
 /** What an `anthropicMessages` binding sets in `options`. */
@@ -65,10 +72,20 @@ const STOPS: Readonly<Record<string, TurnStopKind>> = {
   max_tokens: 'length',
   model_context_window_exceeded: 'length',
   refusal: 'filtered',
+  compaction: 'completed',
 };
 
 /** Models that think to a token budget: they take neither adaptive thinking nor 128,000 tokens out. */
 const BUDGET_MODELS = /^claude-(opus|haiku)-4-5(-\d+)?$/;
+
+/** Models from before the API could write a summary itself. */
+const NO_SUMMARY = /^claude-(3|(opus|sonnet|haiku)-4(-[0-5])?(-\d{8})?$)/;
+
+/** What a request that asks for the API's summary, or sends one back, has to name. */
+const SUMMARY_BETA = { 'anthropic-beta': 'compact-2026-09-04' };
+
+/** The fewest output tokens the API advises for a summary: thinking counts against them. */
+const SUMMARY_TOKENS = 16_000;
 
 /** A streamed block, and its tool input as text while that arrives. */
 interface OpenBlock {
@@ -148,6 +165,25 @@ function requestBody(
   return JSON.parse(JSON.stringify(body)) as JsonObject;
 }
 
+/** The request for the API's own summary: the same prompt, without what only a reply takes. */
+function summaryBody(
+  context: ProtocolContext<AnthropicMessagesOptions>,
+  request: ProtocolRequest<SavedReplies>,
+  prompt: Prompt,
+  instructions: string,
+): JsonObject {
+  const { tool_choice: _choice, ...body } = requestBody(
+    context,
+    { ...request, structured: null },
+    prompt,
+  );
+  return {
+    ...body,
+    max_tokens: Math.max(Number(body.max_tokens), SUMMARY_TOKENS),
+    compaction: { type: 'summarize', instructions },
+  };
+}
+
 function statedError(body: unknown): { type?: string; message: string } | undefined {
   const error = asRecord(asRecord(body)?.error);
   if (!error) return undefined;
@@ -166,8 +202,15 @@ function errorRow(row: JsonObject, reply: Reply): void {
   throw new TheoremError(kind, stated?.message || JSON.stringify(row));
 }
 
+/** A summary's own usage: the API reports it under `iterations`, and zero everywhere else. */
+function summaryUsage(usage: Record<string, unknown>): Record<string, unknown> {
+  const calls = Array.isArray(usage.iterations) ? usage.iterations.map(asRecord) : [];
+  return calls.find((call) => call?.type === 'compaction') ?? usage;
+}
+
 /** The API counts cached and written tokens apart from `input_tokens`; Theorem's `input` has all. */
-function tokensOf(usage: Record<string, unknown>): TurnTokens | undefined {
+function tokensOf(reported: Record<string, unknown>): TurnTokens | undefined {
+  const usage = summaryUsage(reported);
   const fresh = usageCount(usage.input_tokens);
   const cached = usageCount(usage.cache_read_input_tokens);
   const cacheWrite = usageCount(usage.cache_creation_input_tokens);
@@ -203,6 +246,8 @@ function said(
   part: Record<string, unknown>,
   request: ProtocolRequest,
 ): ProtocolEvent<SavedReplies>[] {
+  if (part.type === 'compaction' && typeof part.content === 'string' && part.content)
+    return [{ type: 'text', text: part.content }];
   if (typeof part.text === 'string' && part.text) return [{ type: 'text', text: part.text }];
   if (typeof part.thinking === 'string' && part.thinking && request.summaries !== 'none')
     return [{ type: 'thought', text: part.thinking }];
@@ -333,6 +378,24 @@ async function endEvents(
   return events;
 }
 
+/** The stop once a summary's rows are done, with the state for the history it leaves. */
+async function summaryEnd(
+  reply: Reply,
+  request: ProtocolRequest<SavedReplies>,
+  messages: number,
+): Promise<ProtocolEvent<SavedReplies>> {
+  const block = [...reply.blocks.values()].find((open) => open.block.type === 'compaction')?.block;
+  const written = reply.stop === 'compaction' && block?.content ? block : undefined;
+  // why: any other end, even `end_turn`, comes with no summary.
+  if (!written)
+    return { type: 'done', stop: { kind: 'provider_error', native: reply.stop ?? 'none' } };
+  return {
+    type: 'done',
+    stop: stopOf(reply.stop),
+    state: await savedSummary(request, messages, written),
+  };
+}
+
 /** Anthropic's Messages API, for Claude. */
 export const anthropicMessages: Protocol<AnthropicMessagesOptions, SavedReplies> = defineProtocol({
   id: 'anthropicMessages',
@@ -341,7 +404,8 @@ export const anthropicMessages: Protocol<AnthropicMessagesOptions, SavedReplies>
   endpoints: { text: '/messages' },
   operationNames: { text: 'chat' },
   options: z.strictObject({ cache: cache.optional() }),
-  continuation: { version: 1, schema: state, afterAnswer: true },
+  continuation: { version: 1, schema: state, afterAnswer: true, upTo: savedUpTo },
+  summarizes: (apiId) => !NO_SUMMARY.test(apiId),
   error({ status, body }) {
     const stated = statedError(body);
     const head = `Messages HTTP ${status}`;
@@ -353,7 +417,9 @@ export const anthropicMessages: Protocol<AnthropicMessagesOptions, SavedReplies>
   create(context) {
     return {
       async *complete(request) {
-        const refusedMedia = unreadableTypes(request);
+        const { summarize } = request;
+        const asked = summarize ? summaryRequest(request, summarize.messages) : request;
+        const refusedMedia = unreadableTypes(asked);
         if (refusedMedia.length > 0) {
           // why: said as a refused call is, so the turn can go on without these files.
           const errorInternal = `the Messages API cannot read ${refusedMedia.join(', ')}`;
@@ -361,12 +427,17 @@ export const anthropicMessages: Protocol<AnthropicMessagesOptions, SavedReplies>
           return;
         }
         const stream = request.stream !== false;
-        const prompt = await promptOf(request);
+        const prompt = await promptOf(asked);
         const reply: Reply = { blocks: new Map(), usage: {} };
         const read = stream ? rowEvents : wholeEvents;
-        for await (const row of context.send(requestBody(context, request, prompt), { stream }))
+        const body = summarize
+          ? summaryBody(context, asked, prompt, summarize.instructions)
+          : requestBody(context, request, prompt);
+        const headers = summarize || holdsSummary(prompt) ? { headers: SUMMARY_BETA } : {};
+        for await (const row of context.send(body, { stream, ...headers }))
           yield* read(row, reply, request);
-        yield* await endEvents(reply, request, prompt);
+        if (summarize) yield await summaryEnd(reply, request, summarize.messages);
+        else yield* await endEvents(reply, request, prompt);
       },
     };
   },

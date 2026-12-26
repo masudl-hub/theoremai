@@ -38,7 +38,7 @@ models: {
 * **`meter`**: Determines how tokens are calculated:
   * `'history'` (default): Estimates tokens across conversation history messages using local estimators.
   * `'input'`: Evaluates total prompt tokens reported upstream by the provider on prior turns.
-* **`profile`**: Optional profile ID of a dedicated compaction agent. When omitted, the agent compacts its own history using its base instructions and model, with tools stripped.
+* **`profile`**: Optional profile ID of a dedicated compaction agent. When omitted, the agent compacts its own history using its base instructions and model, with tools stripped. With `anthropicMessages`, Claude's API writes that summary, and Claude keeps its thinking from the retained exchanges.
 * **`trigger`**: Optional custom predicate `(ctx) => boolean | Promise<boolean>` overriding the default token threshold comparison.
 
 ---
@@ -92,13 +92,15 @@ import { compactHistory } from '@theoremjs/agents';
 if (doneEvent.compaction) {
   const result = await compactHistory({
     profile: 'harbor.desk',
-    history: currentHistory,
+    history: doneEvent.compaction.history, // the history this turn was given
+    following: thisTurnsMessages,          // its user message and its reply
     tokens: doneEvent.compaction.tokens,
+    providerState: doneEvent.providerState,
   });
 
-  if (result.outcome === 'compacted') {
-    // Persist result.history for subsequent turns
-    await saveSessionHistory(sessionId, result.history);
+  if (result?.outcome === 'compacted') {
+    // Save both for the next turn. The state belongs to this history.
+    await saveSession(sessionId, result.history, result.providerState ?? doneEvent.providerState);
   }
 }
 ```

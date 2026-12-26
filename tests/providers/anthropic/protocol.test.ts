@@ -211,7 +211,6 @@ Deno.test('anthropicMessages sends a reply back word for word, its thinking sign
     state?.replies.map((reply) => reply.at),
     [1, 3],
   );
-  assertEquals(state?.messages, 4);
 });
 
 Deno.test('anthropicMessages drops every thinking block when anything before it changed', async () => {

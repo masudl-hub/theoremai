@@ -568,7 +568,7 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'structured.cut_off': 'The reply was cut off at the output limit before its JSON ended.',
   'structured.not_json': 'The reply was not valid JSON.',
   'compaction.request':
-    'Summarize the conversation above, including any earlier summary in it. Call the participants the user and the assistant, and keep every name, number, fact, and decision either may need later. Reply with the summary only.',
+    'Summarize the conversation above, including any earlier summary in it. Call the participants the user and the assistant, and keep every name, number, fact, and decision either may need later. Call no tools, and reply with the summary only.',
   'compaction.tool_call': 'Called {tool} with {arguments}',
   'compaction.tool_result': '{tool} returned: {result}',
   'compaction.tool_files': 'Files {tool} returned:',

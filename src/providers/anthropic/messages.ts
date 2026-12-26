@@ -15,10 +15,15 @@ import { sentMimeType } from '../../kernel/util/mime.ts';
 import { withCarriedAssistantFiles, withCarriedToolFiles } from '../shared/carried-tool-files.ts';
 import { historyToolArguments } from '../shared/tool-args.ts';
 
-/** One reply as Claude wrote it: its content blocks, and where its message stands in the history. */
+/**
+ * One reply as Claude wrote it: its content blocks, where its message stands in the history, and
+ * `since`, a hash of the messages sent between the reply before it and this one. A summary the API
+ * wrote is kept as a reply too: its one signed block, in the summary message's place.
+ */
 export interface SavedReply {
   at: number;
   content: JsonObject[];
+  since: string;
 }
 
 /**
@@ -33,14 +38,13 @@ export interface SentText {
 
 /**
  * Claude's own replies, kept word for word. A thinking block's signature is good only behind the
- * exact system, tools, and messages it was written after, so `asked` keeps how each user message
- * went out; `digest` is a hash of those, the last reply included, over the first `messages` messages.
+ * exact system, tools, and messages it was written after: `head` is a hash of the system and tools,
+ * each reply's `since` one of its messages, and `asked` keeps how each user message went out.
  */
 export interface SavedReplies {
+  head: string;
   replies: SavedReply[];
   asked: SentText[];
-  messages: number;
-  digest: string;
 }
 
 export interface WireMessage extends JsonObject {
@@ -53,8 +57,14 @@ export interface Prompt {
   system: string;
   tools: JsonObject[];
   messages: WireMessage[];
+  /** A hash of the system and tools. */
+  head: string;
   /** The replies sent back word for word, as this request sent them. */
   replies: SavedReply[];
+  /** The messages after the last of those replies. */
+  rest: WireMessage[];
+  /** Every signature saved for this conversation still fits it. */
+  whole: boolean;
   /** How the user messages went out, where a host's history may hold them in another form. */
   asked: SentText[];
 }
@@ -210,19 +220,27 @@ function splitSystem(request: ProtocolRequest): { system: string; from: number }
   return { system: [request.system, ...texts].filter(Boolean).join('\n\n'), from };
 }
 
+/** A request's messages, and what a check of the replies among them needs. */
+interface Wire extends Pick<Prompt, 'messages' | 'asked' | 'rest'> {
+  /** For each reply sent as Claude wrote it, the messages since the one before it. */
+  since: Map<SavedReply, WireMessage[]>;
+}
+
 /** The history and the input as messages, each reply in `replies` sent as Claude wrote it. */
 function wireMessages(
   request: ProtocolRequest,
   from: number,
   replies: readonly SavedReply[],
   asked: readonly SentText[],
-): Pick<Prompt, 'messages' | 'asked'> {
+): Wire {
   const history = request.history ?? [];
-  const written = new Map(replies.map((reply) => [history[reply.at], reply.content]));
+  const written = new Map(replies.map((reply) => [history[reply.at], reply]));
   const before = new Map(asked.map((sent) => [history[sent.at], sent]));
   const places = new Map(history.map((message, at) => [message, at]));
   const out: WireMessage[] = [];
   const kept: SentText[] = [];
+  const since: Wire['since'] = new Map();
+  let replyEnd = 0;
   let results: JsonObject[] | undefined;
   const push = (role: WireMessage['role'], content: JsonObject[]) => {
     if (content.length > 0) out.push({ role, content });
@@ -241,8 +259,14 @@ function wireMessages(
     results = undefined;
     if (historyMessageRole(message) === 'assistant') {
       const reply = written.get(message);
-      push('assistant', reply ?? assistantBlocks(message));
-      if (reply && !message.tool_calls) push('user', answerResults(reply));
+      if (!reply) {
+        push('assistant', assistantBlocks(message));
+        continue;
+      }
+      since.set(reply, out.slice(replyEnd));
+      push('assistant', reply.content);
+      if (!message.tool_calls) push('user', answerResults(reply.content));
+      replyEnd = out.length;
     }
     // why: a later system message goes on the user's side; only some models take one mid-conversation.
     else {
@@ -255,7 +279,7 @@ function wireMessages(
   const input = contentBlocks(request.input);
   kept.push(...sentText(history.length, input));
   push('user', input);
-  return { messages: out, asked: kept };
+  return { messages: out, asked: kept, since, rest: out.slice(replyEnd) };
 }
 
 function toolsOf(request: ProtocolRequest): JsonObject[] {
@@ -268,23 +292,22 @@ function toolsOf(request: ProtocolRequest): JsonObject[] {
   }));
 }
 
-/** A hash of what a thinking signature is bound to. Key order does not count, as the API ignores it. */
-function digestOf(prompt: Omit<Prompt, 'replies' | 'asked'>): Promise<string> {
-  const { system, tools, messages } = prompt;
-  return sha256(JSON.stringify(keySorted({ system, tools, messages })));
+/** A hash of something a thinking signature is bound to. Key order does not count, as the API ignores it. */
+function digestOf(value: JsonObject | JsonObject[]): Promise<string> {
+  return sha256(JSON.stringify(keySorted(value)));
 }
 
-function withoutThinking(replies: readonly SavedReply[]): SavedReply[] {
-  return replies.map(({ at, content }) => ({
-    at,
-    content: content.filter((block) => !THINKING.has(block.type)),
-  }));
+function withoutThinking(reply: SavedReply): SavedReply {
+  return { ...reply, content: reply.content.filter((block) => !THINKING.has(block.type)) };
 }
 
 /**
- * A request's prompt. Saved replies go back with their thinking only where everything before it is
- * as it was; otherwise the same replies go without any, which the API takes, where one signature
- * out of place is refused.
+ * A request's prompt. Saved replies go back with their thinking up to the first change in what they
+ * were written after; from there on the same replies go without any.
+ *
+ * invariant: probed 2026-12-26: one signature behind a change is refused, and so is one whose
+ * reply before it lost its own thinking. Thinking before the change stays good, and so does any
+ * Claude writes after it.
  */
 export async function promptOf(request: ProtocolRequest<SavedReplies>): Promise<Prompt> {
   const { system, from } = splitSystem(request);
@@ -295,12 +318,23 @@ export async function promptOf(request: ProtocolRequest<SavedReplies>): Promise<
     throw new TheoremError('request', 'the Messages API keeps no conversation: send the history');
   const replies = saved?.replies ?? [];
   const asked = saved?.asked ?? [];
-  const whole = { system, tools, ...wireMessages(request, from, replies, asked), replies };
-  if (!saved) return whole;
-  const messages = whole.messages.slice(0, saved.messages);
-  if ((await digestOf({ system, tools, messages })) === saved.digest) return whole;
-  const bare = withoutThinking(replies);
-  return { ...whole, ...wireMessages(request, from, bare, asked), replies: bare };
+  const head = await digestOf({ system, tools });
+  const { since, ...wire } = wireMessages(request, from, replies, asked);
+  const now = await Promise.all(
+    replies.map(async (reply) => {
+      const messages = since.get(reply);
+      return messages && { ...reply, since: await digestOf(messages) };
+    }),
+  );
+  const changed = now.findIndex((reply, index) => reply?.since !== replies[index]?.since);
+  const good = saved && saved.head !== head ? 0 : changed === -1 ? replies.length : changed;
+  const kept = now.flatMap((reply, index) =>
+    reply ? [index < good ? reply : withoutThinking(reply)] : [],
+  );
+  const whole = good === replies.length;
+  if (whole) return { system, tools, head, ...wire, replies: kept, whole };
+  const { since: _since, ...bare } = wireMessages(request, from, kept, asked);
+  return { system, tools, head, ...bare, replies: kept, whole };
 }
 
 /** What to save once Claude has answered `prompt` with `content`. */
@@ -309,13 +343,75 @@ export async function savedReplies(
   prompt: Prompt,
   content: JsonObject[],
 ): Promise<SavedReplies> {
-  const messages: WireMessage[] = [...prompt.messages, { role: 'assistant', content }];
-  const history = request.history ?? [];
-  const at = history.length + (request.input.length > 0 ? 1 : 0);
+  const at = (request.history?.length ?? 0) + (request.input.length > 0 ? 1 : 0);
   return {
-    replies: [...prompt.replies, { at, content }],
+    head: prompt.head,
+    replies: [...prompt.replies, { at, content, since: await digestOf(prompt.rest) }],
     asked: prompt.asked,
-    messages: messages.length,
-    digest: await digestOf({ system: prompt.system, tools: prompt.tools, messages }),
   };
+}
+
+/** The part of the saved state that is about the first `messages` messages. */
+export function savedUpTo(saved: SavedReplies, messages: number): SavedReplies | undefined {
+  const replies = saved.replies.filter(({ at }) => at < messages);
+  if (replies.length === 0) return undefined;
+  return { ...saved, replies, asked: saved.asked.filter(({ at }) => at < messages) };
+}
+
+/** The request for a summary of its first `messages` messages, as a request that sends only those. */
+export function summaryRequest(
+  request: ProtocolRequest<SavedReplies>,
+  messages: number,
+): ProtocolRequest<SavedReplies> {
+  const { state, ...rest } = request;
+  const before = state && savedUpTo(state, messages);
+  return {
+    ...rest,
+    history: request.history?.slice(0, messages) ?? [],
+    input: [],
+    ...(before ? { state: before } : {}),
+  };
+}
+
+/**
+ * What to save once the API has summarized the first `messages` messages: its signed block, where
+ * the summary message now stands, then the replies after them.
+ *
+ * invariant: probed 2026-12-26: thinking in the messages that directly follow the summarized ones
+ * stays good behind the block, as long as those were sent as they were when Claude wrote it. After
+ * an answer given through a tool none does: the API joins that call's result to the next question.
+ */
+export async function savedSummary(
+  request: ProtocolRequest<SavedReplies>,
+  messages: number,
+  block: JsonObject,
+): Promise<SavedReplies> {
+  const moved = <T extends { at: number }>(entries: readonly T[] = []): T[] =>
+    entries.flatMap((entry) =>
+      entry.at < messages ? [] : [{ ...entry, at: entry.at - messages + 1 }],
+    );
+  const whole = await promptOf({ ...request, input: [] });
+  const last = whole.replies.find(({ at }) => at === messages - 1);
+  const joined = last !== undefined && answerResults(last.content).length > 0;
+  const kept = moved(whole.replies);
+  const replies = [
+    { at: 0, content: [block], since: '' },
+    ...(joined ? kept.map(withoutThinking) : kept),
+  ];
+  const asked = moved(whole.asked);
+  const summary: TurnHistoryMessage = { role: 'assistant', content: '' };
+  const history = [summary, ...(request.history ?? []).slice(messages)];
+  const { since } = wireMessages({ ...request, history, input: [] }, 0, replies, asked);
+  return {
+    head: whole.head,
+    replies: await Promise.all(
+      replies.map(async (reply) => ({ ...reply, since: await digestOf(since.get(reply) ?? []) })),
+    ),
+    asked,
+  };
+}
+
+/** Whether a prompt holds a summary the API wrote, which only a request that names its beta may send. */
+export function holdsSummary(prompt: Pick<Prompt, 'replies'>): boolean {
+  return prompt.replies.some(({ content }) => content[0]?.type === 'compaction');
 }

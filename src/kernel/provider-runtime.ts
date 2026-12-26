@@ -10,12 +10,13 @@ import { labelText } from '../guardrails/labels.ts';
 import { ANSWER_TOOL } from './answer-tool.ts';
 import {
   historyHash,
+  messageHashes,
   type ProviderCheckpoint,
   type ProviderContinuationPolicy,
   type ProviderWarning,
   providerCheckpointSchema,
 } from './checkpoint.ts';
-import { stepReplyMessages } from './interaction-parts.ts';
+import { stepReplyMessages, summaryMessage } from './interaction-parts.ts';
 import { type JsonValue, jsonObjectSchema, jsonValueSchema } from './json.ts';
 import {
   type DecisionModelBinding,
@@ -25,6 +26,7 @@ import {
 } from './protocols/binding.ts';
 import { providerLimitsSchema } from './protocols/limits.ts';
 import {
+  type Continuation,
   carriesTo,
   type DecisionCall,
   type EmbeddingCall,
@@ -409,6 +411,32 @@ export function assertHistoryKept(
     throw new TheoremError('request', labelText('provider.stateless_history'));
 }
 
+function isReply(message: TurnHistoryMessage): boolean {
+  return message.role === 'assistant';
+}
+
+/** A checkpoint for the messages before the first changed one, when its protocol keeps part of its state. */
+async function cutCheckpoint(
+  checkpoint: ProviderCheckpoint,
+  contract: Continuation<unknown> | undefined,
+  history: readonly TurnHistoryMessage[],
+): Promise<ProviderCheckpoint | undefined> {
+  const saved = checkpoint.coveredMessageHashes;
+  if (!(contract?.upTo && saved)) return undefined;
+  const now = await messageHashes(history.slice(0, saved.length));
+  const changed = now.findIndex((hash, index) => hash !== saved[index]);
+  const length = changed === -1 ? now.length : changed;
+  const state = contract.upTo(contract.schema.parse(checkpoint.data), length);
+  if (state === undefined) return undefined;
+  return {
+    ...checkpoint,
+    coveredHistoryLength: length,
+    coveredHistoryHash: await historyHash(history.slice(0, length)),
+    coveredMessageHashes: saved.slice(0, length),
+    data: jsonValueSchema.parse(state),
+  };
+}
+
 /**
  * The protocol's saved state when the checkpoint was written for this exact call, or a warning
  * that it was not and the conversation goes from the transcript.
@@ -424,6 +452,8 @@ export async function restoreProviderState(
   covered?: number;
   wireCallIds?: Record<string, string>;
   warning?: ProviderWarning;
+  /** The checkpoint cut to the messages that did not change, when some did. */
+  cut?: ProviderCheckpoint;
 }> {
   if (!raw) return {};
   const checkpoint = providerCheckpointSchema.parse(raw);
@@ -445,7 +475,20 @@ export async function restoreProviderState(
           (await historyHash(history.slice(0, checkpoint.coveredHistoryLength)))
   )
     reason = 'history_changed';
-  if (reason) return { warning: { code: 'provider_state_rebuilt', reason } };
+  const warning = reason && { code: 'provider_state_rebuilt' as const, reason };
+  if (reason === 'history_changed' && policy.history !== 'provider') {
+    const cut = await cutCheckpoint(checkpoint, contract, history);
+    if (cut)
+      return {
+        state: cut.data,
+        covered: cut.coveredHistoryLength,
+        ...(cut.wireCallIds ? { wireCallIds: cut.wireCallIds } : {}),
+        // why: With no reply after the change, all that was saved for this history is still in use.
+        ...(warning && history.slice(cut.coveredHistoryLength).some(isReply) ? { warning } : {}),
+        cut,
+      };
+  }
+  if (warning) return { warning };
   return {
     state: contract?.schema.parse(checkpoint.data),
     covered: policy.history === 'provider' ? 0 : checkpoint.coveredHistoryLength,
@@ -476,6 +519,7 @@ export async function checkpointProviderState(
     compatibilityKey: compatibilityKey(provider, binding, protocol),
     coveredHistoryLength: history.length,
     coveredHistoryHash: await historyHash(history),
+    ...(contract.upTo ? { coveredMessageHashes: await messageHashes(history) } : {}),
     data: jsonValueSchema.parse(contract.schema.parse(state)),
     ...(Object.keys(wireCallIds).length ? { wireCallIds } : {}),
   };
@@ -633,6 +677,8 @@ export function registeredTurnModel(
   const protocol = protocolOf(provider, binding);
   let active = initial;
   return {
+    // why: With no saved state there is no thinking for the provider's own summary to keep.
+    summarizes: Boolean(initial && protocol.summarizes?.(binding.apiId)),
     async *complete(req): AsyncGenerator<ModelEvent> {
       // invariant: Only the checkpoint the host handed in follows the profile's history holder,
       // judged against the history the host passed. A checkpoint from an earlier step of this
@@ -645,8 +691,8 @@ export function registeredTurnModel(
         providerHeld ? hostHistory : (req.history ?? []),
         providerHeld ? policy : {},
       );
+      if (restored.warning || restored.cut) active = restored.cut;
       if (restored.warning) {
-        active = undefined;
         yield { type: 'provider_warning', warning: restored.warning };
       }
       const call = guardedCall(provider, binding, profileType, host, req);
@@ -689,20 +735,22 @@ export function registeredTurnModel(
         binding,
         call.keySlot(),
         terminal.state,
-        [
-          ...history,
-          ...stepReplyMessages(
-            answer
-              ? { text, structured: answer.arguments, calls: [] }
-              : {
-                  text,
-                  structured,
-                  calls: pending.map((entry, index) =>
-                    index === 0 ? { ...entry, reasoning } : entry,
-                  ),
-                },
-          ),
-        ],
+        req.summarize
+          ? [summaryMessage(text), ...history.slice(req.summarize.messages)]
+          : [
+              ...history,
+              ...stepReplyMessages(
+                answer
+                  ? { text, structured: answer.arguments, calls: [] }
+                  : {
+                      text,
+                      structured,
+                      calls: pending.map((entry, index) =>
+                        index === 0 ? { ...entry, reasoning } : entry,
+                      ),
+                    },
+              ),
+            ],
         { ...restored.wireCallIds, ...wireCallIds },
       );
       active = checkpoint;

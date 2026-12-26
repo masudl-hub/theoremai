@@ -994,6 +994,11 @@ export interface CompactionResult {
   droppedMedia: number;
   /** The compaction call's own usage. */
   tokens?: TurnTokens;
+  /**
+   * The provider state for `history`, when the provider wrote the summary itself. Save it in place
+   * of the one you hold: the messages after the summary keep the model's thinking only with it.
+   */
+  providerState?: ProviderCheckpoint;
 }
 
 /**
@@ -1419,6 +1424,7 @@ const TURN_EVENTS = {
     failure: compactionFailure.optional(),
     droppedMedia: z.number(),
     tokens: turnTokens.optional(),
+    providerState: providerCheckpointSchema.optional(),
   }),
   evidence: z.object({
     type: z.literal('evidence'),

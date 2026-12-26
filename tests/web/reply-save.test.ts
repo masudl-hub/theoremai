@@ -1,5 +1,12 @@
 import { assert, assertEquals, assertRejects } from '@std/assert';
-import { defineProfile, type ProfileDefinition, type TurnEvent, toErrorEvent } from '../../mod.ts';
+import {
+  defineProfile,
+  type ProfileDefinition,
+  type ProviderCheckpoint,
+  type TurnEvent,
+  type TurnHistoryMessage,
+  toErrorEvent,
+} from '../../mod.ts';
 import type { TranscriptBlock } from '../../src/interface/mod.ts';
 import { failureEvent } from '../../src/kernel/tools/events.ts';
 import { theoremStartRequestSchema } from '../../web/src/client/transport.ts';
@@ -7,6 +14,7 @@ import {
   answerReply,
   conversationView,
   messageReply,
+  type ReplyCompaction,
   type ReplyLine,
   type ReplyRunner,
   type ReplySaving,
@@ -483,7 +491,7 @@ Deno.test("the app's compaction runs in place of the runner's, and the reply wri
           saving: app.saving,
           compact: () => {
             ran++;
-            return Promise.resolve([{ role: 'user', content: 'Summary.' }]);
+            return Promise.resolve({ history: [{ role: 'user', content: 'Summary.' }] });
           },
         },
       ),
@@ -630,6 +638,65 @@ Deno.test("an answered reply's save holds the paused reply's blocks once, and no
     1,
     'the block beside the pause is saved once',
   );
+});
+
+Deno.test('a compaction after a reply that went on past a gate reads its messages once', async () => {
+  const { store, writes } = recordingStore();
+  const checkpoint = (cursor: string): ProviderCheckpoint => ({
+    protocol: 'fixture',
+    provider: 'fixture',
+    version: 1,
+    apiId: 'fixture',
+    compatibilityKey: 'key',
+    coveredHistoryLength: 1,
+    coveredHistoryHash: 'hash',
+    data: { cursor },
+  });
+  const due: ReplyCompaction[] = [];
+  const given: TurnHistoryMessage[][] = [];
+  const answering = runner([], {
+    run: ({ input }) => {
+      const history = input.history ?? [];
+      given.push(history);
+      return (async function* (): AsyncGenerator<TurnEvent> {
+        yield { type: 'text', text: 'Found.' };
+        yield {
+          type: 'done',
+          stop: { kind: 'completed' },
+          providerState: checkpoint('replied'),
+          compaction: { needed: true, meter: 'history', tokens: 900, unknownMedia: 0, history },
+        };
+      })();
+    },
+    compact: (compaction) => {
+      due.push(compaction);
+      return Promise.resolve({
+        history: [{ role: 'assistant', content: 'Summary.' }, ...compaction.following],
+        providerState: checkpoint('compacted'),
+      });
+    },
+  });
+  const { host, ref } = await pausedBeside(store);
+  await linesOf(
+    answerReply({
+      host,
+      opened: await openConversation(host, ref, { kind: 'answer', call: CALL }),
+      call: CALL,
+      settling: (async function* () {
+        yield SETTLED;
+      })(),
+      runner: answering,
+    }),
+  );
+  assertEquals(due[0]?.history, given[0]);
+  assertEquals(due[0]?.following, [{ role: 'assistant', content: 'Found.' }]);
+  assertEquals(due[0]?.providerState?.data, { cursor: 'replied' });
+  const saved = writes.at(-1)?.next;
+  assertEquals(
+    saved?.history.map(({ content }) => content),
+    ['Summary.', 'Found.'],
+  );
+  assertEquals(saved?.providerState?.data, { cursor: 'compacted' });
 });
 
 Deno.test('an answer that does not settle saves the reply paused again, with the failure and no block', async () => {

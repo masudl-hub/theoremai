@@ -6,6 +6,7 @@ import {
 } from '../../../guardrails/canary.ts';
 import {
   describeError,
+  type ErrorKind,
   errorKind,
   isAbortError,
   TheoremError,
@@ -27,6 +28,7 @@ import {
   traceContent,
 } from '../../../observability/trace-span.ts';
 import type { ResolvedObservabilityPolicy } from '../../../observability/types.ts';
+import { forSummary } from '../../answer-tool.ts';
 import { hookFailed } from '../../hook-failure.ts';
 import { profileTypesForField } from '../../profile-scope.ts';
 import type { ProviderHostOptions } from '../../protocols/runtime.ts';
@@ -49,6 +51,7 @@ import type {
   ModelBinding,
   ModelId,
   ModelProfile,
+  ModelRequest,
   Profile,
   ProfileId,
   ResolvedGeneration,
@@ -64,6 +67,7 @@ import type {
 import { findLast } from '../../util/find-last.ts';
 import { detachedTrace } from '../background.ts';
 import {
+  type CompactionSplit,
   type CompactionTokens,
   type CompactorRun,
   compactionMeter,
@@ -82,7 +86,7 @@ import {
   OutputFold,
   turnSpanOptions,
 } from '../turn-trace.ts';
-import { sumEventTokens, sumTurnTokens } from '../usage.ts';
+import { sumEventTokens, sumTokens, sumTurnTokens } from '../usage.ts';
 import { runAttemptsWithValidation } from './gates.ts';
 import { createAgentCaller, NESTED_THROWS, turnError } from './nested.ts';
 import { withRefusedMedia } from './refused-media.ts';
@@ -156,6 +160,7 @@ function runNestedTurn(args: {
   canaries: string[];
   agentDepth: number;
   compacting?: TraceCtx['compacting'];
+  summarize?: TraceCtx['summarize'];
   steers?: SteerQueue;
 }): AsyncGenerator<TurnEvent> {
   const ctx = newTraceCtx(
@@ -166,6 +171,7 @@ function runNestedTurn(args: {
   );
   ctx.agentDepth = args.agentDepth;
   if (args.compacting) ctx.compacting = args.compacting;
+  if (args.summarize) ctx.summarize = args.summarize;
   if (args.steers) ctx.steers = args.steers;
   ctx.observability = resolveObservabilityPolicy(ctx.known?.observability);
   return runTracedTurn(
@@ -174,28 +180,112 @@ function runNestedTurn(args: {
   );
 }
 
-/**
- * Run the compaction profile as a turn under `span`: its spans join that
- * record and it writes none of its own. Anything short of a completed,
- * non-empty summary is a failure; the host's abort and `NESTED_THROWS`
- * errors are thrown. With no `spec.profile` the owner compacts itself, on the
- * model it is compacting for and with no tools.
- */
-async function runCompactor(args: {
+/** What a compaction runs on, and the turn it compacts for. */
+interface CompactorArgs {
   registry: KernelRegistry;
   owner: ProfileId;
   model: ModelId;
-  toCompact: TurnHistoryMessage[];
+  split: CompactionSplit;
+  /** The turn's own request, or what the host passed of it: its prompt, tools, and saved state. */
+  turn: SummarizedTurn;
   spec: CompactionSpec;
   provider: TurnModel;
   parent: SpanHandle;
   canaries: string[];
   signal?: AbortSignal;
-}): Promise<CompactorRun> {
+}
+
+type SummarizedTurn = Pick<
+  CompactHistoryRequest,
+  | 'builtInArgs'
+  | 'host'
+  | 'input'
+  | 'options'
+  | 'path'
+  | 'promoted'
+  | 'providerState'
+  | 'sessionPermissions'
+  | 'system'
+>;
+
+/**
+ * Whether the provider may be asked for the summary: the conversation has messages to keep, starts
+ * with none of the host's system messages, and the part to summarize ends with a finished reply.
+ *
+ * why: A system message goes with the prompt, and one that is summarized would change the prompt the
+ * kept thinking was written behind. The kept messages open with the user, so the reply stands before.
+ */
+function endsInReply({ toCompact, toRetain }: CompactionSplit): boolean {
+  const last = toCompact.at(-1);
+  return (
+    toRetain.length > 0 &&
+    toCompact[0]?.role !== 'system' &&
+    last?.role === 'assistant' &&
+    !last.tool_calls?.length
+  );
+}
+
+/**
+ * The provider's own summary, which leaves the kept messages' thinking good: the turn's prompt and
+ * tools over the whole history. `undefined` when this conversation or model has none to give.
+ */
+async function runProviderSummary(args: CompactorArgs): Promise<CompactorRun | undefined> {
+  const { split, turn } = args;
+  if (args.spec.profile !== undefined || !turn.providerState || !endsInReply(split)) {
+    return undefined;
+  }
+  const owner = args.registry.profiles.get(args.owner) as ModelProfile;
+  const { builtInArgs, host, options, path, promoted, providerState, sessionPermissions, system } =
+    turn;
+  const req: TurnRequest = {
+    profile: args.owner,
+    ...(args.model === owner.defaultModel ? {} : { model: args.model }),
+    builtInArgs,
+    host,
+    options,
+    path,
+    promoted,
+    providerState,
+    sessionPermissions,
+    system,
+    input: {
+      history: [...split.toCompact, ...split.toRetain],
+      ...(turn.input?.options ? { options: turn.input.options } : {}),
+    },
+    signal: args.signal,
+  };
+  if (!nestedTurnModel(args.provider, args.owner, args.model, req).summarizes) return undefined;
+  return await readSummary(args, 0, {
+    req,
+    compacting: 'self',
+    summarize: {
+      messages: split.toCompact.length,
+      instructions: labelText('compaction.request', {}, owner.labels),
+    },
+  });
+}
+
+/**
+ * Run the compaction profile as a turn under `span`: its spans join that
+ * record and it writes none of its own. Anything short of a completed,
+ * non-empty summary is a failure; the host's abort and `NESTED_THROWS`
+ * errors are thrown. With no `spec.profile` the owner compacts itself, on the
+ * model it is compacting for: the provider writes the summary where it can, and
+ * otherwise, or when that fails, the owner does with no tools.
+ */
+async function runCompactor(args: CompactorArgs): Promise<CompactorRun> {
+  const own = await runProviderSummary(args);
+  if (own && 'summary' in own) return own;
+  const run = await runCompactorTurn(args);
+  const tokens = own?.tokens && run.tokens ? sumTokens([own.tokens, run.tokens]) : own?.tokens;
+  return tokens ? { ...run, tokens } : run;
+}
+
+async function runCompactorTurn(args: CompactorArgs): Promise<CompactorRun> {
   const self = args.spec.profile === undefined;
   const compactorId = args.spec.profile ?? args.owner;
   const compactor = args.registry.profiles.get(compactorId) as ModelProfile;
-  const { history, droppedMedia } = compactorHistory(args.toCompact, compactor);
+  const { history, droppedMedia } = compactorHistory(args.split.toCompact, compactor);
   if (history.length === 0) return { droppedMedia, failure: { unreadable: true } };
   const req: TurnRequest = {
     profile: compactorId,
@@ -204,35 +294,50 @@ async function runCompactor(args: {
     input: { text: labelText('compaction.request', {}, compactor.labels), history },
     signal: args.signal,
   };
+  return await readSummary(args, droppedMedia, { req, compacting: self ? 'self' : 'other' });
+}
+
+/**
+ * Runs a compactor's turn and reads its summary, or why it gave none.
+ *
+ * why: No refusal of the provider's own summary is thrown: the compactor's turn comes next, and
+ * throws what only the host can fix itself.
+ */
+async function readSummary(
+  args: CompactorArgs,
+  droppedMedia: number,
+  nested: { req: TurnRequest } & Pick<TraceCtx, 'compacting' | 'summarize'>,
+): Promise<CompactorRun> {
+  const throws = (kind: ErrorKind) => !nested.summarize && NESTED_THROWS.has(kind);
   const events: TurnEvent[] = [];
   try {
     for await (const event of runNestedTurn({
       registry: args.registry,
-      req,
       provider: args.provider,
       parent: args.parent,
       canaries: args.canaries,
       agentDepth: 0,
-      compacting: self ? 'self' : 'other',
+      ...nested,
     })) {
       events.push(event);
     }
   } catch (err) {
     throwIfAborted(args.signal);
     const error = errorKind(err);
-    if (NESTED_THROWS.has(error)) throw err;
+    if (throws(error)) throw err;
     return { droppedMedia, failure: { error, errorInternal: describeError(err) } };
   }
   throwIfAborted(args.signal);
 
   const tokens = sumEventTokens(events);
   const usage = tokens ? { tokens } : {};
-  const stop = findLast(events, (e): e is TurnEventOf<'done'> => e.type === 'done')?.stop.kind;
+  const done = findLast(events, (e): e is TurnEventOf<'done'> => e.type === 'done');
+  const stop = done?.stop.kind;
   const reported = turnError(events);
-  if (reported && NESTED_THROWS.has(reported.errorKind)) {
+  if (reported && throws(reported.errorKind)) {
     throw new TheoremError(
       reported.errorKind,
-      `Compactor '${compactorId}' failed: ${reported.errorInternal ?? reported.error}`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+      `Compactor '${nested.req.profile}' failed: ${reported.errorInternal ?? reported.error}`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     );
   }
   const error = reported?.errorKind;
@@ -259,7 +364,12 @@ async function runCompactor(args: {
   if (!summary.trim()) {
     return { droppedMedia, failure: { stop, empty: true }, ...usage };
   }
-  return { summary, droppedMedia, ...usage };
+  return {
+    summary,
+    droppedMedia,
+    ...usage,
+    ...(nested.summarize && done?.providerState ? { providerState: done.providerState } : {}),
+  };
 }
 
 function lastTokensFromEvents(events: TurnEvent[]): TurnTokens | undefined {
@@ -329,6 +439,7 @@ async function compactHistoryBeforeTurn(args: {
   spec: CompactionSpec;
   history: TurnHistoryMessage[];
   input: TurnRequest['input'];
+  turn: SummarizedTurn;
   provider: TurnModel;
   parent: SpanHandle;
   canaries: string[];
@@ -352,7 +463,7 @@ async function compactHistoryBeforeTurn(args: {
     args.parent.event('theorem.compaction', attributes);
     return undefined;
   }
-  const run = await runCompactor({ ...args, toCompact: split.toCompact });
+  const run = await runCompactor({ ...args, split });
   const { toCompact: _compacted, ...result } = compactionResult(
     split,
     run,
@@ -556,6 +667,8 @@ async function* streamTurnEvents(
 }
 
 type TraceCtx = {
+  /** Set with `compacting: 'self'` when the provider writes the summary, from the whole history. */
+  summarize?: ModelRequest['summarize'];
   /** The scope the turn runs in; its nested compaction turn runs there too. */
   registry: KernelRegistry;
   req: TurnRequest;
@@ -790,7 +903,9 @@ async function* runTurnBody(ctx: TraceCtx, provider: TurnModel): AsyncGenerator<
     yield deliver(ctx, hookFailed('tools.t1Policy', t1Policy.crashed, { span: ctx.root }));
   }
   promoteTurnTools(ctx.registry.tools, gen.tools, ctx.safe.promoted);
-  if (ctx.compacting === 'self') gen.tools = noTools();
+  if (ctx.summarize)
+    Object.assign(gen, forSummary(gen, profile.labels), { summarize: ctx.summarize });
+  else if (ctx.compacting === 'self') gen.tools = noTools();
   gen.builtins = gen.tools.builtins;
   if (gen.canary) gen.canary = await profileCanary(profile.id, gen.resolvedSystem);
   ctx.generation = gen;
@@ -817,7 +932,26 @@ async function* runTurnBody(ctx: TraceCtx, provider: TurnModel): AsyncGenerator<
     profileInputs(profile)?.context ? contextNote(profile.labels) : '',
   ]);
 
-  yield* streamTurnEvents(ctx, profile, gen, provider, compactionSpec);
+  yield* streamTurnEvents(
+    ctx,
+    profile,
+    gen,
+    afterCompaction(ctx, gen, provider, compaction),
+    compactionSpec,
+  );
+}
+
+/** The turn's model, holding the state the provider's own summary left in place of the host's. */
+function afterCompaction(
+  ctx: TraceCtx,
+  gen: ResolvedGeneration,
+  provider: TurnModel,
+  compaction: TurnEventOf<'compaction'> | undefined,
+): TurnModel {
+  if (!(compaction?.providerState && ctx.safe)) return provider;
+  const { providerState, history } = compaction;
+  ctx.safe = { ...ctx.safe, providerState, input: { ...ctx.safe.input, history } };
+  return nestedTurnModel(provider, ctx.safe.profile, gen.model, ctx.safe);
 }
 
 /** The turn's agent tool calls: each runs nested under its tool's span, in this record. */
@@ -912,6 +1046,7 @@ async function maybeCompactBefore(
     spec: compactionSpec,
     history: gen.history,
     input: ctx.safe.input,
+    turn: ctx.safe,
     provider: compactor,
     parent: ctx.root,
     canaries: ctx.canaries,
@@ -963,8 +1098,9 @@ async function compactHistoryInRegistry(
       `Profile ${profile.id} model '${model}' has no compaction`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     );
   }
-  const split = await splitForCompaction(req.history, spec);
-  if (split.toCompact.length === 0) return undefined;
+  const { toCompact, toRetain } = await splitForCompaction(req.history, spec);
+  if (toCompact.length === 0) return undefined;
+  const split = { toCompact, toRetain: [...toRetain, ...(req.following ?? [])] };
 
   const turnReq: TurnRequest = {
     profile: req.profile,
@@ -988,7 +1124,8 @@ async function compactHistoryInRegistry(
       registry,
       owner: profile.id,
       model,
-      toCompact: split.toCompact,
+      split,
+      turn: req,
       spec,
       provider,
       parent: tree.root,
@@ -1002,7 +1139,7 @@ async function compactHistoryInRegistry(
       budget: spec.maxTokens,
       threshold: spec.compactAt,
       tokens_before: req.tokens,
-      ...compactionOutcome(result, req.history.length),
+      ...compactionOutcome(result, split.toCompact.length + split.toRetain.length),
     });
     tree.root.end();
     return result;

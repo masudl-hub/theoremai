@@ -145,6 +145,7 @@ function applyTurnEventsToSession(
 
   for (const event of events) {
     if (event.type === 'provider_checkpoint') providerState = event.providerState;
+    if (event.type === 'compaction' && event.providerState) providerState = event.providerState;
     if (event.type === 'done' && event.providerState) providerState = event.providerState;
     if (event.type === 'provider_warning') providerState = undefined;
     // why: A call's own input size, not the turn's sum (`done.tokens`).

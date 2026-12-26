@@ -58,3 +58,8 @@ export function stepReplyMessages(reply: {
     },
   ];
 }
+
+/** The message that stands in a history for the ones a compaction summarized. */
+export function summaryMessage(summary: string): TurnHistoryMessage {
+  return { role: 'assistant', content: summary, metadata: { compactionSummary: true } };
+}

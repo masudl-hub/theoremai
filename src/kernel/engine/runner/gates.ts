@@ -327,7 +327,11 @@ function quotesOwnReply(state: StepExecutionState, carrier: object): void {
 
 /** Whether an attempt holds its reply text to its end: one validated and not streamed. */
 function holdsVisible(profile: Profile, generation: ResolvedGeneration): boolean {
-  return profileTurnOutputs(profile)?.validation !== undefined && generation.stream === false;
+  return (
+    !generation.summarize &&
+    profileTurnOutputs(profile)?.validation !== undefined &&
+    generation.stream === false
+  );
 }
 
 async function* handleEgressGate(
@@ -1055,7 +1059,10 @@ async function* checkAttemptReply(
   system: BoundSystem,
   structured: unknown,
 ): AsyncGenerator<TurnEvent, AttemptStepAction> {
-  const validation = profileTurnOutputs(profile)?.validation;
+  // why: A summary is no reply of the profile's: its checks are on the replies.
+  const validation = flow.currentGen.summarize
+    ? undefined
+    : profileTurnOutputs(profile)?.validation;
   const policy = resolveGuardrailPolicy(profile.guardrails);
   const judged = replyIsJudged(policy, TURN_REPLY);
   let latestStructured = structured;

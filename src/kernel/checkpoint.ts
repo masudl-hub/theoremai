@@ -19,6 +19,11 @@ export interface ProviderCheckpoint {
   compatibilityKey: string;
   coveredHistoryLength: number;
   coveredHistoryHash: string;
+  /**
+   * A hash of each covered message, for a protocol that can go on from part of its state: a host
+   * that changed a later message still gets the state for those before it.
+   */
+  coveredMessageHashes?: string[];
   data: JsonValue;
   /** The wire's own id for each Theorem call id the saved state holds, sent back in its place. */
   wireCallIds?: Record<string, string>;
@@ -37,12 +42,16 @@ export const providerCheckpointSchema: z.ZodType<ProviderCheckpoint> = z.strictO
   compatibilityKey: z.string(),
   coveredHistoryLength: z.number().int().nonnegative(),
   coveredHistoryHash: z.string(),
+  coveredMessageHashes: z.array(z.string()).optional(),
   data: jsonValueSchema,
   wireCallIds: z.record(z.string().min(1), z.string().min(1)).optional(),
   refusedMedia: z.strictObject({ types: z.array(z.string().min(1)), said: z.string() }).optional(),
 });
 
-/** Why a saved continuation was dropped and the conversation sent from the transcript. */
+/**
+ * Why a saved continuation was dropped and the conversation sent from the transcript. On
+ * `history_changed`, a protocol that can keeps the part from before the first changed message.
+ */
 export type ProviderStateRebuilt =
   | 'provider_changed'
   | 'model_changed'
@@ -141,4 +150,9 @@ export async function historyHash(history: readonly TurnHistoryMessage[]): Promi
   let hex = '';
   for (const byte of new Uint8Array(hash)) hex += byte.toString(16).padStart(2, '0');
   return hex;
+}
+
+/** A hash of each message, as `historyHash` reads it. */
+export function messageHashes(history: readonly TurnHistoryMessage[]): Promise<string[]> {
+  return Promise.all(history.map((message) => historyHash([message])));
 }

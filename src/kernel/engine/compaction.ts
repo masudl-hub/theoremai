@@ -1,5 +1,7 @@
 import { type LabelOverrides, labelText } from '../../guardrails/labels.ts';
 import { landedInReply } from '../../guardrails/tool-fence.ts';
+import type { ProviderCheckpoint } from '../checkpoint.ts';
+import { summaryMessage } from '../interaction-parts.ts';
 import { mediaChannelForMime } from '../registry/catalog.ts';
 import type {
   CompactionFailure,
@@ -246,7 +248,13 @@ export function compactorHistory(
 
 /** What the compactor returned: a summary, or why there is none. */
 export type CompactorRun =
-  | { summary: string; droppedMedia: number; tokens?: TurnTokens }
+  | {
+      summary: string;
+      droppedMedia: number;
+      tokens?: TurnTokens;
+      /** The state for the summary and `toRetain`, when the provider wrote the summary itself. */
+      providerState?: ProviderCheckpoint;
+    }
   | { failure: CompactionFailure; droppedMedia: number; tokens?: TurnTokens };
 
 /**
@@ -267,16 +275,12 @@ export function compactionResult(
     ...(run.tokens ? { tokens: run.tokens } : {}),
   };
   if ('summary' in run) {
-    const summary: TurnHistoryMessage = {
-      role: 'assistant',
-      content: run.summary,
-      metadata: { compactionSummary: true },
-    };
     return {
       ...shared,
       outcome: 'compacted',
       summary: run.summary,
-      history: [summary, ...split.toRetain],
+      history: [summaryMessage(run.summary), ...split.toRetain],
+      ...(run.providerState ? { providerState: run.providerState } : {}),
     };
   }
   if (tokens > spec.maxTokens) {

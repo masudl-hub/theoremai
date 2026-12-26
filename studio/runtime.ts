@@ -193,13 +193,17 @@ function studioRunner(args: {
         },
         runtimeProvider(runtime, scope, profile, turn.model),
       ),
-    async compact(history, tokens, model) {
-      const compacted = await scope.compactHistory(
-        { profile: profile.id, history, tokens, metadata, signal, ...(model ? { model } : {}) },
-        runtimeProvider(runtime, scope, profile, model),
-      );
-      return compacted?.history;
-    },
+    compact: (due) =>
+      scope.compactHistory(
+        {
+          ...due,
+          profile: profile.id,
+          sessionPermissions: args.sessionPermissions,
+          metadata,
+          signal,
+        },
+        runtimeProvider(runtime, scope, profile, due.model),
+      ),
     ...(args.model ? { model: args.model } : {}),
     ...(args.effort ? { effort: args.effort } : {}),
     ...(args.stated ? { stated: args.stated } : {}),

@@ -179,6 +179,11 @@ export interface Continuation<S> {
    * as the reply's JSON with no call and no result. Absent: such a turn goes on from the history.
    */
   afterAnswer?: true;
+  /**
+   * The part of a saved state that is about the first `messages` messages, or `undefined` when none
+   * of it is. The kernel asks when a later message has changed. Absent: such a state is dropped whole.
+   */
+  upTo?(state: S, messages: number): S | undefined;
 }
 
 /** One kind of media an embedding model takes: its MIME types, and how many one input may hold when the provider caps it. */
@@ -212,6 +217,11 @@ export interface ProtocolDefinition<O = unknown, S = unknown> {
   /** Every field a binding may set, each described. */
   options: z.ZodType<O>;
   continuation?: Continuation<S>;
+  /**
+   * Whether this model writes a summary its own saved state goes on behind, when a request sets
+   * `summarize`. Absent: a compaction asks for the summary as any other reply.
+   */
+  summarizes?(apiId: string): boolean;
   /** The `data` of the reasoning parts it writes. */
   reasoning?: z.ZodType<JsonValue>;
   /** Content it emits that has no common shape, by kind. */
@@ -622,6 +632,7 @@ export function extendProtocol<O, S, E = JsonObject>(
     operationNames,
     options: keys.schema,
     ...(base.continuation ? { continuation: base.continuation } : {}),
+    ...(base.summarizes ? { summarizes: base.summarizes } : {}),
     ...(extension.reasoning ? { reasoning: extension.reasoning } : {}),
     ...(extension.custom ? { custom: extension.custom } : {}),
     ...either('framing', extension, base),

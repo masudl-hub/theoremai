@@ -1005,7 +1005,7 @@ A reply to a message can lose its hold while it runs: a newer message took the c
 
 A lost reply to a message always ends with an `error` line, kind `conflict`, copy `session.reply_lost`, after any save. The page shows it as a failure. Theorem does not run the reply again. To keep the reply, save it in `beforeSave` with a store that keeps holds. To run it again, send the person's message again from your app.
 
-Set `compact` when your app compacts the history in its own run. After a reply's save, the core calls `compact(at, { history, tokens })` in place of its own compaction, and writes nothing more. When it throws, the core reports the error to `onError`.
+Set `compact` when your app compacts the history in its own run. After a reply's save, the core calls `compact(at, due)` in place of its own compaction, and writes nothing more. `due` is a `ReplyCompaction`: pass it to `compactHistory` with your profile's id. When it throws, the core reports the error to `onError`.
 
 A block's `host` goes to the page with the block: in the conversation that the page reads, and on the `stage` line of an inject. Put nothing in it that the person must not read.
 
@@ -1081,10 +1081,7 @@ async function* send(sessionId: string, body: unknown, signal: AbortSignal) {
   const host = readerConversationHost({ sessionId, store: conversations, profile: support, clientEvents: undefined });
   const runner: ReplyRunner = {
     run: (turn) => runTurn({ profile: support.id, ...turn, signal }, provider),
-    async compact(history, tokens, model) {
-      const compacted = await compactHistory({ profile: support.id, history, tokens, signal, ...(model ? { model } : {}) }, provider);
-      return compacted?.history;
-    },
+    compact: (due) => compactHistory({ ...due, profile: support.id, signal }, provider),
     signal,
   };
   const message = postedMessage(interfaceFromProfile(support, defaultKernelScope.tools), request.input);
@@ -1092,6 +1089,8 @@ async function* send(sessionId: string, body: unknown, signal: AbortSignal) {
   yield* messageReply({ host, opened, message, runner });
 }
 ```
+
+`compact` gets the history to compact, the messages after it as `following`, and the saved `providerState`. Return the new `history`, and the `providerState` that `compactHistory` gave with it.
 
 Write each line as one JSON line of an `application/x-ndjson` response. The reply's events come first, then a `conversation` line with the ref the store issued. When the run fails, its error line comes last.
 

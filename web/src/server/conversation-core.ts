@@ -8,6 +8,7 @@
 
 import type { RefText } from '@theoremjs/agents';
 import {
+  type CompactHistoryRequest,
   compactHistory,
   defaultKernelScope,
   defineProfile,
@@ -23,7 +24,6 @@ import {
   type StageHandler,
   TheoremError,
   type TurnEvent,
-  type TurnHistoryMessage,
   type TurnInput,
   type TurnRequest,
 } from '@theoremjs/agents';
@@ -64,6 +64,7 @@ import {
   openState,
   type PostedMessage,
   postedMessage,
+  type ReplyCompaction,
   type ReplyLine,
   type ReplyRead,
   type ReplyRunner,
@@ -273,10 +274,7 @@ export type SaveHooks<Item extends InboxItem = InboxItem> = {
    * The app's compaction, in place of the core's, when a saved reply says the history is due
    * for it. The core then writes nothing after the reply. What it throws goes to `onError`.
    */
-  compact?: (
-    at: CoreContext,
-    signal: { history: TurnHistoryMessage[]; tokens: number },
-  ) => Promise<void>;
+  compact?: (at: CoreContext, due: ReplyCompaction) => Promise<void>;
 };
 
 /**
@@ -918,7 +916,7 @@ async function* chatTurn<Item extends InboxItem>(
   signal: AbortSignal,
   stop: AbortController,
   held: HeldRun<Item>,
-  refused: (refusal: ReplyRefusal['refuse']) => void,
+  read: { refused(refusal: ReplyRefusal['refuse']): void; ran(turn: TurnRequest): void },
 ): AsyncGenerator<TurnEvent> {
   const state = await ctx.sessions.read(at.sessionId);
   const provider = await ctx.options.provider(at, turn.model);
@@ -964,11 +962,12 @@ async function* chatTurn<Item extends InboxItem>(
       },
     );
     if (isRefusal(prepared)) {
-      refused(prepared.refuse);
+      read.refused(prepared.refuse);
       yield { type: 'text', text: prepared.refuse.text };
       yield { type: 'done', stop: { kind: 'completed' } };
       return;
     }
+    read.ran(prepared);
     const events = runTurn(prepared, provider);
     for await (const event of recorded(
       ctx.sessions,
@@ -988,6 +987,28 @@ async function* chatTurn<Item extends InboxItem>(
       await held.reads.settle(landed).catch((err) => ctx.options.onError?.(err, at));
     }
   }
+}
+
+/** What a compaction takes from the turn it follows: the model it ran on, and what made its prompt and tools. */
+function summarizedTurn(
+  ran: TurnRequest,
+): Omit<CompactHistoryRequest, 'profile' | 'history' | 'following' | 'tokens' | 'providerState'> {
+  const { builtInArgs, conversationId, host, model, options, path, projectId, promoted } = ran;
+  const { sessionPermissions, system, metadata, input } = ran;
+  return {
+    ...(builtInArgs ? { builtInArgs } : {}),
+    ...(conversationId ? { conversationId } : {}),
+    ...(host === undefined ? {} : { host }),
+    ...(model ? { model } : {}),
+    ...(options ? { options } : {}),
+    ...(path === undefined ? {} : { path }),
+    ...(projectId ? { projectId } : {}),
+    ...(promoted ? { promoted } : {}),
+    ...(sessionPermissions ? { sessionPermissions } : {}),
+    ...(system === undefined ? {} : { system }),
+    ...(metadata ? { metadata } : {}),
+    ...(input?.options ? { input: { options: input.options } } : {}),
+  };
 }
 
 /**
@@ -1010,25 +1031,29 @@ function chatRunner<Item extends InboxItem>(
   const stop = new AbortController();
   const signal = AbortSignal.any([at.signal, stop.signal, held.run.signal]);
   let refusal: ReplyRefusal['refuse'] | undefined;
+  let ran: TurnRequest | undefined;
   return {
     run: (turn) =>
-      chatTurn(ctx, at, turn, signal, stop, held, (refused) => {
-        refusal = refused;
+      chatTurn(ctx, at, turn, signal, stop, held, {
+        refused: (refused) => {
+          refusal = refused;
+        },
+        ran: (turn) => {
+          ran = turn;
+        },
       }),
     refused: () => refusal,
-    async compact(history, tokens, model) {
-      const provider = await ctx.options.provider(at, model);
-      const compacted = await compactHistory(
+    async compact(due) {
+      const provider = await ctx.options.provider(at, due.model);
+      return await compactHistory(
         {
+          ...due,
+          ...(ran ? summarizedTurn(ran) : {}),
           profile: ctx.profile.id,
-          history,
-          tokens,
           signal,
-          ...(model ? { model } : {}),
         },
         provider,
       );
-      return compacted?.history;
     },
     ...(generation.model ? { model: generation.model } : {}),
     ...(generation.effort ? { effort: generation.effort } : {}),
@@ -1069,7 +1094,7 @@ function replySaving<Item extends InboxItem>(
       }
       await afterSave?.(at, { ended, told });
     },
-    ...(compact ? { compact: (signal) => compact(at, signal) } : {}),
+    ...(compact ? { compact: (due) => compact(at, due) } : {}),
     report: (err) => onError?.(err, at),
   };
 }

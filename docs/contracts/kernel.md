@@ -2112,6 +2112,13 @@ runs on the model being compacted for, with the agent's own instructions and no
 tools, so the agent writes the summary as itself. Only a text profile that
 takes text can compact itself, and that summary turn never compacts.
 
+A protocol whose API can write the summary does so in place of that turn, when
+the profile compacts itself, the turn has saved provider state, and the split
+retains something. The request keeps the agent's instructions and tools, because
+the state is bound to them. The result then carries `providerState` for its
+`history`. If that request fails, the summary turn above runs. See
+[Anthropic](providers.md#anthropic).
+
 Compaction applies to `runTurn` profiles (`text`, `image`, `speech`);
 `live` compacts with `live.contextCompression`.
 
@@ -2169,17 +2176,29 @@ for await (const event of runTurn(req, hostOptions)) {
     const { history, tokens, unknownMedia, meter, promptTokens, promptTokensEstimated } =
       event.compaction;
     const result = await compactHistory(
-      { profile: req.profile, model, history, tokens },
+      {
+        profile: req.profile,
+        model,
+        history,
+        following, // this turn's user message and its reply
+        tokens,
+        providerState: event.providerState,
+      },
       hostOptions,
     );
-    if (result) persistHistory(result.history);
+    if (result) persist(result.history, result.providerState ?? event.providerState);
   }
 }
 ```
 
 `compactHistory` runs the compactor on the history `done.compaction` carried,
 with the same split, reading, outcomes, and trace event as `before`, in a trace
-of its own (`RunControls` join it to the turn's). `model` defaults to the profile's default model, which must have
+of its own (`RunControls` join it to the turn's). `history` is the history the turn was
+given. `following` holds the messages after it: they are never summarized, and they end
+`result.history` as they are. Pass the turn's `providerState`, `system`, `options`,
+`input.options`, `path`, `promoted`, and `builtInArgs` when it had them, so that a provider
+that writes the summary itself reads the same request. Save `result.providerState` with
+`result.history`. `model` defaults to the profile's default model, which must have
 `compaction`. It returns `CompactionResult` (`outcome`, `toCompact`,
 `history`, `summary` / `failure`, `droppedMedia`, the compactor's `tokens`),
 or `undefined` when the split leaves nothing to compact. The compactor resolves its registered binding.

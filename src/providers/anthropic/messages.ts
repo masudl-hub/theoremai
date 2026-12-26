@@ -11,7 +11,7 @@ import type { ProtocolRequest } from '../../kernel/protocols/mod.ts';
 import { isFramedToolFailure } from '../../kernel/tools/model-text.ts';
 import type { InteractionPart, TurnHistoryMessage } from '../../kernel/types.ts';
 import { base64ToBytes } from '../../kernel/util/base64.ts';
-import { mimeEssence } from '../../kernel/util/mime.ts';
+import { sentMimeType } from '../../kernel/util/mime.ts';
 import { withCarriedAssistantFiles, withCarriedToolFiles } from '../shared/carried-tool-files.ts';
 import { historyToolArguments } from '../shared/tool-args.ts';
 
@@ -21,17 +21,20 @@ export interface SavedReply {
   content: JsonObject[];
 }
 
-/** A user message as it went out in its turn, its `<user_data>` tags on. */
+/**
+ * The words of a user message as they went out in its turn: their `<user_data>` tags on, and `block`,
+ * where they stood among its files. A host's history has no tags and may put the files first.
+ */
 export interface SentText {
   at: number;
   text: string;
+  block: number;
 }
 
 /**
  * Claude's own replies, kept word for word. A thinking block's signature is good only behind the
- * exact system, tools, and messages it was written after, so `asked` keeps the tags a host's history
- * has not; `digest` is a hash of those, the last
- * reply included, over the first `messages` messages.
+ * exact system, tools, and messages it was written after, so `asked` keeps how each user message
+ * went out; `digest` is a hash of those, the last reply included, over the first `messages` messages.
  */
 export interface SavedReplies {
   replies: SavedReply[];
@@ -52,11 +55,18 @@ export interface Prompt {
   messages: WireMessage[];
   /** The replies sent back word for word, as this request sent them. */
   replies: SavedReply[];
-  /** The earlier user messages sent back with their tags on. */
+  /** How the user messages went out, where a host's history may hold them in another form. */
   asked: SentText[];
 }
 
 const RESULT_PARTS: ReadonlySet<InteractionPart['type']> = new Set(['text', 'image', 'document']);
+
+/** Text by another name: sent as text, as `text/*` is. */
+const TEXT_TYPES: ReadonlySet<string> = new Set([
+  'application/json',
+  'application/x-javascript',
+  'application/x-python',
+]);
 
 // probed 2026-12-26: `image/tiff` is refused, with these named as the ones allowed.
 const IMAGE_TYPES: ReadonlySet<string> = new Set([
@@ -66,12 +76,38 @@ const IMAGE_TYPES: ReadonlySet<string> = new Set([
   'image/webp',
 ]);
 
+/** How each image type's base64 opens. */
+const IMAGE_OPENINGS = [
+  ['image/jpeg', '/9j/'],
+  ['image/png', 'iVBORw0KGgo'],
+  ['image/gif', 'R0lGOD'],
+  ['image/webp', 'UklGR'],
+] as const;
+
 const THINKING: ReadonlySet<unknown> = new Set(['thinking', 'redacted_thinking']);
 
-function unreadable(mimeType: string): TheoremError {
-  return new TheoremError('unsupported', `the Messages API cannot read ${mimeType}`, {
-    refusedMedia: [mimeType],
-  });
+type MediaPart = Exclude<InteractionPart, { type: 'text' }>;
+
+/** The content block a file goes in, or `undefined` for one the API cannot read. */
+function blockOf(
+  part: MediaPart,
+): { type: 'image' | 'document' | 'text'; mime: string } | undefined {
+  const mime = sentMimeType(part.mimeType);
+  if (part.type === 'image') return IMAGE_TYPES.has(mime) ? { type: 'image', mime } : undefined;
+  if (part.type !== 'document') return undefined;
+  if (mime === 'application/pdf') return { type: 'document', mime };
+  const plain = mime.startsWith('text/') || TEXT_TYPES.has(mime);
+  // probed 2026-12-26: only an image or a PDF may be a link.
+  return plain && !isMediaRefPart(part) ? { type: 'text', mime } : undefined;
+}
+
+/** The types of the request's files that the API cannot read. */
+export function unreadableTypes(request: ProtocolRequest): string[] {
+  const parts = [...(request.history ?? []).flatMap((m) => m.parts ?? []), ...request.input];
+  const types = parts.flatMap((part) =>
+    part.type === 'text' || blockOf(part) ? [] : [part.mimeType],
+  );
+  return [...new Set(types)];
 }
 
 function textBlock(text: string): JsonObject[] {
@@ -81,20 +117,20 @@ function textBlock(text: string): JsonObject[] {
 
 function partBlocks(part: InteractionPart): JsonObject[] {
   if (part.type === 'text') return textBlock(part.text);
-  const mime = mimeEssence(part.mimeType);
-  const image = part.type === 'image' && IMAGE_TYPES.has(mime);
-  const pdf = part.type === 'document' && mime === 'application/pdf';
-  const plain = part.type === 'document' && mime.startsWith('text/');
-  if (!(image || pdf || plain)) throw unreadable(part.mimeType);
-  if (isMediaRefPart(part)) {
-    if (plain) throw unreadable(part.mimeType);
-    return [{ type: part.type, source: { type: 'url', url: part.uri } }];
-  }
-  if (plain) {
+  const block = blockOf(part);
+  // invariant: `unreadableTypes` stopped the call before this.
+  if (!block)
+    throw new TheoremError('unsupported', `the Messages API cannot read ${part.mimeType}`);
+  if (isMediaRefPart(part)) return [{ type: block.type, source: { type: 'url', url: part.uri } }];
+  if (block.type === 'text') {
     const data = new TextDecoder().decode(base64ToBytes(part.data));
     return [{ type: 'document', source: { type: 'text', media_type: 'text/plain', data } }];
   }
-  return [{ type: part.type, source: { type: 'base64', media_type: mime, data: part.data } }];
+  // probed 2026-12-26: an image named as another type is refused, so its own bytes name it.
+  const own =
+    block.type === 'image' && IMAGE_OPENINGS.find(([, opening]) => part.data.startsWith(opening));
+  const media_type = own ? own[0] : block.mime;
+  return [{ type: block.type, source: { type: 'base64', media_type, data: part.data } }];
 }
 
 /**
@@ -135,11 +171,23 @@ function resultBlock(message: TurnHistoryMessage): JsonObject {
   };
 }
 
-/** A user message, with the tags it first went out in when its words are still the same. */
-function askedBlocks(message: TurnHistoryMessage, sent: string | undefined): JsonObject[] {
+/** A user message as it first went out, when its words are still the same. */
+function askedBlocks(message: TurnHistoryMessage, sent: SentText | undefined): JsonObject[] {
   const blocks = contentBlocks(historyMessageParts(message));
-  const only = blocks.length === 1 ? blocks[0]?.text : undefined;
-  return sent !== undefined && only === withoutUserFence(sent) ? textBlock(sent) : blocks;
+  const words = blocks.filter((block) => block.type === 'text');
+  const text = words.length === 1 ? words[0]?.text : undefined;
+  if (!sent || (text !== sent.text && text !== withoutUserFence(sent.text))) return blocks;
+  const files = blocks.filter((block) => block.type !== 'text');
+  return files.toSpliced(sent.block, 0, ...textBlock(sent.text));
+}
+
+/** What to keep of a user message that a host's history may hold in another form: tagged, or with files. */
+function sentText(at: number, blocks: readonly JsonObject[]): SentText[] {
+  const block = blocks.findIndex(({ type }) => type === 'text');
+  const text = blocks[block]?.text;
+  if (typeof text !== 'string') return [];
+  const same = blocks.length === 1 && withoutUserFence(text) === text;
+  return same ? [] : [{ at, text, block }];
 }
 
 /** The history without the system messages that lead it, and the system text with them. */
@@ -157,11 +205,13 @@ function wireMessages(
   from: number,
   replies: readonly SavedReply[],
   asked: readonly SentText[],
-): WireMessage[] {
+): Pick<Prompt, 'messages' | 'asked'> {
   const history = request.history ?? [];
   const written = new Map(replies.map((reply) => [history[reply.at], reply.content]));
-  const tagged = new Map(asked.map(({ at, text }) => [history[at], text]));
+  const before = new Map(asked.map((sent) => [history[sent.at], sent]));
+  const places = new Map(history.map((message, at) => [message, at]));
   const out: WireMessage[] = [];
+  const kept: SentText[] = [];
   let results: JsonObject[] | undefined;
   const push = (role: WireMessage['role'], content: JsonObject[]) => {
     if (content.length > 0) out.push({ role, content });
@@ -181,10 +231,17 @@ function wireMessages(
     if (historyMessageRole(message) === 'assistant')
       push('assistant', written.get(message) ?? assistantBlocks(message));
     // why: a later system message goes on the user's side; only some models take one mid-conversation.
-    else push('user', askedBlocks(message, tagged.get(message)));
+    else {
+      const blocks = askedBlocks(message, before.get(message));
+      const at = places.get(message);
+      if (at !== undefined) kept.push(...sentText(at, blocks));
+      push('user', blocks);
+    }
   }
-  push('user', contentBlocks(request.input));
-  return out;
+  const input = contentBlocks(request.input);
+  kept.push(...sentText(history.length, input));
+  push('user', input);
+  return { messages: out, asked: kept };
 }
 
 function toolsOf(request: ProtocolRequest): JsonObject[] {
@@ -224,29 +281,12 @@ export async function promptOf(request: ProtocolRequest<SavedReplies>): Promise<
     throw new TheoremError('request', 'the Messages API keeps no conversation: send the history');
   const replies = saved?.replies ?? [];
   const asked = saved?.asked ?? [];
-  const messages = wireMessages(request, from, replies, asked);
-  if (!saved) return { system, tools, messages, replies, asked };
-  const covered = messages.slice(0, saved.messages);
-  if ((await digestOf({ system, tools, messages: covered })) === saved.digest)
-    return { system, tools, messages, replies, asked };
+  const whole = { system, tools, ...wireMessages(request, from, replies, asked), replies };
+  if (!saved) return whole;
+  const messages = whole.messages.slice(0, saved.messages);
+  if ((await digestOf({ system, tools, messages })) === saved.digest) return whole;
   const bare = withoutThinking(replies);
-  return {
-    system,
-    tools,
-    messages: wireMessages(request, from, bare, asked),
-    replies: bare,
-    asked,
-  };
-}
-
-/** The user messages that go out in a turn's tags. Only text: a file would be saved whole. */
-function taggedTexts(messages: readonly TurnHistoryMessage[]): SentText[] {
-  return messages.flatMap((message, at) => {
-    const parts = historyMessageParts(message);
-    if (message.role !== 'user' || !parts.every((part) => part.type === 'text')) return [];
-    const text = parts.map((part) => (part.type === 'text' ? part.text : '')).join('');
-    return withoutUserFence(text) === text ? [] : [{ at, text }];
-  });
+  return { ...whole, ...wireMessages(request, from, bare, asked), replies: bare };
 }
 
 /** What to save once Claude has answered `prompt` with `content`. */
@@ -258,11 +298,9 @@ export async function savedReplies(
   const messages: WireMessage[] = [...prompt.messages, { role: 'assistant', content }];
   const history = request.history ?? [];
   const at = history.length + (request.input.length > 0 ? 1 : 0);
-  // why: a turn's own message is in the input or, tags and all, in the history already.
-  const fresh = taggedTexts([...history, { role: 'user', parts: request.input }]);
   return {
     replies: [...prompt.replies, { at, content }],
-    asked: [...prompt.asked.filter((sent) => !fresh.some(({ at }) => at === sent.at)), ...fresh],
+    asked: prompt.asked,
     messages: messages.length,
     digest: await digestOf({ system: prompt.system, tools: prompt.tools, messages }),
   };

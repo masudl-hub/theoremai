@@ -252,7 +252,7 @@ Deno.test('anthropicMessages keeps thinking when the history has the message wit
     replyBlocks(same.body).map((block) => block.type),
     ['thinking', 'tool_use'],
   );
-  assertEquals(doneOf(same.second).state?.asked, [{ at: 0, text: tagged }]);
+  assertEquals(doneOf(same.second).state?.asked, [{ at: 0, text: tagged, block: 0 }]);
   const edited = await secondStep(
     (request) => ({
       ...request,
@@ -484,17 +484,38 @@ Deno.test('anthropicMessages sends images and PDFs, and names a file it cannot',
     { type: 'document', source: { type: 'text', media_type: 'text/plain', data: 'a,b' } },
     { type: 'text', text: 'Read these.' },
   ]);
-  const { call } = setup(() => streamed(TEXT_REPLY));
-  const failure = await assertRejects(
-    () =>
-      complete(
-        call,
-        requestOf({ input: [{ type: 'audio', mimeType: 'audio/wav', data: 'AAAA' }] }),
-      ),
-    TheoremError,
+  const { call } = setup(() => {
+    throw new Error('a file the API cannot read must not be sent');
+  });
+  const refused = await complete(
+    call,
+    requestOf({ input: [{ type: 'audio', mimeType: 'audio/wav', data: 'AAAA' }] }),
   );
-  assertEquals(failure.kind, 'unsupported');
-  assertEquals(failure.refusedMedia, ['audio/wav']);
+  const error = refused.find((event) => event.type === 'error');
+  assertEquals(error?.type === 'error' && [error.errorKind, error.refusedMedia], [
+    'unsupported',
+    ['audio/wav'],
+  ]);
+});
+
+Deno.test('anthropicMessages sends JSON and code as text, and an image by its real type', async () => {
+  const body = await bodyOf({
+    input: [
+      { type: 'image', mimeType: 'image/jpg', data: 'AAAA' },
+      { type: 'document', mimeType: 'application/json', data: btoa('{"k":1}') },
+      { type: 'document', mimeType: 'application/x-python', data: btoa('k = 1') },
+      { type: 'image', mimeType: 'image/jpeg', data: 'iVBORw0KGgoAAAA=' },
+    ],
+  });
+  assertEquals((body.messages as { content: JsonObject[] }[])[0]?.content, [
+    { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: 'AAAA' } },
+    { type: 'document', source: { type: 'text', media_type: 'text/plain', data: '{"k":1}' } },
+    { type: 'document', source: { type: 'text', media_type: 'text/plain', data: 'k = 1' } },
+    {
+      type: 'image',
+      source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgoAAAA=' },
+    },
+  ]);
 });
 
 Deno.test('anthropicMessages keeps the API’s words on an HTTP error', async () => {

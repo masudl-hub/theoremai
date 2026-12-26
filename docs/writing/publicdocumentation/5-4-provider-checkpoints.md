@@ -93,7 +93,7 @@ interface ProviderCheckpoint {
 
 ### Transcript Prefix Verification (`historyHash`)
 
-Before applying a native checkpoint, Theorem computes a canonical SHA-256 digest of the portable transcript up to `coveredHistoryLength`. The hashing process normalizes whitespace, canonicalizes user-data fences, and strips unshared metadata to guarantee deterministic cross-platform equivalence.
+Before applying a native checkpoint, Theorem computes a canonical SHA-256 digest of the portable transcript up to `coveredHistoryLength`. The hash ignores what differs between the history that Theorem sent and the history that a host keeps: the `<user_data>` tags and `<turn_context>` blocks around a user's text, the order of text and files in a user message, and the space around a reply.
 
 If a host edits, truncates, or prepends messages in earlier parts of the transcript, `coveredHistoryHash` does not match, and Theorem treats the native state as invalidated.
 

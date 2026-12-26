@@ -2320,6 +2320,7 @@ carries the turn's public error text after the `tool.agent_failed` line.
 Save the provider checkpoint beside portable history. Pass both on the next turn or session request.
 `providerCheckpointSchema` identifies the protocol, provider, model, key slot, connection, and the protocol's continuation options (`compatibilityKey`), and state version.
 The kernel records the covered history prefix with its length and hash.
+The hash reads the history that the kernel sent and the history that a host keeps as the same. It ignores the `<user_data>` tags and `<turn_context>` blocks around a user's text, the order of text and files in a user message, and the space around a reply.
 
 On a mismatch, the kernel emits `provider_warning` (`provider_state_rebuilt`, with a reason) and rebuilds from portable history.
 The reasons are `provider_changed`, `model_changed`, `version_changed`, `connection_changed`, `key_changed`, and `history_changed`.

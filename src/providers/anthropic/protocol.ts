@@ -18,14 +18,26 @@ import { foldResponse } from '../shared/response-identity.ts';
 import { structuredEvent } from '../shared/structured-output.ts';
 import { toolCallEvents } from '../shared/tool-args.ts';
 import { type StreamingToolCall, toolDraftEvents } from '../shared/tool-draft.ts';
-import { type Prompt, promptOf, type SavedReplies, savedReplies } from './messages.ts';
+import {
+  type Prompt,
+  promptOf,
+  type SavedReplies,
+  savedReplies,
+  unreadableTypes,
+} from './messages.ts';
 import { outputSchema } from './schema.ts';
 
 const state: z.ZodType<SavedReplies> = z.strictObject({
   replies: z.array(
     z.strictObject({ at: z.number().int().min(0), content: z.array(jsonObjectSchema) }),
   ),
-  asked: z.array(z.strictObject({ at: z.number().int().min(0), text: z.string() })),
+  asked: z.array(
+    z.strictObject({
+      at: z.number().int().min(0),
+      text: z.string(),
+      block: z.number().int().min(0),
+    }),
+  ),
   messages: z.number().int().min(1),
   digest: z.string().min(1),
 });
@@ -341,6 +353,13 @@ export const anthropicMessages: Protocol<AnthropicMessagesOptions, SavedReplies>
   create(context) {
     return {
       async *complete(request) {
+        const refusedMedia = unreadableTypes(request);
+        if (refusedMedia.length > 0) {
+          // why: said as a refused call is, so the turn can go on without these files.
+          const errorInternal = `the Messages API cannot read ${refusedMedia.join(', ')}`;
+          yield { type: 'error', errorKind: 'unsupported', errorInternal, refusedMedia };
+          return;
+        }
         const stream = request.stream !== false;
         const prompt = await promptOf(request);
         const reply: Reply = { blocks: new Map(), usage: {} };

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { type JsonValue, jsonValueSchema, keySorted } from './json.ts';
-import type { TurnHistoryMessage } from './turn-events.ts';
+import type { InteractionPart, TurnHistoryMessage } from './types.ts';
+import { sentMimeType } from './util/mime.ts';
 
 /**
  * A protocol's saved continuation, and what it was saved for. It is used only when the next call
@@ -77,9 +78,41 @@ export const providerContinuationSchema: z.ZodType<ProviderContinuationPolicy> =
   history: z.enum(['host', 'stateless', 'provider']).optional(),
 });
 
-/** A user message without the `<user_data>` tags a turn sends it in; a host's history has none. */
+const SENT_USER_TEXT =
+  /^(?:<turn_context from="(?:server|client)">\n[\s\S]*?\n<\/turn_context>\n\n)*<user_data(?: id="[^"\n]*")?>\n([\s\S]*)\n<\/user_data>$/;
+
+/**
+ * A user message without what a turn sends around it, the `<user_data>` tags and any
+ * `<turn_context>` blocks before them; a host's history has neither.
+ */
 export function withoutUserFence(text: string): string {
-  return text.match(/^<user_data(?: id="[^"\n]*")?>\n([\s\S]*)\n<\/user_data>$/)?.[1] ?? text;
+  return text.match(SENT_USER_TEXT)?.[1] ?? text;
+}
+
+/**
+ * What a message says, in the one form the kernel's history and a host's share: no user tags, the
+ * text before the files, `image/jpg` by its real name, and no space around a reply, since the turn's
+ * own text events put a blank line between two calls' words.
+ */
+function canonicalParts(message: TurnHistoryMessage): InteractionPart[] {
+  const parts: InteractionPart[] = [
+    ...(message.content === undefined ? [] : [{ type: 'text' as const, text: message.content }]),
+    ...(message.parts ?? []),
+  ];
+  if (message.role === 'assistant')
+    return parts.flatMap((part): InteractionPart[] => {
+      if (part.type !== 'text') return [part];
+      const text = part.text.trim();
+      return text ? [{ ...part, text }] : [];
+    });
+  if (message.role !== 'user') return parts;
+  const texts = parts.flatMap((part) =>
+    part.type === 'text' ? [{ ...part, text: withoutUserFence(part.text) }] : [],
+  );
+  const files = parts.flatMap((part) =>
+    part.type === 'text' ? [] : [{ ...part, mimeType: sentMimeType(part.mimeType) }],
+  );
+  return [...texts, ...files];
 }
 
 export async function historyHash(history: readonly TurnHistoryMessage[]): Promise<string> {
@@ -89,16 +122,7 @@ export async function historyHash(history: readonly TurnHistoryMessage[]): Promi
       JSON.stringify(
         keySorted(
           history.map((message) => {
-            const canonicalText = (text: string) =>
-              message.role === 'user' ? withoutUserFence(text) : text;
-            const parts = [
-              ...(message.content === undefined
-                ? []
-                : [{ type: 'text', text: canonicalText(message.content) }]),
-              ...(message.parts ?? []).map((part) =>
-                part.type === 'text' ? { ...part, text: canonicalText(part.text) } : part,
-              ),
-            ];
+            const parts = canonicalParts(message);
             const { content: _content, parts: _parts, ...rest } = message;
             return { ...rest, ...(parts.length ? { parts } : {}) };
           }),

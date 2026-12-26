@@ -413,7 +413,8 @@ Some models refuse to turn thinking off. The API's own error then reaches the ho
 
 Claude signs its thinking, and a signature holds only behind the same system text, tools, and earlier messages.
 The protocol saves each reply's blocks in the provider checkpoint and sends them back word for word.
-It also saves each text message with the `<user_data>` tags it went out in, because the host's history has no tags. A message with a file is not saved, so thinking after one lasts only to the end of its turn.
+It also saves how each user message went out: the text with its tags, and its place among the files. The host's history has no tags and puts the files first. The files are not saved, so the history must still hold them.
+The host's history holds a tool's text and not the files that the tool returned. So a turn after such a call sends the earlier replies with no thinking. The same is true after a turn with a structured answer.
 If anything before them changed, it sends the same replies with no thinking. The API takes that, and refuses a signature that is out of place.
 The API stores no conversation. A request that has a checkpoint and lacks the history it covers fails with a `request` error.
 On the last step of `atStepLimit: 'answer'`, the tools stay in the request with `tool_choice: none`, because the signatures are bound to them.
@@ -421,7 +422,8 @@ On the last step of `atStepLimit: 'answer'`, the tools stay in the request with 
 Output schemas go out with closed objects. A constraint that the API refuses, such as `maximum`, moves into the field's description. Theorem still checks the reply against the full schema.
 An object that allows any extra field goes out closed. The API refuses a record, a tuple, and a value with no type, and its error names the part it refused (probed 2026-12-26).
 The API takes tool names of up to 128 letters, digits, `_`, and `-`, and refuses any other character, such as a dot.
-The protocol sends JPEG, PNG, GIF, and WebP images, PDF files, and `text/*` files. Any other file fails with an `unsupported` error whose `refusedMedia` names the type.
+The protocol sends JPEG, PNG, GIF, and WebP images, PDF files, and text files: `text/*`, JSON, JavaScript, and Python. An image goes out under the type that its own bytes name.
+Any other file, such as audio or video, ends the call before it is sent, with an `unsupported` error whose `refusedMedia` names the type. If the profile's `resumption.autoContinue` lists `provider_error`, the turn goes on without that file and `done.mediaRefused` names it. If not, the turn ends.
 A `system` message after the start of the history goes out on the user's side.
 Built-in web search and the API's other server tools are not available through this protocol.
 

@@ -77,6 +77,11 @@ export const providerContinuationSchema: z.ZodType<ProviderContinuationPolicy> =
   history: z.enum(['host', 'stateless', 'provider']).optional(),
 });
 
+/** A user message without the `<user_data>` tags a turn sends it in; a host's history has none. */
+export function withoutUserFence(text: string): string {
+  return text.match(/^<user_data(?: id="[^"\n]*")?>\n([\s\S]*)\n<\/user_data>$/)?.[1] ?? text;
+}
+
 export async function historyHash(history: readonly TurnHistoryMessage[]): Promise<string> {
   const hash = await crypto.subtle.digest(
     'SHA-256',
@@ -85,10 +90,7 @@ export async function historyHash(history: readonly TurnHistoryMessage[]): Promi
         keySorted(
           history.map((message) => {
             const canonicalText = (text: string) =>
-              message.role === 'user'
-                ? (text.match(/^<user_data(?: id="[^"\n]*")?>\n([\s\S]*)\n<\/user_data>$/)?.[1] ??
-                  text)
-                : text;
+              message.role === 'user' ? withoutUserFence(text) : text;
             const parts = [
               ...(message.content === undefined
                 ? []

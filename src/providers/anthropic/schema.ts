@@ -47,6 +47,18 @@ function converted(key: string, value: unknown): unknown {
   return schema(value);
 }
 
+/**
+ * Whether to close an object: one that names fields and says nothing of others, or allows any. One
+ * with no fields of its own, or a type for the others, is left for the API to refuse by name, since
+ * closed it could only ever be empty or lose what it asks for.
+ */
+function closes({ properties, additionalProperties: others }: Record<string, unknown>): boolean {
+  if (!isRecord(properties)) return false;
+  if (others === undefined) return true;
+  const any = others === true || (isRecord(others) && Object.keys(others).length === 0);
+  return any && Object.keys(properties).length > 0;
+}
+
 function schema(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(schema);
   if (!isRecord(value)) return value;
@@ -58,8 +70,7 @@ function schema(value: unknown): unknown {
     else out[key === 'oneOf' ? 'anyOf' : key] = converted(key, child);
   }
   // probed 2026-12-26: an object without `additionalProperties: false` is refused.
-  if (isRecord(value.properties) && value.additionalProperties === undefined)
-    out.additionalProperties = false;
+  if (closes(value)) out.additionalProperties = false;
   // why: the model can still aim for a limit the API does not hold it to.
   if (told.length > 0)
     out.description = [value.description, `(${told.join(', ')})`].filter(Boolean).join(' ');

@@ -1,4 +1,5 @@
 import { TheoremError } from '../../guardrails/error.ts';
+import { withoutUserFence } from '../../kernel/checkpoint.ts';
 import { sha256 } from '../../kernel/engine/hash.ts';
 import {
   historyMessageParts,
@@ -20,13 +21,21 @@ export interface SavedReply {
   content: JsonObject[];
 }
 
+/** A user message as it went out in its turn, its `<user_data>` tags on. */
+export interface SentText {
+  at: number;
+  text: string;
+}
+
 /**
  * Claude's own replies, kept word for word. A thinking block's signature is good only behind the
- * exact system, tools, and messages it was written after; `digest` is a hash of those, the last
+ * exact system, tools, and messages it was written after, so `asked` keeps the tags a host's history
+ * has not; `digest` is a hash of those, the last
  * reply included, over the first `messages` messages.
  */
 export interface SavedReplies {
   replies: SavedReply[];
+  asked: SentText[];
   messages: number;
   digest: string;
 }
@@ -43,6 +52,8 @@ export interface Prompt {
   messages: WireMessage[];
   /** The replies sent back word for word, as this request sent them. */
   replies: SavedReply[];
+  /** The earlier user messages sent back with their tags on. */
+  asked: SentText[];
 }
 
 const RESULT_PARTS: ReadonlySet<InteractionPart['type']> = new Set(['text', 'image', 'document']);
@@ -64,7 +75,7 @@ function unreadable(mimeType: string): TheoremError {
 }
 
 function textBlock(text: string): JsonObject[] {
-  // why: the API refuses a text block with nothing but space in it.
+  // probed 2026-12-26: an empty text block is refused. One of only space says nothing, so it goes too.
   return text.trim() ? [{ type: 'text', text }] : [];
 }
 
@@ -124,6 +135,13 @@ function resultBlock(message: TurnHistoryMessage): JsonObject {
   };
 }
 
+/** A user message, with the tags it first went out in when its words are still the same. */
+function askedBlocks(message: TurnHistoryMessage, sent: string | undefined): JsonObject[] {
+  const blocks = contentBlocks(historyMessageParts(message));
+  const only = blocks.length === 1 ? blocks[0]?.text : undefined;
+  return sent !== undefined && only === withoutUserFence(sent) ? textBlock(sent) : blocks;
+}
+
 /** The history without the system messages that lead it, and the system text with them. */
 function splitSystem(request: ProtocolRequest): { system: string; from: number } {
   const history = request.history ?? [];
@@ -138,9 +156,11 @@ function wireMessages(
   request: ProtocolRequest,
   from: number,
   replies: readonly SavedReply[],
+  asked: readonly SentText[],
 ): WireMessage[] {
   const history = request.history ?? [];
   const written = new Map(replies.map((reply) => [history[reply.at], reply.content]));
+  const tagged = new Map(asked.map(({ at, text }) => [history[at], text]));
   const out: WireMessage[] = [];
   let results: JsonObject[] | undefined;
   const push = (role: WireMessage['role'], content: JsonObject[]) => {
@@ -161,7 +181,7 @@ function wireMessages(
     if (historyMessageRole(message) === 'assistant')
       push('assistant', written.get(message) ?? assistantBlocks(message));
     // why: a later system message goes on the user's side; only some models take one mid-conversation.
-    else push('user', contentBlocks(historyMessageParts(message)));
+    else push('user', askedBlocks(message, tagged.get(message)));
   }
   push('user', contentBlocks(request.input));
   return out;
@@ -178,7 +198,7 @@ function toolsOf(request: ProtocolRequest): JsonObject[] {
 }
 
 /** A hash of what a thinking signature is bound to. Key order does not count, as the API ignores it. */
-function digestOf(prompt: Omit<Prompt, 'replies'>): Promise<string> {
+function digestOf(prompt: Omit<Prompt, 'replies' | 'asked'>): Promise<string> {
   const { system, tools, messages } = prompt;
   return sha256(JSON.stringify(keySorted({ system, tools, messages })));
 }
@@ -203,13 +223,30 @@ export async function promptOf(request: ProtocolRequest<SavedReplies>): Promise<
   if (saved?.replies.some((reply) => reply.at >= held))
     throw new TheoremError('request', 'the Messages API keeps no conversation: send the history');
   const replies = saved?.replies ?? [];
-  const messages = wireMessages(request, from, replies);
-  if (!saved) return { system, tools, messages, replies };
+  const asked = saved?.asked ?? [];
+  const messages = wireMessages(request, from, replies, asked);
+  if (!saved) return { system, tools, messages, replies, asked };
   const covered = messages.slice(0, saved.messages);
   if ((await digestOf({ system, tools, messages: covered })) === saved.digest)
-    return { system, tools, messages, replies };
+    return { system, tools, messages, replies, asked };
   const bare = withoutThinking(replies);
-  return { system, tools, messages: wireMessages(request, from, bare), replies: bare };
+  return {
+    system,
+    tools,
+    messages: wireMessages(request, from, bare, asked),
+    replies: bare,
+    asked,
+  };
+}
+
+/** The user messages that go out in a turn's tags. Only text: a file would be saved whole. */
+function taggedTexts(messages: readonly TurnHistoryMessage[]): SentText[] {
+  return messages.flatMap((message, at) => {
+    const parts = historyMessageParts(message);
+    if (message.role !== 'user' || !parts.every((part) => part.type === 'text')) return [];
+    const text = parts.map((part) => (part.type === 'text' ? part.text : '')).join('');
+    return withoutUserFence(text) === text ? [] : [{ at, text }];
+  });
 }
 
 /** What to save once Claude has answered `prompt` with `content`. */
@@ -219,9 +256,13 @@ export async function savedReplies(
   content: JsonObject[],
 ): Promise<SavedReplies> {
   const messages: WireMessage[] = [...prompt.messages, { role: 'assistant', content }];
-  const at = (request.history?.length ?? 0) + (request.input.length > 0 ? 1 : 0);
+  const history = request.history ?? [];
+  const at = history.length + (request.input.length > 0 ? 1 : 0);
+  // why: a turn's own message is in the input or, tags and all, in the history already.
+  const fresh = taggedTexts([...history, { role: 'user', parts: request.input }]);
   return {
     replies: [...prompt.replies, { at, content }],
+    asked: [...prompt.asked.filter((sent) => !fresh.some(({ at }) => at === sent.at)), ...fresh],
     messages: messages.length,
     digest: await digestOf({ system: prompt.system, tools: prompt.tools, messages }),
   };

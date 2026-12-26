@@ -393,7 +393,7 @@ Its connection takes an optional `baseUrl`. The default is `https://api.anthropi
 ```ts
 const anthropic = registerProvider(anthropicProvider, { keySlot: 'anthropic' });
 const binding = anthropic.model('anthropicMessages', 'claude-haiku-5-5', {
-  thinking: 'low',
+  efforts: { normal: 'low' },
   options: { cache: { mode: 'automatic' } },
 });
 ```
@@ -402,7 +402,7 @@ const binding = anthropic.model('anthropicMessages', 'claude-haiku-5-5', {
 
 | Setting | What the protocol sends |
 | --- | --- |
-| `thinking` | `none` turns thinking off. `low` and higher turn on adaptive thinking at that effort. `minimal` fails with a `config` error, because the API's lowest effort is `low` |
+| `efforts` | The thinking level the call runs at. `none` turns thinking off. `low` and higher turn on adaptive thinking at that effort. `minimal` fails with a `config` error, because the API's lowest effort is `low` |
 | `summaries` | `true` asks for summarized thinking |
 | `maxOutputTokens` | `max_tokens`. The API requires a value, so an unset limit goes out as 128,000, or 64,000 for Opus 4.5 and Haiku 4.5 |
 | `temperature` | Nothing. A set value fails with a `config` error, because the API refused the field (probed 2026-12-26) |
@@ -413,11 +413,14 @@ Some models refuse to turn thinking off. The API's own error then reaches the ho
 
 Claude signs its thinking, and a signature holds only behind the same system text, tools, and earlier messages.
 The protocol saves each reply's blocks in the provider checkpoint and sends them back word for word.
+It also saves each text message with the `<user_data>` tags it went out in, because the host's history has no tags. A message with a file is not saved, so thinking after one lasts only to the end of its turn.
 If anything before them changed, it sends the same replies with no thinking. The API takes that, and refuses a signature that is out of place.
 The API stores no conversation. A request that has a checkpoint and lacks the history it covers fails with a `request` error.
 On the last step of `atStepLimit: 'answer'`, the tools stay in the request with `tool_choice: none`, because the signatures are bound to them.
 
 Output schemas go out with closed objects. A constraint that the API refuses, such as `maximum`, moves into the field's description. Theorem still checks the reply against the full schema.
+An object that allows any extra field goes out closed. The API refuses a record, a tuple, and a value with no type, and its error names the part it refused (probed 2026-12-26).
+The API takes tool names of up to 128 letters, digits, `_`, and `-`, and refuses any other character, such as a dot.
 The protocol sends JPEG, PNG, GIF, and WebP images, PDF files, and `text/*` files. Any other file fails with an `unsupported` error whose `refusedMedia` names the type.
 A `system` message after the start of the history goes out on the user's side.
 Built-in web search and the API's other server tools are not available through this protocol.

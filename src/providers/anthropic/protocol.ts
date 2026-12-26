@@ -25,6 +25,7 @@ const state: z.ZodType<SavedReplies> = z.strictObject({
   replies: z.array(
     z.strictObject({ at: z.number().int().min(0), content: z.array(jsonObjectSchema) }),
   ),
+  asked: z.array(z.strictObject({ at: z.number().int().min(0), text: z.string() })),
   messages: z.number().int().min(1),
   digest: z.string().min(1),
 });

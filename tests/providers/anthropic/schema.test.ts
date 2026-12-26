@@ -1,14 +1,16 @@
 import { assertEquals } from '@std/assert';
 import { outputSchema } from '../../../src/providers/anthropic/schema.ts';
 
-Deno.test('outputSchema closes every object and leaves one that says otherwise', () => {
+Deno.test('outputSchema closes an object with fields and leaves one it would empty', () => {
   assertEquals(
     outputSchema({
       $schema: 'https://json-schema.org/draft/2020-12/schema',
       type: 'object',
       properties: {
         items: { type: 'array', items: { type: 'object', properties: {} } },
+        loose: { type: 'object', properties: { a: { type: 'string' } }, additionalProperties: {} },
         open: { type: 'object', properties: {}, additionalProperties: true },
+        record: { type: 'object', additionalProperties: { type: 'string' } },
       },
     }),
     {
@@ -18,7 +20,13 @@ Deno.test('outputSchema closes every object and leaves one that says otherwise',
           type: 'array',
           items: { type: 'object', properties: {}, additionalProperties: false },
         },
+        loose: {
+          type: 'object',
+          properties: { a: { type: 'string' } },
+          additionalProperties: false,
+        },
         open: { type: 'object', properties: {}, additionalProperties: true },
+        record: { type: 'object', additionalProperties: { type: 'string' } },
       },
       additionalProperties: false,
     },

@@ -1,5 +1,12 @@
 import { assertEquals } from '@std/assert';
-import { anthropicProvider, createKernelScope, defineProfile, z } from '../../mod.ts';
+import {
+  anthropicProvider,
+  createKernelScope,
+  defineProfile,
+  type TurnRequest,
+  z,
+} from '../../mod.ts';
+import { appendAssistantEventsToHistory } from '../../src/interface/mod.ts';
 
 const TOOLS_REPLY = await Deno.readTextFile(
   new URL('./anthropic/fixtures/stream-tools.sse', import.meta.url),
@@ -53,10 +60,10 @@ function setup(atStepLimit?: 'answer') {
       }),
     );
   };
-  const run = () =>
+  const run = (more: Partial<TurnRequest> = {}) =>
     Array.fromAsync(
       scope.runTurn(
-        { profile: 'worker', input: { text: 'Weather?' } },
+        { profile: 'worker', input: { text: 'Weather?' }, ...more },
         { fetch: send, vault: { anthropic: 'fixture-key' } },
       ),
     );
@@ -83,3 +90,20 @@ for (const atStepLimit of [undefined, 'answer'] as const) {
     );
   });
 }
+
+Deno.test('a later Claude turn keeps the thinking of the turn before, from the host’s own history', async () => {
+  const { bodies, run } = setup();
+  const events = await run();
+  const done = events.findLast((event) => event.type === 'done');
+  const history = appendAssistantEventsToHistory([{ role: 'user', content: 'Weather?' }], events);
+  await run({
+    input: { text: 'And tomorrow?', history },
+    providerState: done?.type === 'done' ? done.providerState : undefined,
+  });
+  const [before, after] = bodies.slice(1).map((body) => body.messages);
+  assertEquals(after?.slice(0, 3), before);
+  assertEquals(
+    after?.[3]?.content.map((block) => block.type),
+    ['thinking', 'text'],
+  );
+});

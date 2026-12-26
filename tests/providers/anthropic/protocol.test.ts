@@ -120,10 +120,16 @@ const CALLED = {
 const RESULT = { role: 'tool', tool_call_id: CALL_ID, content: '18 degrees' };
 
 /** The tool loop's second step, after the recorded tool call. */
-async function secondStep(change: (request: Request) => Request = (request) => request) {
+async function secondStep(
+  change: (request: Request) => Request = (request) => request,
+  asked = 'Weather in Lisbon?',
+) {
   const { sent, call } = setup((count) => streamed(count === 1 ? TOOLS_REPLY : TEXT_REPLY));
   const wireTools = [WEATHER];
-  const first = await complete(call, requestOf({ wireTools }));
+  const first = await complete(
+    call,
+    requestOf({ wireTools, input: [{ type: 'text', text: asked }] }),
+  );
   const next = requestOf({
     input: [],
     wireTools,
@@ -233,6 +239,35 @@ Deno.test('anthropicMessages drops every thinking block when anything before it 
       ['thinking', 'text'],
     );
   }
+});
+
+Deno.test('anthropicMessages keeps thinking when the history has the message without its tags', async () => {
+  const tagged = '<user_data id="m1">\nWeather in Lisbon?\n</user_data>';
+  const same = await secondStep(undefined, tagged);
+  assertEquals((same.body.messages as JsonObject[])[0], {
+    role: 'user',
+    content: [{ type: 'text', text: tagged }],
+  });
+  assertEquals(
+    replyBlocks(same.body).map((block) => block.type),
+    ['thinking', 'tool_use'],
+  );
+  assertEquals(doneOf(same.second).state?.asked, [{ at: 0, text: tagged }]);
+  const edited = await secondStep(
+    (request) => ({
+      ...request,
+      history: [{ role: 'user', content: 'Edited' }, ...(request.history ?? []).slice(1)],
+    }),
+    tagged,
+  );
+  assertEquals((edited.body.messages as JsonObject[])[0], {
+    role: 'user',
+    content: [{ type: 'text', text: 'Edited' }],
+  });
+  assertEquals(
+    replyBlocks(edited.body).map((block) => block.type),
+    ['tool_use'],
+  );
 });
 
 Deno.test('anthropicMessages keeps withdrawn tools on an answer-only step, so thinking holds', async () => {

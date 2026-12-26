@@ -560,6 +560,34 @@ Deno.test('prices: a prefix covers its ids, long prompts take the higher rate, c
   assertEquals(costFromPrices(table, 'other', { input: 1, output: 1, total: 2 }), undefined);
 });
 
+Deno.test('prices: tokens written to a cache bill at their write rates, or the input rate without one', () => {
+  const table = {
+    checked: '2026-12-26',
+    models: {
+      written: { input: 4, output: 20, cachedInput: 0.2, cacheWrite: 5, cacheWrite1h: 8 },
+      plain: { input: 4, output: 20 },
+      modal: { input: 4, output: 20, cacheWrite: 5, byModality: { input: { audio: 6 } } },
+    },
+  };
+  const tokens = {
+    input: 1000,
+    output: 0,
+    cached: 300,
+    cacheWrite: 500,
+    cacheWrite1h: 200,
+    total: 1000,
+  };
+  assertAlmostEquals(
+    costFromPrices(table, 'written', tokens)?.usd ?? 0,
+    (200 * 4 + 300 * 0.2 + 300 * 5 + 200 * 8) / 1e6,
+  );
+  assertAlmostEquals(costFromPrices(table, 'plain', tokens)?.usd ?? 0, (1000 * 4) / 1e6);
+  assertEquals(
+    costFromPrices(table, 'modal', { ...tokens, byModality: { input: { text: 1000 } } }),
+    undefined,
+  );
+});
+
 Deno.test('prices: a cached modality bills at its cached rate, and only once', () => {
   const table = {
     checked: '2026-12-16',

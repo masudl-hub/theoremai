@@ -16,6 +16,7 @@ export interface ReportedUsage {
   toolUse?: number;
   cached?: number;
   cacheWrite?: number;
+  cacheWrite1h?: number;
   cost?: TurnCost;
   byModality?: TurnTokens['byModality'];
   grounding?: TurnGroundingCount[];
@@ -46,6 +47,7 @@ export function reportedTokens(usage: ReportedUsage): TurnTokens | undefined {
     ...(usage.toolUse ? { toolUse: usage.toolUse } : {}),
     ...(usage.cached ? { cached: usage.cached } : {}),
     ...(usage.cacheWrite ? { cacheWrite: usage.cacheWrite } : {}),
+    ...(usage.cacheWrite1h ? { cacheWrite1h: usage.cacheWrite1h } : {}),
     total: input + output,
     ...(usage.cost ? { cost: usage.cost } : {}),
     ...(estimated.length > 0 ? { estimated } : {}),
@@ -157,6 +159,7 @@ export function sumTokens(calls: TurnTokens[]): TurnTokens | undefined {
   const toolUse = add((call) => call.toolUse);
   const cached = add((call) => call.cached);
   const cacheWrite = add((call) => call.cacheWrite);
+  const cacheWrite1h = add((call) => call.cacheWrite1h);
   const cost = sumCost(calls);
   const byModality = sumByModality(calls);
   const grounding = sumGrounding(calls);
@@ -174,6 +177,7 @@ export function sumTokens(calls: TurnTokens[]): TurnTokens | undefined {
     ...(toolUse ? { toolUse } : {}),
     ...(cached ? { cached } : {}),
     ...(cacheWrite ? { cacheWrite } : {}),
+    ...(cacheWrite1h ? { cacheWrite1h } : {}),
     total: input + output,
     ...(cost ? { cost } : {}),
     ...(estimated.length > 0 ? { estimated } : {}),

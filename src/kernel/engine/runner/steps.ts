@@ -128,8 +128,12 @@ function startProviderCall(
   });
   state.lastCall = usage;
   const genForStep = generationForProviderStep(generation, state, answerOnly);
+  const withdrawn = answerOnly ? generation.tools.wire : [];
   const request = withAnswerTool(
-    providerCompleteRequest(state.tools, genForStep, system.text),
+    {
+      ...providerCompleteRequest(state.tools, genForStep, system.text),
+      ...(withdrawn.length > 0 ? { withdrawnTools: withdrawn } : {}),
+    },
     generation,
     labels,
   );

@@ -69,6 +69,8 @@ export type {
   KeyCredential,
   KeyVault,
 } from '../kernel/registry/vault.ts';
+export { anthropicMessages } from './anthropic/protocol.ts';
+export { anthropicProvider } from './anthropic/provider.ts';
 export { embeddingModelLimits } from './embedding-limits.ts';
 export { geminiEmbeddings } from './gemini/embeddings-protocol.ts';
 export { geminiInteractions } from './gemini/interactions-protocol.ts';

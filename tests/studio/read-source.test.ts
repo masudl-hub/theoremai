@@ -530,7 +530,7 @@ Deno.test("a provider's file keeps its id, a kernel definition, and only what a 
     "2: The id stays 'house': models and code name the provider by it.",
   ]);
   assertEquals(errors(source.replace('openRouterProvider', 'houseProvider')), [
-    "1: 'houseProvider' isn't one of the kernel's providers: geminiProvider, openRouterProvider, localProvider, typesafeProvider.",
+    "1: 'houseProvider' isn't one of the kernel's providers: anthropicProvider, geminiProvider, openRouterProvider, localProvider, typesafeProvider.",
   ]);
   const connected = "connection: { siteName: 'House' }";
   assertEquals(errors(source.replace(connected, `${connected}, model: 'x'`)), [

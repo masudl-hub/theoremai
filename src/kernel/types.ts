@@ -1793,6 +1793,12 @@ export interface ModelRequest extends Omit<ProviderGenerationConfig, 'summaries'
   input: InteractionPart[];
   history?: TurnHistoryMessage[];
   wireTools?: WireFunctionTool[];
+  /**
+   * On a step that must answer, the tools the turn's earlier steps offered; `wireTools` leaves them
+   * out. For a protocol whose saved reasoning is bound to the tool list: it declares them again and
+   * forbids a call. Any other protocol ignores them.
+   */
+  withdrawnTools?: WireFunctionTool[];
   structured: ResolvedStructured | null;
   image: ImageResponseFormat | null;
   speech?: ProfileSpeechSpec;

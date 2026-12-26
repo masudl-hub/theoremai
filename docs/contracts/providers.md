@@ -27,6 +27,7 @@ Keep the wire in the protocol. Keep the address and the sign-in in the provider.
 | `src/kernel/provider-runtime.ts` | Event validation, terminal checks, and checkpoints |
 | `src/kernel/provider-live.ts` | Normalized live operations for the session runner |
 | `src/providers/open-ai/protocol.ts` | The `openAi` protocol |
+| `src/providers/anthropic/` | The `anthropicMessages` protocol, its price table, and `anthropicProvider` |
 | `src/providers/openrouter/` | The `openRouterOpenAi`, `openRouterImages`, `openRouterTranscriptions`, and `openRouterDecisions` protocols, and `openRouterProvider` |
 | `src/providers/openrouter/openai/reasoning-state.ts` | Native reasoning details for replay |
 | `src/providers/gemini/` | The `geminiInteractions` and `geminiLive` protocols, and `geminiProvider` |
@@ -66,6 +67,7 @@ Register providers before profiles. Use the registered provider's model helper t
 
 | Provider | Serves |
 | --- | --- |
+| `anthropicProvider` (`anthropic`) | `anthropicMessages` (text) |
 | `openRouterProvider` (`openrouter`) | `openRouterOpenAi` (text, speech), `openRouterImages` (image), `openRouterTranscriptions` (transcription), `openRouterDecisions` (decision) |
 | `geminiProvider` (`gemini`) | `geminiInteractions` (text, image, speech), `geminiLive` (live) |
 | Planned local embedding adapter | Embeddings through a host-supplied local runtime |
@@ -350,7 +352,7 @@ The kernel gives each call a Theorem ID and keeps the upstream ID beside it. A t
 Send a `tool_draft` for each piece of a tool call's arguments as the model streams them, so the host can show the call while the model writes it.
 A draft is a preview and never runs. The `tool` event with the same `callId` is the call.
 Use `toolDraftEvents` from `src/providers/shared/tool-draft.ts` to send nothing until the call has an ID and a name, then each new piece once.
-A buffered reply sends no drafts. The `geminiInteractions`, `geminiLive`, and `openAi` protocols send drafts. `openRouterOpenAi` extends `openAi`.
+A buffered reply sends no drafts. The `anthropicMessages`, `geminiInteractions`, `geminiLive`, and `openAi` protocols send drafts. `openRouterOpenAi` extends `openAi`.
 Always send them: the kernel decides whether the host sees them.
 The kernel holds pending client calls until it validates model-step termination.
 
@@ -382,6 +384,46 @@ Pin the versioned id when a decision must not change under you.
 `systemOne` sends each image in the `assets` map as `data_base64` with its format. It does not send multipart bodies.
 TypeSafe reads a reference anywhere in a string, as the whole string or inside it, and puts the image there once for each use.
 Without `images`, a request that holds images or a `box` question fails before it leaves the process.
+
+## Anthropic
+
+Use `anthropicProvider` to call Claude with an API key from the Claude Console. It sends the key in the `x-api-key` header.
+Its connection takes an optional `baseUrl`. The default is `https://api.anthropic.com/v1`.
+
+```ts
+const anthropic = registerProvider(anthropicProvider, { keySlot: 'anthropic' });
+const binding = anthropic.model('anthropicMessages', 'claude-haiku-5-5', {
+  thinking: 'low',
+  options: { cache: { mode: 'automatic' } },
+});
+```
+
+`anthropicMessages` serves `text` profiles at `/messages`. It carries text, thinking, client tools, and structured output.
+
+| Setting | What the protocol sends |
+| --- | --- |
+| `thinking` | `none` turns thinking off. `low` and higher turn on adaptive thinking at that effort. `minimal` fails with a `config` error, because the API's lowest effort is `low` |
+| `summaries` | `true` asks for summarized thinking |
+| `maxOutputTokens` | `max_tokens`. The API requires a value, so an unset limit goes out as 128,000, or 64,000 for Opus 4.5 and Haiku 4.5 |
+| `temperature` | Nothing. A set value fails with a `config` error, because the API refused the field (probed 2026-12-26) |
+| `options.cache` | The same `mode` and `ttl` as [OpenRouter](#openrouter) chat caching |
+
+Opus 4.5 and Haiku 4.5 take no adaptive thinking, so a thinking level or `summaries: true` on them fails with a `config` error.
+Some models refuse to turn thinking off. The API's own error then reaches the host.
+
+Claude signs its thinking, and a signature holds only behind the same system text, tools, and earlier messages.
+The protocol saves each reply's blocks in the provider checkpoint and sends them back word for word.
+If anything before them changed, it sends the same replies with no thinking. The API takes that, and refuses a signature that is out of place.
+The API stores no conversation. A request that has a checkpoint and lacks the history it covers fails with a `request` error.
+On the last step of `atStepLimit: 'answer'`, the tools stay in the request with `tool_choice: none`, because the signatures are bound to them.
+
+Output schemas go out with closed objects. A constraint that the API refuses, such as `maximum`, moves into the field's description. Theorem still checks the reply against the full schema.
+The protocol sends JPEG, PNG, GIF, and WebP images, PDF files, and `text/*` files. Any other file fails with an `unsupported` error whose `refusedMedia` names the type.
+A `system` message after the start of the history goes out on the user's side.
+Built-in web search and the API's other server tools are not available through this protocol.
+
+`TurnTokens.input` includes the tokens that the API read from its cache and wrote to it. `cacheWrite1h` is the part of `cacheWrite` that the API keeps for an hour.
+The API reports no cost, so the provider's price table estimates one.
 
 ## OpenRouter
 
@@ -627,9 +669,9 @@ The root also exports the default-scope registry functions, the binding schemas,
 
 | Group | Symbols |
 | --- | --- |
-| Providers | `defineProvider`, `createProviderRegistry`, `Provider`, `ProviderDefinition`, `Registration`, `RegisteredProvider`, `ProviderRegistry`, `geminiProvider`, `openRouterProvider`, `typesafeProvider`, `localProvider` |
+| Providers | `defineProvider`, `createProviderRegistry`, `Provider`, `ProviderDefinition`, `Registration`, `RegisteredProvider`, `ProviderRegistry`, `anthropicProvider`, `geminiProvider`, `openRouterProvider`, `typesafeProvider`, `localProvider` |
 | Sign-in | `bearer`, `header`, `query`, `Authorize`, `Signer`, `Outgoing`, `Serve`, `endpointUrlSchema` |
-| Protocols | `defineProtocol`, `extendProtocol`, `carriesTo`, `modelOptions`, `geminiInteractions`, `geminiLive`, `geminiEmbeddings`, `openAi`, `openRouterOpenAi`, `openRouterImages`, `openRouterTranscriptions`, `OpenRouterTranscriptionsOptions`, `openRouterDecisions`, `openRouterEmbeddings`, `ollamaEmbeddings`, `embeddingModelLimits`, `systemOne`, `turnStopFromOpenAiFinishReason`, `turnStopFromInteractionStatus`, `wireInteractionPart`, `CACHE_MODES`, `CACHE_TTLS`, `CacheSpec`, `CacheMode`, `CacheTtl`, `Protocol`, `ProtocolDefinition`, `ProtocolExtension`, `ExtensionBodyAt`, `ExtensionReader`, `ModelProfileType` |
+| Protocols | `defineProtocol`, `extendProtocol`, `carriesTo`, `modelOptions`, `anthropicMessages`, `geminiInteractions`, `geminiLive`, `geminiEmbeddings`, `openAi`, `openRouterOpenAi`, `openRouterImages`, `openRouterTranscriptions`, `OpenRouterTranscriptionsOptions`, `openRouterDecisions`, `openRouterEmbeddings`, `ollamaEmbeddings`, `embeddingModelLimits`, `systemOne`, `turnStopFromOpenAiFinishReason`, `turnStopFromInteractionStatus`, `wireInteractionPart`, `CACHE_MODES`, `CACHE_TTLS`, `CacheSpec`, `CacheMode`, `CacheTtl`, `Protocol`, `ProtocolDefinition`, `ProtocolExtension`, `ExtensionBodyAt`, `ExtensionReader`, `ModelProfileType` |
 | Protocol operations | `ProtocolContext`, `ProtocolOperations`, `ProtocolRequest`, `ProtocolSession`, `ProtocolSocket`, `ProtocolEvent`, `ProtocolContentEvent`, `SendInit`, `UpstreamFailure`, `Continuation`, `DecisionCall`, `EmbeddingCall`, `EmbeddingMediaKind`, `EmbeddingModelLimits`, `LiveToolResult` |
 | Model bindings | `ModelBinding`, `DecisionModelBinding` |
 | Provider data | `JsonValue`, `JsonObject`, `jsonValueSchema`, `jsonObjectSchema`, `PriceTable`, `ModelPrice`, `Rates` |
@@ -722,6 +764,18 @@ The root also exports the default-scope registry functions, the binding schemas,
         {
           "kind": "contract_test",
           "path": "tests/kernel/protocols/protocols.test.ts"
+        }
+      ]
+    },
+    "Anthropic": {
+      "supports": [
+        {
+          "kind": "source",
+          "path": "src/providers/anthropic/protocol.ts"
+        },
+        {
+          "kind": "contract_test",
+          "path": "tests/providers/anthropic/protocol.test.ts"
         }
       ]
     },

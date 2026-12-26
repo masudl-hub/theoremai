@@ -1,0 +1,61 @@
+import { assertEquals } from '@std/assert';
+import { outputSchema } from '../../../src/providers/anthropic/schema.ts';
+
+Deno.test('outputSchema closes every object and leaves one that says otherwise', () => {
+  assertEquals(
+    outputSchema({
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'object',
+      properties: {
+        items: { type: 'array', items: { type: 'object', properties: {} } },
+        open: { type: 'object', properties: {}, additionalProperties: true },
+      },
+    }),
+    {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array',
+          items: { type: 'object', properties: {}, additionalProperties: false },
+        },
+        open: { type: 'object', properties: {}, additionalProperties: true },
+      },
+      additionalProperties: false,
+    },
+  );
+});
+
+Deno.test('outputSchema moves refused constraints into the description', () => {
+  assertEquals(
+    outputSchema({ type: 'array', description: 'Tags.', minItems: 2, maxItems: 5, items: {} }),
+    { type: 'array', description: 'Tags. (minItems: 2, maxItems: 5)', items: {} },
+  );
+  assertEquals(outputSchema({ type: 'array', minItems: 1, items: {} }), {
+    type: 'array',
+    minItems: 1,
+    items: {},
+  });
+  assertEquals(outputSchema({ type: 'string', format: 'cuid' }), {
+    type: 'string',
+    description: '(format: "cuid")',
+  });
+});
+
+Deno.test('outputSchema sends oneOf as anyOf, and reads no property name or value as a keyword', () => {
+  assertEquals(outputSchema({ oneOf: [{ type: 'string' }, { type: 'null' }] }), {
+    anyOf: [{ type: 'string' }, { type: 'null' }],
+  });
+  assertEquals(
+    outputSchema({
+      type: 'object',
+      properties: { maximum: { type: 'string', enum: ['oneOf'] }, oneOf: { type: 'string' } },
+      required: ['maximum', 'oneOf'],
+    }),
+    {
+      type: 'object',
+      properties: { maximum: { type: 'string', enum: ['oneOf'] }, oneOf: { type: 'string' } },
+      required: ['maximum', 'oneOf'],
+      additionalProperties: false,
+    },
+  );
+});

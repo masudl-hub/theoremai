@@ -6,6 +6,13 @@ export interface Rates {
   output: number;
   cachedInput?: number;
   /**
+   * Tokens written into the provider's cache, where writing costs more than plain input. Unset, a
+   * written token is billed at `input`.
+   */
+  cacheWrite?: number;
+  /** The written tokens the provider keeps for an hour. Unset, they are billed at `cacheWrite`. */
+  cacheWrite1h?: number;
+  /**
    * Rates for one modality's share of a side, keyed as `TurnTokens.byModality` keys it (`audio`,
    * `image`, …). A share with no rate here is billed at the side's own rate. `cachedInput` prices
    * the cached share by modality, read from `TurnTokens.byModality.cached`. Where a side's rate
@@ -91,6 +98,13 @@ function typesKnown(count: number, shares: Record<string, number> | undefined): 
   return Object.values(shares ?? {}).reduce((sum, share) => sum + share, 0) === count;
 }
 
+/** Bills the tokens written into the cache, the hour-long ones at their own rate. */
+function writtenUsd(count: number, hourLong: number, rates: Rates): number {
+  const rate = rates.cacheWrite ?? rates.input;
+  const long = Math.min(hourLong, count);
+  return long * (rates.cacheWrite1h ?? rate) + (count - long) * rate;
+}
+
 function hasModalityRates(rates: Readonly<Record<string, number>> | undefined): boolean {
   return Object.keys(rates ?? {}).length > 0;
 }
@@ -120,14 +134,19 @@ export function costFromPrices(
     !typesKnown(cached, cachedShares)
   )
     return undefined;
+  const written =
+    rates.cacheWrite === undefined ? 0 : Math.min(tokens.cacheWrite ?? 0, tokens.input - cached);
+  // invariant: no guessed rate. A provider gives no modality for a written token, so where the input rate depends on it the call stays unpriced.
+  if (modalInput && written > 0) return undefined;
   const usd =
     (sideUsd(cached, rates.cachedInput ?? 0, rates.byModality?.cachedInput, cachedShares) +
       sideUsd(
-        tokens.input - cached,
+        tokens.input - cached - written,
         rates.input,
         rates.byModality?.input,
         uncachedShares(tokens.byModality?.input, cachedShares),
       ) +
+      writtenUsd(written, tokens.cacheWrite1h ?? 0, rates) +
       sideUsd(tokens.output, rates.output, rates.byModality?.output, tokens.byModality?.output)) /
     PER;
   return { usd, estimated: true };

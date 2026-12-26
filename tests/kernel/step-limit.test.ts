@@ -86,6 +86,10 @@ Deno.test("atStepLimit 'answer' sends the last step without tools, so the turn a
       [0, 0],
     ],
   );
+  assertEquals(
+    requests.map((request) => request.withdrawnTools?.map((tool) => tool.name)),
+    [undefined, undefined, ['fetch_sensor']],
+  );
   assertEquals(finalStop(events)?.kind, 'completed');
   assertEquals(replyOf(events), 'Room reads 22%.');
   const lastHistory = requests.at(-1)?.history ?? [];

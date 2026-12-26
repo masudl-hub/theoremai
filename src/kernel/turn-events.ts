@@ -293,6 +293,8 @@ export interface TurnTokens {
   cached?: number;
   /** Share of `input` written into provider cache. */
   cacheWrite?: number;
+  /** Share of `cacheWrite` the provider keeps for an hour, where it bills that apart. */
+  cacheWrite1h?: number;
   total: number;
   cost?: TurnCost;
   /**
@@ -326,6 +328,7 @@ const turnTokens = z.object({
   toolUse: z.number().optional(),
   cached: z.number().optional(),
   cacheWrite: z.number().optional(),
+  cacheWrite1h: z.number().optional(),
   total: z.number(),
   cost: turnCost.optional(),
   estimated: z.array(z.enum(TURN_TOKEN_SIDES)).optional(),

@@ -30,7 +30,7 @@ export interface CacheSpec {
 }
 
 // labels-exempt: builder field description, read by the studio and docs
-const cache: z.ZodType<CacheSpec> = z
+export const cache: z.ZodType<CacheSpec> = z
   .strictObject({
     mode: z
       .enum(CACHE_MODES)
@@ -135,7 +135,7 @@ function refusedRow(row: JsonObject): TheoremError | undefined {
     : undefined;
 }
 
-function cacheControl(spec: CacheSpec): JsonObject {
+export function cacheControl(spec: CacheSpec): JsonObject {
   return spec.ttl ? { type: 'ephemeral', ttl: spec.ttl } : { type: 'ephemeral' };
 }
 

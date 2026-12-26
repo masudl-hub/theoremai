@@ -442,7 +442,7 @@ The provider contract at
 by (distinct from `projectId` and native provider checkpoint data). The provider contract says
 which protocols send it.
 
-`TurnTokens` shares (`thinking`, `toolUse`, `cached`, `cacheWrite`) and `cost`
+`TurnTokens` shares (`thinking`, `toolUse`, `cached`, `cacheWrite`, `cacheWrite1h`) and `cost`
 appear only when the provider reports them — see [Token usage](#token-usage).
 
 THEOREM does not invent provider-API defaults for optional wire fields.
@@ -733,7 +733,8 @@ Meanings follow the OpenTelemetry GenAI conventions on every provider:
 | `total` | `input + output` |
 | `thinking` | Reasoning share of `output`, counted even when thought text is not streamed |
 | `toolUse` | Provider tool-use share of `input` |
-| `cached` / `cacheWrite` | Cache-read / cache-write shares of `input` |
+| `cached` / `cacheWrite` | Cache-read / cache-write shares of `input`. A price table bills a write at `Rates.cacheWrite`, or at the input rate when it has none |
+| `cacheWrite1h` | Share of `cacheWrite` that the provider keeps for an hour, billed at `Rates.cacheWrite1h` |
 | `byModality` | Provider-reported shares by modality (`text`, `audio`, `image`, …): `input`, `output`, and `cached`, the share of `cached` by modality. A price table bills each share at its own rate, a cached share at its cached rate (`Rates.byModality.cachedInput`). Where the input or cached rate depends on the modality, a call whose shares do not account for every input or cached token leaves `cost` unset |
 | `cost` | Cost in US dollars (`usd`; OpenRouter also `upstreamUsd`; `partial` only on a `sumTokens` total). `estimated` is set when the provider stated no cost and its price table gave one |
 | `estimated` | Sides (`'input'` / `'output'`) the provider did not report; absent = both reported |
@@ -1961,7 +1962,7 @@ Profile `turnBehaviour` (top-level on chat/image/speech):
 | `resumption.partialReply` | **Text only.** What becomes of the words a failed call wrote when the turn sends it again: `'retract'` takes them back, with the sources they cited, and sends the call as it was; `'continue'` keeps them and their sources, and the model reads them with the `resume.partial_reply` note and goes on. A call that showed a structured reply or its draft, or a file, is taken back whole in either mode. Required when `autoContinue` names `provider_error` or `stream_incomplete` |
 | `resumption.maxContinues` | How many times one reply may be continued (enforced); omitted → no cap. Also how many failed model calls one text turn sends again itself; omitted → one |
 | `allowSteering` | **Text and live.** Gates **inject** via `profileAllowsInject` / stages. Stage events always emit. Image/speech must omit |
-| `atStepLimit` | **Text only.** What the last model call under `maxSteps` may do. Omitted or `'stop'`: it may call tools; if it does they run and the turn ends with stop `step_limit` and no answer (no `before_end`, no `done.tools`, no `providerState`). `'answer'`: that call is sent with no function tools and no builtins, so it writes the answer from the turn's history. Rejected with `maxSteps: 1` |
+| `atStepLimit` | **Text only.** What the last model call under `maxSteps` may do. Omitted or `'stop'`: it may call tools; if it does they run and the turn ends with stop `step_limit` and no answer (no `before_end`, no `done.tools`, no `providerState`). `'answer'`: that call is sent with no function tools and no builtins, so it writes the answer from the turn's history. The provider request still names the function tools in `withdrawnTools`, for a protocol whose saved reasoning is bound to them. Rejected with `maxSteps: 1` |
 
 Stop / cancel is not a profile field: composer `ProfileInterface` always projects `canStop: true`
 (`TurnRequest.signal`). Text interfaces also project resolved `allowSteering`.

@@ -11,7 +11,7 @@ named `<operation> <apiId>`. The first-party protocols state these names:
 
 | Protocol | Profile types | Operation |
 | --- | --- | --- |
-| `openAi`, `openRouterOpenAi` | `text` | `chat` |
+| `anthropicMessages`, `openAi`, `openRouterOpenAi` | `text` | `chat` |
 | `openAi`, `openRouterOpenAi` | `speech` | `generate_content` |
 | `geminiInteractions` | `text`, `image`, `speech` | `generate_content` |
 | `geminiLive` | `live` | `generate_content` |

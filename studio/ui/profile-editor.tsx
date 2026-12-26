@@ -267,7 +267,13 @@ import {
 } from '../mod.ts';
 import { SECTION_HINTS } from '../section-notes.ts';
 import { AddProviderButton } from './add-provider.tsx';
-import { IconGoogle, IconOpenAi, IconOpenRouter, IconTypeSafe } from './brand-icons.tsx';
+import {
+  IconAnthropic,
+  IconGoogle,
+  IconOpenAi,
+  IconOpenRouter,
+  IconTypeSafe,
+} from './brand-icons.tsx';
 import {
   type Choice,
   ChoiceRow,
@@ -377,6 +383,7 @@ const HISTORY_HOLDER_SEGMENTS: Segment<'host' | 'stateless' | 'provider'>[] = [
 
 /** How the studio's own providers are named. A project's provider is named by its id. */
 const PROVIDER_LABEL: Record<string, string> = {
+  anthropic: 'Anthropic',
   gemini: 'Gemini',
   openrouter: 'OpenRouter',
   [LOCAL_PROVIDER_ID]: 'Local',
@@ -385,6 +392,7 @@ const PROVIDER_LABEL: Record<string, string> = {
 
 /** The mark of the service a kernel definition reaches. */
 const DEFINITION_ICON: Record<string, Segment<string>['icon']> = {
+  anthropic: IconAnthropic,
   gemini: IconGoogle,
   openrouter: IconOpenRouter,
   local: IconOpenAi,

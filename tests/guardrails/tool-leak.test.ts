@@ -143,9 +143,8 @@ Deno.test("a turn's patterns are built once, and a whole reading finds every nam
   const policy = resolveGuardrailPolicy({ detect: { tool_leak: 'redact' } });
   const stream = createDetectStream('reply', policy.detect, scopeOf(policy, { ownTools: OWN }));
   assert(stream);
-  // why: A pattern the stream had moved along its own text would start the other reading late.
-  for (const char of 'a long way in, get_weather was called, then more') {
-    stream.push(char);
-    assertEquals(read('get_weather').text, '[omitted - tool]');
-  }
+  // why: One piece with a name that settled and one that may go on leaves the stream's pattern moved.
+  stream.push('I called get_weather, and then get_weather');
+  assertEquals(stream.holdFrom(), 'I called get_weather, and then '.length);
+  assertEquals(read('get_weather').text, '[omitted - tool]');
 });

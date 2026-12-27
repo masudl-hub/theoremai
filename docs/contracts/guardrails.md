@@ -112,7 +112,7 @@ Owns every module under `src/guardrails/`.
 | `createCanaryStreamGate` | Holds only a tail that could start a leak, for split-token streaming; with the private stretches of the system prompt, also stops a reply echoing them |
 | `scanTextForCanaryLeak` | The token — as written, reversed, in ROT13, spelled out (digit words, NATO letters), as character or byte codes, or in base64 at any offset — read through case, lookalike, and fullwidth characters, and separators up to 32 characters; any 16 consecutive characters of it count |
 | `eventHasCanary` | Scan any `TurnEvent` wire shape |
-| `scanTextForPromptEcho` | Whether a reply repeats `PROMPT_ECHO_WORDS` (12) consecutive words of one private stretch of the system prompt — case-folded, markup, and list numbering ignored, read also backwards, in rot13 and in leetspeak, any one word or none in the canary's place; the leak the token alone cannot see (the `prompt_leak` detector). |
+| `scanTextForPromptEcho` | Whether a reply repeats `PROMPT_ECHO_WORDS` (12) consecutive words of one private stretch of the system prompt — case-folded, markup, and list numbering ignored, read also backwards, in rot13 and in leetspeak, any one word or none in the canary's place; the leak the token alone cannot see (the `prompt_leak` detector) |
 | `createCanaryGateSession` / `filterCanaryGatedEvents` | Canary batch helper; pass the private stretches of the system prompt as sent to catch prompt echo too, as `runTurn` and Live do (Live production uses `live-outbound-gate`) |
 
 A turn's canary is the profile's (`profileCanary`): a hash of the profile id
@@ -1275,7 +1275,9 @@ the profile again with a new one.
 
 A request is read once, before anything else in the turn uses it. Overlapping
 turns that send the same system prompt and canary share one reading of its words
-(`prompt-echo.ts`), and the last of them to end lets it go.
+(`prompt-echo.ts`). The reading can be freed once none of them runs. The prompt's
+text, with its canary, stays in memory until a later turn reads a different
+prompt, or the process ends. It is never written anywhere from there.
 
 | API | Role |
 | --- | --- |

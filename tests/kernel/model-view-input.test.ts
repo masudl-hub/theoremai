@@ -12,6 +12,7 @@ import {
 } from '../../mod.ts';
 import { TheoremError } from '../../src/guardrails/error.ts';
 import { appendAssistantEventsToHistory } from '../../src/interface/history.ts';
+import { inputSchemaForModel } from '../../src/kernel/tools/model-view.ts';
 import type { ModelRequest, TurnModel } from '../../src/kernel/types.ts';
 import { createTheoremMcpHandler } from '../../web/src/server/mod.ts';
 import { toolEventsOf } from '../fixtures/events.ts';
@@ -366,4 +367,17 @@ Deno.test('an input mark the kernel cannot honour is refused when the tool regis
     z.object({ q: z.string().meta({ exposeToModel: true }).optional() }),
     'takes false only',
   );
+});
+
+Deno.test("a schema's view for the model is made once, and another schema gets its own", () => {
+  const schema = (hidden: string) => ({
+    type: 'object',
+    properties: { item: { type: 'string' }, [hidden]: { type: 'string', exposeToModel: false } },
+  });
+  const store = schema('store');
+  const view = inputSchemaForModel(store);
+  assertEquals(view, { type: 'object', properties: { item: { type: 'string' } } });
+  assert(inputSchemaForModel(store) === view);
+  assert(inputSchemaForModel(schema('store')) !== view);
+  assert('store' in store.properties);
 });

@@ -203,7 +203,7 @@ const readings = new WeakMap<readonly string[], Map<string | undefined, PromptWo
 
 /**
  * The readings turns hold now, by all they were read from. Held weakly, so a prompt is read once
- * for every turn that overlaps and let go after the last: a prompt can carry one person's text.
+ * for every turn that overlaps. A freed reading's text goes when the next new prompt is read.
  */
 const shared = new Map<string, WeakRef<PromptWords>>();
 

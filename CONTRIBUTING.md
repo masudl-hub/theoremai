@@ -54,10 +54,23 @@ snyk code test --severity-threshold=medium
 npx stryker run stryker.guardrails.config.json --mutate src/guardrails/canary.ts --concurrency 4
 ```
 
-The full guardrails mutation sweep has about 4,600 mutants. It takes more than an hour on one machine. Mutate only the files that you changed before you push. A merge to `main` mutates the files that it changes. The full sweep runs every week, or on demand:
+Mutate only the files that you changed before you push. The `Mutation testing` workflow covers the rest in two ways:
+
+- **On a merge to `main`**, it mutates the lines that the merge added or edited.
+- **Every Sunday**, it mutates one sixth of the source files. Each file has a fixed week, so six weeks cover them all.
+
+[`scripts/mutation-plan.mjs`](scripts/mutation-plan.mjs) splits each run into jobs of up to about four hours. Two kinds of code get less:
+
+- A mutation runs only if all the code that it replaces is in the lines of one job. If you edit one line of a long expression, the run does not mutate the whole expression until its week. A function too long for one job is cut between its statements, so no run removes its whole body.
+- `egress-automata.ts` and `injection-reversed.ts` in `src/guardrails/` are not mutated. A guardrails test compares them with what their generator writes, so it fails on any change to them.
+
+The `auth`, `guardrails`, `registry` and `tools` configs set a lowest passing score, and it applies to each job. A job with few mutants can fail on one survivor, so read its report before you change a test.
+
+To run either part on demand, name a commit to compare with, or a week from 1 to 6:
 
 ```bash
-gh workflow run mutation.yml --ref main
+gh workflow run mutation.yml --ref main -f base=<commit>
+gh workflow run mutation.yml --ref main -f week=3
 ```
 
 ## Write documentation

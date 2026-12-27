@@ -8,7 +8,9 @@
     "src/guardrails/**/*.ts",
     "!src/guardrails/corpus/**",
     "!src/guardrails/testing.ts",
-    "!src/guardrails/mod.ts"
+    "!src/guardrails/mod.ts",
+    "!src/guardrails/egress-automata.ts",
+    "!src/guardrails/injection-reversed.ts"
   ],
   "ignorePatterns": [
     "coverage",

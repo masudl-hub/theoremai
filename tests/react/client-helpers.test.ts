@@ -196,7 +196,7 @@ Deno.test('applyLiveTranscript merges interim and final text correctly', () => {
   assertEquals(said(state, 0), 'Hello world');
   assertEquals(state.interimUser, '');
 
-  state = applyLiveTranscript(state, 'again', true, false);
+  state = applyLiveTranscript(state, ' again', true, false);
   assertEquals(state.turns.length, 1);
   assertEquals(said(state, 0), 'Hello world again');
 
@@ -218,6 +218,34 @@ Deno.test('applyLiveTranscript merges interim and final text correctly', () => {
   assertEquals(typeof latestLiveCaptionTurnId(state), 'string');
 });
 
+Deno.test('a line reads as it was said when its chunks split words, spaces and punctuation', () => {
+  const heard = (chunks: string[], isUser = false) =>
+    said(
+      chunks.reduce(
+        (state, chunk) => applyLiveTranscript(state, chunk, isUser, false),
+        emptyLiveCaptionState(),
+      ),
+      0,
+    );
+  // Chunks as gemini-live sent them on a real call.
+  assertEquals(
+    heard(['Got her right', ' ', "here. Jade'", 's', ' soil is sittin', 'g', ' at sevente', 'en']),
+    "Got her right here. Jade's soil is sitting at seventeen",
+  );
+  assertEquals(
+    heard([' between forty-', 'five and forty-nin', 'e', ' degrees', '.', ' When I']),
+    ' between forty-five and forty-nine degrees. When I',
+  );
+  assertEquals(heard(['bon', 'e dry', ' soil'], true), 'bone dry soil');
+});
+
+Deno.test('final words take the place of the interim ones they correct', () => {
+  let state = applyLiveTranscript(emptyLiveCaptionState(), 'Whether in', true, true);
+  state = applyLiveTranscript(state, 'Weather', true, false);
+  state = applyLiveTranscript(state, ' in Lisbon?', true, false);
+  assertEquals(said(state, 0), 'Weather in Lisbon?');
+});
+
 /** A caption no `line` event named. */
 const UNNAMED = { kind: 'unnamed' } as const;
 
@@ -235,7 +263,7 @@ Deno.test('applyLiveTurnEvent keeps a thought on its own line, before the speech
   state = applyLiveTurnEvent(state, { type: 'thought', text: 'The user wants today.' });
   assertEquals(liveCaptionStreaming(state), true);
   state = applyLiveTranscript(state, 'You have', false, false);
-  state = applyLiveTranscript(state, 'two meetings.', false, false);
+  state = applyLiveTranscript(state, ' two meetings.', false, false);
 
   // The thought guard releases a held blank tail when the turn ends, after the speech.
   assertEquals(applyLiveTurnEvent(state, { type: 'thought', text: '\n\n' }), state);
@@ -1405,7 +1433,7 @@ Deno.test('a named line folds its words and its work under the id the session se
   // why: The keeper speaks over the reply; the reply's late words still go to its own line.
   state = applyLiveTurnEvent(state, { type: 'line', line: { id: 'msg.3', role: 'user' } });
   state = applyLiveTranscript(state, 'Thanks', true, false);
-  state = applyLiveTranscript(state, 'And warm.', false, false);
+  state = applyLiveTranscript(state, ' And warm.', false, false);
   state = applyLiveTranscript(state, 'and', true, true);
 
   assertEquals(

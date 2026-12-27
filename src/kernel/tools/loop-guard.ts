@@ -66,7 +66,7 @@ export function closedTools(guard: ProfileLoopGuard | undefined, calls: TurnCall
 }
 
 /** What a loop guard check reads. */
-interface LoopGuardArgs {
+export interface LoopGuardArgs {
   guard: ProfileLoopGuard | undefined;
   calls: TurnCalls | undefined;
   tool: string;

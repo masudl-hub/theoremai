@@ -198,13 +198,32 @@ function matchRun(read: PromptWords, run: readonly string[], leading: boolean): 
   return undefined;
 }
 
+/** What each turn's stretches read as: a turn holds its readings for as long as its stretches live. */
 const readings = new WeakMap<readonly string[], Map<string | undefined, PromptWords>>();
 
-/** `stretches` read once for as long as they live: each turn holds its own, so overlapping turns never rebuild each other's. */
+/**
+ * The readings turns hold now, by all they were read from. Held weakly, so a prompt is read once
+ * for every turn that overlaps. A freed reading's text goes when the next new prompt is read.
+ */
+const shared = new Map<string, WeakRef<PromptWords>>();
+
+/** The reading another turn holds of the same text and canary, or a new one. */
+function sharedReading(stretches: readonly string[], canary?: string): PromptWords {
+  // invariant: The key is the whole text, never its hash, so no prompt can answer for another.
+  const key = JSON.stringify([canary ?? null, stretches]);
+  const known = shared.get(key)?.deref();
+  if (known) return known;
+  for (const [each, held] of shared) if (!held.deref()) shared.delete(each);
+  const read = readPrompt(stretches, canary);
+  shared.set(key, new WeakRef(read));
+  return read;
+}
+
+/** `stretches` read once for as long as they live, and once for every turn that holds the same text. */
 function promptWords(stretches: readonly string[], canary?: string): PromptWords {
   const byCanary = readings.get(stretches) ?? new Map<string | undefined, PromptWords>();
   readings.set(stretches, byCanary);
-  const read = byCanary.get(canary) ?? readPrompt(stretches, canary);
+  const read = byCanary.get(canary) ?? sharedReading(stretches, canary);
   byCanary.set(canary, read);
   return read;
 }
@@ -400,6 +419,7 @@ export {
   promptEchoHoldFrom,
   promptEchoRanges,
   promptEchoScanFrom,
+  promptWords,
   SPOKEN_ECHO_WORDS,
   scanTextForPromptEcho,
 };

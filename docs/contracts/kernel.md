@@ -454,6 +454,8 @@ guardrails default on, and Interactions streaming defaults to SSE
 
 `projectProfile` / `resolveTurn` project a registered profile + `TurnRequest`
 into a `ProjectedProfile` / `ResolvedGeneration` the runner and providers consume.
+`resolveTurn` reads the request at its boundaries first, as `runTurn` does, so text the
+profile blocks is refused before a bad option or context is.
 
 
 ## Prompt lines
@@ -543,7 +545,8 @@ Live sessions emit the same stage names around utterance cycles and
    thinking, tools, structured schema, streaming mode (`outputs.streaming.mode`
    → SSE vs buffered), canary token (minted; the runner replaces it at step 4).
 2. **Sanitize** — `sanitizeTurnRequest` reads injection/sensitive spans and acts on
-   each per profile guardrails (unless disabled).
+   each per profile guardrails (unless disabled). The runner does this before step 1, once:
+   `resolveTurn` reads a host's request the same way, and throws the same refusal.
 3. **Compaction (before)** — when `timing: 'before'` and threshold fires, kernel
    runs the compaction profile turn synchronously, then continues with the
    history it leaves (see [Compaction](#compaction)). The history meter counts text only;
@@ -860,6 +863,10 @@ returns the tiered spec (`t1Policy`, `t2Loader`) for `text`, `image`, and `live`
 `image` only. So projection, resolution, execute eligibility, T2 promotion, and
 T2 loading see no tools on `speech` and `decision`, and `invokeTool` rejects
 `decision` explicitly.
+
+What the model sees of a tool's input schema, and the parameter names `tool_leak` looks for, are
+worked out once for each schema object. To change a registered tool's input, register the tool
+again with a new schema; do not change the schema it holds.
 
 The model's protocol writes each builtin the request asks for and owns how each is sent.
 A request asks for fewer than the binding lists when a tool is toggled off or a step must answer.

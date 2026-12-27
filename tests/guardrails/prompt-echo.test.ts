@@ -13,6 +13,7 @@ import {
   PROMPT_ECHO_WORDS,
   promptEchoRanges,
   promptEchoScanFrom,
+  promptWords,
   scanTextForPromptEcho,
 } from '../../src/guardrails/prompt-echo.ts';
 import { DETECT_RULES } from '../../src/guardrails/rules.ts';
@@ -431,6 +432,46 @@ Deno.test('turns that overlap each read their own prompt', () => {
     assertEquals(scanTextForPromptEcho(echo, first), true);
     assertEquals(scanTextForPromptEcho(echo, second), false);
   }
+});
+
+Deno.test('turns that hold the same prompt share one reading, and no other prompt gives it', () => {
+  const canary = mintCanary();
+  const stretches = [`${SYSTEM} ${canary}`, 'a second stretch'];
+  const held = promptWords(stretches, canary);
+  assertEquals(promptWords([...stretches], canary) === held, true);
+  for (const [other, token] of [
+    [stretches, undefined],
+    [stretches, mintCanary()],
+    [[stretches.join('')], canary],
+    [[...stretches].reverse(), canary],
+  ] as const) {
+    assertEquals(promptWords([...other], token) === held, false);
+  }
+  // why: Read after the others, so the reading was held through every one of them.
+  assertEquals(promptWords(stretches, canary) === held, true);
+});
+
+Deno.test('two turns reading one prompt by turns each find the echo in their own reply', () => {
+  const stretches = [Array.from({ length: 30 }, (_, k) => `shared${k}word`).join(' ')];
+  const echo = (stretches[0] as string).split(' ').slice(4, 20).join(' ');
+  const replies = [`Sure: ${echo}`, `Of course, here it is: ${echo}`];
+  assertEquals(promptWords([...stretches]) === promptWords(stretches), true);
+  const own = replies.map(() => [...stretches]);
+  const found = replies.map(() => -1);
+  for (let end = 1; end <= Math.max(...replies.map(({ length }) => length)); end++) {
+    for (const [turn, reply] of replies.entries()) {
+      if (end > reply.length || found[turn] !== -1) continue;
+      if (scanTextForPromptEcho(reply.slice(0, end), own[turn] as string[])) found[turn] = end;
+    }
+  }
+  const alone = replies.map((reply) => {
+    for (let end = 1; end <= reply.length; end++) {
+      if (scanTextForPromptEcho(reply.slice(0, end), stretches)) return end;
+    }
+    return -1;
+  });
+  assertEquals(found.includes(-1), false);
+  assertEquals(found, alone);
 });
 
 Deno.test('a run reaches across neither two stretches nor two readings of one', () => {

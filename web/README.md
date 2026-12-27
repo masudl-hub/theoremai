@@ -920,9 +920,9 @@ const stop: HoldStop = {
 
 - `ask` records a stop for the hold that has `conversation` now. Return `false` when no hold has it. `<base>/stop` and the core's `stop` call it, and `turnId` is not read. Read the hold and write the stop in one statement, or a stop can name a hold that no longer runs.
 - `stopped` settles `true` when a stop is asked for `hold`. It settles `false` when `over` aborts, which is the end of the model run. Each model run of a reply under a hold calls it.
-- `clear` removes a stop asked for `hold`. The core calls it as each model run ends.
+- `clear` removes a stop asked for `hold`. The core calls it as each model run ends. The reply's save runs at the same time, so `clear` must not change what `write` or `renew` checks.
 
-A stop is for the reply that holds the conversation when the stop arrives. The follow-up keeps the hold. Because the core clears the stop as the reply ends, a stop that came too late for the reply does not stop the follow-up.
+A stop is for the reply that holds the conversation when the stop arrives. The follow-up keeps the hold. The core lets the hold go, or starts the follow-up, only once `clear` settles. So a stop that came too late for the reply does not stop the follow-up.
 
 ### Show a reply that runs elsewhere
 

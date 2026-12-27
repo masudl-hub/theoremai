@@ -209,8 +209,20 @@ function literalsAutomaton(texts: readonly string[]): Automaton {
   return automaton;
 }
 
-/** The first edges of the given patterns, per character class. */
-function startEdges(automaton: Automaton, patterns: readonly number[]): Int32Array[] {
+/** Each automaton's first edges, per set of patterns a stream asked for: a profile asks for few. */
+const firstEdges = new WeakMap<Automaton, Map<string, readonly Int32Array[]>>();
+
+/** The first edges of the given patterns, per character class. Every stream shares them. */
+function startEdges(automaton: Automaton, patterns: readonly number[]): readonly Int32Array[] {
+  const bySet = firstEdges.get(automaton) ?? new Map<string, readonly Int32Array[]>();
+  firstEdges.set(automaton, bySet);
+  const set = patterns.join();
+  const edges = bySet.get(set) ?? readStartEdges(automaton, patterns);
+  bySet.set(set, edges);
+  return edges;
+}
+
+function readStartEdges(automaton: Automaton, patterns: readonly number[]): Int32Array[] {
   const classCount = automaton.has[0]?.length ?? 0;
   const byClass: number[][] = Array.from({ length: classCount }, () => []);
   for (const p of patterns) {
@@ -955,7 +967,11 @@ function createEgressStream(options: EgressStreamOptions = {}): EgressStream {
   }
   if (detectors.includes('tool_leak') && options.tools) {
     const names = namePatterns(options.tools);
-    const patterns = names.map(({ regex }, id) => ({ ...TOOL_RULE, id, regex }));
+    const patterns = names.map(({ regex }, id) => ({
+      ...TOOL_RULE,
+      id,
+      regex: freshPattern(regex),
+    }));
     if (names.length > 0) {
       scans.push(scan(raw, literalsAutomaton(names.map(({ literal }) => literal)), patterns));
     }

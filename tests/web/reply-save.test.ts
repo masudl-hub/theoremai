@@ -495,6 +495,41 @@ Deno.test("the app's compaction runs in place of the runner's, and the reply wri
   assertEquals(app.after.length, 1);
 });
 
+for (const { needed, holds, renewals, compacts } of [
+  { needed: false, holds: [true], renewals: 1, compacts: 0 },
+  { needed: true, holds: [true, true], renewals: 2, compacts: 1 },
+  { needed: true, holds: [true, false], renewals: 2, compacts: 0 },
+]) {
+  const lost = holds.at(-1) ? '' : ', and has lost its hold';
+  Deno.test(`a saved reply ${needed ? 'that compacts' : 'with nothing to compact'}${lost} renews ${renewals} time(s)`, async () => {
+    const { store, writes } = recordingStore();
+    const app = steps();
+    let renewed = 0;
+    await linesOf(
+      messageReply({
+        host: hostOf(store),
+        opened: NEW(),
+        message: message('hello'),
+        saved: [{ id: 'row-1', kind: 'user-text', text: 'hello' }],
+        runner: runner(
+          [
+            { type: 'text', text: 'Done.' },
+            {
+              type: 'done',
+              stop: { kind: 'completed' },
+              compaction: { needed, meter: 'history', tokens: 900, unknownMedia: 0, history: [] },
+            },
+          ],
+          { saving: app.saving, held: () => Promise.resolve(holds[renewed++] ?? false) },
+        ),
+      }),
+    );
+    assertEquals(renewed, renewals);
+    assertEquals(app.compacted.length, compacts);
+    assertEquals(writes.length, 1);
+  });
+}
+
 Deno.test('a transcript a page restores carries no host values', async () => {
   const { store } = recordingStore();
   const opened = await openConversation(

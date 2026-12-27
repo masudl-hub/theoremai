@@ -447,6 +447,11 @@ Any other file, such as audio or video, ends the call before it is sent, with an
 A `system` message after the start of the history goes out on the user's side.
 Built-in web search and the API's other server tools are not available through this protocol.
 
+`automatic` caching marks two places: the end of the request, which moves with the chat, and the system instruction. Another chat with the same tools and instruction reads the second one, and so does the first request after a compaction. `system` marks the instruction only.
+The API caches a prompt only from a minimum length: 512 tokens on Sonnet 5.6, Opus 5.6, and Haiku 5.5. It gives no error for a shorter one.
+A compaction's summary request reads the cache too. The exception is a structured profile with no tools: the API refuses an output format on that request, and a request without the format reads none of the cache (probed 2026-12-27).
+Each tool of a streamed request sets `eager_input_streaming`, so a long argument arrives as `tool_draft` events while Claude writes it. The call runs only after the reply ends with `tool_use`.
+
 `TurnTokens.input` includes the tokens that the API read from its cache and wrote to it. `cacheWrite1h` is the part of `cacheWrite` that the API keeps for an hour.
 The API reports no cost, so the provider's price table estimates one.
 

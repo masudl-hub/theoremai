@@ -383,10 +383,28 @@ Deno.test('anthropicMessages has the API summarize only where the model can', ()
     assertEquals([apiId, can(apiId)], [apiId, false]);
 });
 
+Deno.test("anthropicMessages streams a tool's arguments as they are written, when it streams", async () => {
+  const wireTools = [
+    {
+      type: 'function' as const,
+      name: 'save',
+      description: 'Saves.',
+      parameters: { type: 'object' },
+    },
+  ];
+  const eager = async (stream: boolean) =>
+    ((await bodyOf({ wireTools, stream })).tools as JsonObject[])[0]?.eager_input_streaming;
+  assertEquals([await eager(true), await eager(false)], [true, undefined]);
+});
+
 Deno.test('anthropicMessages places the cache breakpoint by mode', async () => {
   const automatic = await bodyOf({}, { options: { cache: { mode: 'automatic', ttl: '1h' } } });
   assertEquals(automatic.cache_control, { type: 'ephemeral', ttl: '1h' });
+  assertEquals(automatic.system, [
+    { type: 'text', text: 'Be brief.', cache_control: { type: 'ephemeral', ttl: '1h' } },
+  ]);
   const system = await bodyOf({}, { options: { cache: { mode: 'system' } } });
+  assertEquals(system.cache_control, undefined);
   assertEquals(system.system, [
     { type: 'text', text: 'Be brief.', cache_control: { type: 'ephemeral' } },
   ]);

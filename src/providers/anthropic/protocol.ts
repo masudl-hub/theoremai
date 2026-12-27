@@ -148,7 +148,8 @@ function requestBody(
       : {}),
   };
   const system: JsonObject = { type: 'text', text: prompt.system };
-  if (spec?.mode === 'system') system.cache_control = cacheControl(spec);
+  // why: the request's own breakpoint moves with the chat, so only this one is read by another chat, or after a compaction.
+  if (spec) system.cache_control = cacheControl(spec);
   const body: JsonObject = {
     model: context.apiId,
     // why: the API needs a limit. The model's own is the same as no limit, as other APIs read none.

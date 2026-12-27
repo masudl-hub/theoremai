@@ -22,20 +22,33 @@ export interface CacheSpec {
   ttl?: CacheTtl;
 }
 
-// labels-exempt: builder field description, read by the studio and docs
-export const cache: z.ZodType<CacheSpec> = z
-  .strictObject({
-    mode: z
-      .enum(CACHE_MODES)
-      .describe(
-        'What is cached: the whole request (`automatic`) or the system instruction only (`system`).',
-      ),
-    ttl: z
-      .enum(CACHE_TTLS)
-      .optional()
-      .describe('How long the cache is kept. Absent: the upstream default.'),
-  })
-  .describe('Prompt caching, for models that support it.');
+/** How one protocol describes its cache settings: what a request keeps, and for how long, differ by service. */
+export interface CacheWording {
+  mode: string;
+  /** What each mode caches. */
+  modes: Record<CacheMode, string>;
+  /** What no `cache` does. */
+  unset: string;
+  ttl: string;
+  /** How long a cache with no `ttl` lives. */
+  ttlUnset: string;
+}
+
+/** The `cache` option of a protocol, described in its own words. */
+export function cacheOption(wording: CacheWording): z.ZodType<CacheSpec | undefined> {
+  return z
+    .strictObject({
+      mode: z
+        .enum(CACHE_MODES)
+        .meta({ description: wording.mode, optionDescriptions: wording.modes }),
+      ttl: z
+        .enum(CACHE_TTLS)
+        .optional()
+        .meta({ description: wording.ttl, unset: wording.ttlUnset }),
+    })
+    .optional()
+    .meta({ description: 'Prompt caching, for models that support it.', unset: wording.unset }); // labels-exempt: builder field description, read by the studio and docs
+}
 
 /** The `cache_control` a cache breakpoint carries. */
 export function cacheControl(spec: CacheSpec): JsonObject {

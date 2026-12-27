@@ -35,6 +35,7 @@ import {
   IconX,
 } from '@tabler/icons-react';
 import { fieldMeta } from '@theoremjs/agents';
+import type { FieldMeta } from '@theoremjs/agents/schema';
 import { lazy, type ReactNode, Suspense, useContext, useState } from 'react';
 import {
   draftKey,
@@ -66,12 +67,27 @@ import { tabFills } from './lib/tab-fills.ts';
  */
 export const LABEL_COLUMN = 96;
 
+/** What a row says about its field: the catalog entry at `path`, or `meta` in its place. */
+interface Described {
+  /** The field's place in the profile: its catalog path, which also finds where the files set it. */
+  path: string;
+  /**
+   * What the field is, for one the catalog has no entry for at `path`: a protocol's own option, or
+   * a setting that shares its path with others.
+   */
+  meta?: FieldMeta;
+}
+
+function describedBy({ path, meta }: Described): FieldMeta | undefined {
+  return meta ?? fieldMeta(path);
+}
+
 /**
- * Whether the field at `path` must be set, and what leaving it out does, from the kernel's catalog.
- * `isRequired` overrides it for a field required only in some cases, saying whether it is now.
+ * Whether the field must be set, and what leaving it out does. `isRequired` overrides it for a
+ * field required only in some cases, saying whether it is now.
  */
-function presence(path: string, isRequired?: boolean) {
-  const meta = fieldMeta(path);
+function presence(described: Described, isRequired?: boolean) {
+  const meta = describedBy(described);
   const required = isRequired ?? meta?.required === true;
   return { required, unset: required ? undefined : meta?.unset };
 }
@@ -225,20 +241,20 @@ export function InspectorGroupTitle({ title, hint }: { title: string; hint?: str
 }
 
 /**
- * `children`, with the schema's entry for `path` on hover: what it does, then its options as
+ * `children`, with the field's entry on hover: what it does, then its options as
  * tokens (or its type, when it has none), when it's required or what leaving it out does. The
  * profile types that take it are only named when one the studio offers can't.
  */
 function CatalogHover({
   label,
   path,
+  meta: own,
   children,
 }: {
   label: string;
-  path: string;
   children: ReactNode;
-}) {
-  const meta = fieldMeta(path);
+} & Described) {
+  const meta = describedBy({ path, meta: own });
   if (!meta) return children;
   const scope = meta.profileTypes;
   // why: Decisions are the odd one out: they take little of the schema, so "not on decisions" is
@@ -286,14 +302,14 @@ function CatalogHover({
 function RowLabel({
   label,
   path,
+  meta,
   isRequired,
 }: {
   label: string;
-  path: string;
   isRequired: boolean;
-}) {
+} & Described) {
   return (
-    <CatalogHover label={label} path={path}>
+    <CatalogHover label={label} path={path} meta={meta}>
       <VStack gap={0}>
         <Text type="supporting" color="secondary">
           {label}
@@ -319,19 +335,19 @@ const CONTROL_HEIGHT = 28;
 export function InspectorRow({
   label,
   path,
+  meta,
   isRequired = false,
   hasIssue,
   hasNote = false,
   children,
 }: {
   label: string;
-  path: string;
   /** Notes "Required" under the label. */
   isRequired?: boolean;
   hasIssue?: boolean;
   hasNote?: boolean;
   children: ReactNode;
-}) {
+} & Described) {
   // A value the files set in code shows, takes no edit, and says where it is set. A row inside a
   // section or a node that already said so only takes no edit.
   const found = useRowOrigin(path);
@@ -351,7 +367,7 @@ export function InspectorRow({
     >
       <StackItem size="static">
         <HStack width={LABEL_COLUMN} minHeight={tall ? CONTROL_HEIGHT : undefined} vAlign="center">
-          <RowLabel label={label} path={path} isRequired={isRequired} />
+          <RowLabel label={label} path={path} meta={meta} isRequired={isRequired} />
         </HStack>
       </StackItem>
       <StackItem size="fill">
@@ -371,21 +387,21 @@ export function InspectorRow({
 /** Says whether the row's field is required now, for one required only in some cases. */
 export type IsRequired = { isRequired?: boolean };
 
-/** What a field row takes: its label, its catalog path, and the draft field whose issues show on it. */
+/** What a field row takes: its label, what describes it, and the draft field whose issues show on it. */
 export type FieldRowProps = {
   label: string;
-  path: string;
   /** The draft field whose issues show on this row. */
   field?: string;
-} & IsRequired;
+} & Described &
+  IsRequired;
 
 /**
  * A field row's issue status and presence, and the props its one control shares: labelled but with
  * the label hidden, since the row shows it.
  */
-export function useFieldRow({ label, path, field, isRequired }: FieldRowProps) {
+export function useFieldRow({ label, path, meta, field, isRequired }: FieldRowProps) {
   const status = useFieldStatus()(field);
-  const { required, unset } = presence(path, isRequired);
+  const { required, unset } = presence({ path, meta }, isRequired);
   const control = { label, status, isLabelHidden: true, isRequired: required, size: 'sm' as const };
   return { status, required, unset, control };
 }
@@ -394,23 +410,24 @@ export function useFieldRow({ label, path, field, isRequired }: FieldRowProps) {
 function FillRow({
   label,
   path,
+  meta,
   required,
   status,
   note,
   children,
 }: {
   label: string;
-  path: string;
   required: boolean;
   status?: InputStatus;
   /** A note of the row's own, shown under the control when the field has no issue. */
   note?: InputStatus;
   children: ReactNode;
-}) {
+} & Described) {
   return (
     <InspectorRow
       label={label}
       path={path}
+      meta={meta}
       isRequired={required}
       hasIssue={status !== undefined}
       hasNote={Boolean((status ?? note)?.message)}
@@ -552,6 +569,7 @@ export function TextRow(
     <FillRow
       label={props.label}
       path={props.path}
+      meta={props.meta}
       required={required}
       status={props.status ?? fieldStatus}
       note={note}
@@ -577,22 +595,22 @@ export function TextRow(
 export function WideRow({
   label,
   path,
+  meta,
   isRequired,
   hasIssue,
   action,
   children,
 }: {
   label: string;
-  path: string;
   isRequired: boolean;
   hasIssue: boolean;
   action?: ReactNode;
   children: ReactNode;
-}) {
+} & Described) {
   return (
     <VStack gap={1} {...{ [ISSUE_ROW_ATTRIBUTE]: hasIssue || undefined }}>
       <HStack hAlign="between" vAlign="center">
-        <RowLabel label={label} path={path} isRequired={isRequired} />
+        <RowLabel label={label} path={path} meta={meta} isRequired={isRequired} />
         {action}
       </HStack>
       {children}
@@ -616,13 +634,14 @@ export function TextAreaRow(
     onChange: (next: string) => void;
   },
 ) {
-  const { label, path, value, placeholder, hint, rows = 3, onChange } = props;
+  const { label, path, meta, value, placeholder, hint, rows = 3, onChange } = props;
   const { status: fieldStatus, required, unset, control } = useFieldRow(props);
   const status = fieldStatus ?? props.status;
   return (
     <WideRow
       label={label}
       path={path}
+      meta={meta}
       isRequired={required}
       hasIssue={fieldStatus !== undefined}
       action={props.action}
@@ -655,12 +674,18 @@ export function JsonRow(
     onChange: (next: string) => void;
   },
 ) {
-  const { label, path, value, placeholder, hint, onChange } = props;
+  const { label, path, meta, value, placeholder, hint, onChange } = props;
   const { status: fieldStatus, required, unset, control } = useFieldRow(props);
   const status = fieldStatus ?? props.status;
   const blank = placeholder ?? hint ?? unset;
   return (
-    <WideRow label={label} path={path} isRequired={required} hasIssue={fieldStatus !== undefined}>
+    <WideRow
+      label={label}
+      path={path}
+      meta={meta}
+      isRequired={required}
+      hasIssue={fieldStatus !== undefined}
+    >
       <Suspense
         fallback={
           <TextArea
@@ -709,6 +734,7 @@ export function NumberRow(
     <FillRow
       label={props.label}
       path={props.path}
+      meta={props.meta}
       required={required}
       status={status}
       note={props.status}
@@ -748,18 +774,19 @@ export type SliderValue =
 export function SliderRow(
   props: {
     label: string;
-    path: string;
     /** The draft field whose issues show on this row. */
     field?: string;
     min: number;
     max: number;
     step: number;
     format?: (value: number) => string;
-  } & SliderValue,
+  } & Described &
+    SliderValue,
 ) {
   const {
     label,
     path,
+    meta,
     field,
     min,
     max,
@@ -767,11 +794,12 @@ export function SliderRow(
     format = (next: number) => COMPACT.format(next),
   } = props;
   const status = useFieldStatus()(field);
-  const { required } = presence(path);
+  const { required } = presence({ path, meta });
   return (
     <InspectorRow
       label={label}
       path={path}
+      meta={meta}
       isRequired={required}
       hasIssue={status !== undefined}
       hasNote={Boolean(status?.message)}
@@ -810,6 +838,7 @@ export function SliderRow(
 export function SwitchRow({
   label,
   path,
+  meta,
   field,
   value,
   isDisabled,
@@ -817,7 +846,6 @@ export function SwitchRow({
   onChange,
 }: {
   label: string;
-  path: string;
   /** The draft field whose issues show on this row. */
   field?: string;
   value: boolean;
@@ -825,12 +853,13 @@ export function SwitchRow({
   /** Why it's off limits, on hover and focus, when `isDisabled`. */
   disabledMessage?: string;
   onChange: (next: boolean) => void;
-}) {
+} & Described) {
   const status = useFieldStatus()(field);
   return (
     <InspectorRow
       label={label}
       path={path}
+      meta={meta}
       hasIssue={status !== undefined}
       hasNote={Boolean(status?.message)}
     >
@@ -863,7 +892,6 @@ export interface Segment<T extends string> {
 
 export type SegmentedRowProps<T extends string> = {
   label: string;
-  path: string;
   /** The draft field whose issues show on this row. */
   field?: string;
   value: T;
@@ -877,7 +905,8 @@ export type SegmentedRowProps<T extends string> = {
   /** Past this many options, the row is a dropdown of the same options rather than segments. */
   selectorPast?: number;
   onChange: (next: T) => void;
-} & IsRequired;
+} & Described &
+  IsRequired;
 
 /**
  * A closed set, as icon segments, or a dropdown of the same options past `selectorPast`. Each
@@ -888,6 +917,7 @@ export type SegmentedRowProps<T extends string> = {
 export function SegmentedRow<T extends string>({
   label,
   path,
+  meta,
   field,
   value,
   segments,
@@ -899,10 +929,10 @@ export function SegmentedRow<T extends string>({
   selectorPast,
   onChange,
 }: SegmentedRowProps<T>) {
-  const options = fieldMeta(path)?.optionDescriptions;
+  const options = describedBy({ path, meta })?.optionDescriptions;
   const issue = useFieldStatus()(field) ?? given;
   const status = issue ?? (warning ? { type: 'warning' as const, message: warning } : undefined);
-  const { required } = presence(path, isRequired);
+  const { required } = presence({ path, meta }, isRequired);
   const named = (segment: Segment<T>) =>
     segment.isRecommended ? `${segment.label} (recommended)` : segment.label;
   const described = (segment: Segment<T>) =>
@@ -917,6 +947,7 @@ export function SegmentedRow<T extends string>({
     <InspectorRow
       label={label}
       path={path}
+      meta={meta}
       isRequired={required}
       hasIssue={issue !== undefined}
       hasNote={Boolean(status?.message)}
@@ -985,7 +1016,6 @@ export type Choice<T extends string> =
 
 export type ChoiceRowProps<T extends string> = {
   label: string;
-  path: string;
   /** The draft field whose issues show on this row. */
   field?: string;
   value: T | '';
@@ -1005,7 +1035,8 @@ export type ChoiceRowProps<T extends string> = {
   /** Each option's description shows on hover, not under its name: for long ones, such as a protocol's. */
   hasHoverDescriptions?: boolean;
   onChange: (next: T | '') => void;
-} & IsRequired;
+} & Described &
+  IsRequired;
 
 /**
  * A choice from a list, `''` when none is chosen. An optional one can be cleared, and shows what
@@ -1015,6 +1046,7 @@ export type ChoiceRowProps<T extends string> = {
 export function ChoiceRow<T extends string>({
   label,
   path,
+  meta,
   field,
   value,
   options,
@@ -1030,7 +1062,7 @@ export function ChoiceRow<T extends string>({
   onChange,
 }: ChoiceRowProps<T>) {
   const status = useFieldStatus()(field) ?? given;
-  const { required, unset } = presence(path, isRequired);
+  const { required, unset } = presence({ path, meta }, isRequired);
   const listed = options.some(
     (option) => (typeof option === 'string' ? option : option.value) === value,
   );
@@ -1062,6 +1094,7 @@ export function ChoiceRow<T extends string>({
     <InspectorRow
       label={label}
       path={path}
+      meta={meta}
       isRequired={required}
       hasIssue={status !== undefined}
       hasNote={Boolean(status?.message)}
@@ -1123,7 +1156,7 @@ export function ListRow({
   onChange: (next: string[]) => void;
 }) {
   const status = useFieldStatus()(field);
-  const { unset } = presence(path);
+  const { unset } = presence({ path });
   const maxBadges = useContext(ListBadges);
   return (
     <InspectorRow
@@ -1233,6 +1266,7 @@ export function NamesInput({
 export function NamesRow({
   label,
   path,
+  meta,
   field,
   value,
   placeholder,
@@ -1241,7 +1275,6 @@ export function NamesRow({
   onChange,
 }: {
   label: string;
-  path: string;
   /** The draft field whose issues show on this row. */
   field?: string;
   value: string[];
@@ -1249,13 +1282,15 @@ export function NamesRow({
   isDisabled?: boolean;
   disabledMessage?: string;
   onChange: (next: string[]) => void;
-}) {
+} & Described) {
   const status = useFieldStatus()(field);
-  const { unset } = presence(path);
+  const { required, unset } = presence({ path, meta });
   return (
     <InspectorRow
       label={label}
       path={path}
+      meta={meta}
+      isRequired={required}
       hasIssue={status !== undefined}
       hasNote={Boolean(status?.message)}
     >

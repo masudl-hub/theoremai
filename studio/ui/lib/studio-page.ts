@@ -14,6 +14,12 @@ const PAGE_PREFIX = 'theorem.studio.v2.page:';
 /** What the builder set: the value picked for each option, and the context as typed. */
 export interface PageValues {
   options: Record<string, string>;
+  /**
+   * The context the studio sends with each turn, as your page would. Kept in this tab, and never
+   * saved in the profile.
+   *
+   * @catalog studio.contextPreview
+   */
   contextJson: string;
 }
 

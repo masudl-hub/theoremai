@@ -9,6 +9,7 @@ import {
   type ProtocolRequest,
 } from '../../kernel/protocols/mod.ts';
 import { openAiResponse, openAiUsageTokens } from './openai/usage.ts';
+import { dataPolicy } from './protocol.ts';
 
 /** What an `openRouterTranscriptions` binding sets in `options`. */
 export interface OpenRouterTranscriptionsOptions {
@@ -18,16 +19,10 @@ export interface OpenRouterTranscriptionsOptions {
 // why: OpenRouter's transcription endpoint honours these two routing fields and ignores `only`, `order`, and `ignore`, so a binding cannot set one that does nothing.
 // labels-exempt: builder field description, read by the studio and docs
 const options: z.ZodType<OpenRouterTranscriptionsOptions> = z.strictObject({
-  provider: z
-    .strictObject({
-      zdr: z.boolean().optional().describe('Use only endpoints with zero data retention.'),
-      data_collection: z
-        .enum(['allow', 'deny'])
-        .optional()
-        .describe('Whether an upstream that may store and train on data can answer.'),
-    })
-    .optional()
-    .describe('Which upstreams OpenRouter may route to. Absent: its own choice.'),
+  provider: z.strictObject(dataPolicy).optional().meta({
+    description: 'Which upstreams OpenRouter may route to.',
+    unset: "OpenRouter's own choice",
+  }),
 });
 
 /** OpenRouter's word for each audio type it reads, as `input_audio.format`. */

@@ -155,7 +155,7 @@ Reuse a protocol when the endpoint speaks it. An endpoint address alone does not
 | `name`, `description` | Text for the studio and docs |
 | `endpoints` | The path for each profile type. A type with no entry is not served |
 | `operationNames` | The `gen_ai.operation.name` for each served profile type, e.g. `chat`. It must name each type in `endpoints` and no other. Use a GenAI semantic-conventions value where one applies |
-| `options` | Zod schema for binding options |
+| `options` | Zod schema for binding options. Each field's `.meta()` has a `description`, an `unset` (what leaving it out does), and, for an enum, `optionDescriptions` by value. The studio shows them on hover |
 | `continuation` | Optional version, state schema, the options that change what saved state means, `afterAnswer`: the protocol goes on from a reply that ended in the answer tool's call, and `upTo`: the part of the state that still holds for the first messages of a history whose later messages changed |
 | `summarizes` | Optional: whether a named model's API can write the summary for a compaction itself. A profile then can set the compaction's `writer` to `'provider'`, and the kernel sends that compaction to this protocol with `summarize` set. Absent: registration refuses that `writer` |
 | `reasoning`, `custom` | Optional schemas for the reasoning data and custom content that it emits |

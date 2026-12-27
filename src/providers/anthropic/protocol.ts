@@ -12,7 +12,7 @@ import {
 } from '../../kernel/protocols/mod.ts';
 import type { ModelEvent, TurnResponse, TurnStop, TurnTokens } from '../../kernel/types.ts';
 import type { ThinkingLevel, TurnStopKind } from '../../kernel/vocabulary.ts';
-import { type CacheSpec, cache, cacheControl } from '../shared/prompt-cache.ts';
+import { type CacheSpec, cacheControl, cacheOption } from '../shared/prompt-cache.ts';
 import { asProtocolEvent } from '../shared/protocol-events.ts';
 import { foldResponse } from '../shared/response-identity.ts';
 import { structuredEvent } from '../shared/structured-output.ts';
@@ -411,6 +411,18 @@ async function summaryEnd(
   };
 }
 
+// labels-exempt: builder field description, read by the studio and docs
+const cache = cacheOption({
+  mode: 'How much of each request Claude keeps, so the next request reads it back at a lower price. Writing the cache costs more than plain input.',
+  modes: {
+    automatic: 'The tools, the system instruction, and the conversation so far.',
+    system: 'The tools and the system instruction only.',
+  },
+  unset: 'Nothing is cached',
+  ttl: 'How long the cached part is kept after its last use. One hour costs more to write than five minutes.',
+  ttlUnset: 'Five minutes',
+});
+
 /** Anthropic's Messages API, for Claude. */
 export const anthropicMessages: Protocol<AnthropicMessagesOptions, SavedReplies> = defineProtocol({
   id: 'anthropicMessages',
@@ -418,7 +430,7 @@ export const anthropicMessages: Protocol<AnthropicMessagesOptions, SavedReplies>
   description: "Anthropic's Messages API for Claude: text, tools and structured output.", // labels-exempt: builder field description, read by the studio and docs
   endpoints: { text: '/messages' },
   operationNames: { text: 'chat' },
-  options: z.strictObject({ cache: cache.optional() }),
+  options: z.strictObject({ cache }),
   continuation: { version: 1, schema: state, afterAnswer: true, upTo: savedUpTo },
   summarizes: (apiId) => claudeModel(apiId)?.summary !== false,
   error({ status, body }) {

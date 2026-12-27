@@ -37,18 +37,25 @@ export interface GeminiLiveOptions {
 }
 
 // probed 2026-12-02: setup `proactivity` (aistudio.google.com/api-reference/live#ProactivityConfig) goes as given; gemini-4-live takes `proactiveVideo: true`, and Google closes 1007 on a model or value it refuses.
+// labels-exempt: builder field description, read by the studio and docs
 const options: z.ZodType<GeminiLiveOptions> = z.strictObject({
   proactivity: z
     .strictObject({
-      proactiveAudio: z.boolean().optional().describe(
-        "Let the model stay silent when the input asks nothing of it. Unset: the model's default.", // labels-exempt: builder field description, read by the studio and docs
-      ),
-      proactiveVideo: z.boolean().optional().describe(
-        'Let the model speak unprompted when the camera or screen shows something worth saying. Unset: off.', // labels-exempt: builder field description, read by the studio and docs
-      ),
+      proactiveAudio: z.boolean().optional().meta({
+        description: 'Let the model stay silent when what it hears needs no answer.',
+        unset: "The model's default",
+      }),
+      proactiveVideo: z.boolean().optional().meta({
+        description:
+          'Let the model speak unprompted when the camera or screen shows something worth saying. Google says this can raise the cost a lot.',
+        unset: "The model's default",
+      }),
     })
     .optional()
-    .describe('When the model may speak, or stay silent, without being asked.'), // labels-exempt: builder field description, read by the studio and docs
+    .meta({
+      description: 'When the model may speak, or stay silent, without being asked.',
+      unset: "The model's defaults",
+    }),
 });
 type Frames = AsyncIterator<JsonObject>;
 

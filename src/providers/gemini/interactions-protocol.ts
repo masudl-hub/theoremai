@@ -36,15 +36,19 @@ export interface GeminiInteractionsOptions {
   persistViaInteractionId?: boolean;
 }
 
+// labels-exempt: builder field description, read by the studio and docs
 const options: z.ZodType<GeminiInteractionsOptions> = z
   .strictObject({
-    store: z
-      .boolean()
-      .optional()
-      .describe('Whether Google keeps the interaction. Off, nothing is stored server-side.'), // labels-exempt: builder field description, read by the studio and docs
-    persistViaInteractionId: z.boolean().optional().describe(
-      'Continue from the stored interaction instead of sending the conversation again. Needs store.', // labels-exempt: builder field description, read by the studio and docs
-    ),
+    store: z.boolean().optional().meta({
+      description:
+        'Whether Google keeps each interaction on its servers. Off, a later turn cannot continue from it.',
+      unset: "Google's default, which keeps it",
+    }),
+    persistViaInteractionId: z.boolean().optional().meta({
+      description:
+        'Continue from the interaction Google keeps, so a turn sends only what is new. Refused with Store off.',
+      unset: 'Each turn sends the whole conversation',
+    }),
   })
   .refine(
     (value) => !value.persistViaInteractionId || value.store !== false,

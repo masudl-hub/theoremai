@@ -1083,18 +1083,19 @@ export interface ProfileToolsSpec {
 /** What the loop guard refuses (`tools.loopGuard`). */
 export interface ProfileLoopGuard {
   /**
-   * true: a call that is the same tool with the same input as the model's call just before it is
-   * refused when that call failed.
+   * true: a call that is the same tool with the same input as one that failed is refused until
+   * another tool succeeds.
    *
    * @remarks Input is compared as JSON with its keys in order. Calls in one step are read against
    * the calls before the step.
    */
   sameCall?: boolean;
   /**
-   * After a tool has failed this many times in a turn, its calls are refused for the rest of the
-   * turn. Only a call of that tool that succeeds sets its count back to 0.
+   * After a tool has failed this many times in a turn it is closed: it leaves the model's tool
+   * list, and a call to it is refused. Only a call of that tool that succeeds sets its count back
+   * to 0.
    *
-   * @remarks A whole number, 1 or more.
+   * @remarks A whole number, 1 or more. A live call's list stays as it is; the call is refused.
    */
   toolFailures?: number;
 }

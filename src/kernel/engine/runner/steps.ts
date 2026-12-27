@@ -35,9 +35,9 @@ import {
   shownToolArguments,
   type ToolStageSupport,
 } from '../../tools/execute.ts';
-import { recordTurnCall } from '../../tools/loop-guard.ts';
+import { closedTools, recordTurnCall } from '../../tools/loop-guard.ts';
 import { formatToolResult } from '../../tools/model-text.ts';
-import { profileToolsParallel } from '../../tools/resolve.ts';
+import { profileToolsParallel, profileToolsSpec } from '../../tools/resolve.ts';
 import type { ModelToolResult, ToolCallEvent, ToolCallRequest } from '../../tools/types.ts';
 import { isReplyEvent, type ReasoningPart } from '../../turn-events.ts';
 import type {
@@ -77,8 +77,13 @@ function isStepLimitReached(step: number, maxSteps: number): boolean {
   return maxSteps > 0 && step >= maxSteps;
 }
 
-/** The step's generation: the turn's history so far, and no tools when the step must answer. */
+/**
+ * The step's generation: the turn's history so far, and its tools, less those the loop guard has
+ * closed. None when the step must answer. The turn's own list is not changed, so a tool is back on
+ * the step after the guard allows it again.
+ */
 function generationForProviderStep(
+  profile: Profile,
   generation: ResolvedGeneration,
   state: StepExecutionState,
   answerOnly: boolean,
@@ -86,8 +91,11 @@ function generationForProviderStep(
   // why: A stage can put a builtin on the list mid-turn, and that replaces the snapshot's array.
   const { builtins } = generation.tools;
   const forStep = { ...generation, builtins, history: modelHistory(state) };
-  if (!answerOnly) return forStep;
-  return { ...forStep, builtins: [], tools: { ...generation.tools, wire: [] } };
+  if (answerOnly) return { ...forStep, builtins: [], tools: { ...generation.tools, wire: [] } };
+  const closed = closedTools(profileToolsSpec(profile)?.loopGuard, state.calls);
+  if (closed.length === 0) return forStep;
+  const wire = generation.tools.wire.filter(({ name }) => !closed.includes(name));
+  return { ...forStep, tools: { ...generation.tools, wire } };
 }
 
 /** True on the last step `maxSteps` allows, for a profile whose `atStepLimit` is `'answer'`. */
@@ -124,18 +132,18 @@ function startProviderCall(
   system: BoundSystem,
   state: StepExecutionState,
   answerOnly: boolean,
-  labels: Profile['labels'],
+  profile: Profile,
 ) {
   const usage = startCallUsage(system.text, {
     history: modelHistory(state),
     input: generation.input,
   });
   state.lastCall = usage;
-  const genForStep = generationForProviderStep(generation, state, answerOnly);
+  const genForStep = generationForProviderStep(profile, generation, state, answerOnly);
   const request = withAnswerTool(
     providerCompleteRequest(state.tools, genForStep, system.text),
     generation,
-    labels,
+    profile.labels,
   );
   addRequestUrls(state.givenUrls, request);
   addRequestDestinations(state.destinations, request, state.givenUrls.own);
@@ -422,7 +430,7 @@ async function* executeAutonomousStep(
     system,
     state,
     isAnswerOnlyStep(profile, generation, state.stepCount),
-    profile.labels,
+    profile,
   );
   const tally: CallTally = {
     calls: [],

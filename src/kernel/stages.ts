@@ -163,6 +163,11 @@ export type StageCallBag = {
    * not yet in `history`. Its last step wrote no text when no message here carries any.
    */
   reply?: readonly TurnHistoryMessage[];
+  /**
+   * `before_end` on text: the tools the loop guard has closed (`tools.loopGuard.toolFailures`), so
+   * the model cannot call them if the turn goes on. Unset when none is.
+   */
+  closedTools?: readonly ToolId[];
 };
 
 /** What a stage handler is given: the stage, the step, and what has happened so far. */

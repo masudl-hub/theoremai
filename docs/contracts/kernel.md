@@ -1469,11 +1469,13 @@ tools: { allow: ['save_plan'], loopGuard: { sameCall: true, toolFailures: 3 } }
 
 | Setting | Refuses | Code | Label |
 | --- | --- | --- | --- |
-| `sameCall: true` | A call to the same tool with the same input as the call that just failed. Key order does not make an input different | `same_call` | `@theorem.tool.same_call` |
-| `toolFailures: n` | A call to a tool that failed `n` times in this turn. Only a success of that tool resets its count | `tool_failing` | `@theorem.tool.failing` |
+| `sameCall: true` | A call to the same tool with the same input as a call that failed, until another tool succeeds. Key order does not make an input different | `same_call` | `@theorem.tool.same_call` |
+| `toolFailures: n` | A call to a tool that failed `n` times in this turn: the tool is closed. Only a success of that tool resets its count | `tool_failing` | `@theorem.tool.failing` |
 
 - A refused call does not run. It fails with kind `blocked`, and the model reads the label.
-- A failure of kind `rate_limit`, `busy`, `unavailable`, `network`, `timeout` or `cancelled` does not count, and does not make the next same call a refusal.
+- A closed tool is not in the tools a text turn's next model step gets. It is back when the guard allows it again. The turn's own list does not change. At `before_end`, `ctx.closedTools` names the closed tools ([stages.md](./stages.md)).
+- A refused call counts as a failure of its tool.
+- A failure of kind `rate_limit`, `busy`, `unavailable`, `network`, `timeout` or `cancelled` does not count: the same call may be sent again.
 - The guard reads only the model's calls. A host profile does not take it, and a call through `invokeTool` is not refused.
 - The calls of one step are read against the calls before that step.
 - A text turn starts with no count, and so does each cycle of a live call. A turn that pauses and resumes starts again with no count.

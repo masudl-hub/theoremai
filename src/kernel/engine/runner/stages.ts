@@ -25,8 +25,9 @@ import {
   toolListNotApplied,
 } from '../../stages.ts';
 import { profileAllowsInject } from '../../stop.ts';
+import { closedTools } from '../../tools/loop-guard.ts';
 import type { ToolOperationOutcome } from '../../tools/operation.ts';
-import { changeTurnTools } from '../../tools/resolve.ts';
+import { changeTurnTools, profileToolsSpec } from '../../tools/resolve.ts';
 import type { TurnEventOf } from '../../turn-events.ts';
 import type {
   Profile,
@@ -362,8 +363,13 @@ export async function* applyTurnStage(
 ): AsyncGenerator<TurnEvent, ApplyTurnStageResult> {
   const { profile, generation, state, onStage, host, reply, replyAt, ...call } = args;
   throwIfAborted(call.signal);
+  const closed =
+    call.stage === 'before_end'
+      ? closedTools(profileToolsSpec(profile)?.loopGuard, state.calls)
+      : [];
   const run = runStage({
     ...call,
+    ...(closed.length > 0 ? { closedTools: closed } : {}),
     ...(reply ? { reply } : {}),
     history: state.currentHistory,
     handlers: onStage ? [onStage] : [],

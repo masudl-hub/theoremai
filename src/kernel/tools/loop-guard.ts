@@ -2,21 +2,22 @@ import type { ErrorKind } from '../../guardrails/error.ts';
 import { type LabelOverrides, labelText } from '../../guardrails/labels.ts';
 import { keySorted } from '../json.ts';
 import type { ToolFailure } from '../turn-events.ts';
+import type { ToolId } from '../types.ts';
 import type { ProfileLoopGuard } from './types.ts';
 
 /**
- * What a turn's model calls have done so far, as the loop guard reads it: the call before this one,
- * and how many times each tool has failed since its last success.
+ * What a turn's model calls have done so far, as the loop guard reads it: the calls that failed
+ * with no other tool succeeding since, and how many times each tool has failed since its own last success.
  */
 export interface TurnCalls {
-  /** The model's call before this one, and whether it failed in a way the same call cannot fix. */
-  readonly last?: { readonly tool: string; readonly input: string; readonly failed: boolean };
+  /** The tool of each failed call, by `callKey`. Another tool's success takes a call out. */
+  readonly failed: ReadonlyMap<string, string>;
   /** Each tool's failures since its last success, by tool. */
   readonly failures: Readonly<Record<string, number>>;
 }
 
 /** A turn before its first model call. */
-export const NO_TURN_CALLS: TurnCalls = { failures: {} };
+export const NO_TURN_CALLS: TurnCalls = { failed: new Map(), failures: {} };
 
 /**
  * invariant: These kinds say the same call may work later, so they never count: retrying them is
@@ -31,8 +32,9 @@ const PASSING_KINDS: ReadonlySet<ErrorKind> = new Set([
   'cancelled',
 ]);
 
-function inputKey(input: unknown): string {
-  return JSON.stringify(keySorted(input ?? null));
+/** One call's tool and input as text; key order in the input makes no difference. */
+function callKey(call: { tool: string; input: unknown }): string {
+  return JSON.stringify([call.tool, keySorted(call.input ?? null)]);
 }
 
 /** `calls` with one more model call: `failure` is how it settled, absent when it did what it was asked. */
@@ -41,23 +43,32 @@ export function recordTurnCall(
   call: { tool: string; input: unknown },
   failure: Pick<ToolFailure, 'kind'> | undefined,
 ): TurnCalls {
-  const counted = failure !== undefined && !PASSING_KINDS.has(failure.kind);
-  const last = { tool: call.tool, input: inputKey(call.input), failed: counted };
-  if (counted) {
+  if (failure !== undefined) {
+    if (PASSING_KINDS.has(failure.kind)) return calls;
     return {
-      last,
+      failed: new Map([...calls.failed, [callKey(call), call.tool]]),
       failures: { ...calls.failures, [call.tool]: (calls.failures[call.tool] ?? 0) + 1 },
     };
   }
-  if (failure !== undefined) return { last, failures: calls.failures };
   const { [call.tool]: _cleared, ...failures } = calls.failures;
-  return { last, failures };
+  const worked = callKey(call);
+  // why: Another tool's success may have changed what a failed call needed. Its own tool working on
+  // other input has not, so that call stays refused.
+  const failed = [...calls.failed].filter(([key, tool]) => tool === call.tool && key !== worked);
+  return { failed: new Map(failed), failures };
+}
+
+/** The tools `guard` has closed: each failed `toolFailures` times since its last success. */
+export function closedTools(guard: ProfileLoopGuard | undefined, calls: TurnCalls): ToolId[] {
+  const limit = guard?.toolFailures;
+  if (limit === undefined) return [];
+  return Object.entries(calls.failures).flatMap(([tool, count]) => (count >= limit ? [tool] : []));
 }
 
 /**
- * Why the loop guard refuses this model call, or `undefined` when it may run: the call before it
- * was the same tool with the same input and failed, or the tool has failed `toolFailures` times
- * since its last success.
+ * Why the loop guard refuses this model call, or `undefined` when it may run: the same
+ * call failed and no other tool has succeeded since, or the tool is closed (`closedTools`).
+ * A closed tool is off the model's list, so only a call the model makes from memory is refused for it.
  */
 export function loopGuardFailure(args: {
   guard: ProfileLoopGuard | undefined;
@@ -68,21 +79,18 @@ export function loopGuardFailure(args: {
 }): ToolFailure | undefined {
   const { guard, calls, tool } = args;
   if (!guard || !calls) return undefined;
-  const failures = calls.failures[tool] ?? 0;
-  if (guard.toolFailures !== undefined && failures >= guard.toolFailures) {
+  if (closedTools(guard, calls).includes(tool)) {
     return {
       code: 'tool_failing',
       kind: 'blocked',
-      message: labelText('tool.failing', { tool, count: String(failures) }, args.labels),
+      message: labelText(
+        'tool.failing',
+        { tool, count: String(calls.failures[tool]) },
+        args.labels,
+      ),
     };
   }
-  const { last } = calls;
-  if (
-    guard.sameCall === true &&
-    last?.failed === true &&
-    last.tool === tool &&
-    last.input === inputKey(args.input)
-  ) {
+  if (guard.sameCall === true && calls.failed.has(callKey(args))) {
     return {
       code: 'same_call',
       kind: 'blocked',

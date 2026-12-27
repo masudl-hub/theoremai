@@ -229,6 +229,39 @@ Deno.test('with a validation retry left, a missed answer is repaired', async () 
   assertEquals(of(events, 'error'), []);
 });
 
+Deno.test('an answer whose value breaks the schema is repaired with the field it broke', async () => {
+  const { model, requests } = scripted([
+    answered({ message: ['Dry'] }),
+    answered({ message: 'Dry' }),
+  ]);
+  const events = await collect(
+    registerAnswerProfile('answer_wrong_type', { validation: { maxRetries: 1 } }),
+    model,
+  );
+  assertEquals(
+    of(events, 'attempt').map((e) => e.reason),
+    ['validation'],
+  );
+  assertEquals(JSON.stringify(requests[1]?.history).includes("field 'message'"), true);
+  assertEquals(
+    of(events, 'structured').map((e) => e.structured),
+    [{ message: 'Dry' }],
+  );
+});
+
+Deno.test('with no retry left, an answer that breaks the schema goes out marked failed', async () => {
+  const { model } = scripted([answered({ message: ['Dry'] })]);
+  const events = await collect(
+    registerAnswerProfile('answer_wrong_type_last', { validation: { maxRetries: 0 } }),
+    model,
+  );
+  const [out] = of(events, 'structured');
+  assertEquals(
+    out?.failed?.map((f) => f.path),
+    ['message'],
+  );
+});
+
 Deno.test('a rewrite keeps the tools byte for byte, and merges a partial answer', async () => {
   registerStructured('rewrittenTurn', {
     jsonSchema: {

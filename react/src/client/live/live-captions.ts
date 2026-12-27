@@ -2,7 +2,10 @@ import type { TurnEvent } from '@theoremjs/agents';
 import { foldTurnEvents, type TranscriptBlock } from '@theoremjs/agents/interface';
 
 /** What the agent did between its lines of speech: the events the chat folds into a reply's work. */
-export type LiveWorkEvent = Extract<TurnEvent, { type: 'thought' | 'tool' | 'citation' }>;
+export type LiveWorkEvent = Extract<
+  TurnEvent,
+  { type: 'thought' | 'tool' | 'client_renderable' | 'citation' }
+>;
 
 /**
  * The session's line a caption belongs to. `named`: the session sent the line's id in a `line`
@@ -146,7 +149,12 @@ export function applyLiveTranscript(
 }
 
 function isWorkEvent(event: TurnEvent): event is LiveWorkEvent {
-  return event.type === 'thought' || event.type === 'tool' || event.type === 'citation';
+  return (
+    event.type === 'thought' ||
+    event.type === 'tool' ||
+    event.type === 'client_renderable' ||
+    event.type === 'citation'
+  );
 }
 
 /** The work that made the call `callId`: where the call's later events go. -1 when no work made it. */
@@ -168,6 +176,10 @@ function workIndex(
     // why: The call view's dialog asks a gate's question; the transcript's card would ask it twice.
     return event.tool.phase === 'gate' ? -1 : callWorkIndex(turns, event.tool.callId);
   }
+  if (event.type === 'client_renderable') {
+    // why: What a call draws again takes the place of what the first call drew, in an earlier line too.
+    return callWorkIndex(turns, event.replaces ?? event.callId);
+  }
   const at = openTurnIndex(turns, 'work', line);
   // why: The thought guard releases a held blank tail after the speech; it is not work of its own.
   if (event.type === 'thought' && !(at !== -1 ? event.text : event.text.trim())) return -1;
@@ -187,7 +199,8 @@ function finishedStep(event: LiveWorkEvent): LiveFinishedStep | null {
 /**
  * Fold a live turn event into the captions. A `line` event opens its side's line under its id. A
  * thought, a tool call, or a citation joins the agent's open line's work, else starts it; a tool
- * call's later events go to the work that made the call. `done` ends the reply. A step that ends
+ * call's later events go to the work that made the call, and what it made for the person to the
+ * work of the call that first drew it. `done` ends the reply. A step that ends
  * becomes `lastFinished`.
  */
 export function applyLiveTurnEvent(state: LiveCaptionState, event: TurnEvent): LiveCaptionState {

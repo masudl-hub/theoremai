@@ -13,6 +13,7 @@ import {
   type TurnDestinations,
   turnDestinations,
 } from '../../../guardrails/destinations.ts';
+import { scopeOf } from '../../../guardrails/detect-at.ts';
 import {
   addHistoryUrls,
   addRequestUrls,
@@ -71,9 +72,14 @@ import {
   type InjectUnit,
   injectedStageEvent,
   runStage,
+  type StageApplyWarning,
   type StageCallBag,
   type StageHandler,
   stageEventFields,
+  type ToolListOutcome,
+  type ToolListRequest,
+  toolListEvents,
+  toolListNotApplied,
 } from '../../stages.ts';
 import { profileAllowsInject, stageAbortStop } from '../../stop.ts';
 import { bindSystem } from '../../system-parts.ts';
@@ -84,6 +90,7 @@ import {
   type ToolBackgroundService,
   type ToolBackgroundSupport,
 } from '../../tools/background.ts';
+import { RenderedItems } from '../../tools/client-renderable.ts';
 import { callFacts, failedActivity, failureEvent } from '../../tools/events.ts';
 import {
   answeredModelParts,
@@ -111,19 +118,24 @@ import type { ToolRegistry } from '../../tools/registry.ts';
 import {
   applyLoadedTools,
   applyT1Policy,
+  changeTurnTools,
   cloneTurnToolSnapshot,
   extractLoadedIds,
   profileToolsSpec,
   promoteTurnTools,
+  removeTurnTools,
+  toolListSteps,
 } from '../../tools/resolve.ts';
+import type { ToolStageSupport } from '../../tools/stage-run.ts';
 import type {
   InvokeToolResume,
   ToolFailure,
   ToolGate,
   ToolPhaseEvent,
   TurnToolSnapshot,
+  WireFunctionTool,
 } from '../../tools/types.ts';
-import { type ModelEvent, turnDoneOf } from '../../turn-events.ts';
+import { type ModelEvent, type RenderedItem, turnDoneOf } from '../../turn-events.ts';
 import type {
   InteractionPart,
   KeyVault,
@@ -139,6 +151,7 @@ import type {
   Profile,
   ResolvedGeneration,
   SessionRequest,
+  ToolId,
   TurnContext,
   TurnEvent,
   TurnHistoryMessage,
@@ -255,7 +268,7 @@ export interface LiveLines {
   amend(line: Extract<LiveLine, { role: 'assistant' }>): Promise<void>;
 }
 
-/** A call's answer, held for the socket that declares what the loader loaded. */
+/** A call's answer, held for the socket that declares the tools a call added. */
 type HeldAnswer = {
   callId: string;
   name: string;
@@ -268,11 +281,15 @@ type HeldCall = {
   operationId: string;
   name: string;
   arguments: Record<string, unknown>;
+  /** The item it draws for the person; see `ToolCallRequest.renders`. */
+  renders?: RenderedItem;
   /**
    * `running` while `executeTool` runs it; a gated call waits for its decision. A `released` call
    * has already answered the model (a sign-in's pending note) and waits for its outcome.
    */
   state: 'open' | 'running' | 'uncertain' | { gate: ToolGate; createdAt: number; released?: true };
+  /** The tools this call put on the model's list, by loading them or through its stages. */
+  added?: Set<string>;
   /** Settles a released call that waited past `gateTtlMs`. */
   lapse?: ReturnType<typeof setTimeout>;
 };
@@ -396,14 +413,13 @@ function assertLiveProfile(profile: Profile): asserts profile is LiveProfile {
 }
 
 /**
- * Declare on the session what a loader's answer loaded, from the declarations it carries. A
- * granted id with no declaration fails the call: the model would be told it has a tool it cannot
- * call. An id the snapshot does not grant is skipped, as the process that ran the loader skips it.
+ * A loader's answer whose loaded ids and declarations disagree. A granted id with no declaration
+ * fails the call: the model would be told it has a tool it cannot call. An id the snapshot does not
+ * grant is skipped, as the process that ran the loader skips it.
  */
 function loadedAnswerFailure(
   snapshot: TurnToolSnapshot,
   settled: Extract<SettledPhase, { phase: 'complete' }>,
-  profile: Profile,
 ): ToolFailure | undefined {
   const loaded = extractLoadedIds(settled.output) ?? [];
   const declared = settled.loadedTools ?? [];
@@ -419,7 +435,65 @@ function loadedAnswerFailure(
       message: `the loader's answer loaded ${JSON.stringify(loaded)} and declared ${JSON.stringify([...named])}; answer with the events invokeTool gave`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
     };
   }
-  return applyLoadedTools(snapshot, declared, profile).failure;
+  return undefined;
+}
+
+/**
+ * Change the session's tool list as the run that answered a call changed its own, from the events it
+ * sent: that run had its own snapshot, and may have run in a process whose registry this one lacks.
+ */
+function takeAnsweredTools(
+  snapshot: TurnToolSnapshot,
+  events: readonly TurnEvent[],
+  profile: Profile,
+): ToolFailure | undefined {
+  for (const { declared, unloaded } of toolListSteps(events)) {
+    const { failure } = applyLoadedTools(snapshot, declared, profile);
+    if (failure) return failure;
+    removeTurnTools(
+      snapshot,
+      unloaded.filter((id) => snapshot.onDemand?.includes(id) && !snapshot.builtins.includes(id)),
+    );
+  }
+  return undefined;
+}
+
+/**
+ * Change the call's tool list as a stage asked, less what a live call has no way to do: a provider's
+ * own tool is fixed when the socket opens, and a tool this process does not hold has no declaration.
+ */
+function changeSessionTools(
+  tools: ToolRegistry,
+  snapshot: TurnToolSnapshot,
+  request: ToolListRequest,
+): ToolListOutcome {
+  const warnings: StageApplyWarning[] = [];
+  const isBuiltin = (id: ToolId) =>
+    snapshot.builtins.includes(id) || tools.get(id)?.type === 'builtin';
+  const possible = (field: keyof ToolListRequest): ToolId[] => {
+    const ids = (request[field] ?? []).filter((id) => snapshot.onDemand?.includes(id));
+    const fixed = ids.filter(isBuiltin);
+    const unknown =
+      field === 'demote'
+        ? []
+        : ids.filter((id) => !snapshot.visible.includes(id) && !tools.get(id));
+    if (fixed.length > 0) {
+      warnings.push(
+        toolListNotApplied(field, `a live call cannot change provider tools (${fixed.join(', ')})`), // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+      );
+    }
+    if (unknown.length > 0) {
+      warnings.push(
+        toolListNotApplied(field, `this process does not hold ${unknown.join(', ')}`), // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+      );
+    }
+    return ids.filter((id) => !fixed.includes(id) && !unknown.includes(id));
+  };
+  const change = changeTurnTools(tools, snapshot, {
+    promote: possible('promote'),
+    demote: possible('demote'),
+  });
+  return { ...change, ...(warnings.length > 0 ? { warnings } : {}) };
 }
 
 /**
@@ -871,6 +945,8 @@ function buildLiveSession(args: {
   let cycleTaint: TurnTaint | undefined;
   /** The model's calls this cycle, for the loop guard; a cycle starts clean, as a turn does. */
   let cycleCalls: TurnCalls = NO_TURN_CALLS;
+  /** What this cycle's calls have drawn for the person, by number. */
+  let cycleRendered = new RenderedItems();
   const history: TurnHistoryMessage[] = args.historySeed?.length
     ? (structuredClone(args.historySeed) as TurnHistoryMessage[])
     : [];
@@ -1022,13 +1098,45 @@ function buildLiveSession(args: {
   /** The function tools the open socket declares. */
   let declared = new Set(snapshot.wire.map((tool) => tool.name));
   /**
-   * A reopen that declares what the loader loaded. Until the model's reply ends, every call's
-   * answer waits in `answers`; then the socket reopens and they go to the new one. A loader
-   * answer that loads more while the reopen runs waits in `later`, for the next one.
+   * A reopen that declares the tools the socket lacks. Once a call that added one has answered,
+   * every call's answer waits in `answers` until the model's reply ends; then the socket reopens and
+   * they go to the new one. A call that adds more while the reopen runs waits in `later`, for the
+   * next one. With no answer to carry, a stage asked for it: `afterTurn` waits for the open turn to
+   * end, and `again` is a stage that asked while the reopen ran.
    */
-  let reopen:
-    | { answers: HeldAnswer[]; started: boolean; sentDuring: Set<string>; later: HeldAnswer[] }
-    | undefined;
+  type Reopen = {
+    answers: HeldAnswer[];
+    started: boolean;
+    sentDuring: Set<string>;
+    later: HeldAnswer[];
+    afterTurn: boolean;
+    again: boolean;
+  };
+  let reopen: Reopen | undefined;
+  const queueReopen = (answers: HeldAnswer[], afterTurn = false) => {
+    reopen = { answers, started: false, sentDuring: new Set(), later: [], afterTurn, again: false };
+    startReopen();
+  };
+  const socketLacks = (wire: WireFunctionTool) => !declared.has(wire.name);
+  /** Whether `held` put a tool on the list that the open socket does not declare. */
+  const addedToSocket = (held: HeldCall) =>
+    snapshot.wire.some((wire) => held.added?.has(wire.name) && socketLacks(wire));
+  /** Notes on `held` what the events of its run put on the list. */
+  const noteAdded = (held: HeldCall, events: readonly TurnEvent[]) => {
+    for (const { declared: added } of toolListSteps(events)) {
+      held.added ??= new Set();
+      for (const wire of added) held.added.add(wire.name);
+    }
+  };
+  /**
+   * Reopen for tools no answer brings. `afterTurn`: the open turn ends first, since what the person
+   * says before the model answers is lost with the socket.
+   */
+  const declareAdded = (how: { afterTurn?: boolean } = {}) => {
+    if (closed || !snapshot.wire.some(socketLacks)) return;
+    if (!reopen) queueReopen([], how.afterTurn);
+    else if (reopen.started) reopen.again = true;
+  };
 
   const hearUser = (text: string, typed: boolean) => {
     userLine.text = typed && userLine.text ? `${userLine.text} ${text}` : `${userLine.text}${text}`;
@@ -1112,21 +1220,23 @@ function buildLiveSession(args: {
       ...(parts ? { parts } : {}),
       ...(scheduling ? { scheduling } : {}),
     };
-    const loads = held.name === loader && snapshot.wire.some((tool) => !declared.has(tool.name));
-    if (reopen && !reopen.started) {
+    const loads = addedToSocket(held);
+    // why: A reopen that carries no answer holds none back: the model may be waiting on this one.
+    if (reopen && !reopen.started && (loads || reopen.answers.length > 0)) {
       reopen.answers.push(answer);
+      reopen.afterTurn = false;
+      startReopen();
       return;
     }
-    if (reopen && loads) {
+    if (reopen?.started && loads) {
       reopen.later.push(answer);
       return;
     }
     if (!reopen && loads) {
-      reopen = { answers: [answer], started: false, sentDuring: new Set(), later: [] };
-      startReopen();
+      queueReopen([answer]);
       return;
     }
-    reopen?.sentDuring.add(callId);
+    if (reopen?.started) reopen.sentDuring.add(callId);
     connection.sendToolResponse(callId, held.name, readBack, parts, scheduling);
   };
 
@@ -1149,16 +1259,20 @@ function buildLiveSession(args: {
   };
 
   /**
-   * Once the model's reply has ended, close the socket and open one that declares the loaded
+   * Once the model's reply has ended, close the socket and open one that declares the added
    * tools, seeded with the call so far; the held answers follow the seed, so the model goes on.
    */
   const startReopen = () => {
     const pending = reopen;
     if (!pending || pending.started || responding || closed) return;
+    if (pending.afterTurn && cycle === 'open') return;
+    // why: A stage can take off again what it was to declare, before the turn it waits for ends.
+    if (pending.answers.length === 0 && !snapshot.wire.some(socketLacks)) {
+      reopen = undefined;
+      return;
+    }
     pending.started = true;
-    const end = trace.reconnect(
-      snapshot.wire.filter((tool) => !declared.has(tool.name)).map((tool) => tool.name),
-    );
+    const end = trace.reconnect(snapshot.wire.filter(socketLacks).map((tool) => tool.name));
     const opened = connection.reopen((): LiveReopen => {
       const answered = new Set([...pending.answers.map((a) => a.callId), ...pending.sentDuring]);
       const next = {
@@ -1175,13 +1289,18 @@ function buildLiveSession(args: {
     opened.then(
       () => {
         end();
-        reopen = pending.later.length
-          ? { answers: pending.later, started: false, sentDuring: new Set(), later: [] }
-          : undefined;
-        startReopen();
+        reopen = undefined;
+        if (pending.later.length > 0) queueReopen(pending.later);
+        else if (pending.again) declareAdded({ afterTurn: true });
       },
       (failure: unknown) => end(failure),
     );
+  };
+
+  /** A call that ends with nothing for the model to read; the tools it added still need a socket. */
+  const letGo = (callId: string, held: HeldCall) => {
+    calls.delete(callId);
+    if (addedToSocket(held)) declareAdded();
   };
 
   const settleHeld = (
@@ -1283,9 +1402,12 @@ function buildLiveSession(args: {
       if (ev.type !== 'tool') continue;
       const tool = ev.tool;
       if (tool.phase === undefined) {
+        const registered = args.tools.get(tool.name);
+        const renders = registered && cycleRendered.take(registered, tool.arguments, tool.callId);
         calls.set(tool.callId, {
           name: tool.name,
           arguments: tool.arguments,
+          ...(renders ? { renders } : {}),
           operationId: tool.operationId ?? crypto.randomUUID(),
           state: 'open',
         });
@@ -1343,9 +1465,7 @@ function buildLiveSession(args: {
     });
     // invariant: `runStage` yields its stage event before it calls a handler.
     const first = await gen.next();
-    if (first.done) {
-      return { settled: Promise.resolve({ abort: first.value.abort, inject: first.value.inject }) };
-    }
+    if (first.done) return { settled: Promise.resolve(first.value) };
     queue(first.value);
     const settled = trace.ingress.wait(`onStage:${stage}`, async () => {
       let step = await gen.next();
@@ -1353,7 +1473,7 @@ function buildLiveSession(args: {
         queue(step.value);
         step = await gen.next();
       }
-      return { abort: step.value.abort, inject: step.value.inject };
+      return step.value;
     });
     settled.catch(() => undefined);
     return { settled };
@@ -1790,6 +1910,14 @@ function buildLiveSession(args: {
     return landing.catch(() => false);
   };
 
+  /** Changes the call's tools as a stage beside the ingress asked, and reports it. */
+  const changeCycleTools = (stage: 'pre_turn' | 'before_end', asked: StageAnswer) => {
+    if (closed || !(asked.promote || asked.demote)) return;
+    const change = changeSessionTools(args.tools, snapshot, asked);
+    for (const event of toolListEvents(stage, change)) enqueuePending(event);
+    if (change.loaded.length > 0) declareAdded({ afterTurn: stage === 'pre_turn' });
+  };
+
   /** A stage answered `abort` after its turn ended: reported, and the call goes on. */
   const abortTooLate = (stage: TurnStage) =>
     enqueuePending({
@@ -1840,6 +1968,7 @@ function buildLiveSession(args: {
         }
         return;
       }
+      changeCycleTools('pre_turn', pre);
       opened = { aborted: false, landed: landArrived('pre_turn', step, pre.inject, given) };
     });
     if (late && (await late)) opened = { ...opened, landed: true };
@@ -1861,6 +1990,7 @@ function buildLiveSession(args: {
     cycleStep += 1;
     cycleTaint = undefined;
     cycleCalls = NO_TURN_CALLS;
+    cycleRendered = new RenderedItems();
     destinations.remote.clear();
     cycleInjectIds = [];
     const waited = landDeferred('pre_turn');
@@ -1879,7 +2009,8 @@ function buildLiveSession(args: {
     const done = doneEvents.find((e) => e.type === 'done');
     const stop = done?.stop;
     const step = cycleStep;
-    if (done?.interrupted || stop?.kind === 'interrupted' || stop?.kind === 'cancelled') {
+    const interrupted = done?.interrupted === true;
+    if (interrupted || stop?.kind === 'interrupted' || stop?.kind === 'cancelled') {
       forgetCycleInjects();
     }
     // why: The reply's end waits on no host read: before_end answers when it settles, and what it
@@ -1892,10 +2023,15 @@ function buildLiveSession(args: {
     await startCycleStage('post_turn', { stop });
     cycle = 'idle';
     cycleWake = undefined;
+    // why: Between turns is the one moment a reopen that waits for the turn has; input opens the next.
+    // The words that interrupted this reply are already with the socket, so it waits for their turn.
+    if (!(interrupted && ingressInCycle)) startReopen();
     void before.settled
       .then((answer) =>
         withIngress(() => {
+          // why: Tools first, so the model that reads an inject landing here has them.
           if (answer.abort) abortTooLate('before_end');
+          else changeCycleTools('before_end', answer);
           landArrived('before_end', step, answer.inject);
         }),
       )
@@ -1944,6 +2080,7 @@ function buildLiveSession(args: {
       input,
       callId,
       fromModel: resume === undefined,
+      ...(held.renders ? { renders: held.renders } : {}),
       ctx: {
         operationId: held.operationId,
         sessionPermissions,
@@ -1975,6 +2112,8 @@ function buildLiveSession(args: {
         injectAllowed: profileAllowsInject(profile),
         host,
         signal,
+        changeTools: (_stage, request) => changeSessionTools(args.tools, snapshot, request),
+        reply: replyRead(),
       },
       scope: gate.context,
       openSpan: record.open,
@@ -1989,6 +2128,7 @@ function buildLiveSession(args: {
           s = next.value;
           break;
         }
+        noteAdded(held, [next.value]);
         enqueuePending(next.value);
       }
     } catch (err) {
@@ -2017,7 +2157,7 @@ function buildLiveSession(args: {
       // why: A stage stopped the call. The model still reads an answer, or it
       // waits for one; then the open cycle ends cancelled, as a turn does.
       const output = liveToolOutput(s);
-      if (output === undefined) calls.delete(callId);
+      if (output === undefined) letGo(callId, held);
       else settleHeld(callId, held, output, s.modelResult?.parts);
       const { aborted, failure } = s;
       await withIngress(() => {
@@ -2048,7 +2188,7 @@ function buildLiveSession(args: {
     }
 
     const output = liveToolOutput(s);
-    if (output === undefined) calls.delete(callId);
+    if (output === undefined) letGo(callId, held);
     else settleHeld(callId, held, output, s.modelResult?.parts);
 
     return {
@@ -2106,6 +2246,12 @@ function buildLiveSession(args: {
     return held;
   };
 
+  /** How what a call makes for the person is read: as this session's reply is. */
+  const replyRead = (): ToolStageSupport['reply'] => ({
+    boundary: 'live_reply',
+    scope: scopeOf(gate.policy, gate.context),
+  });
+
   /** The model's call as the host is shown it: its arguments as the tool gets them. */
   const asToolGetsIt = (event: TurnEvent): TurnEvent => {
     if (event.type !== 'tool' || event.tool.phase !== undefined) return event;
@@ -2116,13 +2262,16 @@ function buildLiveSession(args: {
       name,
       input,
       scope: gate.context,
+      stages: { reply: replyRead() },
     });
+    const renders = calls.get(event.tool.callId)?.renders;
     return {
       ...event,
       tool: {
         ...event.tool,
         arguments: shown,
         ...callFacts(args.tools.get(name), shown, labelName),
+        ...(renders ? { renders } : {}),
       },
     };
   };
@@ -2511,10 +2660,26 @@ function buildLiveSession(args: {
       // why: The model is gone, or cancelled the call: the answer joins the call's line, the model reads nothing.
       const toLineOnly = () =>
         closed ? answeredWrite(amendClosedLine(callId, events)) : forward();
+      /** The run's tool list changes on this session; a refused one fails the call. */
+      const takeTools = (call: HeldCall): LiveAnswerToolCallResult | undefined => {
+        const failure =
+          (settled.phase === 'complete' && call.name === loader
+            ? loadedAnswerFailure(snapshot, settled)
+            : undefined) ?? takeAnsweredTools(snapshot, events, profile);
+        if (!failure) {
+          noteAdded(call, events);
+          return undefined;
+        }
+        const amended = forward();
+        settleHeldFailure(callId, call, failure);
+        return { failure, amended };
+      };
       if (settled.phase === 'gate') {
         const gated = { gated: settled.gate };
         // why: The call stays open for the run that answers its gate, with no lapse.
         if (closed || !held) return { ...gated, amended: toLineOnly() };
+        const refused = takeTools(held);
+        if (refused) return refused;
         const amended = forward();
         releaseGated(callId, held, isReleased(held), settled.gate, settled.readBack);
         return { ...gated, amended };
@@ -2529,16 +2694,8 @@ function buildLiveSession(args: {
         cancelledCalls.delete(callId);
         return { ...result, amended: toLineOnly() };
       }
-      if (settled.phase === 'complete' && held.name === loader) {
-        // why: The run that loaded the tools had its own snapshot, and may have run in a process
-        // whose registry this one lacks, so its answer carries what it declared.
-        const failure = loadedAnswerFailure(snapshot, settled, profile);
-        if (failure) {
-          const amended = forward();
-          settleHeldFailure(callId, held, failure);
-          return { failure, amended };
-        }
-      }
+      const refused = takeTools(held);
+      if (refused) return refused;
       const amended = forward();
       settleHeld(
         callId,
@@ -2603,7 +2760,7 @@ function buildLiveSession(args: {
 type LateStage = 'pre_turn' | 'post_tool' | 'before_end';
 type LateGiven = Awaited<ReturnType<LateResultsSource>>;
 /** What a stage's handler answered. */
-interface StageAnswer {
+interface StageAnswer extends ToolListRequest {
   abort?: boolean | { reason?: string };
   inject: InjectUnit[];
 }

@@ -1,4 +1,22 @@
 export {
+  type AskDraft,
+  type AskDraftAction,
+  type AskSend,
+  askDraftAction,
+  askDraftAnswer,
+  askDraftClear,
+  askDraftDecide,
+  askDraftGo,
+  askDraftIssues,
+  askDraftQuestion,
+  askDraftSend,
+  askDraftStart,
+  askDraftUpload,
+  askOwnWords,
+  askSkipped,
+  askWithOwnWords,
+} from './ask-draft.ts';
+export {
   float32Rms,
   float32RmsToLevel,
   INPUT_LEVEL_GAIN,
@@ -6,12 +24,18 @@ export {
 } from './audio-level.ts';
 export {
   type ChatController,
+  type ChatHold,
   type ChatOptionPicks,
   type ChatOptions,
   type ChatState,
   type ChatUpdate,
   createChatController,
+  isEditable,
+  keptOutgoing,
+  keptPending,
   type MessageDelivery,
+  type NotSentMessage,
+  type OutgoingMessage,
   type SendTextOptions,
   type SentTurn,
 } from './chat.ts';

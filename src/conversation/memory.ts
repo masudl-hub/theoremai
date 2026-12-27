@@ -195,6 +195,14 @@ export function createMemoryInbox<Item extends InboxItem>(
       c.leasedUntil = 0;
       return Promise.resolve('released');
     },
+    letGo(conversation, hold) {
+      const c = conversationOf(conversation);
+      if (c.hold === hold) {
+        c.hold = undefined;
+        c.leasedUntil = 0;
+      }
+      return Promise.resolve();
+    },
     arrive(conversation, item) {
       const c = conversationOf(conversation);
       c.entries.set(item.id, { item, state: 'waiting', handovers: [...item.handovers] });

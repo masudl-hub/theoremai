@@ -10,8 +10,9 @@ import {
 import { readValue } from './detect-reply.ts';
 import type { ResolvedDetect } from './detectors.ts';
 import { type LabelOverrides, labelText } from './labels.ts';
+import type { ReplyBoundary } from './progressive-yield.ts';
 import { DETECT_RULES, EGRESS_RULES, TOOL_RULES } from './rules.ts';
-import { textForScan } from './serialize.ts';
+import { textForScan, wordsForScan } from './serialize.ts';
 import { advisoryLevel } from './tool-directives.ts';
 import { TOOL_CLOSE } from './tool-fence.ts';
 import type {
@@ -242,17 +243,21 @@ export interface GuardedToolValue {
  * it sits in. A call's output, error, trace and parts reach the person on the turn's events,
  * apart from what the model read back: the host's server forwards them to the browser as they
  * are, so each is read at `tool_shown_<kind>`. The text parts the model reads beside its
- * read-back are read at `tool_output_<kind>`, with `scope`.
+ * read-back are read at `tool_output_<kind>`, with `scope`. What a call makes for the person is
+ * part of the reply, so it is read at `reply` too, as the words it shows: the field names of a
+ * card are its shape, not a tool call written out in the reply.
  */
 function guardToolValue(
   value: unknown,
   provenance: Provenance,
   policy: ResolvedGuardrailPolicy,
-  boundary: ToolBoundary | undefined,
+  boundary: ToolBoundary | ReplyBoundary | undefined,
   scope?: DetectScope,
 ): GuardedToolValue {
   if (!boundary || value === undefined) return { value };
-  const found = readValue(value, boundary, policy.detect, scope);
+  const forReply = boundary === 'reply' || boundary === 'live_reply';
+  const render = forReply ? wordsForScan : textForScan;
+  const found = readValue(value, boundary, policy.detect, scope, render);
   const event = detectEvent(boundary, found, provenance);
   return {
     ...(found.action === 'block' ? {} : { value: found.value }),

@@ -5,6 +5,8 @@
  *   [call tool {json}]  calls that tool once; its result gets a reply
  *                       invariant: as a real model, it calls only a tool the request declares
  *   [hold name]         streams a first word, then waits for POST /release/name
+ *   [hold-call name]    with [call …]: streams the call's name, then waits for POST /release/name
+ *                       before its arguments, as a model writing a long call does
  *   [fail 503]          answers with that status
  *
  *   GET /requests reads the requests, DELETE /requests clears them.
@@ -84,31 +86,68 @@ function send(response, row) {
   response.write(`data: ${JSON.stringify(row)}\n\n`);
 }
 
+/**
+ * The `[call name {json}]` a text marks, as `[mark, name, json]`.
+ * invariant: the JSON is read whole, so a mark's arguments may hold `}]` themselves.
+ */
+function callMark(text) {
+  const start = /\[call (\w+) \{/.exec(text);
+  if (!start) return null;
+  const from = start.index + start[0].length - 1;
+  for (let end = text.indexOf('}]', from); end !== -1; end = text.indexOf('}]', end + 1)) {
+    const args = text.slice(from, end + 1);
+    try {
+      JSON.parse(args);
+      return [text.slice(start.index, end + 2), start[1], args];
+    } catch {
+      // why: a `}]` inside the arguments; the mark ends at a later one.
+    }
+  }
+  return null;
+}
+
 /** The tool the person's last message marks, unless a tool already answered it. */
-const markedCall = (body) =>
-  toolResult(body) ? null : /\[call (\w+) (\{.*?\})\]/.exec(textOf(said(body)));
+const markedCall = (body) => (toolResult(body) ? null : callMark(textOf(said(body))));
 
 const declares = (body, name) => (body.tools ?? []).some((tool) => tool.function?.name === name);
 
-/** Streams a first word and waits for its release, when the person's last message says to. */
-async function holdIfMarked(body, request, response) {
-  const hold = toolResult(body) ? null : /\[hold (\w+)\]/.exec(textOf(said(body)));
-  if (!hold) return;
-  send(response, chunk(body.model, { role: 'assistant', content: 'Working ' }));
-  await new Promise((release) => {
-    held.set(hold[1], [...(held.get(hold[1]) ?? []), release]);
+/** Waits for POST /release/name, or for the page to drop the request. */
+const waitFor = (name, request) =>
+  new Promise((release) => {
+    held.set(name, [...(held.get(name) ?? []), release]);
     request.on('close', release);
   });
+
+/** The name a mark in the person's last message holds on, unless a tool already answered it. */
+const heldOn = (body, mark) =>
+  toolResult(body) ? undefined : new RegExp(`\\[${mark} (\\w+)\\]`).exec(textOf(said(body)))?.[1];
+
+/** Streams a first word and waits for its release, when the person's last message says to. */
+async function holdIfMarked(body, request, response) {
+  const hold = heldOn(body, 'hold');
+  if (!hold) return;
+  send(response, chunk(body.model, { role: 'assistant', content: 'Working ' }));
+  await waitFor(hold, request);
 }
 
-function sendCall(body, response, [, name, args]) {
-  const call = {
+/** The call's name, then its arguments; with `[hold-call name]`, a wait between the two. */
+async function sendCall(body, request, response, [, name, args]) {
+  const id = `call_${requests.length}`;
+  const hold = heldOn(body, 'hold-call');
+  const opening = {
     index: 0,
-    id: `call_${requests.length}`,
+    id,
     type: 'function',
-    function: { name, arguments: args },
+    function: { name, arguments: hold ? '' : args },
   };
-  send(response, chunk(body.model, { role: 'assistant', tool_calls: [call] }));
+  send(response, chunk(body.model, { role: 'assistant', tool_calls: [opening] }));
+  if (hold) {
+    await waitFor(hold, request);
+    send(
+      response,
+      chunk(body.model, { tool_calls: [{ index: 0, function: { arguments: args } }] }),
+    );
+  }
   send(response, chunk(body.model, {}, 'tool_calls'));
 }
 
@@ -121,7 +160,7 @@ async function stream(body, request, response) {
   const marked = markedCall(body);
   response.writeHead(200, { 'content-type': 'text/event-stream' });
   await holdIfMarked(body, request, response);
-  if (marked && declares(body, marked[1])) sendCall(body, response, marked);
+  if (marked && declares(body, marked[1])) await sendCall(body, request, response, marked);
   else sendText(body, response, marked ? undeclared(marked[1]) : reply(body));
   send(response, usage(body.model));
   response.end('data: [DONE]\n\n');
@@ -164,7 +203,7 @@ function liveReply(sent) {
   return said ? `Fake live to "${said}"` : undefined;
 }
 
-const markedLiveCall = (sent) => /\[call (\w+) (\{.*\})\]/.exec(sent.realtimeInput?.text ?? '');
+const markedLiveCall = (sent) => callMark(sent.realtimeInput?.text ?? '');
 
 function callLive(socket, [, name, args]) {
   const functionCalls = [{ id: 'live_call', name, args: JSON.parse(args) }];

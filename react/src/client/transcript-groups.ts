@@ -5,7 +5,12 @@
  */
 
 import type { TurnStop } from '@theoremjs/agents';
-import { type TranscriptBlock, WORDED_STOP_KINDS } from '@theoremjs/agents/interface';
+import {
+  askedCalls,
+  type ToolBlock,
+  type TranscriptBlock,
+  WORDED_STOP_KINDS,
+} from '@theoremjs/agents/interface';
 import type { JsonObject } from '@theoremjs/agents/kernel';
 import { humanize } from '@theoremjs/web/client';
 
@@ -50,13 +55,13 @@ export type TranscriptTurnGroup =
 export type TraceItem =
   | { kind: 'reasoning'; id: string; text: string }
   | { kind: 'narration'; id: string; text: string }
-  | { kind: 'tool'; id: string; block: Extract<TranscriptBlock, { kind: 'tool' }> };
+  | { kind: 'tool'; id: string; block: ToolBlock };
 
 export type ComposedAssistantTurn = {
   /** Ordered reasoning / narration / tools for the disclosure. */
   trace: TraceItem[];
   /** Gate tools rendered as interactive cards outside the collapsed list. */
-  gatedTools: Extract<TranscriptBlock, { kind: 'tool' }>[];
+  gatedTools: ToolBlock[];
   /** Final answer segments (text / media / structured / grounding / evidence / error). */
   body: TranscriptBlock[];
   /** True when the disclosure control should appear. */
@@ -210,6 +215,39 @@ function joinsAtEnd(
   return endsOnCallEnd(last.blocks) ? true : undefined;
 }
 
+/** Whether a block is the person's answers to a card, which show under the call that asked. */
+function carriesAnswers(block: TranscriptBlock | undefined): boolean {
+  return block?.kind === 'user-text' && block.answers !== undefined;
+}
+
+/**
+ * The answers a reply took while it ran, each as its message: the answers' block, then the files
+ * after it, which its uploads name. They show under the call that asked, not in the reply.
+ */
+export function takenAnswers(blocks: readonly TranscriptBlock[]): TranscriptBlock[][] {
+  const taken: TranscriptBlock[][] = [];
+  let open: TranscriptBlock[] | null = null;
+  for (const block of blocks) {
+    if (carriesAnswers(block)) {
+      open = [block];
+      taken.push(open);
+    } else if (open && block.kind === 'user-attachment') open.push(block);
+    else open = null;
+  }
+  return taken;
+}
+
+/** How many of `blocks`' last blocks are answers the reply took, with their files (`takenAnswers`). */
+function takenAtEnd(blocks: readonly TranscriptBlock[]): number {
+  let end = blocks.length;
+  for (let at = end - 1; at >= 0; at--) {
+    const block = blocks[at];
+    if (carriesAnswers(block)) end = at;
+    else if (block?.kind !== 'user-attachment') break;
+  }
+  return blocks.length - end;
+}
+
 /** `block` on the turn before it when it joins that turn, else as a turn of its own. */
 function placeBlock(
   groups: TranscriptTurnGroup[],
@@ -220,7 +258,17 @@ function placeBlock(
 ): void {
   const isUser = isUserTranscriptBlock(block);
   const last = groups.at(-1);
-  const before = last?.blocks.at(-1);
+  // why: Only the reply's last blocks bear on this one, so only they are read, not the whole reply.
+  const taken = last?.kind === 'assistant' ? takenAtEnd(last.blocks) : 0;
+  // why: Answers given while the reply still ran are steered into it: it took them, and the files
+  // they name, and goes on, so they are part of that reply.
+  const takes = carriesAnswers(block) || (block.kind === 'user-attachment' && taken > 0);
+  if (last?.kind === 'assistant' && !closed && takes) {
+    last.blocks.push(block);
+    return;
+  }
+  // why: The reply goes on after answers it took, so what follows is weighed against the reply.
+  const before = last?.blocks.at(-1 - taken);
   const atEnd = last && before ? joinsAtEnd(last, before, block, closed, keyOf) : undefined;
   const together = atEnd ?? !(keyOf && before && !sameTurnKey(before, block, keyOf));
   if (last && joinsTurn(last, isUser) && !breaks?.has(block.id) && together) {
@@ -234,7 +282,8 @@ function placeBlock(
  * Blocks as turns: neighbours from the same side share one, unless a block is
  * in `breaks`, which always starts its own, or `keyOf` gives them different
  * keys. A message whose turn stopped short is closed: the next message starts
- * its own turn.
+ * its own turn. Answers to a card that the reply took while it ran, with
+ * their files (`takenAnswers`), stay in that reply's turn.
  */
 export function groupTranscriptBlocks(
   blocks: readonly TranscriptBlock[],
@@ -289,13 +338,73 @@ export function workStatus(args: {
   return args.hasSteps ? { phase: 'worked' } : null;
 }
 
-function isGatedTool(block: TranscriptBlock): block is Extract<TranscriptBlock, { kind: 'tool' }> {
+function isGatedTool(block: TranscriptBlock): block is ToolBlock {
   return block.kind === 'tool' && block.tool.state?.phase === 'gate';
 }
 
-function lastToolIndexOf(blocks: readonly TranscriptBlock[]): number {
+const isOver = ({ tool }: ToolBlock) =>
+  tool.state?.phase === 'complete' ||
+  tool.state?.phase === 'error' ||
+  tool.state?.phase === 'cancel';
+
+/** A call that failed, as one still to be made: its row reads as the item being worked on. */
+function asStillToMake({ tool: { state: _failed, ...tool }, ...block }: ToolBlock): ToolBlock {
+  return { ...block, tool };
+}
+
+/** The call an item's row shows: the one at work, else the last that made it, else the last. */
+function callOfItem(calls: readonly ToolBlock[], streaming: boolean): ToolBlock | undefined {
+  const last = calls.at(-1);
+  return (
+    calls.findLast((call) => !isOver(call)) ??
+    calls.findLast(({ tool }) => tool.state?.phase === 'complete') ??
+    (streaming && last ? asStillToMake(last) : last)
+  );
+}
+
+/**
+ * A reply's blocks with one call for each item its calls drew for the person, where the first of
+ * them stands. A call that failed reads as still at work while the reply goes on, since the next
+ * may draw the item, and its row keeps its place; when the reply ends with none that did, the last
+ * one shows that it failed.
+ */
+export function withOneCallPerItem(
+  blocks: readonly TranscriptBlock[],
+  streaming: boolean,
+): TranscriptBlock[] {
+  const items = new Map<string, ToolBlock[]>();
+  const itemOf = new Map<ToolBlock, string>();
+  // why: A call the model is still writing has no `renders`; the item it drafts names it.
+  const drafting = new Map<string, string>();
+  for (const [at, block] of blocks.entries()) {
+    const first = blocks[at - 1];
+    if (block.kind !== 'client-renderable' || first?.kind !== 'tool') continue;
+    drafting.set(block.callId, first.tool.renders?.replaces ?? first.tool.callId);
+  }
+  for (const block of blocks) {
+    if (block.kind !== 'tool') continue;
+    const { callId, renders } = block.tool;
+    const item = renders ? (renders.replaces ?? callId) : drafting.get(callId);
+    if (item === undefined) continue;
+    itemOf.set(block, item);
+    items.set(item, [...(items.get(item) ?? []), block]);
+  }
+  return blocks.flatMap((block) => {
+    const item = block.kind === 'tool' ? itemOf.get(block) : undefined;
+    const calls = item === undefined ? undefined : items.get(item);
+    if (!calls) return [block];
+    return calls[0] === block ? (callOfItem(calls, streaming) ?? []) : [];
+  });
+}
+
+/** The last call that folds: a call that asked the person stays in the open with the words around it. */
+function lastToolIndexOf(
+  blocks: readonly TranscriptBlock[],
+  asked: ReadonlyMap<string, unknown>,
+): number {
   for (let i = blocks.length - 1; i >= 0; i -= 1) {
-    if (blocks[i]?.kind === 'tool') return i;
+    const block = blocks[i];
+    if (block?.kind === 'tool' && !asked.has(block.tool.callId)) return i;
   }
   return -1;
 }
@@ -319,7 +428,12 @@ function pushTextBlock(
 
 function classifyNonGateBlock(
   block: TranscriptBlock,
-  args: { hasTools: boolean; index: number; lastToolIndex: number },
+  args: {
+    hasTools: boolean;
+    index: number;
+    lastToolIndex: number;
+    asked: ReadonlyMap<string, unknown>;
+  },
   trace: TraceItem[],
   body: TranscriptBlock[],
 ): void {
@@ -329,7 +443,9 @@ function classifyNonGateBlock(
     }
     return;
   }
-  if (block.kind === 'tool') {
+  // why: A call that asked the person is their part of the reply, as a gate is: its row, and the
+  // answers under it, stay out of the fold.
+  if (block.kind === 'tool' && !args.asked.has(block.tool.callId)) {
     trace.push({ kind: 'tool', id: block.id, block });
     return;
   }
@@ -344,8 +460,9 @@ function classifyNonGateBlock(
  * Split an assistant turn into Seance-style trace + final body.
  *
  * - `thought` → always reasoning in the trace
- * - non-gate `tool` → tool item in the trace
+ * - non-gate `tool` → tool item in the trace, but a call that asked the person → body
  * - first gate `tool` → interactive card outside the collapsed list; later gates → trace
+ * - `client-renderable` → body: what a call made for the person stays in the open
  * - `text` before/between tools → narration; text and answer kinds after the
  *   latest tool → body (while streaming too, so the answer streams formatted)
  * - No tools: thoughts still go to trace; remaining kinds → body
@@ -358,7 +475,10 @@ export function composeAssistantTurn(
   blocks: readonly TranscriptBlock[],
   options?: ComposeAssistantTurnOptions,
 ): ComposedAssistantTurn {
-  const visible = blocks.filter((block) => !isHiddenTranscriptBlock(block));
+  // why: Answers the reply took show under the call that asked (`takenAnswers`).
+  const taken = new Set(takenAnswers(blocks).flat());
+  const visible = blocks.filter((block) => !isHiddenTranscriptBlock(block) && !taken.has(block));
+  const asked = askedCalls(visible);
   // why: One card at a time: the gate answered next. The step's later gates wait in the trace.
   const nextGate = visible.find(isGatedTool);
   const gatedTools = nextGate ? [nextGate] : [];
@@ -368,7 +488,7 @@ export function composeAssistantTurn(
     // why: In place, a step is a body row like the words around it. As in the trace, a thought or
     // the words before a call that say nothing are dropped; the answer after the last call stays,
     // empty while it starts streaming.
-    const lastToolIndex = lastToolIndexOf(nonGate);
+    const lastToolIndex = lastToolIndexOf(nonGate, asked);
     const body = nonGate.filter(
       (block, index) =>
         !(block.kind === 'thought' || (block.kind === 'text' && index < lastToolIndex)) ||
@@ -382,13 +502,13 @@ export function composeAssistantTurn(
       hasSteps: body.some((block) => block.kind === 'tool' || block.kind === 'thought'),
     };
   }
-  const lastToolIndex = lastToolIndexOf(nonGate);
+  const lastToolIndex = lastToolIndexOf(nonGate, asked);
   const hasTools = lastToolIndex >= 0;
 
   const trace: TraceItem[] = [];
   const body: TranscriptBlock[] = [];
   for (const [index, block] of nonGate.entries()) {
-    classifyNonGateBlock(block, { hasTools, index, lastToolIndex }, trace, body);
+    classifyNonGateBlock(block, { hasTools, index, lastToolIndex, asked }, trace, body);
   }
 
   return {

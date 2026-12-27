@@ -285,8 +285,8 @@ const TOOL_GATE_KIND_SET = new Set<string>(TOOL_GATE_KINDS);
 export function isToolGateKind(value: unknown): value is ToolGateKind {
   return typeof value === 'string' && TOOL_GATE_KIND_SET.has(value);
 }
-/** The questions a turn can pause to ask the user. */
-export const AWAITING_USER_INPUT_KINDS = ['confirm', 'choice', 'text'] as const;
+/** What a tool can ask the user before the turn goes on: a card of questions (`ask_user_question`). */
+export const AWAITING_USER_INPUT_KINDS = ['questions'] as const;
 /** One of {@linkcode AWAITING_USER_INPUT_KINDS}. */
 export type AwaitingUserInputKind = (typeof AWAITING_USER_INPUT_KINDS)[number];
 /** Why a stage handler's result was partly or wholly ignored. */
@@ -298,8 +298,10 @@ export const STAGE_APPLY_WARNING_CODES = [
   'inject_id_invalid',
   'inject_host_invalid',
   'inject_user_parts_invalid',
+  'inject_answers_invalid',
   'inject_released_invalid',
-  'inject_promote_invalid',
+  'tool_list_invalid',
+  'tool_list_not_applied',
   'deny_invalid',
   'confirm_invalid',
   'mutate_invalid',

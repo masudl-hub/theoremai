@@ -1,9 +1,11 @@
 import type { ChatToolCallItem, ChatToolCallsProps } from '@astryxdesign/core/Chat';
 import type { MarkdownProps } from '@astryxdesign/core/Markdown';
 import type { MarkdownPluginEntry } from '@astryxdesign/core/Markdown/plugins';
-import type { ToolCall, TranscriptBlock } from '@theoremjs/agents/interface';
-import type { JsonObject, ToolGate } from '@theoremjs/agents/kernel';
+import type { ClientRenderableBlock, ToolCall, TranscriptBlock } from '@theoremjs/agents/interface';
+import type { AskCard, AskResponse, JsonObject, ToolGate } from '@theoremjs/agents/kernel';
+import type { SourceCitation } from '@theoremjs/web/client';
 import type { ReactNode } from 'react';
+import type { SentFile } from './sent-files.ts';
 
 /** A reply as the transcript's `reply` slot is given it. `Host` is the type of the app's own values. */
 export type ChatReply<Host extends JsonObject = JsonObject> = {
@@ -162,6 +164,87 @@ export type ChatSignIn =
  */
 export type ChatSignInSlot = null | ((signIn: ChatSignIn, standard: ReactNode) => ReactNode);
 
+/**
+ * The person's answers to a card of questions, as the transcript's `askAnswers` slot is given them.
+ * They show under the row of the call that asked, in place of a message of the person's own.
+ */
+export type ChatAskAnswers = {
+  /** The call that asked. */
+  tool: ToolCall;
+  /** The card it asked, as the person answered it. */
+  card: AskCard;
+  /** Their answers, or that they skipped the card. */
+  response: AskResponse;
+  /** The photos and videos their message carries, which an upload answer names by place. */
+  files: readonly SentFile[];
+  /** `sent` once the host has them; `sending` and `not_sent` while it does not. */
+  delivery: 'sent' | 'sending' | 'not_sent';
+};
+
+/**
+ * Draws a card's answers. Left out, Theorem draws its own: each question, quiet, over its answer
+ * in words, pictures as thumbnails, or one line that the person skipped. `null` draws nothing. A
+ * function gets the answers and Theorem's part, to keep, wrap, or replace.
+ */
+export type ChatAskAnswersSlot =
+  | null
+  | ((answers: ChatAskAnswers, standard: ReactNode) => ReactNode);
+
+/**
+ * How a date the person picked reads in a card's answers, given as YYYY-MM-DD; a range reads its
+ * two days with `@theorem.ask.answer_date_range`. Left out, Theorem reads it in the locale: the
+ * weekday, day, month and year.
+ */
+export type ChatAskDateSlot = (date: string) => string;
+/**
+ * A row of sources in a reply, as the transcript's `sources` slot is given it. A reply's sources
+ * are one row under its words; with `bodyKindPlacement={{}}` they stay where they were cited,
+ * a row for each run of them.
+ */
+export type ChatSourceRow = {
+  /** The row's sources, in the order they were cited, as Theorem's chips draw them. */
+  citations: readonly SourceCitation[];
+  /** The neighbouring citation blocks the row draws. */
+  blocks: readonly TranscriptBlock[];
+  /** The reply's blocks, in order: the calls the sources came from among them. */
+  message: readonly TranscriptBlock[];
+  /** `true` while the reply is on its way. */
+  streaming: boolean;
+};
+
+/**
+ * Draws each row of sources in a reply. Left out, Theorem draws its own: a chip for each source that
+ * fits the row, then one that opens the rest. `null` draws nothing. A function gets the row and
+ * Theorem's part, to keep, wrap, or replace.
+ */
+export type ChatSourcesSlot = null | ((sources: ChatSourceRow, standard: ReactNode) => ReactNode);
+
+/** A voice note as the transcript's `voice` slot is given it. */
+export type ChatVoiceNote = {
+  /** The address it plays from. For a file your app saved, it is what `resolveMedia` returned. */
+  src: string;
+  /** The recording's type, such as `audio/webm`; left out when a call's result does not say. */
+  mimeType?: string;
+  /** Whose note it is: the person's, or the assistant's, in a reply or a call's result. */
+  from: 'user' | 'assistant';
+};
+
+/**
+ * Draws each voice note in the transcript: one the person sent, one in a reply, and a clip in a
+ * call's result. Left out, Theorem draws its own: a small waveform that plays when it is pressed.
+ * `null` draws nothing. A function gets the note and Theorem's part, to keep, wrap, or replace.
+ */
+export type ChatVoiceSlot = null | ((voice: ChatVoiceNote, standard: ReactNode) => ReactNode);
+
+/**
+ * Draws what a tool's call made for the person: one `client-renderable` block, by its tool's `name`.
+ * While a call writes it, `draft` holds what has come. With `content` beside `draft`, the call draws
+ * it again: take `content` away and draw `draft` in its place. When that call fails, `draft` goes
+ * and `content` stands again. The block keeps its `id` throughout. Theorem draws nothing for a
+ * block without this slot. A card of questions is not passed here: Theorem draws it.
+ */
+export type ChatClientRenderableSlot = (block: ClientRenderableBlock) => ReactNode;
+
 /** What the app draws in the transcript's slots. */
 export type ChatTranscriptSlots<Host extends JsonObject = JsonObject> = {
   /** Under each reply, inside its message. */
@@ -177,8 +260,18 @@ export type ChatTranscriptSlots<Host extends JsonObject = JsonObject> = {
   name?: ChatNameSlot;
   /** In place of each list of tool calls: in a reply, in its trace, and in an agent call's detail. */
   toolCalls?: ChatToolCallsSlot;
+  /** What a tool made for the person (`clientRenderable`); see {@link ChatClientRenderableSlot}. */
+  clientRenderable?: ChatClientRenderableSlot;
   /** In place of a sign-in a reply asks for, waiting and once signed in; see {@link ChatSignInSlot}. */
   signIn?: ChatSignInSlot;
+  /** In place of a card's answers under the call that asked; see {@link ChatAskAnswersSlot}. */
+  askAnswers?: ChatAskAnswersSlot;
+  /** How a date reads in a card's answers; see {@link ChatAskDateSlot}. */
+  askDate?: ChatAskDateSlot;
+  /** In place of a reply's row of sources; see {@link ChatSourcesSlot}. */
+  sources?: ChatSourcesSlot;
+  /** In place of each voice note; see {@link ChatVoiceSlot}. */
+  voice?: ChatVoiceSlot;
   /** In place of the Markdown of a reply's words and thoughts. */
   markdown?: ChatMarkdownSlot;
   /**

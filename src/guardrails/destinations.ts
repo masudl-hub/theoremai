@@ -9,7 +9,7 @@ import type { TurnHistoryMessage } from '../kernel/turn-events.ts';
 import type { ModelRequest } from '../kernel/types.ts';
 import { type LabelOverrides, labelText } from './labels.ts';
 import { TOOL_RULES } from './rules.ts';
-import { textForScan } from './serialize.ts';
+import { givenText } from './serialize.ts';
 import { isLateResult } from './tool-fence.ts';
 import { isRemoteOrigin } from './tool-result.ts';
 import type { Provenance, ResolvedGuardrailPolicy, TaintVerdict } from './types.ts';
@@ -194,7 +194,7 @@ function addHistoryDestinations(
     ) {
       continue;
     }
-    addGivenDestinations(turn, textForScan(message).text);
+    addGivenDestinations(turn, givenText(message));
   }
 }
 
@@ -205,7 +205,7 @@ function addRequestDestinations(
   own: WeakSet<object>,
 ): void {
   addGivenDestinations(turn, request.system);
-  if (!own.has(request.input)) addGivenDestinations(turn, textForScan(request.input).text);
+  if (!own.has(request.input)) addGivenDestinations(turn, givenText(request.input));
   addHistoryDestinations(turn, request.history ?? [], own);
 }
 

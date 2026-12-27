@@ -23,6 +23,7 @@ import {
 import {
   BOUNDARIES,
   type Boundary,
+  type ContentOf,
   DETECT_DEFAULTS,
   DETECTOR_META,
   DETECTORS,
@@ -960,14 +961,17 @@ function mcpSession(tool: ToolSpecDraft, fail: Fail) {
 }
 
 function functionTool(tool: ToolSpecDraft, common: ToolCommon, fail: Fail): ToolRegistration {
-  const page = tool.answeredBy === 'page' ? { answeredBy: 'page' as const } : {};
-  if (!tool.stubOutputJson?.trim()) return { type: 'function', ...common, ...page };
+  const settings = {
+    ...(tool.answeredBy === 'page' ? { answeredBy: 'page' as const } : {}),
+    ...(tool.clientRenderable ? { clientRenderable: tool.clientRenderable } : {}),
+  };
+  if (!tool.stubOutputJson?.trim()) return { type: 'function', ...common, ...settings };
   const stub = parseJsonSchema(tool.stubOutputJson, 'Stub output');
   if (!stub.ok) fail(stub.error.replace(' JSON Schema', ''), 'stubOutputJson');
   return {
     type: 'function',
     ...common,
-    ...page,
+    ...settings,
     ...(stub.ok ? { stubResponse: stub.schema } : {}),
   };
 }
@@ -1519,6 +1523,21 @@ function compileHint(draft: string, field: string, report: Report): string | und
   return hint;
 }
 
+/** Which tools' content a detector reads, as the kernel takes it; `undefined` when it reads everything. */
+function compileContentOf(
+  { reads, tools }: OwnDetectorDraft['contentOf'],
+  field: string,
+  report: Report,
+): ContentOf | undefined {
+  if (reads === 'everything') return undefined;
+  const names = tools.map((name) => name.trim()).filter(Boolean);
+  if (!names.length) {
+    report('guardrails', 'Name at least one tool, or let this detector read everything.', field);
+    return undefined;
+  }
+  return reads === 'only' ? { only: names } : { except: names };
+}
+
 /** What is wrong with the key of one of the builder's detectors; the kernel judges its form. */
 function ownKeyIssue(key: string, boundaries: readonly Boundary[]): string | undefined {
   if (!key) return 'Give this detector a key, such as acme.codenames.';
@@ -1544,6 +1563,7 @@ function compileOwnDetectors(
     const read = boundaries.filter((boundary) => detector.at[boundary] !== 'ignore');
     const hint = compileHint(detector.hint, `own.${index}.hint`, report);
     const patterns = compilePatterns(detector.patterns, `own.${index}.patterns`, report);
+    const contentOf = compileContentOf(detector.contentOf, `own.${index}.contentOf`, report);
     const label = detector.label.trim();
     const keyed = ownKeyIssue(key, boundaries);
     if (keyed !== undefined) report('guardrails', keyed, 'own', index);
@@ -1557,6 +1577,7 @@ function compileOwnDetectors(
       label,
       at: Object.fromEntries(read.map((boundary) => [boundary, detector.at[boundary]])),
       patterns,
+      ...(contentOf ? { contentOf } : {}),
       ...(hint ? { hint } : {}),
     };
   }

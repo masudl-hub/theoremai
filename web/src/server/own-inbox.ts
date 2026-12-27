@@ -12,6 +12,7 @@
  */
 
 import {
+  type AskResponse,
   isTurnInjectStage,
   type LateResultItem,
   type LateResultsDecider,
@@ -20,6 +21,7 @@ import {
   type RefText,
   type StageHandler,
   TheoremError,
+  type TurnEvent,
   type TurnHistoryMessage,
   textOfParts,
   type UserPart,
@@ -41,6 +43,8 @@ export interface PersonMessage extends InboxItem<'person_message'> {
   messages: TurnHistoryMessage[];
   /** The message's words and refs, when it names the host's objects (`StageInject.userParts`). */
   userParts?: UserPart[];
+  /** The person's answers to a card of questions, typed (`StageInject.answers`). */
+  answers?: AskResponse;
 }
 
 /** What Theorem's own inbox holds: ended background calls and the person's messages. */
@@ -54,17 +58,25 @@ function isPersonMessage(item: OwnItem): item is PersonMessage {
 /**
  * A steer as a client posts it (a checked `TheoremSteerRequest`) as an inbox item: its id is the
  * client's, and a reply names it in `stage.injected` once it lands. A message with no text and no
- * file is refused.
+ * file is refused. A message of answers has no text of its own: `answersText` is its words, which
+ * the host wrote from the card it holds (`checkMessage`, or the intake's `sent.answersText`).
  */
 export function personMessageOf(
   steer: Pick<TheoremSteerRequest, 'id' | 'input'>,
   refText?: RefText,
+  answersText?: string,
 ): PersonMessage {
-  const { attachments, voice } = steer.input;
+  const { attachments, voice, answers } = steer.input;
+  if (answers && answersText === undefined) {
+    // labels-exempt: internal diagnostic; the user reads error.request
+    throw new TheoremError('request', 'a steer of answers needs the words the host wrote for them');
+  }
   const userParts = messageParts(steer.input.parts);
-  const text = steer.input.parts
-    ? textOfParts(userParts ?? steer.input.parts, refText)
-    : steer.input.text;
+  const text = answers
+    ? answersText
+    : steer.input.parts
+      ? textOfParts(userParts ?? steer.input.parts, refText)
+      : steer.input.text;
   const messages = appendUserDraftToHistory(
     [],
     { ...(text === undefined ? {} : { text }) },
@@ -78,6 +90,7 @@ export function personMessageOf(
     handovers: [],
     messages,
     ...(userParts ? { userParts } : {}),
+    ...(answers ? { answers } : {}),
   };
 }
 
@@ -151,12 +164,23 @@ export type OwnInbox = {
   runs: Map<string, MemoryInbox<OwnItem>>;
   /** The conversation each running reply of a stored chat holds, by session and the page's `turnId`. */
   turns: Map<string, string>;
+  /**
+   * The tool calls and stage lines of each reply this process runs, by its conversation's id, while
+   * it runs: a card the reply asked is read here before the reply's save holds it.
+   */
+  replies: Map<string, TurnEvent[]>;
   stop: MemoryHoldStop;
 };
 
 /** Creates the memory one handler's replies share. */
 export function createOwnInbox(): OwnInbox {
-  return { shelf: new Map(), runs: new Map(), turns: new Map(), stop: createMemoryHoldStop() };
+  return {
+    shelf: new Map(),
+    runs: new Map(),
+    turns: new Map(),
+    replies: new Map(),
+    stop: createMemoryHoldStop(),
+  };
 }
 
 /** A stop whose names are scoped, so no scope reaches another's reply. */
@@ -265,9 +289,18 @@ export function ownReads(run: ReplyRun<OwnItem>): OwnReads {
       const message = taken.find(isPersonMessage);
       if (!message) return undefined;
       handed.add(message.id);
-      const { id, messages, userParts } = message;
-      return userParts
-        ? { injects: [{ id, messages, userParts }] }
+      const { id, messages, userParts, answers } = message;
+      return userParts || answers
+        ? {
+            injects: [
+              {
+                id,
+                messages,
+                ...(userParts ? { userParts } : {}),
+                ...(answers ? { answers } : {}),
+              },
+            ],
+          }
         : { inject: messages, injectId: id };
     },
     mine: (ids) => ids.filter((id) => handed.has(id)),

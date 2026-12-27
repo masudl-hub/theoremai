@@ -3,7 +3,7 @@ import { type ErrorKind, TheoremError } from '../../guardrails/error.ts';
 import { errorKindSchema, guardrailHit, provenance } from '../../guardrails/event-schemas.ts';
 import { type LabelOverrides, labelText } from '../../guardrails/labels.ts';
 import { type JsonObject, type JsonValue, jsonObjectSchema, jsonValueSchema } from '../json.ts';
-import type { InjectUnit } from '../stages.ts';
+import type { InjectUnit, ToolCallListRequest } from '../stages.ts';
 import type { GateReference, Source, TurnEventOf } from '../turn-events.ts';
 import {
   interactionPartSchema,
@@ -14,6 +14,7 @@ import {
 } from '../turn-events.ts';
 import { userPartSchema } from '../user-parts.ts';
 import { MEDIA_INPUT_KIND_VALUES, type MediaInputKind } from '../vocabulary.ts';
+import type { ClientRenderableContent } from './client-renderable.ts';
 import type { ModelToolResult, PageAnswer, ToolFailure } from './types.ts';
 
 export type TerminalToolEvent = TurnEventOf<'tool'> & {
@@ -21,6 +22,7 @@ export type TerminalToolEvent = TurnEventOf<'tool'> & {
 };
 
 export interface SavedToolInvocation {
+  /** What the call was accepted with: its `input`, before preparation. */
   accepted: JsonObject;
   preparedInput: JsonValue;
 }
@@ -57,7 +59,11 @@ export type BackgroundToolEvent = TurnEventOf<'tool'> & {
 /** What the model reads when a call goes on after its turn. */
 export interface ToolOperationReply {
   event: BackgroundToolEvent;
-  replay: { modelResult: ModelToolResult };
+  replay: {
+    modelResult: ModelToolResult;
+    /** The tool lists the call's `pre_tool` asked for before the turn went on. */
+    toolLists?: ToolCallListRequest[];
+  };
 }
 
 export interface ToolOperationOutcome {
@@ -65,6 +71,8 @@ export interface ToolOperationOutcome {
   effects: 'not_started' | 'completed' | 'unknown';
   /** What the call's own `citation` events cited, so an end read later cites it too. */
   sources?: Source[];
+  /** What the completed call made for the person (`clientRenderable`), so a replay shows it too. */
+  content?: ClientRenderableContent;
   replay: {
     modelResult?: ModelToolResult;
     outputRaw?: unknown;
@@ -75,6 +83,8 @@ export interface ToolOperationOutcome {
     aborted?: boolean | { reason?: string };
     pendingInject?: InjectUnit[];
     ended?: true;
+    /** The tool lists the call's stages asked for while its turn read them, in order. */
+    toolLists?: ToolCallListRequest[];
   };
 }
 
@@ -179,15 +189,26 @@ const backgroundSchema = TURN_EVENT_SCHEMAS.tool.transform((event, ctx) => {
   return z.NEVER;
 });
 
+const toolListsSchema = z
+  .array(
+    z.strictObject({
+      stage: z.enum(['pre_tool', 'post_tool']),
+      promote: z.array(z.string()).optional(),
+      demote: z.array(z.string()).optional(),
+    }),
+  )
+  .optional();
+
 export const toolOperationReplySchema: z.ZodType<ToolOperationReply> = z.strictObject({
   event: backgroundSchema,
-  replay: z.strictObject({ modelResult: modelResultSchema }),
+  replay: z.strictObject({ modelResult: modelResultSchema, toolLists: toolListsSchema }),
 });
 
 export const toolOperationOutcomeSchema: z.ZodType<ToolOperationOutcome> = z.strictObject({
   event: terminalSchema,
   effects: z.enum(['not_started', 'completed', 'unknown']),
   sources: z.array(sourceSchema).optional(),
+  content: jsonObjectSchema.optional(),
   replay: z.strictObject({
     modelResult: modelResultSchema.optional(),
     outputRaw: jsonValueSchema.optional(),
@@ -212,11 +233,11 @@ export const toolOperationOutcomeSchema: z.ZodType<ToolOperationOutcome> = z.str
           host: jsonObjectSchema.optional(),
           userParts: z.array(userPartSchema).optional(),
           released: z.number().int().nonnegative().optional(),
-          promote: z.array(z.string().min(1)).optional(),
         }),
       )
       .optional(),
     ended: z.literal(true).optional(),
+    toolLists: toolListsSchema,
   }),
 });
 

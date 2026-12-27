@@ -219,3 +219,26 @@ Deno.test("a run refuses a tool schema's pattern that could hang on what the mod
     'can hang',
   );
 });
+Deno.test("a detector of the builder's compiles whose content it reads, and needs a tool named", () => {
+  const own = {
+    ...newOwnDetector(),
+    key: 'acme.codenames',
+    label: 'Codenames',
+    at: { ...newOwnDetector().at, reply: 'block' as const },
+    patterns: [CODENAMES],
+  };
+  const reading = (reads: 'everything' | 'only' | 'except', tools: string[]) => () => ({
+    own: [{ ...own, contentOf: { reads, tools } }],
+  });
+  const contentOf = (patch: ReturnType<typeof reading>) => {
+    const detect = detectOf(patch) as Record<string, { contentOf?: unknown }>;
+    return detect['acme.codenames'].contentOf;
+  };
+  assertEquals(contentOf(reading('only', [' draw_note '])), { only: ['draw_note'] });
+  assertEquals(contentOf(reading('except', ['draw_note'])), { except: ['draw_note'] });
+  assertEquals(contentOf(reading('everything', ['draw_note'])), undefined);
+  assertEquals(
+    issuesOf(reading('only', [' '])).map(({ field }) => field),
+    ['own.0.contentOf'],
+  );
+});

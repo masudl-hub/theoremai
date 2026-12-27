@@ -214,7 +214,7 @@ function pendingGatesFrom(
         ...(gated.auth ? { auth: gated.auth } : {}),
       },
       snapshot: toolSnapshotFromEvents(events),
-      promoted: [...new Set([...(context.promoted ?? []), ...promotedToolIdsFromEvents(events)])],
+      promoted: promotedToolIdsFromEvents(events, context.promoted),
       turnInput: context.turnInput,
       model: context.model,
       createdAt: Date.now(),

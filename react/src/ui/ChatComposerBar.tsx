@@ -17,8 +17,14 @@ import { Text } from '@astryxdesign/core/Text';
 import { Thumbnail } from '@astryxdesign/core/Thumbnail';
 import { Token } from '@astryxdesign/core/Token';
 import { Tooltip as HoverTip } from '@astryxdesign/core/Tooltip';
+import { isImeKeyEvent } from '@astryxdesign/core/utils';
 import { VStack } from '@astryxdesign/core/VStack';
-import { attachmentIssueText, type LabelOverrides, labelText } from '@theoremjs/agents';
+import {
+  askUploadTakes,
+  attachmentIssueText,
+  type LabelOverrides,
+  labelText,
+} from '@theoremjs/agents';
 import type { RefText, UserPart, UserRef } from '@theoremjs/agents/interface';
 import {
   type AttachmentValidationIssue,
@@ -34,7 +40,7 @@ import {
   type LiveProfileInterface,
   modelSelectEnabled,
 } from '@theoremjs/agents/interface';
-import type { ClientFailure } from '@theoremjs/web/client';
+import type { ChatHold, ClientFailure } from '@theoremjs/web/client';
 import {
   COMPOSER_SHORTCUTS,
   type ComposerHint as ComposerHintData,
@@ -43,12 +49,14 @@ import {
   composerHasPayload,
   composerShortcut,
   composerShowsEmptyAction,
+  isEditable,
   resolveComposerHint,
 } from '@theoremjs/web/client';
 import {
   type ChangeEvent,
   type ComponentProps,
   type ComponentType,
+  Fragment,
   type ReactNode,
   useEffect,
   useMemo,
@@ -57,6 +65,7 @@ import {
 } from 'react';
 import { stageComposerFiles } from '../client/composer-attachments.ts';
 import type { BackgroundJob } from '../client/transcript-groups.ts';
+import type { InkWaveLevels } from '../components/InkWaveform.tsx';
 import { useComposerVoice, type VoiceFailure } from '../components/use-composer-voice.ts';
 import { useEditorSelection } from '../components/use-editor-selection.ts';
 import {
@@ -65,15 +74,18 @@ import {
   isAnotherDeviceConnected,
   useAnotherDeviceCapture,
 } from './AnotherDeviceCaptureDialog.tsx';
+import { type ComposerAsk, useAskCard } from './AskComposer.tsx';
 import {
   ChatComposerRow,
   type ComposerPill,
   type ComposerPillWords,
   type ComposerTray,
   type ComposerTrayChevron,
-  composerKnob,
+  FOOTNOTE_LINE,
+  FOOTNOTE_STACK,
 } from './ChatComposerRow.tsx';
 import { ComposerControls, ComposerSelector } from './ComposerControls.tsx';
+import { ComposerMorph } from './ComposerMorph.tsx';
 import { useEditorRefs } from './composer-refs.tsx';
 import { Icons, type TheoremIconGlyph } from './icons.ts';
 import { composerDrawerLabel, type LabelText, type ToolLabelCase } from './labels.ts';
@@ -102,6 +114,27 @@ export type OptionChoices = {
   onChange: (name: string, value: string) => void;
 };
 
+/** The composer's voice note, as `renderVoice` is given it: one being recorded, or one that waits to send. */
+export type ComposerVoice =
+  | {
+      state: 'recording';
+      /** When the recording started (`Date.now()`). */
+      since: number;
+      /** The microphone's level in `input`, 0 to 1, read each frame; `output` stays 0. */
+      levelsRef: React.RefObject<InkWaveLevels>;
+      /** Ends the recording; the note then waits to send. */
+      onStop: () => void;
+    }
+  | {
+      state: 'waiting';
+      /** The address it plays from, until it is sent or removed. */
+      src: string;
+      /** The recording's type, such as `audio/webm`; left out when the file has none. */
+      mimeType?: string;
+      /** Takes the note out of the composer. */
+      onRemove: () => void;
+    };
+
 /**
  * How the composer is laid out. `stacked` (default): Astryx's composer, the field above a row of
  * controls, with stop on the send button. `row`: the field and its buttons on one line, which
@@ -115,6 +148,11 @@ export type ComposerInputComponent = ComponentType<ComponentProps<typeof ChatCom
 
 export type ChatComposerBarProps = {
   iface: ComposerProfileInterface;
+  /**
+   * The card of questions the conversation waits on. While there is one, the composer is the
+   * card: the same surface, grown to it (`useAskCard`). The reply may still run beside it.
+   */
+  ask?: ComposerAsk;
   /** How a background pill's tool label is cased; see `ChatTranscriptProps.toolLabelCase`. */
   toolLabelCase?: ToolLabelCase;
   /** Default `stacked`. */
@@ -144,6 +182,18 @@ export type ChatComposerBarProps = {
   /** Files the last send refused, one per reason; worded with the profile's labels. */
   issues: readonly AttachmentValidationIssue[];
   phase: ComposerRunPhase;
+  /**
+   * The host's hold on sends (`ChatState.held`): send and Enter do nothing, the send menu only
+   * stashes, the draft and files stay, and the hold's words show as the composer's status.
+   */
+  held?: ChatHold | null;
+  /**
+   * The host's own status, such as a plan's limit about to be reached: shown as the composer's
+   * status, and sends go on as before. A failure and a hold show ahead of it; files and a voice
+   * note the composer could not take wait behind it, so clear it to show them. An `error` is drawn
+   * as an alert, a `warning` as a status. Omit or `null` for none.
+   */
+  notice?: ChatComposerStatus | null;
   failure: ClientFailure | null;
   selectedModel?: string;
   selectedEffort?: string;
@@ -186,19 +236,30 @@ export type ChatComposerBarProps = {
    */
   emptyAction?: ReactNode;
   /**
-   * Draws the composer's problem: a send that failed (`error`), or files and a voice note it
-   * could not take (`warning`). Give the node its own `role`: `alert` for an error, `status` for
-   * a warning. Omit to keep Theorem's: in `row`, a card over the surface; in `stacked`, Astryx's.
+   * Draws the composer's status: a send that failed (`error`), the host's hold or `notice`, or
+   * files and a voice note it could not take (`warning`). Give the node its own `role`: `alert`
+   * for an error, `status` for a warning. `dismiss` clears the files and the voice note the
+   * composer could not take; the same problem shows again when it happens again. It is undefined
+   * for a failure, a hold, your `notice`, and `issues`, which are yours to clear. Omit to keep Theorem's: in `row`, a card
+   * over the surface; in `stacked`, Astryx's.
    */
-  renderStatus?: (status: ChatComposerStatus) => ReactNode;
+  renderStatus?: (status: ChatComposerStatus, dismiss: (() => void) | undefined) => ReactNode;
   /**
    * Draws the words of the working pill and of each background job's, in the `row` layout. The
    * pill keeps its words for screen readers. Omit to keep Theorem's.
    */
   renderPillWords?: (said: ComposerPillWords) => ReactNode;
   /**
+   * Draws the composer's voice note. While the person records, what it draws takes the composer's
+   * place: in `row` the whole surface, in `stacked` the field and the record button. It must hold
+   * the control that calls `onStop`: Theorem draws none beside it, and puts the focus on its first
+   * button. A note that waits to send is drawn in the tray, with the control that calls `onRemove`.
+   * Omit to keep Theorem's: the record button turns to stop, and a small waveform waits.
+   */
+  renderVoice?: (voice: ComposerVoice) => ReactNode;
+  /**
    * The line under the composer, the app's own: a notice such as `@theorem.composer.ai_notice`,
-   * a count, or both side by side. It is one line, centred, always the same height
+   * a count, or both side by side. It is one line, at the composer's start, always the same height
    * (`--theorem-composer-footnote-height`), so what it holds never moves the composer; give text
    * `maxLines={1}` so a narrow composer cuts it. Omit for no line.
    */
@@ -268,6 +329,8 @@ function useObjectUrls(
 function useVideoPosters(files: readonly File[]): (string | undefined)[] {
   const [made, setMade] = useState<{ files: readonly File[]; urls: (string | undefined)[] }>();
   useEffect(() => {
+    // why: With no video there is no frame to read, so the composer draws once, not again later.
+    if (!files.some(isVideo)) return;
     let isCurrent = true;
     const urls: (string | undefined)[] = files.map(() => undefined);
     void Promise.all(
@@ -553,11 +616,18 @@ function GenerationSelect(props: {
 
 function composerStatus(args: {
   failure: ClientFailure | null;
+  held: ChatHold | null;
+  notice: ChatComposerStatus | null;
   issues: readonly AttachmentValidationIssue[];
   voiceFailure: VoiceFailure | null;
   labels: LabelOverrides;
 }): ChatComposerStatus | undefined {
   if (args.failure) return { type: 'error', message: args.failure.error };
+  // why: A hold says why nothing can send, so it shows before what a send would have refused.
+  if (args.held) return { type: 'warning', message: args.held.message };
+  // why: The host's notice is its own to clear; it sits behind a failure and a hold, which stop
+  // sends, and ahead of what one send refused.
+  if (args.notice) return args.notice;
   const warning = [
     ...args.issues.map((issue) => attachmentIssueText(issue, args.labels)),
     args.voiceFailure?.error,
@@ -579,6 +649,7 @@ function PendingDrawerContent(props: {
   pendingActions: Omit<Parameters<typeof PendingRow>[0], 'message' | 'moves'>;
   onAttachmentRemove: (index: number) => void;
   onVoiceRemove: () => void;
+  renderVoice: ChatComposerBarProps['renderVoice'];
 }) {
   return (
     <VStack gap={2} width="100%">
@@ -604,13 +675,17 @@ function PendingDrawerContent(props: {
           {props.voiceFiles.map((file, index) => {
             const src = props.voiceUrls[index];
             // why: An empty src makes the browser fetch the page again; a note draws once it has its URL.
-            return src === undefined ? null : (
-              <VoiceNote
-                key={`voice:${file.name}`}
-                src={src}
-                mimeType={file.type || undefined}
-                onRemove={props.onVoiceRemove}
-              />
+            if (src === undefined) return null;
+            const note = {
+              src,
+              mimeType: file.type || undefined,
+              onRemove: props.onVoiceRemove,
+            };
+            const key = `voice:${file.name}`;
+            return props.renderVoice ? (
+              <Fragment key={key}>{props.renderVoice({ state: 'waiting', ...note })}</Fragment>
+            ) : (
+              <VoiceNote key={key} {...note} />
             );
           })}
         </HStack>
@@ -801,11 +876,20 @@ function SendMenu({
   );
 }
 
-function RecordButton({ recording, onToggle }: { recording: boolean; onToggle: () => void }) {
+function RecordButton({
+  recording,
+  onToggle,
+  buttonRef,
+}: {
+  recording: boolean;
+  onToggle: () => void;
+  buttonRef: React.Ref<HTMLButtonElement>;
+}) {
   const t = useLabels();
   const label = t(recording ? '@theorem.composer.stop_recording' : '@theorem.composer.record');
   return (
     <IconButton
+      ref={buttonRef}
       label={label}
       tooltip={label}
       size="md"
@@ -873,34 +957,82 @@ function useStagedFiles(pendingFiles: readonly File[], pendingVoice: readonly Fi
 /** Stages picked files beside the ones already waiting, and keeps what could not be staged. */
 function useFileStaging(
   pendingFiles: readonly File[],
-  maxFiles: number | undefined,
+  inputs: ComposerProfileInterface['inputs'],
   props: Pick<ChatComposerBarProps, 'pendingVoice' | 'onFilesSelected'>,
 ) {
   const [stagingIssues, setStagingIssues] = useState<AttachmentValidationIssue[]>([]);
   function stageFiles(incoming: File[]) {
+    // invariant: A file the profile can't take never joins the composer; it is named as it is attached.
     const staged = stageComposerFiles({
       existing: pendingFiles,
       incoming,
-      maxFiles,
+      maxFiles: inputs.maxFiles,
       voiceCount: props.pendingVoice.length,
+      check: { inputs, voice: props.pendingVoice },
     });
     const added = staged.files.slice(pendingFiles.length);
     if (added.length > 0) props.onFilesSelected(added);
     setStagingIssues(staged.issues);
   }
-  return { stageFiles, stagingIssues };
+  return { stageFiles, stagingIssues, clearStagingIssues: () => setStagingIssues([]) };
 }
 
 /** The record button, when the profile takes voice. */
 function ComposerRecordButton({
   hasVoice,
+  recording,
   voice,
+  buttonRef,
 }: {
   hasVoice: boolean;
+  recording: boolean;
   voice: ReturnType<typeof useComposerVoice>;
+  buttonRef: React.Ref<HTMLButtonElement>;
 }) {
   if (!hasVoice) return null;
-  return <RecordButton recording={voice.recording} onToggle={() => void voice.toggleRecording()} />;
+  return (
+    <RecordButton
+      recording={recording}
+      onToggle={() => void voice.toggleRecording()}
+      buttonRef={buttonRef}
+    />
+  );
+}
+
+/** why: The recorder fills the surface as it changes height (`ComposerMorph`). */
+const RECORDER_FILL: React.CSSProperties = { display: 'grid' };
+
+/**
+ * What the app draws while the person records, and the record button it takes the place of.
+ * why: The app's recorder covers the record button, so the focus would fall to the page as it comes
+ * and as it goes; it moves to the recorder's stop, then back to the button.
+ */
+function useHostRecorder(
+  voice: ReturnType<typeof useComposerVoice>,
+  renderVoice: ChatComposerBarProps['renderVoice'],
+) {
+  const recordRef = useRef<HTMLButtonElement | null>(null);
+  const recorderRef = useRef<HTMLDivElement | null>(null);
+  const isShown = voice.recordingSince !== null && renderVoice !== undefined;
+  const wasShown = useRef(false);
+  useEffect(() => {
+    if (isShown === wasShown.current) return;
+    wasShown.current = isShown;
+    const next = isShown ? recorderRef.current?.querySelector('button') : recordRef.current;
+    next?.focus();
+  }, [isShown]);
+  const recorder =
+    voice.recordingSince !== null && renderVoice ? (
+      <div ref={recorderRef} style={RECORDER_FILL}>
+        {renderVoice({
+          state: 'recording',
+          since: voice.recordingSince,
+          levelsRef: voice.levelsRef,
+          onStop: () => void voice.toggleRecording(),
+        })}
+      </div>
+    ) : undefined;
+  return { recorder, recordRef };
 }
 
 /** The tray of messages and files waiting to send; absent while nothing waits. */
@@ -910,14 +1042,16 @@ function composerTray(
   stagedFiles: ReturnType<typeof useStagedFiles>,
   onVoiceRemove: () => void,
 ): ComposerTray | undefined {
+  // why: A card's answers on their way show under the call that asked, not with the messages.
+  const pendingMessages = props.pendingMessages.filter(isEditable);
   const summary = composerDrawerSummary({
-    pendingMessages: props.pendingMessages,
+    pendingMessages,
     attachmentCount: props.pendingFiles.length + props.pendingVoice.length,
   });
   if (!summary) return undefined;
   const content = (
     <PendingDrawerContent
-      messages={props.pendingMessages}
+      messages={pendingMessages}
       {...stagedFiles}
       voiceFiles={props.pendingVoice}
       pendingActions={{
@@ -929,6 +1063,7 @@ function composerTray(
       }}
       onAttachmentRemove={props.onAttachmentRemove}
       onVoiceRemove={onVoiceRemove}
+      renderVoice={props.renderVoice}
     />
   );
   return { count: summary.count, label: composerDrawerLabel(t, summary), content };
@@ -945,6 +1080,7 @@ function ComposerTextInput({
   handleRef,
   menuActions,
   onMenuAction,
+  onPrimary,
   onFiles,
   field,
 }: {
@@ -954,6 +1090,8 @@ function ComposerTextInput({
   handleRef: ChatComposerBarProps['inputRef'];
   menuActions: readonly ComposerMenuAction[];
   onMenuAction: (action: ComposerMenuAction) => void;
+  /** What Enter does: the primary button's action. */
+  onPrimary: () => void;
   /** Files pasted or dropped on the field, when the profile takes attachments. */
   onFiles: ((files: File[]) => void) | undefined;
   field?: {
@@ -977,11 +1115,20 @@ function ComposerTextInput({
             placeholder: field.placeholder,
           }
         : {})}
+      // why: Theorem's recall steps through sent messages (composer-refs); the input's own comes with an Enter that empties the field.
+      hasHistory={false}
       onKeyDown={(event) => {
         const action = composerShortcut(event);
-        if (!action || !menuActions.includes(action)) return;
+        if (action && menuActions.includes(action)) {
+          event.preventDefault();
+          onMenuAction(action);
+          return;
+        }
+        // invariant: Enter never empties the field. Astryx's clears it as it submits; the chat
+        // empties it as the message leaves, so one the profile refuses stays to change.
+        if (event.key !== 'Enter' || event.shiftKey || isImeKeyEvent(event.nativeEvent)) return;
         event.preventDefault();
-        onMenuAction(action);
+        onPrimary();
       }}
     />
   );
@@ -1015,29 +1162,12 @@ export function ChatComposerBar(props: ChatComposerBarProps | LiveComposerBarPro
   );
 }
 
-const FOOTNOTE_STACK: React.CSSProperties = {
-  gap: composerKnob('footnote-gap', composerKnob('gap', 'var(--spacing-2)')),
-};
-
-/**
- * One line of small text's height, whatever it holds.
- * why: The line never grows, so a count that arrives after the notice moves nothing; clip keeps a
- * focus ring's room, which hidden would cut.
- */
-const FOOTNOTE_LINE: React.CSSProperties = {
-  blockSize: composerKnob('footnote-height', 'var(--spacing-5)'),
-  minInlineSize: 0,
-  overflow: 'clip',
-  overflowClipMargin: 'var(--spacing-1)',
-  whiteSpace: 'nowrap',
-};
-
-/** The app's line under the composer (`footnote`), centred. */
+/** The app's line under the composer (`footnote`), at its start: a count beside the notice follows it. */
 function ComposerFootnote({ children }: { children: ReactNode }) {
   return (
     <HStack
       gap={2}
-      hAlign="center"
+      hAlign="start"
       vAlign="center"
       className="theorem-composer-footnote"
       style={FOOTNOTE_LINE}
@@ -1108,10 +1238,33 @@ function LiveComposerBarBody(props: LiveComposerBarProps) {
 
 function ChatComposerBarBody(props: ChatComposerBarProps) {
   const parts = useComposerParts(props);
+  const askCard = useAskCard(
+    props.ask,
+    (props.iface.inputs.attachments?.accept ?? []).filter(askUploadTakes),
+  );
+  // why: A card that opens mid-recording would take the app's stop control with it, and leave the
+  // microphone on; it opens once the recording ends.
+  const card = parts.recorder ? null : askCard;
   return props.layout === 'row' ? (
-    <RowComposerBar props={props} parts={parts} />
+    <RowComposerBar props={props} parts={parts} card={card} />
   ) : (
-    <StackedComposerBar props={props} parts={parts} />
+    <StackedComposerBar props={props} parts={parts} card={card} />
+  );
+}
+
+type AskCard = ReturnType<typeof useAskCard>;
+
+/**
+ * What Astryx's composer holds above its controls: the text field, the card's question, or the
+ * app's recorder, eased between them. Its controls line stays in both. A profile that takes no text has no field, so its
+ * card opens without the ease.
+ */
+function stackedContent(parts: ComposerBarParts, card: AskCard): ReactNode {
+  if (!card && !parts.recorder && !parts.input) return parts.input;
+  return (
+    <ComposerMorph state={card ? card.step : 'compose'} cover={parts.recorder}>
+      {card ? card.body : parts.input}
+    </ComposerMorph>
   );
 }
 
@@ -1148,6 +1301,7 @@ function useComposerParts(props: ChatComposerBarProps) {
     pendingFiles: props.pendingFiles,
     pendingVoice: props.pendingVoice,
     recording: voice.recording,
+    held: props.held != null,
   });
   const editorRef = useRef<HTMLDivElement | null>(null);
   const hint = resolveComposerHint({
@@ -1170,12 +1324,27 @@ function useComposerParts(props: ChatComposerBarProps) {
     if (actions.primaryDisabled) return;
     // invariant: What is sent holds the refs the field holds now.
     refs.report();
-    if (actions.primary === 'stop') props.onStop();
-    else props.onSubmit();
+    if (actions.primary === 'stop') {
+      props.onStop();
+      return;
+    }
+    refs.sent();
+    props.onSubmit();
   };
-  const { stageFiles, stagingIssues } = useFileStaging(pendingFiles, inputs.maxFiles, props);
+  const { stageFiles, stagingIssues, clearStagingIssues } = useFileStaging(
+    pendingFiles,
+    inputs,
+    props,
+  );
   const anotherDevice = useAnotherDeviceParts(props, stageFiles);
-  const placeholder = useComposerPlaceholder(props, voice.recording);
+  const { recorder, recordRef } = useHostRecorder(voice, props.renderVoice);
+  // why: Under the app's own recorder the composer fades as it was, and says nothing of recording.
+  const isRecordingHere = voice.recording && !recorder;
+  const placeholder = useComposerPlaceholder(props, isRecordingHere);
+  // why: A failure, a hold and the host's notice show ahead of these and are the host's to clear.
+  const isOwnProblemShown =
+    !(props.failure || props.held || props.notice) &&
+    (stagingIssues.length > 0 || voice.failure !== null);
   return {
     ...actions,
     runPrimary,
@@ -1193,6 +1362,10 @@ function useComposerParts(props: ChatComposerBarProps) {
           handleRef={refs.handleRef}
           menuActions={actions.menuActions}
           onMenuAction={props.onMenuAction}
+          // why: Enter sends or queues; it never stops a reply, which only the stop button does.
+          onPrimary={() => {
+            if (actions.primary !== 'stop') runPrimary();
+          }}
           // why: A pasted or dropped file goes through the same staging and limits as the attach button.
           onFiles={inputs.attachments ? stageFiles : undefined}
           // why: The row draws its own surface, outside Astryx's ChatComposer, so the field takes its value here.
@@ -1235,13 +1408,31 @@ function useComposerParts(props: ChatComposerBarProps) {
         control={props.generationSelect}
       />
     ),
-    record: <ComposerRecordButton hasVoice={Boolean(inputs.voice)} voice={voice} />,
+    record: (
+      <ComposerRecordButton
+        hasVoice={Boolean(inputs.voice)}
+        recording={isRecordingHere}
+        voice={voice}
+        buttonRef={recordRef}
+      />
+    ),
+    /** What the app draws while the person records; none keeps the composer. */
+    recorder,
     status: composerStatus({
       failure: props.failure,
+      held: props.held ?? null,
+      notice: props.notice ?? null,
       issues: [...props.issues, ...stagingIssues],
       voiceFailure: voice.failure,
       labels: iface.labels,
     }),
+    /** Clears the problems the composer keeps itself, while they are what the status says. */
+    dismissStatus: isOwnProblemShown
+      ? () => {
+          clearStagingIssues();
+          voice.setFailure(null);
+        }
+      : undefined,
   };
 }
 
@@ -1251,9 +1442,11 @@ type ComposerBarParts = ReturnType<typeof useComposerParts>;
 function RowComposerBar({
   props,
   parts,
+  card,
 }: {
   props: ChatComposerBarProps;
   parts: ComposerBarParts;
+  card: AskCard;
 }) {
   // why: Stop lives on the working pill, so the button only sends; while a reply runs or a
   // step waits, a draft opens the send menu instead (Enter still queues).
@@ -1266,15 +1459,17 @@ function RowComposerBar({
       pills={parts.pills}
       renderPillWords={props.renderPillWords}
       onStop={props.onStop}
-      hint={parts.hintNode}
+      hint={card ? undefined : parts.hintNode}
       tray={parts.tray}
       trayChevron={props.trayChevron}
       attach={parts.attach}
-      input={parts.input}
+      input={card ? card.body : parts.input}
+      card={card && { back: card.back, primary: card.primary, step: card.step }}
       editorRef={parts.editorRef}
       draftText={props.draftText}
       controls={parts.controls}
       record={parts.record}
+      recorder={parts.recorder}
       action={
         props.emptyAction !== undefined &&
         composerShowsEmptyAction({
@@ -1297,7 +1492,8 @@ function RowComposerBar({
           />
         )
       }
-      status={parts.status}
+      status={card ? card.status : parts.status}
+      dismissStatus={card ? undefined : parts.dismissStatus}
       renderStatus={props.renderStatus}
     />
   );
@@ -1307,24 +1503,29 @@ function RowComposerBar({
 function StackedComposerBar({
   props,
   parts,
+  card,
 }: {
   props: ChatComposerBarProps;
   parts: ComposerBarParts;
+  card: AskCard;
 }) {
   const isStopShown = parts.primary === 'stop';
-  const hostStatus = parts.status && props.renderStatus?.(parts.status);
+  const status = card ? card.status : parts.status;
+  const hostStatus = status && props.renderStatus?.(status, card ? undefined : parts.dismissStatus);
   const composer = (
     <ChatComposer
       // why: No keyboard focus ring on the composer (product choice): zero Astryx's
       // focus-outline token for this subtree. The editor still shows its caret.
       style={NO_FOCUS_RING}
+      // why: The theme lays the card out on the composer's own surface by this mark.
+      {...(card ? { 'data-theorem-ask': '' } : {})}
       value={props.draftText}
       onChange={parts.onDraftTextChange}
-      onSubmit={parts.runPrimary}
+      onSubmit={card ? card.onPrimary : parts.runPrimary}
       onStop={props.onStop}
-      isStopShown={isStopShown}
+      isStopShown={!card && isStopShown}
       placeholder={parts.placeholder}
-      input={parts.input}
+      input={stackedContent(parts, card)}
       drawer={
         parts.tray && (
           <ChatComposerDrawer count={parts.tray.count} label={parts.tray.label}>
@@ -1332,23 +1533,34 @@ function StackedComposerBar({
           </ChatComposerDrawer>
         )
       }
-      headerActions={parts.attach}
-      headerContext={parts.hintNode}
-      footerActions={parts.controls}
-      // why: Astryx: sendActions render to the left of the send button, at size="md".
+      headerActions={card ? undefined : parts.attach}
+      headerContext={card ? undefined : parts.hintNode}
+      footerActions={card ? card.back : parts.controls}
+      // why: Astryx: sendActions render to the left of the send button, at size="md". While the
+      // card shows, the reply may still run, so its stop stands beside the main button.
       sendActions={
-        <>
-          <SendMenu actions={parts.menuActions} phase={props.phase} onAction={props.onMenuAction} />
-          {parts.record}
-        </>
+        card ? (
+          isStopShown && <ChatSendButton isStopShown onStop={props.onStop} />
+        ) : (
+          <>
+            <SendMenu
+              actions={parts.menuActions}
+              phase={props.phase}
+              onAction={props.onMenuAction}
+            />
+            {parts.recorder ? null : parts.record}
+          </>
+        )
       }
       sendButton={
-        props.emptyAction !== undefined &&
-        composerShowsEmptyAction({
-          hasPayload: parts.hasPayload,
-          primary: parts.primary,
-          opensMenu: false,
-        }) ? (
+        card ? (
+          card.primary
+        ) : props.emptyAction !== undefined &&
+          composerShowsEmptyAction({
+            hasPayload: parts.hasPayload,
+            primary: parts.primary,
+            opensMenu: false,
+          }) ? (
           props.emptyAction
         ) : (
           <ChatSendButton
@@ -1359,15 +1571,15 @@ function StackedComposerBar({
           />
         )
       }
-      status={props.renderStatus ? undefined : parts.status}
+      status={props.renderStatus ? undefined : status}
     />
   );
-  // why: Astryx's composer draws only its own status, so the host's goes under it, where Astryx's sits.
-  if (!hostStatus) return composer;
+  // why: Astryx's composer draws only its own status, so the host's goes under it, where Astryx's
+  // sits. The same box holds the composer with a status or without, so one never remounts it.
   return (
     <VStack gap={2} width="100%">
       {composer}
-      {hostStatus}
+      {hostStatus || null}
     </VStack>
   );
 }

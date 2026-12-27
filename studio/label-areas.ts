@@ -92,6 +92,12 @@ export const LABEL_AREAS = [
     audience: 'model',
   },
   {
+    prefix: 'ask',
+    title: 'Questions',
+    note: 'ask_user_question as the model reads it: what each question kind is for, and the answers.',
+    audience: 'model',
+  },
+  {
     prefix: 'repair',
     title: 'Repair',
     note: 'Fixing a reply that failed its schema.',

@@ -247,6 +247,7 @@ function hostDetectorFields(path: string): [string, FieldMeta][] {
     ]),
     ...patternTail(path, 'The labels’s detect.hint.own, which names the label'),
     [`${path}.find`, field('HostFind')],
+    [`${path}.contentOf`, { ...field('ContentOf'), unset: 'It reads everything' }],
   ];
 }
 /** The rows of a detector that reads with patterns: whose it reads with. */
@@ -687,6 +688,10 @@ export const EXTRA_FIELDS: Record<string, FieldMeta> = withFieldDocs({
     ...field("'page'", ['page']),
     unset: 'Its handler',
   },
+  'registerTool.clientRenderable': {
+    ...field('{ input: string[] } | { output: string[] }'),
+    unset: 'Nothing is made for the person',
+  },
   'registerTool.steps': {
     ...field('Record<string, ToolStepDef>'),
     unset: 'No steps',
@@ -772,6 +777,7 @@ export const EXTRA_FIELDS: Record<string, FieldMeta> = withFieldDocs({
   'studio.continueAfter': { ...field('ContinueStopKind[]'), unset: 'Never' },
   'studio.patternKind': field("'words' | 'pattern'", ['words', 'pattern']),
   'studio.detectorKey': { ...field('string'), required: true },
+  'studio.contentTools': { ...field('string[]'), required: 'with Only or Except' },
   'studio.provider.id': { ...field('string'), required: true },
   'studio.provider.definition': { ...field('string'), required: true },
   'studio.provider.keySlot': { ...field('KeySlot'), unset: 'Each model names its own' },

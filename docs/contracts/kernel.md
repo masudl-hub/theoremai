@@ -527,7 +527,8 @@ Text turns emit **stage** events and invoke optional `TurnRequest.onStage`
 the host's `context`);
 `before_end` before egress/validation
 finalize (inject may re-enter the step loop under `maxSteps`); terminal `done`;
-then `post_turn`. Inject requires `profileAllowsInject` (`allowSteering` on
+then `post_turn`. Every stage but `post_turn` can change the model's tool list with
+`promote` and `demote`. Inject requires `profileAllowsInject` (`allowSteering` on
 text). Invalid affordances yield a follow-up `stage` event with `stageWarnings`.
 AbortSignal / stage `abort` end with cancelled `done` then `post_turn`.
 `TurnRequest.onEvent` reads each event as it leaves `runTurn`, before the caller
@@ -575,7 +576,7 @@ Live sessions emit the same stage names around utterance cycles and
    `pre_tool` answers `waitFor`, or that names tools in `after`, starts its body once those
    calls settle ([stages.md](./stages.md#same-round-batch-rules)). The step ends when each has settled, or has its reply and goes on in the background ([Background tool calls](#background-tool-calls)).
    Each reads the turn's taint, destinations, and visible tools as they stood when the step
-   began, so a tool the `tools.t2Loader` loads can be called from the next step. After the step, each call's result is recorded in the order the
+   began, so a tool the `tools.t2Loader` loads, or a stage promotes, can be called from the next step. After the step, each call's result is recorded in the order the
    model made the calls, and its `post_tool` may inject. Gate (`stop.kind: 'gate'`) suspends the batch.
    When the model takes another step, `post_step` runs once the step's calls settle, and its
    `context` replaces the host's context the next step reads.
@@ -664,6 +665,8 @@ The kernel validates protocol events before it releases them or executes client 
 | `thought` | Model reasoning stream (read for images, links, canary, prompt echo and boundary markers, and never stopped: a leak is flagged by default and omitted where the profile sets `redact` or `block`; dropped when `streamThoughts: false`) |
 | `text` | User-visible assistant text |
 | `tool_draft` | A piece of a tool call the model is still writing: `callId`, `name`, `text` (the next piece of its arguments' JSON). A preview only: the `tool` event with the same `callId` is the call. A draft stops when its call's check would redact or block what it holds, or when its `name` changes. Sent only when the provider streams the reply |
+| `client_renderable_draft` | The next piece, `text`, of one `field` a call is writing for the person (`callId`, `name`, `replaces?`), read at `reply`. A preview only: `client_renderable` is the content. Sent only when the provider streams the reply. See [Content for the person](#content-for-the-person) |
+| `client_renderable` | What a completed call made for the person: `callId`, `name`, `content` (the declared fields), and `replaces?`, the callId of the call that first drew the item. Read at `reply` (`live_reply` in a live session). See [Content for the person](#content-for-the-person) |
 | `tool` | Tool call (`phase`: `running` / `progress` / `draft` / `complete` / `gate` / `error` / `cancel`, …; `pause` deprecated). A function tool's stream handler yields `{ kind: 'draft', text }` to preview its output as it writes it; each piece goes out as a `draft` phase, read first at the call's `tool_output_<kind>` boundary. An HTTP tool's successful text or JSON body goes out the same way as it arrives, with its credential replaced before any piece shows; an MCP tool's result arrives whole. A match there stops the drafts, and the `complete` output is still read whole. A function or agent tool's `progress` is read whole at that boundary too: one a check stops is not sent, and its `guardrail` event is. A step a function tool reports goes out as `progress` too (see [Tool steps](#tool-steps)). Drafts are sent only under `sse`, and the model never reads them |
 | `structured_draft` | The next piece of a structured reply's JSON, `text`, read at `reply` as the reply's text and then at `reply_structured`, where the whole is read: a match there stops the drafts. A preview only: the `structured` event that follows is the reply. Sent only under `sse`, and not when the reply was held for its verdict |
 | `structured` | Parsed JSON object when the profile names a structured schema; `removed` lists what item rules took out, `failed` the fields still invalid when validation ran out of retries |
@@ -783,6 +786,8 @@ verbatim to browsers or end-user SSE** unless you intend to expose diagnostics.
 | `text`, `media`, `structured`, `grounding` | yes | yes (after egress/canary gates) |
 | `thought` | yes (also in trace when filtered from stream) | only when profile allows |
 | `tool_draft` | yes | only under `sse`; a preview, never the call |
+| `client_renderable` | yes | yes, whatever `tools.showData` says |
+| `client_renderable_draft` | yes | only under `sse`; a preview, never the content |
 | `structured_draft`, a `tool` event's `draft` phase | yes | only under `sse`; a preview, never the reply or the output |
 | `late_results` | yes | for the client's history; the transcript shows nothing for it |
 
@@ -842,8 +847,9 @@ Tools, profiles, and structured schemas live in a kernel scope (see
 [Kernel scope](#kernel-scope)). A host with one tenant registers at startup into the
 default scope via `registerTool` or `registerTools`. Profiles declare **custom** tools on `tools.allow` and **provider builtins** on
 `models.*.builtInTools`. On `text` / `image` turns visibility is `loadTier` (T0 at
-turn start; T2 on demand, picked at turn start by `tools.t1Policy` or loaded
-mid-turn by `tools.t2Loader`). A `live` profile with a `t1Policy` or a `t2Loader`
+turn start; T2 on demand, picked at turn start by `tools.t1Policy`, loaded
+mid-turn by `tools.t2Loader`, or put on and taken off by a stage's
+[`promote` and `demote`](./stages.md#promote-and-demote)). A `live` profile with a `t1Policy` or a `t2Loader`
 tiers the same way: `t1Policy` runs once as the call opens, and a load reopens the
 socket (see [Live profile](#live-profile-type-live)). A `live` profile with
 neither wires every allowed tool (and every model builtin) at session setup
@@ -903,7 +909,7 @@ The global functions (`registerTool`, `registerProfile`, `registerStructured`,
 `runTurn`, …) are `defaultKernelScope`'s methods. There is no ambient or
 request-local lookup: a host serving many tenants, such as the studio, builds
 a scope per request and runs on it. `registerHarnessTools()` fills the default
-scope; another scope registers `askUserTool` itself.
+scope with `ask_user_question`; another scope registers `askUserQuestionTool()` itself.
 
 Register a scope's tools and schemas before its profiles: a profile is checked
 against them when it registers. An `outputs.structured` id that names no
@@ -924,6 +930,23 @@ Each step event is read at `tool_shown_<kind>`. A step whose start a check block
 A step the tool does not declare, a second start of one `id`, an end of an `id` that never started, or an input or output its schema refuses is a `config` error: the handler fails, and so does the call.
 
 A step is a call of its own, so `tools.showData: false` treats it as it treats a call: the person gets the step's labels and where it stands, not its input or output. `blockWithoutToolData` keeps a call's `steps` that way, and `eventWithoutToolData` keeps a step's progress, with its `event` reduced the same way. Any other progress is still not sent. In `@theoremjs/react`, each row the `toolCalls` slot gets carries its steps as rows in `steps`, whatever `showToolData` says.
+
+### Content for the person
+
+A function tool that makes something the person should see names its fields in `clientRenderable`: `{ input: [...] }` for fields the model writes, or `{ output: [...] }` for fields the tool returns. `src/kernel/tools/client-renderable.ts` owns the declaration and the numbers; `src/interface/client-renderable.ts` owns the block.
+
+1. **Declare.** Registration refuses `clientRenderable` on another tool type, on a tool that sets `background`, for a field its schema does not have, and for an `input` tool whose own schema has a `replaces` field.
+2. **Draft.** Under `sse`, each piece of a named `input` field goes out as `client_renderable_draft`, read at `reply`.
+3. **Settle.** When the call completes, one `client_renderable` carries every named field it has, read at `reply` before it is sent. The detectors read its names, strings and numbers, one to a line, not its JSON, so the field names of a card do not match `tool_leak`. A field that holds a language of the host's, such as markup, is read as it is written: a detector of the host's own says with `contentOf` which tools' content it reads, so syntax is not taken for a leak ([Content in a language of its own](./guardrails.md#content-in-a-language-of-its-own)). A failed or cancelled call sends none. A settled call's saved outcome keeps the `content`, so a replayed call shows it again.
+4. **Show.** `foldTurnEvents` builds one `client-renderable` block for each item, after the call that first drew it.
+
+**Drawing again.** An `input` tool gets a `replaces` field, first in its schema: `0` for a new item, or an item's number. Numbers start at 1 in each reply, in the order the calls came, and a call that failed keeps its number. The kernel takes `replaces` out before the handler runs, and records the item on the call as `renders` (`number`, and `replaces`, the callId of the call that first drew it). A number this tool did not draw in this reply fails the call as `unknown_item`. After each such call the model reads the item's number.
+
+**Last good state.** While an item is drawn again, its block holds the last `content` that passed and the new `draft`. If the new call fails, the `draft` goes and the `content` stands. When the reply stops, an item that never passed goes.
+
+**Never saved.** A store keeps the calls, not the blocks. `withClientRenderables(blocks, tools)` builds the blocks again from the saved calls and the tools' declarations, so a renamed field or a tool no longer registered shows nothing in older conversations. Each block gets the `host` value of the call it stands after. `withoutClientRenderables` takes the blocks out before a save.
+
+`tools.showData` does not apply to this content. `ask_user_question` declares its card this way (`{ output: ['status', 'kind', 'prompt', 'card', 'allows'] }`).
 
 ### Tool sources
 
@@ -1168,6 +1191,24 @@ image detectors, as for MCP image blocks). The fetched addresses are added to th
 result's text, so `ungiven_images` with `fromTools` counts them as given. A
 reference's `uri` is never added.
 
+### Ask the user: `ask_user_question`
+
+`src/kernel/tools/harness.ts` makes the tool; `src/kernel/tools/ask/` holds the card, the answers and their words.
+It replaced `ask_user` (confirm, choice, text) on Dec 14, 2026 (BONS-120). Those three are `select` (a confirm is two options) and `textarea` now.
+
+| Piece | Owner | Rule |
+| --- | --- | --- |
+| Card input | `askCardInputSchema(config)`, which is `askUserQuestionTool(config).input` | One strict object schema per kind, only the kinds `config.kinds` keeps, told apart by a `kind` field. Keyed by kind instead (`{ date: { … } }`), models left questions out or repeated them (the probe is noted in `askCardInputSchema`). An option is written (`id`, `label`, and an optional `description`, one line under it) or a `ref` whose `kind` is a key of `config.resolve`; with no resolvers there is no `ref`. Every field carries its own text (`ask.field_*`), and each kind says what it asks for and its answer (`ask.kind_*`). That text names no one, so it reads right in any host. |
+| Resolution | `showAskCard(card, config, ctx)` | Each `ref` kind's resolver runs once per card with `ctx`, and an id it does not return comes back as `unknown_ref`. The tool's handler is `showAskCard` with the call's `ToolContext`, and fails the call `not_found` with `ask.unknown_ref`. A host that runs the call through its own runner (its own audit and answer) calls `showAskCard` with its own context (`AskUserQuestionConfig<C>`) and words `unknown_ref` itself. A resolved option's id is `kind:id`. |
+| Output | `AskUserQuestionOutput`, `askUserQuestionOutputSchema` | `awaiting_user_input`, kind `questions`, `card` (`exposeToModel: false`), `allows`, and `resolved`: per `ref`, the fields its resolver `returns`. The tool declares every field but `resolved` as [content for the person](#content-for-the-person), and the page reads the card from that block. Other fields are ignored, so a host may add its own. |
+| Answers | `askResponseSchema`, `askResponseIssues` | One answer per question, keyed by `questionId` and `kind`; `mode` is `answered`, `agent_decides`, or `something_else` (only `ASK_SOMETHING_ELSE_KINDS`). One list of issues (`ASK_ISSUE_CODES`): a response names the waiting call (`wrong_call`), skips only where `allows.skip` (`skip_not_allowed`), leaves a question to the model or answers in its own words only where `allows` says (`not_allowed`), names each file of its message, a photo or a video (`askUploadTakes`), in one upload (`unknown_attachment`) and in one of the question's slots when it has slots (`upload_slot`), and leaves none unnamed (`unnamed_attachment`). |
+| Next turn | `askedIn`, `awaitingOf`, `answersDraft` (interface) | `awaitingOf(made, call?)` is the card in what one call made for the person, or `null`. `askedCalls(blocks)` gives every card a transcript asked, by its call. The card waiting is the last completed call since the last person block that awaits the user. The reply may go on after it with other calls; the card waits until a person block follows it. The answers are the user's next message: its `text` is `askResponseText`, and its `user-text` block keeps `answers`. A server writes that text from its own stored card; with no stored card it refuses (`session.answers_closed`). |
+| Words | `askResponseText`, `askAnswerText` | Each question and its answer, in card order, through the `ask.*` labels; `askAnswerText` is one answer's words. |
+
+- **No ambient reads.** Nothing reads the user's prompt or a global: the count limits are `config.questions`, and a card's identity is its call's `callId`.
+- **No fallback card.** Input that does not parse is the tool's input error, which the model reads.
+- **Files ride the message.** A `media_upload` answer names files of the answers' own message by place (`{ attachment, slotId? }`). The message carries them as any message carries its files, under the profile's `inputs.attachments`, so the model sees them. An answer holds no file and no address of its own.
+
 ### Agent tools
 
 An agent tool (`type: 'agent'`) runs one turn of another registered profile and
@@ -1330,9 +1371,9 @@ runTurn({
 
 // Host resume: preserve the issued callId and operationId, and snapshot from gate done.tools
 invokeTool({ profile, name: 'risky_tool', callId, operationId, input: {...}, resume: { granted: true }, snapshot, turnInput });
-// ask_user completes with awaiting_user_input; answers are a new user turn (not resume on same call_id)
-// T2 resume after loader: include `promoted: ['record_lookup']` (or rely on snapshot.visible when emitted on `done`)
-invokeTool({ profile, name: 'record_lookup', callId, operationId, input: {...}, resume: { granted: true }, snapshot, promoted: ['record_lookup'], turnInput });
+// ask_user_question completes with awaiting_user_input; answers are a new user turn (not resume on same call_id)
+// A resumed call's own T2 tool needs no `promoted`: the model made the call while it had the tool. Pass `promoted` for the other tools the turn holds.
+invokeTool({ profile, name: 'record_lookup', callId, operationId, input: {...}, resume: { granted: true }, snapshot, turnInput });
 
 // Tool `preTool` returning `confirm` gates once; `resume.granted: true` skips preTool on the next invoke (same as `always_confirm` permission).
 // A host `pre_tool` `confirm` gates once too: the granted resume runs the stage again, and its `confirm` asks nothing more.
@@ -1390,15 +1431,16 @@ A tool with `keepsMedia: false` gives the coordinator its outcome without media 
 `TurnRequest`, `SessionRequest`, and `InvokeToolRequest` carry this service. Profiles and provider options do not.
 Nested agent turns inherit it. Each child tool action receives its own operation ID.
 `ToolOperationIdentity` binds both IDs, the profile, the tool, and an accepted invocation hash.
-Its optional `invocation` contains `SavedToolInvocation`. New body claims retain accepted data and final prepared input.
+Its optional `invocation` contains `SavedToolInvocation`. New body claims retain the accepted `input` and the final prepared input. They do not retain the chat, its media, or the tool list.
 `toolInvocationHash` rejects non-JSON values and returns a canonical SHA-256 digest.
 The session boundary uses the same digest for checkpoint ownership and browser result receipts.
-The accepted data determines the hash. Preparation does not change that identity.
+The hash covers all the accepted data: the input, the resume, the tool list, and the turn's context with its media. Preparation does not change that identity.
 `preparedInput` records the validated input after preparation hooks. Unsupported object classes refuse dispatch before the body.
 `savedToolInvocationSchema` validates JSON evidence. Older records without evidence remain readable.
 A host can withhold their results when current access requires unavailable evidence.
 `lookup` checks the exact operation identity before preparation hooks run. It does not acquire a body claim.
 A settled lookup returns saved read-back only after current tool eligibility and disclosure checks.
+Those checks count the request's `promoted` tools as visible, as the run does.
 `authorizeToolReplay` checks current profile eligibility and saved disclosure without calling handlers or preparation hooks.
 If current output rules require redaction or refusal, replay fails closed. The saved action remains settled.
 Host replay callbacks also check current resource access. Running or uncertain lookups refuse execution.
@@ -1409,7 +1451,7 @@ Checks before the hand-off run with no claim: sign-in, a limit place, and the fi
 An error after the claim keeps the kind of its cause and reads with the `tool.execution_uncertain` copy. A call to run an operation that is still running or uncertain reads as `conflict` (HTTP 409), with the same copy. The host settles that operation before it runs again. `errorInternal` names the state in each case.
 `ToolOperationClaim` adds the worker's claim token. `settle` and `markUncertain` require that token.
 `settleNotStarted` records a terminal refusal before any claim. It cannot settle a running operation.
-`ToolOperationOutcome` contains a `TerminalToolEvent`, effect status, and validated replay data. When the call cited sources ([Tool sources](#tool-sources)), it also keeps them as `sources`, so a background call read later still cites them.
+`ToolOperationOutcome` contains a `TerminalToolEvent`, effect status, and validated replay data. When the call cited sources ([Tool sources](#tool-sources)), it also keeps them as `sources`, so a background call read later still cites them. When it made [content for the person](#content-for-the-person), it keeps that as `content`.
 `ModelToolResult` retains the guarded read-back, media, provenance, and suspicious content signals.
 `toolOperationOutcomeSchema` validates terminal events and replay data, including guarded model read-back and provenance.
 `ToolOperationUncertainty` distinguishes interrupted execution, failed settlement writes, and a lost worker.
@@ -1766,6 +1808,7 @@ On a turn that answers by tool:
 - The answer tool's call is not a tool call to the host. Its drafts go out as `structured_draft`, read at `reply_structured`. Its input is the `structured` event.
 - The call ends the turn. Other calls in the same step do not run.
 - The step that `turnBehaviour.atStepLimit: 'answer'` leaves without tools still has the answer tool.
+- No provider holds the answer tool's input to the schema, so `outputs.validation` checks every value against it: a value of the wrong type, such as a list written as text, a value outside an enum, or a key the schema does not take, fails at its path (`field 'claims': …`) and is repaired like a failed field check.
 - A turn that ends without the call is repaired while `outputs.validation.maxRetries` has a retry left. The repair's rejection is the label `structured.answer_missing`. With no retry left, the turn fails with a `bad_response` error and the stop `answer_missing`. The provider answered, so the stop does not blame it.
 - A call the output limit cuts off is repaired as below. The repair carries the call's input as the model wrote it.
 - The tool's description is the label `structured.answer_tool`. It tells the model to end every reply with the call, also when the reply needed no other tool.
@@ -1839,13 +1882,15 @@ Gemini sets limits of its own. The kernel does not check them:
 
 #### Loading tools on a live call
 
-Use `t1Policy` and `t2Loader` on a live profile when it has many tools and each reply should carry only the ones it needs. A live socket fixes its tools at setup, so a load opens a new socket.
+Use `t1Policy` and `t2Loader` on a live profile when it has many tools and each reply should carry only the ones it needs. A live socket fixes its tools at setup, so a load opens a new socket. A stage's [`promote`](./stages.md#promote-and-demote) adds a tool the same way: read "the loader's answer" below as the answer of the call whose stage promoted the tool.
 
 1. Setup declares the T0 tools and the T2 tools that `t1Policy` picks. `t1Policy` runs once, as the call opens. A throw loads none and reports `hook_failed`.
 2. The model calls the `t2Loader` tool. The host runs it like any call.
 3. When the loader loads a tool that the socket does not declare, the session holds the loader's answer until the model's reply ends.
 4. The session closes the socket and opens one that declares the loaded tools. The new socket gets no resume handle. Its seed is the call so far: the history, the calls still running, and the open user line.
 5. The session sends the loader's answer, then every answer it held meanwhile, as ordinary tool responses.
+
+A promotion at `pre_turn` or `before_end` has no answer to send. At `before_end`, the session reopens after the reply ends. At `pre_turn`, it answers the open turn first, and holds no call's answer back for the reopen. When a stage takes the tool off again before the reopen starts, the session does not reopen.
 
 Everything the host sends after step 4 starts waits for the new socket and reaches it in order: audio, video, text, context, and tool answers. The reconnect bounds the wait; no other limit applies. Audio the old socket took but had not transcribed before it closed is lost.
 
@@ -1865,15 +1910,16 @@ A call where `accepted` is larger than `written` holds input that the model neve
 A **relay** is a process that opens the call from a `snapshot` and has another process run each call. Its registry may hold none of the tools. A load works there as follows:
 
 1. The owning process runs the loader with `invokeTool`. The loader's `complete` event carries `loadedTools`: the declarations of the tools it loaded, as the model is sent them.
-2. The relay hands those events, unchanged, to `answerToolCall`. The session declares `loadedTools` with no registry lookup. The in-process path and the relay share this step (`applyLoadedTools`).
-3. Every later `invokeTool` for this call passes `promoted`: the ids `promotedToolIdsFromEvents` reads from the loader's events. Without it, a loaded tool fails `not_loaded`.
+2. The relay hands those events, unchanged, to `answerToolCall`. The session declares `loadedTools` with no registry lookup. The in-process path and the relay share this step (`applyLoadedTools`). It also applies each `stage` event's `tools`: it declares `loaded` and takes off `unloaded`.
+3. Every later `invokeTool` for this call passes `promoted`: the ids `promotedToolIdsFromEvents(events, current)` returns, where `current` is the list before those events. It adds what the events loaded and takes off what they unloaded. Without `promoted`, a loaded tool fails `not_loaded`. A host that sends a `snapshot` to each run instead uses `toolSnapshotAfterEvents(snapshot, events)`, which returns the snapshot with the same changes.
 
-The session fails the loader call, and does not reopen, when the answer is not consistent:
+The session fails the call, and does not reopen, when its answer is not consistent:
 
 - An id the answer loaded and the snapshot grants has no declaration in `loadedTools`.
-- A declaration names a tool the answer did not load, that `tools.allow` does not list, or that the snapshot does not grant.
+- A loader's declaration names a tool the answer did not load.
+- A declaration, the loader's or a stage's, names a tool that `tools.allow` does not list or that the snapshot does not grant.
 
-`forClient` removes `loadedTools` from a visitor's copy. The builder's copy keeps it.
+`forClient` removes `loadedTools` and a stage's `tools` from a visitor's copy. The builder's copy keeps it.
 
 To resume a call, pass the ids loaded before as `promoted` to `prepareTurnToolSnapshot`. The snapshot then declares them. `runSession` refuses a non-empty `SessionRequest.promoted` together with a `snapshot`, with a `config` error.
 
@@ -1990,6 +2036,8 @@ On text turns the runner always yields `{ type: 'stage', stage }`:
 Inject applies only when `profileAllowsInject(profile)` (text + live when
 `allowSteering !== false`). Where a named inject lands, the runner yields
 `{ type: 'stage', stage, injected: [{ id, messages, host? }] }` (see [stages.md](stages.md)).
+`promote` and `demote` do not need `allowSteering`. A change to the tool list yields
+`{ type: 'stage', stage, tools: { loaded, unloaded } }`.
 
 A text turn's opening input (`input.text`, attachments, voice) has one owner:
 turn history. It becomes the last user message of history when the turn opens,
@@ -2555,8 +2603,12 @@ Beyond compaction rules (above), `registerProfile` / `defineProfile` assert:
   without another event after that terminal.
 
 
-Runtime structured validation uses `outputs.validation.fields` keyed by dotted
-paths; failures can trigger repair turns via `input.repair`.
+Runtime structured validation checks the reply against its JSON Schema: each
+required field is present, then every present value fits the schema (its type,
+enum and keys, read with zod's `fromJSONSchema`; an absent value is reported only
+as missing). It then runs `outputs.validation.fields`, keyed by dotted paths.
+Failures can trigger repair turns via `input.repair`; with no retry left, the
+`structured` event carries them in `failed`.
 
 **Item rules.** `outputs.validation.items` holds a check for the items of one
 list, keyed by the list's dotted path (`claims`). `registerProfile` refuses a
@@ -2774,7 +2826,7 @@ Tool **gate** does not drain the queue and does not offer Steer (not an inject s
 Send now while gated walks away from every waiting gate in the message's own
 request (`abandon` on the turn request, `walkAway` in `@theoremjs/react`): the
 host settles each call cancelled, and the model reads those answers before the
-message. Awaiting completions (`ask_user`) are not composer
+message. Awaiting completions (`ask_user_question`) are not composer
 `gated` — the turn may already be idle; use `awaitingFromEvents`.
 
 ```ts
@@ -2812,15 +2864,16 @@ Live barrel: `src/kernel/mod.ts`. Type surface: `export type *` from
 | Scope | `KernelScope`, `createKernelScope`, `defaultKernelScope`, `KernelRegistry`, `createKernelRegistry` |
 | Profile editing | `unsetValue` (what leaving a field out stands for), `outOfScopeFields`, `profileTypesForField`, `systemPromptProblem`, `activityLabelProblem`, `CONTINUE_INSTRUCTION_TYPES`, `jsonSchemaFromZod`, `declaredInputSchema` (a tool's input as the tool declared it), `agentToolInputFor`, `agentToolOutput`, `ToolAuthConfig`, `ToolAuthFor`, `toolAuthForCall`, `ToolAccessByInput`, `toolAccessForCall` (one call's access), `toolAccessCeiling` (a tool's strongest access), `decidedAccessForCall` (the access a decision on a call goes by), `ToolLabels`, `failedActivity` (a call's failed label, from its tool's labels and its input) |
 | Profiles | `ProfileDefinition`, `ProfileDefinitionBase`, `TextProfileDefinition`, `ImageProfileDefinition`, `SpeechProfileDefinition`, `TranscriptionProfileDefinition`, `LiveProfileDefinition`, `HostProfileDefinition`, `DecisionProfileDefinition`, `EmbeddingProfileDefinition`, `ProfileRegistry`, `createProfileRegistry`, `clearProfiles`, `defineProfile`, `getProfile`, `hasProfile`, `listProfiles`, `registerProfile`, `registerProfiles`, `projectProfile`, `projectProfileObject`, `requireModelProfile`, `resolveTurn`, `resolveTurnSystemPrompt`, `systemLinesProblem`, `systemReading` and `SystemReadingLine` (what each line says and which text is private, however its parts are cut), `optionsProblem`, `optionValues` |
-| Tools | `ANSWER_TOOL`, `ToolRegistry`, `assertToolSettings`, `createToolRegistry`, `registerTool`, `registerTools`, `invokeTool`, `invokeToolStep`, `runTool`, `runToolStep`, `RunToolStepRequest`, `SettledToolCall`, `ToolCallResult`, `ToolStepCallResult`, `GATE_DECISIONS`, `GateDecision`, `answerGatedCall`, `GateAnswerRequest`, `HeldGatedCall`, `AnsweredGate`, `ToolGateAuth`, `gateExpired`, `resolveGateTtlMs`, `sessionPermissionsAfterApproval`, `askUserTool`, `registerHarnessTools`, `getTool`, `hasTool`, `requireTool`, `listTools`, `resetTools`, `formatToolResult`, `formatToolFailureForModel`, `projectForModel`, `toolOutputPartSchema`, `leanToolResultData`, `isMediaRefPart`, `prepareTurnToolSnapshot`, `buildHttpToolTarget`, `executeHttpTool`, `executeMcpTool`, `parseMcpRpcResponse`, `isUnsupportedMcpProtocolError`, `MCP_PROTOCOL_VERSIONS`, `mcpRequestMeta`, `McpProtocolVersion`, `resolveToolAuth`, `credentialPlacement`, `withCredentialQuery`, `CredentialQuery`, `sealedCredentialHost`, `SealedSlot`, `SealedCredentialHostOptions`, `probeTool`, `ProbeToolOptions`, `ToolProbe`, `ToolProbeAnswer`, `ToolProbeTarget`, `ToolContext`, `ToolCallCost`, `ToolCallUsage`, `GateReference`, `gateReferenceSchema`, `executeRegisteredTool`, `McpRpcResponse`, `ModelToolResult`, `ToolMediaEntry`, `ToolStreamEvent`, `ToolStepEvent`, `ToolStepDef`, `PageAnswer`, `PageFailure`, `pageFailureSchema`, `CredentialRefusedError`, `ToolFailed`, `StatedToolFailure` |
+| Tools | `ClientRenderable`, `ClientRenderableContent`, `ANSWER_TOOL`, `ToolRegistry`, `assertToolSettings`, `createToolRegistry`, `registerTool`, `registerTools`, `invokeTool`, `invokeToolStep`, `runTool`, `runToolStep`, `RunToolStepRequest`, `SettledToolCall`, `ToolCallResult`, `ToolStepCallResult`, `GATE_DECISIONS`, `GateDecision`, `answerGatedCall`, `GateAnswerRequest`, `HeldGatedCall`, `AnsweredGate`, `ToolGateAuth`, `gateExpired`, `resolveGateTtlMs`, `sessionPermissionsAfterApproval`, `registerHarnessTools`, `getTool`, `hasTool`, `requireTool`, `listTools`, `resetTools`, `formatToolResult`, `formatToolFailureForModel`, `projectForModel`, `toolOutputPartSchema`, `leanToolResultData`, `isMediaRefPart`, `prepareTurnToolSnapshot`, `buildHttpToolTarget`, `executeHttpTool`, `executeMcpTool`, `parseMcpRpcResponse`, `isUnsupportedMcpProtocolError`, `MCP_PROTOCOL_VERSIONS`, `mcpRequestMeta`, `McpProtocolVersion`, `resolveToolAuth`, `credentialPlacement`, `withCredentialQuery`, `CredentialQuery`, `sealedCredentialHost`, `SealedSlot`, `SealedCredentialHostOptions`, `probeTool`, `ProbeToolOptions`, `ToolProbe`, `ToolProbeAnswer`, `ToolProbeTarget`, `ToolContext`, `ToolCallCost`, `ToolCallUsage`, `GateReference`, `gateReferenceSchema`, `executeRegisteredTool`, `McpRpcResponse`, `ModelToolResult`, `ToolMediaEntry`, `ToolStreamEvent`, `ToolStepEvent`, `ToolStepDef`, `PageAnswer`, `PageFailure`, `pageFailureSchema`, `CredentialRefusedError`, `ToolFailed`, `StatedToolFailure` |
+| Ask the user | `askUserQuestionTool`, `askCardInputSchema`, `showAskCard`, `askUserQuestionOutputSchema`, `askCardSchema`, `askResponseSchema`, `askResponseIssues`, `askUploadTakes`, `askResponseText`, `askAnswerText`, `askTakesSomethingElse`, `askNumberStart`, `ASK_QUESTION_KINDS`, `ASK_SOMETHING_ELSE_KINDS`, `ASK_ISSUE_CODES`, `ASK_MAX_QUESTIONS`, `ASK_SCALE_STOPS`, `AskUserQuestionConfig`, `AskUserQuestionToolDef`, `AskUserQuestionOutput`, `AskUserQuestionOutputSchema`, `AskCardInputSchema`, `AskCardShown`, `AskUnknownRef`, `AskOptionResolver`, `AskResolvedOption`, `AskResolvedField`, `AskResolvedReadBack`, `AskCardInput`, `AskCard`, `AskAllows`, `AskAsked`, `AskQuestion`, `AskQuestionInput`, `AskQuestionOf`, `AskQuestionBase`, `AskQuestionKind`, `AskSomethingElseKind`, `AskOption`, `AskOptionInput`, `AskWrittenOption`, `AskRefOption`, `AskOptionImage`, `AskResponse`, `AskAnswer`, `AskAnswerOf`, `AskAnswered`, `AskAgentDecides`, `AskSomethingElse`, `AskAnswerValues`, `AskConstraints`, `AskDates`, `AskSentFile`, `AskUpload`, `AskIssue`, `AskIssueCode` — see [Ask the user](#ask-the-user-ask_user_question) |
 | Tool execution | `ToolBackground`, `ToolLive`, `LiveToolBehavior`, `LiveToolScheduling`, `LIVE_TOOL_BEHAVIORS`, `LIVE_TOOL_SCHEDULINGS`, `ToolBackgroundCall`, `ToolBackgroundHandle`, `ToolBackgroundService`, `ToolBackgroundSettled`, `ToolSteerReceipt`, `ToolSteerRefusal`, `ToolOperationReply`, `toolOperationReplySchema`, `BackgroundToolEvent`, `ToolExecutionCoordinator`, `createMemoryToolExecution`, `MemoryToolExecutionOptions`, `authorizeToolReplay`, `BeginToolOperationResult`, `ToolOperationClaim`, `ToolOperationIdentity`, `ToolOperationOutcome`, `ToolOperationUncertainty`, `toolOperationOutcomeSchema`, `SavedToolInvocation`, `savedToolInvocationSchema`, `toolInvocationHash`, `TerminalToolEvent`, `PageToolDispatch`, `PageToolExecution` |
 | Auth (stateless OAuth/PKCE) | `createOAuthPkceFlow`, `exchangeOAuthPkce`, `refreshOAuthToken`, `revokeOAuthToken`, `OAuthTokenError`, `callsOfOAuthError`, `RevokeOAuthTokenOptions`, `OAuthRevocation`, `OAuthRevokeResult`, `OAuthCall`, `NoRenewal`, `RenewedCredential`, `FailedRenewal`, `RenewalMaker`, `discoverResourceMetadata`, `discoverAuthServerMetadata`, `validateIssuer`, `tokenAudienceCovers`, `generateCodeVerifier`, `computeCodeChallenge`, `sealStatePayload`, `unsealStatePayload`, `sealSecret`, `openSecret`, `SealSecretInput`, `OpenSecretInput`, `ToolCredentialSource`, `memoryCredentialSource`, `CredentialSource`, `SealedCredentialSource`, `SealedCredential`, `SealedRequest`, `isSealedSource`, `ProtectedResourceMetadata`, `AuthorizationServerMetadata`, `OAuthTokens`, `OAuth2Credential`, `ToolCredential`, `OAuthTransportOptions`, `OAuthEndpoints`, `CreatePkceFlowOptions`, `PkceFlowResult`, `ExchangePkceCodeOptions`, `ExchangePkceCodeResult`, `RefreshOAuthTokenOptions`, `SealedStatePayload`, `toBase64Url`, `fromBase64Url`, `credentialFromTypedSecret`, `credentialForSignInGate` |
 | Structured | `SchemaRegistry`, `createSchemaRegistry`, `getStructured`, `registerStructured` |
 | Stop / resume | `ProfileTurnBehaviourSpec`, `MediaTurnBehaviourSpec`, `ProfileTurnResumptionSpec`, `TurnContinueFrom`, `TurnStop`, `TurnStopKind`, `ContinueStopKind`, `CONTINUE_STOP_KINDS`, `AUTO_CONTINUE_DELAY_MS`, `DEFAULT_ALLOW_CONTINUE`, `DEFAULT_AUTO_CONTINUE`, `GenerationStopError`, `isContinueStopKind`, `isGenerationStopError`, `isResumeableStop`, `isUserCancelledStop`, `profileAllowsSteering`, `profileAllowsInject`, `profileTurnResumption`, `resendsFailedCalls`, `shouldAutoContinue`, `turnStopFromClientStreamEnd` |
 | Stages (target foundation) | `TURN_STAGES`, `TURN_INJECT_STAGES`, `STAGE_AFFORDANCES`, `STAGE_AFFORDANCE_MATRIX`, `TOOL_GATE_KINDS`, `AWAITING_USER_INPUT_KINDS`, `AWAITING_USER_INPUT_STATUS`, `applyStageResult`, `awaitingUserInputSchema`, `toolGateSchema`, `isTurnStage`, `isTurnInjectStage`, `isToolGateKind`, `isAwaitingUserInput`, `stageAllowsAffordance`, `stageEventFields`, `profileAllowsInject`, `StageAffordance`, `StageContext`, `StageResult`, `StageInject`, `StageMutate`, `StageMutateSubject`, `StageHandler`, `StageApplyInput`, `StageApplyOutput`, `StageApplyWarning`, `StageApplyWarningCode`, `StageEventExtra`, `PostToolReached`, `AwaitingUserInput`, `ToolGate` — see [`stages.md`](stages.md). Slices 1–3 landed on branch; publish when release cut matches docs. |
 | Message parts | `UserPart`, `UserRef`, `RefText`, `refIdText`, `textOfParts`, `messageParts`, `userPartSchema` |
-| Turn events | `TurnEvent`, `TurnEventOf`, `TurnEventType`, `CallDone`, `DoneFields`, `SessionEvent`, `SessionEventOf`, `TURN_EVENT_SCHEMAS` (each kind's schema, for a wire parser), `turnEventSchema`, `ToolOutputPart`, `ToolOutputMediaPart`, `ToolOutputRefPart`, `turnHistoryMessageSchema`, `turnToolSnapshotSchema`, `reasoningPartSchema`, `historyHash`, `turnDoneOf`, `keptReply`, `AttemptReason`, `ResendReply`, `InvalidField`, `z` (the zod these schemas are built with; compose them with it, since two copies of zod do not mix) |
-| Interface (headless) | `interfaceFromProfile`, `clientProfileInterface`, `interfaceFromProjected`, `profileInterfaceSchema`, `inputsFromSpec`, `attachmentAcceptAttr`, `validateProfileInputs`, `pickMediaRecorderMime`, `sanitizeUserDraft`, `prepareUserTurn`, `buildUserTurnBlocks`, `foldTurnEvents`, `foldConversationTurn`, `resetBlockIds`, `stopText`, `WORDED_STOP_KINDS`, `WordedStopKind`, `streamThoughtsEnabled`, `defaultInterfaceEffort`, `effortSelectEnabled`, `generationSelectEnabled`, `interfaceEffortOptions`, `interfaceModelOptions`, `MODEL_SELECT_MIN_MODELS`, `modelSelectEnabled`, `refuseInterfacePick`, `appendAssistantEventsToHistory`, `appendToolDenialToHistory`, `appendToolExchangeToHistory`, `appendUserDraftToHistory`, `historyFromTranscriptBlocks`, `toolReadBack`, `applyTurnEventsToSession`, `branchInterfaceTurnSession`, `emptyInterfaceTurnSession`, `gatedToolFromEvents`, `awaitingFromEvents`, `promotedToolIdsFromEvents`, `replyCarriedFromEvents`, `ReplyCarried`, `toolSnapshotFromEvents`, `gatedToolsFromEvents`, `toolCallsOf`, `applyToolEvent`, `argumentsSoFar`, `settlesToolCall`, `toolCallRanWith`, `withCallStep`, `profileShowsToolData`, `interfaceShowsToolData`, `eventWithoutToolData`, `blockWithoutToolData`, `appendPausedTurnToHistory`, `answerOpenToolCalls`, `assertOpenToolCalls`, `removeLandedSteers`, `saveComposerPendingMessage`, `takeSavedComposerPending`, `SettledToolCallEvent`, `ToolGateAuth`, `COMPOSER_PENDING_KINDS`, `cloneUserTurnDraft`, `composerPendingMoves`, `composerPendingPreview`, `consumeNextComposerQueue`, `consumeNextComposerSteer`, `convertSteersToFrontQueued`, `createComposerPendingMessage`, `moveComposerPendingWithinKind`, `orderComposerPendingMessages`, `promoteComposerPendingKind`, `removeComposerPendingMessage`, `resolveComposerMenuActions`, `resolveComposerPrimary`, `updateComposerPendingDraft`, `userDraftHasPayload`, `userDraftToSteerInject`, `hasRef`, `messageParts`, `refIdText`, `textOfParts`, `userPartSchema`, `UserPart`, `UserRef`, `RefText`, `AttachmentValidationCode`, `AttachmentValidationIssue`, `AttachmentValidationParams`, `AttachmentValidationResult`, `AwaitingToolContext`, `ComposerActionContext`, `ComposerInterfaceFields`, `ComposerMenuAction`, `ComposerPendingKind`, `ComposerPendingMessage`, `ComposerPrimaryAction`, `ComposerProfileInterface`, `ComposerRunPhase`, `CreateComposerPendingMessageArgs`, `FoldTurnEventsOptions`, `GatedToolContext`, `ImageProfileInterface`, `InterfaceEffortOption`, `InterfaceModelOption`, `LiveProfileInterface`, `ModelBindingView`, `PendingAttachment`, `PrepareUserTurnResult`, `ProfileGuardrailsView`, `ProfileObservabilityView`, `ProfileInputsInterface`, `ProfileInterface`, `ProfileOutputsView`, `ProfileToolsView`, `SpeechProfileInterface`, `TranscriptionProfileInterface`, `TextProfileInterface`, `TranscriptBlock`, `TranscriptBlockKind`, `ToolCall`, `ToolEndBlock`, `UserTurnDraft`, `UserTurnHistoryMedia`, `InterfaceTurnSession` |
+| Turn events | `TurnEvent`, `TurnEventOf`, `TurnEventType`, `CallDone`, `DoneFields`, `SessionEvent`, `SessionEventOf`, `TURN_EVENT_SCHEMAS` (each kind's schema, for a wire parser), `turnEventSchema`, `ToolOutputPart`, `ToolOutputMediaPart`, `ToolOutputRefPart`, `turnHistoryMessageSchema`, `ToolListChange`, `turnToolSnapshotSchema`, `reasoningPartSchema`, `historyHash`, `turnDoneOf`, `keptReply`, `AttemptReason`, `ResendReply`, `InvalidField`, `z` (the zod these schemas are built with; compose them with it, since two copies of zod do not mix) |
+| Interface (headless) | `interfaceFromProfile`, `clientProfileInterface`, `interfaceFromProjected`, `profileInterfaceSchema`, `inputsFromSpec`, `attachmentAcceptAttr`, `validateProfileInputs`, `pickMediaRecorderMime`, `sanitizeUserDraft`, `prepareUserTurn`, `buildUserTurnBlocks`, `foldTurnEvents`, `foldConversationTurn`, `resetBlockIds`, `stopText`, `WORDED_STOP_KINDS`, `WordedStopKind`, `streamThoughtsEnabled`, `defaultInterfaceEffort`, `effortSelectEnabled`, `generationSelectEnabled`, `interfaceEffortOptions`, `interfaceModelOptions`, `MODEL_SELECT_MIN_MODELS`, `modelSelectEnabled`, `refuseInterfacePick`, `appendAssistantEventsToHistory`, `appendToolDenialToHistory`, `appendToolExchangeToHistory`, `appendUserDraftToHistory`, `historyFromTranscriptBlocks`, `toolReadBack`, `applyTurnEventsToSession`, `branchInterfaceTurnSession`, `emptyInterfaceTurnSession`, `gatedToolFromEvents`, `awaitingFromEvents`, `awaitingOf`, `askedIn`, `askedCalls`, `withClientRenderables`, `withoutClientRenderables`, `RenderableTools`, `ClientRenderableBlock`, `answersDraft`, `AnswersDraftResult`, `promotedToolIdsFromEvents`, `toolSnapshotAfterEvents`, `replyCarriedFromEvents`, `ReplyCarried`, `toolSnapshotFromEvents`, `gatedToolsFromEvents`, `toolCallsOf`, `applyToolEvent`, `argumentsSoFar`, `settlesToolCall`, `toolCallRanWith`, `withCallStep`, `profileShowsToolData`, `interfaceShowsToolData`, `eventWithoutToolData`, `blockWithoutToolData`, `appendPausedTurnToHistory`, `answerOpenToolCalls`, `assertOpenToolCalls`, `removeLandedSteers`, `saveComposerPendingMessage`, `takeSavedComposerPending`, `SettledToolCallEvent`, `ToolGateAuth`, `COMPOSER_PENDING_KINDS`, `cloneUserTurnDraft`, `composerPendingMoves`, `composerPendingPreview`, `consumeNextComposerQueue`, `consumeNextComposerSteer`, `convertSteersToFrontQueued`, `createComposerPendingMessage`, `moveComposerPendingWithinKind`, `orderComposerPendingMessages`, `promoteComposerPendingKind`, `removeComposerPendingMessage`, `resolveComposerMenuActions`, `resolveComposerPrimary`, `updateComposerPendingDraft`, `userDraftHasPayload`, `userDraftToSteerInject`, `hasRef`, `messageParts`, `refIdText`, `textOfParts`, `userPartSchema`, `UserPart`, `UserRef`, `RefText`, `AttachmentValidationCode`, `AttachmentValidationIssue`, `AttachmentValidationParams`, `AttachmentValidationResult`, `AwaitingToolContext`, `ComposerActionContext`, `ComposerInterfaceFields`, `ComposerMenuAction`, `ComposerPendingKind`, `ComposerPendingMessage`, `ComposerPrimaryAction`, `ComposerProfileInterface`, `ComposerRunPhase`, `CreateComposerPendingMessageArgs`, `FoldTurnEventsOptions`, `GatedToolContext`, `ImageProfileInterface`, `InterfaceEffortOption`, `InterfaceModelOption`, `LiveProfileInterface`, `ModelBindingView`, `PendingAttachment`, `PrepareUserTurnResult`, `ProfileGuardrailsView`, `ProfileObservabilityView`, `ProfileInputsInterface`, `ProfileInterface`, `ProfileOutputsView`, `ProfileToolsView`, `SpeechProfileInterface`, `TranscriptionProfileInterface`, `TextProfileInterface`, `TranscriptBlock`, `TranscriptBlockKind`, `ToolBlock`, `ToolCall`, `ToolEndBlock`, `UserTurnDraft`, `UserTurnHistoryMedia`, `InterfaceTurnSession` |
 | Attachments (kernel) | `attachmentIssues`, `attachmentIssueCopy`, `attachmentIssueText`, `attachmentsRefused`, `assertTurnAttachments`, `maxBytesForMime`, `requireMediaLimits`, `resolveMediaLimits`, `sanitizeCsvText`, `sanitizeTurnBlobs`, `AttachmentFacts`, `AttachmentRules` |
 
 ```theorem-evidence

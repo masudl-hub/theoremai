@@ -1,7 +1,9 @@
 import type { z } from 'zod';
+import type { DetectScope } from '../../guardrails/detect-at.ts';
 import { throwIfAborted } from '../../guardrails/error.ts';
 import { type LabelOverrides, labelText } from '../../guardrails/labels.ts';
 import { resolveGuardrailPolicy } from '../../guardrails/policy.ts';
+import type { ReplyBoundary } from '../../guardrails/progressive-yield.ts';
 import { checkTaintGate, toolCallEvent } from '../../guardrails/tool-result.ts';
 import type { Provenance, TaintVerdict, TurnTaint } from '../../guardrails/types.ts';
 import type { SpanHandle } from '../../observability/trace-span.ts';
@@ -13,10 +15,15 @@ import {
   type InjectUnit,
   type PostToolReached,
   runStage,
+  type StageCallBag,
   type StageHandler,
   type StageResult,
   type StepCall,
   stageEventFields,
+  type ToolCallStage,
+  type ToolListOutcome,
+  type ToolListRequest,
+  toolListEvents,
 } from '../stages.ts';
 import type { Profile, TurnEvent, TurnHistoryMessage, TurnTokens } from '../types.ts';
 import type { ToolAccess } from '../vocabulary.ts';
@@ -29,14 +36,7 @@ import { type GateDetails, gateDetails, isGateResumeGranted } from './permission
 import { plainToolInput } from './schema.ts';
 import { schemaIssueDetails } from './schema-issues.ts';
 import type { SteerQueue } from './steer.ts';
-import type {
-  ModelToolResult,
-  ToolAccessByInput,
-  ToolContext,
-  ToolFailure,
-  ToolGate,
-  ToolLabels,
-} from './types.ts';
+import type { ToolAccessByInput, ToolContext, ToolFailure, ToolGate, ToolLabels } from './types.ts';
 
 /** How a call's wait for other calls in its step ended: they settled, or the wait cannot end. */
 export type StepWaitOutcome =
@@ -66,12 +66,30 @@ export interface ToolStageSupport {
   wait?: StepWait;
   /** The host sees a handler's drafts: `outputs.streaming.mode` `sse`. Unset outside a turn's step. */
   drafts?: boolean;
+  /** How what a call makes for the person is read: as the turn's reply is. Unset outside a turn. */
+  reply?: { boundary: ReplyBoundary; scope: DetectScope };
   /** Told when the body has ended, before `post_tool` reads it. */
   bodyEnded?: () => void;
   /** Told what an agent tool's turn has spent so far. */
   spent?: (tokens: TurnTokens) => void;
   /** A detached agent call's steers, which its agent's own turn reads. */
   steers?: SteerQueue;
+  /**
+   * Changes the model's tool list as a handler asked, from its next step. Unset where no turn reads
+   * the list again: a call past its reply.
+   */
+  changeTools?: (stage: ToolCallStage, request: ToolListRequest) => ToolListOutcome;
+}
+
+/** Changes the tool list as the call's handlers asked, and reports it before the call goes on. */
+export function* applyToolLists(
+  stages: Pick<ToolStageSupport, 'changeTools'>,
+  stage: ToolCallStage,
+  request: ToolListRequest,
+  call: { callId: string; toolName: string },
+): Generator<TurnEvent> {
+  if (!stages.changeTools || !(request.promote || request.demote)) return;
+  yield* toolListEvents(stage, stages.changeTools(stage, request), call);
 }
 
 function defaultToolStageSupport(ctx: ToolContext): ToolStageSupport {
@@ -376,6 +394,7 @@ async function* runPreToolStages(args: {
   if (applied.abort) {
     return { ok: false, kind: 'aborted', aborted: applied.abort };
   }
+  yield* applyToolLists(stages, 'pre_tool', applied, { callId, toolName });
   if (applied.deny) {
     return {
       ok: false,
@@ -442,24 +461,28 @@ async function waitForStepCalls(
   };
 }
 
-export async function* runPostToolStages(args: {
-  stages: ToolStageSupport;
-  toolName: string;
-  callId: string;
-  input?: unknown;
-  callNotStarted?: boolean;
-  reached: PostToolReached;
-  outputRaw?: unknown;
-  outputForModel?: unknown;
-  outputModel?: ModelToolResult;
-  activityPast?: string;
-  activityFailed?: string;
-  request?: string;
-  failure?: ToolFailure;
-  awaiting?: boolean;
-  /** What `mutate` rewrites at this fire; absent when there is nothing it may rewrite. */
-  mutates: 'output' | 'details' | undefined;
-}): AsyncGenerator<TurnEvent, PostToolStageOutcome> {
+export async function* runPostToolStages(
+  args: Pick<
+    StageCallBag,
+    | 'input'
+    | 'callNotStarted'
+    | 'outputRaw'
+    | 'outputForModel'
+    | 'outputModel'
+    | 'activityPast'
+    | 'activityFailed'
+    | 'request'
+    | 'failure'
+    | 'awaiting'
+  > & {
+    stages: ToolStageSupport;
+    toolName: string;
+    callId: string;
+    reached: PostToolReached;
+    /** What `mutate` rewrites at this fire; absent when there is nothing it may rewrite. */
+    mutates: 'output' | 'details' | undefined;
+  },
+): AsyncGenerator<TurnEvent, PostToolStageOutcome> {
   const { stages, toolName, callId, mutates, ...call } = args;
   stages.bodyEnded?.();
   const applied = yield* runStage({
@@ -480,6 +503,7 @@ export async function* runPostToolStages(args: {
     callId,
     tool: toolName,
   });
+  if (!applied.abort) yield* applyToolLists(stages, 'post_tool', applied, { callId, toolName });
 
   return {
     ...(applied.abort !== undefined ? { abort: applied.abort } : {}),

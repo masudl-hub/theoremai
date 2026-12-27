@@ -26,6 +26,7 @@ import {
   type ToolGate,
   toolGateSchema,
 } from '../../src/kernel/turn-events.ts';
+import { AWAITING_QUESTIONS } from '../fixtures/awaiting.ts';
 import { TAKE_OUT_INBOUND } from '../fixtures/take-out.ts';
 
 function gateOf(value: unknown): ToolGate | undefined {
@@ -54,19 +55,31 @@ Deno.test('TURN_INJECT_STAGES excludes tool gates and post_turn', () => {
 Deno.test('STAGE_AFFORDANCE_MATRIX matches the contract table', () => {
   assertEquals(
     [...STAGE_AFFORDANCES],
-    ['inject', 'abort', 'deny', 'confirm', 'mutate', 'labelFailed', 'waitFor', 'end', 'context'],
+    [
+      'inject',
+      'abort',
+      'deny',
+      'confirm',
+      'mutate',
+      'labelFailed',
+      'waitFor',
+      'end',
+      'context',
+      'promote',
+      'demote',
+    ],
   );
-  assertEquals([...STAGE_AFFORDANCE_MATRIX.pre_turn], ['inject', 'abort']);
+  assertEquals([...STAGE_AFFORDANCE_MATRIX.pre_turn], ['inject', 'abort', 'promote', 'demote']);
   assertEquals(
     [...STAGE_AFFORDANCE_MATRIX.pre_tool],
-    ['abort', 'deny', 'confirm', 'mutate', 'waitFor'],
+    ['abort', 'deny', 'confirm', 'mutate', 'waitFor', 'promote', 'demote'],
   );
   assertEquals(
     [...STAGE_AFFORDANCE_MATRIX.post_tool],
-    ['inject', 'abort', 'deny', 'mutate', 'labelFailed', 'end'],
+    ['inject', 'abort', 'deny', 'mutate', 'labelFailed', 'end', 'promote', 'demote'],
   );
-  assertEquals([...STAGE_AFFORDANCE_MATRIX.post_step], ['context']);
-  assertEquals([...STAGE_AFFORDANCE_MATRIX.before_end], ['inject', 'abort']);
+  assertEquals([...STAGE_AFFORDANCE_MATRIX.post_step], ['context', 'promote', 'demote']);
+  assertEquals([...STAGE_AFFORDANCE_MATRIX.before_end], ['inject', 'abort', 'promote', 'demote']);
   assertEquals([...STAGE_AFFORDANCE_MATRIX.post_turn], []);
   assertEquals(stageAllowsAffordance('pre_tool', 'inject'), false);
   assertEquals(stageAllowsAffordance('post_turn', 'abort'), false);
@@ -345,70 +358,32 @@ Deno.test('applyStageResult: abort rules and unknown fields', () => {
   );
 });
 
+const ASKED = AWAITING_QUESTIONS;
+
 Deno.test('awaitingUserInputSchema: strict shape', () => {
   assertEquals(awaitingUserInputSchema.safeParse(null).data, undefined);
   assertEquals(
     awaitingUserInputSchema.safeParse({ status: AWAITING_USER_INPUT_STATUS }).data,
     undefined,
   );
+  const { card: _card, ...noCard } = ASKED;
+  assertEquals(awaitingUserInputSchema.safeParse(noCard).data, undefined);
+  const { allows: _allows, ...noAllows } = ASKED;
+  assertEquals(awaitingUserInputSchema.safeParse(noAllows).data, undefined);
   assertEquals(
-    awaitingUserInputSchema.safeParse({
-      status: AWAITING_USER_INPUT_STATUS,
-      kind: 'text',
-      prompt: '  ',
-    }).data,
-    undefined,
-  );
-  assertEquals(
-    awaitingUserInputSchema.safeParse({
-      status: AWAITING_USER_INPUT_STATUS,
-      kind: 'choice',
-      prompt: 'Pick',
-    }).data,
-    undefined,
-  );
-  assertEquals(
-    awaitingUserInputSchema.safeParse({
-      status: AWAITING_USER_INPUT_STATUS,
-      kind: 'choice',
-      prompt: 'Pick',
-      options: ['a', ''],
-    }).data,
-    undefined,
-  );
-  assertEquals(
-    awaitingUserInputSchema.safeParse({
-      status: AWAITING_USER_INPUT_STATUS,
-      kind: 'confirm',
-      prompt: 'OK?',
-      options: 'nope',
-    }).data,
+    awaitingUserInputSchema.safeParse({ ...ASKED, card: { ...ASKED.card, questions: [] } }).data,
     undefined,
   );
 
-  const ok = awaitingUserInputSchema.safeParse({
-    status: AWAITING_USER_INPUT_STATUS,
-    kind: 'choice',
-    prompt: ' Pick ',
-    options: [' a ', 'b'],
-  }).data;
-  assertEquals(ok !== undefined, true);
-  assertEquals(ok, {
-    status: AWAITING_USER_INPUT_STATUS,
-    prompt: 'Pick',
-    kind: 'choice',
-    options: ['a', 'b'],
-  });
+  const ok = awaitingUserInputSchema.safeParse({ ...ASKED, prompt: ' Your name? ', extra: 1 }).data;
+  assertEquals(ok?.prompt, 'Your name?');
+  assertEquals(
+    ok?.card.questions.map((q) => q.id),
+    ['name'],
+  );
+  assertEquals(ok?.allows, ASKED.allows);
   assertEquals(isAwaitingUserInput(ok), true);
   assertEquals(isAwaitingUserInput({ finding: 'hi' }), false);
-
-  const text = awaitingUserInputSchema.safeParse({
-    status: AWAITING_USER_INPUT_STATUS,
-    kind: 'text',
-    prompt: 'Name?',
-  }).data;
-  assertEquals(text?.kind, 'text');
-  assertEquals(text?.options, undefined);
 });
 
 Deno.test('toolGateSchema: auth requires challenge; kinds closed', () => {
@@ -820,23 +795,18 @@ Deno.test('coerceInjectMessage: every rejected shape warns and every kept field 
 });
 
 Deno.test('awaitingUserInputSchema: each field is checked on its own', () => {
-  const base = { status: AWAITING_USER_INPUT_STATUS, kind: 'text', prompt: 'p' };
-  assertEquals(awaitingUserInputSchema.safeParse({ ...base, status: 'done' }).data, undefined);
-  assertEquals(awaitingUserInputSchema.safeParse({ ...base, kind: 'menu' }).data, undefined);
-  assertEquals(awaitingUserInputSchema.safeParse({ ...base, kind: 7 }).data, undefined);
-  assertEquals(awaitingUserInputSchema.safeParse({ ...base, prompt: 7 }).data, undefined);
-  assertEquals(awaitingUserInputSchema.safeParse({ ...base, options: [7] }).data, undefined);
-  assertEquals(awaitingUserInputSchema.safeParse({ ...base, options: [] }).data?.options, []);
+  assertEquals(awaitingUserInputSchema.safeParse({ ...ASKED, status: 'done' }).data, undefined);
+  assertEquals(awaitingUserInputSchema.safeParse({ ...ASKED, kind: 'choice' }).data, undefined);
+  assertEquals(awaitingUserInputSchema.safeParse({ ...ASKED, kind: 7 }).data, undefined);
+  assertEquals(awaitingUserInputSchema.safeParse({ ...ASKED, prompt: 7 }).data, undefined);
+  assertEquals(awaitingUserInputSchema.safeParse({ ...ASKED, prompt: '  ' }).data, undefined);
+  assertEquals(awaitingUserInputSchema.safeParse({ ...ASKED, card: 'nope' }).data, undefined);
   assertEquals(
-    awaitingUserInputSchema.safeParse({ ...base, kind: 'choice', options: [] }).data,
+    awaitingUserInputSchema.safeParse({ ...ASKED, allows: { ...ASKED.allows, skip: 'yes' } }).data,
     undefined,
   );
-  assertEquals(
-    awaitingUserInputSchema.safeParse({ ...base, kind: 'confirm' }).data?.options,
-    undefined,
-  );
-  assertEquals(awaitingUserInputSchema.safeParse({ ...base, prompt: '  p  ' }).data?.prompt, 'p');
-  assertEquals(awaitingUserInputSchema.safeParse([base]).data, undefined);
+  assertEquals(awaitingUserInputSchema.safeParse({ ...ASKED, prompt: '  p  ' }).data?.prompt, 'p');
+  assertEquals(awaitingUserInputSchema.safeParse([ASKED]).data, undefined);
 });
 
 Deno.test('toolGateSchema: trims, and checks the auth challenge field by field', () => {
@@ -926,7 +896,7 @@ Deno.test('applyStageResult: injectId names the inject; an unusable one refuses 
   );
 });
 
-Deno.test('applyStageResult: injects names each inject; released and promote ride the first', () => {
+Deno.test('applyStageResult: injects names each inject; released rides the first, promote is for the stage', () => {
   const applied = applyStageResult({
     stage: 'post_tool',
     injectAllowed: true,
@@ -941,9 +911,10 @@ Deno.test('applyStageResult: injects names each inject; released and promote rid
   });
   assertEquals(applied.inject, undefined);
   assertEquals(applied.injects, [
-    { id: 'a', messages: [{ role: 'user', content: 'one' }], released: 4, promote: ['tool_x'] },
+    { id: 'a', messages: [{ role: 'user', content: 'one' }], released: 4 },
     { id: 'b', messages: [{ role: 'user', content: 'two' }] },
   ]);
+  assertEquals(applied.promote, ['tool_x']);
   assertEquals(applied.warnings, []);
 });
 
@@ -1018,6 +989,41 @@ Deno.test('applyStageResult: an inject carries the host values the app gave it',
       [['inject_host_invalid', 'injects']],
     );
   }
+});
+
+Deno.test("applyStageResult: an inject carries the person's answers, typed", () => {
+  const messages = [{ role: 'user' as const, content: 'When: Fall' }];
+  const answers = {
+    callId: 'call-1',
+    status: 'answered' as const,
+    answers: [
+      {
+        questionId: 'when',
+        kind: 'select' as const,
+        mode: 'answered' as const,
+        value: ['fall'],
+      },
+    ],
+  };
+  const applied = applyStageResult({
+    stage: 'post_tool',
+    injectAllowed: true,
+    result: { injects: [{ id: 'a', messages, answers }] },
+  });
+  assertEquals(applied.warnings, []);
+  assertEquals(injectedStageEvent('post_tool', applied.injects ?? [])?.injected, [
+    { id: 'a', messages, answers },
+  ]);
+  const refused = applyStageResult({
+    stage: 'post_tool',
+    injectAllowed: true,
+    result: { injects: [{ id: 'a', messages, answers: { callId: 'call-1' } }] },
+  });
+  assertEquals(refused.injects, undefined);
+  assertEquals(
+    refused.warnings.map((w) => [w.code, w.field]),
+    [['inject_answers_invalid', 'injects']],
+  );
 });
 
 Deno.test('applyStageResult: injects pass the gates an inject passes', () => {

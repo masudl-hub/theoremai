@@ -1,4 +1,6 @@
 import {
+  type AskResponse,
+  askResponseSchema,
   type GateReference,
   gateReferenceSchema,
   TOOL_GATE_KINDS,
@@ -71,6 +73,11 @@ export type TheoremTurnInput = {
    * `text` from them, so a `text` sent beside them is not read.
    */
   parts?: UserPart[];
+  /**
+   * The person's answers to the card the conversation waits on. The server checks them against
+   * that card and writes `text` from them, so a `text` or `parts` sent beside them is refused.
+   */
+  answers?: AskResponse;
   attachments?: EncodedBlob[];
   voice?: EncodedBlob[];
   /** The value chosen for each of the profile's `inputs.options`. */
@@ -83,6 +90,7 @@ const theoremTurnInput = z.object({
   context: z.unknown().optional(),
   text: z.string().optional(),
   parts: z.array(userPartSchema).optional(),
+  answers: askResponseSchema.optional(),
   attachments: z.array(encodedBlob).optional(),
   voice: z.array(encodedBlob).optional(),
 });
@@ -248,14 +256,17 @@ export type TheoremSteerRequest =
       turnId: string;
       /** The client's id for this steer; the turn's `stage` event names it in `injected` once it lands. */
       id: string;
-      /** The message, as a `/turn` posts one. The host makes the user message the model reads. */
-      input: Pick<TheoremTurnInput, 'text' | 'parts' | 'attachments' | 'voice'>;
+      /**
+       * The message, as a `/turn` posts one. The host makes the user message the model reads; the
+       * words of `answers` it writes from the card the reply holds.
+       */
+      input: Pick<TheoremTurnInput, 'text' | 'parts' | 'attachments' | 'voice' | 'answers'>;
       /** The ref of the conversation the turn replies in, when the page has one. */
       conversation?: string;
     }
   | {
       id: string;
-      input: Pick<TheoremTurnInput, 'text' | 'parts' | 'attachments' | 'voice'>;
+      input: Pick<TheoremTurnInput, 'text' | 'parts' | 'attachments' | 'voice' | 'answers'>;
       conversation: string;
     };
 const steerInput = theoremTurnInput.pick({
@@ -263,6 +274,7 @@ const steerInput = theoremTurnInput.pick({
   parts: true,
   attachments: true,
   voice: true,
+  answers: true,
 });
 const theoremSteerRequest = z.union([
   z.object({

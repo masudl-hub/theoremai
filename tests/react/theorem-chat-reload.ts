@@ -17,7 +17,8 @@ import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
 
 /**
  * A page that sends a turn, then a reload that mounts `TheoremChat` on the saved conversation
- * with a reply slot. Prints what the slot drew, as JSON. Run with `--unstable-sloppy-imports`:
+ * with a reply slot and a composer notice. Prints what the slot drew, and whether the notice
+ * showed, as JSON. Run with `--unstable-sloppy-imports`:
  * the built theme imports its icons as `.js`.
  */
 
@@ -124,6 +125,7 @@ await act(() =>
     createElement(TheoremChat, {
       transport: browser(),
       conversation: ref,
+      composerNotice: { type: 'warning', message: 'Two messages left today.' },
       transcript: {
         slots: {
           reply: (reply: { host: unknown[] }) => {
@@ -140,5 +142,6 @@ for (let tries = 0; marks().length === 0 && tries < 100; tries++) {
   await act(() => new Promise((done) => setTimeout(done, 10)));
 }
 const drawn = marks();
+const noticed = host.textContent?.includes('Two messages left today.');
 await act(() => root.unmount());
-console.log(JSON.stringify({ marks: drawn, given: given.at(-1) }));
+console.log(JSON.stringify({ marks: drawn, given: given.at(-1), noticed }));

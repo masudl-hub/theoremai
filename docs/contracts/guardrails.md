@@ -130,6 +130,12 @@ messages the model did not write — with the reply's own detector
 turn, while prompt echo, the boundary note, thought omission, and trace
 scrubbing go on as before.
 
+That scan reads words, not media. The bytes of a photo, a sound or a document
+(`mimeType` and `data`) are left out, here and where a turn notes the URLs and
+destinations it was given. A text file is read. Everything found this way is
+allowed in the reply, so leaving bytes out never lets a leak through: a canary
+inside a photo does not count as given, and a reply that repeats it is a leak.
+
 ## Egress
 
 What Theorem reads in a reply is `guardrails.detect` (see [Detect](#detect)):
@@ -1026,6 +1032,10 @@ detect: compileDetect({
   its `GuardrailHit` carries the pattern's `name` as `pattern`.
 - A host pattern reads the text as written. Theorem's patterns also read the
   encoded and disguised forms of it; a host's do not.
+- A list of patterns is prepared once, for as long as the list lives. Pass the
+  same list every turn: a new one is prepared again, and instructions cleaned
+  for an earlier trace are cleaned again too
+  ([What is cleaned once](observability.md#what-is-cleaned-once)).
 - A reply streams up to a host pattern's match and no further, as it does for
   Theorem's. The stream holds by a table compiled from the patterns, so
   `patterns` needs `compiled` beside it (`CompiledPatterns`):
@@ -1087,6 +1097,7 @@ detect: compileDetect({
 | `at` | The action at one boundary |
 | `patterns`, `compiled` | As under [Whose patterns](#whose-patterns) |
 | `find` | A function of the host's (`HostFind`): the text and its `boundary` in, the stretches it matched out (`HostSpan`, `[start, end)` in UTF-16 units). It also reads the text a trace stores, with no `boundary` (`observability.scrub.sensitive`) |
+| `contentOf` | Which tools' content for the person (`clientRenderable`) it reads: `{ only: [...] }` reads what those tools make and nothing else, `{ except: [...] }` reads everything but that. Left out, it reads everything. See [below](#content-in-a-language-of-its-own) |
 
 - The key is `namespace.name`, in lower case, digits, and `_`. The namespace is
   the host's, so a detector Theorem adds later never takes its key.
@@ -1119,13 +1130,63 @@ detect: compileDetect({
   its end, after its start was shown.
 - `defineProfile` rejects: a key with no dot that is not a detector of
   Theorem's; a key not in that form; a missing `label`; neither `action` nor
-  `at`; neither `patterns` nor `find`; a `find` that is not a function; and
-  the pattern problems above.
+  `at`; neither `patterns` nor `find`; a `find` that is not a function; a
+  `contentOf` that is not one of `only` and `except` with at least one tool
+  name; and the pattern problems above.
+
+#### Content in a language of its own
+
+A tool may write for the person in a language of the host's, such as the markup
+of a drawing. That language's syntax can look like a leak: `id=` in a reply is
+a tool's field written out, and in a tag it is an attribute. Give the detector
+`contentOf`, and that tool's content a detector of its own, whose patterns know
+the syntax:
+
+```ts
+detect: compileDetect({
+  'acme.fields': {
+    label: 'Field names',
+    at: { reply: 'block' },
+    patterns: [{ name: 'field', pattern: '\\bid=' }],
+    contentOf: { except: ['draw_note'] },
+  },
+  'acme.fields_in_notes': {
+    label: 'Field names',
+    at: { reply: 'block' },
+    patterns: [{ name: 'field', pattern: '\\bid=(?!")' }],
+    contentOf: { only: ['draw_note'] },
+  },
+})
+```
+
+The reply's own text is no tool's content, so markup written there is still a
+match. A trace stores text with no tool named, so every detector cleans it.
+
+What `contentOf` does not do:
+
+- **It does not check that a tool exists.** A process can register a profile
+  without its tools, and profiles can share one `detect`, so a name no tool has
+  is not refused. A misspelled name in `only` is a detector that reads nothing.
+  A tool in `except` that no other detector names in `only` is not read by that
+  rule at all. Keep the name in one constant and use it in both.
+- **It does not add a boundary.** Content is read where the reply is: at
+  `reply` in a turn, and at `live_reply` in a Live session. A detector set only
+  at `reply` does not read it in Live, and `credentials` is `ignore` at
+  `live_reply` until the profile sets it. An `input` field is also read at
+  `tool_arguments_*`, with the rest of the call.
+- **It does not join texts.** The detectors read each field, and each call,
+  alone. A match split between the reply and a drawing, or between two
+  drawings, is not found.
+
+A call the host makes itself (`invokeTool`, `invokeToolStep`), or resumes after
+an approval, has no reply around it. Its content is read at `reply` with the
+tool's name only: `canary_leak`, `prompt_leak`, and `tool_leak` find nothing
+there, and to `ungiven_images` and `ungiven_links` no URL was given.
 
 `ResolvedDetect.host` holds them resolved (`HostDetector`), in the order the
 profile lists them. `interfaceFromProfile` reports them as `guardrails.host`:
-`id`, `label`, `actions`, the `names` of the patterns, and whether there is a
-`find`. A client never runs them; `sanitizeUserDraft` leaves them to the kernel.
+`id`, `label`, `actions`, the `names` of the patterns, whether there is a
+`find`, and `contentOf`. A client never runs them; `sanitizeUserDraft` leaves them to the kernel.
 
 | Boundaries | Sensitive detectors (every group, `email`, `phone` and `bank_account` too) | `injection` |
 | --- | --- | --- |
@@ -1973,7 +2034,7 @@ From `src/guardrails/mod.ts`:
 | Errors | `ERROR_KINDS`, `ErrorKind`, `ErrorCopy`, `ErrorCopies`, `errorKindSchema`, `errorCopiesSchema`, `TheoremError`, `TheoremErrorOptions`, `errorKind`, `kindOfHttpStatus`, `publicError`, `toErrorEvent`, `withPublicLabels`, `describeError`, `isAbortError`, `isTimeoutError`, `throwIfAborted` |
 | Injection / sensitive | `injectionSpans`, `sensitiveSpans`, `SENSITIVE_GROUPS`, `SensitiveGroup`, `SensitiveGroups`, `SensitiveSelection`, `SensitiveSwitches` |
 | Vocabulary | `TrustLevel`, `GuardrailStage`, `Severity`, `GuardrailHit`, `Verdict`, `GuardrailEvent`, `guardrailEventSchema`, `Provenance`, `ToolOrigin`, `GuardrailAction`, `GuardrailContext`, `OutboundPayload`, `ProfileGuardrailsSpec`, `HostGuardrailsSpec`, `NetworkGuardrailSpec`, `QuotaGuardrailSpec`, `ResolvedGuardrailPolicy`, `DecisionGuardrailsSpec`, `DecisionDisclosureEnforcer`, `DecisionDisclosureVerdict`, `TRUST_LEVELS`, `GUARDRAIL_STAGES`, `SEVERITIES` |
-| Detect | `DETECTORS`, `Detector`, `DETECTOR_META`, `detects`, `resolveAllow`, `DETECT_ACTIONS`, `DetectAction`, `DETECT_ACTION_META`, `DetectMeta`, `DETECT_DEFAULTS`, `DetectSpec`, `DetectorRule`, `DetectorConfig`, `DetectorDeclaration`, `DETECTOR_BOUNDARIES`, `DETECTOR_GROUPS`, `DetectorGroup`, `DETECTOR_GROUP_META`, `ResolvedDetect`, `DetectMatrix`, `DetectSources`, `DetectorSource`, `PATTERN_DETECTORS`, `HostPattern`, `CompiledPatterns`, `HostDetectorConfig`, `HostDetectorId`, `HostDetector`, `HostFind`, `HostSpan`, `HOST_FIND_HOLD`, `HOST_FIND_HOLD_LIVE`, `resolveDetect`, `detectProblem`, `BOUNDARIES`, `Boundary`, `BOUNDARY_META`, `BoundaryMeta`, `TOOL_BOUNDARIES`, `ToolBoundary`, `ToolCrossing`, `TOOL_KINDS`, `ToolKind`, `toolBoundary`, `recordOf`, `detectAt`, `Detection`, `DetectOutcome`, `actionAt`, `hintProblem`, `listsPatterns`, `patternListProblem` |
+| Detect | `DETECTORS`, `Detector`, `DETECTOR_META`, `detects`, `resolveAllow`, `DETECT_ACTIONS`, `DetectAction`, `DETECT_ACTION_META`, `DetectMeta`, `DETECT_DEFAULTS`, `DetectSpec`, `DetectorRule`, `DetectorConfig`, `DetectorDeclaration`, `DETECTOR_BOUNDARIES`, `DETECTOR_GROUPS`, `DetectorGroup`, `DETECTOR_GROUP_META`, `ResolvedDetect`, `DetectMatrix`, `DetectSources`, `DetectorSource`, `PATTERN_DETECTORS`, `HostPattern`, `CompiledPatterns`, `ContentOf`, `HostDetectorConfig`, `HostDetectorId`, `HostDetector`, `HostFind`, `HostSpan`, `HOST_FIND_HOLD`, `HOST_FIND_HOLD_LIVE`, `resolveDetect`, `detectProblem`, `BOUNDARIES`, `Boundary`, `BOUNDARY_META`, `BoundaryMeta`, `TOOL_BOUNDARIES`, `ToolBoundary`, `ToolCrossing`, `TOOL_KINDS`, `ToolKind`, `toolBoundary`, `recordOf`, `detectAt`, `Detection`, `DetectOutcome`, `actionAt`, `hintProblem`, `listsPatterns`, `patternListProblem` |
 | Policy | `resolveGuardrailPolicy` |
 | Rule ids | `DETECT_RULES`, `detectRule`, `EGRESS_RULES`, `TOOL_RULES`, `NETWORK_RULES`, `GuardrailRule` |
 | Tool boundary | `guardToolResult`, `guardToolFailureText`, `inspectToolArguments`, `toolCallEvent`, `wrapToolData`, `isRemoteOrigin`, `composeToolText`, `checkTaintGate`, `recordTaint`, `isTainted`, `isSuspicious`, `checkDestinationGate`, `turnDestinations`, `addGivenDestinations`, `addHistoryDestinations`, `addRequestDestinations`, `addResultDestinations`, `TurnDestinations`, `directives`, `DIRECTIVE_SIGNALS`, `Directive`, `DirectiveSignal`, `advisoryLevel`, `ADVISORY_LEVELS`, `AdvisoryLevel`, `TOOL_CLOSE`, `TOOL_ORIGINS`, `TAINT_GATES`, `GuardedToolText`, `InspectedToolArguments`, `Provenance`, `ToolOrigin`, `TurnTaint`, `TaintGate`, `TaintAccessGates`, `TaintVerdict`, `TaintGuardrailSpec`, `GuardrailEvent` |

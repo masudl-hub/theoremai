@@ -21,7 +21,8 @@ function isHostState(state: ToolCallState): state is HostState {
 
 /**
  * A call's state as a person may have it when the profile sets `tools.showData: false`: its labels
- * and where it stands stay, what it ran with and what it returned go.
+ * and where it stands stay, what it ran with and what it returned go. What it made for the person is
+ * a `client_renderable` event of its own.
  */
 function phaseStateWithoutData(state: PhaseState): PhaseState {
   switch (state.phase) {
@@ -32,7 +33,11 @@ function phaseStateWithoutData(state: PhaseState): PhaseState {
     case 'complete': {
       const { readBack: _readBack, modelRead: _modelRead, parts, ...rest } = state;
       const shown = parts?.filter(isShownPart) ?? [];
-      return { ...rest, output: null, ...(shown.length > 0 ? { parts: shown } : {}) };
+      return {
+        ...rest,
+        output: null,
+        ...(shown.length > 0 ? { parts: shown } : {}),
+      };
     }
     case 'gate': {
       const { readBack: _readBack, gate, ...rest } = state;
@@ -113,7 +118,8 @@ function callEventWithoutData(tool: ToolCallEvent): ToolCallEvent | undefined {
  * A turn event as a person reads it when the profile sets `tools.showData: false`, or `undefined`
  * when the event is only a tool's data. Under that setting a request's `arguments` is `{}`, a
  * completed call's `output` is `null`, and a background call's `readBack` is `''`: the interface's
- * `tools.showData` says so, and a page reads it there, not from the empty values.
+ * `tools.showData` says so, and a page reads it there, not from the empty values. The
+ * `client_renderable` events pass whole: a tool declared their content as the person's.
  */
 export function eventWithoutToolData(event: TurnEvent): TurnEvent | undefined {
   switch (event.type) {

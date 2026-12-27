@@ -51,12 +51,31 @@ export {
   AnotherDeviceCapturePage,
   type AnotherDeviceCapturePageParts,
 } from './AnotherDeviceCapturePage.tsx';
+export {
+  ASK_FIELDS,
+  AskBack,
+  type AskComposerOptions,
+  type AskFieldProps,
+  type AskFields,
+  AskHeading,
+  type AskPart,
+  AskPrimary,
+  AskProgress,
+  AskSkip,
+  type AskSlot,
+  type AskSlotProps,
+  type AskSlots,
+  AskSomethingElse,
+  type AskXStyles,
+  type ComposerAsk,
+} from './AskComposer.tsx';
 export { theoremTheme } from './built/theorem.js';
 export {
   ChatComposerBar,
   type ChatComposerBarProps,
   type ComposerInputComponent,
   type ComposerLayout,
+  type ComposerVoice,
   generationOptions,
   type LiveComposerBarProps,
 } from './ChatComposerBar.tsx';
@@ -126,6 +145,9 @@ export { RadialBars, Sunburst, type SunburstNode } from './RadialCharts.tsx';
 export { type RankedBar, RankedBars } from './RankedBars.tsx';
 export type {
   ChatAfterPartSlot,
+  ChatAskAnswers,
+  ChatAskAnswersSlot,
+  ChatClientRenderableSlot,
   ChatDetailsSlot,
   ChatDrawnPart,
   ChatLoadingEarlierSlot,
@@ -137,14 +159,19 @@ export type {
   ChatReplySlot,
   ChatSignIn,
   ChatSignInSlot,
+  ChatSourceRow,
+  ChatSourcesSlot,
   ChatStatusSlot,
   ChatToolCallList,
   ChatToolCallRow,
   ChatToolCallsSlot,
   ChatTranscriptSlots,
   ChatTurnStatus,
+  ChatVoiceNote,
+  ChatVoiceSlot,
 } from './reply-slot.ts';
 export { InPlace, PaneLayout, PanePanel, Prose, RaisedPane } from './SidePanel.tsx';
+export type { SentFile } from './sent-files.ts';
 export {
   DEFAULT_CHAT_MAX_WIDTH,
   TheoremChat,

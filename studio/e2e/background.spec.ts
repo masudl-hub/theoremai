@@ -10,7 +10,7 @@ const STARTED = 'has started and is still running';
 const endRow = (page: Page) => page.getByRole('button', { name: /Complete Slow report/ });
 
 async function toolPage(page: Page, name: string) {
-  await page.getByRole('radio', { name: /Tools, 7/ }).click();
+  await page.getByRole('radio', { name: /Tools, 8/ }).click();
   await page.getByRole('button', { name, exact: true }).first().click();
 }
 

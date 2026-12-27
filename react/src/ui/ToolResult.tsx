@@ -1,5 +1,4 @@
 import { AspectRatio } from '@astryxdesign/core/AspectRatio';
-import { ClickableCard } from '@astryxdesign/core/ClickableCard';
 import { useLocale } from '@astryxdesign/core/i18n';
 import { Skeleton } from '@astryxdesign/core/Skeleton';
 import { VStack } from '@astryxdesign/core/VStack';
@@ -15,14 +14,14 @@ import {
 import { lazy, Suspense, useMemo, useState } from 'react';
 import { Arrive } from './arrive.tsx';
 import { CardWall } from './CardWall.tsx';
-import { ReferencedMedia } from './ChatTranscript.tsx';
+import { MediaGallery, ReferencedMedia, showsInGallery } from './ChatTranscript.tsx';
 import { keyNamer } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
-import { PageMediaViewer } from './media-viewer.tsx';
+import { PageMediaViewer, ViewerCard } from './media-viewer.tsx';
 import { keyedByContent } from './row-keys.ts';
 import { ShapedData } from './ShapedData.tsx';
 import { ChartCard } from './trace-patterns.tsx';
-import { VoiceNote } from './VoiceNote.tsx';
+import { VoicePart } from './VoicePart.tsx';
 
 const ToolResultChart = lazy(() =>
   import('./ToolResultCharts.tsx').then((module) => ({ default: module.ToolResultChart })),
@@ -52,6 +51,8 @@ function ResultLead({
   );
   const media = useMemo(() => returnedMedia(parts, t('@theorem.host.image')), [parts, t]);
   const references = useMemo(() => referencesIn(parts), [parts]);
+  const gallery = references.filter(({ mimeType }) => showsInGallery(mimeType));
+  const others = references.filter(({ mimeType }) => !showsInGallery(mimeType));
   const [open, setOpen] = useState<number | null>(null);
   if (!hasLead(layout, media) && references.length === 0) return null;
   const { images, audio } = media;
@@ -82,15 +83,11 @@ function ResultLead({
         ))}
         {images.map((image, index) => (
           <Arrive key={`image:${image.src}`}>
-            <ClickableCard
-              label={image.alt || 'Open image'}
-              padding={0}
-              onClick={() => setOpen(index)}
-            >
+            <ViewerCard label={image.alt || 'Open image'} onClick={() => setOpen(index)}>
               <AspectRatio ratio={4 / 3} fit="cover">
                 <img src={image.src} alt={image.alt} loading="lazy" />
               </AspectRatio>
-            </ClickableCard>
+            </ViewerCard>
           </Arrive>
         ))}
       </CardWall>
@@ -107,10 +104,15 @@ function ResultLead({
       ) : null}
       {keyedByContent(audio, (clip) => clip.src).map(({ item: clip, key }) => (
         <Arrive key={key}>
-          <VoiceNote src={clip.src} mimeType={clip.mimeType} />
+          <VoicePart from="assistant" src={clip.src} mimeType={clip.mimeType} />
         </Arrive>
       ))}
-      {references.map((reference) => (
+      {gallery.length > 0 && (
+        <Arrive>
+          <MediaGallery files={gallery} />
+        </Arrive>
+      )}
+      {others.map((reference) => (
         <Arrive key={`reference:${reference.uri}`}>
           <ReferencedMedia reference={reference} />
         </Arrive>

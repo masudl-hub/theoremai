@@ -2,6 +2,7 @@ import { attachmentsRefused, TheoremError, type TurnEvent } from '@theoremjs/age
 import type { RefText, UserPart } from '@theoremjs/agents/interface';
 import {
   type AttachmentValidationIssue,
+  buildUserTurnBlocks,
   type ComposerProfileInterface,
   gatedToolsFromEvents,
   type InterfaceTurnSession,
@@ -18,6 +19,7 @@ import {
   type EncodedBlob,
   isUnknownConversation,
   type TheoremTransport,
+  type TheoremTurnInput,
   type TheoremTurnRequest,
 } from './transport.ts';
 import {
@@ -85,8 +87,9 @@ export type StreamInterfaceTurnBaseArgs = {
   /**
    * Fires once the message posts, with the blocks the transcript gains: a
    * walked-away reply's settled blocks, then the message's own (with media
-   * preview data). Walking away, it posts once the host has it. `own` is how many of the blocks,
-   * at the end, are the message's.
+   * preview data). A host that keeps the conversation posts it once the host says it has it; a
+   * stateless chat posts it as it sends. `own` is how many of the blocks, at the end, are the
+   * message's.
    */
   onUserBlocks: (blocks: TranscriptBlock[], own: number) => void;
   signal?: AbortSignal;
@@ -124,6 +127,20 @@ type PreparedTurnOutcome =
       encodedVoice?: EncodedBlob[];
     };
 
+/**
+ * What a message says, as a turn or a steer posts it.
+ * invariant: A message of answers sends only them; the host writes its text from its own card.
+ */
+export function saidOf(
+  draft: Pick<UserTurnDraft, 'text' | 'parts' | 'answers'>,
+): Pick<TheoremTurnInput, 'text' | 'parts' | 'answers'> {
+  if (draft.answers) return { answers: draft.answers };
+  return {
+    ...(draft.text?.trim() ? { text: draft.text } : {}),
+    ...(draft.parts ? { parts: draft.parts } : {}),
+  };
+}
+
 /** A run that never went out: nothing streamed, and the message did not post. */
 function unsent(session: InterfaceTurnSession, failure: TurnFailure): RunOutcome {
   return { session, events: [], posted: false, failure };
@@ -148,8 +165,7 @@ async function streamPreparedTurn(
     args.iface,
     args.session,
     {
-      ...(args.prepared.draft.text ? { text: args.prepared.draft.text } : {}),
-      ...(args.prepared.draft.parts ? { parts: args.prepared.draft.parts } : {}),
+      ...saidOf(args.prepared.draft),
       ...(args.encodedAttachments?.length ? { attachments: args.encodedAttachments } : {}),
       ...(args.encodedVoice?.length ? { voice: args.encodedVoice } : {}),
     },
@@ -162,7 +178,15 @@ async function streamPreparedTurn(
   const events: TurnEvent[] = walking ? [...paused] : [];
   let posted = !keeps;
   let walked = !walking;
-  if (!walking) args.onUserBlocks(userBlocks, userBlocks.length);
+  // invariant: The message posts only once the host has it. A host that keeps the conversation
+  // says so on its conversation line, so a message it never took is never drawn as sent.
+  let shown = walking;
+  const show = () => {
+    if (shown) return;
+    shown = true;
+    args.onUserBlocks(userBlocks, userBlocks.length);
+  };
+  if (posted) show();
   const walkOn = () => {
     if (walked) return;
     walked = true;
@@ -172,6 +196,7 @@ async function streamPreparedTurn(
   const onConversation = (line: ConversationLine) => {
     if (!line.posted) return;
     posted = true;
+    show();
     // why: An app that saves the message itself says so first (`landsAs`), before the walk-away's
     // settles; the reply's own posted line comes after them.
     if (!line.landsAs) walkOn();
@@ -282,6 +307,26 @@ export async function streamInterfaceTurn(args: StreamInterfaceTurnArgs): Promis
       };
     },
   });
+}
+
+/**
+ * A draft as the transcript draws the person's message, with its pictures and voice, as
+ * `onUserBlocks` hands it once the host has it. One the profile refuses is drawn as it was
+ * written, so a message that can't go still shows.
+ */
+export async function userBlocksOfDraft(
+  iface: ComposerProfileInterface,
+  draft: UserTurnDraft,
+  refText?: RefText,
+): Promise<TranscriptBlock[]> {
+  const { projectUserTurn } = await import('./prepare-turn.ts');
+  const prepared = projectUserTurn(iface, draft, refText);
+  const shown = prepared.ok ? prepared.draft : draft;
+  return attachPreviewData(
+    prepared.ok ? prepared.blocks : buildUserTurnBlocks(draft),
+    extractInlineEncodedAttachments(shown.attachments),
+    extractInlineEncodedAttachments(shown.voice),
+  );
 }
 
 /** Send a turn from an already-encoded pending draft (queue drain / send now). */

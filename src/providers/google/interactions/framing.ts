@@ -11,6 +11,7 @@ import { withCarriedToolFiles } from '../../shared/carried-tool-files.ts';
 import { historyToolArguments, historyToolIdentity } from '../../shared/tool-args.ts';
 import { interactionsBuiltinTool } from '../builtins.ts';
 import { GOOGLE_SPEECH_FORMATS } from '../limits.ts';
+import { geminiSchema } from '../schema.ts';
 
 /** A turn as Interactions frames it: the request, plus whether Google keeps it and what it continues. */
 export type InteractionsRequest = ModelRequest & {
@@ -165,7 +166,7 @@ export function historyStep(msg: TurnHistoryMessage): Record<string, unknown> {
 }
 
 export function jsonResponseFormat(schema: Record<string, unknown>): unknown[] {
-  return [{ type: 'text', mimeType: 'application/json', schema }];
+  return [{ type: 'text', mimeType: 'application/json', schema: geminiSchema(schema) }];
 }
 
 export function attachResponseFormat(
@@ -284,7 +285,7 @@ function wireInteractionsFunctionTool(decl: WireFunctionTool): Record<string, un
     type: 'function',
     name: decl.name,
     description: decl.description,
-    parameters: decl.parameters,
+    parameters: geminiSchema(decl.parameters),
   };
 }
 

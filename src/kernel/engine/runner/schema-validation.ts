@@ -1,4 +1,6 @@
+import { type ZodType, z } from 'zod';
 import { TheoremError } from '../../../guardrails/error.ts';
+import { issuePath } from '../../tools/schema-issues.ts';
 import type {
   ItemCheckTurn,
   ProfileItemRule,
@@ -138,10 +140,62 @@ async function walkObject(
   }
 }
 
+/** Each schema read as a checker once: a turn checks every attempt against the same schema. */
+const typeCheckers = new WeakMap<Record<string, unknown>, ZodType>();
+
+function typeChecker(jsonSchema: Record<string, unknown>): ZodType {
+  const known = typeCheckers.get(jsonSchema);
+  if (known) return known;
+  let checker: ZodType;
+  try {
+    checker = z.fromJSONSchema(jsonSchema);
+  } catch (error) {
+    throw new TheoremError(
+      'config',
+      `structured validation could not read the JSON Schema: ${String(error)}`, // labels-exempt: developer contract error
+    );
+  }
+  typeCheckers.set(jsonSchema, checker);
+  return checker;
+}
+
+/** The value at a path of object keys and list indexes, as a schema issue gives it. */
+function valueAtIssue(structured: unknown, path: readonly PropertyKey[]): unknown {
+  let value = structured;
+  for (const key of path) {
+    if (Array.isArray(value) && typeof key === 'number') value = value[key];
+    else value = asRecord(value)?.[String(key)];
+  }
+  return value;
+}
+
+/**
+ * Where the reply's values break its schema: a wrong type, a list written as text, a value
+ * outside an enum, a key the schema does not take.
+ *
+ * why: A turn with tools answers through the answer tool, which no provider holds to the schema,
+ * so a reply can carry every required field and still not be the reply the schema describes.
+ * An absent value is left to the required walk, which reports it once.
+ */
+function typeFailures(
+  jsonSchema: Record<string, unknown>,
+  structured: unknown,
+): ValidationFailure[] {
+  const checked = typeChecker(jsonSchema).safeParse(structured);
+  if (checked.success) return [];
+  return checked.error.issues
+    .filter((issue) => issue.path.length === 0 || !isAbsent(valueAtIssue(structured, issue.path)))
+    .map((issue) => {
+      const path = issuePath(issue.path);
+      return { path, error: path ? `field '${path}': ${issue.message}` : issue.message }; // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    });
+}
+
 /**
  * Required vs optional comes only from the JSON Schema; host field validators run for required
- * paths and for optional paths that are present. Throws when the root is not an object schema.
- * A validator that throws fails its path, and its error goes into `crashes`.
+ * paths and for optional paths that are present. Every present value is then checked against
+ * the schema (`typeFailures`). Throws when the root is not an object schema, or when the schema
+ * cannot be read. A validator that throws fails its path, and its error goes into `crashes`.
  */
 async function collectValidationFailures(
   jsonSchema: Record<string, unknown>,
@@ -162,7 +216,7 @@ async function collectValidationFailures(
     return failures;
   }
   await walkObject(root, structured, '', fields, options, failures, crashes);
-  return failures;
+  return [...failures, ...typeFailures(root, structured)];
 }
 
 /**

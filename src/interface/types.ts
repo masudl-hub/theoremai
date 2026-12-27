@@ -1,11 +1,18 @@
 import type { Boundary } from '../guardrails/boundaries.ts';
-import type { DetectAction, DetectMatrix, Detector, UrlDetector } from '../guardrails/detectors.ts';
+import type {
+  ContentOf,
+  DetectAction,
+  DetectMatrix,
+  Detector,
+  UrlDetector,
+} from '../guardrails/detectors.ts';
 import type { GuardrailEvent } from '../guardrails/event-schemas.ts';
 import type { LabelOverrides } from '../guardrails/labels.ts';
 import type { ResolvedGuardrailPolicy } from '../guardrails/types.ts';
 import type { JsonObject } from '../kernel/json.ts';
+import type { AskResponse } from '../kernel/tools/ask/answers.ts';
 import type { ProfileToolsSpec, ToolCallEdit, ToolPhaseEvent } from '../kernel/tools/types.ts';
-import type { ReasoningPart, ToolFailure } from '../kernel/turn-events.ts';
+import type { ReasoningPart, RenderedItem, ToolFailure } from '../kernel/turn-events.ts';
 import type {
   AttachmentValidationIssue,
   CompactionSpec,
@@ -54,6 +61,8 @@ export interface HostDetectorView {
   names: string[];
   /** Whether it also reads with a function of the host's. */
   find: boolean;
+  /** Which tools' content for the person it reads. Absent: it reads everything. */
+  contentOf?: ContentOf;
 }
 
 /** Guardrails visible to UI — a host detector's `find` is told of, not sent. */
@@ -194,6 +203,7 @@ export type TranscriptBlockKind =
   | 'text'
   | 'tool'
   | 'tool-end'
+  | 'client-renderable'
   | 'structured'
   | 'media'
   | 'grounding'
@@ -220,6 +230,8 @@ export interface UserTextBlock extends TranscriptBlockBase {
   text: string;
   /** The message's words and refs, when it names the host's objects; `text` is their plain copy. */
   parts?: UserPart[];
+  /** The person's answers to a card of questions; `text` is them in words, as the model read them. */
+  answers?: AskResponse;
 }
 
 export interface UserAttachmentBlock extends TranscriptBlockBase {
@@ -296,6 +308,8 @@ export interface ToolCall {
   reasoning?: ReasoningPart[];
   /** The call's `ToolCallRequest.stepId`: calls sharing it replay as one assistant message. */
   stepId?: string;
+  /** The call's `ToolCallRequest.renders`: the item it draws for the person. */
+  renders?: RenderedItem;
   /** The user's edit on approval; `to` is what ran. */
   edited?: ToolCallEdit;
   /** What the call is doing, in the tool's words: from the call's first event, then from its last `running` phase. */
@@ -340,6 +354,7 @@ export interface ToolCallSignedIn {
   at: number;
 }
 
+/** A tool call, at its place in the transcript. */
 export interface ToolBlock extends TranscriptBlockBase {
   kind: 'tool';
   tool: ToolCall;
@@ -354,6 +369,27 @@ export interface ToolEndBlock extends TranscriptBlockBase {
   kind: 'tool-end';
   /** The call as it ended. */
   tool: ToolCall;
+}
+
+/**
+ * What a tool's call made for the person (`clientRenderable`), for the page to draw. It is shown
+ * whatever `tools.showData` says. A reply can hold several; a call that draws one again changes its
+ * block in place and keeps its `id`. A host never saves the block: `withClientRenderables` builds it
+ * from the saved calls.
+ */
+export interface ClientRenderableBlock extends TranscriptBlockBase {
+  kind: 'client-renderable';
+  /** The tool's name. */
+  name: string;
+  /** The call it shows: the one writing `draft`, else the one that made `content`. */
+  callId: string;
+  /** The declared fields of the last call that completed. Absent until one has. */
+  content?: Record<string, unknown>;
+  /**
+   * The text fields a call is writing now, as far as they have come. With `content` beside it, the
+   * call draws it again: `content` is what stood there before, and stays if the call fails.
+   */
+  draft?: Record<string, string>;
 }
 
 export interface StructuredBlock extends TranscriptBlockBase {
@@ -465,6 +501,7 @@ export type TranscriptBlock =
   | TextBlock
   | ToolBlock
   | ToolEndBlock
+  | ClientRenderableBlock
   | StructuredBlock
   | MediaBlock
   | GroundingBlock
@@ -496,6 +533,8 @@ export interface UserTurnDraft {
   text?: string;
   /** The message's words and refs; when given, `text` is written from them. */
   parts?: UserPart[];
+  /** The person's answers to the open card (`answersDraft` writes `text` from them). */
+  answers?: AskResponse;
   attachments?: PendingAttachment[];
   voice?: PendingAttachment[];
 }

@@ -20,7 +20,7 @@ import type { ResolvedDetect } from './detectors.ts';
 import type { GuardrailEvent, GuardrailHit } from './event-schemas.ts';
 import { type LabelOverrides, labelText } from './labels.ts';
 import { EGRESS_RULES } from './rules.ts';
-import { textForScan } from './serialize.ts';
+import { type ScanText, textForScan } from './serialize.ts';
 import type { OutboundPayload } from './types.ts';
 
 /** The boundaries a turn's reply crosses: its text, and its structured output. */
@@ -38,15 +38,19 @@ interface ReplyRead {
   blocked?: GuardrailHit[];
 }
 
-/** A JSON value read at `boundary`, with each match in a string replaced, or what stops it crossing. */
+/**
+ * A JSON value read at `boundary`, with each match in a string replaced, or what stops it crossing.
+ * `render` gives the text the detectors read: the value's JSON when left out.
+ */
 function readValue(
   value: unknown,
   boundary: Boundary,
   detect: ResolvedDetect,
   scope: DetectScope = {},
+  render: (value: unknown) => ScanText = textForScan,
 ): Pick<Detection, 'action' | 'hits' | 'errorInternal' | 'errorSummary'> & { value?: unknown } {
   if (!detectReads([boundary], detect)) return { action: 'allow', hits: [], value };
-  const scan = textForScan(value);
+  const scan = render(value);
   if (scan.unscannable) {
     // why: Cannot inspect it, so cannot vouch for it. Fail closed.
     return { action: 'block', hits: [{ rule: EGRESS_RULES.unscannable, severity: 'high' }] };
@@ -58,7 +62,7 @@ function readValue(
     return { action: found.action, hits: found.hits, value, ...why };
   }
   const redacted = mapStrings(value, (leaf) => detectAt(leaf, boundary, detect, scope).text ?? '');
-  const left = detectAt(textForScan(redacted).text, boundary, detect, scope).action;
+  const left = detectAt(render(redacted).text, boundary, detect, scope).action;
   // why: A match in a key, or one that runs across values, has no string to replace: it does not cross.
   if (left === 'redact' || left === 'block') return { action: 'block', hits: found.hits };
   return { action: 'redact', hits: found.hits, value: redacted };

@@ -1,5 +1,8 @@
 import { assert, assertEquals, assertRejects, assertThrows } from '@std/assert';
 import {
+  type AskCard,
+  type AskResponse,
+  askResponseText,
   defaultKernelScope,
   type ProfileDefinition,
   publicError,
@@ -7,6 +10,8 @@ import {
   type TurnModel,
 } from '../../mod.ts';
 import { createMemoryInbox, type InboxItem } from '../../src/conversation/mod.ts';
+import type { TranscriptBlock } from '../../src/interface/mod.ts';
+import { registerHarnessTools } from '../../src/kernel/tools/mod.ts';
 import { createChatController } from '../../web/src/client/chat.ts';
 import { clientFailure } from '../../web/src/client/failure.ts';
 import {
@@ -45,6 +50,7 @@ const PROFILE: ProfileDefinition = {
 };
 
 registerFixtureProviders(defaultKernelScope);
+registerHarnessTools();
 
 type Sent = InboxItem<'message'>;
 type Script = { until?: Promise<void> };
@@ -152,12 +158,13 @@ function app(
       }
       const names = { ref, landsAs: landsAs(sent.id) };
       if (texts.has(sent.id)) return { outcome: 'saved', ...names };
-      texts.set(sent.id, sent.message.text ?? '');
+      // why: a message of answers has no text of its own; its words are the ones the handler checked.
+      const text = sent.answersText ?? sent.message.text ?? '';
+      texts.set(sent.id, text);
       inbox.arrive(PERSON, { id: itemId(sent.id), kind: 'message', handovers: [] });
       const hold = `hold:${sent.id}`;
       if ((await inbox.open(PERSON, hold)).outcome === 'held')
         return { outcome: 'saved', ...names };
-      const text = sent.message.text ?? '';
       rows.add(rowId(sent.id));
       return {
         outcome: 'opened',
@@ -319,6 +326,100 @@ Deno.test('a message saved while another reply holds the conversation streams on
     { type: 'conversation', ref: refOf(), posted: true, landsAs: landsAs('m1') },
   ]);
   assertEquals(runs.count, 0);
+});
+
+const CARD: AskCard = {
+  title: 'Repot',
+  questions: [
+    {
+      id: 'when',
+      kind: 'select',
+      label: 'When?',
+      options: [
+        { id: 'now', label: 'This weekend' },
+        { id: 'later', label: 'Next month' },
+      ],
+    },
+  ],
+};
+
+/** The reply before: it asked `CARD` and ended, as a saved conversation keeps it. */
+const ASKED_BLOCK = {
+  id: 'tool-ask',
+  kind: 'tool',
+  tool: {
+    callId: 'ask-1',
+    name: 'ask_user_question',
+    arguments: {},
+    state: {
+      name: 'ask_user_question',
+      callId: 'ask-1',
+      at: 1,
+      phase: 'complete',
+      output: {
+        status: 'awaiting_user_input',
+        kind: 'questions',
+        prompt: 'Repot',
+        card: CARD,
+        allows: { agentDecides: true, somethingElse: true, skip: true },
+      },
+    },
+  },
+} as TranscriptBlock;
+
+Deno.test("a message of answers reaches the app's save with their words, checked against the open card", async () => {
+  const made = app();
+  await made.run((onLine) => made.transport.turn({ id: 'm1', input: { text: 'Plan it' } }, onLine));
+  const [sessionId] = made.sessions;
+  const snapshot = await made.memory.read(sessionId, made.refOf(), { kind: 'whole' });
+  assert(snapshot, 'the conversation is gone');
+  const next = {
+    ...snapshot.conversation,
+    transcript: [...snapshot.conversation.transcript, ASKED_BLOCK],
+  };
+  assert((await made.memory.write(sessionId, made.refOf(), snapshot.revision, next)).written);
+  const answers: AskResponse = {
+    callId: 'ask-1',
+    status: 'answered',
+    answers: [{ questionId: 'when', kind: 'select', mode: 'answered', value: ['later'] }],
+  };
+  await made.run((onLine) =>
+    made.transport.turn({ id: 'm2', conversation: made.refOf(), input: { answers } }, onLine),
+  );
+  assertEquals(made.intakes, ['m1', 'm2']);
+  const view = await made.transport.conversation({ conversation: made.refOf() });
+  const saved = view.transcript.find((block) => block.id === rowId('m2'));
+  assertEquals(saved && saved.kind === 'user-text' && saved.text, askResponseText(CARD, answers));
+  const wrong = { ...answers, callId: 'ask-2' };
+  await assertRejects(() =>
+    made.run((onLine) =>
+      made.transport.turn(
+        { id: 'm3', conversation: made.refOf(), input: { answers: wrong } },
+        onLine,
+      ),
+    ),
+  );
+  assertEquals(made.intakes, ['m1', 'm2'], 'answers that do not fit are refused before the save');
+});
+
+Deno.test("answers to a conversation with no open card are refused before the app's save", async () => {
+  const made = app();
+  await made.run((onLine) => made.transport.turn({ id: 'm1', input: { text: 'Plan it' } }, onLine));
+  const answers: AskResponse = {
+    callId: 'ask-1',
+    status: 'answered',
+    answers: [{ questionId: 'when', kind: 'select', mode: 'answered', value: ['later'] }],
+  };
+  const error = await assertRejects(
+    () =>
+      made.run((onLine) =>
+        made.transport.turn({ id: 'm2', conversation: made.refOf(), input: { answers } }, onLine),
+      ),
+    TheoremStreamError,
+  );
+  assertEquals(error.copy, { key: 'session.answers_closed' });
+  // why: an app may treat a saved message of answers apart (Orchid does not count it on a plan), so answers nothing asked for never reach its save.
+  assertEquals(made.intakes, ['m1']);
 });
 
 Deno.test('a message with no id, or to a conversation the host does not know, is refused before the app saves it', async () => {
@@ -952,10 +1053,15 @@ Deno.test("a page shows the host's words for a message it refuses, sent or steer
   assert(iface.type === 'text');
   const chat = createChatController({ iface: { ...iface, allowSteering: true }, transport });
   const leave = chat.subscribe(() => {});
+  const notSent = () =>
+    chat
+      .getState()
+      .outgoing.filter((m) => m.status === 'not_sent')
+      .map((m) => [m.draft.text, m.status === 'not_sent' ? m.failure.error : null]);
   chat.setDraftText('first');
   await chat.submit();
-  assertEquals(chat.getState().failure?.error, 'You cannot use Q3.');
-  assertEquals(chat.getState().draftText, 'first', 'the refused message stays to edit');
+  assertEquals(notSent(), [['first', 'You cannot use Q3.']], 'the refused message stays, Not sent');
+  assertEquals(chat.getState().draftText, '');
 
   refuse = false;
   chat.setDraftText('second');
@@ -967,9 +1073,13 @@ Deno.test("a page shows the host's words for a message it refuses, sent or steer
   assertEquals(chat.getState().failure?.error, 'You cannot use Q3.');
   free();
   await sent;
-  // The refused steer is sent once the reply ends, refused again, and returned to the composer.
-  await waitFor(() => chat.getState().draftText === 'third');
-  assertEquals(chat.getState().failure?.error, 'You cannot use Q3.');
+  // The refused steer is sent once the reply ends, refused again, and stays Not sent.
+  await waitFor(() => notSent().length === 2);
+  assertEquals(notSent(), [
+    ['first', 'You cannot use Q3.'],
+    ['third', 'You cannot use Q3.'],
+  ]);
+  assertEquals(chat.getState().draftText, '');
   assertEquals(chat.getState().pendingMessages, []);
   assertEquals(runs.count, 1);
   assertEquals(refusals, 3, 'the send, the steer, then the steer once more as its own message');

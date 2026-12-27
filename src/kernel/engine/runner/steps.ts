@@ -1,5 +1,6 @@
 import { requestGivesCanary } from '../../../guardrails/canary.ts';
 import { addRequestDestinations, addResultDestinations } from '../../../guardrails/destinations.ts';
+import { scopeOf } from '../../../guardrails/detect-at.ts';
 import { TURN_REPLY } from '../../../guardrails/detect-reply.ts';
 import { addRequestUrls } from '../../../guardrails/egress-urls.ts';
 import { isAbortError, throwIfAborted } from '../../../guardrails/error.ts';
@@ -48,13 +49,13 @@ import type {
   TurnModel,
   TurnRequest,
   TurnStop,
-  TurnToolSnapshot,
 } from '../../types.ts';
 import { startCallTrace } from '../turn-trace.ts';
 import { canDropMedia, dropMedia, refusedReport, restoreMedia } from './refused-media.ts';
 import {
   applyStageInjects,
   applyTurnStage,
+  changeStepTools,
   type LateResultsAt,
   landLateResultsAt,
   recordReply,
@@ -66,6 +67,7 @@ import { inStep, runSideBySide, stepOrder } from './step-order.ts';
 import {
   isWithheldOnBlock,
   type OutboundStreamControl,
+  RenderableDrafts,
   StructuredDrafts,
   yieldProviderEvents,
 } from './stream.ts';
@@ -81,7 +83,9 @@ function generationForProviderStep(
   state: StepExecutionState,
   answerOnly: boolean,
 ): ResolvedGeneration {
-  const forStep = { ...generation, history: modelHistory(state) };
+  // why: A stage can put a builtin on the list mid-turn, and that replaces the snapshot's array.
+  const { builtins } = generation.tools;
+  const forStep = { ...generation, builtins, history: modelHistory(state) };
   if (!answerOnly) return forStep;
   return { ...forStep, builtins: [], tools: { ...generation.tools, wire: [] } };
 }
@@ -281,12 +285,16 @@ function keepCutOffCall(
 async function* showToolDraft(
   event: TurnEventOf<'tool_draft'>,
   shown: StructuredDrafts,
+  rendered: RenderableDrafts,
   generation: ResolvedGeneration,
   buffer: { holdVisible: boolean },
 ): AsyncGenerator<TurnEvent> {
   if (buffer.holdVisible) return;
   if (event.name === ANSWER_TOOL && answersByTool(generation)) yield* shown.draft(event.text);
-  else yield event;
+  else {
+    yield event;
+    yield* rendered.draft(event);
+  }
 }
 
 /** What sets one model call's text apart from the reply text before it: a blank line. */
@@ -471,6 +479,7 @@ async function* executeAutonomousStep(
     ...(state.ownTools ? { ownTools: state.ownTools } : {}),
   };
   const shown = new StructuredDrafts({ ...seen, generation });
+  const rendered = new RenderableDrafts({ ...seen, generation }, state.tools, state.rendered);
 
   try {
     for await (const event of yieldProviderEvents({
@@ -497,7 +506,7 @@ async function* executeAutonomousStep(
         continue;
       }
       if (event.type === 'tool_draft') {
-        yield* showToolDraft(event, shown, generation, buffer);
+        yield* showToolDraft(event, shown, rendered, generation, buffer);
         continue;
       }
       // why: The model's history keeps what it wrote; only the reply the host gets is set apart.
@@ -763,7 +772,6 @@ async function* runPostStep(args: {
 function* applyToolSettlement(
   settlement: ToolExecuteSettlement,
   state: StepExecutionState,
-  snapshot: TurnToolSnapshot,
   call: ModelCall,
 ): Generator<TurnEvent, 'continue' | 'stop_cancelled' | 'gated' | 'ended'> {
   if (settlement.aborted) {
@@ -796,7 +804,7 @@ function* applyToolSettlement(
   }
   recordToolModelResult(state, call, settlement.modelResult);
   if (settlement.pendingInject) {
-    yield* applyStageInjects(state, snapshot, 'post_tool', settlement.pendingInject, {
+    yield* applyStageInjects(state, 'post_tool', settlement.pendingInject, {
       callId: call.callId,
       toolName: call.name,
     });
@@ -819,7 +827,7 @@ function stepReply(outcome: StepOutcome): TurnHistoryMessage[] {
 function stepCallRequest(
   call: ToolCallBase & { shown: Record<string, unknown> },
   tools: StepExecutionState['tools'],
-  step: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount'>,
+  step: Pick<ToolCallRequest, 'reasoning' | 'stepId' | 'stepCallCount' | 'renders'>,
   labelName: LabelName | undefined,
 ): TurnEventOf<'tool'> {
   const facts = callFacts(tools.get(call.name), call.shown, labelName);
@@ -856,18 +864,32 @@ async function* handleModelCalls(
     canaryGiven: state.canaryGiven,
     privateSystem: system.private,
   };
-  const calls = upstreamCalls.map((call) => ({
-    ...call,
-    operationId: crypto.randomUUID(),
-    // why: The host and every `pre_tool` see the call as its tool gets it.
-    shown: shownToolArguments({
-      tools: state.tools,
-      profile,
-      name: call.name,
-      input: call.arguments,
-      scope: leakScope,
+  const reply: ToolStageSupport['reply'] = {
+    boundary: 'reply',
+    scope: scopeOf(resolveGuardrailPolicy(profile.guardrails), {
+      ...leakScope,
+      givenUrls: state.givenUrls,
+      ...(state.ownTools ? { ownTools: state.ownTools } : {}),
+      ...(profile.labels ? { labels: profile.labels } : {}),
     }),
-  }));
+  };
+  const calls = upstreamCalls.map((call) => {
+    const tool = state.tools.get(call.name);
+    return {
+      ...call,
+      operationId: crypto.randomUUID(),
+      renders: tool && state.rendered.take(tool, call.arguments, call.callId),
+      // why: The host and every `pre_tool` see the call as its tool gets it.
+      shown: shownToolArguments({
+        tools: state.tools,
+        profile,
+        name: call.name,
+        input: call.arguments,
+        scope: leakScope,
+        stages: { reply },
+      }),
+    };
+  });
   for (const [index, call] of calls.entries()) {
     const request = stepCallRequest(
       call,
@@ -876,6 +898,7 @@ async function* handleModelCalls(
         ...(index === 0 && reasoning.length ? { reasoning } : {}),
         stepId,
         stepCallCount: calls.length,
+        ...(call.renders ? { renders: call.renders } : {}),
       },
       labelName,
     );
@@ -901,6 +924,8 @@ async function* handleModelCalls(
     stepCalls: calls.map((call) => ({ callId: call.callId, tool: call.name, input: call.shown })),
     wait: order.wait,
     drafts: generation.stream !== false,
+    changeTools: (_stage, request) => changeStepTools(state, profile, generation, request),
+    reply,
   };
   const turn = {
     step: state.stepCount,
@@ -929,6 +954,7 @@ async function* handleModelCalls(
         input: call.arguments,
         callId: call.callId,
         fromModel: true,
+        ...(call.renders ? { renders: call.renders } : {}),
         ctx: {
           operationId: call.operationId,
           pageExecution: generation.pageExecution,
@@ -961,7 +987,7 @@ async function* handleModelCalls(
   for (const [index, call] of calls.entries()) {
     const settlement = settlements[index];
     if (!settlement) continue;
-    const outcome = yield* applyToolSettlement(settlement, state, generation.tools, call);
+    const outcome = yield* applyToolSettlement(settlement, state, call);
     if (outcome === 'stop_cancelled') cancelled = true;
     if (outcome === 'gated') gated = true;
     if (outcome === 'ended') ended = true;
@@ -977,7 +1003,7 @@ async function* handleModelCalls(
       stages.injectWouldExceedMaxSteps,
     );
     if (steers) {
-      yield* applyStageInjects(state, generation.tools, 'post_tool', steers.units);
+      yield* applyStageInjects(state, 'post_tool', steers.units);
       state.steers?.joined(steers.waiting);
     }
     // why: Late results land once a step too, after its steers, so a step's results stay together.

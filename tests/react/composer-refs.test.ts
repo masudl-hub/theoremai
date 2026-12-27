@@ -91,7 +91,13 @@ async function bar(
         },
         onPendingFilesChange: () => {},
         onPendingVoiceChange: () => {},
-        onSubmit: () => sent.push(draft.parts ?? []),
+        // why: The chat empties the draft once the host has the message, as it does here at once.
+        onSubmit: () => {
+          sent.push(draft.parts ?? []);
+          draft.text = '';
+          draft.parts = undefined;
+          draw();
+        },
         ...extra,
       }),
     );
@@ -409,3 +415,27 @@ for (const layout of ['row', 'stacked']) {
     await drawn.close();
   });
 }
+
+for (const layout of ['row', 'stacked']) {
+  Deno.test(`Enter in the ${layout} composer sends, and leaves the field to the chat`, async () => {
+    let sends = 0;
+    const drawn = await bar(
+      { layout, phase: 'idle', onSubmit: () => (sends += 1) },
+      { text: 'My orchid has spots' },
+    );
+    await act(() => press('Enter'));
+    assertEquals(sends, 1);
+    // invariant: The chat empties the field as the message leaves; Enter never does.
+    assertEquals(drawn.draft.text, 'My orchid has spots');
+    assertEquals(drawn.words(), 'My orchid has spots');
+    await drawn.close();
+  });
+}
+
+Deno.test('Enter never stops a reply: with nothing typed it does nothing', async () => {
+  let stops = 0;
+  const drawn = await bar({ phase: 'streaming', onStop: () => (stops += 1) });
+  await act(() => press('Enter'));
+  assertEquals(stops, 0);
+  await drawn.close();
+});

@@ -26,6 +26,7 @@ import {
 } from '../../shared/tool-args.ts';
 import { liveBuiltinTool } from '../builtins.ts';
 import { groundingFromLiveMetadata } from '../grounding.ts';
+import { geminiSchema } from '../schema.ts';
 import { GEMINI_LIVE_WS_URL } from '../urls.ts';
 import { addCounts, byModality, modalityCounts, thoughtShare } from '../usage.ts';
 
@@ -41,13 +42,13 @@ export function buildGeminiLiveWebSocketUrl(apiKey: string): string {
  * `name`; a bad value there closes the socket with 1007, while one inside `response` is read as
  * part of the result and ignored.
  */
-/** `parametersJsonSchema` takes the JSON Schema as it is; `parameters` takes only Google's OpenAPI subset. */
+/** `parametersJsonSchema` takes JSON Schema, which `geminiSchema` writes as Gemini reads it; `parameters` takes only Google's OpenAPI subset. */
 export function wireFunctionDeclaration(decl: WireFunctionTool): Record<string, unknown> {
   return {
     name: decl.name,
     description: decl.description,
     behavior: decl.live?.behavior ?? 'NON_BLOCKING',
-    parametersJsonSchema: decl.parameters ?? { type: 'object', properties: {} },
+    parametersJsonSchema: geminiSchema(decl.parameters ?? { type: 'object', properties: {} }),
   };
 }
 

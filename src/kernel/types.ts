@@ -1821,6 +1821,11 @@ export interface ModelRequest extends Omit<ProviderGenerationConfig, 'summaries'
    */
   withdrawnTools?: WireFunctionTool[];
   /**
+   * On a step that must answer, the words that tell the model so (the label `turn.last_step`). A
+   * protocol that sends them keeps them in its saved state, since the history does not hold them.
+   */
+  lastStepNote?: string;
+  /**
    * Asks for the provider's own summary of the first `messages` messages of `history`, in place of a
    * reply. Sent only to a model whose `TurnModel.summarizes` is true.
    */

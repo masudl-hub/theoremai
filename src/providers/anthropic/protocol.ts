@@ -38,6 +38,7 @@ const state: z.ZodType<SavedReplies> = z.strictObject({
       at: z.number().int().min(0),
       content: z.array(jsonObjectSchema),
       since: z.string().min(1),
+      note: z.string().optional(),
     }),
   ),
   asked: z.array(
@@ -157,6 +158,7 @@ function requestBody(
     messages: prompt.messages,
     ...(prompt.tools.length > 0 ? { tools: prompt.tools } : {}),
     // why: the tools stay, since a thinking signature is bound to them, but this step must answer.
+    // One that answers by tool cannot name it: probed 2026-12-27, Opus and Sonnet 5.6 refuse to be forced.
     ...(prompt.tools.length > 0 && !request.wireTools?.length
       ? { tool_choice: { type: 'none' } }
       : {}),
@@ -256,7 +258,10 @@ function said(
   return [];
 }
 
-function openBlock(index: number, block: JsonObject, reply: Reply): void {
+/** Opens a block, unless it calls a tool this step withdrew: that call never runs, so it leaves no trace. */
+function openBlock(index: number, block: JsonObject, reply: Reply, request: ProtocolRequest): void {
+  if (block.type === 'tool_use' && request.withdrawnTools?.some(({ name }) => name === block.name))
+    return;
   const call =
     block.type === 'tool_use'
       ? { id: String(block.id ?? ''), name: String(block.name ?? ''), args: '' }
@@ -293,7 +298,7 @@ function rowEvents(
       return opened(asRecord(row.message) ?? {}, reply);
     case 'content_block_start': {
       const block = (asRecord(row.content_block) ?? {}) as JsonObject;
-      openBlock(Number(row.index), block, reply);
+      openBlock(Number(row.index), block, reply, request);
       return said(block, request);
     }
     case 'content_block_delta':
@@ -318,7 +323,7 @@ function wholeEvents(
   const events = opened(row, reply);
   const content = (Array.isArray(row.content) ? row.content : []) as JsonObject[];
   for (const [index, block] of content.entries()) {
-    openBlock(index, block, reply);
+    openBlock(index, block, reply, request);
     const call = reply.blocks.get(index)?.call;
     if (call) call.args = JSON.stringify(block.input ?? {});
     events.push(...said(block, request));
@@ -354,8 +359,11 @@ async function endEvents(
   request: ProtocolRequest<SavedReplies>,
   prompt: Prompt,
 ): Promise<ProtocolEvent<SavedReplies>[]> {
-  const stop = stopOf(reply.stop);
   const open = [...reply.blocks.values()];
+  const ended = stopOf(reply.stop);
+  // why: a reply whose only calls were to withdrawn tools has said all it will say.
+  const answered = ended.kind === 'tool' && !open.some(({ call }) => call);
+  const stop: TurnStop = answered ? { ...ended, kind: 'completed' } : ended;
   // invariant: a call runs only when the API says the reply ended to make it; one cut short may parse and still be wrong.
   const calls =
     stop.kind === 'tool'

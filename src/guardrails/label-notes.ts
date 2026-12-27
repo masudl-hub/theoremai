@@ -188,6 +188,8 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     "The heading over the validator's or egress check's reason in the repair request.",
   'repair.section_repair_guidance': 'The heading over the repair guidance in the repair request.',
   'repair.section_instructions': 'The heading over the numbered steps in the repair request.',
+  'turn.last_step':
+    "Tells the model to answer now, on the last step that turnBehaviour.atStepLimit 'answer' leaves without tools. Sent only by a protocol that needs it, as its section in the providers contract says.",
   'structured.answer_tool':
     "The description of the answer tool: on a structured turn that has tools, the model calls it with its final answer, and the tool's input is the structured output.",
   'structured.answer_missing':

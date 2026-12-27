@@ -410,7 +410,7 @@ const binding = anthropic.model('anthropicMessages', 'claude-haiku-5-5', {
 | `options.cache` | The same `mode` and `ttl` as [OpenRouter](#openrouter) chat caching |
 
 Opus 4.5 and Haiku 4.5 take no adaptive thinking, so a thinking level or `summaries: true` on them fails with a `config` error.
-Some models refuse to turn thinking off. The API's own error then reaches the host.
+Sonnet 5.6 and Opus 5.6 refuse to turn thinking off (probed 2026-12-27). The API's own error then reaches the host. Use `low` on them.
 
 Claude signs its thinking, and a signature holds only behind the same system text, tools, and earlier messages.
 The protocol saves each reply's blocks in the provider checkpoint and sends them back word for word.
@@ -435,7 +435,9 @@ When a turn answers through the answer tool, the protocol sends that call's resu
 Without that reply, the API joins the result to the next question, and the thinking after a summary is refused (probed 2026-12-26).
 
 The API stores no conversation. A request that has a checkpoint and lacks the history it covers fails with a `request` error.
-On the last step of `atStepLimit: 'answer'`, the tools stay in the request with `tool_choice: none`, because the signatures are bound to them.
+On the last step of `atStepLimit: 'answer'`, the tools stay in the request, because the signatures are bound to them.
+The request then ends with the label `turn.last_step`, which tells Claude to answer now. Without it, Sonnet 5.6 and Opus 5.6 ended the turn with no words (probed 2026-12-27). The checkpoint keeps the note, so later requests send it again.
+A text turn also sends `tool_choice: none` on that step. A structured turn does not, because Claude answers through a tool and these models refuse a forced one. If Claude calls a tool that the step withdrew, the protocol drops the call and the tool does not run.
 
 Output schemas go out with closed objects. A constraint that the API refuses, such as `maximum`, moves into the field's description. Theorem still checks the reply against the full schema.
 An object that allows any extra field goes out closed. The API refuses a record, a tuple, and a value with no type, and its error names the part it refused (probed 2026-12-26).

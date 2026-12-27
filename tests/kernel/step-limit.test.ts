@@ -1,5 +1,6 @@
 import { runTurn } from '../fixtures/registered-runner.ts';
 import '../fixtures/test-host.ts';
+import { labelText } from '../../src/guardrails/labels.ts';
 import { registerProfile } from '../../src/kernel/default-scope.ts';
 import { assertEquals, assertThrows } from '../../src/kernel/engine/assert.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
@@ -89,6 +90,10 @@ Deno.test("atStepLimit 'answer' sends the last step without tools, so the turn a
   assertEquals(
     requests.map((request) => request.withdrawnTools?.map((tool) => tool.name)),
     [undefined, undefined, ['fetch_sensor']],
+  );
+  assertEquals(
+    requests.map((request) => request.lastStepNote),
+    [undefined, undefined, labelText('turn.last_step')],
   );
   assertEquals(finalStop(events)?.kind, 'completed');
   assertEquals(replyOf(events), 'Room reads 22%.');

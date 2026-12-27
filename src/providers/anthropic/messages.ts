@@ -24,6 +24,8 @@ export interface SavedReply {
   at: number;
   content: JsonObject[];
   since: string;
+  /** The words that asked for it on a turn's last step, which no history holds. */
+  note?: string;
 }
 
 /**
@@ -254,6 +256,12 @@ function wireMessages(
   const push = (role: WireMessage['role'], content: JsonObject[]) => {
     if (content.length > 0) out.push({ role, content });
   };
+  /** Ends what Claude reads before a reply with the words that asked for it. */
+  const pushNote = (note: string | undefined) => {
+    const last = out.at(-1);
+    if (last?.role === 'user') last.content.push(...textBlock(note ?? ''));
+    else push('user', textBlock(note ?? ''));
+  };
   const sent = withCarriedToolFiles(withCarriedAssistantFiles(history.slice(from)), RESULT_PARTS);
   for (const message of sent) {
     if (message.role === 'tool') {
@@ -272,6 +280,7 @@ function wireMessages(
         push('assistant', assistantBlocks(message));
         continue;
       }
+      pushNote(reply.note);
       since.set(reply, out.slice(replyEnd));
       push('assistant', reply.content);
       const answered = message.tool_calls ? [] : answerResults(reply.content);
@@ -292,11 +301,12 @@ function wireMessages(
   const input = contentBlocks(request.input);
   kept.push(...sentText(history.length, input));
   push('user', input);
+  pushNote(request.lastStepNote);
   return { messages: out, asked: kept, since, rest: out.slice(replyEnd) };
 }
 
 function toolsOf(request: ProtocolRequest): JsonObject[] {
-  const offered = request.wireTools?.length ? request.wireTools : (request.withdrawnTools ?? []);
+  const offered = [...(request.withdrawnTools ?? []), ...(request.wireTools ?? [])];
   return offered.map((tool) => ({
     name: tool.name,
     description: tool.description,
@@ -357,9 +367,11 @@ export async function savedReplies(
   content: JsonObject[],
 ): Promise<SavedReplies> {
   const at = (request.history?.length ?? 0) + (request.input.length > 0 ? 1 : 0);
+  const note = request.lastStepNote;
+  const since = await digestOf(prompt.rest);
   return {
     head: prompt.head,
-    replies: [...prompt.replies, { at, content, since: await digestOf(prompt.rest) }],
+    replies: [...prompt.replies, { at, content, since, ...(note ? { note } : {}) }],
     asked: prompt.asked,
   };
 }

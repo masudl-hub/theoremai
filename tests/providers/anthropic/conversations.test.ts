@@ -12,6 +12,7 @@ import {
   type TurnInput,
   z,
 } from '../../../mod.ts';
+import { labelText } from '../../../src/guardrails/labels.ts';
 import {
   appendAssistantEventsToHistory,
   appendUserDraftToHistory,
@@ -30,6 +31,7 @@ function chat(
   compaction?: Pick<CompactionSpec, 'timing' | 'previousExchanges'> & {
     fails?: 'refused' | 'tool_use';
   },
+  lastStep?: number,
 ) {
   const now = { compact: false };
   const scope = createKernelScope();
@@ -129,8 +131,9 @@ function chat(
       },
       tools: { allow: ['weather', 'ask_user', 'film', 'record', 'glance'] },
       ...(outputs ? { outputs } : {}),
-      maxSteps: 4,
+      maxSteps: lastStep ?? 4,
       turnBehaviour: {
+        ...(lastStep ? { atStepLimit: 'answer' as const } : {}),
         resumption: { autoContinue: ['provider_error'], partialReply: 'retract' },
       },
     }),
@@ -281,6 +284,67 @@ Deno.test('Claude keeps its thinking after an answer given through the answer to
   const turns = [await say('Oslo?'), await say('Double it.'), await say('Again.')];
   assertEquals(stopsOf(turns), ['completed', 'completed', 'completed']);
   assertEquals(thinkingOf(bodies), [3, 3]);
+});
+
+for (const structured of [false, true]) {
+  Deno.test(`Claude is told its last step is the last, and keeps its thinking after it, structured ${structured}`, async () => {
+    const answer = (degrees: number): Reply =>
+      structured
+        ? { calls: [['final_answer', { degrees }]] }
+        : { text: `${degrees} degrees. I did not look at Rome.` };
+    const { bodies, say } = chat(
+      [{ calls: [['weather', { city: 'Oslo' }]] }, answer(4), answer(8), answer(16)],
+      structured ? { structured: 'degrees' } : undefined,
+      undefined,
+      2,
+    );
+    const turns = [await say('Oslo, then Rome?'), await say('Double it.'), await say('Again.')];
+    assertEquals(stopsOf(turns), ['completed', 'completed', 'completed']);
+    assertEquals(turns.flatMap(warningsOf), []);
+    const note = labelText('turn.last_step');
+    const notes = bodies.map((body) => JSON.stringify(body.messages).split(note).length - 1);
+    assertEquals(notes, [0, 1, 1, 1]);
+    assertEquals(bodies[1]?.messages.at(-1)?.content.at(-1), { type: 'text', text: note });
+    assertEquals(bodies[2]?.messages.slice(0, 3), bodies[1]?.messages);
+    assertEquals(bodies[1]?.tools, bodies[0]?.tools);
+    assertEquals(thinkingOf(bodies), [3, 3]);
+  });
+}
+
+Deno.test('Claude keeps its thinking behind a summary of a turn that answered on its last step', async () => {
+  const { bodies, summaries, say, compact } = chat(
+    [{ calls: [['weather', { city: 'Oslo' }]] }, { text: 'Oslo: 4.' }, { text: '8.' }],
+    undefined,
+    { timing: 'before', previousExchanges: 1 },
+    2,
+  );
+  await say('Hello.');
+  await say('Oslo, then Rome?');
+  const turn = await compact('Double it.');
+  assertEquals(stopsOf([turn]), ['completed']);
+  assertEquals(warningsOf(turn), []);
+  assertEquals(summaries.length, 1);
+  const [kept, replies] = thinkingOf(bodies);
+  assertEquals(kept, replies - 1);
+});
+
+Deno.test('a call Claude makes on its last step to a tool taken away never runs', async () => {
+  const { bodies, say } = chat(
+    [
+      { calls: [['weather', { city: 'Oslo' }]] },
+      { text: 'Now Rome.', calls: [['weather', { city: 'Rome' }]] },
+    ],
+    { structured: 'degrees' },
+    undefined,
+    2,
+  );
+  const events = await say('Oslo, then Rome?');
+  assertEquals(stopsOf([events]), ['answer_missing']);
+  assertEquals(bodies.length, 2);
+  const ran = events.flatMap((event) =>
+    event.type === 'tool' && event.tool.phase === 'complete' ? [event.tool.output] : [],
+  );
+  assertEquals(ran, [{ result: 'Oslo: 4 degrees' }]);
 });
 
 Deno.test('Claude keeps its thinking while a sound it cannot read is in the history', async () => {

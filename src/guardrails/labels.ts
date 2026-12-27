@@ -130,6 +130,7 @@ export const LABEL_KEYS = [
   'repair.section_validator_rejection',
   'repair.section_repair_guidance',
   'repair.section_instructions',
+  'turn.last_step',
   'structured.answer_tool',
   'structured.answer_missing',
   'structured.cut_off',
@@ -562,6 +563,8 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'repair.section_validator_rejection': '### VALIDATOR REJECTION',
   'repair.section_repair_guidance': '### REPAIR GUIDANCE',
   'repair.section_instructions': '### INSTRUCTIONS',
+  'turn.last_step':
+    'This is the last step of your turn, and no more work can be done in it. Give your final answer now from what you have. If part of the request is not done, say which part.',
   'structured.answer_tool':
     'Every reply ends with this call, with your final answer as its input, even when you had no work to do first. Text you write outside this call is shown as progress, not taken as the answer.',
   'structured.answer_missing': 'The reply did not call {tool}. Call {tool} with your final answer.',

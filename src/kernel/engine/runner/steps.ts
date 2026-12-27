@@ -133,6 +133,7 @@ function startProviderCall(
     {
       ...providerCompleteRequest(state.tools, genForStep, system.text),
       ...(withdrawn.length > 0 ? { withdrawnTools: withdrawn } : {}),
+      ...(answerOnly ? { lastStepNote: labelText('turn.last_step', {}, labels) } : {}),
     },
     generation,
     labels,

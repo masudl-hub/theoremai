@@ -1275,7 +1275,15 @@ exception for the canary: they have no system prompt to bind a token into, so
 none is planted. Every path
 resolves them through `resolveGuardrailPolicy` — the turn engine, Live ingress,
 and the headless interface all read the same resolved values, so an omitted
-switch cannot mean different things on different paths.
+switch cannot mean different things on different paths. A `detect` object is
+resolved once and kept, so do not change one a registered profile holds: register
+the profile again with a new one.
+
+A request is read once, before anything else in the turn uses it. Overlapping
+turns that send the same system prompt and canary share one reading of its words
+(`prompt-echo.ts`). The reading can be freed once none of them runs. The prompt's
+text, with its canary, stays in memory until a later turn reads a different
+prompt, or the process ends. It is never written anywhere from there.
 
 | API | Role |
 | --- | --- |

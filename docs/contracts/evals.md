@@ -469,7 +469,8 @@ another directory (a trace directory sits outside the checkout).
 
 To read a run in Phoenix, `deno task phoenix:up` starts Phoenix
 (`http://localhost:6006`) and the Collector in front of it
-(`scripts/phoenix/`, images pinned), and gives Phoenix Jev's price: Phoenix
+(`scripts/phoenix/`, images pinned; neither asks for a sign-in, so both answer
+this machine only), and gives Phoenix Jev's price: Phoenix
 prices spans from its own model table, not from the `llm.cost.total` a span
 carries, and its table has no Jev. `--phoenix` on the example sends the
 records that run wrote: through the Collector as OTLP with OpenInference

@@ -454,6 +454,8 @@ guardrails default on, and Interactions streaming defaults to SSE
 
 `projectProfile` / `resolveTurn` project a registered profile + `TurnRequest`
 into a `ProjectedProfile` / `ResolvedGeneration` the runner and providers consume.
+`resolveTurn` reads the request at its boundaries first, as `runTurn` does, so text the
+profile blocks is refused before a bad option or context is.
 
 
 ## Prompt lines
@@ -543,7 +545,8 @@ Live sessions emit the same stage names around utterance cycles and
    thinking, tools, structured schema, streaming mode (`outputs.streaming.mode`
    → SSE vs buffered), canary token (minted; the runner replaces it at step 4).
 2. **Sanitize** — `sanitizeTurnRequest` reads injection/sensitive spans and acts on
-   each per profile guardrails (unless disabled).
+   each per profile guardrails (unless disabled). The runner does this before step 1, once:
+   `resolveTurn` reads a host's request the same way, and throws the same refusal.
 3. **Compaction (before)** — when `timing: 'before'` and threshold fires, kernel
    runs the compaction profile turn synchronously, then continues with the
    history it leaves (see [Compaction](#compaction)). With `writer: 'provider'` the
@@ -870,6 +873,10 @@ returns the tiered spec (`t1Policy`, `t2Loader`) for `text`, `image`, and `live`
 T2 loading see no tools on `speech` and `decision`, and `invokeTool` rejects
 `decision` explicitly.
 
+What the model sees of a tool's input schema, and the parameter names `tool_leak` looks for, are
+worked out once for each schema object. To change a registered tool's input, register the tool
+again with a new schema; do not change the schema it holds.
+
 The model's protocol writes each builtin the request asks for and owns how each is sent.
 A request asks for fewer than the binding lists when a tool is toggled off or a step must answer.
 The protocol reports what it wrote (`SendInit.wroteTools`). The kernel refuses an asked builtin the protocol did not write (`unsupported`).
@@ -947,7 +954,7 @@ A function tool that makes something the person should see names its fields in `
 3. **Settle.** When the call completes, one `client_renderable` carries every named field it has, read at `reply` before it is sent. The detectors read its names, strings and numbers, one to a line, not its JSON, so the field names of a card do not match `tool_leak`. A field that holds a language of the host's, such as markup, is read as it is written: a detector of the host's own says with `contentOf` which tools' content it reads, so syntax is not taken for a leak ([Content in a language of its own](./guardrails.md#content-in-a-language-of-its-own)). A failed or cancelled call sends none. A settled call's saved outcome keeps the `content`, so a replayed call shows it again.
 4. **Show.** `foldTurnEvents` builds one `client-renderable` block for each item, after the call that first drew it.
 
-**Drawing again.** An `input` tool gets a `replaces` field, first in its schema: `0` for a new item, or an item's number. Numbers start at 1 in each reply, in the order the calls came, and a call that failed keeps its number. The kernel takes `replaces` out before the handler runs, and records the item on the call as `renders` (`number`, and `replaces`, the callId of the call that first drew it). A number this tool did not draw in this reply fails the call as `unknown_item`. After each such call the model reads the item's number.
+**Drawing again.** An `input` tool gets a `replaces` field, first in its schema: `0` for a new item, or an item's number. Numbers start at 1 in each reply, in the order the calls came, and a call that failed keeps its number. The kernel takes `replaces` out before the handler runs, and records the item on the call as `renders` (`number`, and `replaces`, the callId of the call that first drew it). The handler reads the same as `ToolContext.renders`, so a tool that keeps what it draws changes what it kept instead of keeping a second. A number this tool did not draw in this reply fails the call as `unknown_item`. After each such call the model reads the item's number.
 
 **Last good state.** While an item is drawn again, its block holds the last `content` that passed and the new `draft`. If the new call fails, the `draft` goes and the `content` stands. When the reply stops, an item that never passed goes.
 

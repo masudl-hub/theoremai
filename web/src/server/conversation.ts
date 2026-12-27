@@ -860,9 +860,81 @@ function stopped(
 export type ReplyLine = TurnEvent | ConversationLine;
 
 /**
- * Runs the model for `reply` and writes what it leaves. A compaction moves the
- * reply's base to the compacted history; `withMessage` puts the person's
- * message back on it when the reply answers one.
+ * Sends the page the model run's events as they come, and keeps them in `reply`. A compaction
+ * moves the reply's base to the compacted history. Returns the run's error event, if it had one.
+ */
+async function* readRun(
+  opened: OpenedConversation,
+  reply: Reply,
+  runner: ReplyRunner,
+  input: TurnInput,
+  withMessage: (history: TurnHistoryMessage[]) => TurnHistoryMessage[],
+): AsyncGenerator<TurnEvent, ErrorEvent | undefined> {
+  const { conversation } = opened;
+  let errorEvent: ErrorEvent | undefined;
+  const events = runner.run({
+    input,
+    conversationId: conversation.id,
+    providerState: conversation.providerState,
+    model: runner.model,
+    effort: runner.effort,
+    ...(runner.stated ? { stated: runner.stated } : {}),
+    ...(runner.carried ? { carried: runner.carried } : {}),
+    ...(opened.host === undefined ? {} : { read: { host: opened.host } }),
+  });
+  for await (const event of events) {
+    reply.events.push(event);
+    if (event.type === 'error') {
+      // why: The browser throws on an error line, so it goes out after the conversation line.
+      errorEvent = event;
+      continue;
+    }
+    if (event.type === 'compaction') {
+      // invariant: A failure must not leave in the history a late result it gives back.
+      if (!reply.uncompacted && reply.events.some((seen) => seen.type === 'late_results')) {
+        reply.uncompacted = { base: reply.base, baseEvents: reply.baseEvents };
+      }
+      reply.base = withMessage(event.history);
+      reply.baseEvents = reply.events.length;
+    }
+    yield event;
+  }
+  return errorEvent;
+}
+
+/**
+ * How a reply that still has its chat ended, and what its save writes. The first that holds: the
+ * person stopped it, it failed, the app refused it, it waits on gates, or it is whole.
+ */
+function endedReply(
+  host: ConversationHost,
+  conversation: StoredConversation,
+  reply: Reply,
+  runner: ReplyRunner,
+  { failure, refusal }: { failure?: ErrorEvent; refusal?: ReplyRefusal['refuse'] },
+): ReplySave {
+  const { events } = reply;
+  if (runner.signal.aborted) {
+    return { ended: 'stopped', next: stopped(host, conversation, reply), events };
+  }
+  if (failure) {
+    const worded = runner.saving?.before ? 'app' : 'core';
+    const next = failed(host, conversation, reply, failure, worded);
+    return { ended: 'failed', next, events, failure };
+  }
+  if (refusal) {
+    const next = committed(host, conversation, reply, (blocks) => refusalBlocks(blocks, refusal));
+    return { ended: 'refused', next, events };
+  }
+  if (gatedToolsFromEvents(events).length) {
+    return { ended: 'paused', next: pausedOn(conversation, reply, runner), events };
+  }
+  return { ended: 'committed', next: committed(host, conversation, reply), events };
+}
+
+/**
+ * Runs the model for `reply` and writes what it leaves. `withMessage` puts the
+ * person's message back on a compacted history when the reply answers one.
  */
 async function* runReply(
   host: ConversationHost,
@@ -874,7 +946,6 @@ async function* runReply(
   answers?: 'message',
 ): AsyncGenerator<ReplyLine> {
   const { conversation } = opened;
-  const worded = runner.saving?.before ? 'app' : 'core';
   /** What the person saw of a reply whose hold lost the conversation, for a reply to a message. */
   const lost = async function* (from: Reply): AsyncGenerator<ReplyLine> {
     if (answers !== 'message') return;
@@ -889,54 +960,14 @@ async function* runReply(
   const worked = () => ({ ...reply, workedMs: reply.workedMs + (Date.now() - startedAt) });
   // invariant: A reply whose hold lost its chat saves nothing; the hold that has it tells what this one read.
   const held = async () => !runner.held || (await runner.held());
-  let errorEvent: ErrorEvent | undefined;
+  let failure: ErrorEvent | undefined;
   try {
-    const events = runner.run({
-      input,
-      conversationId: conversation.id,
-      providerState: conversation.providerState,
-      model: runner.model,
-      effort: runner.effort,
-      ...(runner.stated ? { stated: runner.stated } : {}),
-      ...(runner.carried ? { carried: runner.carried } : {}),
-      ...(opened.host === undefined ? {} : { read: { host: opened.host } }),
-    });
-    for await (const event of events) {
-      reply.events.push(event);
-      if (event.type === 'error') {
-        // why: The browser throws on an error line, so it goes out after the conversation line.
-        errorEvent = event;
-        continue;
-      }
-      if (event.type === 'compaction') {
-        // invariant: A failure must not leave in the history a late result it gives back.
-        if (!reply.uncompacted && reply.events.some((seen) => seen.type === 'late_results')) {
-          reply.uncompacted = { base: reply.base, baseEvents: reply.baseEvents };
-        }
-        reply.base = withMessage(event.history);
-        reply.baseEvents = reply.events.length;
-      }
-      yield event;
-    }
+    failure = yield* readRun(opened, reply, runner, input, withMessage);
   } catch (err) {
     const thrown = worked();
     if (await held()) {
-      const failure = toErrorEvent(err);
-      yield* refLine(
-        await saveReply(
-          host,
-          opened,
-          runner,
-          runner.signal.aborted
-            ? { ended: 'stopped', next: stopped(host, conversation, thrown), events: thrown.events }
-            : {
-                ended: 'failed',
-                next: failed(host, conversation, thrown, failure, worded),
-                events: thrown.events,
-                failure,
-              },
-        ),
-      );
+      const end = endedReply(host, conversation, thrown, runner, { failure: toErrorEvent(err) });
+      yield* refLine(await saveReply(host, opened, runner, end));
     } else {
       yield* lost(thrown);
     }
@@ -945,53 +976,41 @@ async function* runReply(
     return;
   }
   const settled = worked();
-  const { events } = settled;
   const refusal = runner.refused?.();
   if (!(await held())) {
     yield* lost(settled);
     return;
   }
-  if (runner.signal.aborted) {
-    const next = stopped(host, conversation, settled);
-    yield* refLine(await saveReply(host, opened, runner, { ended: 'stopped', next, events }));
-  } else if (errorEvent) {
-    const next = failed(host, conversation, settled, errorEvent, worded);
-    yield* refLine(
-      await saveReply(host, opened, runner, { ended: 'failed', next, events, failure: errorEvent }),
-    );
-    yield errorEvent;
-  } else if (refusal) {
-    const next = committed(host, conversation, settled, (blocks) => refusalBlocks(blocks, refusal));
-    yield* refLine(await saveReply(host, opened, runner, { ended: 'refused', next, events }));
-  } else if (gatedToolsFromEvents(events).length) {
-    const next = pausedOn(conversation, settled, runner);
-    yield* refLine(await saveReply(host, opened, runner, { ended: 'paused', next, events }));
-  } else {
-    const next = committed(host, conversation, settled);
-    const current = await saveReply(host, opened, runner, { ended: 'committed', next, events });
-    if (!current) return;
-    yield* refLine(current);
-    // why: The reply is the browser's before compaction runs, so a failed compaction loses none of it.
-    if (!(await held())) return;
-    const compacted = await compactedAfter(host, current, settled, runner, input);
-    if (compacted) yield* refLine(compacted);
-  }
+  const end = endedReply(host, conversation, settled, runner, { failure, refusal });
+  const current = await saveReply(host, opened, runner, end);
+  // why: The reply is the browser's before compaction runs, so a failed compaction loses none of it.
+  yield* refLine(current);
+  if (end.failure) yield end.failure;
+  if (end.ended !== 'committed' || !current) return;
+  const compaction = compactionDue(settled.events);
+  if (!compaction || !(await held())) return;
+  const compacted = await compactedAfter(host, current, compaction, runner, input);
+  if (compacted) yield* refLine(compacted);
+}
+
+/** The compaction the profile asks for after a reply (`done.compaction.needed`). */
+function compactionDue(events: readonly TurnEvent[]) {
+  const done = events.findLast((event) => event.type === 'done');
+  const signal = done?.type === 'done' ? done.compaction : undefined;
+  return signal?.needed ? signal : undefined;
 }
 
 /**
- * The profile compacts after a reply (`done.compaction.needed`): the history
+ * The profile compacts after a reply (`compactionDue`): the history
  * before the reply is compacted, and the reply's own messages follow it.
  */
 async function compactedAfter(
   host: ConversationHost,
   opened: OpenedConversation,
-  reply: Reply,
+  signal: NonNullable<ReturnType<typeof compactionDue>>,
   runner: ReplyRunner,
   input: TurnInput,
 ): Promise<OpenedConversation | undefined> {
-  const done = reply.events.findLast((event) => event.type === 'done');
-  const signal = done?.type === 'done' ? done.compaction : undefined;
-  if (!signal?.needed) return undefined;
   const { conversation } = opened;
   const due: ReplyCompaction = {
     history: signal.history,

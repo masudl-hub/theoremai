@@ -2,7 +2,7 @@
 
 import { assert, assertEquals } from '@std/assert';
 import { z } from 'zod';
-import type { TurnModel } from '../../mod.ts';
+import type { RenderedItem, TurnModel } from '../../mod.ts';
 import { TEST_OPENAI_KEY } from '../../src/guardrails/corpus/secrets.ts';
 import type { DetectSpec } from '../../src/guardrails/detectors.ts';
 import type { TranscriptBlock } from '../../src/interface/mod.ts';
@@ -12,6 +12,9 @@ import { createMemoryConversationStore, createTheoremHandler } from '../../web/s
 import '../fixtures/test-host.ts';
 import { fixtureHostOptions } from '../fixtures/registered-runner.ts';
 import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
+
+/** Each call of `draw_web_note`, by its source: its id, and the item it was told it draws. */
+const told = new Map<string, { callId?: string; renders?: RenderedItem }>();
 
 registerTool({
   type: 'function',
@@ -25,7 +28,8 @@ registerTool({
   clientRenderable: { input: ['source'] },
   input: z.object({ source: z.string(), hidden: z.string() }),
   output: z.object({ ok: z.boolean() }),
-  handler: ({ source }: { source: string }) => {
+  handler: ({ source }: { source: string }, ctx) => {
+    told.set(source, { callId: ctx.callId, renders: ctx.renders });
     if (source === 'broken') throw new Error('the source does not draw');
     return { ok: true };
   },
@@ -128,6 +132,34 @@ for (const showData of [true, false]) {
     assertEquals(said.includes('not for the person'), showData);
   });
 }
+
+Deno.test('a tool is told which item it draws, and the call that first drew it, failed or not', async () => {
+  const transport = drawingApp(
+    [
+      { replaces: 0, source: 'one' },
+      { replaces: 0, source: 'broken' },
+      { replaces: 2, source: 'two' },
+      { replaces: 1, source: 'one again' },
+      { replaces: 2, source: 'two again' },
+    ],
+    false,
+  );
+  told.clear();
+  await transport.turn({ input: { text: 'Draw' } }, () => {});
+  const first = told.get('one')?.callId;
+  const failed = told.get('broken')?.callId;
+  assert(first && failed && first !== failed);
+  assertEquals(
+    [...told].map(([source, { renders }]) => [source, renders]),
+    [
+      ['one', { number: 1 }],
+      ['broken', { number: 2 }],
+      ['two', { number: 2, replaces: failed }],
+      ['one again', { number: 1, replaces: first }],
+      ['two again', { number: 2, replaces: failed }],
+    ],
+  );
+});
 
 Deno.test('a chat cut at what a tool made keeps it, and the call that made it', async () => {
   const transport = drawingApp([{ replaces: 0, source: 'v1' }], false);

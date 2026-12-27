@@ -158,6 +158,44 @@ Deno.test("the host's hold is the status, and its draft can't be sent", async ()
   await drawn.close();
 });
 
+Deno.test('a send tried while held is told to the host once, in both layouts, and the button stays disabled', async () => {
+  for (const layout of ['row', 'stacked']) {
+    const heard: string[] = [];
+    const held = {
+      layout,
+      held: { message: 'No messages left today.' },
+      phase: 'idle',
+      onSubmit: () => heard.push('sent'),
+      onHeldSubmit: () => heard.push('held'),
+    };
+    const drawn = await row({ ...held, draftText: 'One more question' });
+    const send = drawn.host.querySelector<HTMLButtonElement>('button[aria-label="Send"]');
+    const field = drawn.host.querySelector<HTMLElement>('[contenteditable="true"]');
+    assert(send && field);
+    const enter = (on: HTMLElement) =>
+      act(() => {
+        on.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+        );
+      });
+    await act(() => send.click());
+    assertEquals(heard, ['held']);
+    await enter(send);
+    assertEquals(heard, ['held', 'held']);
+    await enter(field);
+    assertEquals(heard, ['held', 'held', 'held']);
+    assertEquals(send.getAttribute('aria-disabled'), 'true');
+    await drawn.close();
+
+    const empty = await row(held);
+    const emptyField = empty.host.querySelector<HTMLElement>('[contenteditable="true"]');
+    assert(emptyField);
+    await enter(emptyField);
+    assertEquals(heard.length, 3, 'nothing to send');
+    await empty.close();
+  }
+});
+
 Deno.test('a failure shows ahead of the hold', async () => {
   const drawn = await row({ held: { message: 'Held.' }, failure: { error: 'No.' } });
   assertEquals(drawn.status()?.textContent, 'No.');

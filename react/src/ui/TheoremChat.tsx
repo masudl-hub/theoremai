@@ -423,6 +423,10 @@ export function TheoremChatComposer({
       issues={chat.issues}
       phase={chat.phase}
       held={chat.held}
+      // why: The chat keeps the message back, and says its hold again.
+      onHeldSubmit={() => {
+        void chat.handleSubmit();
+      }}
       failure={chat.failure}
       selectedModel={chat.session.selectedModel}
       selectedEffort={chat.session.selectedEffort}

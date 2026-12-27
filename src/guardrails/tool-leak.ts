@@ -26,8 +26,23 @@ function escaped(text: string): string {
   return text.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&');
 }
 
-/** The pattern of each name of `own`. A tool's name starts and ends where a word does. */
-function namePatterns(own: OwnTools): NamePattern[] {
+/** The patterns of each turn's own tools, read on every text that crosses. */
+const patternsOf = new WeakMap<OwnTools, readonly NamePattern[]>();
+
+/**
+ * The pattern of each name of `own`, built once. A tool's name starts and ends where a word does.
+ * Every reader shares the patterns, and `matchAll` starts at a pattern's `lastIndex`, so a reader that
+ * moves one takes a copy.
+ */
+function namePatterns(own: OwnTools): readonly NamePattern[] {
+  const known = patternsOf.get(own);
+  if (known) return known;
+  const patterns = buildPatterns(own);
+  patternsOf.set(own, patterns);
+  return patterns;
+}
+
+function buildPatterns(own: OwnTools): NamePattern[] {
   const after = `(?!${WORD})`;
   const names = [...new Set(own.names)].filter(Boolean).map((name) => ({
     literal: name,
@@ -60,9 +75,14 @@ function ownToolsWithout(
   innocent: readonly string[] = [],
 ): OwnTools | undefined {
   if (!own) return undefined;
-  const names = own.names.filter((name) => !innocent.includes(name));
-  const params = own.params.filter((name) => !innocent.includes(name));
-  return names.length + params.length > 0 ? { names, params } : undefined;
+  const kept =
+    innocent.length === 0
+      ? own
+      : {
+          names: own.names.filter((name) => !innocent.includes(name)),
+          params: own.params.filter((name) => !innocent.includes(name)),
+        };
+  return kept.names.length + kept.params.length > 0 ? kept : undefined;
 }
 
 export type { NamePattern, OwnTools };

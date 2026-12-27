@@ -29,6 +29,17 @@ Deno.test('Live ingress and the turn path agree when detect is left out', () => 
   assertEquals(live.text?.includes(OMITTED_INJECTION), false);
 });
 
+Deno.test("a profile's detect setting is resolved once, and each setting as its own", () => {
+  const spec = { injection: 'block' } as const;
+  const { detect } = resolveGuardrailPolicy({ detect: spec });
+  assertEquals(resolveGuardrailPolicy({ detect: spec }).detect === detect, true);
+  assertEquals(detect.injection.user, 'block');
+  assertEquals(
+    resolveGuardrailPolicy({ detect: { injection: 'redact' } }).detect.injection.user,
+    'redact',
+  );
+});
+
 Deno.test('per-turn system text is read at its own boundary', () => {
   const { detect } = resolveGuardrailPolicy({ detect: TAKE_OUT_INBOUND });
   const assembled = detectAt(INJ_IGNORE, 'system', detect);

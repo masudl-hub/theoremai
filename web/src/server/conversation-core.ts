@@ -233,7 +233,8 @@ export type HoldStop = {
   stopped(conversation: string, hold: string, over: AbortSignal): Promise<boolean>;
   /**
    * Removes a stop asked for `hold`. Called as each model run under the hold ends, so a stop that
-   * came too late for one reply does not stop the follow-up under the same hold.
+   * came too late for one reply does not stop the follow-up under the same hold. The reply's save
+   * runs beside it; the hold is let go, and a follow-up starts, only once it settles.
    */
   clear(conversation: string, hold: string): Promise<void>;
 };
@@ -509,7 +510,11 @@ type HeldRun<Item extends InboxItem> = {
     | { from: 'app'; run: ReplyRun<Item> };
   /** Records the ids of the items the reply's save marked as told. */
   told: (ids: readonly string[]) => void;
-  stop: { stopped: (over: AbortSignal) => Promise<boolean>; clear: () => Promise<void> };
+  stop: {
+    stopped: (over: AbortSignal) => Promise<boolean>;
+    /** Starts removing the stop as the model run ends; the hold's run waits for it as the reply ends. */
+    clear: (onError: (err: unknown) => void) => void;
+  };
 };
 
 /** The inbox a chat's replies hold, as one context runs under it. */
@@ -558,7 +563,8 @@ function holdingOver<Kept extends InboxItem, Item extends InboxItem>(
         newId: () => crypto.randomUUID(),
         renewEveryMs: kept.leaseMs / 3,
         reply: async (run) => {
-          const held = {
+          let cleared: Promise<void> | undefined;
+          const held: HeldRun<Item> = {
             run,
             renew: () => inbox.renew(key, run.hold),
             reads: kept.reads(run),
@@ -566,8 +572,10 @@ function holdingOver<Kept extends InboxItem, Item extends InboxItem>(
               for (const id of ids) told.add(id);
             },
             stop: {
-              stopped: (over: AbortSignal) => stop.stopped(key, run.hold, over),
-              clear: () => stop.clear(key, run.hold),
+              stopped: (over) => stop.stopped(key, run.hold, over),
+              clear: (onError) => {
+                cleared = stop.clear(key, run.hold).catch(onError);
+              },
             },
           };
           const ref = chat.ref();
@@ -575,9 +583,14 @@ function holdingOver<Kept extends InboxItem, Item extends InboxItem>(
           if (run.opened.length > 0 && ref !== null) {
             await send({ type: 'conversation', ref, opened: run.opened.map((item) => item.id) });
           }
-          for await (const line of lines(held)) {
-            chat.seen(line);
-            await send(line);
+          try {
+            for await (const line of lines(held)) {
+              chat.seen(line);
+              await send(line);
+            }
+          } finally {
+            // invariant: A stop left set would stop the follow-up, and one cleared late would erase its own.
+            await cleared;
           }
         },
         gaveUp: kept.gaveUp,
@@ -1031,8 +1044,7 @@ async function* chatTurn<Item extends InboxItem>(
     }
   } finally {
     over.abort();
-    // why: A stop that stays set would stop the follow-up, which keeps this hold.
-    await held.stop.clear().catch((err) => ctx.options.onError?.(err, at));
+    held.stop.clear((err) => ctx.options.onError?.(err, at));
     // why: A chat that keeps no conversation saves no reply, so its turn tells the message it landed.
     if (held.reads.from === 'own' && held.reads.settles === 'turn') {
       await held.reads.settle(landed).catch((err) => ctx.options.onError?.(err, at));
@@ -1499,8 +1511,7 @@ export function namedRun(
         }
       } finally {
         over.abort();
-        // why: A stop that stays set would stop the next run under this hold.
-        await held.stop.clear().catch((err) => args.onError?.(err));
+        held.stop.clear((err) => args.onError?.(err));
         if (held.reads.from === 'own' && held.reads.settles === 'turn') {
           await held.reads.settle(landed).catch((err) => args.onError?.(err));
         }

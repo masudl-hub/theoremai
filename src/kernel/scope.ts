@@ -1,3 +1,4 @@
+import { admitTurnRequest } from '../guardrails/sanitize.ts';
 import type { TraceSink } from '../observability/trace-sink.ts';
 import { type RunDecisionOptions, runDecisionInRegistry } from './engine/decision.ts';
 import { type RunEmbeddingOptions, runEmbeddingInRegistry } from './engine/embedding.ts';
@@ -5,7 +6,6 @@ import { compactHistoryInRegistry, runTurnInRegistry } from './engine/runner/mod
 import { type RunSessionOptions, runSessionInRegistry } from './engine/session/mod.ts';
 import type { ProviderHostOptions } from './protocols/runtime.ts';
 import { resolveRegisteredTurnModel } from './provider-dispatch.ts';
-import { assertTurnText } from './registry/attachments.ts';
 import { createKernelRegistry, type KernelRegistry } from './registry/kernel-registry.ts';
 import { projectProfileInRegistry, resolveTurnInRegistry } from './registry/resolve.ts';
 import { invokeTool, invokeToolStep, startInvoke, startInvokeStep } from './tools/invoke.ts';
@@ -105,9 +105,10 @@ function createKernelScope(): KernelScope {
     runToolStep: ({ onEvent, ...request }, sinkOverride) =>
       settledCalls(startInvokeStep(registry, request, sinkOverride), onEvent),
     resolveTurn: (req) => {
-      // invariant: A host's request is refused here for its text's length; the runner reads a request it built through `resolveTurnInRegistry` itself.
-      assertTurnText(registry.profiles.get(req.profile), req.input?.text);
-      return resolveTurnInRegistry(registry, req);
+      // invariant: A host's request is read here, as `runTurn` and `runSession` read theirs: `resolveTurnInRegistry` takes only a request already read.
+      const { request, refusal } = admitTurnRequest(req, registry.profiles.get(req.profile));
+      if (refusal) throw refusal;
+      return resolveTurnInRegistry(registry, request);
     },
     projectProfile: (id) => projectProfileInRegistry(registry, id),
     runDecision: (request, options) => runDecisionInRegistry(registry, request, options),

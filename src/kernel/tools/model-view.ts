@@ -112,11 +112,23 @@ function hasOwnMark(schema: unknown): boolean {
   return isSchema(schema) && schema[MODEL_MARK] === false;
 }
 
+/** Each input schema's view for the model: a registered tool's schema is never changed. */
+const inputViews = new WeakMap<JsonSchema, JsonSchema>();
+
 /**
  * An input schema as the model reads it: the fields marked `exposeToModel: false` left out and
- * the mark taken off. The host fills those fields; the model never sees them.
+ * the mark taken off. The host fills those fields; the model never sees them. One schema always
+ * gives the same object, so do not change what this returns.
  */
 export function inputSchemaForModel(schema: JsonSchema): JsonSchema {
+  const known = inputViews.get(schema);
+  if (known) return known;
+  const view = inputView(schema);
+  inputViews.set(schema, view);
+  return view;
+}
+
+function inputView(schema: JsonSchema): JsonSchema {
   if (!hasModelMark(schema)) return schema;
   const copy = structuredClone(schema);
   for (const [node] of eachSchema(copy)) {

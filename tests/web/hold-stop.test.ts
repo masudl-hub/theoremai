@@ -56,7 +56,11 @@ function halves(runs: { count: number }, rest: () => Promise<void>): TurnModel {
  * The app's stop, as a database row would keep it: the hold that has the conversation, and the
  * hold a stop was asked for.
  */
-function appStop(inbox: ConversationInbox<Note>, hears: Hears) {
+function appStop(
+  inbox: ConversationInbox<Note>,
+  hears: Hears,
+  clearing: () => Promise<void> = () => Promise.resolve(),
+) {
   let holder: string | undefined;
   let asked: string | undefined;
   const waiting = new Set<() => void>();
@@ -101,12 +105,12 @@ function appStop(inbox: ConversationInbox<Note>, hears: Hears) {
         check();
       });
     },
-    clear: (_conversation, hold) => {
+    clear: async (_conversation, hold) => {
+      await clearing();
       if (asked === hold) asked = undefined;
-      return Promise.resolve();
     },
   };
-  return { tracked, stop, watched };
+  return { tracked, stop, watched, holding: () => holder !== undefined };
 }
 
 function at(): CoreContext {
@@ -130,12 +134,24 @@ function textOf(lines: readonly ReplyLine[]): string {
   return lines.flatMap((line) => (line.type === 'text' ? [line.text] : [])).join('');
 }
 
-function app(more: { beforePrepare?: () => Promise<void>; hears?: Hears } = {}) {
+function app(
+  more: {
+    beforePrepare?: () => Promise<void>;
+    hears?: Hears;
+    /** What the store does before a stop is cleared. */
+    clearing?: () => Promise<void>;
+  } = {},
+) {
   const runs = { count: 0 };
   const saves: string[] = [];
+  const errors: unknown[] = [];
   const rest = Promise.withResolvers<void>();
   const memory = createMemoryInbox<Note>({ leaseMs: LEASE_MS });
-  const { tracked, stop, watched } = appStop(memory, more.hears ?? 'at once');
+  const { tracked, stop, watched, holding } = appStop(
+    memory,
+    more.hears ?? 'at once',
+    more.clearing,
+  );
   const conversations = createMemoryConversationStore();
   /** A store that marks told what the reply told, in its write, as an app's store does. */
   const store: TheoremConversationStore = {
@@ -160,6 +176,7 @@ function app(more: { beforePrepare?: () => Promise<void>; hears?: Hears } = {}) 
       leaseMs: LEASE_MS,
       stop,
     }),
+    onError: (err) => errors.push(err),
     prepare: async (request) => {
       await more.beforePrepare?.();
       return request;
@@ -176,7 +193,9 @@ function app(more: { beforePrepare?: () => Promise<void>; hears?: Hears } = {}) 
     core,
     runs,
     saves,
+    errors,
     watched,
+    holding,
     arrive: (id: string) => memory.arrive(PERSON, { id, kind: 'note', handovers: [] }),
     free: () => rest.resolve(),
   };
@@ -238,20 +257,56 @@ Deno.test('a stop is for one reply: the follow-up under the same hold runs to it
   assertEquals(watched, [first.end.hold, first.end.hold]);
 });
 
-Deno.test('a stop that came too late for its reply does not stop the follow-up', async () => {
-  const { core, runs, saves, arrive, free } = app({ hears: 'at its next look' });
-  const stops: Promise<boolean>[] = [];
-  free();
-  const first = await drain(await core.message(at(), { input: { text: 'tell me' } }), (line) => {
-    if (line.type !== 'text' || stops.length > 0) return;
-    arrive('note-1');
-    stops.push(core.stop(at(), { turnId: 'any' }));
+/** A store that takes a moment to clear a stop. */
+const slowly = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
+
+for (const [store, clearing] of [
+  ['a store that clears at once', undefined],
+  ['a store slow to clear', slowly],
+] as const) {
+  Deno.test(`a stop that came too late for its reply does not stop the follow-up: ${store}`, async () => {
+    const { core, runs, saves, arrive, free } = app({ hears: 'at its next look', clearing });
+    const stops: Promise<boolean>[] = [];
+    free();
+    const first = await drain(await core.message(at(), { input: { text: 'tell me' } }), (line) => {
+      if (line.type !== 'text' || stops.length > 0) return;
+      arrive('note-1');
+      stops.push(core.stop(at(), { turnId: 'any' }));
+    });
+    assertEquals(await Promise.all(stops), [true]);
+    assertEquals(textOf(first.lines), 'first half, second half.', 'the reply heard the stop');
+    assert(first.end.outcome === 'continue', 'no item waited for a follow-up');
+    const next = await drain(
+      await core.followUp(at(), { ref: first.end.ref, hold: first.end.hold }),
+    );
+    assertEquals(textOf(next.lines), 'first half, second half.');
+    assertEquals(saves, ['committed', 'committed']);
+    assertEquals(runs.count, 2);
   });
-  assertEquals(await Promise.all(stops), [true]);
-  assertEquals(textOf(first.lines), 'first half, second half.', 'the reply heard the stop');
-  assert(first.end.outcome === 'continue', 'no item waited for a follow-up');
-  const next = await drain(await core.followUp(at(), { ref: first.end.ref, hold: first.end.hold }));
-  assertEquals(textOf(next.lines), 'first half, second half.');
-  assertEquals(saves, ['committed', 'committed']);
-  assertEquals(runs.count, 2);
+}
+
+Deno.test('a reply saves while its stop is cleared, and keeps the conversation until it is', async () => {
+  let asCleared: { saves: string[]; held: boolean } | undefined;
+  const { core, saves, holding, free } = app({
+    clearing: async () => {
+      await slowly();
+      asCleared = { saves: [...saves], held: holding() };
+    },
+  });
+  free();
+  const { end } = await drain(await core.message(at(), { input: { text: 'tell me' } }));
+  assertEquals(asCleared, { saves: ['committed'], held: true });
+  assertEquals(end, { outcome: 'released' });
+  assert(!holding(), 'the reply still holds the conversation');
+});
+
+Deno.test('a stop that cannot be cleared is reported, and the reply stands', async () => {
+  const broken = new Error('the-store-is-down');
+  const { core, saves, errors, free } = app({ clearing: () => Promise.reject(broken) });
+  free();
+  const { lines, end } = await drain(await core.message(at(), { input: { text: 'tell me' } }));
+  assertEquals(textOf(lines), 'first half, second half.');
+  assertEquals(saves, ['committed']);
+  assertEquals(errors, [broken]);
+  assertEquals(end, { outcome: 'released' });
 });

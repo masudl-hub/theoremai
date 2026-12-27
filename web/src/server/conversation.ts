@@ -943,26 +943,32 @@ async function* runReply(
     if (!current) return;
     yield* refLine(current);
     // why: The reply is the browser's before compaction runs, so a failed compaction loses none of it.
-    if (!(await held())) return;
-    const compacted = await compactedAfter(host, current, settled, runner, withMessage);
+    const compaction = compactionDue(events);
+    if (!compaction || !(await held())) return;
+    const compacted = await compactedAfter(host, current, settled, compaction, runner, withMessage);
     if (compacted) yield* refLine(compacted);
   }
 }
 
+/** The compaction the profile asks for after a reply (`done.compaction.needed`). */
+function compactionDue(events: readonly TurnEvent[]) {
+  const done = events.findLast((event) => event.type === 'done');
+  const signal = done?.type === 'done' ? done.compaction : undefined;
+  return signal?.needed ? signal : undefined;
+}
+
 /**
- * The profile compacts after a reply (`done.compaction.needed`): the history
+ * The profile compacts after a reply (`compactionDue`): the history
  * before the reply is compacted, and the reply's own messages follow it.
  */
 async function compactedAfter(
   host: ConversationHost,
   opened: OpenedConversation,
   reply: Reply,
+  signal: NonNullable<ReturnType<typeof compactionDue>>,
   runner: ReplyRunner,
   withMessage: (history: TurnHistoryMessage[]) => TurnHistoryMessage[],
 ): Promise<OpenedConversation | undefined> {
-  const done = reply.events.findLast((event) => event.type === 'done');
-  const signal = done?.type === 'done' ? done.compaction : undefined;
-  if (!signal?.needed) return undefined;
   if (runner.saving?.compact) {
     // invariant: The app's compaction is its own write; this reply writes nothing more.
     try {

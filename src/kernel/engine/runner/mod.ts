@@ -49,6 +49,7 @@ import type {
   ModelBinding,
   ModelId,
   ModelProfile,
+  NormalizedTurnRequest,
   Profile,
   ProfileId,
   ResolvedGeneration,
@@ -413,7 +414,7 @@ async function attachAfterCompaction(
 
 async function* emitTurn(args: {
   registry: KernelRegistry;
-  safe: TurnRequest;
+  safe: NormalizedTurnRequest;
   profile: Profile;
   generation: ResolvedGeneration;
   system: BoundSystem;
@@ -582,7 +583,7 @@ type TraceCtx = {
   canaries: string[];
   system?: BoundSystem;
   generation?: ResolvedGeneration;
-  safe?: TurnRequest;
+  safe?: NormalizedTurnRequest;
   observability?: ResolvedObservabilityPolicy;
   state?: StepExecutionState;
   agents?: AgentCaller;

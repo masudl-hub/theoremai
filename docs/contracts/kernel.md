@@ -454,6 +454,8 @@ guardrails default on, and Interactions streaming defaults to SSE
 
 `projectProfile` / `resolveTurn` project a registered profile + `TurnRequest`
 into a `ProjectedProfile` / `ResolvedGeneration` the runner and providers consume.
+`resolveTurn` reads the request at its boundaries first, as `runTurn` does, so text the
+profile blocks is refused before a bad option or context is.
 
 
 ## Prompt lines
@@ -543,7 +545,8 @@ Live sessions emit the same stage names around utterance cycles and
    thinking, tools, structured schema, streaming mode (`outputs.streaming.mode`
    → SSE vs buffered), canary token (minted; the runner replaces it at step 4).
 2. **Sanitize** — `sanitizeTurnRequest` reads injection/sensitive spans and acts on
-   each per profile guardrails (unless disabled).
+   each per profile guardrails (unless disabled). The runner does this before step 1, once:
+   `resolveTurn` reads a host's request the same way, and throws the same refusal.
 3. **Compaction (before)** — when `timing: 'before'` and threshold fires, kernel
    runs the compaction profile turn synchronously, then continues with the
    history it leaves (see [Compaction](#compaction)). The history meter counts text only;

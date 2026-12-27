@@ -84,3 +84,13 @@ Deno.test("a slot a model names is read in place of the provider's", async () =>
   assertEquals([check.slot, check.state], ['own', 'accepted']);
   assertEquals(sent[0]?.headers.get('authorization'), 'Bearer sk-or-own');
 });
+
+Deno.test('a redirect is not followed, so the key stays with the host it is for', async () => {
+  const { sent, fetch } = answering(307);
+  const check = await checkKey(openRouter(), { key: 'sk-or-good', fetch });
+  assertEquals([check.state, check.status], ['unreachable', 307]);
+  assertEquals(
+    sent.map((request) => request.redirect),
+    ['manual'],
+  );
+});

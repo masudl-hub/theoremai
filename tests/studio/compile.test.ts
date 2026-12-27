@@ -1536,6 +1536,7 @@ Deno.test('compaction compiles as the agent compacting itself, and registers', (
     ...COMPACTION_DRAFT_DEFAULTS,
     compactTiming: 'before',
     compactMeter: 'input',
+    compactWriter: 'compactor',
   });
   const { profile } = compiled(draft);
   assertEquals(profile.models.fast.compaction, {
@@ -1544,6 +1545,7 @@ Deno.test('compaction compiles as the agent compacting itself, and registers', (
     previousExchanges: 4,
     timing: 'before',
     meter: 'input',
+    writer: 'compactor',
   });
   registerProfile({ ...profile, id: 'studio.compaction.self' });
   assertEquals(compiled(plain).profile.models.fast.compaction, undefined);

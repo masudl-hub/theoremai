@@ -142,6 +142,40 @@ Deno.test('a block the file left empty takes its first setting in place', () => 
   assertStringIncludes(text, "'service.name': 'desk',");
 });
 
+Deno.test('observability turned on with nothing else set is written, since the empty block turns it on', () => {
+  const on = saved({ 'setup.ts': INLINE }, BASE, { ...BASE, observability: {} });
+  assertEquals(on.statuses, ['observability: written']);
+  assertStringIncludes(on.text, 'observability: {},');
+  const off = saved({ 'setup.ts': on.text }, { ...BASE, observability: {} }, BASE);
+  assertEquals(off.text, INLINE);
+});
+
+Deno.test('observability turned on in the studio reaches the edited run and Save as an empty block', async () => {
+  registerExample();
+  const { workspace }: StudioDescription = await (
+    await createStudioHandler({
+      project: 'reading',
+      pageOrigins: ['http://localhost:5174'],
+      listenHost: '127.0.0.1:4983',
+      conversationKey: newConversationKey(),
+    })(new Request('http://127.0.0.1:4983/api/studio', { headers: { host: '127.0.0.1:4983' } }))
+  ).json();
+  const [agent] = workspace.agents;
+  if (!agent) throw new Error('The example changed.');
+  const rest = agent.included.filter((facet) => facet !== 'observability');
+  const off = { ...agent, included: rest };
+  const on = { ...agent, included: [...rest, 'observability' as const] };
+  const agents = { ...workspace.starts.agents, [agent.key]: off };
+  const result = saveSubjects(
+    { ...workspace, agents: [on], starts: { ...workspace.starts, agents } },
+    projectNames(workspace),
+  );
+  if (!result.ok) throw new Error(result.issues.join());
+  const [subject] = result.subjects;
+  if (!subject) throw new Error('Observability turned on is not a change.');
+  assertEquals<unknown>(subject.after, { ...(subject.before as object), observability: {} });
+});
+
 Deno.test('a setting put back to its default is taken out with its comma', () => {
   const { maxSteps: _, ...without } = BASE;
   const { text, statuses } = saved({ 'setup.ts': INLINE }, BASE, without);

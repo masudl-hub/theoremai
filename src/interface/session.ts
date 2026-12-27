@@ -173,8 +173,11 @@ function applyTurnEventsToSession(
 
   for (const event of events) {
     if (event.type === 'provider_checkpoint') providerState = event.providerState;
+    if (event.type === 'compaction' && event.providerState) providerState = event.providerState;
     if (event.type === 'done' && event.providerState) providerState = event.providerState;
-    if (event.type === 'provider_warning') providerState = undefined;
+    // why: On `prompt_changed` the checkpoint still fits, and a reply that fails later must not lose it.
+    if (event.type === 'provider_warning' && event.warning.reason !== 'prompt_changed')
+      providerState = undefined;
     // why: A call's own input size, not the turn's sum (`done.tokens`).
     if (event.type === 'tokens' && event.tokens.input) {
       inputTokens = event.tokens.input;

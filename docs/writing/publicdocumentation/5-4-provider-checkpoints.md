@@ -86,22 +86,24 @@ interface ProviderCheckpoint {
   compatibilityKey: string;         // Hash of provider connection and keyed options
   coveredHistoryLength: number;     // Number of transcript messages covered by this state
   coveredHistoryHash: string;       // SHA-256 digest of the covered transcript prefix
+  coveredMessageHashes?: string[];  // A digest of each covered message
   data: unknown;                    // Protocol-specific state payload (validated by schema)
   wireCallIds?: Record<string, string>; // Mapping between host tool IDs and upstream wire IDs
+  refusedMedia?: { types: string[]; said: string }; // File types the provider could not read, left out of the next turn's history
 }
 ```
 
 ### Transcript Prefix Verification (`historyHash`)
 
-Before applying a native checkpoint, Theorem computes a canonical SHA-256 digest of the portable transcript up to `coveredHistoryLength`. The hashing process normalizes whitespace, canonicalizes user-data fences, and strips unshared metadata to guarantee deterministic cross-platform equivalence.
+Before applying a native checkpoint, Theorem computes a canonical SHA-256 digest of the portable transcript up to `coveredHistoryLength`. The hash ignores what differs between the history that Theorem sent and the history that a host keeps: the `<user_data>` tags and `<turn_context>` blocks around a user's text, the order of text and files in a user message, and the space around a reply.
 
-If a host edits, truncates, or prepends messages in earlier parts of the transcript, `coveredHistoryHash` does not match, and Theorem treats the native state as invalidated.
+If a host edits, truncates, or prepends messages in earlier parts of the transcript, `coveredHistoryHash` does not match. For Claude through `anthropicMessages`, Theorem keeps the state for the messages before the first change. For other protocols, it drops the state.
 
 ---
 
 ## State Drift & Fallback Warnings
 
-When restoring state, Theorem verifies seven compatibility constraints:
+When restoring state, Theorem verifies six compatibility constraints:
 
 ```mermaid
 flowchart TD
@@ -133,9 +135,12 @@ export interface ProviderWarning {
     | 'connection_changed'  // Base URL or transport options changed
     | 'key_changed'         // Key slot changed (e.g., fallback key triggered)
     | 'history_changed'     // History was edited or truncated prior to checkpoint
-    | 'version_changed';    // Protocol serialization format version bumped
+    | 'version_changed'     // Protocol serialization format version bumped
+    | 'prompt_changed';     // System text or tools changed, so earlier thinking was left out
 }
 ```
+
+`prompt_changed` is not a check on the checkpoint. The checkpoint still fits, and you keep it. Claude's thinking is valid only behind the system text and tools it was written with, so after a change to either, the conversation goes back without that thinking.
 
 ---
 

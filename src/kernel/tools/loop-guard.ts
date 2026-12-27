@@ -65,37 +65,36 @@ export function closedTools(guard: ProfileLoopGuard | undefined, calls: TurnCall
   return Object.entries(calls.failures).flatMap(([tool, count]) => (count >= limit ? [tool] : []));
 }
 
-/**
- * Why the loop guard refuses this model call, or `undefined` when it may run: the same
- * call failed and no other tool has succeeded since, or the tool is closed (`closedTools`).
- * A closed tool is off the model's list, so only a call the model makes from memory is refused for it.
- */
-export function loopGuardFailure(args: {
+/** What a loop guard check reads. */
+interface LoopGuardArgs {
   guard: ProfileLoopGuard | undefined;
   calls: TurnCalls | undefined;
   tool: string;
-  input: unknown;
   labels: LabelOverrides | undefined;
-}): ToolFailure | undefined {
-  const { guard, calls, tool } = args;
-  if (!guard || !calls) return undefined;
-  if (closedTools(guard, calls).includes(tool)) {
-    return {
-      code: 'tool_failing',
-      kind: 'blocked',
-      message: labelText(
-        'tool.failing',
-        { tool, count: String(calls.failures[tool]) },
-        args.labels,
-      ),
-    };
-  }
-  if (guard.sameCall === true && calls.failed.has(callKey(args))) {
-    return {
-      code: 'same_call',
-      kind: 'blocked',
-      message: labelText('tool.same_call', { tool }, args.labels),
-    };
-  }
-  return undefined;
+}
+
+/**
+ * The refusal of a call to a closed tool (`closedTools`), or `undefined` when it is open. A closed
+ * tool is withdrawn from the step, so this answers a call the model makes to it all the same.
+ */
+export function closedToolFailure(args: LoopGuardArgs): ToolFailure | undefined {
+  const { guard, calls, tool, labels } = args;
+  if (!calls || !closedTools(guard, calls).includes(tool)) return undefined;
+  const count = String(calls.failures[tool]);
+  return {
+    code: 'tool_failing',
+    kind: 'blocked',
+    message: labelText('tool.failing', { tool, count }, labels),
+  };
+}
+
+/** The refusal of a call that failed before, with no other tool having succeeded since. */
+export function sameCallFailure(args: LoopGuardArgs & { input: unknown }): ToolFailure | undefined {
+  const { guard, calls, tool, labels } = args;
+  if (guard?.sameCall !== true || !calls?.failed.has(callKey(args))) return undefined;
+  return {
+    code: 'same_call',
+    kind: 'blocked',
+    message: labelText('tool.same_call', { tool }, labels),
+  };
 }

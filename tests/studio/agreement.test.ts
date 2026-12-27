@@ -75,7 +75,8 @@ Deno.test('a section left out is one written empty, read setting by setting', ()
 
 Deno.test("a profile as a file holds it leaves out the studio's own trace store", () => {
   const filled = { id: 'desk', observability: { writeTo: 'studio' }, labels: {} };
-  assertEquals<unknown>(withoutStudioFills(filled), { id: 'desk', labels: {} });
+  // The empty section is what turns traces on, so it stays.
+  assertEquals<unknown>(withoutStudioFills(filled), { id: 'desk', observability: {}, labels: {} });
   const sampled = { id: 'desk', observability: { writeTo: 'studio', sampleRate: 0.5 } };
   assertEquals<unknown>(withoutStudioFills(sampled), {
     id: 'desk',

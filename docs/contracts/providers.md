@@ -27,6 +27,7 @@ Keep the wire in the protocol. Keep the address and the sign-in in the provider.
 | `src/kernel/provider-runtime.ts` | Event validation, terminal checks, and checkpoints |
 | `src/kernel/provider-live.ts` | Normalized live operations for the session runner |
 | `src/providers/open-ai/protocol.ts` | The `openAi` protocol |
+| `src/providers/anthropic/` | The `anthropicMessages` protocol, its price table, and `anthropicProvider` |
 | `src/providers/openrouter/` | The `openRouterOpenAi`, `openRouterImages`, `openRouterTranscriptions`, and `openRouterDecisions` protocols, and `openRouterProvider` |
 | `src/providers/openrouter/openai/reasoning-state.ts` | Native reasoning details for replay |
 | `src/providers/gemini/` | The `geminiInteractions` and `geminiLive` protocols, and `geminiProvider` |
@@ -58,7 +59,8 @@ First-party providers do not read environment variables for credentials or endpo
 The host supplies a vault. It can also supply fetch, waits, and a WebSocket opener.
 A protocol never holds a key, a key slot, or a base URL.
 A protocol that extends another has its own id, as `openRouterOpenAi` extends `openAi`. A binding names the protocol its provider serves.
-A protocol's wire helpers ship beside it, so a protocol of your own can reuse them: `turnStopFromOpenAiFinishReason`, `turnStopFromInteractionStatus`, `wireInteractionPart`, and OpenRouter's `CACHE_MODES`, `CACHE_TTLS` and `CacheSpec`.
+A protocol's wire helpers ship beside it, so a protocol of your own can reuse them: `turnStopFromOpenAiFinishReason`, `turnStopFromInteractionStatus`, `wireInteractionPart`, and `CACHE_MODES`, `CACHE_TTLS` and `CacheSpec`, which `anthropicMessages` and OpenRouter's chat share.
+`anthropicProvider` and `anthropicMessages` follow the same split: the provider holds the address, the `x-api-key` header and the price table, and the protocol holds the requests and replies.
 
 ## Registered providers
 
@@ -66,6 +68,7 @@ Register providers before profiles. Use the registered provider's model helper t
 
 | Provider | Serves |
 | --- | --- |
+| `anthropicProvider` (`anthropic`) | `anthropicMessages` (text) |
 | `openRouterProvider` (`openrouter`) | `openRouterOpenAi` (text, speech), `openRouterImages` (image), `openRouterTranscriptions` (transcription), `openRouterDecisions` (decision) |
 | `geminiProvider` (`gemini`) | `geminiInteractions` (text, image, speech), `geminiLive` (live) |
 | Planned local embedding adapter | Embeddings through a host-supplied local runtime |
@@ -133,6 +136,12 @@ Use a binding to select a protocol, a registered provider, and an upstream model
 | `limits` | Optional points at which Theorem stops the model's calls (see [Operating budgets](#operating-budgets)). Each one left out is no limit |
 | Decision timeout | Decision bindings add `timeoutMs` |
 
+A call's cost comes from the reply, or from the registration's `prices` when the reply reports none.
+`Rates` bills tokens written to a cache at `cacheWrite`, and those kept for an hour at `cacheWrite1h`. Without these rates, a written token is billed at `input`.
+A call has no cost when a token's rate depends on its modality and the provider did not say which modality it is.
+
+`compaction.writer: 'provider'` needs a protocol whose `summarizes(apiId)` accepts the model.
+
 `modelBindingSchema` is strict. It checks shared data. The protocol's options schema checks `options`.
 Cache, storage, and interaction persistence belong in protocol options. Server addresses belong in the registration's connection.
 Registrations supply credential defaults. Profiles do not contain credential values or resolver functions.
@@ -154,7 +163,8 @@ Reuse a protocol when the endpoint speaks it. An endpoint address alone does not
 | `endpoints` | The path for each profile type. A type with no entry is not served |
 | `operationNames` | The `gen_ai.operation.name` for each served profile type, e.g. `chat`. It must name each type in `endpoints` and no other. Use a GenAI semantic-conventions value where one applies |
 | `options` | Zod schema for binding options |
-| `continuation` | Optional version, state schema, and the options that change what saved state means |
+| `continuation` | Optional version, state schema, the options that change what saved state means, `afterAnswer`: the protocol goes on from a reply that ended in the answer tool's call, and `upTo`: the part of the state that still holds for the first messages of a history whose later messages changed |
+| `summarizes` | Optional: whether a named model's API can write the summary for a compaction itself. A profile then can set the compaction's `writer` to `'provider'`, and the kernel sends that compaction to this protocol with `summarize` set. Absent: registration refuses that `writer` |
 | `reasoning`, `custom` | Optional schemas for the reasoning data and custom content that it emits |
 | `framing` | Optional reader of the reply framing. Absent: SSE for a stream, one JSON row otherwise |
 | `error` | Optional typing of a failed answer. Absent: the kind follows the HTTP status (`kindOfHttpStatus`) |
@@ -350,7 +360,7 @@ The kernel gives each call a Theorem ID and keeps the upstream ID beside it. A t
 Send a `tool_draft` for each piece of a tool call's arguments as the model streams them, so the host can show the call while the model writes it.
 A draft is a preview and never runs. The `tool` event with the same `callId` is the call.
 Use `toolDraftEvents` from `src/providers/shared/tool-draft.ts` to send nothing until the call has an ID and a name, then each new piece once.
-A buffered reply sends no drafts. The `geminiInteractions`, `geminiLive`, and `openAi` protocols send drafts. `openRouterOpenAi` extends `openAi`.
+A buffered reply sends no drafts. The `anthropicMessages`, `geminiInteractions`, `geminiLive`, and `openAi` protocols send drafts. `openRouterOpenAi` extends `openAi`.
 Always send them: the kernel decides whether the host sees them.
 The kernel holds pending client calls until it validates model-step termination.
 
@@ -382,6 +392,81 @@ Pin the versioned id when a decision must not change under you.
 `systemOne` sends each image in the `assets` map as `data_base64` with its format. It does not send multipart bodies.
 TypeSafe reads a reference anywhere in a string, as the whole string or inside it, and puts the image there once for each use.
 Without `images`, a request that holds images or a `box` question fails before it leaves the process.
+
+## Anthropic
+
+Use `anthropicProvider` to call Claude with an API key from the Claude Console. It sends the key in the `x-api-key` header.
+Its connection takes an optional `baseUrl`. The default is `https://api.anthropic.com/v1`.
+
+```ts
+const anthropic = registerProvider(anthropicProvider, { keySlot: 'anthropic' });
+const binding = anthropic.model('anthropicMessages', 'claude-haiku-5-5', {
+  efforts: { normal: 'low' },
+  options: { cache: { mode: 'automatic' } },
+});
+```
+
+`anthropicMessages` serves `text` profiles at `/messages`. It carries text, thinking, client tools, and structured output.
+
+| Setting | What the protocol sends |
+| --- | --- |
+| `efforts` | The thinking level the call runs at. `none` turns thinking off. `low` and higher turn on adaptive thinking at that effort. `minimal` fails with a `config` error, because the API's lowest effort is `low` |
+| `summaries` | `true` asks for summarized thinking |
+| `maxOutputTokens` | `max_tokens`. The API requires a value, so an unset limit goes out as the model's own: 128,000, or 64,000 for Opus 4.5 and Haiku 4.5. A model that Theorem does not know needs this field, and a call without it fails with a `config` error |
+| `temperature` | Nothing. A set value fails with a `config` error, because the API refused the field (probed 2026-12-26) |
+| `options.cache` | The same `mode` and `ttl` as [OpenRouter](#openrouter) chat caching |
+
+Opus 4.5 and Haiku 4.5 take no adaptive thinking, so a thinking level or `summaries: true` on them fails with a `config` error.
+Sonnet 5.6 and Opus 5.6 refuse to turn thinking off (probed 2026-12-27). The API's own error then reaches the host. Use `low` on them.
+
+Claude signs its thinking, and a signature holds only behind the same system text, tools, and earlier messages.
+The protocol saves each reply's blocks in the provider checkpoint and sends them back word for word.
+It also saves how each user message went out: the text with its tags, and its place among the files. The host's history has no tags and puts the files first. The files are not saved, so the history must still hold them.
+The thinking also stays after a tool that returned files, after a structured answer, and after a file that the API cannot read.
+If a message in the history changed, the protocol sends the thinking from before the change, and the replies after the change with no thinking. The API refuses a signature that is out of place. What Claude thinks on later turns goes back as before.
+If the system text or the tools changed, the replies go back with no thinking, because the API refuses it there (probed 2026-12-27).
+The turn then emits `provider_warning` with the reason `prompt_changed`. A summary that the API wrote still goes back, because the API accepts it behind another prompt.
+To keep the thinking, put text that changes on each turn in `inputs.context`, not in `system`.
+A tool with `keepsMedia: false` changes the history in this way, because the history does not hold its files. Only the thinking that followed the files in that turn is left out.
+
+With `writer: 'provider'` on a compaction, the API writes the summary and signs it, so the thinking of the kept turns goes back behind it (probed 2026-12-27). The summary request must have the system text and tools of the turn, which [`compactedTurn`](kernel.md#after-turn-signal) passes. If they differ, `providerWarning` on the result has the reason `prompt_changed`. Claude 4.6 and later models take it. Registration refuses it on Opus 4.5 and Haiku 4.5.
+The summary covers the messages before the last finished reply of the part to compact. That reply stays in the history, word for word, in front of the kept turns. The history then holds one reply more than `previousExchanges` asks for.
+The summary request has the profile's own output limit. If the limit cuts the summary off, the API gives none. Thinking counts against the limit, and Anthropic advises at least 16,000 tokens, or 64,000 at the thinking levels `xhigh` and `max`. The request ends with the label `compaction.provider_request`. It and each later request that holds the summary carry the `compact-2026-09-04` beta header.
+The API is not asked in these cases, and `providerFailure` has `notAsked: true`:
+
+- The compaction request has no saved state.
+- The compaction keeps no turns, such as a `before` compaction with `previousExchanges: 0`.
+- The history starts with a `system` message.
+- The part to compact does not end with a finished reply to a message or a tool result.
+
+The API can also refuse a summary request, or answer it with no summary, for example when Claude calls a tool in its place. Haiku 5.5 at `low` did so in 3 of 9 runs where the part to summarize was one question and the profile had an answer tool. Sonnet 5.6 and Opus 5.6 did not (probed 2026-12-27).
+In all these cases the compactor writes the summary, the kept turns go back with no thinking, and `providerFailure` on the result says why. The empty answer's tokens count in the compaction's `tokens`.
+
+The API stores no conversation. A request that has a checkpoint and lacks the history it covers fails with a `request` error.
+On the last step of `atStepLimit: 'answer'`, the tools stay in the request, because the signatures are bound to them.
+The request then ends with the label `turn.last_step`, which tells Claude to answer now. Without it, Sonnet 5.6 and Opus 5.6 ended the turn with no words (probed 2026-12-27). The checkpoint keeps the note, so later requests send it again.
+A text turn also sends `tool_choice: none` on that step. A structured turn does not, because Claude answers through a tool and these models refuse a forced one. The tools also stay in the request when the loop guard closes one ([Loop guard](./kernel.md#loop-guard)). Claude can then still call the closed tool, and the kernel refuses that call with the failure `tool_failing`.
+If Claude calls a tool that the last step withdrew, the kernel refuses the call with the failure `not_offered`, and the turn stops with `step_limit`.
+Haiku 5.5 at `low` can answer in text, without the answer tool, on the turn after such a step (4 of 9 test runs, probed 2026-12-27). Set `outputs.validation.maxRetries` to at least `1`: with one retry, all 12 runs gave the structured answer.
+
+An object that names its fields and says nothing of others goes out closed. A constraint that the API refuses, such as `maximum`, moves into the field's description. Theorem still checks the reply against the full schema.
+The API refuses an object that allows extra fields, a record, a tuple, and a value with no type, and its error names the part it refused (probed 2026-12-26). It also refuses a `oneOf` beside an `anyOf` (probed 2026-12-27).
+A call id with a character that the API refuses goes out as `hex_` and the id's bytes, so two ids never become one.
+The API takes tool names of up to 128 letters, digits, `_`, and `-`, and refuses any other character, such as a dot.
+The protocol sends JPEG, PNG, GIF, and WebP images, PDF files, and text files: `text/*`, JSON, JavaScript, and Python. An image goes out under the type that its own bytes name.
+Any other file, such as audio or video, ends the call before it is sent, with an `unsupported` error whose `refusedMedia` names the type. If the profile's `resumption.autoContinue` lists `provider_error`, the turn goes on without that file and `done.mediaRefused` names it. If not, the turn ends.
+A `system` message at the start of the history joins the system instruction. It holds text only, and a file in it fails with a `request` error.
+A `system` message after the start of the history goes out on the user's side.
+Built-in web search and the API's other server tools are not available through this protocol.
+
+`automatic` caching marks two places: the end of the request, which moves with the chat, and the system instruction. Another chat with the same tools and instruction reads the second one, and so does the first request after a compaction. `system` marks the instruction only.
+The API caches a prompt only from a minimum length: 512 tokens on Sonnet 5.6, Opus 5.6, and Haiku 5.5. It gives no error for a shorter one.
+A compaction's summary request reads the cache too. The exception is a structured profile with no tools: the API refuses an output format on that request, and a request without the format reads none of the cache (probed 2026-12-27).
+Each tool sets `eager_input_streaming`, so a long argument arrives as `tool_draft` events while Claude writes it. A request that does not stream sets it too, because the thinking signatures are bound to it (probed 2026-12-27). The call runs only after the reply ends with `tool_use`.
+
+`TurnTokens.input` includes the tokens that the API read from its cache and wrote to it. `cacheWrite1h` is the part of `cacheWrite` that the API keeps for an hour.
+The API reports no cost, so the provider's price table estimates one.
+A stream reports its prompt tokens when it opens. If it then breaks off or is stopped, the call still reports them. Its output is estimated, and `cost.partial` is `true` because the cost covers the prompt alone.
 
 ## OpenRouter
 
@@ -555,6 +640,7 @@ Use a speech profile to resolve voice, format, and media settings before the pro
 | `geminiInteractions` | Interactions output audio |
 
 Protocols preserve native media details and convert supported raw PCM to WAV.
+A speech call's estimated cost follows the rule of every other call: if the provider did not report a side's tokens, `cost.partial` is `true`, because `usd` leaves that side out.
 
 When `/audio/speech` answers with a binary body, default framing copies
 `X-Generation-Id` onto the row as `id`. `openAi` speech (and `openRouterOpenAi`
@@ -580,6 +666,7 @@ Supply credentials through host options. Keep credential values and resolver fun
 The host resolver owns caching and refresh. Binding slot overrides take precedence over registration defaults.
 Fallback requires an explicitly configured slot. The kernel moves to it once, after a `rate_limit` or `busy` failure before the first event.
 It moves only when the vault holds the fallback slot. After an `auth` failure, it drops the cached signer and tries once more.
+The kernel does not follow a redirect, because the key would go to the new host. A 3xx answer fails the call with `unsupported`.
 Vault lookup reads only own properties. An inherited primary entry is missing; an inherited fallback entry is never tried.
 
 Resolver failures and invalid values produce authentication failures without credential values in the diagnostic.
@@ -601,8 +688,10 @@ The kernel creates the checkpoint envelope and history hash. The protocol suppli
 | `keySlot` | The slot of the key that wrote the state |
 | `compatibilityKey` | Hash of the connection and the options the protocol keys its state on |
 | `coveredHistoryLength`, `coveredHistoryHash` | Portable history prefix represented by the native state, up to and including the step's own reply (its text, then its tool calls), as the turn's history holds it |
+| `coveredMessageHashes` | A hash of each covered message, for a protocol whose continuation has `upTo` |
 | `data` | Protocol state validated by its continuation schema |
 | `wireCallIds` | Optional map from Theorem tool-call IDs to upstream IDs |
+| `refusedMedia` | The file types that the provider named as unreadable (`types`), and its reasons (`said`). The next turn on the same provider and model leaves such files out of the history before its first call |
 
 Pass `providerState` with history on the next turn or session request.
 Successful turn completion returns `providerState`. Live `provider_checkpoint` events contain the checkpoint and covered portable `history`.
@@ -611,6 +700,8 @@ Interface helpers retain checkpoints separately from displayed history. A branch
 Protocol, provider, model, version, connection, key slot, or covered-history changes cause a mismatch.
 A change to the binding's `limits` keeps the checkpoint, because limits do not change what the state means.
 The kernel rebuilds from portable history and emits `provider_warning` with `provider_state_rebuilt` and the reason.
+A protocol reports saved thinking that it could not send behind a new system text or new tools with `promptChanged: true` on its `done` event. The kernel then emits the same warning with the reason `prompt_changed`, and saves the new state.
+When only the history changed and the protocol has `upTo`, the kernel keeps the state for the messages before the first change. It emits the warning only if a reply follows the change.
 A key fallback starts without saved state. A request with a checkpoint and no history then fails, because the turn needs the conversation.
 Set `providerContinuation.history` to `provider` when the provider's stored conversation is the only history: pass `providerState` alone, and a request that also carries history is a mismatch.
 With `'stateless'`, a request that carries history or a checkpoint is refused, and completion returns no checkpoint.
@@ -628,9 +719,9 @@ The root also exports the default-scope registry functions, the binding schemas,
 
 | Group | Symbols |
 | --- | --- |
-| Providers | `defineProvider`, `createProviderRegistry`, `Provider`, `ProviderDefinition`, `Registration`, `RegisteredProvider`, `ProviderRegistry`, `geminiProvider`, `openRouterProvider`, `typesafeProvider`, `localProvider` |
+| Providers | `defineProvider`, `createProviderRegistry`, `Provider`, `ProviderDefinition`, `Registration`, `RegisteredProvider`, `ProviderRegistry`, `anthropicProvider`, `geminiProvider`, `openRouterProvider`, `typesafeProvider`, `localProvider` |
 | Sign-in | `bearer`, `header`, `query`, `Authorize`, `Signer`, `Outgoing`, `Serve`, `endpointUrlSchema` |
-| Protocols | `defineProtocol`, `extendProtocol`, `carriesTo`, `modelOptions`, `geminiInteractions`, `geminiLive`, `geminiEmbeddings`, `openAi`, `openRouterOpenAi`, `openRouterImages`, `openRouterTranscriptions`, `OpenRouterTranscriptionsOptions`, `openRouterDecisions`, `openRouterEmbeddings`, `ollamaEmbeddings`, `embeddingModelLimits`, `systemOne`, `turnStopFromOpenAiFinishReason`, `turnStopFromInteractionStatus`, `wireInteractionPart`, `CACHE_MODES`, `CACHE_TTLS`, `CacheSpec`, `CacheMode`, `CacheTtl`, `Protocol`, `ProtocolDefinition`, `ProtocolExtension`, `ExtensionBodyAt`, `ExtensionReader`, `ModelProfileType` |
+| Protocols | `defineProtocol`, `extendProtocol`, `carriesTo`, `modelOptions`, `anthropicMessages`, `geminiInteractions`, `geminiLive`, `geminiEmbeddings`, `openAi`, `openRouterOpenAi`, `openRouterImages`, `openRouterTranscriptions`, `OpenRouterTranscriptionsOptions`, `openRouterDecisions`, `openRouterEmbeddings`, `ollamaEmbeddings`, `embeddingModelLimits`, `systemOne`, `turnStopFromOpenAiFinishReason`, `turnStopFromInteractionStatus`, `wireInteractionPart`, `CACHE_MODES`, `CACHE_TTLS`, `CacheSpec`, `CacheMode`, `CacheTtl`, `Protocol`, `ProtocolDefinition`, `ProtocolExtension`, `ExtensionBodyAt`, `ExtensionReader`, `ModelProfileType` |
 | Protocol operations | `ProtocolContext`, `ProtocolOperations`, `ProtocolRequest`, `ProtocolSession`, `ProtocolSocket`, `ProtocolEvent`, `ProtocolContentEvent`, `SendInit`, `UpstreamFailure`, `Continuation`, `DecisionCall`, `EmbeddingCall`, `EmbeddingMediaKind`, `EmbeddingModelLimits`, `LiveToolResult` |
 | Model bindings | `ModelBinding`, `DecisionModelBinding` |
 | Provider data | `JsonValue`, `JsonObject`, `jsonValueSchema`, `jsonObjectSchema`, `PriceTable`, `ModelPrice`, `Rates` |
@@ -723,6 +814,18 @@ The root also exports the default-scope registry functions, the binding schemas,
         {
           "kind": "contract_test",
           "path": "tests/kernel/protocols/protocols.test.ts"
+        }
+      ]
+    },
+    "Anthropic": {
+      "supports": [
+        {
+          "kind": "source",
+          "path": "src/providers/anthropic/protocol.ts"
+        },
+        {
+          "kind": "contract_test",
+          "path": "tests/providers/anthropic/protocol.test.ts"
         }
       ]
     },

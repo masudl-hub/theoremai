@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { registerProfile, registerTool, type StageContext, type TurnEvent } from '../../mod.ts';
 import { TheoremError } from '../../src/guardrails/error.ts';
 import { ToolFailed } from '../../src/kernel/tools/failed.ts';
-import type { TurnModel } from '../../src/kernel/types.ts';
+import type { ModelRequest, TurnModel } from '../../src/kernel/types.ts';
 import { toolEventsOf } from '../fixtures/events.ts';
 import { geminiModels } from '../fixtures/models.ts';
 
@@ -72,6 +72,14 @@ registerProfile({
 });
 registerProfile({
   ...base,
+  id: 'loop_last_step',
+  identity: { handle: 'loop_last_step', system: 'You help.' },
+  maxSteps: 5,
+  turnBehaviour: { atStepLimit: 'answer' },
+  tools: { allow: ['loop_lookup', 'loop_other'], loopGuard: { toolFailures: 3 } },
+});
+registerProfile({
+  ...base,
   id: 'loop_open',
   identity: { handle: 'loop_open', system: 'You help.' },
   tools: { allow: ['loop_lookup', 'loop_other'] },
@@ -80,12 +88,12 @@ registerProfile({
 type Call = { name: string; arguments: Record<string, unknown> };
 
 /** A model that makes each step's calls in order, then answers. */
-function scripted(steps: readonly (readonly Call[])[], offered: string[][] = []): TurnModel {
+function scripted(steps: readonly (readonly Call[])[], requests: ModelRequest[] = []): TurnModel {
   let step = 0;
   return {
     async *complete(request) {
       await Promise.resolve();
-      offered.push((request.wireTools ?? []).map(({ name }) => name));
+      requests.push(request);
       const calls = steps[step];
       step += 1;
       if (!calls) {
@@ -153,9 +161,11 @@ Deno.test('a failed call stays refused when only its own tool worked, on other i
 });
 
 /** The tools each model step was offered, and what `before_end` was told is closed. */
+const namesOf = (tools: ModelRequest['wireTools']) => tools?.map(({ name }) => name);
+
 async function offeredTools(steps: readonly (readonly Call[])[]) {
   ran.length = 0;
-  const offered: string[][] = [];
+  const requests: ModelRequest[] = [];
   const closed: StageContext['closedTools'][] = [];
   const request = {
     profile: 'loop_guarded',
@@ -166,8 +176,9 @@ async function offeredTools(steps: readonly (readonly Call[])[]) {
     },
   };
   const events: TurnEvent[] = [];
-  for await (const event of runTurn(request, scripted(steps, offered))) events.push(event);
+  for await (const event of runTurn(request, scripted(steps, requests))) events.push(event);
   const refused = toolEventsOf(events, 'error').map((error) => error.failure.code);
+  const offered = requests.map(({ wireTools }) => namesOf(wireTools) ?? []);
   return { offered, closed, refused };
 }
 
@@ -184,6 +195,41 @@ Deno.test("a closed tool leaves the model's list, a call to it is refused, and b
   assertEquals(ran, ['bad', 'bad', 'bad', 'other']);
   assertEquals(refused, ['no_item', 'no_item', 'no_item', 'tool_failing']);
   assertEquals(closed, [['loop_lookup']]);
+});
+
+Deno.test('a closed tool and the last step each give their own reason, and keep the whole list declared', async () => {
+  ran.length = 0;
+  const requests: ModelRequest[] = [];
+  const steps = [
+    [lookup('bad', '1')],
+    [lookup('bad', '2')],
+    [lookup('bad', '3')],
+    [lookup('good')],
+    [lookup('good'), other],
+  ];
+  const events = await Array.fromAsync(
+    runTurn({ profile: 'loop_last_step', input: { text: 'Find it.' } }, scripted(steps, requests)),
+  );
+  const both = ['loop_lookup', 'loop_other'];
+  assertEquals(
+    requests.map((request) => [
+      namesOf(request.wireTools) ?? [],
+      namesOf(request.declaredTools),
+      request.lastStepNote !== undefined,
+    ]),
+    [
+      [both, undefined, false],
+      [both, undefined, false],
+      [both, undefined, false],
+      [['loop_other'], both, false],
+      [[], both, true],
+    ],
+  );
+  assertEquals(ran, ['bad', 'bad', 'bad']);
+  assertEquals(
+    toolEventsOf(events, 'error').map((error) => error.failure.code),
+    ['no_item', 'no_item', 'no_item', 'tool_failing', 'not_offered', 'not_offered'],
+  );
 });
 
 Deno.test('a tool closed in a step is back when a later call of that step works', async () => {

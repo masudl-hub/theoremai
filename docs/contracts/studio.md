@@ -34,6 +34,8 @@ Scripted live guardrail probes supply fixture credentials only for the selected 
 Registered adapters can use object methods or class prototype methods. The kernel retains their method receivers for the run.
 Replacing a scope registration affects later runs. It does not replace an active run's captured adapter contract.
 
+A Studio chat compacts as an app's chat does. After a reply, `compactHistory` gets what that turn ran with (`compactedTurn`), so a compaction with `writer: 'provider'` can keep the model's thinking.
+
 While a project's edits are unsaved, the saved agent and the edited agent run side by side under one composer. The composer takes its controls from the edited agent, and only enters what is typed: each side does with it what its own composer would. An idle side sends, a busy side queues, and a steer goes to each side whose running turn takes one. The composer's model control lists each side's own models and efforts in two columns, and a pick stays on that side, so the two can run different models. A side offers only what its profile offers, and a side that cannot take a file refuses that turn in its own pane. With no pick, each side runs its own default.
 
 Exported agent handoffs ask the builder to supply shared atomic session storage when deployment uses several server instances.

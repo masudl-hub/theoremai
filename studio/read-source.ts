@@ -927,6 +927,7 @@ function bindingOf(
     compactAt: typeof compaction?.compactAt === 'number' ? compaction.compactAt : undefined,
     compactKeep: whole(compaction?.previousExchanges),
     compactMeter: text(compaction?.meter) as ModelBindingDraft['compactMeter'],
+    compactWriter: text(compaction?.writer) as ModelBindingDraft['compactWriter'],
     compactWith: compactWith
       ? compactorKey(compactWith, agentKeyOf, `models.${modelId}.compaction.profile`, spans)
       : '',

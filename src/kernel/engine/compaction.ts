@@ -1,7 +1,10 @@
 import { type LabelOverrides, labelText } from '../../guardrails/labels.ts';
 import { landedInReply } from '../../guardrails/tool-fence.ts';
+import type { ProviderCheckpoint, ProviderWarning } from '../checkpoint.ts';
+import { summaryMessage } from '../interaction-parts.ts';
 import { mediaChannelForMime } from '../registry/catalog.ts';
 import type {
+  CompactedTurn,
   CompactionFailure,
   CompactionMeter,
   CompactionResult,
@@ -11,8 +14,10 @@ import type {
   Profile,
   TurnHistoryMessage,
   TurnInput,
+  TurnRequest,
   TurnTokens,
 } from '../types.ts';
+import type { Equals } from '../util/exact-type.ts';
 import { loadTokenEstimator } from './token-estimate.ts';
 
 /** A history divided into the messages to compact and the messages to keep. */
@@ -31,6 +36,67 @@ export interface CompactionTokens {
    * Always 0 for host-supplied and provider-reported counts.
    */
   unknownMedia: number;
+}
+
+/**
+ * Whether a compaction takes each field of its turn's request.
+ *
+ * invariant: Every field a turn request has is answered here, so a new one does not compile until
+ * someone says whether it changes the prompt or the tools that saved thinking is bound to.
+ */
+const FROM_TURN = {
+  background: true,
+  builtInArgs: true,
+  conversationId: true,
+  effort: true,
+  execution: true,
+  host: true,
+  metadata: true,
+  model: true,
+  options: true,
+  path: true,
+  projectId: true,
+  promoted: true,
+  sessionPermissions: true,
+  system: true,
+  answersHeldCall: false,
+  continuation: false,
+  continueFrom: false,
+  credentials: false,
+  fetch: false,
+  input: false,
+  labelName: false,
+  lateResults: false,
+  links: false,
+  now: false,
+  onAgentCall: false,
+  onEvent: false,
+  onStage: false,
+  pageExecution: false,
+  profile: false,
+  providerState: false,
+  resolveHost: false,
+  sessionId: false,
+  signal: false,
+  speech: false,
+  stepsTaken: false,
+  traceparent: false,
+} as const satisfies Record<keyof TurnRequest, boolean>;
+type TakenFromTurn = {
+  [K in keyof TurnRequest]-?: (typeof FROM_TURN)[K] extends true ? K : never;
+}[keyof TurnRequest];
+true satisfies Equals<TakenFromTurn, Exclude<keyof CompactedTurn, 'input'>>;
+
+/**
+ * What a compaction takes from the turn it follows. Spread it into a `compactHistory` request, so
+ * that a provider that writes the summary itself reads the prompt and tools the turn ran with.
+ */
+export function compactedTurn(turn: CompactedTurn): CompactedTurn {
+  const taken = Object.entries(turn).filter(
+    ([key, value]) => value !== undefined && FROM_TURN[key as keyof TurnRequest],
+  );
+  const options = turn.input?.options;
+  return { ...Object.fromEntries(taken), ...(options ? { input: { options } } : {}) };
 }
 
 /** Effective meter; defaults to `'history'`. */
@@ -171,6 +237,25 @@ function isCompactionSummary(message: TurnHistoryMessage): boolean {
   return message.metadata?.compactionSummary === true;
 }
 
+/**
+ * The split a provider's own summary is written for: it ends before the model's last reply, which
+ * is kept word for word. `undefined` where there is no such place.
+ *
+ * why: The provider is then asked about exactly the conversation that reply was written to, so the
+ * reply's thinking, and that of the messages after it, stays good behind the summary.
+ * A system message goes with the prompt, and one that is summarized would change the prompt the kept
+ * thinking was written behind.
+ */
+export function providerSplit(split: CompactionSplit): CompactionSplit | undefined {
+  const { toCompact, toRetain } = split;
+  const reply = toCompact.at(-1);
+  const asked = toCompact.at(-2);
+  if (toRetain.length === 0 || toCompact[0]?.role === 'system') return undefined;
+  if (reply?.role !== 'assistant' || reply.tool_calls?.length) return undefined;
+  if (!asked || asked.role === 'assistant') return undefined;
+  return { toCompact: toCompact.slice(0, -1), toRetain: [reply, ...toRetain] };
+}
+
 function textPart(text: string): InteractionPart {
   return { type: 'text', text };
 }
@@ -245,9 +330,23 @@ export function compactorHistory(
 }
 
 /** What the compactor returned: a summary, or why there is none. */
-export type CompactorRun =
-  | { summary: string; droppedMedia: number; tokens?: TurnTokens }
-  | { failure: CompactionFailure; droppedMedia: number; tokens?: TurnTokens };
+export type CompactorRun = {
+  /** Why the provider's own summary failed, when the compactor ran in its place. */
+  providerFailure?: CompactionFailure;
+} & (
+  | {
+      summary: string;
+      droppedMedia: number;
+      tokens?: TurnTokens;
+      /** The state for the summary and the kept messages, when the provider wrote the summary itself. */
+      providerState?: ProviderCheckpoint;
+      /** Why the kept messages' thinking was left out of that state. */
+      providerWarning?: ProviderWarning;
+      /** The split the provider's summary was written for. */
+      split?: CompactionSplit;
+    }
+  | { failure: CompactionFailure; droppedMedia: number; tokens?: TurnTokens }
+);
 
 /**
  * The history after one compaction. A failed compactor never leaves a hollow
@@ -261,22 +360,21 @@ export function compactionResult(
   tokens: number,
   spec: CompactionSpec,
 ): CompactionResult {
+  const { toCompact, toRetain } = ('summary' in run && run.split) || split;
   const shared = {
-    toCompact: split.toCompact,
+    toCompact,
     droppedMedia: run.droppedMedia,
     ...(run.tokens ? { tokens: run.tokens } : {}),
+    ...(run.providerFailure ? { providerFailure: run.providerFailure } : {}),
   };
   if ('summary' in run) {
-    const summary: TurnHistoryMessage = {
-      role: 'assistant',
-      content: run.summary,
-      metadata: { compactionSummary: true },
-    };
     return {
       ...shared,
       outcome: 'compacted',
       summary: run.summary,
-      history: [summary, ...split.toRetain],
+      history: [summaryMessage(run.summary), ...toRetain],
+      ...(run.providerState ? { providerState: run.providerState } : {}),
+      ...(run.providerWarning ? { providerWarning: run.providerWarning } : {}),
     };
   }
   if (tokens > spec.maxTokens) {
@@ -284,13 +382,13 @@ export function compactionResult(
       ...shared,
       outcome: 'dropped',
       failure: run.failure,
-      history: [...split.toCompact.filter(isCompactionSummary), ...split.toRetain],
+      history: [...toCompact.filter(isCompactionSummary), ...toRetain],
     };
   }
   return {
     ...shared,
     outcome: 'deferred',
     failure: run.failure,
-    history: [...split.toCompact, ...split.toRetain],
+    history: [...toCompact, ...toRetain],
   };
 }

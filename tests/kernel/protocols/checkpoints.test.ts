@@ -95,6 +95,65 @@ Deno.test('a checkpoint written for anything else is dropped with the reason', a
   );
 });
 
+/** Keeps one line per message, so the lines before a change are still good. */
+const lines = defineProtocol({
+  id: 'lines',
+  name: 'Lines',
+  description: 'Keeps a line per message.',
+  endpoints: { text: '/turn' },
+  operationNames: { text: 'chat' },
+  options: z.strictObject({}),
+  continuation: {
+    version: 1,
+    schema: z.array(z.string()),
+    upTo: (state, length) => (length > 0 ? state.slice(0, length) : undefined),
+  },
+  create: () => ({}),
+});
+const partial = registry.register(
+  defineProvider({
+    id: 'partial',
+    name: 'Partial',
+    description: 'A test host that keeps lines.',
+    key: z.string(),
+    authorize: bearer(),
+    serves: () => [{ protocol: lines, baseUrl: 'https://partial.test' }],
+  }),
+  { keySlot: 'slot_a' },
+);
+
+Deno.test('a protocol that can go on from part of its state keeps what came before a change', async () => {
+  const model = partial.model(lines, 'm-1');
+  const said: TurnHistoryMessage[] = [
+    ...history,
+    { role: 'user', content: 'more' },
+    { role: 'assistant', content: 'sure' },
+  ];
+  const saved = ['l-0', 'l-1', 'l-2', 'l-3'];
+  const checkpoint = await checkpointProviderState(partial, model, 'slot_a', saved, said);
+  assertEquals(checkpoint?.coveredMessageHashes?.length, 4);
+  const edited: TurnHistoryMessage[] = [
+    ...said.slice(0, 2),
+    { role: 'user', content: 'edited' },
+    ...said.slice(3),
+  ];
+  const restored = await restoreProviderState(partial, model, checkpoint, edited);
+  assertEquals([restored.state, restored.covered], [['l-0', 'l-1'], 2]);
+  assertEquals(restored.warning?.reason, 'history_changed');
+  assertEquals(await restoreProviderState(partial, model, restored.cut, edited), {
+    state: ['l-0', 'l-1'],
+    covered: 2,
+  });
+
+  const shorter = await restoreProviderState(partial, model, checkpoint, said.slice(0, 2));
+  assertEquals([shorter.state, shorter.warning], [['l-0', 'l-1'], undefined]);
+
+  const first: TurnHistoryMessage[] = [{ role: 'user', content: 'new' }, ...said.slice(1)];
+  assertEquals(await restoreProviderState(partial, model, checkpoint, first), {
+    warning: { code: 'provider_state_rebuilt', reason: 'history_changed' },
+  });
+});
+
 Deno.test('a provider-held conversation is the checkpoint alone; a stateless one carries none', async () => {
   const checkpoint = await checkpointProviderState(us, binding, 'slot_a', { id: 'c-1' }, history);
   const policy = { history: 'provider' } as const;

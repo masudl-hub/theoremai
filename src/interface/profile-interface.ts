@@ -7,6 +7,7 @@ import type { Equals } from '../kernel/util/exact-type.ts';
 import {
   COMPACTION_METERS,
   COMPACTION_TIMINGS,
+  COMPACTION_WRITERS,
   CONTEXT_SENDERS,
   CONTINUE_STOP_KINDS,
   LIVE_ACTIVITY_HANDLINGS,
@@ -43,6 +44,7 @@ const modelBinding = z.object({
       profile: z.string().optional(),
       timing: z.enum(COMPACTION_TIMINGS),
       meter: z.enum(COMPACTION_METERS).optional(),
+      writer: z.enum(COMPACTION_WRITERS).optional(),
     })
     .optional(),
   limits: z

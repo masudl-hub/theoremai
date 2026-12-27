@@ -275,6 +275,7 @@ const graph = {
         'tests/kernel/protocols/checkpoints.test.ts',
         'tests/providers/providers.test.ts',
         'tests/providers/create-provider.test.ts',
+        'tests/providers/registered-anthropic.test.ts',
         'tests/providers/registered-openrouter.test.ts',
         'tests/providers/embeddings-protocol.test.ts',
         'tests/providers/gemini/interactions-protocol.test.ts',
@@ -286,6 +287,10 @@ const graph = {
         'tests/providers/google/live/stream.test.ts',
         'tests/providers/open-ai/protocol.test.ts',
         'tests/providers/open-ai/speech-response-id.test.ts',
+        'tests/providers/anthropic/conversations.test.ts',
+        'tests/providers/anthropic/models.test.ts',
+        'tests/providers/anthropic/protocol.test.ts',
+        'tests/providers/anthropic/schema.test.ts',
         'tests/providers/openrouter/protocol.test.ts',
         'tests/providers/openrouter/images-protocol.test.ts',
         'tests/providers/openrouter/openai/compat.test.ts',
@@ -303,6 +308,7 @@ const graph = {
         'Registered providers',
         'Model bindings',
         'Protocol contract',
+        'Anthropic',
         'OpenRouter',
         'Google Interactions',
         'Google Live',
@@ -316,6 +322,14 @@ const graph = {
         {
           paths: ['src/providers/mod.ts', 'src/providers/*/provider.ts'],
           sections: ['Registered providers', 'Package boundary'],
+        },
+        {
+          paths: [
+            'src/providers/anthropic/protocol.ts',
+            'src/providers/anthropic/messages.ts',
+            'src/providers/anthropic/schema.ts',
+          ],
+          sections: ['Anthropic'],
         },
         {
           paths: [

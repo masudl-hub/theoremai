@@ -18,6 +18,8 @@
 import type { RefText } from '@theoremjs/agents';
 import {
   attachmentsRefused,
+  type CompactedTurn,
+  type CompactionResult,
   defaultKernelScope,
   type GateReference,
   type LabelOverrides,
@@ -53,6 +55,7 @@ import {
   type TranscriptBlock,
   type UserTurnDraft,
   type UserTurnHistoryMedia,
+  userMessageRefused,
   withClientRenderables,
   withoutClientRenderables,
 } from '@theoremjs/agents/interface';
@@ -606,19 +609,33 @@ export type ReplyTurn = {
  */
 export type ReplyRead = { host?: unknown };
 
+/**
+ * The history a saved reply says is due for compaction, as `compactHistory` takes it: beside the
+ * fields below, everything a compaction takes from the turn the reply ran.
+ */
+export type ReplyCompaction = CompactedTurn & {
+  /** The history the reply was given. */
+  history: TurnHistoryMessage[];
+  /** The person's message and the reply, which stay as they are after it. */
+  following: TurnHistoryMessage[];
+  tokens: number;
+  /** The checkpoint the reply left, for `history` and `following`. */
+  providerState?: ProviderCheckpoint;
+};
+
 /** What a reply's model run takes from the host. */
 export type ReplyRunner = {
   /** The reply's events for one run (`runTurn` with the host's own options). */
   run(turn: ReplyTurn): AsyncIterable<TurnEvent>;
+  /** What a compaction takes from the last turn `run` ran: `compactedTurn` of its request. */
+  ran(): CompactedTurn;
   /**
    * Compacts history the profile says is due for it after a reply
-   * (`done.compaction.needed`): the compacted history, or undefined to keep it.
+   * (`done.compaction.needed`): what `compactHistory` returns, or undefined to keep it.
    */
   compact(
-    history: TurnHistoryMessage[],
-    tokens: number,
-    model: string | undefined,
-  ): Promise<TurnHistoryMessage[] | undefined>;
+    due: ReplyCompaction,
+  ): Promise<Pick<CompactionResult, 'history' | 'providerState'> | undefined>;
   model?: string;
   effort?: string;
   stated?: StatedTurn;
@@ -681,7 +698,7 @@ export type ReplySaving = {
    */
   written?: (appended: readonly TranscriptBlock[]) => Promise<void>;
   /** The app's compaction, in place of the runner's. What it throws is reported. */
-  compact?: (signal: { history: TurnHistoryMessage[]; tokens: number }) => Promise<void>;
+  compact?: (due: ReplyCompaction) => Promise<void>;
   /** Reports an error the save does not throw. */
   report: (err: unknown) => void;
 };
@@ -689,6 +706,8 @@ export type ReplySaving = {
 /** A reply in progress: the history it was given, and its events. */
 type Reply = {
   base: TurnHistoryMessage[];
+  /** The history without the message this reply answers: what a guardrail's refusal of it leaves. */
+  beforeMessage?: TurnHistoryMessage[];
   events: TurnEvent[];
   /** How many of `events` `base` already holds. */
   baseEvents: number;
@@ -704,8 +723,17 @@ function newReply(base: TurnHistoryMessage[]): Reply {
   return { base, events: [], baseEvents: 0, workedMs: 0, idPrefix: `turn-${crypto.randomUUID()}` };
 }
 
-/** The model's history once the reply's events enter it. */
+/**
+ * The model's history once the reply's events enter it. A message a guardrail refused leaves it:
+ * the model never read it, and its words would be read again on every later turn.
+ */
 function replyHistory(reply: Reply): TurnHistoryMessage[] {
+  const { beforeMessage, events } = reply;
+  if (
+    beforeMessage &&
+    events.some((e) => e.type === 'guardrail' && userMessageRefused(e.guardrail))
+  )
+    return beforeMessage;
   return appendAssistantEventsToHistory(reply.base, reply.events.slice(reply.baseEvents));
 }
 
@@ -796,6 +824,7 @@ function failed(
   const events = unread(reply.events);
   const next = committed(host, conversation, {
     base: from.base,
+    ...(reply.beforeMessage ? { beforeMessage: reply.beforeMessage } : {}),
     events,
     baseEvents: unread(reply.events.slice(0, from.baseEvents)).length,
     workedMs: reply.workedMs,
@@ -960,7 +989,7 @@ async function* runReply(
   if (end.ended !== 'committed' || !current) return;
   const compaction = compactionDue(settled.events);
   if (!compaction || !(await held())) return;
-  const compacted = await compactedAfter(host, current, settled, compaction, runner, withMessage);
+  const compacted = await compactedAfter(host, current, compaction, runner, input);
   if (compacted) yield* refLine(compacted);
 }
 
@@ -978,24 +1007,36 @@ function compactionDue(events: readonly TurnEvent[]) {
 async function compactedAfter(
   host: ConversationHost,
   opened: OpenedConversation,
-  reply: Reply,
   signal: NonNullable<ReturnType<typeof compactionDue>>,
   runner: ReplyRunner,
-  withMessage: (history: TurnHistoryMessage[]) => TurnHistoryMessage[],
+  input: TurnInput,
 ): Promise<OpenedConversation | undefined> {
+  const { conversation } = opened;
+  const due: ReplyCompaction = {
+    history: signal.history,
+    // invariant: The saved history starts with the messages the run was given, a paused reply's included.
+    following: conversation.history.slice(input.history?.length ?? 0),
+    tokens: signal.tokens,
+    ...runner.ran(),
+    ...(conversation.providerState ? { providerState: conversation.providerState } : {}),
+  };
   if (runner.saving?.compact) {
     // invariant: The app's compaction is its own write; this reply writes nothing more.
     try {
-      await runner.saving.compact({ history: signal.history, tokens: signal.tokens });
+      await runner.saving.compact(due);
     } catch (err) {
       runner.saving.report(err);
     }
     return undefined;
   }
-  const compacted = await runner.compact(signal.history, signal.tokens, runner.model);
+  const compacted = await runner.compact(due);
   if (!compacted) return undefined;
-  const history = replyHistory({ ...reply, base: withMessage(compacted), baseEvents: 0 });
-  return save(host, opened, { ...opened.conversation, history });
+  const { history, providerState } = compacted;
+  return save(host, opened, {
+    ...conversation,
+    history,
+    ...(providerState ? { providerState } : {}),
+  });
 }
 
 /** The person's new message, as the host checked it: its blocks, its media, and the kernel's input. */
@@ -1285,7 +1326,10 @@ export async function* messageReply(args: {
   // invariant: The reply runs on `base`'s history, so its turn takes what `base`'s read said beside it.
   if (base.host !== undefined) opened = { ...opened, host: base.host };
   yield* refLine(opened, 'posted');
-  const reply = newReply(withMessage(conversation.history));
+  const reply = {
+    ...newReply(withMessage(conversation.history)),
+    beforeMessage: conversation.history,
+  };
   yield* runReply(
     host,
     opened,

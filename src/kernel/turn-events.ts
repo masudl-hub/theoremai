@@ -250,8 +250,9 @@ export interface TurnCost {
   /** What the upstream model vendor charged the provider, when the provider reports it. */
   upstreamUsd?: number;
   /**
-   * Set on a sum (`sumTokens`) when some summed calls reported a cost and
-   * others did not: `usd` covers only the calls that did.
+   * Set when `usd` leaves something out. On one call, the provider did not report every side, so a
+   * stream that broke off is priced on its prompt alone. On a sum (`sumTokens`), some summed calls
+   * have no cost, or a partial one.
    */
   partial?: true;
   /**
@@ -302,6 +303,8 @@ export interface TurnTokens {
   cached?: number;
   /** Share of `input` written into provider cache. */
   cacheWrite?: number;
+  /** Share of `cacheWrite` the provider keeps for an hour, where it bills that apart. */
+  cacheWrite1h?: number;
   total: number;
   cost?: TurnCost;
   /**
@@ -335,6 +338,7 @@ const turnTokens = z.object({
   toolUse: z.number().optional(),
   cached: z.number().optional(),
   cacheWrite: z.number().optional(),
+  cacheWrite1h: z.number().optional(),
   total: z.number(),
   cost: turnCost.optional(),
   estimated: z.array(z.enum(TURN_TOKEN_SIDES)).optional(),
@@ -855,6 +859,7 @@ export interface ToolCallEdit {
  * - `complete` — `output`, as the person is shown it (read at `tool_shown_<kind>`); `awaiting`
  *   when it asked the user something; `parts` for what it returned beside its output: media
  *   the model read (`sent` when the person is shown it too) and references only the person sees;
+ *   `modelRead` is the places in `parts` the history replays to the model;
  *   `readBack` is the text the model reads back, after guardrails;
  *   `activityPast` is the tool's past activity label filled from its input and output, or its
  *   failed label when a `post_tool` handler asked for it (`labelFailed`).
@@ -878,6 +883,12 @@ export type ToolPhaseEvent = ToolPhaseBase &
         awaiting?: boolean;
         readBack?: string;
         parts?: ToolOutputPart[];
+        /**
+         * The places in `parts` of what the model read beside `readBack`, for the history to replay.
+         * A part the guards changed for the person alone is not among them, nor is a file of a tool
+         * with `keepsMedia: false`.
+         */
+        modelRead?: number[];
         /** The tool is hidden: the model read only `readBack`, none of the output or `parts`. */
         hidden?: true;
         activityPast?: string;
@@ -927,6 +938,7 @@ const toolPhaseEvent = z.discriminatedUnion('phase', [
     awaiting: z.boolean().optional(),
     readBack: z.string().optional(),
     parts: z.array(toolOutputPart).optional(),
+    modelRead: z.array(z.number().int().min(0)).optional(),
     hidden: z.literal(true).optional(),
     activityPast: z.string().optional(),
     tokens: turnTokens.optional(),
@@ -985,6 +997,7 @@ export interface CompactionSignal {
   promptTokens?: number;
   /** True when `promptTokens` is the token estimator's count — the provider reported none. */
   promptTokensEstimated?: boolean;
+  /** The history to compact. `forClient` leaves it empty for a visitor. */
   history: TurnHistoryMessage[];
 }
 const compactionSignal = z.object({
@@ -1010,6 +1023,11 @@ export interface CompactionFailure {
   empty?: true;
   /** Nothing in `toCompact` was left for it to read, so it did not run. */
   unreadable?: true;
+  /**
+   * The provider was not asked: this conversation holds no saved state of the model's, starts with a
+   * system message, or has no reply after a message or a tool result to keep.
+   */
+  notAsked?: true;
 }
 const compactionFailure = z.object({
   stop: z.enum(TURN_STOP_KINDS).optional(),
@@ -1017,23 +1035,41 @@ const compactionFailure = z.object({
   errorInternal: z.string().optional(),
   empty: z.literal(true).optional(),
   unreadable: z.literal(true).optional(),
+  notAsked: z.literal(true).optional(),
 });
 true satisfies Equals<z.infer<typeof compactionFailure>, CompactionFailure>;
 
 /** What one compaction did. The host keeps `history` from now on, whatever the outcome. */
 export interface CompactionResult {
   outcome: CompactionOutcome;
-  /** The messages the split handed to the compactor. */
+  /** The messages the summary covers, or that a failed compactor was given. */
   toCompact: TurnHistoryMessage[];
+  /** On a `compaction` event, `forClient` leaves it empty for a visitor. */
   history: TurnHistoryMessage[];
-  /** On `compacted`: the summary that replaced `toCompact`. */
+  /** On `compacted`: the summary that replaced `toCompact`. `forClient` strips it for a visitor. */
   summary?: string;
   /** On `deferred` and `dropped`. */
   failure?: CompactionFailure;
+  /**
+   * Why the provider gave no summary under `writer: 'provider'`: the compactor ran in its place, so
+   * the messages after the summary go back without the model's thinking.
+   */
+  providerFailure?: CompactionFailure;
+  /**
+   * The provider wrote the summary, but the messages after it go back without some or all of the
+   * model's thinking, and why.
+   */
+  providerWarning?: ProviderWarning;
   /** Media parts in `toCompact` the compactor's profile does not accept, left out of what it read. */
   droppedMedia: number;
   /** The compaction call's own usage. */
   tokens?: TurnTokens;
+  /**
+   * The provider state for `history`, when the provider wrote the summary itself. Save it in place
+   * of the one you hold: the messages after the summary keep the model's thinking only with it. `forClient` strips it
+   * for a visitor.
+   */
+  providerState?: ProviderCheckpoint;
 }
 
 /**
@@ -1073,6 +1109,7 @@ export interface MediaRefused {
 }
 
 export interface DoneBase {
+  /** What the host saves for the next turn. `forClient` strips it for a visitor. */
   providerState?: ProviderCheckpoint;
   /** The turn's summed usage (`sumTokens` over its `tokens` events). */
   tokens?: TurnTokens;
@@ -1488,8 +1525,11 @@ const TURN_EVENTS = {
     history: z.array(turnHistoryMessage),
     summary: z.string().optional(),
     failure: compactionFailure.optional(),
+    providerFailure: compactionFailure.optional(),
+    providerWarning: providerWarningSchema.optional(),
     droppedMedia: z.number(),
     tokens: turnTokens.optional(),
+    providerState: providerCheckpointSchema.optional(),
   }),
   evidence: z.object({
     type: z.literal('evidence'),

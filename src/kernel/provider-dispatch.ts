@@ -34,7 +34,7 @@ export function resolveRegisteredTurnModel(
     request?.input?.history,
   );
   return {
-    complete: turn.complete,
+    ...turn,
     forProfile: (id, model, req) => resolveRegisteredTurnModel(registry, id, model, options, req),
   };
 }

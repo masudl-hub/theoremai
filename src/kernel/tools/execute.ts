@@ -79,7 +79,7 @@ import {
 import { ToolFailed } from './failed.ts';
 import { type HandlerEventChecks, HandlerEvents } from './handler-events.ts';
 import { fetchToolMedia } from './image-fetch.ts';
-import { loopGuardFailure } from './loop-guard.ts';
+import { closedToolFailure, sameCallFailure } from './loop-guard.ts';
 import { formatToolFailureForModel, formatToolResult, frameToolFailure } from './model-text.ts';
 import { agentOutputSchema, markedFieldsIn, outputForModel } from './model-view.ts';
 import type {
@@ -103,7 +103,6 @@ import {
   modelResultFromOutput,
   outcomeFromUnauth,
   parseToolOutput,
-  readParts,
   refusedCredentialOutcome,
   resolveToolAuth,
   type SignedInSend,
@@ -153,7 +152,12 @@ export {
 } from './permission.ts';
 
 import { decidedAccessForCall } from './access.ts';
-import { checkedToolOutputParts, toolOutputPartIssues } from './output-parts.ts';
+import {
+  checkedToolOutputParts,
+  modelReadPlaces,
+  readParts,
+  toolOutputPartIssues,
+} from './output-parts.ts';
 import { type SchemaIssue, schemaIssueDetails } from './schema-issues.ts';
 import { UncheckedOutput } from './unchecked-output.ts';
 
@@ -398,6 +402,8 @@ interface ResultGuard {
   shown: (value: unknown) => Generator<TurnEvent, unknown>;
   /** The parts the person is shown, each read with a text file's bytes decoded; one a match blocks is left out. */
   shownParts: (parts: readonly ToolOutputPart[]) => Generator<TurnEvent, ToolOutputPart[]>;
+  /** false: the tool set `keepsMedia: false`. */
+  keepsMedia: boolean;
   /**
    * An output with its fields for the person read as the reply is (`clientRenderable`), or the
    * failure the call settles as when a match blocks them.
@@ -490,6 +496,7 @@ function completeEvent(
     outputRaw: unknown;
     modelResult: ModelToolResult;
     parts: readonly ToolOutputPart[];
+    keepsMedia: boolean;
     labels?: ToolLabels;
     labelName?: LabelName;
     labelFailed?: true;
@@ -497,6 +504,12 @@ function completeEvent(
   },
 ): TurnEvent {
   const { input, outputRaw, modelResult, parts, loadedTools } = settled;
+  // why: `keepsMedia: false` gives a file to the model on this call only, so no later turn replays it.
+  const read = (modelResult.hidden ? undefined : modelResult.parts) ?? [];
+  const modelRead = modelReadPlaces(
+    settled.keepsMedia ? read : read.filter((part) => part.type === 'text'),
+    parts,
+  );
   const activityPast = settled.labelFailed
     ? failedActivityOf(base)
     : pastActivity(settled.labels, input, outputRaw, settled.labelName);
@@ -505,6 +518,7 @@ function completeEvent(
     output: outputRaw,
     readBack: formatToolResult(modelResult),
     ...(parts.length ? { parts: [...parts] } : {}),
+    ...(modelRead.length ? { modelRead } : {}),
     ...(modelResult.hidden ? { hidden: true as const } : {}),
     ...(activityPast ? { activityPast } : {}),
     ...(loadedTools ? { loadedTools: [...loadedTools] } : {}),
@@ -640,6 +654,7 @@ function* settledComplete(
     outputRaw: shownOutput,
     modelResult,
     parts: yield* guard.shownParts(modelResult.media ?? []),
+    keepsMedia: guard.keepsMedia,
     labels: args.labels,
     labelName: args.labelName,
     ...(settled.labelFailed ? { labelFailed: true as const } : {}),
@@ -831,6 +846,7 @@ function resultGuard(
     };
   const shown = (value: unknown) => showValue(value, inputs);
   const shownParts = (parts: readonly ToolOutputPart[]) => showParts(parts, inputs);
+  const keepsMedia = keepsMediaOf(tool) !== false;
   const rendered = (output: unknown) => readRendered(output, tool, inputs, stages?.reply);
   const service = isGateResumeGranted(ctx.resume) ? signInService(tool, ctx.resume) : undefined;
   if (!service) {
@@ -840,6 +856,7 @@ function resultGuard(
       handlerEvents,
       shown,
       shownParts,
+      keepsMedia,
       rendered,
     };
   }
@@ -850,6 +867,7 @@ function resultGuard(
     handlerEvents,
     shown,
     shownParts,
+    keepsMedia,
     rendered,
   };
 }
@@ -1938,22 +1956,94 @@ export function settleCoordinatedFailure(
   );
 }
 
+/**
+ * The tool the call names, or the failure when none is registered or it was withdrawn from the step:
+ * the step only answers, or the loop guard has closed the tool. That reason comes before any fault in
+ * the call itself, since a call put right would not run either.
+ */
+function offeredTool(
+  {
+    profile,
+    name,
+    ctx,
+    fromModel,
+  }: Pick<RegisteredToolCall, 'profile' | 'name' | 'ctx' | 'fromModel'>,
+  tool: RegisteredTool | undefined,
+): { tool: RegisteredTool } | { failure: ToolFailure } {
+  if (!tool) {
+    return {
+      failure: {
+        code: 'unknown_tool',
+        kind: 'request',
+        message: labelText('tool.not_registered', { tool: name }, profile.labels),
+      },
+    };
+  }
+  if (ctx.turn?.mustAnswer) {
+    return {
+      failure: {
+        code: 'not_offered',
+        kind: 'request',
+        message: labelText('tool.not_offered', { tool: name }, profile.labels),
+      },
+    };
+  }
+  const closed = fromModel
+    ? closedToolFailure({
+        guard: profileToolsSpec(profile)?.loopGuard,
+        calls: ctx.turn?.calls,
+        tool: name,
+        labels: profile.labels,
+      })
+    : undefined;
+  return closed ? { failure: closed } : { tool };
+}
+
+/** Why the call may not run as it was made, or `undefined` when it may. The first reason counts. */
+function callEligibilityFailure(
+  args: RegisteredToolCall,
+  tool: Exclude<RegisteredTool, { type: 'builtin' }>,
+  safeInput: ReturnType<typeof callShape>['safeInput'],
+): ToolFailure | undefined {
+  const { profile, name, ctx, snapshot } = args;
+  const refused =
+    registeredEligibilityFailure({
+      tool,
+      profile,
+      name,
+      resume: ctx.resume,
+      snapshot,
+      visible: ctx.turn?.visible,
+    }) ?? hostFieldsFailure(args, tool, safeInput);
+  if (refused || !args.fromModel) return refused;
+  const replaces =
+    args.renders === undefined && rendersInput(tool)
+      ? replacesFailure(tool, args.input, profile.labels)
+      : undefined;
+  return (
+    replaces ??
+    sameCallFailure({
+      guard: profileToolsSpec(profile)?.loopGuard,
+      calls: ctx.turn?.calls,
+      tool: name,
+      input: args.input,
+      labels: profile.labels,
+    })
+  );
+}
+
 async function* runRegisteredTool(
   args: RegisteredToolCall,
   registered: RegisteredTool | undefined,
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
-  let tool = registered;
   const { profile, name, callId, ctx, snapshot, stages } = args;
-  const { safeInput, operationId, base: shape } = callShape(args, tool);
+  const { safeInput, operationId, base: shape } = callShape(args, registered);
   let base = shape;
-  if (!tool) {
-    const failure: ToolFailure = {
-      code: 'unknown_tool',
-      kind: 'request',
-      message: labelText('tool.not_registered', { tool: name }, profile.labels),
-    };
-    return yield* settleEarlyFailure(base, failure, stages, { input: safeInput });
+  const offered = offeredTool(args, registered);
+  if ('failure' in offered) {
+    return yield* settleEarlyFailure(base, offered.failure, stages, { input: safeInput });
   }
+  let { tool } = offered;
   if (tool.type === 'builtin') {
     if (!snapshot) {
       const failure: ToolFailure = {
@@ -1967,28 +2057,7 @@ async function* runRegisteredTool(
     return yield* executeBuiltin(tool, fullCtx, base, snapshot, { input: safeInput, stages });
   }
 
-  const eligibility =
-    registeredEligibilityFailure({
-      tool,
-      profile,
-      name,
-      resume: ctx.resume,
-      snapshot,
-      visible: ctx.turn?.visible,
-    }) ??
-    hostFieldsFailure(args, tool, safeInput) ??
-    (args.fromModel && args.renders === undefined && rendersInput(tool)
-      ? replacesFailure(tool, args.input, profile.labels)
-      : undefined) ??
-    (args.fromModel
-      ? loopGuardFailure({
-          guard: profileToolsSpec(profile)?.loopGuard,
-          calls: ctx.turn?.calls,
-          tool: name,
-          input: args.input,
-          labels: profile.labels,
-        })
-      : undefined);
+  const eligibility = callEligibilityFailure(args, tool, safeInput);
   if (eligibility) {
     return yield* settleEarlyFailure(base, eligibility, stages, { input: safeInput });
   }

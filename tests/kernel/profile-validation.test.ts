@@ -650,6 +650,12 @@ Deno.test('compaction names a registered text profile and keeps its numbers in r
     `Profile p: models.m.compaction.meter "tokens" is not one of 'history', 'input'.`,
     'meter',
   );
+  check(run(compaction({ writer: 'compactor' })), 'registered', 'writer compactor');
+  check(
+    run(compaction({ writer: 'model' })),
+    `Profile p: models.m.compaction.writer "model" is not one of 'compactor', 'provider'.`,
+    'writer',
+  );
   check(run(compaction({ maxTokens: 0 })), `${at}: maxTokens must be > 0`, 'maxTokens 0');
   check(run(compaction({ maxTokens: 1 })), 'registered', 'maxTokens 1');
   for (const bad of [0, 1, -0.5, 1.5]) {

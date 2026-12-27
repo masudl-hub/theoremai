@@ -28,6 +28,7 @@ import {
   checkBinding,
   decisionModelBindingSchema,
   modelBindingSchema,
+  protocolOf,
 } from '../protocols/binding.ts';
 import type { ProviderRegistry } from '../protocols/provider.ts';
 import { PROFILE_FIELDS, profileFieldProblems } from '../schema.ts';
@@ -1196,15 +1197,28 @@ function assertWholeTokens(tag: string, value: number | undefined) {
   throw new TheoremError('config', `${tag} must be a whole number above 0`); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
 }
 
+/** Whether the binding's provider can write a summary of its own conversation. */
+function providerSummarizes(providers: ProviderRegistry, binding: ModelBinding): boolean {
+  const protocol = protocolOf(providers.require(binding.provider, binding.apiId), binding);
+  return protocol.summarizes?.(binding.apiId) === true;
+}
+
 function assertCompactionSpec(
   registered: ReadonlyMap<string, Profile>,
   owner: Profile,
   modelId: ModelId,
   spec: CompactionSpec,
+  canSummarize: boolean,
 ): void {
   const tag = `Profile ${owner.id} model ${modelId} compaction`; // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
   assertCompactionBudget(tag, spec);
   assertCompactionRetain(tag, spec);
+  if (spec.writer === 'provider' && !canSummarize) {
+    throw new TheoremError(
+      'config',
+      `${tag}: the provider of this model writes no summaries: leave writer out`, // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    );
+  }
   if (spec.profile === undefined) {
     if (owner.type !== 'text' || owner.inputs.text === false) {
       throw new TheoremError(
@@ -1496,7 +1510,13 @@ function createProfileRegistry(
       assertStructuredSchemas(schemas, profile);
       for (const [modelId, binding] of Object.entries(profile.models)) {
         if (binding.compaction) {
-          assertCompactionSpec(profiles, profile, modelId, binding.compaction);
+          assertCompactionSpec(
+            profiles,
+            profile,
+            modelId,
+            binding.compaction,
+            !providers || providerSummarizes(providers, binding),
+          );
         }
       }
     }

@@ -256,7 +256,11 @@ export async function checkKey(
   await (serve.authorize ?? authorize)?.(key).sign(outgoing);
   let response: Response;
   try {
-    response = await (options.fetch ?? fetch)(outgoing.url, { headers: outgoing.headers, signal });
+    response = await (options.fetch ?? fetch)(outgoing.url, {
+      headers: outgoing.headers,
+      redirect: 'manual',
+      signal,
+    });
   } catch {
     return { ...base, state: 'unreachable' };
   }
@@ -515,6 +519,8 @@ function protocolContext(
         method: 'POST',
         headers: outgoing.headers,
         body: outgoing.body ?? null,
+        // invariant: A redirect is an error, never followed: fetch would carry the key to its host.
+        redirect: 'manual',
         ...(setup.signal ? { signal: setup.signal } : {}),
       });
       if (!response.ok) throw await failure(protocol, setup.provider.id, response);
@@ -671,7 +677,10 @@ function finishEvents(setup: CallSetup) {
       case 'tokens': {
         if (event.tokens.cost || !prices) return event;
         const cost = costFromPrices(prices, setup.binding.apiId, event.tokens);
-        return cost ? { ...event, tokens: { ...event.tokens, cost } } : event;
+        if (!cost) return event;
+        // why: a side the provider did not report counts as 0 here, so the price is of the other alone.
+        const partial = event.tokens.estimated?.length ? { partial: true as const } : {};
+        return { ...event, tokens: { ...event.tokens, cost: { ...cost, ...partial } } };
       }
       default:
         return event;

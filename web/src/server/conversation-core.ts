@@ -8,6 +8,8 @@
 
 import type { RefText } from '@theoremjs/agents';
 import {
+  type CompactedTurn,
+  compactedTurn,
   compactHistory,
   defaultKernelScope,
   defineProfile,
@@ -23,7 +25,6 @@ import {
   type StageHandler,
   TheoremError,
   type TurnEvent,
-  type TurnHistoryMessage,
   type TurnInput,
   type TurnRequest,
 } from '@theoremjs/agents';
@@ -69,6 +70,7 @@ import {
   openState,
   type PostedMessage,
   postedMessage,
+  type ReplyCompaction,
   type ReplyLine,
   type ReplyRead,
   type ReplyRunner,
@@ -279,10 +281,7 @@ export type SaveHooks<Item extends InboxItem = InboxItem> = {
    * The app's compaction, in place of the core's, when a saved reply says the history is due
    * for it. The core then writes nothing after the reply. What it throws goes to `onError`.
    */
-  compact?: (
-    at: CoreContext,
-    signal: { history: TurnHistoryMessage[]; tokens: number },
-  ) => Promise<void>;
+  compact?: (at: CoreContext, due: ReplyCompaction) => Promise<void>;
 };
 
 /**
@@ -501,8 +500,10 @@ type HeldRun<Item extends InboxItem> = {
         /** Set with a decider: the session's late results, as the model reads them. */
         late?: LateResultsSource;
         stage: StageHandler;
-        /** Marks the messages among `ids` told, once a reply that landed them is saved. */
-        settle: (ids: readonly string[]) => Promise<void>;
+        /** Notes that a guardrail refused what the last stage injected. */
+        refused: () => void;
+        /** Marks the messages the reply is done with told: those that landed, and one refused. */
+        settle: (landed: readonly string[]) => Promise<void>;
         /** Whether a message is told as the turn ends, or once its reply is saved. */
         settles: 'turn' | 'save';
       }
@@ -700,7 +701,8 @@ function ownHolding<Item extends InboxItem>(
           from: 'own',
           ...(decider ? { late: reads.late } : {}),
           stage: reads.stage,
-          settle: (ids) => own.settle(run, reads.mine(ids)),
+          refused: reads.refused,
+          settle: (landed) => own.settle(run, reads.done(landed)),
           settles: own.settles,
         };
       },
@@ -962,6 +964,13 @@ async function isPaused(
   return conversation?.paused !== undefined;
 }
 
+/** Tells the reply's own inbox when `line` is a guardrail refusing what a stage injected. */
+function noteRefusal<Item extends InboxItem>(held: HeldRun<Item>, line: ReplyLine): void {
+  if (held.reads.from !== 'own' || line.type !== 'guardrail') return;
+  const { action, boundary } = line.guardrail;
+  if (action === 'block' && boundary === 'injected') held.reads.refused();
+}
+
 /** One model run of a chat's reply, its gates recorded in the session as they pause. */
 async function* chatTurn<Item extends InboxItem>(
   ctx: CoreState<Item>,
@@ -970,7 +979,7 @@ async function* chatTurn<Item extends InboxItem>(
   signal: AbortSignal,
   stop: AbortController,
   held: HeldRun<Item>,
-  refused: (refusal: ReplyRefusal['refuse']) => void,
+  read: { refused(refusal: ReplyRefusal['refuse']): void; ran(turn: TurnRequest): void },
 ): AsyncGenerator<TurnEvent> {
   const state = await ctx.sessions.read(at.sessionId);
   const provider = await ctx.options.provider(at, turn.model);
@@ -1016,11 +1025,12 @@ async function* chatTurn<Item extends InboxItem>(
       },
     );
     if (isRefusal(prepared)) {
-      refused(prepared.refuse);
+      read.refused(prepared.refuse);
       yield { type: 'text', text: prepared.refuse.text };
       yield { type: 'done', stop: { kind: 'completed' } };
       return;
     }
+    read.ran(prepared);
     const events = runTurn(prepared, provider);
     for await (const event of recorded(
       ctx.sessions,
@@ -1029,6 +1039,7 @@ async function* chatTurn<Item extends InboxItem>(
       { profileId: ctx.profile.id, turnInput: turn.input, model: turn.model },
     )) {
       if (event.type === 'stage') landed.push(...(event.injected ?? []).map((inject) => inject.id));
+      noteRefusal(held, event);
       yield event;
     }
   } finally {
@@ -1061,25 +1072,22 @@ function chatRunner<Item extends InboxItem>(
   const stop = new AbortController();
   const signal = AbortSignal.any([at.signal, stop.signal, held.run.signal]);
   let refusal: ReplyRefusal['refuse'] | undefined;
+  let ran: CompactedTurn = {};
   return {
     run: (turn) =>
-      chatTurn(ctx, at, turn, signal, stop, held, (refused) => {
-        refusal = refused;
+      chatTurn(ctx, at, turn, signal, stop, held, {
+        refused: (refused) => {
+          refusal = refused;
+        },
+        ran: (turn) => {
+          ran = compactedTurn(turn);
+        },
       }),
     refused: () => refusal,
-    async compact(history, tokens, model) {
-      const provider = await ctx.options.provider(at, model);
-      const compacted = await compactHistory(
-        {
-          profile: ctx.profile.id,
-          history,
-          tokens,
-          signal,
-          ...(model ? { model } : {}),
-        },
-        provider,
-      );
-      return compacted?.history;
+    ran: () => ran,
+    async compact(due) {
+      const provider = await ctx.options.provider(at, due.model);
+      return await compactHistory({ ...due, profile: ctx.profile.id, signal }, provider);
     },
     ...(generation.model ? { model: generation.model } : {}),
     ...(generation.effort ? { effort: generation.effort } : {}),
@@ -1120,7 +1128,7 @@ function replySaving<Item extends InboxItem>(
       }
       await afterSave?.(at, { ended, told });
     },
-    ...(compact ? { compact: (signal) => compact(at, signal) } : {}),
+    ...(compact ? { compact: (due) => compact(at, due) } : {}),
     report: (err) => onError?.(err, at),
   };
 }
@@ -1498,6 +1506,7 @@ export function namedRun(
           if (line.type === 'stage') {
             landed.push(...(line.injected ?? []).map((inject) => inject.id));
           }
+          noteRefusal(held, line);
           yield line;
         }
       } finally {

@@ -18,6 +18,37 @@ export function answersByTool(
   return generation.structured !== null && generation.tools.wire.length > 0;
 }
 
+/** The answer tool for one schema. */
+function answerTool(
+  structured: NonNullable<ResolvedGeneration['structured']>,
+  labels: LabelOverrides | undefined,
+): WireFunctionTool {
+  return {
+    type: 'function',
+    name: ANSWER_TOOL,
+    description: labelText('structured.answer_tool', {}, labels),
+    parameters: structured.jsonSchema,
+  };
+}
+
+/**
+ * The turn's tools and output for a summary of its own conversation: the same tools a reply is
+ * offered, the answer tool with them, and plain text out.
+ *
+ * why: The provider reads the conversation behind the tools it was written with.
+ */
+export function forSummary(
+  generation: Pick<ResolvedGeneration, 'structured' | 'tools'>,
+  labels: LabelOverrides | undefined,
+): Pick<ResolvedGeneration, 'structured' | 'tools'> {
+  const { structured, tools } = generation;
+  if (!structured || !answersByTool(generation)) return { structured: null, tools };
+  return {
+    structured: null,
+    tools: { ...tools, wire: [...tools.wire, answerTool(structured, labels)] },
+  };
+}
+
 /** The request with the answer tool in place of the response format, when the turn answers by tool. */
 export function withAnswerTool(
   request: ModelRequest,
@@ -26,11 +57,6 @@ export function withAnswerTool(
 ): ModelRequest {
   const { structured } = generation;
   if (!structured || !answersByTool(generation)) return request;
-  const tool: WireFunctionTool = {
-    type: 'function',
-    name: ANSWER_TOOL,
-    description: labelText('structured.answer_tool', {}, labels),
-    parameters: structured.jsonSchema,
-  };
+  const tool = answerTool(structured, labels);
   return { ...request, structured: null, wireTools: [...(request.wireTools ?? []), tool] };
 }

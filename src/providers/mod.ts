@@ -69,6 +69,8 @@ export type {
   KeyCredential,
   KeyVault,
 } from '../kernel/registry/vault.ts';
+export { anthropicMessages } from './anthropic/protocol.ts';
+export { anthropicProvider } from './anthropic/provider.ts';
 export { embeddingModelLimits } from './embedding-limits.ts';
 export { geminiEmbeddings } from './gemini/embeddings-protocol.ts';
 export { geminiInteractions } from './gemini/interactions-protocol.ts';
@@ -83,10 +85,11 @@ export { openAi } from './open-ai/protocol.ts';
 export { openRouterDecisions } from './openrouter/decisions-protocol.ts';
 export { openRouterEmbeddings } from './openrouter/embeddings-protocol.ts';
 export { openRouterImages } from './openrouter/images-protocol.ts';
-export type { CacheMode, CacheSpec, CacheTtl } from './openrouter/protocol.ts';
-export { CACHE_MODES, CACHE_TTLS, openRouterOpenAi } from './openrouter/protocol.ts';
+export { openRouterOpenAi } from './openrouter/protocol.ts';
 export { openRouterProvider } from './openrouter/provider.ts';
 export type { OpenRouterTranscriptionsOptions } from './openrouter/transcriptions-protocol.ts';
 export { openRouterTranscriptions } from './openrouter/transcriptions-protocol.ts';
+export type { CacheMode, CacheSpec, CacheTtl } from './shared/prompt-cache.ts';
+export { CACHE_MODES, CACHE_TTLS } from './shared/prompt-cache.ts';
 export { systemOne } from './system-one/protocol.ts';
 export { typesafeProvider } from './typesafe/provider.ts';

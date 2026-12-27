@@ -20,6 +20,7 @@ import {
   type RegisteredProvider,
 } from '@theoremjs/agents/kernel';
 import {
+  anthropicProvider,
   geminiProvider,
   localProvider,
   openRouterProvider,
@@ -31,7 +32,7 @@ import { z } from 'zod';
 export interface StudioProvider {
   /** What a model's `provider` says. */
   id: string;
-  /** The id of the definition it is registered from: `gemini`, `openrouter`, `local`, `typesafe`, or a project's own. */
+  /** The id of the definition it is registered from: `anthropic`, `gemini`, `openrouter`, `local`, `typesafe`, or a project's own. */
   definition: string;
   /**
    * What it connects with. Left out for a definition that is the project's own: what that one
@@ -62,6 +63,7 @@ export function localProviderAddress(baseUrl = 'http://localhost:11434'): string
 
 /** The providers the studio registers itself, for a workspace no project registers them for. */
 export const STUDIO_PROVIDERS: readonly StudioProvider[] = [
+  { id: 'anthropic', definition: 'anthropic' },
   { id: 'gemini', definition: 'gemini' },
   { id: 'openrouter', definition: 'openrouter' },
   {
@@ -74,6 +76,7 @@ export const STUDIO_PROVIDERS: readonly StudioProvider[] = [
 
 /** The kernel's own definitions, by id, each with the export that names it in code. */
 const DEFINITIONS: Record<string, { provider: Provider; factory: string }> = {
+  anthropic: { provider: anthropicProvider as Provider, factory: 'anthropicProvider' },
   gemini: { provider: geminiProvider as Provider, factory: 'geminiProvider' },
   openrouter: { provider: openRouterProvider as Provider, factory: 'openRouterProvider' },
   local: { provider: localProvider as Provider, factory: 'localProvider' },

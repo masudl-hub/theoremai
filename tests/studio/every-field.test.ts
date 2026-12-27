@@ -1,6 +1,7 @@
 import { assertEquals } from '@std/assert';
 import { z } from 'zod';
 import {
+  anthropicProvider,
   defineProfile,
   defineProvider,
   geminiProvider,
@@ -31,6 +32,10 @@ registerFixtureProviders(defaultKernelScope);
 
 /** Providers that between them set everything a provider on a kernel definition connects with. */
 function registerEveryProvider() {
+  defaultKernelScope.providers.register(anthropicProvider, {
+    id: 'every-anthropic',
+    connection: { baseUrl: 'https://anthropic.example/v1' },
+  });
   defaultKernelScope.providers.register(openRouterProvider, {
     id: 'every-router',
     connection: {
@@ -265,6 +270,7 @@ const PROFILES = [
           profile: 'every-compactor',
           timing: 'after',
           meter: 'input',
+          writer: 'compactor',
         },
       },
       cached: {

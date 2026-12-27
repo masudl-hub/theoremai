@@ -77,6 +77,7 @@ export const PROFILE_FIELD_PRESENCE: Readonly<Record<string, ProfileFieldPresenc
   'models.*.compaction.trigger': { unset: 'compactAt of maxTokens' },
   'models.*.compaction.timing': { required: true },
   'models.*.compaction.meter': { unset: 'history', value: 'history' },
+  'models.*.compaction.writer': { unset: 'compactor', value: 'compactor' },
   inputs: { required: 'on every type that takes it but live', unset: 'No options or context' },
   'inputs.text': { unset: 'Accepted', value: true },
   'inputs.maxTextChars': { unset: 'No limit' },

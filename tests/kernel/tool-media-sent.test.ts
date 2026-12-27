@@ -10,6 +10,7 @@ import {
 } from '../../mod.ts';
 import { TEST_OPENAI_KEY } from '../../src/guardrails/corpus/secrets.ts';
 import { appendAssistantEventsToHistory } from '../../src/interface/history.ts';
+import { foldTurnEvents, historyFromTranscriptBlocks } from '../../src/interface/mod.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import type { KernelScope } from '../../src/kernel/scope.ts';
 import { toolOperationOutcomeSchema } from '../../src/kernel/tools/operation.ts';
@@ -137,6 +138,39 @@ Deno.test('the next turn, rebuilt from the history, sends no reference to the mo
   const seen: ModelRequest[] = [];
   await turn(scope, caller(seen, false), { input: { text: 'Thanks', history } });
   assertEquals(JSON.stringify(seen).includes(REF), false);
+});
+
+async function nextTurnReads(over: Partial<FunctionToolDef>): Promise<string> {
+  const scope = scopeWith(over);
+  const events = await turn(scope, caller([]));
+  const history = appendAssistantEventsToHistory(
+    [{ role: 'user', content: 'Make a card' }],
+    events,
+  );
+  const seen: ModelRequest[] = [];
+  await turn(scope, caller(seen, false), { input: { text: 'Thanks', history } });
+  return JSON.stringify(seen);
+}
+
+Deno.test('the next turn reads the bytes the tool returned again', async () => {
+  const wire = await nextTurnReads({});
+  assert(wire.includes(SENT) && wire.includes(READ), 'the model reads both pictures again');
+  assertEquals(wire.includes('"sent"'), false);
+});
+
+Deno.test('a saved transcript gives the same history of a tool with files as its events', async () => {
+  const events = await turn(scopeWith(), caller([]));
+  const history = appendAssistantEventsToHistory([], events);
+  const saved = JSON.parse(JSON.stringify(foldTurnEvents(events)));
+  assertEquals(historyFromTranscriptBlocks(saved), history);
+  assertEquals(history.find((message) => message.role === 'tool')?.parts?.length, 3);
+});
+
+Deno.test('the next turn reads no bytes of a hidden tool, or of one that keeps no media', async () => {
+  for (const over of [{ exposeToModel: false }, { keepsMedia: false }]) {
+    const wire = await nextTurnReads(over);
+    assertEquals([wire.includes(SENT), wire.includes(READ)], [false, false]);
+  }
 });
 
 Deno.test('a hidden tool shows what it sent and the model reads none of it', async () => {

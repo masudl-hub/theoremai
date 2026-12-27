@@ -39,6 +39,9 @@ models: {
   * `'history'` (default): Estimates tokens across conversation history messages using local estimators.
   * `'input'`: Evaluates total prompt tokens reported upstream by the provider on prior turns.
 * **`profile`**: Optional profile ID of a dedicated compaction agent. When omitted, the agent compacts its own history using its base instructions and model, with tools stripped.
+* **`writer`**: Who writes the summary:
+  * `'compactor'` (default): The `profile` agent, or the agent itself.
+  * `'provider'`: The model's provider. Claude then keeps its thinking from the retained exchanges. Claude 4.6 and later models on `anthropicMessages` can do this, and registration refuses it for other models. When the provider gives no summary, the compactor writes it.
 * **`trigger`**: Optional custom predicate `(ctx) => boolean | Promise<boolean>` overriding the default token threshold comparison.
 
 ---
@@ -86,19 +89,22 @@ The turn executes immediately without added latency. At the conclusion of the tu
 The host application reads this signal and triggers out-of-band compaction in the background:
 
 ```ts
-import { compactHistory } from '@theoremjs/agents';
+import { compactedTurn, compactHistory } from '@theoremjs/agents';
 
 // Inside your turn event consumer
 if (doneEvent.compaction) {
   const result = await compactHistory({
+    ...compactedTurn(request), // the system text, tools and options of the turn
     profile: 'harbor.desk',
-    history: currentHistory,
+    history: doneEvent.compaction.history, // the history this turn was given
+    following: thisTurnsMessages,          // its user message and its reply
     tokens: doneEvent.compaction.tokens,
+    providerState: doneEvent.providerState,
   });
 
-  if (result.outcome === 'compacted') {
-    // Persist result.history for subsequent turns
-    await saveSessionHistory(sessionId, result.history);
+  if (result?.outcome === 'compacted') {
+    // Save both for the next turn. The state belongs to this history.
+    await saveSession(sessionId, result.history, result.providerState ?? doneEvent.providerState);
   }
 }
 ```
@@ -117,6 +123,8 @@ Compaction operates with deterministic rules to prevent data loss or context ove
 4. **Resilient Failure Handling**:
    * If a compactor fails and current tokens are **under `maxTokens`**, the history remains uncompacted (`outcome: 'deferred'`) so subsequent turns can reattempt compaction.
    * If tokens **exceed `maxTokens`**, `toCompact` is dropped entirely (`outcome: 'dropped'`) to ensure the primary turn does not crash on upstream context length limits.
+   * If `writer` is `'provider'` and the provider gives no summary, the compactor writes it. The result's `providerFailure` says why, and Claude's thinking from the retained exchanges is lost.
+   * If the provider writes the summary behind other system text or tools than the turn had, that thinking is lost too. The result's `providerWarning` says so. Spread `compactedTurn(request)` into the `compactHistory` request to pass the turn's own.
 
 ---
 

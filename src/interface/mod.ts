@@ -56,6 +56,7 @@ export {
   historyFromTranscriptBlocks,
   toolReadBack,
   userDraftToSteerInject,
+  userMessageRefused,
 } from './history.ts';
 export {
   attachmentAcceptAttr,

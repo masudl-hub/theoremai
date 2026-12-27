@@ -253,6 +253,28 @@ Deno.test('a protocol names one operation for each endpoint it serves, and an ex
   );
 });
 
+Deno.test('a call does not follow a redirect, so its key and body stay with the provider', async () => {
+  const redirects: (RequestRedirect | undefined)[] = [];
+  const registry = createProviderRegistry();
+  registry.register(host, { keySlot: 'main' });
+  const setup = setupFor(
+    registry,
+    { protocol: 'echo', provider: 'host', apiId: 'm-1' },
+    (_url, init) => {
+      redirects.push(init?.redirect);
+      return Promise.resolve(
+        new Response(null, { status: 307, headers: { location: 'https://other.test/' } }),
+      );
+    },
+  );
+  const events = await collect(callProtocol(setup).complete(request));
+  assertEquals(
+    events.flatMap((event) => (event.type === 'error' ? [event.errorKind] : [])),
+    ['unsupported'],
+  );
+  assertEquals(redirects, ['manual']);
+});
+
 Deno.test('a registered provider checks its protocols, ids, and connection', () => {
   const registry = createProviderRegistry();
   registry.register(host, { keySlot: 'main' });
@@ -558,6 +580,34 @@ Deno.test('prices: a prefix covers its ids, long prompts take the higher rate, c
     4000 / 1e6,
   );
   assertEquals(costFromPrices(table, 'other', { input: 1, output: 1, total: 2 }), undefined);
+});
+
+Deno.test('prices: tokens written to a cache bill at their write rates, or the input rate without one', () => {
+  const table = {
+    checked: '2026-12-26',
+    models: {
+      written: { input: 4, output: 20, cachedInput: 0.2, cacheWrite: 5, cacheWrite1h: 8 },
+      plain: { input: 4, output: 20 },
+      modal: { input: 4, output: 20, cacheWrite: 5, byModality: { input: { audio: 6 } } },
+    },
+  };
+  const tokens = {
+    input: 1000,
+    output: 0,
+    cached: 300,
+    cacheWrite: 500,
+    cacheWrite1h: 200,
+    total: 1000,
+  };
+  assertAlmostEquals(
+    costFromPrices(table, 'written', tokens)?.usd ?? 0,
+    (200 * 4 + 300 * 0.2 + 300 * 5 + 200 * 8) / 1e6,
+  );
+  assertAlmostEquals(costFromPrices(table, 'plain', tokens)?.usd ?? 0, (1000 * 4) / 1e6);
+  assertEquals(
+    costFromPrices(table, 'modal', { ...tokens, byModality: { input: { text: 1000 } } }),
+    undefined,
+  );
 });
 
 Deno.test('prices: a cached modality bills at its cached rate, and only once', () => {

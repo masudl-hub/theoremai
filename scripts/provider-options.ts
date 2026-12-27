@@ -1,4 +1,5 @@
 import {
+  anthropicProvider,
   geminiProvider,
   getProfile,
   getProvider,
@@ -29,6 +30,7 @@ interface ScriptConnections extends ProviderHostOptions {
 /** Registers the providers the scripts' profiles bind to, once. */
 export function registerScriptProviders(options: ScriptConnections = {}): void {
   if (getProvider('gemini')) return;
+  registerProvider(anthropicProvider, { keySlot: 'anthropic' });
   registerProvider(geminiProvider, { keySlot: 'slot_a' });
   registerProvider(openRouterProvider, {
     keySlot: 'openrouter',

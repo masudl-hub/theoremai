@@ -183,10 +183,15 @@ export type ChatComposerBarProps = {
   issues: readonly AttachmentValidationIssue[];
   phase: ComposerRunPhase;
   /**
-   * The host's hold on sends (`ChatState.held`): send and Enter do nothing, the send menu only
+   * The host's hold on sends (`ChatState.held`): send and Enter send nothing, the send menu only
    * stashes, the draft and files stay, and the hold's words show as the composer's status.
    */
   held?: ChatHold | null;
+  /**
+   * Called when the person tries to send while `held` is set and there is something to send, with
+   * Enter or the send button, which stays disabled. Omit to do nothing.
+   */
+  onHeldSubmit?: () => void;
   /**
    * The host's own status, such as a plan's limit about to be reached: shown as the composer's
    * status, and sends go on as before. A failure and a hold show ahead of it; files and a voice
@@ -240,8 +245,8 @@ export type ChatComposerBarProps = {
    * files and a voice note it could not take (`warning`). Give the node its own `role`: `alert`
    * for an error, `status` for a warning. `dismiss` clears the files and the voice note the
    * composer could not take; the same problem shows again when it happens again. It is undefined
-   * for a failure, a hold, your `notice`, and `issues`, which are yours to clear. Omit to keep Theorem's: in `row`, a card
-   * over the surface; in `stacked`, Astryx's.
+   * for a failure, a hold, your `notice`, and `issues`, which are yours to clear. Omit to keep
+   * Theorem's: in `row`, a card over the surface; in `stacked`, Astryx's.
    */
   renderStatus?: (status: ChatComposerStatus, dismiss: (() => void) | undefined) => ReactNode;
   /**
@@ -1320,8 +1325,13 @@ function useComposerParts(props: ChatComposerBarProps) {
     refText: props.refText,
     renderRef: props.renderRef,
   });
+  const onHeldSend =
+    props.held && actions.hasPayload && !voice.recording ? props.onHeldSubmit : undefined;
   const runPrimary = () => {
-    if (actions.primaryDisabled) return;
+    if (actions.primaryDisabled) {
+      onHeldSend?.();
+      return;
+    }
     // invariant: What is sent holds the refs the field holds now.
     refs.report();
     if (actions.primary === 'stop') {
@@ -1348,6 +1358,7 @@ function useComposerParts(props: ChatComposerBarProps) {
   return {
     ...actions,
     runPrimary,
+    onHeldSend,
     onDraftTextChange: refs.onChange,
     editorRef,
     placeholder,
@@ -1438,6 +1449,30 @@ function useComposerParts(props: ChatComposerBarProps) {
 
 type ComposerBarParts = ReturnType<typeof useComposerParts>;
 
+/** The send button. `onDisabledPress` hears a press on it while it is disabled. */
+function ComposerSendButton({
+  onDisabledPress,
+  ...button
+}: ComponentProps<typeof ChatSendButton> & { onDisabledPress: (() => void) | undefined }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  // why: Astryx's disabled button stays focusable and swallows its presses before any handler it is
+  // given, so they are heard on the element. It cancels the click a key would make, so keys are too.
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || !onDisabledPress) return;
+    const key = (event: KeyboardEvent) => {
+      if (!event.repeat && (event.key === 'Enter' || event.key === ' ')) onDisabledPress();
+    };
+    element.addEventListener('click', onDisabledPress);
+    element.addEventListener('keydown', key);
+    return () => {
+      element.removeEventListener('click', onDisabledPress);
+      element.removeEventListener('keydown', key);
+    };
+  }, [onDisabledPress]);
+  return <ChatSendButton ref={ref} {...button} />;
+}
+
 /** The one-row layout. */
 function RowComposerBar({
   props,
@@ -1486,9 +1521,10 @@ function RowComposerBar({
             trigger="send"
           />
         ) : (
-          <ChatSendButton
+          <ComposerSendButton
             isDisabled={parts.primaryDisabled || parts.primary === 'stop'}
             onSend={parts.runPrimary}
+            onDisabledPress={parts.onHeldSend}
           />
         )
       }
@@ -1563,11 +1599,12 @@ function StackedComposerBar({
           }) ? (
           props.emptyAction
         ) : (
-          <ChatSendButton
+          <ComposerSendButton
             isStopShown={isStopShown}
             isDisabled={parts.primaryDisabled}
             onSend={parts.runPrimary}
             onStop={props.onStop}
+            onDisabledPress={parts.onHeldSend}
           />
         )
       }

@@ -1651,6 +1651,42 @@ Deno.test('a chat the host holds sends nothing: its words and files stay, and on
   assertEquals(host.turns.length, 0);
 });
 
+Deno.test('each send a hold keeps back makes the hold a new object, so words the person hid show again', async () => {
+  const host = heldHost();
+  const failure = { error: 'Orchid could not be reached.', errorKind: 'unavailable' as const };
+  const chat = createChatController({
+    transport: host.transport,
+    iface: hostedInterface(),
+    held: { message: 'You have no messages left today.' },
+    initialNotSent: [{ id: 'kept-1', draft: { text: 'Still here?' }, at: 1, failure }],
+  });
+  chat.subscribe(() => {});
+  await waitUntil(() => chat.getState().outgoing.length === 1);
+  const isRenewedBy = async (tried: () => unknown) => {
+    const before = chat.getState().held;
+    await tried();
+    assertEquals(chat.getState().held, before, 'the words stay');
+    return chat.getState().held !== before;
+  };
+
+  assert(!(await isRenewedBy(() => chat.submit())), 'nothing to send');
+  assert(!(await isRenewedBy(() => chat.sendNow())), 'nothing to send');
+  chat.setDraftText('My orchid has spots');
+  assert(await isRenewedBy(() => chat.submit()));
+  assert(await isRenewedBy(() => chat.enqueue('queue')));
+  assert(await isRenewedBy(() => chat.sendNow()));
+  assert(await isRenewedBy(() => chat.sendText('From a button')));
+  assert(await isRenewedBy(() => chat.retry('kept-1')));
+  assert(!(await isRenewedBy(() => chat.enqueue('stash'))), 'a stash is taken, not kept back');
+  const [stashed] = chat.getState().pendingMessages;
+  assert(await isRenewedBy(() => chat.queuePending(stashed.id)));
+  assert(await isRenewedBy(() => chat.sendNow(stashed)));
+  const asked = createComposerPendingMessage({ kind: 'queue', draft: { text: 'Asked' } });
+  assert(await isRenewedBy(() => chat.pend(asked)));
+  await settle();
+  assertEquals(host.turns.length, 0, 'nothing reached the host');
+});
+
 Deno.test('while the host holds sends, a Not sent message stays Not sent on Retry, and Edit still takes it back', async () => {
   const host = heldHost();
   const failure = { error: 'Orchid could not be reached.', errorKind: 'unavailable' as const };

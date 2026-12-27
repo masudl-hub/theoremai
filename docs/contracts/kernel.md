@@ -1488,7 +1488,7 @@ tools: { allow: ['save_plan'], loopGuard: { sameCall: true, toolFailures: 3 } }
 
 - A refused call does not run. It fails with kind `blocked`, and the model reads the label.
 - A closed tool is not in the tools a text turn's next model step gets. It is back when the guard allows it again. The turn's own list does not change, and the provider request names it whole in `declaredTools`.
-- On the last step of `atStepLimit: 'answer'` every tool is withdrawn, so a call to a closed tool fails there with `not_offered`, not `tool_failing`. At `before_end`, `ctx.closedTools` names the closed tools ([stages.md](./stages.md)).
+- On the last step of `atStepLimit: 'answer'` every tool is withdrawn, so a call to a closed tool fails there with `not_offered`, not `tool_failing`. No call on that step counts for the guard. At `before_end`, `ctx.closedTools` names the closed tools ([stages.md](./stages.md)).
 - A refused call counts as a failure of its tool.
 - A failure of kind `rate_limit`, `busy`, `unavailable`, `network`, `timeout` or `cancelled` does not count: the same call may be sent again.
 - The guard reads only the model's calls. A host profile does not take it, and a call through `invokeTool` is not refused.

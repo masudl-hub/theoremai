@@ -2,7 +2,13 @@ import { runTurn } from '../fixtures/registered-runner.ts';
 import '../fixtures/test-host.ts';
 import { assertEquals, assertThrows } from '@std/assert';
 import { z } from 'zod';
-import { registerProfile, registerTool, type StageContext, type TurnEvent } from '../../mod.ts';
+import {
+  registerProfile,
+  registerStructured,
+  registerTool,
+  type StageContext,
+  type TurnEvent,
+} from '../../mod.ts';
 import { TheoremError } from '../../src/guardrails/error.ts';
 import { ToolFailed } from '../../src/kernel/tools/failed.ts';
 import type { ModelRequest, TurnModel } from '../../src/kernel/types.ts';
@@ -317,4 +323,56 @@ Deno.test('tools.loopGuard.toolFailures must be a whole number, 1 or more', () =
       'tools.loopGuard.toolFailures',
     );
   }
+});
+
+Deno.test('a call refused only because it came on the last step does not count against its tool', async () => {
+  ran.length = 0;
+  registerStructured('loop_reply', {
+    jsonSchema: {
+      type: 'object',
+      properties: { found: { type: 'boolean' } },
+      required: ['found'],
+    },
+  });
+  registerProfile({
+    ...base,
+    id: 'loop_retry',
+    identity: { handle: 'loop_retry', system: 'You help.' },
+    maxSteps: 2,
+    turnBehaviour: { atStepLimit: 'answer' },
+    tools: {
+      allow: ['loop_lookup', 'loop_other'],
+      loopGuard: { sameCall: true, toolFailures: 1 },
+    },
+    outputs: {
+      structured: 'loop_reply',
+      validation: {
+        fields: {
+          found: (found: unknown) =>
+            found === true ? { isValid: true } : { isValid: false, error: 'Look first.' },
+        },
+        maxRetries: 1,
+      },
+    },
+  });
+  let step = 0;
+  const model: TurnModel = {
+    async *complete() {
+      await Promise.resolve();
+      step += 1;
+      if (step % 2 === 0) yield { type: 'structured', structured: { found: step === 4 } };
+      if (step < 4) {
+        const call = step === 1 ? other : lookup('good');
+        yield { type: 'tool', tool: { ...call, callId: `r${step}` } };
+      }
+    },
+  };
+  const events = await Array.fromAsync(
+    runTurn({ profile: 'loop_retry', input: { text: 'Find it.' } }, model),
+  );
+  assertEquals(
+    toolEventsOf(events, 'error').map((error) => error.failure.code),
+    ['not_offered'],
+  );
+  assertEquals(ran, ['other', 'good']);
 });

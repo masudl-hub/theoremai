@@ -813,11 +813,6 @@ function* applyToolSettlement(
   if (settlement.gated) {
     return 'gated';
   }
-  state.calls = recordTurnCall(
-    state.calls,
-    { tool: call.name, input: call.arguments },
-    settlement.failure,
-  );
   if (settlement.modelResult?.provenance) {
     state.taint = recordTaint(
       state.taint,
@@ -868,6 +863,23 @@ function stepCallRequest(
 
 /** Why no model step follows a step's calls. */
 type StepStop = 'cancelled' | 'gated' | 'ended';
+
+/** Counts how a step's calls settled, for the loop guard. A call that was stopped or waits on an approval has not settled. */
+function countStepCalls(
+  state: StepExecutionState,
+  calls: readonly ModelCall[],
+  settlements: readonly (ToolExecuteSettlement | undefined)[],
+): void {
+  for (const [index, call] of calls.entries()) {
+    const settlement = settlements[index];
+    if (!settlement || settlement.aborted || settlement.gated) continue;
+    state.calls = recordTurnCall(
+      state.calls,
+      { tool: call.name, input: call.arguments },
+      settlement.failure,
+    );
+  }
+}
 
 /** Records each call's settlement in the order the model made them. A cancel counts before a gate, and a gate before an end. */
 async function* settleStepCalls(
@@ -1060,6 +1072,8 @@ async function* handleModelCalls(
     calls.map((call) => inStep(order, call.callId, () => execute(call))),
   );
 
+  // why: A step that must answer refuses every call, whatever its tool. The guard's counts outlive it when the reply is written again.
+  if (!turn.mustAnswer) countStepCalls(state, calls, settlements);
   const stop = yield* settleStepCalls(state, calls, settlements);
   if (stop) return endStoppedStep(state, stop);
   if (calls.length === 0) return false;

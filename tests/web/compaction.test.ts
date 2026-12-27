@@ -23,6 +23,7 @@ const PROFILE: ProfileDefinition = {
       ...claude.model('anthropicMessages', 'claude-haiku-5-5'),
       compaction: {
         timing: 'after',
+        writer: 'provider',
         previousExchanges: 1,
         maxTokens: 100_000,
         compactAt: 0.5,

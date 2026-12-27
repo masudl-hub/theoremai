@@ -129,6 +129,15 @@ export const COMPACTION_METERS = [
 ] as const;
 /** One of {@linkcode COMPACTION_METERS}. */
 export type CompactionMeter = (typeof COMPACTION_METERS)[number];
+/** Who writes the summary a compaction leaves. */
+export const COMPACTION_WRITERS = [
+  /** A turn of the compaction profile, or of the agent itself with no tools. */
+  'compactor',
+  /** The model's provider, behind the agent's own instructions and tools, so the kept messages keep the model's thinking. The compactor writes it when the provider gives none. */
+  'provider',
+] as const;
+/** One of {@linkcode COMPACTION_WRITERS}. */
+export type CompactionWriter = (typeof COMPACTION_WRITERS)[number];
 /** Whether compaction runs before or after a turn. */
 export const COMPACTION_TIMINGS = [
   /** The kernel compacts before the turn runs. */

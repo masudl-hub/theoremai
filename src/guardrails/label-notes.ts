@@ -189,7 +189,7 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
   'repair.section_repair_guidance': 'The heading over the repair guidance in the repair request.',
   'repair.section_instructions': 'The heading over the numbered steps in the repair request.',
   'turn.last_step':
-    "Tells the model to answer now, on the last step that turnBehaviour.atStepLimit 'answer' leaves without tools. Sent only by a protocol that needs it, as its section in the providers contract says.",
+    "Tells the model to answer now, on the last step that turnBehaviour.atStepLimit 'answer' leaves without tools. Sent after the conversation on that step alone, and left out of the history.",
   'structured.answer_tool':
     "The description of the answer tool: on a structured turn that has tools, the model calls it with its final answer, and the tool's input is the structured output.",
   'structured.answer_missing':
@@ -200,6 +200,8 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     'The validator rejection in the repair request when a structured reply ended but was not valid JSON.',
   'compaction.request':
     'Sent to the compactor after the messages it compacts, asking for the summary.',
+  'compaction.provider_request':
+    "Sent to the provider when it writes the summary itself (a compaction's writer 'provider'), with the agent's own instructions and tools.",
   'compaction.tool_call':
     'How a tool call reads to the compactor. Takes {tool} and {arguments}, the call as JSON.',
   'compaction.tool_result':
@@ -388,6 +390,8 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     "Told to the model when it calls a tool the profile's allow list leaves out. Takes {tool} and {profile}.",
   'tool.not_eligible':
     "Told to the model when it calls a tool that is not eligible on this turn's path. Takes {tool}.",
+  'tool.not_offered':
+    "Told to the model when it calls a tool on the last step that turnBehaviour.atStepLimit 'answer' leaves without tools. Takes {tool}.",
   'tool.unsupported_type':
     'Told to the model when a tool has a type the kernel cannot run. Takes {tool}.',
   'tool.agent_call_limit':

@@ -22,11 +22,12 @@ const summarized = new Map<unknown, Body['messages']>();
 
 /** The messages a body stands for: a summary the API wrote is the messages it was written from. */
 function meant(messages: Body['messages']): Body['messages'] {
-  return messages.flatMap((message) => {
+  return messages.flatMap((message, index) => {
     const from = summarized.get(message.content[0]?.signature);
     if (!from) return [message];
-    // why: the API joins a closing tool result to the next question, so no thinking after it fits.
-    return from.at(-1)?.role === 'user' ? [...from, { role: 'joined', content: [] }] : from;
+    // why: the API joins two user messages in a row, so no thinking after such a summary fits.
+    const joined = from.at(-1)?.role === 'user' && messages[index + 1]?.role === 'user';
+    return joined ? [...from, { role: 'joined', content: [] }] : from;
   });
 }
 
@@ -149,14 +150,9 @@ function strictAnthropic(replies: Reply[], fails?: 'refused' | 'tool_use') {
   return { bodies, summaries, send };
 }
 
-/** A reply's words that Claude did not write: what closes an answer given through the answer tool. */
-const closes = ({ content }: Body['messages'][number]) => content[0]?.text === 'Done.';
-
 /** How many replies of the last body went back with their thinking, and how many went back. */
 function thinkingOf(bodies: Body[]): [kept: number, replies: number] {
-  const replies =
-    bodies.at(-1)?.messages.filter((message) => message.role === 'assistant' && !closes(message)) ??
-    [];
+  const replies = bodies.at(-1)?.messages.filter(({ role }) => role === 'assistant') ?? [];
   const kept = replies.filter((reply) => reply.content.some((block) => block.type === 'thinking'));
   return [kept.length, replies.length];
 }

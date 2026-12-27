@@ -1967,7 +1967,7 @@ Profile `turnBehaviour` (top-level on chat/image/speech):
 | `resumption.partialReply` | **Text only.** What becomes of the words a failed call wrote when the turn sends it again: `'retract'` takes them back, with the sources they cited, and sends the call as it was; `'continue'` keeps them and their sources, and the model reads them with the `resume.partial_reply` note and goes on. A call that showed a structured reply or its draft, or a file, is taken back whole in either mode. Required when `autoContinue` names `provider_error` or `stream_incomplete` |
 | `resumption.maxContinues` | How many times one reply may be continued (enforced); omitted → no cap. Also how many failed model calls one text turn sends again itself; omitted → one |
 | `allowSteering` | **Text and live.** Gates **inject** via `profileAllowsInject` / stages. Stage events always emit. Image/speech must omit |
-| `atStepLimit` | **Text only.** What the last model call under `maxSteps` may do. Omitted or `'stop'`: it may call tools; if it does they run and the turn ends with stop `step_limit` and no answer (no `before_end`, no `done.tools`, no `providerState`). `'answer'`: that call is sent with no function tools and no builtins, so it writes the answer from the turn's history. The provider request still names the function tools in `withdrawnTools`, for a protocol whose saved reasoning is bound to them. It also has `lastStepNote`, the label `turn.last_step`, for a protocol that tells the model to answer now. Only `anthropicMessages` sends it. Rejected with `maxSteps: 1` |
+| `atStepLimit` | **Text only.** What the last model call under `maxSteps` may do. Omitted or `'stop'`: it may call tools; if it does they run and the turn ends with stop `step_limit` and no answer (no `before_end`, no `done.tools`, no `providerState`). `'answer'`: that call is sent with no function tools and no builtins, so it writes the answer from the turn's history. The provider request still names the function tools in `withdrawnTools`, for a protocol whose saved reasoning is bound to them. Its input ends with the label `turn.last_step`, which tells the model to answer now; `lastStepNote` holds the same text. The history leaves it out. If the model still calls a tool, the call fails with `not_offered`, no tool runs, and the turn stops with `step_limit`. Rejected with `maxSteps: 1` |
 
 Stop / cancel is not a profile field: composer `ProfileInterface` always projects `canStop: true`
 (`TurnRequest.signal`). Text interfaces also project resolved `allowSteering`.
@@ -2112,12 +2112,24 @@ runs on the model being compacted for, with the agent's own instructions and no
 tools, so the agent writes the summary as itself. Only a text profile that
 takes text can compact itself, and that summary turn never compacts.
 
-A protocol whose API can write the summary does so in place of that turn, when
-the profile compacts itself, the turn has saved provider state, and the split
-retains something. The request keeps the agent's instructions and tools, because
-the state is bound to them. The result then carries `providerState` for its
-`history`. If that request fails, the summary turn above runs, and the result's
-`providerFailure` says why. See [Anthropic](providers.md#anthropic).
+### Who writes the summary
+
+| `writer` | Who writes it |
+| --- | --- |
+| `'compactor'` (default) | A turn of `profile`, or of the agent itself |
+| `'provider'` | The model's provider, so the kept turns keep the model's thinking |
+
+The provider's request keeps the agent's instructions and tools, because the
+model's saved thinking is bound to them. It ends with the label
+`compaction.provider_request`. The summary covers the messages before the last
+finished reply in `toCompact`. That reply moves to the front of `toRetain`. The
+result carries `providerState` for its `history`.
+
+The provider needs saved state, a turn to keep, and a history that starts with
+no `system` message. When it is not asked or gives no summary, the compactor
+writes it, and the result's `providerFailure` says why. Registration refuses
+`'provider'` for a model whose protocol cannot write a summary. See
+[Anthropic](providers.md#anthropic).
 
 Compaction applies to `runTurn` profiles (`text`, `image`, `speech`);
 `live` compacts with `live.contextCompression`.
@@ -2160,8 +2172,9 @@ never leaves a partial summary.
 for a visitor.
 
 `providerFailure` has the same fields for a summary that the provider's API did
-not give. It can stand beside any `outcome`, because the compactor then ran in
-its place. On `compacted`, it is the one sign that the kept turns lost their
+not give under `writer: 'provider'`, and `notAsked: true` when the kernel did
+not ask for it. It can stand beside any `outcome`, because the compactor then
+ran in its place. On `compacted`, it is the one sign that the kept turns lost their
 thinking.
 
 Errors only the host can fix are thrown, not failures: a compactor that throws
@@ -2172,7 +2185,7 @@ event. The `theorem.compaction` trace event records `outcome`, the message
 counts, `dropped_media`, `failure_stop` / `failure_error` / `failure_reason` / `failure_empty` /
 `failure_unreadable`, the same for the provider's own summary as
 `provider_failure_stop` / `provider_failure_error` / `provider_failure_reason` /
-`provider_failure_empty`, and the `summary`; `gen_ai.conversation.compacted` is set only on
+`provider_failure_empty` / `provider_failure_not_asked`, and the `summary`; `gen_ai.conversation.compacted` is set only on
 `compacted`.
 
 ### After-turn signal
@@ -2217,7 +2230,7 @@ No signal is attached when the turn has no history. `timing: 'before'` emits no
 
 | Export | Role |
 | --- | --- |
-| `CompactionSpec` / `CompactionMeter` / `CompactionTriggerContext` | Config types |
+| `CompactionSpec` / `CompactionMeter` / `CompactionWriter` / `CompactionTriggerContext` | Config types |
 | `CompactionSignal` | `done.compaction` payload |
 | `compactHistory` / `CompactHistoryRequest` / `CompactionResult` / `CompactionOutcome` / `CompactionFailure` | Run the compactor after the turn |
 | `CompactionSplit` / `CompactionTokens` | Split + resolved counts |
@@ -2781,7 +2794,7 @@ Live barrel: `src/kernel/mod.ts`. Type surface: `export type *` from
 | Provider output | `ProtocolEvent`, `ProtocolContentEvent`, `ProviderCheckpoint`, `ProviderStateRebuilt`, `ProviderWarning`, `ProviderEvidence`, `ProviderContinuationPolicy`, `providerCheckpointSchema`, `providerWarningSchema`, `providerContinuationSchema` |
 | Provider limits | `ProviderHostOptions`, `ProviderLimits`, `providerLimitsSchema` |
 | Catalog | `clampThinkingLevel`, `clampThinkingLevelForApiId`, `mediaChannelForMime`, `MediaInputChannel`, `mediaKindForMime`, `getTool`, `mimeAllowed`, `mimeEssence`, `modelEntryByApiId`, `registerTools`, `requireModelBinding`, `resetTools` |
-| Schema | `PROFILE_FIELDS`, `PROFILE_GRAPH`, `PROFILE_TYPES`, `PROFILE_ID_MAX_CHARS`, `PROFILE_HANDLE_MAX_CHARS`, `EXTRA_FIELDS`, `REQUEST_FIELDS`, `API_EXPORTS`, `ApiExportMeta`, `fieldMeta`, `catalogPathFor`, `DYNAMIC_FIELD_PARENTS`, `spineFacetsForProfileType`, `profileGraphFacet`, `ProfileGraphFacet`, `ProfileGraphFacetId`, `ProfileGraphEditor`, `ProfileGraphRole`, `THINKING_LEVELS`, `KEY_SLOT_NAME`, `isKeySlotName`, `MEDIA_INPUT_KINDS`, `MEDIA_INPUT_KIND_VALUES`, `MEDIA_WILDCARDS`, `ATTACHMENT_ACCEPT_MIMES`, `IMAGE_ATTACHMENT_ACCEPT_MIMES`, `VOICE_ACCEPT_MIMES`, `SUMMARY_MODES`, `STREAM_MODES`, `SPEECH_AUDIO_FORMATS`, `COMPACTION_METERS`, `COMPACTION_OUTCOMES`, `COMPACTION_TIMINGS`, `TURN_STOP_KINDS`, `CONTINUE_STOP_KINDS`, `PARTIAL_REPLY_MODES`, `PartialReplyMode`, `TURN_STAGES`, `TURN_INJECT_STAGES`, `TOOL_GATE_KINDS`, `AWAITING_USER_INPUT_KINDS`, `AWAITING_USER_INPUT_STATUS`, `TOOL_LOAD_TIERS`, `TOOL_ACCESS`, `TOOL_PERMISSION`, `TOOL_TYPES`, `AUTH_UNAUTHENTICATED_POLICIES`, `HTTP_METHODS`, `STUDIO_AUTH_TYPES`, `TOOL_AUTH_TYPES`, `AuthUnauthenticatedPolicy`, `CustomToolType`, `HttpMethod`, `StudioAuthType`, `ToolAccess`, `ToolAuthType`, `ToolPermission`, `ToolType`, `ToolGateKind`, `TurnStage`, `TurnInjectStage`, `AwaitingUserInputKind`, `BLOCKED_REPLY_ON_BLOCK`, `BlockedReplyOnBlock`, `ProfileType`, `ThinkingLevel`, `MediaInputKind`, `SummaryMode`, `StreamMode`, `SpeechAudioFormat`, `DEFAULT_RESUMED_AFTER_MS`, `CONTEXT_SENDERS`, `ContextSender`, `LIVE_ACTIVITY_HANDLINGS`, `LiveActivityHandling`, `LIVE_START_SENSITIVITIES`, `LiveStartSensitivity`, `LIVE_END_SENSITIVITIES`, `LiveEndSensitivity`, `CompactionMeter`, `CompactionTiming`, `CompactionOutcome`, `STEP_LIMIT_MODES`, `StepLimitMode`, `ITEM_FAIL_ACTIONS`, `TOOL_RESUME_CAUSES`, `ToolResumeCause`, `STAGE_APPLY_WARNING_CODES`, `ToolLoadTier`, `FieldMeta`, `FieldProblem`, `profileFieldProblems`, `toolFieldProblems` |
+| Schema | `PROFILE_FIELDS`, `PROFILE_GRAPH`, `PROFILE_TYPES`, `PROFILE_ID_MAX_CHARS`, `PROFILE_HANDLE_MAX_CHARS`, `EXTRA_FIELDS`, `REQUEST_FIELDS`, `API_EXPORTS`, `ApiExportMeta`, `fieldMeta`, `catalogPathFor`, `DYNAMIC_FIELD_PARENTS`, `spineFacetsForProfileType`, `profileGraphFacet`, `ProfileGraphFacet`, `ProfileGraphFacetId`, `ProfileGraphEditor`, `ProfileGraphRole`, `THINKING_LEVELS`, `KEY_SLOT_NAME`, `isKeySlotName`, `MEDIA_INPUT_KINDS`, `MEDIA_INPUT_KIND_VALUES`, `MEDIA_WILDCARDS`, `ATTACHMENT_ACCEPT_MIMES`, `IMAGE_ATTACHMENT_ACCEPT_MIMES`, `VOICE_ACCEPT_MIMES`, `SUMMARY_MODES`, `STREAM_MODES`, `SPEECH_AUDIO_FORMATS`, `COMPACTION_METERS`, `COMPACTION_OUTCOMES`, `COMPACTION_TIMINGS`, `COMPACTION_WRITERS`, `TURN_STOP_KINDS`, `CONTINUE_STOP_KINDS`, `PARTIAL_REPLY_MODES`, `PartialReplyMode`, `TURN_STAGES`, `TURN_INJECT_STAGES`, `TOOL_GATE_KINDS`, `AWAITING_USER_INPUT_KINDS`, `AWAITING_USER_INPUT_STATUS`, `TOOL_LOAD_TIERS`, `TOOL_ACCESS`, `TOOL_PERMISSION`, `TOOL_TYPES`, `AUTH_UNAUTHENTICATED_POLICIES`, `HTTP_METHODS`, `STUDIO_AUTH_TYPES`, `TOOL_AUTH_TYPES`, `AuthUnauthenticatedPolicy`, `CustomToolType`, `HttpMethod`, `StudioAuthType`, `ToolAccess`, `ToolAuthType`, `ToolPermission`, `ToolType`, `ToolGateKind`, `TurnStage`, `TurnInjectStage`, `AwaitingUserInputKind`, `BLOCKED_REPLY_ON_BLOCK`, `BlockedReplyOnBlock`, `ProfileType`, `ThinkingLevel`, `MediaInputKind`, `SummaryMode`, `StreamMode`, `SpeechAudioFormat`, `DEFAULT_RESUMED_AFTER_MS`, `CONTEXT_SENDERS`, `ContextSender`, `LIVE_ACTIVITY_HANDLINGS`, `LiveActivityHandling`, `LIVE_START_SENSITIVITIES`, `LiveStartSensitivity`, `LIVE_END_SENSITIVITIES`, `LiveEndSensitivity`, `CompactionMeter`, `CompactionTiming`, `CompactionWriter`, `CompactionOutcome`, `STEP_LIMIT_MODES`, `StepLimitMode`, `ITEM_FAIL_ACTIONS`, `TOOL_RESUME_CAUSES`, `ToolResumeCause`, `STAGE_APPLY_WARNING_CODES`, `ToolLoadTier`, `FieldMeta`, `FieldProblem`, `profileFieldProblems`, `toolFieldProblems` |
 | Utilities | `base64ToBytes`, `bytesToBase64`, `isRecord`, `Equals` (compile-time type equality, for exact-shape checks) |
 | Scope | `KernelScope`, `createKernelScope`, `defaultKernelScope`, `KernelRegistry`, `createKernelRegistry` |
 | Profile editing | `unsetValue` (what leaving a field out stands for), `outOfScopeFields`, `profileTypesForField`, `systemPromptProblem`, `activityLabelProblem`, `CONTINUE_INSTRUCTION_TYPES`, `jsonSchemaFromZod`, `declaredInputSchema` (a tool's input as the tool declared it), `agentToolInputFor`, `agentToolOutput`, `ToolAuthConfig`, `ToolAuthFor`, `toolAuthForCall`, `ToolAccessByInput`, `toolAccessForCall` (one call's access), `toolAccessCeiling` (a tool's strongest access), `decidedAccessForCall` (the access a decision on a call goes by), `ToolLabels`, `failedActivity` (a call's failed label, from its tool's labels and its input) |

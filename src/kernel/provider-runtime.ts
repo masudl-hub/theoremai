@@ -16,7 +16,7 @@ import {
   type ProviderWarning,
   providerCheckpointSchema,
 } from './checkpoint.ts';
-import { stepReplyMessages, summaryMessage } from './interaction-parts.ts';
+import { sentInput, stepReplyMessages, summaryMessage } from './interaction-parts.ts';
 import { type JsonValue, jsonObjectSchema, jsonValueSchema } from './json.ts';
 import {
   type DecisionModelBinding,
@@ -564,6 +564,7 @@ export function protocolRequest(
   const carried = wireHistory(carriedHistory(history, protocol), restored.wireCallIds);
   return {
     ...portable,
+    input: sentInput(request),
     ...(carried ? { history: carried } : {}),
     ...(restored.state !== undefined
       ? { state: restored.state, stateHistoryLength: restored.covered }

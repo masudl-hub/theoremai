@@ -38,7 +38,10 @@ models: {
 * **`meter`**: Determines how tokens are calculated:
   * `'history'` (default): Estimates tokens across conversation history messages using local estimators.
   * `'input'`: Evaluates total prompt tokens reported upstream by the provider on prior turns.
-* **`profile`**: Optional profile ID of a dedicated compaction agent. When omitted, the agent compacts its own history using its base instructions and model, with tools stripped. With `anthropicMessages`, Claude's API writes that summary, and Claude keeps its thinking from the retained exchanges.
+* **`profile`**: Optional profile ID of a dedicated compaction agent. When omitted, the agent compacts its own history using its base instructions and model, with tools stripped.
+* **`writer`**: Who writes the summary:
+  * `'compactor'` (default): The `profile` agent, or the agent itself.
+  * `'provider'`: The model's provider. Claude then keeps its thinking from the retained exchanges. Claude 4.6 and later models on `anthropicMessages` can do this, and registration refuses it for other models. When the provider gives no summary, the compactor writes it.
 * **`trigger`**: Optional custom predicate `(ctx) => boolean | Promise<boolean>` overriding the default token threshold comparison.
 
 ---
@@ -119,7 +122,7 @@ Compaction operates with deterministic rules to prevent data loss or context ove
 4. **Resilient Failure Handling**:
    * If a compactor fails and current tokens are **under `maxTokens`**, the history remains uncompacted (`outcome: 'deferred'`) so subsequent turns can reattempt compaction.
    * If tokens **exceed `maxTokens`**, `toCompact` is dropped entirely (`outcome: 'dropped'`) to ensure the primary turn does not crash on upstream context length limits.
-   * If Claude's API gives no summary, the agent writes it. The result's `providerFailure` says why, and Claude's thinking from the retained exchanges is lost.
+   * If `writer` is `'provider'` and the provider gives no summary, the compactor writes it. The result's `providerFailure` says why, and Claude's thinking from the retained exchanges is lost.
 
 ---
 

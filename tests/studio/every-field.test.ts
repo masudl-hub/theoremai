@@ -269,6 +269,7 @@ const PROFILES = [
           profile: 'every-compactor',
           timing: 'after',
           meter: 'input',
+          writer: 'compactor',
         },
       },
       cached: {

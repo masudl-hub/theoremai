@@ -5,44 +5,9 @@ import { type JsonObject, jsonObjectSchema } from '../../kernel/json.ts';
 import { extendProtocol, type Protocol, type ProtocolEvent } from '../../kernel/protocols/mod.ts';
 import type { Source, TurnHistoryMessage } from '../../kernel/types.ts';
 import { openAi } from '../open-ai/protocol.ts';
+import { type CacheSpec, cache, cacheControl } from '../shared/prompt-cache.ts';
 import { httpError, statedError } from './openai/compat.ts';
 import { collectReasoning } from './openai/reasoning-state.ts';
-
-/** What is cached: the whole request (`automatic`) or the system instruction only (`system`). */
-export const CACHE_MODES = ['automatic', 'system'] as const;
-/** One of {@linkcode CACHE_MODES}. */
-export type CacheMode = (typeof CACHE_MODES)[number];
-/** How long OpenRouter's upstream keeps a cached prompt. */
-export const CACHE_TTLS = ['5m', '1h'] as const;
-/** One of {@linkcode CACHE_TTLS}. */
-export type CacheTtl = (typeof CACHE_TTLS)[number];
-
-/**
- * Prompt-cache policy (`models.*.options.cache`).
- *
- * - `automatic` — top-level `cache_control`; breakpoint advances with the conversation.
- * - `system` — explicit breakpoint on the system instruction only.
- */
-export interface CacheSpec {
-  mode: CacheMode;
-  /** How long the cache lives. Omit → the upstream's default, typically 5 minutes on Anthropic. */
-  ttl?: CacheTtl;
-}
-
-// labels-exempt: builder field description, read by the studio and docs
-export const cache: z.ZodType<CacheSpec> = z
-  .strictObject({
-    mode: z
-      .enum(CACHE_MODES)
-      .describe(
-        'What is cached: the whole request (`automatic`) or the system instruction only (`system`).',
-      ),
-    ttl: z
-      .enum(CACHE_TTLS)
-      .optional()
-      .describe('How long the cache is kept. Absent: the upstream default.'),
-  })
-  .describe('Prompt caching, for models that support it.');
 
 // labels-exempt: builder field description, read by the studio and docs
 const routing: z.ZodType<OpenRouterRouting> = z
@@ -133,10 +98,6 @@ function refusedRow(row: JsonObject): TheoremError | undefined {
   return refused
     ? new TheoremError(kind, statedError(row) ?? JSON.stringify(error), refused)
     : undefined;
-}
-
-export function cacheControl(spec: CacheSpec): JsonObject {
-  return spec.ttl ? { type: 'ephemeral', ttl: spec.ttl } : { type: 'ephemeral' };
 }
 
 function callIds(message: unknown): string[] {

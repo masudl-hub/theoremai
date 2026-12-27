@@ -835,7 +835,7 @@ not the key.
 | A handler that threw `ToolFailed` (its own `code`) | its own `kind` |
 | `handler_error` from a handler that threw a `TheoremError` | that error's kind |
 | any other `handler_error`, `mcp_*`, other tool HTTP statuses | `failed` |
-| `unknown_tool`, `not_loaded`, `not_gated`, `provider_native` | `request` |
+| `unknown_tool`, `not_loaded`, `not_offered`, `not_gated`, `provider_native` | `request` |
 | `cancelled` | `cancelled` |
 
 `describeError` returns the raw detail for logs: the error's message, then a

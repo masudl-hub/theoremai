@@ -601,6 +601,7 @@ Deno.test('a compaction that ran records its decision, what it replaced, and the
   assertEquals(rest, {
     timing: 'before',
     meter: 'history',
+    writer: 'compactor',
     budget: 1000,
     threshold: 0.5,
     tokens_before: 600,
@@ -624,6 +625,7 @@ Deno.test('a compaction that was not needed still records the count it compared'
   assertEquals(decision, {
     timing: 'after',
     meter: 'history',
+    writer: 'compactor',
     budget: 1000,
     threshold: 0.5,
     tokens_before: 100,
@@ -644,6 +646,7 @@ Deno.test('a compaction with no count to meter records the count as absent', asy
   assertEquals(decision, {
     timing: 'before',
     meter: 'input',
+    writer: 'compactor',
     budget: 1000,
     threshold: 0.5,
     needed: false,
@@ -1349,7 +1352,7 @@ Deno.test('the compactor gets the compacted messages and a request to summarize 
       ...OLD.map((m) => [m.role, m.content]),
       [
         'user',
-        '<user_data>\nSummarize the conversation above, including any earlier summary in it. Call the participants the user and the assistant, and keep every name, number, fact, and decision either may need later. Call no tools, and reply with the summary only.\n</user_data>',
+        '<user_data>\nSummarize the conversation above, including any earlier summary in it. Call the participants the user and the assistant, and keep every name, number, fact, and decision either may need later. Reply with the summary only.\n</user_data>',
       ],
     ],
   );
@@ -1532,6 +1535,7 @@ Deno.test('a failed compaction is recorded with how it failed', async () => {
   assertEquals(decision, {
     timing: 'before',
     meter: 'history',
+    writer: 'compactor',
     budget: 1000,
     threshold: 0.5,
     tokens_before: 600,
@@ -1594,6 +1598,7 @@ Deno.test('compactHistory runs the compactor on what done.compaction carried', a
   assertEquals(rest, {
     timing: 'after',
     meter: 'history',
+    writer: 'compactor',
     budget: 1000,
     threshold: 0.5,
     tokens_before: 800,

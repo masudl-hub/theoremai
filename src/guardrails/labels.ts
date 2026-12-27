@@ -136,6 +136,7 @@ export const LABEL_KEYS = [
   'structured.cut_off',
   'structured.not_json',
   'compaction.request',
+  'compaction.provider_request',
   'compaction.tool_call',
   'compaction.tool_result',
   'compaction.tool_files',
@@ -241,6 +242,7 @@ export const LABEL_KEYS = [
   'tool.builtin_needs_snapshot',
   'tool.not_allowed',
   'tool.not_eligible',
+  'tool.not_offered',
   'tool.unsupported_type',
   'tool.agent_call_limit',
   'tool.agent_failed',
@@ -564,14 +566,16 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'repair.section_repair_guidance': '### REPAIR GUIDANCE',
   'repair.section_instructions': '### INSTRUCTIONS',
   'turn.last_step':
-    'This is the last step of your turn, and no more work can be done in it. Give your final answer now from what you have. If part of the request is not done, say which part.',
+    'This is the last step of this turn, and no more work can be done in it. End it now the way every reply ends, with what you have. If part of the request is not done, say which part.',
   'structured.answer_tool':
     'Every reply ends with this call, with your final answer as its input, even when you had no work to do first. Text you write outside this call is shown as progress, not taken as the answer.',
   'structured.answer_missing': 'The reply did not call {tool}. Call {tool} with your final answer.',
   'structured.cut_off': 'The reply was cut off at the output limit before its JSON ended.',
   'structured.not_json': 'The reply was not valid JSON.',
   'compaction.request':
-    'Summarize the conversation above, including any earlier summary in it. Call the participants the user and the assistant, and keep every name, number, fact, and decision either may need later. Call no tools, and reply with the summary only.',
+    'Summarize the conversation above, including any earlier summary in it. Call the participants the user and the assistant, and keep every name, number, fact, and decision either may need later. Reply with the summary only.',
+  'compaction.provider_request':
+    'Summarize the conversation above, including any earlier summary in it. Call the participants the user and the assistant, and keep every name, number, fact, and decision either may need later. The last message already has its answer, which stays in the conversation after the summary, so do not answer it. Call no tools, even one that must end every reply, and reply with the summary only.',
   'compaction.tool_call': 'Called {tool} with {arguments}',
   'compaction.tool_result': '{tool} returned: {result}',
   'compaction.tool_files': 'Files {tool} returned:',
@@ -703,6 +707,8 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
     "Tool '{tool}' is a provider builtin and requires a turn tool snapshot",
   'tool.not_allowed': "Tool '{tool}' is not allowed on {profile}",
   'tool.not_eligible': "Tool '{tool}' is not eligible on this turn (allow/path)",
+  'tool.not_offered':
+    "Tool '{tool}' did not run: this was the last step of the turn, which can only answer",
   'tool.unsupported_type': "Tool '{tool}' has unsupported type",
   'tool.agent_call_limit': "Tool '{tool}' can't be called again this turn",
   'tool.agent_failed': "Tool '{tool}' didn't get a reply from its agent",
@@ -798,6 +804,7 @@ const LABEL_PLACEHOLDERS: Partial<Record<LabelKey, readonly string[]>> = {
   'tool.builtin_needs_snapshot': TOOL,
   'tool.not_allowed': ['tool', 'profile'],
   'tool.not_eligible': TOOL,
+  'tool.not_offered': TOOL,
   'tool.did_not_run': TOOL,
   'tool.unreachable': TOOL,
   'tool.unsupported_type': TOOL,

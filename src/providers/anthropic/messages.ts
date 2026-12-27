@@ -24,7 +24,7 @@ export interface SavedReply {
   at: number;
   content: JsonObject[];
   since: string;
-  /** The words that asked for it on a turn's last step, which no history holds. */
+  /** The kernel's words that asked for it on a turn's last step, which no history holds. */
   note?: string;
 }
 
@@ -194,15 +194,6 @@ function answerResults(reply: readonly JsonObject[]): JsonObject[] {
   );
 }
 
-/**
- * What closes a reply that ended the turn with calls, after their results.
- *
- * invariant: probed 2026-12-26: the API joins two user messages in a row, so without this the next
- * question joins the results, and a summary that ends on them breaks every later signature. Its
- * words never change: they stand in the prefix every later signature is bound to.
- */
-const ANSWER_CLOSED: JsonObject[] = [{ type: 'text', text: 'Done.' }];
-
 /** A user message as it first went out, when its words are still the same. */
 function askedBlocks(message: TurnHistoryMessage, sent: SentText | undefined): JsonObject[] {
   const blocks = contentBlocks(historyMessageParts(message));
@@ -283,12 +274,8 @@ function wireMessages(
       pushNote(reply.note);
       since.set(reply, out.slice(replyEnd));
       push('assistant', reply.content);
-      const answered = message.tool_calls ? [] : answerResults(reply.content);
-      if (answered.length > 0) {
-        push('user', answered);
-        push('assistant', ANSWER_CLOSED);
-      }
       replyEnd = out.length;
+      if (!message.tool_calls) push('user', answerResults(reply.content));
     }
     // why: a later system message goes on the user's side; only some models take one mid-conversation.
     else {
@@ -298,11 +285,16 @@ function wireMessages(
       push('user', blocks);
     }
   }
-  const input = contentBlocks(request.input);
+  const input = contentBlocks(turnInput(request));
   kept.push(...sentText(history.length, input));
   push('user', input);
   pushNote(request.lastStepNote);
   return { messages: out, asked: kept, since, rest: out.slice(replyEnd) };
+}
+
+/** The input without the kernel's last-step words, which end it. */
+function turnInput({ input, lastStepNote }: ProtocolRequest): InteractionPart[] {
+  return lastStepNote ? input.slice(0, -1) : input;
 }
 
 function toolsOf(request: ProtocolRequest): JsonObject[] {
@@ -366,7 +358,7 @@ export async function savedReplies(
   prompt: Prompt,
   content: JsonObject[],
 ): Promise<SavedReplies> {
-  const at = (request.history?.length ?? 0) + (request.input.length > 0 ? 1 : 0);
+  const at = (request.history?.length ?? 0) + (turnInput(request).length > 0 ? 1 : 0);
   const note = request.lastStepNote;
   const since = await digestOf(prompt.rest);
   return {
@@ -379,21 +371,26 @@ export async function savedReplies(
 /** The part of the saved state that is about the first `messages` messages. */
 export function savedUpTo(saved: SavedReplies, messages: number): SavedReplies | undefined {
   const replies = saved.replies.filter(({ at }) => at < messages);
-  if (replies.length === 0) return undefined;
-  return { ...saved, replies, asked: saved.asked.filter(({ at }) => at < messages) };
+  const asked = saved.asked.filter(({ at }) => at < messages);
+  return replies.length + asked.length > 0 ? { ...saved, replies, asked } : undefined;
 }
 
-/** The request for a summary of its first `messages` messages, as a request that sends only those. */
+/**
+ * The request for a summary of its first `messages` messages, as a request that sends only those:
+ * the one the reply after them answered, with the last-step words that asked for it.
+ */
 export function summaryRequest(
   request: ProtocolRequest<SavedReplies>,
   messages: number,
 ): ProtocolRequest<SavedReplies> {
   const { state, ...rest } = request;
   const before = state && savedUpTo(state, messages);
+  const note = state?.replies.find(({ at }) => at === messages)?.note;
   return {
     ...rest,
     history: request.history?.slice(0, messages) ?? [],
-    input: [],
+    input: note ? [{ type: 'text', text: note }] : [],
+    ...(note ? { lastStepNote: note } : {}),
     ...(before ? { state: before } : {}),
   };
 }
@@ -404,6 +401,7 @@ export function summaryRequest(
  *
  * invariant: probed 2026-12-26: thinking in the messages that directly follow the summarized ones
  * stays good behind the block, as long as those were sent as they were when Claude wrote it.
+ * The summary covers the last-step words that asked for the reply right after it.
  */
 export async function savedSummary(
   request: ProtocolRequest<SavedReplies>,
@@ -415,7 +413,10 @@ export async function savedSummary(
       entry.at < messages ? [] : [{ ...entry, at: entry.at - messages + 1 }],
     );
   const whole = await promptOf({ ...request, input: [] });
-  const replies = [{ at: 0, content: [block], since: '' }, ...moved(whole.replies)];
+  const after = moved(whole.replies).map(({ note, ...reply }) =>
+    note && reply.at > 1 ? { ...reply, note } : reply,
+  );
+  const replies: SavedReply[] = [{ at: 0, content: [block], since: '' }, ...after];
   const asked = moved(whole.asked);
   const summary: TurnHistoryMessage = { role: 'assistant', content: '' };
   const history = [summary, ...(request.history ?? []).slice(messages)];

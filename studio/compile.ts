@@ -468,6 +468,7 @@ function compileCompaction(
     previousExchanges: keep ?? 0,
     timing,
     ...(binding.compactMeter ? { meter: binding.compactMeter } : {}),
+    ...(binding.compactWriter ? { writer: binding.compactWriter } : {}),
   };
 }
 

@@ -970,6 +970,11 @@ export interface CompactionFailure {
   empty?: true;
   /** Nothing in `toCompact` was left for it to read, so it did not run. */
   unreadable?: true;
+  /**
+   * The provider was not asked: this conversation holds no saved state of the model's, starts with a
+   * system message, or has no reply after a message or a tool result to keep.
+   */
+  notAsked?: true;
 }
 const compactionFailure = z.object({
   stop: z.enum(TURN_STOP_KINDS).optional(),
@@ -977,13 +982,14 @@ const compactionFailure = z.object({
   errorInternal: z.string().optional(),
   empty: z.literal(true).optional(),
   unreadable: z.literal(true).optional(),
+  notAsked: z.literal(true).optional(),
 });
 true satisfies Equals<z.infer<typeof compactionFailure>, CompactionFailure>;
 
 /** What one compaction did. The host keeps `history` from now on, whatever the outcome. */
 export interface CompactionResult {
   outcome: CompactionOutcome;
-  /** The messages the split handed to the compactor. */
+  /** The messages the summary covers, or that a failed compactor was given. */
   toCompact: TurnHistoryMessage[];
   history: TurnHistoryMessage[];
   /** On `compacted`: the summary that replaced `toCompact`. */
@@ -991,7 +997,7 @@ export interface CompactionResult {
   /** On `deferred` and `dropped`. */
   failure?: CompactionFailure;
   /**
-   * Why the provider's own summary failed, whatever the outcome: the compactor ran in its place, so
+   * Why the provider gave no summary under `writer: 'provider'`: the compactor ran in its place, so
    * the messages after the summary go back without the model's thinking.
    */
   providerFailure?: CompactionFailure;

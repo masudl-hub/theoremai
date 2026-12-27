@@ -12,7 +12,7 @@ import {
 } from '../../kernel/protocols/mod.ts';
 import type { ModelEvent, TurnResponse, TurnStop, TurnTokens } from '../../kernel/types.ts';
 import type { ThinkingLevel, TurnStopKind } from '../../kernel/vocabulary.ts';
-import { type CacheSpec, cache, cacheControl } from '../openrouter/protocol.ts';
+import { type CacheSpec, cache, cacheControl } from '../shared/prompt-cache.ts';
 import { asProtocolEvent } from '../shared/protocol-events.ts';
 import { foldResponse } from '../shared/response-identity.ts';
 import { structuredEvent } from '../shared/structured-output.ts';
@@ -29,6 +29,7 @@ import {
   summaryRequest,
   unreadableTypes,
 } from './messages.ts';
+import { claudeModel } from './models.ts';
 import { outputSchema } from './schema.ts';
 
 const state: z.ZodType<SavedReplies> = z.strictObject({
@@ -76,19 +77,8 @@ const STOPS: Readonly<Record<string, TurnStopKind>> = {
   compaction: 'completed',
 };
 
-/** Models that think to a token budget: they take neither adaptive thinking nor 128,000 tokens out. */
-const BUDGET_MODELS = /^claude-(opus|haiku)-4-5(-\d+)?$/;
-
-/** Models from before the API could write a summary itself. */
-const NO_SUMMARY = /^claude-(3|(opus|sonnet|haiku)-4(-[0-5])?(-\d{8})?$)/;
-
 /** What a request that asks for the API's summary, or sends one back, has to name. */
 const SUMMARY_BETA = { 'anthropic-beta': 'compact-2026-09-04' };
-
-/** The fewest output tokens the API advises for a summary: thinking counts against them. */
-function summaryTokens(level: ThinkingLevel | undefined): number {
-  return level === 'xhigh' || level === 'max' ? 64_000 : 16_000;
-}
 
 /** A streamed block, and its tool input as text while that arrives. */
 interface OpenBlock {
@@ -109,7 +99,7 @@ function thinkingOf(apiId: string, request: ProtocolRequest): JsonObject {
   const level = request.thinking;
   if (level === 'none') return { thinking: { type: 'disabled' } };
   if (level === undefined && request.summaries !== 'auto') return {};
-  if (BUDGET_MODELS.test(apiId))
+  if (claudeModel(apiId)?.adaptiveThinking === false)
     // labels-exempt: builder config error
     throw new TheoremError(
       'config',
@@ -121,6 +111,18 @@ function thinkingOf(apiId: string, request: ProtocolRequest): JsonObject {
       display: request.summaries === 'auto' ? 'summarized' : 'omitted',
     },
   };
+}
+
+/** The profile's limit, or the model's own: the API needs one, and that is the same as none. */
+function outputLimit(apiId: string, request: ProtocolRequest): number {
+  const limit = request.maxOutputTokens ?? claudeModel(apiId)?.maxOutputTokens;
+  if (limit === undefined)
+    // labels-exempt: builder config error
+    throw new TheoremError(
+      'config',
+      `the Messages API needs an output limit, and Theorem does not know the one of ${apiId}: set maxOutputTokens`,
+    );
+  return limit;
 }
 
 /** `minimal` is refused: the API's lowest effort is `low`. */
@@ -152,8 +154,7 @@ function requestBody(
   if (spec) system.cache_control = cacheControl(spec);
   const body: JsonObject = {
     model: context.apiId,
-    // why: the API needs a limit. The model's own is the same as no limit, as other APIs read none.
-    max_tokens: request.maxOutputTokens ?? (BUDGET_MODELS.test(context.apiId) ? 64_000 : 128_000),
+    max_tokens: outputLimit(context.apiId, request),
     stream: request.stream !== false,
     ...(prompt.system.trim() ? { system: [system] } : {}),
     messages: prompt.messages,
@@ -182,11 +183,7 @@ function summaryBody(
     { ...request, structured: null },
     prompt,
   );
-  return {
-    ...body,
-    max_tokens: Math.max(Number(body.max_tokens), summaryTokens(request.thinking)),
-    compaction: { type: 'summarize', instructions },
-  };
+  return { ...body, compaction: { type: 'summarize', instructions } };
 }
 
 function statedError(body: unknown): { type?: string; message: string } | undefined {
@@ -259,10 +256,7 @@ function said(
   return [];
 }
 
-/** Opens a block, unless it calls a tool this step withdrew: that call never runs, so it leaves no trace. */
-function openBlock(index: number, block: JsonObject, reply: Reply, request: ProtocolRequest): void {
-  if (block.type === 'tool_use' && request.withdrawnTools?.some(({ name }) => name === block.name))
-    return;
+function openBlock(index: number, block: JsonObject, reply: Reply): void {
   const call =
     block.type === 'tool_use'
       ? { id: String(block.id ?? ''), name: String(block.name ?? ''), args: '' }
@@ -299,7 +293,7 @@ function rowEvents(
       return opened(asRecord(row.message) ?? {}, reply);
     case 'content_block_start': {
       const block = (asRecord(row.content_block) ?? {}) as JsonObject;
-      openBlock(Number(row.index), block, reply, request);
+      openBlock(Number(row.index), block, reply);
       return said(block, request);
     }
     case 'content_block_delta':
@@ -324,7 +318,7 @@ function wholeEvents(
   const events = opened(row, reply);
   const content = (Array.isArray(row.content) ? row.content : []) as JsonObject[];
   for (const [index, block] of content.entries()) {
-    openBlock(index, block, reply, request);
+    openBlock(index, block, reply);
     const call = reply.blocks.get(index)?.call;
     if (call) call.args = JSON.stringify(block.input ?? {});
     events.push(...said(block, request));
@@ -361,10 +355,7 @@ async function endEvents(
   prompt: Prompt,
 ): Promise<ProtocolEvent<SavedReplies>[]> {
   const open = [...reply.blocks.values()];
-  const ended = stopOf(reply.stop);
-  // why: a reply whose only calls were to withdrawn tools has said all it will say.
-  const answered = ended.kind === 'tool' && !open.some(({ call }) => call);
-  const stop: TurnStop = answered ? { ...ended, kind: 'completed' } : ended;
+  const stop = stopOf(reply.stop);
   // invariant: a call runs only when the API says the reply ended to make it; one cut short may parse and still be wrong.
   const calls =
     stop.kind === 'tool'
@@ -417,7 +408,7 @@ export const anthropicMessages: Protocol<AnthropicMessagesOptions, SavedReplies>
   operationNames: { text: 'chat' },
   options: z.strictObject({ cache: cache.optional() }),
   continuation: { version: 1, schema: state, afterAnswer: true, upTo: savedUpTo },
-  summarizes: (apiId) => !NO_SUMMARY.test(apiId),
+  summarizes: (apiId) => claudeModel(apiId)?.summary !== false,
   error({ status, body }) {
     const stated = statedError(body);
     const head = `Messages HTTP ${status}`;

@@ -59,6 +59,15 @@ export function stepReplyMessages(reply: {
   ];
 }
 
+/** What a model call sends after its history: the turn's input, then the kernel's last-step words. */
+export function sentInput(request: {
+  input: InteractionPart[];
+  lastStepNote?: string;
+}): InteractionPart[] {
+  const { input, lastStepNote } = request;
+  return lastStepNote ? [...input, { type: 'text', text: lastStepNote }] : input;
+}
+
 /** The message that stands in a history for the ones a compaction summarized. */
 export function summaryMessage(summary: string): TurnHistoryMessage {
   return { role: 'assistant', content: summary, metadata: { compactionSummary: true } };

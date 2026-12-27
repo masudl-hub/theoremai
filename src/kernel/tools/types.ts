@@ -196,6 +196,8 @@ export interface ToolContext {
     taint?: TurnTaint;
     destinations?: TurnDestinations;
     visible?: readonly ToolId[];
+    /** The step was offered no tools: it is the turn's last and must answer. */
+    mustAnswer?: true;
     /** The model's calls this turn before this step, as the loop guard reads them (`tools.loopGuard`). */
     calls?: TurnCalls;
   };

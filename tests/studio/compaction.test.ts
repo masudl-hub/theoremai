@@ -21,6 +21,7 @@ Deno.test("a Studio chat compacts with Claude's own summary, and keeps the think
         keySlot: 'anthropic',
         compaction: {
           timing: 'after',
+          writer: 'provider',
           previousExchanges: 1,
           maxTokens: 100_000,
           compactAt: 0.5,

@@ -78,6 +78,7 @@ import type {
   CompactionMeter,
   CompactionOutcome,
   CompactionTiming,
+  CompactionWriter,
   ContextSender,
   ContinueStopKind,
   KeySlot,
@@ -111,6 +112,7 @@ export type {
   CompactionResult,
   CompactionSignal,
   CompactionTiming,
+  CompactionWriter,
   ContinueStopKind,
   DoneFields,
   FieldMeta,
@@ -310,6 +312,14 @@ export interface CompactionSpec {
    * full-prompt usage (after subtracting a known baseline in `maxTokens` / `compactAt`).
    */
   meter?: CompactionMeter;
+  /**
+   * Who writes the summary. provider needs a model whose provider can write one.
+   *
+   * @remarks Defaults to `'compactor'`. With `'provider'`, a model whose protocol cannot write a
+   * summary is refused at registration, and the compactor writes the summary when the provider
+   * gives none; the result's `providerFailure` says why.
+   */
+  writer?: CompactionWriter;
   /**
    * Your function that decides when to compact, in place of compactAt and maxTokens. A throw is
    * reported as hook_failed, and compactAt and maxTokens decide.
@@ -1821,8 +1831,9 @@ export interface ModelRequest extends Omit<ProviderGenerationConfig, 'summaries'
    */
   withdrawnTools?: WireFunctionTool[];
   /**
-   * On a step that must answer, the words that tell the model so (the label `turn.last_step`). A
-   * protocol that sends them keeps them in its saved state, since the history does not hold them.
+   * On a step that must answer, the words that tell the model so (the label `turn.last_step`). The
+   * kernel sends them as the last text part of a protocol's `input`, on this call alone: no history
+   * holds them. A protocol whose saved reasoning is bound to what it read keeps them in its state.
    */
   lastStepNote?: string;
   /**

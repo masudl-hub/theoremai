@@ -112,6 +112,7 @@ function chat(
             ? {
                 compaction: {
                   timing: compaction.timing,
+                  writer: 'provider',
                   previousExchanges: compaction.previousExchanges,
                   maxTokens: 100_000,
                   compactAt: 0.5,
@@ -339,12 +340,18 @@ Deno.test('a call Claude makes on its last step to a tool taken away never runs'
     2,
   );
   const events = await say('Oslo, then Rome?');
-  assertEquals(stopsOf([events]), ['answer_missing']);
+  assertEquals(stopsOf([events]), ['step_limit']);
   assertEquals(bodies.length, 2);
   const ran = events.flatMap((event) =>
     event.type === 'tool' && event.tool.phase === 'complete' ? [event.tool.output] : [],
   );
   assertEquals(ran, [{ result: 'Oslo: 4 degrees' }]);
+  const refused = events.flatMap((event) =>
+    event.type === 'tool' && event.tool.phase === 'error' ? [event.tool.failure?.code] : [],
+  );
+  assertEquals(refused, ['not_offered']);
+  await say('And now?');
+  assertEquals(bodies.length, 3, 'the API refused what the turn left behind');
 });
 
 Deno.test('Claude keeps its thinking while a sound it cannot read is in the history', async () => {
@@ -421,7 +428,12 @@ for (const [timing, written] of [
     turns.push(await say('Four.'), await say('Five.'));
     assertEquals(stopsOf(turns), Array(5).fill('completed'));
     assertEquals(summaries.length, written);
-    assertEquals(thinkingOf(bodies), [2, 3]);
+    assertEquals(thinkingOf(bodies), timing === 'before' ? [2, 3] : [3, 4]);
+    const compacted = turns[2]?.find((event) => event.type === 'compaction');
+    assertEquals(
+      compacted?.type === 'compaction' ? compacted.providerFailure : undefined,
+      timing === 'before' ? { notAsked: true } : undefined,
+    );
   });
 }
 

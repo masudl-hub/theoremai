@@ -75,6 +75,7 @@ import {
   compactionNeeded,
   compactionResult,
   compactorHistory,
+  providerSplit,
   resolveCompactionTokens,
   shouldCompact,
   splitForCompaction,
@@ -210,31 +211,14 @@ type SummarizedTurn = Pick<
 >;
 
 /**
- * Whether the provider may be asked for the summary: the conversation has messages to keep, starts
- * with none of the host's system messages, and the part to summarize ends with a finished reply.
- *
- * why: A system message goes with the prompt, and one that is summarized would change the prompt the
- * kept thinking was written behind. The kept messages open with the user, so the reply stands before.
- */
-function endsInReply({ toCompact, toRetain }: CompactionSplit): boolean {
-  const last = toCompact.at(-1);
-  return (
-    toRetain.length > 0 &&
-    toCompact[0]?.role !== 'system' &&
-    last?.role === 'assistant' &&
-    !last.tool_calls?.length
-  );
-}
-
-/**
  * The provider's own summary, which leaves the kept messages' thinking good: the turn's prompt and
- * tools over the whole history. `undefined` when this conversation or model has none to give.
+ * tools over the whole history.
  */
-async function runProviderSummary(args: CompactorArgs): Promise<CompactorRun | undefined> {
-  const { split, turn } = args;
-  if (args.spec.profile !== undefined || !turn.providerState || !endsInReply(split)) {
-    return undefined;
-  }
+async function runProviderSummary(args: CompactorArgs): Promise<CompactorRun> {
+  const { turn } = args;
+  const notAsked: CompactorRun = { droppedMedia: 0, failure: { notAsked: true } };
+  const split = providerSplit(args.split);
+  if (!split) return notAsked;
   const owner = args.registry.profiles.get(args.owner) as ModelProfile;
   const { builtInArgs, host, options, path, promoted, providerState, sessionPermissions, system } =
     turn;
@@ -255,30 +239,30 @@ async function runProviderSummary(args: CompactorArgs): Promise<CompactorRun | u
     },
     signal: args.signal,
   };
-  if (!nestedTurnModel(args.provider, args.owner, args.model, req).summarizes) return undefined;
-  return await readSummary(args, 0, {
+  if (!nestedTurnModel(args.provider, args.owner, args.model, req).summarizes) return notAsked;
+  const run = await readSummary(args, 0, {
     req,
     compacting: 'self',
     summarize: {
       messages: split.toCompact.length,
-      instructions: labelText('compaction.request', {}, owner.labels),
+      instructions: labelText('compaction.provider_request', {}, owner.labels),
     },
   });
+  return 'summary' in run ? { ...run, split } : run;
 }
 
 /**
- * Run the compaction profile as a turn under `span`: its spans join that
- * record and it writes none of its own. Anything short of a completed,
- * non-empty summary is a failure; the host's abort and `NESTED_THROWS`
- * errors are thrown. With no `spec.profile` the owner compacts itself, on the
- * model it is compacting for: the provider writes the summary where it can, and
- * otherwise, or when that fails, the owner does with no tools.
+ * The summary, from whom `spec.writer` names. The compactor is `spec.profile`, or the owner itself on
+ * the model it is compacting for, with no tools. It runs as a turn under the span: its spans join
+ * that record and it writes none of its own. It also runs where the provider gave no summary.
+ * Anything short of a completed, non-empty summary is a failure; the host's abort and
+ * `NESTED_THROWS` errors are thrown.
  */
 async function runCompactor(args: CompactorArgs): Promise<CompactorRun> {
+  if (args.spec.writer !== 'provider') return await runCompactorTurn(args);
   const own = await runProviderSummary(args);
-  if (own && 'summary' in own) return own;
+  if ('summary' in own) return own;
   const run = await runCompactorTurn(args);
-  if (!own) return run;
   const tokens = own.tokens && run.tokens ? sumTokens([own.tokens, run.tokens]) : own.tokens;
   return { ...run, ...(tokens ? { tokens } : {}), providerFailure: own.failure };
 }
@@ -392,6 +376,7 @@ function compactionDecision(
   return {
     timing: spec.timing,
     meter: compactionMeter(spec),
+    writer: spec.writer ?? 'compactor',
     budget: spec.maxTokens,
     threshold: spec.compactAt,
     ...(spec.trigger ? { trigger: 'custom' } : {}),
@@ -412,6 +397,7 @@ function failureAttributes(
     ...(failure.errorInternal ? { [`${prefix}_reason`]: traceContent(failure.errorInternal) } : {}),
     ...(failure.empty ? { [`${prefix}_empty`]: true } : {}),
     ...(failure.unreadable ? { [`${prefix}_unreadable`]: true } : {}),
+    ...(failure.notAsked ? { [`${prefix}_not_asked`]: true } : {}),
   };
 }
 
@@ -1150,6 +1136,7 @@ async function compactHistoryInRegistry(
     tree.root.event('theorem.compaction', {
       timing: spec.timing,
       meter: compactionMeter(spec),
+      writer: spec.writer ?? 'compactor',
       budget: spec.maxTokens,
       threshold: spec.compactAt,
       tokens_before: req.tokens,

@@ -1793,6 +1793,14 @@ async function* runRegisteredTool(
     };
     return yield* settleEarlyFailure(base, failure, stages, { input: safeInput });
   }
+  if (ctx.turn?.mustAnswer) {
+    const failure: ToolFailure = {
+      code: 'not_offered',
+      kind: 'request',
+      message: labelText('tool.not_offered', { tool: name }, profile.labels),
+    };
+    return yield* settleEarlyFailure(base, failure, stages, { input: safeInput });
+  }
   if (tool.type === 'builtin') {
     if (!snapshot) {
       const failure: ToolFailure = {

@@ -2562,6 +2562,18 @@ function CompactionRows({ binding, set }: { binding: ModelBindingDraft; set: Set
           set({ compactMeter });
         }}
       />
+      <ChoiceRow
+        label="Written by"
+        path="models.*.compaction.writer"
+        field="compactWriter"
+        isRequired={false}
+        placeholder={fieldMeta('models.*.compaction.writer')?.unset}
+        value={binding.compactWriter ?? ''}
+        options={catalogChoices<CompactionWriter>('models.*.compaction.writer')}
+        onChange={(compactWriter) => {
+          set({ compactWriter });
+        }}
+      />
     </>
   );
 }
@@ -2595,6 +2607,7 @@ function CompactionSection({ binding, set }: { binding: ModelBindingDraft; set: 
 
 type CompactionTiming = Exclude<NonNullable<ModelBindingDraft['compactTiming']>, ''>;
 type CompactionMeter = Exclude<NonNullable<ModelBindingDraft['compactMeter']>, ''>;
+type CompactionWriter = Exclude<NonNullable<ModelBindingDraft['compactWriter']>, ''>;
 
 /** A closed set's options as the kernel's catalog lists them, each with its own description. */
 function catalogChoices<T extends string>(path: string): Choice<T>[] {

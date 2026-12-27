@@ -11,7 +11,7 @@ import { recordTaint } from '../../../guardrails/tool-result.ts';
 import type { TraceAttributes } from '../../../observability/trace-span.ts';
 import { waitDefault } from '../../../providers/shared/retry.ts';
 import { ANSWER_TOOL, answersByTool, withAnswerTool } from '../../answer-tool.ts';
-import { stepReplyMessages } from '../../interaction-parts.ts';
+import { sentInput, stepReplyMessages } from '../../interaction-parts.ts';
 import { profileTurnOutputs } from '../../registry/profile-outputs.ts';
 import { providerCompleteRequest } from '../../registry/provider-request.ts';
 import { injectWouldExceedMaxSteps, type StageHandler } from '../../stages.ts';
@@ -86,10 +86,15 @@ function generationForProviderStep(
   return { ...forStep, builtins: [], tools: { ...generation.tools, wire: [] } };
 }
 
-/** True on the last step `maxSteps` allows, for a profile whose `atStepLimit` is `'answer'`. */
+/**
+ * True on the last step `maxSteps` allows, for a profile whose `atStepLimit` is `'answer'` and a
+ * turn that has tools to take away. A request for the provider's own summary keeps its tools.
+ */
 function isAnswerOnlyStep(profile: Profile, generation: ResolvedGeneration, step: number): boolean {
   return (
     profile.type === 'text' &&
+    !generation.summarize &&
+    generation.tools.wire.length + generation.builtins.length > 0 &&
     profile.turnBehaviour?.atStepLimit === 'answer' &&
     isStepLimitReached(step, generation.maxSteps ?? 0)
   );
@@ -122,9 +127,10 @@ function startProviderCall(
   answerOnly: boolean,
   labels: Profile['labels'],
 ) {
+  const lastStepNote = answerOnly ? labelText('turn.last_step', {}, labels) : undefined;
   const usage = startCallUsage(system.text, {
     history: modelHistory(state),
-    input: generation.input,
+    input: sentInput({ input: generation.input, lastStepNote }),
   });
   state.lastCall = usage;
   const genForStep = generationForProviderStep(generation, state, answerOnly);
@@ -133,7 +139,7 @@ function startProviderCall(
     {
       ...providerCompleteRequest(state.tools, genForStep, system.text),
       ...(withdrawn.length > 0 ? { withdrawnTools: withdrawn } : {}),
-      ...(answerOnly ? { lastStepNote: labelText('turn.last_step', {}, labels) } : {}),
+      ...(lastStepNote ? { lastStepNote } : {}),
     },
     generation,
     labels,
@@ -880,6 +886,9 @@ async function* handleModelCalls(
     taint: state.taint,
     destinations: state.destinations,
     visible: [...generation.tools.visible],
+    ...(isAnswerOnlyStep(profile, generation, state.stepCount)
+      ? { mustAnswer: true as const }
+      : {}),
     calls: state.calls,
   };
   const execute = (call: (typeof calls)[number]) =>

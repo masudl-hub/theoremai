@@ -173,6 +173,25 @@ function isCompactionSummary(message: TurnHistoryMessage): boolean {
   return message.metadata?.compactionSummary === true;
 }
 
+/**
+ * The split a provider's own summary is written for: it ends before the model's last reply, which
+ * is kept word for word. `undefined` where there is no such place.
+ *
+ * why: The provider is then asked about exactly the conversation that reply was written to, so the
+ * reply's thinking, and that of the messages after it, stays good behind the summary.
+ * A system message goes with the prompt, and one that is summarized would change the prompt the kept
+ * thinking was written behind.
+ */
+export function providerSplit(split: CompactionSplit): CompactionSplit | undefined {
+  const { toCompact, toRetain } = split;
+  const reply = toCompact.at(-1);
+  const asked = toCompact.at(-2);
+  if (toRetain.length === 0 || toCompact[0]?.role === 'system') return undefined;
+  if (reply?.role !== 'assistant' || reply.tool_calls?.length) return undefined;
+  if (!asked || asked.role === 'assistant') return undefined;
+  return { toCompact: toCompact.slice(0, -1), toRetain: [reply, ...toRetain] };
+}
+
 function textPart(text: string): InteractionPart {
   return { type: 'text', text };
 }
@@ -255,8 +274,10 @@ export type CompactorRun = {
       summary: string;
       droppedMedia: number;
       tokens?: TurnTokens;
-      /** The state for the summary and `toRetain`, when the provider wrote the summary itself. */
+      /** The state for the summary and the kept messages, when the provider wrote the summary itself. */
       providerState?: ProviderCheckpoint;
+      /** The split the provider's summary was written for. */
+      split?: CompactionSplit;
     }
   | { failure: CompactionFailure; droppedMedia: number; tokens?: TurnTokens }
 );
@@ -273,8 +294,9 @@ export function compactionResult(
   tokens: number,
   spec: CompactionSpec,
 ): CompactionResult {
+  const { toCompact, toRetain } = ('summary' in run && run.split) || split;
   const shared = {
-    toCompact: split.toCompact,
+    toCompact,
     droppedMedia: run.droppedMedia,
     ...(run.tokens ? { tokens: run.tokens } : {}),
     ...(run.providerFailure ? { providerFailure: run.providerFailure } : {}),
@@ -284,7 +306,7 @@ export function compactionResult(
       ...shared,
       outcome: 'compacted',
       summary: run.summary,
-      history: [summaryMessage(run.summary), ...split.toRetain],
+      history: [summaryMessage(run.summary), ...toRetain],
       ...(run.providerState ? { providerState: run.providerState } : {}),
     };
   }
@@ -293,13 +315,13 @@ export function compactionResult(
       ...shared,
       outcome: 'dropped',
       failure: run.failure,
-      history: [...split.toCompact.filter(isCompactionSummary), ...split.toRetain],
+      history: [...toCompact.filter(isCompactionSummary), ...toRetain],
     };
   }
   return {
     ...shared,
     outcome: 'deferred',
     failure: run.failure,
-    history: [...split.toCompact, ...split.toRetain],
+    history: [...toCompact, ...toRetain],
   };
 }

@@ -17,6 +17,7 @@ import type {
   CompactionMeter,
   CompactionOutcome,
   CompactionTiming,
+  CompactionWriter,
   ToolGateKind,
   ToolPermission,
   TurnStage,
@@ -600,6 +601,11 @@ const COMPACTION_TIMING_OPTIONS: Readonly<Record<CompactionTiming, TraceOptionMe
 const COMPACTION_METER_OPTIONS: Readonly<Record<CompactionMeter, TraceOptionMeta>> = listed(
   OPTION_DOCS.COMPACTION_METERS,
   { history: 'History', input: 'Whole input' } satisfies Record<CompactionMeter, string>,
+);
+
+const COMPACTION_WRITER_OPTIONS: Readonly<Record<CompactionWriter, TraceOptionMeta>> = listed(
+  OPTION_DOCS.COMPACTION_WRITERS,
+  { compactor: 'Compactor', provider: 'Provider' } satisfies Record<CompactionWriter, string>,
 );
 
 const COMPACTION_OUTCOME_OPTIONS: Readonly<Record<CompactionOutcome, TraceOptionMeta>> = listed(
@@ -1590,6 +1596,13 @@ const TRACE_EVENTS: Readonly<Record<string, TraceEventMeta>> = {
         'What the threshold counts.',
         COMPACTION_METER_OPTIONS,
       ),
+      writer: attr(
+        'agent',
+        'Written by',
+        'text',
+        'Who the profile has write the summary.',
+        COMPACTION_WRITER_OPTIONS,
+      ),
       budget: attr('usage', 'Budget', 'tokens', 'The token budget the threshold is a share of.'),
       threshold: attr('usage', 'Threshold', 'number', 'The share of the budget that triggers it.'),
       trigger: attr('agent', 'Trigger', 'text', 'custom when the host decides instead.'),
@@ -1673,6 +1686,12 @@ const TRACE_EVENTS: Readonly<Record<string, TraceEventMeta>> = {
         'Empty provider summary',
         'boolean',
         "The provider's own summary came back with nothing in it.",
+      ),
+      provider_failure_not_asked: attr(
+        'agent',
+        'Provider not asked',
+        'boolean',
+        'The conversation had no saved state or no reply to keep, so the provider was not asked.',
       ),
       summary: attr('messages', 'Summary', 'content', 'The summary that replaced them.'),
     },

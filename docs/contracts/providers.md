@@ -157,7 +157,7 @@ Reuse a protocol when the endpoint speaks it. An endpoint address alone does not
 | `operationNames` | The `gen_ai.operation.name` for each served profile type, e.g. `chat`. It must name each type in `endpoints` and no other. Use a GenAI semantic-conventions value where one applies |
 | `options` | Zod schema for binding options |
 | `continuation` | Optional version, state schema, the options that change what saved state means, `afterAnswer`: the protocol goes on from a reply that ended in the answer tool's call, and `upTo`: the part of the state that still holds for the first messages of a history whose later messages changed |
-| `summarizes` | Optional: whether a named model's API can write the summary for a compaction itself. The kernel then sends the compaction to this protocol with `summarize` set. Absent: the compactor writes it |
+| `summarizes` | Optional: whether a named model's API can write the summary for a compaction itself. A profile then can set the compaction's `writer` to `'provider'`, and the kernel sends that compaction to this protocol with `summarize` set. Absent: registration refuses that `writer` |
 | `reasoning`, `custom` | Optional schemas for the reasoning data and custom content that it emits |
 | `framing` | Optional reader of the reply framing. Absent: SSE for a stream, one JSON row otherwise |
 | `error` | Optional typing of a failed answer. Absent: the kind follows the HTTP status (`kindOfHttpStatus`) |
@@ -405,7 +405,7 @@ const binding = anthropic.model('anthropicMessages', 'claude-haiku-5-5', {
 | --- | --- |
 | `efforts` | The thinking level the call runs at. `none` turns thinking off. `low` and higher turn on adaptive thinking at that effort. `minimal` fails with a `config` error, because the API's lowest effort is `low` |
 | `summaries` | `true` asks for summarized thinking |
-| `maxOutputTokens` | `max_tokens`. The API requires a value, so an unset limit goes out as 128,000, or 64,000 for Opus 4.5 and Haiku 4.5 |
+| `maxOutputTokens` | `max_tokens`. The API requires a value, so an unset limit goes out as the model's own: 128,000, or 64,000 for Opus 4.5 and Haiku 4.5. A model that Theorem does not know needs this field, and a call without it fails with a `config` error |
 | `temperature` | Nothing. A set value fails with a `config` error, because the API refused the field (probed 2026-12-26) |
 | `options.cache` | The same `mode` and `ttl` as [OpenRouter](#openrouter) chat caching |
 
@@ -419,28 +419,27 @@ The thinking also stays after a tool that returned files, after a structured ans
 If a message in the history changed, the protocol sends the thinking from before the change, and the replies after the change with no thinking. The API refuses a signature that is out of place. What Claude thinks on later turns goes back as before.
 A tool with `keepsMedia: false` changes the history in this way, because the history does not hold its files. Only the thinking that followed the files in that turn is left out.
 
-When a profile compacts its own history, the API writes the summary and signs it, so the thinking of the kept turns goes back behind it (probed 2026-12-26). This applies to Claude 4.6 and later models.
-The summary request asks for at least 16,000 output tokens, or 64,000 at the thinking levels `xhigh` and `max`. It and each later request that holds the summary carry the `compact-2026-09-04` beta header.
-The kept turns go back with no thinking in these cases:
+With `writer: 'provider'` on a compaction, the API writes the summary and signs it, so the thinking of the kept turns goes back behind it (probed 2026-12-27). Claude 4.6 and later models take it. Registration refuses it on Opus 4.5 and Haiku 4.5.
+The summary covers the messages before the last finished reply of the part to compact. That reply stays in the history, word for word, in front of the kept turns. The history then holds one reply more than `previousExchanges` asks for.
+The summary request has the profile's own output limit. If the limit cuts the summary off, the API gives none. Thinking counts against the limit, and Anthropic advises at least 16,000 tokens, or 64,000 at the thinking levels `xhigh` and `max`. The request ends with the label `compaction.provider_request`. It and each later request that holds the summary carry the `compact-2026-09-04` beta header.
+The API is not asked in these cases, and `providerFailure` has `notAsked: true`:
 
-- The compaction names another `profile`, or the host shortens the history itself.
-- `previousExchanges` is `0` on a `before` compaction, so there are no kept turns.
-- The history starts with a `system` message, or the part to summarize does not end with a finished reply.
-- The compaction request has no saved state, or the API gives no summary. The agent then writes the summary as it does on other providers.
+- The compaction request has no saved state.
+- The compaction keeps no turns, such as a `before` compaction with `previousExchanges: 0`.
+- The history starts with a `system` message.
+- The part to compact does not end with a finished reply to a message or a tool result.
 
-The API can refuse a summary request, or answer it with no summary, for example when Claude calls a tool in its place.
-The compaction result then has `providerFailure`, which says why. The empty answer's tokens count in the compaction's `tokens`.
-
-When a turn answers through the answer tool, the protocol sends that call's result, then a short reply from Claude: `Done.`.
-Without that reply, the API joins the result to the next question, and the thinking after a summary is refused (probed 2026-12-26).
+The API can also refuse a summary request, or answer it with no summary, for example when Claude calls a tool in its place. Haiku 5.5 at `low` did so in 3 of 9 runs where the part to summarize was one question and the profile had an answer tool. Sonnet 5.6 and Opus 5.6 did not (probed 2026-12-27).
+In all these cases the compactor writes the summary, the kept turns go back with no thinking, and `providerFailure` on the result says why. The empty answer's tokens count in the compaction's `tokens`.
 
 The API stores no conversation. A request that has a checkpoint and lacks the history it covers fails with a `request` error.
 On the last step of `atStepLimit: 'answer'`, the tools stay in the request, because the signatures are bound to them.
 The request then ends with the label `turn.last_step`, which tells Claude to answer now. Without it, Sonnet 5.6 and Opus 5.6 ended the turn with no words (probed 2026-12-27). The checkpoint keeps the note, so later requests send it again.
-A text turn also sends `tool_choice: none` on that step. A structured turn does not, because Claude answers through a tool and these models refuse a forced one. If Claude calls a tool that the step withdrew, the protocol drops the call and the tool does not run.
+A text turn also sends `tool_choice: none` on that step. A structured turn does not, because Claude answers through a tool and these models refuse a forced one. If Claude calls a tool that the step withdrew, the kernel refuses the call with the failure `not_offered`, and the turn stops with `step_limit`.
+Haiku 5.5 at `low` can answer in text, without the answer tool, on the turn after such a step (4 of 9 test runs, probed 2026-12-27). Set `outputs.validation.maxRetries` to at least `1`: with one retry, all 12 runs gave the structured answer.
 
-Output schemas go out with closed objects. A constraint that the API refuses, such as `maximum`, moves into the field's description. Theorem still checks the reply against the full schema.
-An object that allows any extra field goes out closed. The API refuses a record, a tuple, and a value with no type, and its error names the part it refused (probed 2026-12-26).
+An object that names its fields and says nothing of others goes out closed. A constraint that the API refuses, such as `maximum`, moves into the field's description. Theorem still checks the reply against the full schema.
+The API refuses an object that allows extra fields, a record, a tuple, and a value with no type, and its error names the part it refused (probed 2026-12-26).
 The API takes tool names of up to 128 letters, digits, `_`, and `-`, and refuses any other character, such as a dot.
 The protocol sends JPEG, PNG, GIF, and WebP images, PDF files, and text files: `text/*`, JSON, JavaScript, and Python. An image goes out under the type that its own bytes name.
 Any other file, such as audio or video, ends the call before it is sent, with an `unsupported` error whose `refusedMedia` names the type. If the profile's `resumption.autoContinue` lists `provider_error`, the turn goes on without that file and `done.mediaRefused` names it. If not, the turn ends.

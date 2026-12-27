@@ -38,6 +38,7 @@ import { resolveObservabilityPolicy, type ScrubSwitch } from '@theoremjs/agents/
 import {
   type CompactionMeter,
   type CompactionTiming,
+  type CompactionWriter,
   type ContextSender,
   type ContinueStopKind,
   IMAGE_ATTACHMENT_ACCEPT_MIMES,
@@ -165,6 +166,8 @@ export interface ModelBindingDraft {
   compactKeep?: number | null;
   /** What counts toward the budget; `''` or absent is history. */
   compactMeter?: CompactionMeter | '';
+  /** Who writes the summary; `''` or absent is the compactor. */
+  compactWriter?: CompactionWriter | '';
   /** The workspace agent that writes the summary, by key; `''` or absent: this agent. */
   compactWith?: string;
 }

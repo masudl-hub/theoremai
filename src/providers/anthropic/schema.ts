@@ -48,15 +48,11 @@ function converted(key: string, value: unknown): unknown {
 }
 
 /**
- * Whether to close an object: one that names fields and says nothing of others, or allows any. One
- * with no fields of its own, or a type for the others, is left for the API to refuse by name, since
- * closed it could only ever be empty or lose what it asks for.
+ * Whether to close an object: one that names its fields and says nothing of others. One that asks
+ * for others is left for the API to refuse by name, since closed it would lose what it asks for.
  */
 function closes({ properties, additionalProperties: others }: Record<string, unknown>): boolean {
-  if (!isRecord(properties)) return false;
-  if (others === undefined) return true;
-  const any = others === true || (isRecord(others) && Object.keys(others).length === 0);
-  return any && Object.keys(properties).length > 0;
+  return isRecord(properties) && others === undefined;
 }
 
 function schema(value: unknown): unknown {
@@ -78,8 +74,9 @@ function schema(value: unknown): unknown {
 }
 
 /**
- * A profile's output schema as the Messages API takes it: every object closed, and each constraint
- * the API refuses moved into the description, where the model still reads it.
+ * A profile's output schema as the Messages API takes it: an object that says nothing of other
+ * fields closed, and each constraint the API refuses moved into the description, where the model
+ * still reads it.
  */
 export function outputSchema(source: Record<string, unknown>): JsonObject {
   return schema(source) as Record<string, JsonValue>;

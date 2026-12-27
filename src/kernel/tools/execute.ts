@@ -1956,30 +1956,77 @@ export function settleCoordinatedFailure(
   );
 }
 
+/** The tool the call names, or the failure when none is registered or the step only answers. */
+function offeredTool(
+  { profile, name, ctx }: Pick<RegisteredToolCall, 'profile' | 'name' | 'ctx'>,
+  tool: RegisteredTool | undefined,
+): { tool: RegisteredTool } | { failure: ToolFailure } {
+  if (!tool) {
+    return {
+      failure: {
+        code: 'unknown_tool',
+        kind: 'request',
+        message: labelText('tool.not_registered', { tool: name }, profile.labels),
+      },
+    };
+  }
+  if (ctx.turn?.mustAnswer) {
+    return {
+      failure: {
+        code: 'not_offered',
+        kind: 'request',
+        message: labelText('tool.not_offered', { tool: name }, profile.labels),
+      },
+    };
+  }
+  return { tool };
+}
+
+/** Why the call may not run as it was made, or `undefined` when it may. The first reason counts. */
+function callEligibilityFailure(
+  args: RegisteredToolCall,
+  tool: Exclude<RegisteredTool, { type: 'builtin' }>,
+  safeInput: ReturnType<typeof callShape>['safeInput'],
+): ToolFailure | undefined {
+  const { profile, name, ctx, snapshot } = args;
+  const refused =
+    registeredEligibilityFailure({
+      tool,
+      profile,
+      name,
+      resume: ctx.resume,
+      snapshot,
+      visible: ctx.turn?.visible,
+    }) ?? hostFieldsFailure(args, tool, safeInput);
+  if (refused || !args.fromModel) return refused;
+  const replaces =
+    args.renders === undefined && rendersInput(tool)
+      ? replacesFailure(tool, args.input, profile.labels)
+      : undefined;
+  return (
+    replaces ??
+    loopGuardFailure({
+      guard: profileToolsSpec(profile)?.loopGuard,
+      calls: ctx.turn?.calls,
+      tool: name,
+      input: args.input,
+      labels: profile.labels,
+    })
+  );
+}
+
 async function* runRegisteredTool(
   args: RegisteredToolCall,
   registered: RegisteredTool | undefined,
 ): AsyncGenerator<TurnEvent, ToolExecuteSettlement> {
-  let tool = registered;
   const { profile, name, callId, ctx, snapshot, stages } = args;
-  const { safeInput, operationId, base: shape } = callShape(args, tool);
+  const { safeInput, operationId, base: shape } = callShape(args, registered);
   let base = shape;
-  if (!tool) {
-    const failure: ToolFailure = {
-      code: 'unknown_tool',
-      kind: 'request',
-      message: labelText('tool.not_registered', { tool: name }, profile.labels),
-    };
-    return yield* settleEarlyFailure(base, failure, stages, { input: safeInput });
+  const offered = offeredTool(args, registered);
+  if ('failure' in offered) {
+    return yield* settleEarlyFailure(base, offered.failure, stages, { input: safeInput });
   }
-  if (ctx.turn?.mustAnswer) {
-    const failure: ToolFailure = {
-      code: 'not_offered',
-      kind: 'request',
-      message: labelText('tool.not_offered', { tool: name }, profile.labels),
-    };
-    return yield* settleEarlyFailure(base, failure, stages, { input: safeInput });
-  }
+  let { tool } = offered;
   if (tool.type === 'builtin') {
     if (!snapshot) {
       const failure: ToolFailure = {
@@ -1993,28 +2040,7 @@ async function* runRegisteredTool(
     return yield* executeBuiltin(tool, fullCtx, base, snapshot, { input: safeInput, stages });
   }
 
-  const eligibility =
-    registeredEligibilityFailure({
-      tool,
-      profile,
-      name,
-      resume: ctx.resume,
-      snapshot,
-      visible: ctx.turn?.visible,
-    }) ??
-    hostFieldsFailure(args, tool, safeInput) ??
-    (args.fromModel && args.renders === undefined && rendersInput(tool)
-      ? replacesFailure(tool, args.input, profile.labels)
-      : undefined) ??
-    (args.fromModel
-      ? loopGuardFailure({
-          guard: profileToolsSpec(profile)?.loopGuard,
-          calls: ctx.turn?.calls,
-          tool: name,
-          input: args.input,
-          labels: profile.labels,
-        })
-      : undefined);
+  const eligibility = callEligibilityFailure(args, tool, safeInput);
   if (eligibility) {
     return yield* settleEarlyFailure(base, eligibility, stages, { input: safeInput });
   }

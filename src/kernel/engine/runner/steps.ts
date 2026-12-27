@@ -769,11 +769,14 @@ async function* runPostStep(args: {
   });
 }
 
+/** What a settled call leaves the step to do. */
+type SettledCall = 'continue' | 'stop_cancelled' | 'gated' | 'ended';
+
 function* applyToolSettlement(
   settlement: ToolExecuteSettlement,
   state: StepExecutionState,
   call: ModelCall,
-): Generator<TurnEvent, 'continue' | 'stop_cancelled' | 'gated' | 'ended'> {
+): Generator<TurnEvent, SettledCall> {
   if (settlement.aborted) {
     state.lastStop = stageAbortStop(settlement.aborted);
     return 'stop_cancelled';
@@ -832,6 +835,53 @@ function stepCallRequest(
 ): TurnEventOf<'tool'> {
   const facts = callFacts(tools.get(call.name), call.shown, labelName);
   return toolCallRequestEvent(call, call.shown, { ...step, ...facts });
+}
+
+/** Why no model step follows a step's calls. */
+type StepStop = 'cancelled' | 'gated' | 'ended';
+
+/** Records each call's settlement in the order the model made them. A cancel counts before a gate, and a gate before an end. */
+async function* settleStepCalls(
+  state: StepExecutionState,
+  calls: readonly ModelCall[],
+  settlements: readonly (ToolExecuteSettlement | undefined)[],
+): AsyncGenerator<TurnEvent, StepStop | undefined> {
+  const outcomes = new Set<SettledCall>();
+  for (const [index, call] of calls.entries()) {
+    const settlement = settlements[index];
+    if (settlement) outcomes.add(yield* applyToolSettlement(settlement, state, call));
+  }
+  if (outcomes.has('stop_cancelled')) return 'cancelled';
+  if (outcomes.has('gated')) return 'gated';
+  return outcomes.has('ended') ? 'ended' : undefined;
+}
+
+/** Leaves the turn's stop as a stopped step gives it; false, since no model step follows. */
+function endStoppedStep(state: StepExecutionState, stop: StepStop): false {
+  if (stop === 'gated') state.lastStop = { kind: 'gate' };
+  if (stop === 'ended') {
+    state.lastStop = { kind: 'completed' };
+    state.endedByStage = true;
+  }
+  return false;
+}
+
+/** Lands the waiting steers, then the late results, between a step's calls and the next model step. */
+async function* landBetweenSteps(
+  state: StepExecutionState,
+  profile: Profile,
+  how: Omit<LateResultsAt, 'stage' | 'step'>,
+): AsyncGenerator<TurnEvent, void> {
+  // why: Steers land once a step, after every call's own post_tool inject, so calls side by side never land one twice; an ended turn reads nothing more, so its steers stay waiting.
+  const steers = yield* steersToLand(state, profile, 'post_tool', how.injectWouldExceedMaxSteps);
+  if (steers) {
+    yield* applyStageInjects(state, 'post_tool', steers.units);
+    state.steers?.joined(steers.waiting);
+  }
+  // why: Late results land once a step too, after its steers, so a step's results stay together.
+  const at: Pick<LateResultsAt, 'stage' | 'step'> = { stage: 'post_tool', step: state.stepCount };
+  const late = yield* unreadLateResultsAt(state, profile, { ...at, ...how });
+  yield* landLateResultsAt(state, profile, late, at);
 }
 
 /**
@@ -981,52 +1031,17 @@ async function* handleModelCalls(
     calls.map((call) => inStep(order, call.callId, () => execute(call))),
   );
 
-  let gated = false;
-  let cancelled = false;
-  let ended = false;
-  for (const [index, call] of calls.entries()) {
-    const settlement = settlements[index];
-    if (!settlement) continue;
-    const outcome = yield* applyToolSettlement(settlement, state, call);
-    if (outcome === 'stop_cancelled') cancelled = true;
-    if (outcome === 'gated') gated = true;
-    if (outcome === 'ended') ended = true;
-  }
-  // why: Steers land once a step, after every call's own post_tool inject, so calls side by side never land one twice; an ended turn reads nothing more, so its steers stay waiting.
-  if (!cancelled && !gated && !ended && calls.length > 0) {
-    // why: post_step reads the step once every call settled; a step stopped, gated or ended has no next step to read what it gives.
-    yield* runPostStep({ state, profile, generation, onStage, calls, settlements, signal });
-    const steers = yield* steersToLand(
-      state,
-      profile,
-      'post_tool',
-      stages.injectWouldExceedMaxSteps,
-    );
-    if (steers) {
-      yield* applyStageInjects(state, 'post_tool', steers.units);
-      state.steers?.joined(steers.waiting);
-    }
-    // why: Late results land once a step too, after its steers, so a step's results stay together.
-    const at: Pick<LateResultsAt, 'stage' | 'step'> = { stage: 'post_tool', step: state.stepCount };
-    const late = yield* unreadLateResultsAt(state, profile, {
-      ...at,
-      host: generation.host,
-      ...(signal ? { signal } : {}),
-      ...(stages.injectWouldExceedMaxSteps ? { injectWouldExceedMaxSteps: true } : {}),
-    });
-    yield* landLateResultsAt(state, profile, late, at);
-  }
-  if (cancelled) return false;
-  if (gated) {
-    state.lastStop = { kind: 'gate' };
-    return false;
-  }
-  if (ended) {
-    state.lastStop = { kind: 'completed' };
-    state.endedByStage = true;
-    return false;
-  }
-  return calls.length > 0;
+  const stop = yield* settleStepCalls(state, calls, settlements);
+  if (stop) return endStoppedStep(state, stop);
+  if (calls.length === 0) return false;
+  // why: post_step reads the step once every call settled; a step stopped, gated or ended has no next step to read what it gives.
+  yield* runPostStep({ state, profile, generation, onStage, calls, settlements, signal });
+  yield* landBetweenSteps(state, profile, {
+    host: generation.host,
+    ...(signal ? { signal } : {}),
+    ...(stages.injectWouldExceedMaxSteps ? { injectWouldExceedMaxSteps: true } : {}),
+  });
+  return true;
 }
 
 async function* executeAttempt(args: {

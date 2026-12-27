@@ -665,6 +665,7 @@ Supply credentials through host options. Keep credential values and resolver fun
 The host resolver owns caching and refresh. Binding slot overrides take precedence over registration defaults.
 Fallback requires an explicitly configured slot. The kernel moves to it once, after a `rate_limit` or `busy` failure before the first event.
 It moves only when the vault holds the fallback slot. After an `auth` failure, it drops the cached signer and tries once more.
+The kernel does not follow a redirect, because the key would go to the new host. A 3xx answer fails the call with `unsupported`.
 Vault lookup reads only own properties. An inherited primary entry is missing; an inherited fallback entry is never tried.
 
 Resolver failures and invalid values produce authentication failures without credential values in the diagnostic.

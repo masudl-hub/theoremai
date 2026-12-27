@@ -1,7 +1,8 @@
 import { assertEquals } from '@std/assert';
 import { TheoremError } from '../../src/guardrails/error.ts';
 import { clientError, forClient, forClientEvents } from '../../src/host/client-turn.ts';
-import type { TurnEvent } from '../../src/kernel/types.ts';
+import { turnEventSchema } from '../../src/kernel/turn-events.ts';
+import type { TurnEvent, TurnHistoryMessage } from '../../src/kernel/types.ts';
 import { firstOf } from '../fixtures/events.ts';
 
 Deno.test('forClient strips errorInternal from error events', () => {
@@ -356,4 +357,72 @@ Deno.test("forClient strips a loader's declarations for a visitor and keeps them
     builder.type === 'tool' && builder.tool.phase === 'complete' && builder.tool.loadedTools,
     loadedTools,
   );
+});
+
+const SAVED = {
+  protocol: 'scripted',
+  provider: 'scripted',
+  version: 1,
+  apiId: 'stub-model',
+  compatibilityKey: 'k',
+  coveredHistoryLength: 1,
+  coveredHistoryHash: 'h',
+  data: { thinking: 'PRIVATE' },
+};
+const READ: TurnHistoryMessage[] = [{ role: 'user', content: 'PRIVATE' }];
+const ENDED: TurnEvent = {
+  type: 'done',
+  stop: { kind: 'completed' },
+  providerState: SAVED,
+  compaction: { needed: true, meter: 'history', tokens: 900, unknownMedia: 0, history: READ },
+};
+const COMPACTED: TurnEvent = {
+  type: 'compaction',
+  timing: 'before',
+  meter: 'history',
+  tokensBefore: 600,
+  unknownMedia: 0,
+  messagesBefore: 4,
+  messagesAfter: 1,
+  outcome: 'compacted',
+  summary: 'PRIVATE',
+  history: READ,
+  droppedMedia: 0,
+  providerState: SAVED,
+};
+
+Deno.test('forClient keeps saved state and the history the model reads from a visitor', () => {
+  assertEquals(forClient(ENDED), {
+    type: 'done',
+    stop: { kind: 'completed' },
+    compaction: { needed: true, meter: 'history', tokens: 900, unknownMedia: 0, history: [] },
+  });
+  const { providerState: _state, summary: _summary, ...compacted } = COMPACTED;
+  assertEquals(forClient(COMPACTED), { ...compacted, history: [] });
+  for (const event of [ENDED, COMPACTED]) {
+    assertEquals(turnEventSchema.safeParse(forClient(event)).success, true);
+    assertEquals(forClient(event, { reader: 'builder' }), event);
+  }
+});
+
+Deno.test("forClient keeps a called agent's saved state from a visitor", () => {
+  for (const event of [ENDED, COMPACTED]) {
+    const nested: TurnEvent = {
+      type: 'tool',
+      tool: {
+        callId: 'c1',
+        name: 'ask_helper',
+        phase: 'progress',
+        at: 1,
+        data: { agent: 'helper', event },
+      },
+    };
+    assertEquals(JSON.stringify(nested).includes('PRIVATE'), true);
+    assertEquals(JSON.stringify(forClient(nested)).includes('PRIVATE'), false);
+  }
+});
+
+Deno.test("forClient leaves a live call's checkpoint, which its page resumes from", () => {
+  const event: TurnEvent = { type: 'provider_checkpoint', providerState: SAVED, history: READ };
+  assertEquals(forClient(event), event);
 });

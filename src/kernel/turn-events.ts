@@ -997,6 +997,7 @@ export interface CompactionSignal {
   promptTokens?: number;
   /** True when `promptTokens` is the token estimator's count — the provider reported none. */
   promptTokensEstimated?: boolean;
+  /** The history to compact. `forClient` leaves it empty for a visitor. */
   history: TurnHistoryMessage[];
 }
 const compactionSignal = z.object({
@@ -1043,8 +1044,9 @@ export interface CompactionResult {
   outcome: CompactionOutcome;
   /** The messages the summary covers, or that a failed compactor was given. */
   toCompact: TurnHistoryMessage[];
+  /** On a `compaction` event, `forClient` leaves it empty for a visitor. */
   history: TurnHistoryMessage[];
-  /** On `compacted`: the summary that replaced `toCompact`. */
+  /** On `compacted`: the summary that replaced `toCompact`. `forClient` strips it for a visitor. */
   summary?: string;
   /** On `deferred` and `dropped`. */
   failure?: CompactionFailure;
@@ -1064,7 +1066,8 @@ export interface CompactionResult {
   tokens?: TurnTokens;
   /**
    * The provider state for `history`, when the provider wrote the summary itself. Save it in place
-   * of the one you hold: the messages after the summary keep the model's thinking only with it.
+   * of the one you hold: the messages after the summary keep the model's thinking only with it. `forClient` strips it
+   * for a visitor.
    */
   providerState?: ProviderCheckpoint;
 }
@@ -1106,6 +1109,7 @@ export interface MediaRefused {
 }
 
 export interface DoneBase {
+  /** What the host saves for the next turn. `forClient` strips it for a visitor. */
   providerState?: ProviderCheckpoint;
   /** The turn's summed usage (`sumTokens` over its `tokens` events). */
   tokens?: TurnTokens;

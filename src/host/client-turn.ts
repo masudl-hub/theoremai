@@ -92,6 +92,21 @@ function stripCompactionInternal(event: TurnEvent): TurnEvent {
   return copy;
 }
 
+/**
+ * What the host saves to go on from, which is not the reader's: the provider's saved state, and the
+ * history the model reads. Both hold the app's private context, hidden tool data, and the model's
+ * signed thinking. A live call's page resumes the call itself, from its `provider_checkpoint`.
+ */
+function stripSavedState(event: TurnEvent): TurnEvent {
+  if (event.type === 'compaction') {
+    const { providerState: _state, summary: _summary, ...rest } = event;
+    return { ...rest, history: [] };
+  }
+  if (event.type !== 'done') return event;
+  const { providerState: _state, ...rest } = event;
+  return rest.compaction ? { ...rest, compaction: { ...rest.compaction, history: [] } } : rest;
+}
+
 function stripGuardrailInternal(event: TurnEvent): TurnEvent {
   if (
     event.type !== 'guardrail' ||
@@ -154,7 +169,9 @@ function forClient(event: TurnEvent, options?: ClientTurnOptions): TurnEvent {
       ? builderWording(outer)
       : stripLoadedTools(
           stripMediaRefused(
-            stripCompactionInternal(stripGuardrailInternal(stripErrorInternal(outer))),
+            stripSavedState(
+              stripCompactionInternal(stripGuardrailInternal(stripErrorInternal(outer))),
+            ),
           ),
         );
   if (!options?.includeEvidenceRaw) {

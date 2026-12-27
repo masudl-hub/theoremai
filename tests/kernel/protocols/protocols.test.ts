@@ -253,6 +253,28 @@ Deno.test('a protocol names one operation for each endpoint it serves, and an ex
   );
 });
 
+Deno.test('a call does not follow a redirect, so its key and body stay with the provider', async () => {
+  const redirects: (RequestRedirect | undefined)[] = [];
+  const registry = createProviderRegistry();
+  registry.register(host, { keySlot: 'main' });
+  const setup = setupFor(
+    registry,
+    { protocol: 'echo', provider: 'host', apiId: 'm-1' },
+    (_url, init) => {
+      redirects.push(init?.redirect);
+      return Promise.resolve(
+        new Response(null, { status: 307, headers: { location: 'https://other.test/' } }),
+      );
+    },
+  );
+  const events = await collect(callProtocol(setup).complete(request));
+  assertEquals(
+    events.flatMap((event) => (event.type === 'error' ? [event.errorKind] : [])),
+    ['unsupported'],
+  );
+  assertEquals(redirects, ['manual']);
+});
+
 Deno.test('a registered provider checks its protocols, ids, and connection', () => {
   const registry = createProviderRegistry();
   registry.register(host, { keySlot: 'main' });

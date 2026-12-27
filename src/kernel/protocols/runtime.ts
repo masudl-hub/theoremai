@@ -256,7 +256,11 @@ export async function checkKey(
   await (serve.authorize ?? authorize)?.(key).sign(outgoing);
   let response: Response;
   try {
-    response = await (options.fetch ?? fetch)(outgoing.url, { headers: outgoing.headers, signal });
+    response = await (options.fetch ?? fetch)(outgoing.url, {
+      headers: outgoing.headers,
+      redirect: 'manual',
+      signal,
+    });
   } catch {
     return { ...base, state: 'unreachable' };
   }
@@ -515,6 +519,8 @@ function protocolContext(
         method: 'POST',
         headers: outgoing.headers,
         body: outgoing.body ?? null,
+        // invariant: A redirect is an error, never followed: fetch would carry the key to its host.
+        redirect: 'manual',
         ...(setup.signal ? { signal: setup.signal } : {}),
       });
       if (!response.ok) throw await failure(protocol, setup.provider.id, response);

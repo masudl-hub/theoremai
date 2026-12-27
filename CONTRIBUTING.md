@@ -54,9 +54,9 @@ snyk code test --severity-threshold=medium
 npx stryker run stryker.guardrails.config.json --mutate src/guardrails/canary.ts --concurrency 4
 ```
 
-Mutate only the files that you changed before you push. The `Mutation testing` workflow covers the rest in two ways:
+Mutate only the files that you changed before you push. The `Mutation testing` workflow covers the rest in two ways. No release or preview waits for it.
 
-- **On a merge to `main`**, it mutates the lines that the merge added or edited.
+- **On a push to `0.3.3`**, it mutates the lines that the push added or edited.
 - **Every Sunday**, it mutates one sixth of the source files. Each file has a fixed week, so six weeks cover them all.
 
 [`scripts/mutation-plan.mjs`](scripts/mutation-plan.mjs) splits each run into jobs of up to about four hours. Two kinds of code get less:

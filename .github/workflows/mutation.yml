@@ -2,13 +2,15 @@ name: Mutation
 
 # Stryker's command runner reruns a Deno test command once per mutant and stops at the
 # first failure, so all the code takes several hundred machine-hours.
-# scripts/mutation-plan.mjs splits each run into jobs of up to about four hours: a merge to
-# main mutates the lines it changed, and each Sunday mutates one of six shares of the code.
+# scripts/mutation-plan.mjs splits each run into jobs of up to about four hours: a push to
+# 0.3.3 mutates the lines it changed, and each Sunday mutates one of six shares of the code.
+# No release waits for it.
 # Two mutants at a time with two Deno jobs each fill the runner's four cores.
 
 on:
   push:
-    branches: [main]
+    # why: not main. A release merge is too big for its result to arrive before the release ships.
+    branches: ['0.3.3']
     paths:
       - 'src/**'
       - 'react/src/**'
@@ -31,7 +33,7 @@ on:
 permissions:
   contents: read
 
-# why: no concurrency group. A run covers only its own merge or week, so a newer run that cancelled
+# why: no concurrency group. A run covers only its own push or week, so a newer run that cancelled
 # it would leave that code untested.
 jobs:
   plan:

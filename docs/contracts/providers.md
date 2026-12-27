@@ -412,11 +412,11 @@ const binding = anthropic.model('anthropicMessages', 'claude-haiku-5-5', {
 | --- | --- |
 | `efforts` | The thinking level the call runs at. `none` turns thinking off. `low` and higher turn on adaptive thinking at that effort. `minimal` fails with a `config` error, because the API's lowest effort is `low` |
 | `summaries` | `true` asks for summarized thinking |
-| `maxOutputTokens` | `max_tokens`. The API requires a value, so an unset limit goes out as the model's own: 128,000, or 64,000 for Opus 4.5 and Haiku 4.5. A model that Theorem does not know needs this field, and a call without it fails with a `config` error |
+| `maxOutputTokens` | `max_tokens`. The API requires a value, so an unset limit goes out as 64,000, which is within the limit of every current Claude model. Set it to give a reply more room, or less |
 | `temperature` | Nothing. A set value fails with a `config` error, because the API refused the field (probed 2026-12-26) |
 | `options.cache` | The same `mode` and `ttl` as [OpenRouter](#openrouter) chat caching |
 
-Opus 4.5 and Haiku 4.5 take no adaptive thinking, so a thinking level or `summaries: true` on them fails with a `config` error.
+Opus 4.5 and Haiku 4.5 take no adaptive thinking. With a thinking level or `summaries: true` on them, the API's own error reaches the host.
 Sonnet 5.6 and Opus 5.6 refuse to turn thinking off (probed 2026-12-27). The API's own error then reaches the host. Use `low` on them.
 
 Claude signs its thinking, and a signature holds only behind the same system text, tools, and earlier messages.
@@ -429,7 +429,7 @@ The turn then emits `provider_warning` with the reason `prompt_changed`. A summa
 To keep the thinking, put text that changes on each turn in `inputs.context`, not in `system`.
 A tool with `keepsMedia: false` changes the history in this way, because the history does not hold its files. Only the thinking that followed the files in that turn is left out.
 
-With `writer: 'provider'` on a compaction, the API writes the summary and signs it, so the thinking of the kept turns goes back behind it (probed 2026-12-27). The summary request must have the system text and tools of the turn, which [`compactedTurn`](kernel.md#after-turn-signal) passes. If they differ, `providerWarning` on the result has the reason `prompt_changed`. Claude 4.6 and later models take it. Registration refuses it on Opus 4.5 and Haiku 4.5.
+With `writer: 'provider'` on a compaction, the API writes the summary and signs it, so the thinking of the kept turns goes back behind it (probed 2026-12-27). The summary request must have the system text and tools of the turn, which [`compactedTurn`](kernel.md#after-turn-signal) passes. If they differ, `providerWarning` on the result has the reason `prompt_changed`. Claude 4.6 and later models take it. The API refuses it on Opus 4.5 and Haiku 4.5, and the compactor then writes the summary.
 The summary covers the messages before the last finished reply of the part to compact. That reply stays in the history, word for word, in front of the kept turns. The history then holds one reply more than `previousExchanges` asks for.
 The summary request has the profile's own output limit. If the limit cuts the summary off, the API gives none. Thinking counts against the limit, and Anthropic advises at least 16,000 tokens, or 64,000 at the thinking levels `xhigh` and `max`. The request ends with the label `compaction.provider_request`. It and each later request that holds the summary carry the `compact-2026-09-04` beta header.
 The API is not asked in these cases, and `providerFailure` has `notAsked: true`:

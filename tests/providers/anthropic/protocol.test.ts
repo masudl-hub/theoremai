@@ -11,7 +11,6 @@ import {
 } from '../../../src/kernel/protocols/mod.ts';
 import type { WireFunctionTool } from '../../../src/kernel/types.ts';
 import type { SavedReplies } from '../../../src/providers/anthropic/messages.ts';
-import { anthropicMessages } from '../../../src/providers/anthropic/protocol.ts';
 import { anthropicProvider } from '../../../src/providers/anthropic/provider.ts';
 import { failureOf } from '../../fixtures/failure.ts';
 
@@ -155,7 +154,7 @@ Deno.test('anthropicMessages signs with x-api-key and sends the version', async 
   assertEquals(sent[0]?.headers.get('anthropic-version'), '2026-10-21');
   assertEquals(sent[0]?.body, {
     model: MODEL,
-    max_tokens: 128_000,
+    max_tokens: 64_000,
     stream: true,
     system: [{ type: 'text', text: 'Be brief.' }],
     messages: [{ role: 'user', content: [{ type: 'text', text: 'Weather in Lisbon?' }] }],
@@ -337,13 +336,12 @@ Deno.test('anthropicMessages maps thinking levels to effort', async () => {
 });
 
 Deno.test('anthropicMessages refuses settings the API does not take, before it sends', async () => {
-  const cases: [Partial<Request>, string, RegExp][] = [
-    [{ temperature: 0.5 }, MODEL, /temperature/],
-    [{ thinking: 'minimal' }, MODEL, /'low'/],
-    [{ thinking: 'low' }, 'claude-haiku-4-5-20251001', /no thinking level/],
+  const cases: [Partial<Request>, RegExp][] = [
+    [{ temperature: 0.5 }, /temperature/],
+    [{ thinking: 'minimal' }, /'low'/],
   ];
-  for (const [more, apiId, message] of cases) {
-    const { sent, call } = setup(() => streamed(TEXT_REPLY), { apiId });
+  for (const [more, message] of cases) {
+    const { sent, call } = setup(() => streamed(TEXT_REPLY));
     const failure = await assertRejects(() => complete(call, requestOf(more)), TheoremError);
     assertEquals(failure.kind, 'config');
     assertMatch(failure.message, message);
@@ -351,8 +349,9 @@ Deno.test('anthropicMessages refuses settings the API does not take, before it s
   }
 });
 
-Deno.test('anthropicMessages caps output at the model’s own limit unless the profile sets one', async () => {
-  assertEquals((await bodyOf({}, { apiId: 'claude-haiku-4-5-20251001' })).max_tokens, 64_000);
+Deno.test('anthropicMessages sends a default output limit unless the profile sets one', async () => {
+  assertEquals((await bodyOf({})).max_tokens, 64_000);
+  assertEquals((await bodyOf({}, { apiId: 'claude-next-1' })).max_tokens, 64_000);
   assertEquals((await bodyOf({ maxOutputTokens: 900 })).max_tokens, 900);
 });
 
@@ -360,27 +359,7 @@ Deno.test("anthropicMessages keeps a summary to the profile's own output limit",
   const history = [ASKED, { role: 'assistant', content: '18.' }] as Request['history'];
   const summary = { input: [], history, summarize: { messages: 1, instructions: 'Summarize.' } };
   assertEquals((await bodyOf({ ...summary, maxOutputTokens: 900 })).max_tokens, 900);
-  assertEquals((await bodyOf(summary)).max_tokens, 128_000);
-});
-
-Deno.test('anthropicMessages asks for a limit where it does not know the model', async () => {
-  const at = { apiId: 'claude-next-1' };
-  assertEquals((await bodyOf({ maxOutputTokens: 900 }, at)).max_tokens, 900);
-  await assertRejects(() => bodyOf({}, at), TheoremError, 'set maxOutputTokens');
-});
-
-Deno.test('anthropicMessages has the API summarize only where the model can', () => {
-  const can = (apiId: string) => anthropicMessages.summarizes?.(apiId);
-  for (const apiId of [
-    'claude-haiku-5-5',
-    'claude-opus-5-6',
-    'claude-sonnet-4-6',
-    'claude-opus-4-7',
-    'claude-next-1',
-  ])
-    assertEquals([apiId, can(apiId)], [apiId, true]);
-  for (const apiId of ['claude-haiku-4-5-20251001', 'claude-opus-4-5'])
-    assertEquals([apiId, can(apiId)], [apiId, false]);
+  assertEquals((await bodyOf(summary)).max_tokens, 64_000);
 });
 
 Deno.test('anthropicMessages sends the same tools whether or not it streams', async () => {

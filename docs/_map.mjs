@@ -288,7 +288,7 @@ const graph = {
         'tests/providers/open-ai/protocol.test.ts',
         'tests/providers/open-ai/speech-response-id.test.ts',
         'tests/providers/anthropic/conversations.test.ts',
-        'tests/providers/anthropic/models.test.ts',
+        'tests/providers/anthropic/prices.test.ts',
         'tests/providers/anthropic/protocol.test.ts',
         'tests/providers/anthropic/schema.test.ts',
         'tests/providers/openrouter/protocol.test.ts',

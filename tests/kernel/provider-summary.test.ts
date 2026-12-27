@@ -40,7 +40,7 @@ Deno.test('a provider is not asked where its summary has no reply to stand befor
     assertEquals([why, providerSplit({ toCompact, toRetain })], [why, undefined]);
 });
 
-Deno.test("writer 'provider' registers only on a model whose provider writes summaries", () => {
+Deno.test("writer 'provider' registers only where the protocol can ask for one", () => {
   const scope = createKernelScope();
   const claude = scope.providers.register(anthropicProvider, { keySlot: 'anthropic' });
   const router = scope.providers.register(openRouterProvider, { keySlot: 'openrouter' });
@@ -63,13 +63,10 @@ Deno.test("writer 'provider' registers only on a model whose provider writes sum
       }),
     );
   register('claude', claude.model('anthropicMessages', 'claude-haiku-5-5'));
-  for (const model of [
-    claude.model('anthropicMessages', 'claude-haiku-4-5'),
-    router.model('openRouterOpenAi', 'openai/gpt-5'),
-  ])
-    assertThrows(
-      () => register('refused', model as ReturnType<typeof claude.model>),
-      TheoremError,
-      'writes no summaries',
-    );
+  const other = router.model('openRouterOpenAi', 'openai/gpt-5');
+  assertThrows(
+    () => register('refused', other as unknown as ReturnType<typeof claude.model>),
+    TheoremError,
+    'writes no summaries',
+  );
 });

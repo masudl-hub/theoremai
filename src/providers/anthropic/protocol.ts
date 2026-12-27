@@ -30,7 +30,6 @@ import {
   summaryRequest,
   unreadableTypes,
 } from './messages.ts';
-import { claudeModel } from './models.ts';
 import { outputSchema } from './schema.ts';
 
 const state: z.ZodType<SavedReplies> = z.strictObject({
@@ -78,6 +77,12 @@ const STOPS: Readonly<Record<string, TurnStopKind>> = {
   compaction: 'completed',
 };
 
+/**
+ * The output limit of a call whose profile sets none: the API refuses a call without one.
+ * probed 2026-12-27: Haiku 4.5 and Opus 4.5 take 64,000, and Haiku 4.5 refuses more.
+ */
+const DEFAULT_MAX_TOKENS = 64_000;
+
 /** What a request that asks for the API's summary, or sends one back, has to name. */
 const SUMMARY_BETA = { 'anthropic-beta': 'compact-2026-09-04' };
 
@@ -96,34 +101,16 @@ interface Reply {
   stop?: string;
 }
 
-function thinkingOf(apiId: string, request: ProtocolRequest): JsonObject {
+function thinkingOf(request: ProtocolRequest): JsonObject {
   const level = request.thinking;
   if (level === 'none') return { thinking: { type: 'disabled' } };
   if (level === undefined && request.summaries !== 'auto') return {};
-  if (claudeModel(apiId)?.adaptiveThinking === false)
-    // labels-exempt: builder config error
-    throw new TheoremError(
-      'config',
-      `${apiId} takes no thinking level or summaries: leave them unset`,
-    );
   return {
     thinking: {
       type: 'adaptive',
       display: request.summaries === 'auto' ? 'summarized' : 'omitted',
     },
   };
-}
-
-/** The profile's limit, or the model's own: the API needs one, and that is the same as none. */
-function outputLimit(apiId: string, request: ProtocolRequest): number {
-  const limit = request.maxOutputTokens ?? claudeModel(apiId)?.maxOutputTokens;
-  if (limit === undefined)
-    // labels-exempt: builder config error
-    throw new TheoremError(
-      'config',
-      `the Messages API needs an output limit, and Theorem does not know the one of ${apiId}: set maxOutputTokens`,
-    );
-  return limit;
 }
 
 /** `minimal` is refused: the API's lowest effort is `low`. */
@@ -155,7 +142,7 @@ function requestBody(
   if (spec) system.cache_control = cacheControl(spec);
   const body: JsonObject = {
     model: context.apiId,
-    max_tokens: outputLimit(context.apiId, request),
+    max_tokens: request.maxOutputTokens ?? DEFAULT_MAX_TOKENS,
     stream: request.stream !== false,
     ...(prompt.system.trim() ? { system: [system] } : {}),
     messages: prompt.messages,
@@ -165,7 +152,7 @@ function requestBody(
     ...(prompt.tools.length > 0 && !request.wireTools?.length
       ? { tool_choice: { type: 'none' } }
       : {}),
-    ...thinkingOf(context.apiId, request),
+    ...thinkingOf(request),
     ...(Object.keys(output).length > 0 ? { output_config: output } : {}),
     ...(spec?.mode === 'automatic' ? { cache_control: cacheControl(spec) } : {}),
   };
@@ -420,7 +407,8 @@ export const anthropicMessages: Protocol<AnthropicMessagesOptions, SavedReplies>
   operationNames: { text: 'chat' },
   options: z.strictObject({ cache: cache.optional() }),
   continuation: { version: 1, schema: state, afterAnswer: true, upTo: savedUpTo },
-  summarizes: (apiId) => claudeModel(apiId)?.summary !== false,
+  // why: a model that cannot is refused by the API, and the compactor then writes the summary.
+  summarizes: () => true,
   error({ status, body }) {
     const stated = statedError(body);
     const head = `Messages HTTP ${status}`;

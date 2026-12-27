@@ -1235,6 +1235,12 @@ detectors match one text, the strongest action is the one taken: `block`, then
 | `live_reply` | The cycle is withheld from the match on |
 | `thought` | The rest of the thought is not shown; the turn goes on |
 
+In a chat that keeps its conversation, a message stopped at `user`, `attachment` or `voice` stays in
+the transcript and does not enter the history. The model does not read it on a later turn. When a
+detector stops the turn at `history` or another boundary, the new message is not the cause, and it
+stays in the history. A steer stopped at `injected` leaves Theorem's own inbox, so no later reply
+reads it.
+
 A reply is read as it streams, so no character of a match is shown before its action is taken:
 
 - `flag` and `redact` are reported as the text is released (`stage:
@@ -1983,8 +1989,10 @@ placeholder, or a placeholder the key never fills in.
 | Live | `live.session_ended` (the provider ended the call after warning it would) | labels (the Live session words the ended signal's `message` when it closes) |
 | Voice (browser recording) | `voice.unsupported`, `voice.permission`, `voice.unavailable`, `voice.failed`, `voice.empty` | labels |
 | Stops | `stop.<kind>` for each kind that ends a reply short: `cancelled`, `interrupted`, `length`, `filtered`, `provider_error`, `stream_incomplete`, `step_limit`, `answer_missing`. A turn whose transcript has an error shows the error instead; `stopText(stop, blocks, labels)` applies that rule | labels |
+| Last step | `turn.last_step` (the request's last words when `atStepLimit: 'answer'` takes the tools away) | labels |
+| Compaction | `compaction.request` (what the compactor is asked), `compaction.provider_request` (what the provider is asked under `writer: 'provider'`) | labels |
 | Composer | `composer.model`, `composer.effort` (the pickers' titles) | labels |
-| Tools | `tool.*` (model-facing), `tool.completed_hidden` | labels |
+| Tools | `tool.*` (model-facing), such as `tool.not_offered` (the model called a tool on a step that can only answer); `tool.completed_hidden` | labels |
 | Sign-in | `sign_in.link` (the channel line with `{link}`), `sign_in.pending`, `sign_in.done`, `sign_in.declined`, `sign_in.expired`, `sign_in.out_of_scope` — each names `{service}` | labels |
 
 Every detector of Theorem's has a `detect.hint.<detector>` key, such as

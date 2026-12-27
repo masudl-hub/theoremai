@@ -59,7 +59,8 @@ First-party providers do not read environment variables for credentials or endpo
 The host supplies a vault. It can also supply fetch, waits, and a WebSocket opener.
 A protocol never holds a key, a key slot, or a base URL.
 A protocol that extends another has its own id, as `openRouterOpenAi` extends `openAi`. A binding names the protocol its provider serves.
-A protocol's wire helpers ship beside it, so a protocol of your own can reuse them: `turnStopFromOpenAiFinishReason`, `turnStopFromInteractionStatus`, `wireInteractionPart`, and OpenRouter's `CACHE_MODES`, `CACHE_TTLS` and `CacheSpec`.
+A protocol's wire helpers ship beside it, so a protocol of your own can reuse them: `turnStopFromOpenAiFinishReason`, `turnStopFromInteractionStatus`, `wireInteractionPart`, and `CACHE_MODES`, `CACHE_TTLS` and `CacheSpec`, which `anthropicMessages` and OpenRouter's chat share.
+`anthropicProvider` and `anthropicMessages` follow the same split: the provider holds the address, the `x-api-key` header and the price table, and the protocol holds the requests and replies.
 
 ## Registered providers
 
@@ -134,6 +135,12 @@ Use a binding to select a protocol, a registered provider, and an upstream model
 | `options` | JSON object, parsed by the protocol's options schema; defaults to an empty object |
 | `limits` | Optional points at which Theorem stops the model's calls (see [Operating budgets](#operating-budgets)). Each one left out is no limit |
 | Decision timeout | Decision bindings add `timeoutMs` |
+
+A call's cost comes from the reply, or from the registration's `prices` when the reply reports none.
+`Rates` bills tokens written to a cache at `cacheWrite`, and those kept for an hour at `cacheWrite1h`. Without these rates, a written token is billed at `input`.
+A call has no cost when a token's rate depends on its modality and the provider did not say which modality it is.
+
+`compaction.writer: 'provider'` needs a protocol whose `summarizes(apiId)` accepts the model.
 
 `modelBindingSchema` is strict. It checks shared data. The protocol's options schema checks `options`.
 Cache, storage, and interaction persistence belong in protocol options. Server addresses belong in the registration's connection.
@@ -632,6 +639,7 @@ Use a speech profile to resolve voice, format, and media settings before the pro
 | `geminiInteractions` | Interactions output audio |
 
 Protocols preserve native media details and convert supported raw PCM to WAV.
+A speech call's estimated cost follows the rule of every other call: if the provider did not report a side's tokens, `cost.partial` is `true`, because `usd` leaves that side out.
 
 When `/audio/speech` answers with a binary body, default framing copies
 `X-Generation-Id` onto the row as `id`. `openAi` speech (and `openRouterOpenAi`

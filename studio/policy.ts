@@ -43,7 +43,9 @@ export const STUDIO_POLICY_UNSET: Readonly<Record<string, unknown>> = {
 
 /**
  * `profile` as a file holds it: each value the studio fills in (`STUDIO_POLICY_UNSET`) is taken
- * out, and a section left empty by that goes too. Writing a profile never writes the studio's own.
+ * out, so writing a profile never writes the studio's own.
+ * invariant: a section left empty by that stays. `observability: {}` turns traces on, and without
+ * it the profile records none.
  */
 export function withoutStudioFills<P extends object>(profile: P): P {
   return Object.entries(STUDIO_POLICY_UNSET).reduce<Record<string, unknown>>(
@@ -67,11 +69,7 @@ function withoutFill(
   if (typeof inner !== 'object' || inner === null || Array.isArray(inner)) return value;
   const kept = withoutFill(inner as Record<string, unknown>, rest, fill);
   if (kept === inner) return value;
-  return Object.fromEntries(
-    Object.entries(value).flatMap(([at, held]) =>
-      at !== key ? [[at, held]] : Object.keys(kept).length ? [[at, kept]] : [],
-    ),
-  );
+  return { ...value, [key]: kept };
 }
 
 /** Provider builtin ids — they belong on `models.*.builtInTools`, never on a custom tool. */

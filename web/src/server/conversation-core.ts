@@ -499,8 +499,10 @@ type HeldRun<Item extends InboxItem> = {
         /** Set with a decider: the session's late results, as the model reads them. */
         late?: LateResultsSource;
         stage: StageHandler;
-        /** Marks the messages among `ids` told, once a reply that landed them is saved. */
-        settle: (ids: readonly string[]) => Promise<void>;
+        /** Notes that a guardrail refused what the last stage injected. */
+        refused: () => void;
+        /** Marks the messages the reply is done with told: those that landed, and one refused. */
+        settle: (landed: readonly string[]) => Promise<void>;
         /** Whether a message is told as the turn ends, or once its reply is saved. */
         settles: 'turn' | 'save';
       }
@@ -686,7 +688,8 @@ function ownHolding<Item extends InboxItem>(
           from: 'own',
           ...(decider ? { late: reads.late } : {}),
           stage: reads.stage,
-          settle: (ids) => own.settle(run, reads.mine(ids)),
+          refused: reads.refused,
+          settle: (landed) => own.settle(run, reads.done(landed)),
           settles: own.settles,
         };
       },
@@ -948,6 +951,13 @@ async function isPaused(
   return conversation?.paused !== undefined;
 }
 
+/** Tells the reply's own inbox when `line` is a guardrail refusing what a stage injected. */
+function noteRefusal<Item extends InboxItem>(held: HeldRun<Item>, line: ReplyLine): void {
+  if (held.reads.from !== 'own' || line.type !== 'guardrail') return;
+  const { action, boundary } = line.guardrail;
+  if (action === 'block' && boundary === 'injected') held.reads.refused();
+}
+
 /** One model run of a chat's reply, its gates recorded in the session as they pause. */
 async function* chatTurn<Item extends InboxItem>(
   ctx: CoreState<Item>,
@@ -1016,6 +1026,7 @@ async function* chatTurn<Item extends InboxItem>(
       { profileId: ctx.profile.id, turnInput: turn.input, model: turn.model },
     )) {
       if (event.type === 'stage') landed.push(...(event.injected ?? []).map((inject) => inject.id));
+      noteRefusal(held, event);
       yield event;
     }
   } finally {
@@ -1483,6 +1494,7 @@ export function namedRun(
           if (line.type === 'stage') {
             landed.push(...(line.injected ?? []).map((inject) => inject.id));
           }
+          noteRefusal(held, line);
           yield line;
         }
       } finally {

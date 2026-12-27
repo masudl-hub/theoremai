@@ -1,9 +1,10 @@
 import { assertEquals, assertFalse, assertThrows } from '@std/assert';
 import { z } from 'zod';
+import type { Boundary } from '../../src/guardrails/boundaries.ts';
 import { DETECT_DEFAULTS, resolveDetect } from '../../src/guardrails/detectors.ts';
 import { compileDetect } from '../../src/guardrails/egress-compiler.ts';
 import { TheoremError } from '../../src/guardrails/error.ts';
-import type { ProfileGuardrailsSpec } from '../../src/guardrails/types.ts';
+import type { GuardrailAction, ProfileGuardrailsSpec } from '../../src/guardrails/types.ts';
 import {
   answerOpenToolCalls,
   appendAssistantEventsToHistory,
@@ -1209,6 +1210,34 @@ Deno.test('historyFromTranscriptBlocks round-trips user and assistant text', () 
     { role: 'user', content: 'Hi' },
     { role: 'assistant', content: 'Hey' },
   ]);
+});
+Deno.test('historyFromTranscriptBlocks leaves out a message a guardrail refused, and nothing before it', () => {
+  const decision = (boundary: Boundary, action: GuardrailAction): TurnEvent => ({
+    type: 'guardrail',
+    guardrail: { stage: 'input', boundary, trust: 'untrusted', action, hits: [] },
+  });
+  const historyAfter = (...events: TurnEvent[]) =>
+    historyFromTranscriptBlocks([
+      { id: 'u1', kind: 'user-text', text: 'Unanswered' },
+      { id: 'u2', kind: 'user-text', text: 'Hi' },
+      { id: 'u3', kind: 'user-attachment', name: 'a.txt', mimeType: 'text/plain', sizeBytes: 1 },
+      ...foldTurnEvents(events),
+      { id: 'e1', kind: 'error', message: 'Blocked' },
+      { id: 'u4', kind: 'user-text', text: 'Next' },
+    ]).map((message) => message.content);
+  for (const boundary of ['user', 'attachment', 'voice'] as const) {
+    assertEquals(historyAfter(decision(boundary, 'block')), ['Unanswered', 'Next']);
+    assertEquals(historyAfter(decision(boundary, 'flag')), ['Unanswered', 'Hi', 'Next']);
+  }
+  // A flag beside the block, in the order the turn reports them.
+  assertEquals(historyAfter(decision('user', 'flag'), decision('attachment', 'block')), [
+    'Unanswered',
+    'Next',
+  ]);
+  // The message is not at fault: older history, or what the host sent beside it, is.
+  for (const boundary of ['history', 'context', 'system'] as const) {
+    assertEquals(historyAfter(decision(boundary, 'block')), ['Unanswered', 'Hi', 'Next']);
+  }
 });
 Deno.test('a transcript reads back as the same history as the events it came from', () => {
   const events: TurnEvent[] = [

@@ -55,6 +55,7 @@ import {
   type TranscriptBlock,
   type UserTurnDraft,
   type UserTurnHistoryMedia,
+  userMessageRefused,
   withClientRenderables,
   withoutClientRenderables,
 } from '@theoremjs/agents/interface';
@@ -705,6 +706,8 @@ export type ReplySaving = {
 /** A reply in progress: the history it was given, and its events. */
 type Reply = {
   base: TurnHistoryMessage[];
+  /** The history without the message this reply answers: what a guardrail's refusal of it leaves. */
+  beforeMessage?: TurnHistoryMessage[];
   events: TurnEvent[];
   /** How many of `events` `base` already holds. */
   baseEvents: number;
@@ -720,8 +723,17 @@ function newReply(base: TurnHistoryMessage[]): Reply {
   return { base, events: [], baseEvents: 0, workedMs: 0, idPrefix: `turn-${crypto.randomUUID()}` };
 }
 
-/** The model's history once the reply's events enter it. */
+/**
+ * The model's history once the reply's events enter it. A message a guardrail refused leaves it:
+ * the model never read it, and its words would be read again on every later turn.
+ */
 function replyHistory(reply: Reply): TurnHistoryMessage[] {
+  const { beforeMessage, events } = reply;
+  if (
+    beforeMessage &&
+    events.some((e) => e.type === 'guardrail' && userMessageRefused(e.guardrail))
+  )
+    return beforeMessage;
   return appendAssistantEventsToHistory(reply.base, reply.events.slice(reply.baseEvents));
 }
 
@@ -812,6 +824,7 @@ function failed(
   const events = unread(reply.events);
   const next = committed(host, conversation, {
     base: from.base,
+    ...(reply.beforeMessage ? { beforeMessage: reply.beforeMessage } : {}),
     events,
     baseEvents: unread(reply.events.slice(0, from.baseEvents)).length,
     workedMs: reply.workedMs,
@@ -1294,7 +1307,10 @@ export async function* messageReply(args: {
   // invariant: The reply runs on `base`'s history, so its turn takes what `base`'s read said beside it.
   if (base.host !== undefined) opened = { ...opened, host: base.host };
   yield* refLine(opened, 'posted');
-  const reply = newReply(withMessage(conversation.history));
+  const reply = {
+    ...newReply(withMessage(conversation.history)),
+    beforeMessage: conversation.history,
+  };
   yield* runReply(
     host,
     opened,

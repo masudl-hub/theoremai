@@ -520,6 +520,8 @@ Pass the ref as `conversation` and the view as `conversationView`. The chat draw
 The conversation store keeps the transcript, the history that the model reads, the provider's native state, and a reply that waits for a gate.
 The session store keeps gates, permissions, and operations. The two stores are separate.
 
+**A message that a guardrail stops.** The message stays in the transcript with its error. The history does not keep it, so the model never reads it, and the next message starts from the history before it. This applies when a detector set to `block` matches the message's text, a file, or its voice. A rewind follows the same rule.
+
 | Store | Where the conversation is kept |
 | --- | --- |
 | `createMemoryConversationStore()` | Process memory, for one server instance. It keeps every conversation until the process ends. Set `ttlMs` to expire a conversation that is not saved for that long, and `maxSessions` to cap the count; the one saved longest ago goes first. |
@@ -892,7 +894,7 @@ Your store marks the items in `told` in its `write`. If an item in `told` that t
 
 ### Steer and stop without your own inbox
 
-Use this when you set no `inbox`, and a person sends a message into a reply that is running, or stops it. Theorem keeps its own conversation inbox for the reply. A steer is a message in that inbox, beside the ended background calls. A reply that holds the conversation takes one message at each `pre_turn`, `post_tool` and `before_end`, and the `stage` event names it in `injected`. A save of the reply that took it tells it once. A stop reaches the reply that holds the conversation.
+Use this when you set no `inbox`, and a person sends a message into a reply that is running, or stops it. Theorem keeps its own conversation inbox for the reply. A steer is a message in that inbox, beside the ended background calls. A reply that holds the conversation takes one message at each `pre_turn`, `post_tool` and `before_end`, and the `stage` event names it in `injected`. A save of the reply that took it tells it once. If a guardrail stops a steer at the `injected` boundary, that reply fails, and the steer leaves the inbox. No later reply reads it. A stop reaches the reply that holds the conversation.
 
 The inbox is named as follows:
 

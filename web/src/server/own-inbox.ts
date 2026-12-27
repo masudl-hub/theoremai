@@ -250,8 +250,13 @@ export function ownPolicy(options: {
 export type OwnReads = {
   late: LateResultsSource;
   stage: StageHandler;
-  /** The ids among `ids` that this reply took as messages. */
-  mine(ids: readonly string[]): string[];
+  /** A guardrail refused what the last stage injected, the message it took included. */
+  refused(): void;
+  /**
+   * The messages this reply is done with: those it took whose ids are among `landed`, and one a
+   * guardrail refused. A refused one goes back to no reply, which would be refused for it again.
+   */
+  done(landed: readonly string[]): string[];
 };
 
 /**
@@ -263,6 +268,8 @@ export function ownReads(run: ReplyRun<OwnItem>): OwnReads {
   const moments = new Map<string, Moment>();
   let opening = true;
   const handed = new Set<string>();
+  let last: string | undefined;
+  let refused: string | undefined;
   const items = (who: 'late' | 'stage', at: TakeAt): Promise<readonly OwnItem[]> => {
     const key = `${at.stage}:${at.step}`;
     let moment = moments.get(key);
@@ -287,6 +294,7 @@ export function ownReads(run: ReplyRun<OwnItem>): OwnReads {
       if (!isTurnInjectStage(stage)) return undefined;
       const taken = await items('stage', { stage, step });
       const message = taken.find(isPersonMessage);
+      last = message?.id;
       if (!message) return undefined;
       handed.add(message.id);
       const { id, messages, userParts, answers } = message;
@@ -303,6 +311,9 @@ export function ownReads(run: ReplyRun<OwnItem>): OwnReads {
           }
         : { inject: messages, injectId: id };
     },
-    mine: (ids) => ids.filter((id) => handed.has(id)),
+    refused: () => {
+      refused = last;
+    },
+    done: (landed) => [...handed].filter((id) => id === refused || landed.includes(id)),
   };
 }

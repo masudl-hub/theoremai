@@ -65,8 +65,6 @@ export interface Prompt {
   replies: SavedReply[];
   /** The messages after the last of those replies. */
   rest: WireMessage[];
-  /** Every signature saved for this conversation still fits it. */
-  whole: boolean;
   /** How the user messages went out, where a host's history may hold them in another form. */
   asked: SentText[];
 }
@@ -346,7 +344,8 @@ function withoutThinking(reply: SavedReply): SavedReply {
  *
  * invariant: probed 2026-12-26: one signature behind a change is refused, and so is one whose
  * reply before it lost its own thinking. Thinking before the change stays good, and so does any
- * Claude writes after it.
+ * Claude writes after it. Probed 2026-12-27: a summary Claude wrote is not bound to the system
+ * text or the tools, so it goes back behind new ones, where the thinking after it may not.
  */
 export async function promptOf(request: ProtocolRequest<SavedReplies>): Promise<Prompt> {
   const { system, from } = splitSystem(request);
@@ -370,10 +369,27 @@ export async function promptOf(request: ProtocolRequest<SavedReplies>): Promise<
   const kept = now.flatMap((reply, index) =>
     reply ? [index < good ? reply : withoutThinking(reply)] : [],
   );
-  const whole = good === replies.length;
-  if (whole) return { system, tools, head, ...wire, replies: kept, whole };
+  if (good === replies.length) return { system, tools, head, ...wire, replies: kept };
   const { since: _since, ...bare } = wireMessages(request, from, kept, asked);
-  return { system, tools, head, ...bare, replies: kept, whole };
+  return { system, tools, head, ...bare, replies: kept };
+}
+
+/**
+ * Whether thinking saved from message `from` on stays out of `prompt` because its system text or
+ * tools are new.
+ */
+export function promptChanged(
+  saved: SavedReplies | undefined,
+  prompt: Prompt,
+  from: number,
+): boolean {
+  return (
+    saved !== undefined &&
+    saved.head !== prompt.head &&
+    saved.replies.some(
+      ({ at, content }) => at >= from && content.some((block) => THINKING.has(block.type)),
+    )
+  );
 }
 
 /** What to save once Claude has answered `prompt` with `content`. */

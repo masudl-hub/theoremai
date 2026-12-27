@@ -2,7 +2,9 @@ import { assertEquals } from '@std/assert';
 import {
   anthropicProvider,
   askUserTool,
+  type CompactionResult,
   type CompactionSpec,
+  compactedTurn,
   createKernelScope,
   defineProfile,
   type ProviderCheckpoint,
@@ -10,6 +12,7 @@ import {
   type TurnEvent,
   type TurnHistoryMessage,
   type TurnInput,
+  type TurnRequest,
   z,
 } from '../../../mod.ts';
 import { labelText } from '../../../src/guardrails/labels.ts';
@@ -33,7 +36,7 @@ function chat(
   },
   lastStep?: number,
 ) {
-  const now = { compact: false };
+  const now: { compact: boolean; system?: string; summarySystem?: string } = { compact: false };
   const scope = createKernelScope();
   const provider = scope.providers.register(anthropicProvider, { keySlot: 'anthropic' });
   scope.tools.register(askUserTool);
@@ -141,6 +144,7 @@ function chat(
   );
   const { bodies, summaries, send } = strictAnthropic(replies, compaction?.fails);
   const records: TraceRecord[] = [];
+  const compactions: (CompactionResult | undefined)[] = [];
   let history: TurnHistoryMessage[] = [];
   let providerState: ProviderCheckpoint | undefined;
   const host = { fetch: send, vault: { anthropic: 'fixture-key' } };
@@ -148,13 +152,13 @@ function chat(
     text: string,
     files: UserTurnHistoryMedia & Pick<TurnInput, 'context'> = {},
   ): Promise<TurnEvent[]> => {
-    const events = await Array.fromAsync(
-      scope.runTurn(
-        { profile: 'worker', input: { text, ...files, history }, providerState },
-        host,
-        catalogedSink(records),
-      ),
-    );
+    const turn: TurnRequest = {
+      profile: 'worker',
+      input: { text, ...files, history },
+      providerState,
+      system: now.system,
+    };
+    const events = await Array.fromAsync(scope.runTurn(turn, host, catalogedSink(records)));
     const compacted = events.find((event) => event.type === 'compaction');
     const base = compacted?.type === 'compaction' ? compacted.history : history;
     history = appendAssistantEventsToHistory(
@@ -167,6 +171,8 @@ function chat(
     if (due) {
       const result = await scope.compactHistory(
         {
+          ...compactedTurn(turn),
+          ...(now.summarySystem ? { system: now.summarySystem } : {}),
           profile: 'worker',
           history: due.history,
           following: history.slice(due.history.length),
@@ -174,7 +180,9 @@ function chat(
           providerState,
         },
         host,
+        catalogedSink(records),
       );
+      compactions.push(result);
       history = result?.history ?? history;
       providerState = result?.providerState ?? providerState;
     }
@@ -190,7 +198,7 @@ function chat(
     now.compact = false;
     return events;
   };
-  return { bodies, summaries, records, say, edit, compact };
+  return { now, bodies, summaries, records, compactions, say, edit, compact };
 }
 
 function stopsOf(turns: TurnEvent[][]): (string | undefined)[] {
@@ -396,6 +404,61 @@ Deno.test('Claude keeps the thinking before an edited message, and what it think
   assertEquals(thinkingOf(bodies), [1, 3]);
   assertEquals(warningsOf(await say('Five.')), []);
   assertEquals(thinkingOf(bodies), [2, 4]);
+});
+
+Deno.test('a turn whose system text changed says once that the thinking before it is left out', async () => {
+  const { now, bodies, say } = chat([]);
+  await say('One.');
+  assertEquals(warningsOf(await say('Two.')), []);
+  now.system = 'Be long.';
+  const changed = await say('Three.');
+  assertEquals(stopsOf([changed]), ['completed']);
+  assertEquals(warningsOf(changed), ['prompt_changed']);
+  assertEquals(thinkingOf(bodies), [0, 2]);
+  assertEquals(warningsOf(await say('Four.')), []);
+  assertEquals(thinkingOf(bodies), [1, 3]);
+});
+
+Deno.test('a summary written behind another system text says that the thinking after it is lost', async () => {
+  for (const [summarySystem, reason] of [
+    [undefined, undefined],
+    ['Be long.', 'prompt_changed'],
+  ] as const) {
+    const { now, summaries, records, compactions, say, compact } = chat([], undefined, {
+      timing: 'after',
+      previousExchanges: 1,
+    });
+    now.summarySystem = summarySystem;
+    await say('One.');
+    await say('Two.');
+    await compact('Three.');
+    assertEquals(summaries.length, 1);
+    assertEquals(compactions[0]?.providerWarning?.reason, reason);
+    const traced = records
+      .flatMap((record) => record.spans)
+      .flatMap((span) => span.events)
+      .findLast((event) => event.name === 'theorem.compaction');
+    assertEquals(traced?.attributes?.provider_state_rebuilt, reason);
+    assertEquals(stopsOf([await say('Four.')]), ['completed']);
+  }
+});
+
+Deno.test('a compaction before a turn tells of the lost thinking on its own event, and the turn not again', async () => {
+  const { now, summaries, say, compact } = chat([], undefined, {
+    timing: 'before',
+    previousExchanges: 1,
+  });
+  await say('One.');
+  await say('Two.');
+  now.system = 'Be long.';
+  const turn = await compact('Three.');
+  assertEquals(summaries.length, 1);
+  const compacted = turn.find((event) => event.type === 'compaction');
+  assertEquals(
+    compacted?.type === 'compaction' ? compacted.providerWarning?.reason : undefined,
+    'prompt_changed',
+  );
+  assertEquals(warningsOf(turn), []);
 });
 
 Deno.test('Claude keeps its thinking when a host cuts the end off the history', async () => {

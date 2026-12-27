@@ -8,7 +8,8 @@
 
 import type { RefText } from '@theoremjs/agents';
 import {
-  type CompactHistoryRequest,
+  type CompactedTurn,
+  compactedTurn,
   compactHistory,
   defaultKernelScope,
   defineProfile,
@@ -989,31 +990,6 @@ async function* chatTurn<Item extends InboxItem>(
   }
 }
 
-/** What a compaction takes from the turn it follows: the model it ran on, and what made its prompt and tools. */
-function summarizedTurn(
-  ran: TurnRequest,
-): Omit<CompactHistoryRequest, 'profile' | 'history' | 'following' | 'tokens' | 'providerState'> {
-  const { background, builtInArgs, conversationId, effort, execution, host, model, options } = ran;
-  const { path, projectId, promoted, sessionPermissions, system, metadata, input } = ran;
-  return {
-    ...(background ? { background } : {}),
-    ...(builtInArgs ? { builtInArgs } : {}),
-    ...(conversationId ? { conversationId } : {}),
-    ...(effort ? { effort } : {}),
-    ...(execution ? { execution } : {}),
-    ...(host === undefined ? {} : { host }),
-    ...(model ? { model } : {}),
-    ...(options ? { options } : {}),
-    ...(path === undefined ? {} : { path }),
-    ...(projectId ? { projectId } : {}),
-    ...(promoted ? { promoted } : {}),
-    ...(sessionPermissions ? { sessionPermissions } : {}),
-    ...(system === undefined ? {} : { system }),
-    ...(metadata ? { metadata } : {}),
-    ...(input?.options ? { input: { options: input.options } } : {}),
-  };
-}
-
 /**
  * How this request runs the model for a reply: its generation, its abort (the request's, a stop,
  * or its hold losing the chat), and the chat's hold it saves under.
@@ -1034,7 +1010,7 @@ function chatRunner<Item extends InboxItem>(
   const stop = new AbortController();
   const signal = AbortSignal.any([at.signal, stop.signal, held.run.signal]);
   let refusal: ReplyRefusal['refuse'] | undefined;
-  let ran: TurnRequest | undefined;
+  let ran: CompactedTurn = {};
   return {
     run: (turn) =>
       chatTurn(ctx, at, turn, signal, stop, held, {
@@ -1042,21 +1018,14 @@ function chatRunner<Item extends InboxItem>(
           refusal = refused;
         },
         ran: (turn) => {
-          ran = turn;
+          ran = compactedTurn(turn);
         },
       }),
     refused: () => refusal,
+    ran: () => ran,
     async compact(due) {
       const provider = await ctx.options.provider(at, due.model);
-      return await compactHistory(
-        {
-          ...due,
-          ...(ran ? summarizedTurn(ran) : {}),
-          profile: ctx.profile.id,
-          signal,
-        },
-        provider,
-      );
+      return await compactHistory({ ...due, profile: ctx.profile.id, signal }, provider);
     },
     ...(generation.model ? { model: generation.model } : {}),
     ...(generation.effort ? { effort: generation.effort } : {}),

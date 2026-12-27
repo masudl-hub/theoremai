@@ -40,6 +40,7 @@ import {
 } from '../../src/interface/mod.ts';
 import type { ProfileGuardrailsView } from '../../src/interface/types.ts';
 import { projectProfile, registerProfile, registerTools } from '../../src/kernel/default-scope.ts';
+import type { ProviderWarning } from '../../src/kernel/mod.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import { defaultKernelScope } from '../../src/kernel/scope.ts';
 import { toolCallRequestEvent, toolEvent } from '../../src/kernel/tools/events.ts';
@@ -1017,6 +1018,16 @@ Deno.test('applyTurnEventsToSession takes the checkpoint a compaction left', () 
     checkpointFixture,
   );
   assertEquals(applyTurnEventsToSession(before, [compaction]).providerState?.version, 9);
+});
+Deno.test('applyTurnEventsToSession keeps a checkpoint that still fits behind a new prompt', () => {
+  const before = { ...emptyInterfaceTurnSession(), providerState: checkpointFixture };
+  const after = (reason: ProviderWarning['reason']) =>
+    applyTurnEventsToSession(before, [
+      { type: 'provider_warning', warning: { code: 'provider_state_rebuilt', reason } },
+      { type: 'error', errorKind: 'unavailable', error: 'x' },
+    ]).providerState;
+  assertEquals(after('prompt_changed'), checkpointFixture);
+  assertEquals(after('history_changed'), undefined);
 });
 Deno.test('applyTurnEventsToSession captures checkpoints and input tokens', () => {
   const session = applyTurnEventsToSession(emptyInterfaceTurnSession(), [

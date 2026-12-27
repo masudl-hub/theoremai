@@ -1,4 +1,6 @@
 import {
+  type CompactedTurn,
+  compactedTurn,
   type DecisionAsset,
   labelText,
   type ProfileDefinition,
@@ -8,6 +10,7 @@ import {
   TheoremError,
   type TraceRecord,
   type TurnEvent,
+  type TurnRequest,
   z,
 } from '@theoremjs/agents';
 import {
@@ -168,40 +171,36 @@ function studioRunner(args: {
   onStage?: StageHandler;
 }): ReplyRunner {
   const { scope, profile, runtime, metadata, signal } = args;
+  let ran: CompactedTurn = {};
   return {
-    run: (turn) =>
-      scope.runTurn(
-        {
-          profile: profile.id,
-          execution: runtime.execution,
-          pageExecution: runtime.pageExecution,
-          background: runtime.background,
-          metadata,
-          input: turn.input,
-          ...turn.stated,
-          ...(turn.conversationId ? { conversationId: turn.conversationId } : {}),
-          providerState: turn.providerState,
-          sessionPermissions: args.sessionPermissions,
-          resolveHost: runtime.resolveHost,
-          fetch: runtime.fetch,
-          signal,
-          ...(turn.model ? { model: turn.model } : {}),
-          ...(turn.effort ? { effort: turn.effort } : {}),
-          ...turn.carried,
-          ...(args.onStage ? { onStage: args.onStage } : {}),
-          onAgentCall: agentCallHook(scope, runtime),
-        },
-        runtimeProvider(runtime, scope, profile, turn.model),
-      ),
+    run: (turn) => {
+      const request: TurnRequest = {
+        profile: profile.id,
+        execution: runtime.execution,
+        pageExecution: runtime.pageExecution,
+        background: runtime.background,
+        metadata,
+        input: turn.input,
+        ...turn.stated,
+        ...(turn.conversationId ? { conversationId: turn.conversationId } : {}),
+        providerState: turn.providerState,
+        sessionPermissions: args.sessionPermissions,
+        resolveHost: runtime.resolveHost,
+        fetch: runtime.fetch,
+        signal,
+        ...(turn.model ? { model: turn.model } : {}),
+        ...(turn.effort ? { effort: turn.effort } : {}),
+        ...turn.carried,
+        ...(args.onStage ? { onStage: args.onStage } : {}),
+        onAgentCall: agentCallHook(scope, runtime),
+      };
+      ran = compactedTurn(request);
+      return scope.runTurn(request, runtimeProvider(runtime, scope, profile, turn.model));
+    },
+    ran: () => ran,
     compact: (due) =>
       scope.compactHistory(
-        {
-          ...due,
-          profile: profile.id,
-          sessionPermissions: args.sessionPermissions,
-          metadata,
-          signal,
-        },
+        { ...due, profile: profile.id, signal },
         runtimeProvider(runtime, scope, profile, due.model),
       ),
     ...(args.model ? { model: args.model } : {}),

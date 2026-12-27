@@ -216,16 +216,20 @@ Deno.test('anthropicMessages sends a reply back word for word, its thinking sign
 });
 
 Deno.test('anthropicMessages drops every thinking block when anything before it changed', async () => {
-  const changes: ((request: Request) => Request)[] = [
-    (request) => ({ ...request, system: 'Be long.' }),
-    (request) => ({ ...request, wireTools: [WEATHER, { ...WEATHER, name: 'tides' }] }),
-    (request) => ({
-      ...request,
-      history: [{ role: 'user', content: 'Edited' }, ...(request.history ?? []).slice(1)],
-    }),
+  const changes: [change: (request: Request) => Request, promptChanged?: true][] = [
+    [(request) => ({ ...request, system: 'Be long.' }), true],
+    [(request) => ({ ...request, wireTools: [WEATHER, { ...WEATHER, name: 'tides' }] }), true],
+    // The kernel says this one itself, from the history's hashes.
+    [
+      (request) => ({
+        ...request,
+        history: [{ role: 'user', content: 'Edited' }, ...(request.history ?? []).slice(1)],
+      }),
+    ],
   ];
-  for (const change of changes) {
+  for (const [change, promptChanged] of changes) {
     const { body, second } = await secondStep(change);
+    assertEquals(doneOf(second).promptChanged, promptChanged);
     assertEquals(
       replyBlocks(body).map((block) => block.type),
       ['tool_use'],

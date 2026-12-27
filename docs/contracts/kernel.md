@@ -681,7 +681,7 @@ The kernel validates protocol events before it releases them or executes client 
 | `compaction` | `timing: 'before'` ran the compactor: `outcome`, the `history` the turn used, `summary` when compacted, `failure` when not, `droppedMedia`, the meter's count and message counts (see [Compaction](#compaction)) |
 | `done` | Terminal or live boundary: `stop` (`completed` / `interrupted` / `generation_complete` / …), `compaction`, `tokens` (the turn's usage), optional `providerState`; when `stop.kind` is `tool` or `gate`, required `tools` (`TurnToolSnapshot`) for host `invokeTool` resume, absent otherwise |
 | `provider_checkpoint` | Live native checkpoint in `providerState`, with the covered portable `history` |
-| `provider_warning` | Native state mismatch: `warning.code` is `provider_state_rebuilt`; `warning.reason` identifies the mismatch |
+| `provider_warning` | Saved provider state did not go back whole: `warning.code` is `provider_state_rebuilt`; `warning.reason` says why (see [Native state and portable history](#native-state-and-portable-history)) |
 | `error` | `errorKind` (builder), `errorInternal` (host logs only), and `error`, the user's wording for the kind (profile `labels` → `overrideLabels` → default) — see [Public errors](guardrails.md#public-errors) |
 | `hook_failed` | A host hook threw and the turn went on without its answer: `hook`, `stage` (for `onStage` and `lateResults`), `callId` (when the hook ran for a call), `errorKind`, and `errorInternal` (host logs only). See [Host hook crashes](#host-hook-crashes) |
 
@@ -2175,8 +2175,12 @@ for a visitor.
 `providerFailure` has the same fields for a summary that the provider's API did
 not give under `writer: 'provider'`, and `notAsked: true` when the kernel did
 not ask for it. It can stand beside any `outcome`, because the compactor then
-ran in its place. On `compacted`, it is the one sign that the kept turns lost their
+ran in its place. On `compacted`, it means that the kept turns lost their
 thinking.
+
+`providerWarning` is on the result when the provider wrote the summary, but the
+messages after it lost some or all of their thinking. Its `reason` is
+`prompt_changed`: the request had other system text or other tools than the turn.
 
 Errors only the host can fix are thrown, not failures: a compactor that throws
 or reports a `config`, `request`, `auth`, or `internal` error throws it from
@@ -2186,7 +2190,8 @@ event. The `theorem.compaction` trace event records `outcome`, the message
 counts, `dropped_media`, `failure_stop` / `failure_error` / `failure_reason` / `failure_empty` /
 `failure_unreadable`, the same for the provider's own summary as
 `provider_failure_stop` / `provider_failure_error` / `provider_failure_reason` /
-`provider_failure_empty` / `provider_failure_not_asked`, and the `summary`; `gen_ai.conversation.compacted` is set only on
+`provider_failure_empty` / `provider_failure_not_asked`, the reason of a `providerWarning` as
+`provider_state_rebuilt`, and the `summary`; `gen_ai.conversation.compacted` is set only on
 `compacted`.
 
 ### After-turn signal
@@ -2198,8 +2203,8 @@ for await (const event of runTurn(req, hostOptions)) {
       event.compaction;
     const result = await compactHistory(
       {
+        ...compactedTurn(req), // the system text, tools and options of the turn
         profile: req.profile,
-        model,
         history,
         following, // this turn's user message and its reply
         tokens,
@@ -2216,12 +2221,15 @@ for await (const event of runTurn(req, hostOptions)) {
 with the same split, reading, outcomes, and trace event as `before`, in a trace
 of its own (`RunControls` join it to the turn's). `history` is the history the turn was
 given. `following` holds the messages after it: they are never summarized, and they end
-`result.history` as they are. Pass the turn's `providerState`, `system`, `effort`, `metadata`,
-`options`, `input.options`, `path`, `promoted`, `builtInArgs`, `sessionPermissions`, and `host`
-when it had them, so that a provider that writes the summary itself reads the same request.
-If the turn had `background`, pass it with the turn's `execution`: it changes how the tools are
-declared. Save `result.providerState` with
-`result.history`. `model` defaults to the profile's default model, which must have
+`result.history` as they are.
+
+Spread `compactedTurn(req)` into the request. It returns a `CompactedTurn`: the fields of the
+turn's request that made its prompt and its tools, and those that its trace is filed under. A
+provider that writes the summary itself then reads the same system text and tools as the turn, and
+the thinking of the kept turns stays valid. If a hook such as `onStage` changed what a turn sent,
+the compaction does not repeat that change.
+
+Pass the turn's `providerState`, and save `result.providerState` with `result.history`. `model` defaults to the profile's default model, which must have
 `compaction`. It returns `CompactionResult` (`outcome`, `toCompact`,
 `history`, `summary` / `failure`, `droppedMedia`, the compactor's `tokens`),
 or `undefined` when the split leaves nothing to compact. The compactor resolves its registered binding.
@@ -2235,6 +2243,7 @@ No signal is attached when the turn has no history. `timing: 'before'` emits no
 | --- | --- |
 | `CompactionSpec` / `CompactionMeter` / `CompactionWriter` / `CompactionTriggerContext` | Config types |
 | `CompactionSignal` | `done.compaction` payload |
+| `compactedTurn` / `CompactedTurn` | What a compaction takes from its turn's request |
 | `compactHistory` / `CompactHistoryRequest` / `CompactionResult` / `CompactionOutcome` / `CompactionFailure` | Run the compactor after the turn |
 | `CompactionSplit` / `CompactionTokens` | Split + resolved counts |
 | `compactionMeter` / `resolveHistoryTokens` / `resolveCompactionTokens` | Meter resolution |
@@ -2375,7 +2384,8 @@ The kernel records the covered history prefix with its length and hash.
 The hash reads the history that the kernel sent and the history that a host keeps as the same. It ignores the `<user_data>` tags and `<turn_context>` blocks around a user's text, the order of text and files in a user message, and the space around a reply.
 
 On a mismatch, the kernel emits `provider_warning` (`provider_state_rebuilt`, with a reason) and rebuilds from portable history.
-The reasons are `provider_changed`, `model_changed`, `version_changed`, `connection_changed`, `key_changed`, and `history_changed`.
+The reasons are `provider_changed`, `model_changed`, `version_changed`, `connection_changed`, `key_changed`, `history_changed`, and `prompt_changed`.
+On `prompt_changed` the checkpoint still fits, so keep it. The system text or the tools changed, and the model's earlier thinking is valid only behind the old ones. The conversation went back without that thinking. This warning comes at the end of the turn, before `done`.
 `providerContinuation.history: 'provider'` resumes from the checkpoint alone; the covered-history check becomes "the request carries no history".
 `providerContinuation.history: 'stateless'` keeps no conversation: a turn or session request that carries history or a checkpoint is refused with a `request` error, and completion carries no `providerState` (live sessions emit no `provider_checkpoint`). Compatible checkpoints with malformed native data fail validation.
 Successful completion carries `providerState`. Live `provider_checkpoint` events also carry the covered portable history.
@@ -2784,7 +2794,7 @@ Live barrel: `src/kernel/mod.ts`. Type surface: `export type *` from
 
 | Group | Symbols |
 | --- | --- |
-| Compaction | `compactHistory`, `CompactionSplit`, `CompactionTokens`, `compactionMeter`, `compactionNeeded`, `resolveCompactionTokens`, `resolveHistoryTokens`, `shouldCompact`, `splitForCompaction` |
+| Compaction | `compactedTurn`, `compactHistory`, `CompactionSplit`, `CompactionTokens`, `compactionMeter`, `compactionNeeded`, `resolveCompactionTokens`, `resolveHistoryTokens`, `shouldCompact`, `splitForCompaction` |
 | Token estimate | `loadTokenEstimator`, `TOKEN_TEXT_ENCODING`, `TokenCount`, `TokenEstimator`, `sumTokens` |
 | Runner | `registerProvider`, `getProvider`, `listProviders`, `ProviderHostOptions`, `providerCheckpointSchema`, `runTurn`, `runSession`, `runDecision`, `runEmbedding`, `validateDecisionRequest`, `RunSessionOptions`, `SignInGatePolicy`, `LiveLines`, `LiveLine`, `LiveLineEnd`, `LiveLineEvent`, `LiveLineWork`, `LiveLineRole`, `RunDecisionOptions`, `RunEmbeddingOptions`, `DecisionError`, `prepareLiveInboundText`, `liveIngressEnabled`, `liveIngressEnabledFromSpec`, `liveIngressChannelDefault`, `hasAnyLiveIngress`, `assertLiveIngress`, `assertLiveIngressConfigured`, `LiveIngressChannel` |
 | Providers | `defineProvider`, `registerProvider`, `createProviderRegistry`, `getProvider`, `listProviders`, `listProtocols`, `Provider`, `ProviderDefinition`, `RegisteredProvider`, `Registration`, `ProviderRegistry`, `ProviderTransport`, `Serve`, `PriceTable`, `ModelPrice`, `Rates`, `costFromPrices` |

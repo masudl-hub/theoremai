@@ -1,5 +1,12 @@
 import { assert, assertEquals } from '@std/assert';
-import { anthropicProvider, defaultKernelScope, type ProfileDefinition, z } from '../../mod.ts';
+import {
+  anthropicProvider,
+  type CompactionResult,
+  compactHistory,
+  defaultKernelScope,
+  type ProfileDefinition,
+  z,
+} from '../../mod.ts';
 import {
   createMemoryConversationStore,
   createMemorySessionStore,
@@ -108,10 +115,19 @@ Deno.test('a saved chat goes on when Claude gives no summary', async () => {
 
 Deno.test("the app's own compaction is given what compactHistory needs to keep the thinking", async () => {
   const given: ReplyCompaction[] = [];
+  const own: (CompactionResult | undefined)[] = [];
+  const api = strictAnthropic([]);
   const { say } = chat({
-    compact: (_at, due) => {
+    prepare: (turn) => ({ ...turn, system: 'You help Ada.', path: '/notes' }),
+    provider: () => ({ fetch: api.send, vault: { anthropic: 'fixture-key' } }),
+    compact: async (_at, due) => {
       given.push(due);
-      return Promise.resolve();
+      own.push(
+        await compactHistory(
+          { ...due, profile: PROFILE.id },
+          { fetch: api.send, vault: { anthropic: 'fixture-key' } },
+        ),
+      );
     },
   });
   await say('One.');
@@ -121,6 +137,11 @@ Deno.test("the app's own compaction is given what compactHistory needs to keep t
   assertEquals(given.length, 1);
   assertEquals([due?.history.length, due?.following.length], [4, 2]);
   assert(due?.providerState, 'the checkpoint did not reach the app');
+  assertEquals([due?.system, due?.path], ['You help Ada.', '/notes']);
+  assert(due?.conversationId, 'the conversation did not reach the app');
+  assertEquals(api.summaries[0]?.system, api.bodies[0]?.system);
+  assert(own[0]?.providerState, "the app's own call got no summary from Claude");
+  assertEquals(own[0]?.providerWarning, undefined);
 });
 
 Deno.test('a compaction runs at the effort the person picked for the reply', async () => {

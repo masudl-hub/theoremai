@@ -18,7 +18,7 @@
 import type { RefText } from '@theoremjs/agents';
 import {
   attachmentsRefused,
-  type CompactHistoryRequest,
+  type CompactedTurn,
   type CompactionResult,
   type GateReference,
   type LabelOverrides,
@@ -592,12 +592,9 @@ export type ReplyRead = { host?: unknown };
 
 /**
  * The history a saved reply says is due for compaction, as `compactHistory` takes it: beside the
- * fields below, the options, path, and loaded tools the reply ran with.
+ * fields below, everything a compaction takes from the turn the reply ran.
  */
-export type ReplyCompaction = Pick<
-  CompactHistoryRequest,
-  'input' | 'options' | 'path' | 'promoted'
-> & {
+export type ReplyCompaction = CompactedTurn & {
   /** The history the reply was given. */
   history: TurnHistoryMessage[];
   /** The person's message and the reply, which stay as they are after it. */
@@ -611,12 +608,14 @@ export type ReplyCompaction = Pick<
 export type ReplyRunner = {
   /** The reply's events for one run (`runTurn` with the host's own options). */
   run(turn: ReplyTurn): AsyncIterable<TurnEvent>;
+  /** What a compaction takes from the last turn `run` ran: `compactedTurn` of its request. */
+  ran(): CompactedTurn;
   /**
    * Compacts history the profile says is due for it after a reply
    * (`done.compaction.needed`): what `compactHistory` returns, or undefined to keep it.
    */
   compact(
-    due: ReplyCompaction & { model?: string },
+    due: ReplyCompaction,
   ): Promise<Pick<CompactionResult, 'history' | 'providerState'> | undefined>;
   model?: string;
   effort?: string;
@@ -965,9 +964,7 @@ async function compactedAfter(
     // invariant: The saved history starts with the messages the run was given, a paused reply's included.
     following: conversation.history.slice(input.history?.length ?? 0),
     tokens: signal.tokens,
-    ...runner.stated,
-    ...(input.options ? { input: { options: input.options } } : {}),
-    ...(runner.carried?.promoted ? { promoted: runner.carried.promoted } : {}),
+    ...runner.ran(),
     ...(conversation.providerState ? { providerState: conversation.providerState } : {}),
   };
   if (runner.saving?.compact) {
@@ -979,10 +976,7 @@ async function compactedAfter(
     }
     return undefined;
   }
-  const compacted = await runner.compact({
-    ...due,
-    ...(runner.model ? { model: runner.model } : {}),
-  });
+  const compacted = await runner.compact(due);
   if (!compacted) return undefined;
   const { history, providerState } = compacted;
   return save(host, opened, {

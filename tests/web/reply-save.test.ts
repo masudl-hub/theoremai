@@ -115,6 +115,7 @@ function runner(
   return {
     signal: new AbortController().signal,
     compact: () => Promise.resolve(undefined),
+    ran: () => ({}),
     run: () =>
       (async function* () {
         yield* events;

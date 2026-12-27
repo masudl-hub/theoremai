@@ -44,6 +44,7 @@ import type { SteerQueue } from '../../tools/steer.ts';
 import type { InvokeToolRequest } from '../../tools/types.ts';
 import { keptReply, turnDoneOf } from '../../turn-events.ts';
 import type {
+  CompactedTurn,
   CompactHistoryRequest,
   CompactionFailure,
   CompactionResult,
@@ -71,6 +72,7 @@ import {
   type CompactionSplit,
   type CompactionTokens,
   type CompactorRun,
+  compactedTurn,
   compactionMeter,
   compactionNeeded,
   compactionResult,
@@ -197,24 +199,7 @@ interface CompactorArgs {
   signal?: AbortSignal;
 }
 
-type SummarizedTurn = Pick<
-  CompactHistoryRequest,
-  | 'background'
-  | 'builtInArgs'
-  | 'conversationId'
-  | 'effort'
-  | 'execution'
-  | 'host'
-  | 'input'
-  | 'metadata'
-  | 'options'
-  | 'path'
-  | 'projectId'
-  | 'promoted'
-  | 'providerState'
-  | 'sessionPermissions'
-  | 'system'
->;
+type SummarizedTurn = CompactedTurn & Pick<TurnRequest, 'providerState'>;
 
 /**
  * The provider's own summary, which leaves the kept messages' thinking good: the turn's prompt and
@@ -226,29 +211,13 @@ async function runProviderSummary(args: CompactorArgs): Promise<CompactorRun> {
   const split = providerSplit(args.split);
   if (!split) return notAsked;
   const owner = args.registry.profiles.get(args.owner) as ModelProfile;
-  const { background, builtInArgs, conversationId, effort, execution, host, metadata } = turn;
-  const { options, path, projectId, promoted, providerState, sessionPermissions, system } = turn;
+  const { input, ...taken } = compactedTurn(turn);
   const req: TurnRequest = {
+    ...taken,
     profile: args.owner,
-    ...(args.model === owner.defaultModel ? {} : { model: args.model }),
-    background,
-    builtInArgs,
-    conversationId,
-    effort,
-    execution,
-    host,
-    metadata,
-    options,
-    path,
-    projectId,
-    promoted,
-    providerState,
-    sessionPermissions,
-    system,
-    input: {
-      history: [...split.toCompact, ...split.toRetain],
-      ...(turn.input?.options ? { options: turn.input.options } : {}),
-    },
+    model: args.model === owner.defaultModel ? undefined : args.model,
+    providerState: turn.providerState,
+    input: { ...input, history: [...split.toCompact, ...split.toRetain] },
     signal: args.signal,
   };
   if (!nestedTurnModel(args.provider, args.owner, args.model, req).summarizes) return notAsked;
@@ -352,15 +321,7 @@ async function readSummary(
       ...usage,
     };
   }
-  const reply = keptReply(events);
-  const structured = findLast(
-    reply,
-    (e): e is TurnEventOf<'structured'> => e.type === 'structured',
-  )?.structured;
-  const summary =
-    structured === undefined
-      ? reply.flatMap((e) => (e.type === 'text' ? [e.text] : [])).join('')
-      : JSON.stringify(structured);
+  const summary = summaryIn(events);
   if (!summary.trim()) {
     return { droppedMedia, failure: { stop, empty: true }, ...usage };
   }
@@ -368,7 +329,34 @@ async function readSummary(
     summary,
     droppedMedia,
     ...usage,
-    ...(nested.summarize && done?.providerState ? { providerState: done.providerState } : {}),
+    ...(nested.summarize ? continuationOf(events) : {}),
+  };
+}
+
+/** The kept reply's structured output as JSON, else its text. */
+function summaryIn(events: TurnEvent[]): string {
+  const reply = keptReply(events);
+  const structured = findLast(
+    reply,
+    (e): e is TurnEventOf<'structured'> => e.type === 'structured',
+  )?.structured;
+  return structured === undefined
+    ? reply.flatMap((e) => (e.type === 'text' ? [e.text] : [])).join('')
+    : JSON.stringify(structured);
+}
+
+/** What a provider's own summary leaves for the next turn: its state, and the thinking it lost. */
+function continuationOf(
+  events: TurnEvent[],
+): Pick<CompactionResult, 'providerState' | 'providerWarning'> {
+  const done = findLast(events, (e): e is TurnEventOf<'done'> => e.type === 'done');
+  const warned = findLast(
+    events,
+    (e): e is TurnEventOf<'provider_warning'> => e.type === 'provider_warning',
+  );
+  return {
+    ...(done?.providerState ? { providerState: done.providerState } : {}),
+    ...(warned ? { providerWarning: warned.warning } : {}),
   };
 }
 
@@ -425,6 +413,7 @@ function compactionOutcome(
     dropped_media: result.droppedMedia,
     ...failureAttributes('failure', result.failure),
     ...failureAttributes('provider_failure', result.providerFailure),
+    ...(result.providerWarning ? { provider_state_rebuilt: result.providerWarning.reason } : {}),
     ...(result.summary === undefined ? {} : { summary: traceContent(result.summary) }),
   };
 }

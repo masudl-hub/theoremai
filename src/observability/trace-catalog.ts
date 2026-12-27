@@ -1693,6 +1693,12 @@ const TRACE_EVENTS: Readonly<Record<string, TraceEventMeta>> = {
         'boolean',
         'The conversation had no saved state or no reply to keep, so the provider was not asked.',
       ),
+      provider_state_rebuilt: attr(
+        'agent',
+        'Thinking left out',
+        'text',
+        "Why the messages after the provider's summary lost some or all of the model's thinking.",
+      ),
       summary: attr('messages', 'Summary', 'content', 'The summary that replaced them.'),
     },
   },

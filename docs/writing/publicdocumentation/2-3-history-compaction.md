@@ -89,11 +89,12 @@ The turn executes immediately without added latency. At the conclusion of the tu
 The host application reads this signal and triggers out-of-band compaction in the background:
 
 ```ts
-import { compactHistory } from '@theoremjs/agents';
+import { compactedTurn, compactHistory } from '@theoremjs/agents';
 
 // Inside your turn event consumer
 if (doneEvent.compaction) {
   const result = await compactHistory({
+    ...compactedTurn(request), // the system text, tools and options of the turn
     profile: 'harbor.desk',
     history: doneEvent.compaction.history, // the history this turn was given
     following: thisTurnsMessages,          // its user message and its reply
@@ -123,6 +124,7 @@ Compaction operates with deterministic rules to prevent data loss or context ove
    * If a compactor fails and current tokens are **under `maxTokens`**, the history remains uncompacted (`outcome: 'deferred'`) so subsequent turns can reattempt compaction.
    * If tokens **exceed `maxTokens`**, `toCompact` is dropped entirely (`outcome: 'dropped'`) to ensure the primary turn does not crash on upstream context length limits.
    * If `writer` is `'provider'` and the provider gives no summary, the compactor writes it. The result's `providerFailure` says why, and Claude's thinking from the retained exchanges is lost.
+   * If the provider writes the summary behind other system text or tools than the turn had, that thinking is lost too. The result's `providerWarning` says so. Spread `compactedTurn(request)` into the `compactHistory` request to pass the turn's own.
 
 ---
 

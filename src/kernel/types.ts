@@ -387,23 +387,37 @@ export interface ModelChoice {
   effort?: string;
 }
 
+/**
+ * What a compaction takes from the turn it follows: what made its prompt and tools, and what its
+ * trace is filed under. `compactedTurn` reads it off the turn's request.
+ */
+export interface CompactedTurn
+  extends Pick<
+    TurnRequest,
+    | 'background'
+    | 'builtInArgs'
+    | 'conversationId'
+    | 'effort'
+    | 'execution'
+    | 'host'
+    | 'metadata'
+    | 'model'
+    | 'options'
+    | 'path'
+    | 'projectId'
+    | 'promoted'
+    | 'sessionPermissions'
+    | 'system'
+  > {
+  /** The options the person picked for the turn. */
+  input?: Pick<TurnInput, 'options'>;
+}
+
 /** `compactHistory` input, for `timing: 'after'`: the host passes back what `done.compaction` carried. */
 export interface CompactHistoryRequest
   extends RunControls,
-    Pick<
-      TurnRequest,
-      | 'background'
-      | 'builtInArgs'
-      | 'effort'
-      | 'execution'
-      | 'host'
-      | 'options'
-      | 'path'
-      | 'promoted'
-      | 'providerState'
-      | 'sessionPermissions'
-      | 'system'
-    > {
+    CompactedTurn,
+    Pick<TurnRequest, 'providerState'> {
   /** The profile whose model binding carries the `compaction` spec. */
   profile: ProfileId;
   /** That binding; defaults to the profile's `defaultModel`. */
@@ -414,8 +428,6 @@ export interface CompactHistoryRequest
    * They are never summarized, and end the result's `history` as they are.
    */
   following?: TurnHistoryMessage[];
-  /** The options the person picked for the turn. */
-  input?: Pick<TurnInput, 'options'>;
   /** `done.compaction.tokens`: a failed compactor drops `toCompact` only when this is over `maxTokens`. */
   tokens: number;
 }

@@ -62,7 +62,14 @@ export type ProtocolEvent<S = unknown> =
   | { type: 'tool_call'; call: ToolCallRequest & { wireCallId?: string } }
   | { type: 'tool_cancel'; callId: string }
   | { type: 'response'; response: TurnResponse }
-  | { type: 'done'; stop: TurnStop; interrupted?: boolean; state?: S }
+  | {
+      type: 'done';
+      stop: TurnStop;
+      interrupted?: boolean;
+      state?: S;
+      /** `state` lost thinking the request could not send behind its new system text or tools. */
+      promptChanged?: true;
+    }
   | { type: 'reasoning'; text?: string; data: JsonValue; origin?: ReasoningOrigin }
   | { type: 'custom'; kind: string; data: JsonObject }
   | { type: 'raw'; row: JsonObject };

@@ -21,6 +21,7 @@ import { type StreamingToolCall, toolDraftEvents } from '../shared/tool-draft.ts
 import {
   holdsSummary,
   type Prompt,
+  promptChanged,
   promptOf,
   type SavedReplies,
   savedReplies,
@@ -450,8 +451,14 @@ export const anthropicMessages: Protocol<AnthropicMessagesOptions, SavedReplies>
         const headers = summarize || holdsSummary(prompt) ? { headers: SUMMARY_BETA } : {};
         for await (const row of context.send(body, { stream, ...headers }))
           yield* read(row, reply, request);
-        if (summarize) yield await summaryEnd(reply, request, summarize.messages);
-        else yield* await endEvents(reply, request, prompt);
+        const ended = summarize
+          ? [await summaryEnd(reply, request, summarize.messages)]
+          : await endEvents(reply, request, prompt);
+        const lost = promptChanged(request.state, prompt, summarize?.messages ?? 0);
+        for (const event of ended)
+          yield event.type === 'done' && event.state && lost
+            ? { ...event, promptChanged: true }
+            : event;
       },
     };
   },

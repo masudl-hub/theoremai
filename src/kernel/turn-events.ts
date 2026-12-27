@@ -1002,6 +1002,11 @@ export interface CompactionResult {
    * the messages after the summary go back without the model's thinking.
    */
   providerFailure?: CompactionFailure;
+  /**
+   * The provider wrote the summary, but the messages after it go back without some or all of the
+   * model's thinking, and why.
+   */
+  providerWarning?: ProviderWarning;
   /** Media parts in `toCompact` the compactor's profile does not accept, left out of what it read. */
   droppedMedia: number;
   /** The compaction call's own usage. */
@@ -1435,6 +1440,7 @@ const TURN_EVENTS = {
     summary: z.string().optional(),
     failure: compactionFailure.optional(),
     providerFailure: compactionFailure.optional(),
+    providerWarning: providerWarningSchema.optional(),
     droppedMedia: z.number(),
     tokens: turnTokens.optional(),
     providerState: providerCheckpointSchema.optional(),

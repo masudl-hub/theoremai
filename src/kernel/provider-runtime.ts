@@ -107,6 +107,7 @@ function validateProtocolEvent(raw: unknown): ProtocolEvent {
         stop: providerStop(raw.stop),
         interrupted: z.boolean().optional().parse(raw.interrupted),
         state: raw.state,
+        promptChanged: z.literal(true).optional().parse(raw.promptChanged),
       };
     case 'response':
       if (!isRecord(raw.response))
@@ -755,6 +756,12 @@ export function registeredTurnModel(
         { ...restored.wireCallIds, ...wireCallIds },
       );
       active = checkpoint;
+      // why: Said once the reply is saved without the thinking: until then the old checkpoint still holds it.
+      if (terminal.promptChanged)
+        yield {
+          type: 'provider_warning',
+          warning: { code: 'provider_state_rebuilt', reason: 'prompt_changed' },
+        };
       for (const entry of pending) yield { type: 'tool', tool: entry };
       yield { type: 'done', stop: terminal.stop, providerState: checkpoint };
     },

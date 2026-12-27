@@ -221,6 +221,7 @@ export {
 } from './src/kernel/default-scope.ts';
 export type { CompactionSplit, CompactionTokens } from './src/kernel/engine/compaction.ts';
 export {
+  compactedTurn,
   compactionMeter,
   compactionNeeded,
   resolveCompactionTokens,

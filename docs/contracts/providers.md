@@ -417,9 +417,12 @@ The protocol saves each reply's blocks in the provider checkpoint and sends them
 It also saves how each user message went out: the text with its tags, and its place among the files. The host's history has no tags and puts the files first. The files are not saved, so the history must still hold them.
 The thinking also stays after a tool that returned files, after a structured answer, and after a file that the API cannot read.
 If a message in the history changed, the protocol sends the thinking from before the change, and the replies after the change with no thinking. The API refuses a signature that is out of place. What Claude thinks on later turns goes back as before.
+If the system text or the tools changed, the replies go back with no thinking, because the API refuses it there (probed 2026-12-27).
+The turn then emits `provider_warning` with the reason `prompt_changed`. A summary that the API wrote still goes back, because the API accepts it behind another prompt.
+To keep the thinking, put text that changes on each turn in `inputs.context`, not in `system`.
 A tool with `keepsMedia: false` changes the history in this way, because the history does not hold its files. Only the thinking that followed the files in that turn is left out.
 
-With `writer: 'provider'` on a compaction, the API writes the summary and signs it, so the thinking of the kept turns goes back behind it (probed 2026-12-27). Claude 4.6 and later models take it. Registration refuses it on Opus 4.5 and Haiku 4.5.
+With `writer: 'provider'` on a compaction, the API writes the summary and signs it, so the thinking of the kept turns goes back behind it (probed 2026-12-27). The summary request must have the system text and tools of the turn, which [`compactedTurn`](kernel.md#after-turn-signal) passes. If they differ, `providerWarning` on the result has the reason `prompt_changed`. Claude 4.6 and later models take it. Registration refuses it on Opus 4.5 and Haiku 4.5.
 The summary covers the messages before the last finished reply of the part to compact. That reply stays in the history, word for word, in front of the kept turns. The history then holds one reply more than `previousExchanges` asks for.
 The summary request has the profile's own output limit. If the limit cuts the summary off, the API gives none. Thinking counts against the limit, and Anthropic advises at least 16,000 tokens, or 64,000 at the thinking levels `xhigh` and `max`. The request ends with the label `compaction.provider_request`. It and each later request that holds the summary carry the `compact-2026-09-04` beta header.
 The API is not asked in these cases, and `providerFailure` has `notAsked: true`:
@@ -686,6 +689,7 @@ Interface helpers retain checkpoints separately from displayed history. A branch
 Protocol, provider, model, version, connection, key slot, or covered-history changes cause a mismatch.
 A change to the binding's `limits` keeps the checkpoint, because limits do not change what the state means.
 The kernel rebuilds from portable history and emits `provider_warning` with `provider_state_rebuilt` and the reason.
+A protocol reports saved thinking that it could not send behind a new system text or new tools with `promptChanged: true` on its `done` event. The kernel then emits the same warning with the reason `prompt_changed`, and saves the new state.
 When only the history changed and the protocol has `upTo`, the kernel keeps the state for the messages before the first change. It emits the warning only if a reply follows the change.
 A key fallback starts without saved state. A request with a checkpoint and no history then fails, because the turn needs the conversation.
 Set `providerContinuation.history` to `provider` when the provider's stored conversation is the only history: pass `providerState` alone, and a request that also carries history is a mismatch.

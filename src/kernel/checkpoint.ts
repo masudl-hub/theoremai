@@ -50,7 +50,9 @@ export const providerCheckpointSchema: z.ZodType<ProviderCheckpoint> = z.strictO
 
 /**
  * Why a saved continuation was dropped and the conversation sent from the transcript. On
- * `history_changed`, a protocol that can keeps the part from before the first changed message.
+ * `history_changed`, a protocol that can keeps the part from before the first changed message. On
+ * `prompt_changed`, the system text or the tools are not the ones the model's thinking was signed
+ * behind: the conversation goes back without that thinking, and the checkpoint still fits.
  */
 export type ProviderStateRebuilt =
   | 'provider_changed'
@@ -58,6 +60,7 @@ export type ProviderStateRebuilt =
   | 'connection_changed'
   | 'key_changed'
   | 'history_changed'
+  | 'prompt_changed'
   | 'version_changed';
 export interface ProviderWarning {
   code: 'provider_state_rebuilt';
@@ -71,6 +74,7 @@ export const providerWarningSchema: z.ZodType<ProviderWarning> = z.strictObject(
     'connection_changed',
     'key_changed',
     'history_changed',
+    'prompt_changed',
     'version_changed',
   ]),
 });

@@ -103,7 +103,7 @@ If a host edits, truncates, or prepends messages in earlier parts of the transcr
 
 ## State Drift & Fallback Warnings
 
-When restoring state, Theorem verifies seven compatibility constraints:
+When restoring state, Theorem verifies six compatibility constraints:
 
 ```mermaid
 flowchart TD
@@ -135,9 +135,12 @@ export interface ProviderWarning {
     | 'connection_changed'  // Base URL or transport options changed
     | 'key_changed'         // Key slot changed (e.g., fallback key triggered)
     | 'history_changed'     // History was edited or truncated prior to checkpoint
-    | 'version_changed';    // Protocol serialization format version bumped
+    | 'version_changed'     // Protocol serialization format version bumped
+    | 'prompt_changed';     // System text or tools changed, so earlier thinking was left out
 }
 ```
+
+`prompt_changed` is not a check on the checkpoint. The checkpoint still fits, and you keep it. Claude's thinking is valid only behind the system text and tools it was written with, so after a change to either, the conversation goes back without that thinking.
 
 ---
 

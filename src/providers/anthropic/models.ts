@@ -39,6 +39,9 @@ const MODELS: Readonly<Record<string, ClaudeModel>> = {
   'claude-haiku-4-5-20251001': budgeted,
 };
 
+/** Every model listed here, by its API id. */
+export const CLAUDE_MODELS: readonly string[] = Object.keys(MODELS);
+
 /** What is known of a model, or `undefined` for one not listed here: its profile and the API then decide. */
 export function claudeModel(apiId: string): ClaudeModel | undefined {
   return Object.hasOwn(MODELS, apiId) ? MODELS[apiId] : undefined;

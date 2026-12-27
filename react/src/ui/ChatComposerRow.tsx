@@ -110,8 +110,10 @@ export type ComposerRowParts = {
   /** What the app draws while the person records (`renderVoice`): it fills the whole surface. */
   recorder?: ReactNode;
   status?: ChatComposerStatus;
+  /** Clears the status, when it is the composer's own to clear. */
+  dismissStatus?: () => void;
   /** Draws the status in place of Theorem's card. */
-  renderStatus?: (status: ChatComposerStatus) => ReactNode;
+  renderStatus?: (status: ChatComposerStatus, dismiss: (() => void) | undefined) => ReactNode;
 };
 
 /**
@@ -552,9 +554,13 @@ const STATUS_ROLE = { error: 'alert', warning: 'status' } as const;
  * The composer's problem, over the surface so the field stays where it is.
  * why: It sits in the stack above the surface as the tray does, and grows upward.
  */
-function RowStatus({ status, renderStatus }: Pick<ComposerRowParts, 'status' | 'renderStatus'>) {
+function RowStatus({
+  status,
+  dismissStatus,
+  renderStatus,
+}: Pick<ComposerRowParts, 'status' | 'dismissStatus' | 'renderStatus'>) {
   if (!status) return null;
-  if (renderStatus) return renderStatus(status);
+  if (renderStatus) return renderStatus(status, dismissStatus);
   const kind = status.type;
   return (
     <Card
@@ -597,7 +603,11 @@ export function ChatComposerRow(props: ComposerRowParts) {
       <ComposerFold item={props.tray} gap={GAP} radius={TRAY_RADIUS}>
         {(tray) => <RowTray tray={tray} chevron={props.trayChevron ?? 'swap'} />}
       </ComposerFold>
-      <RowStatus status={props.status} renderStatus={props.renderStatus} />
+      <RowStatus
+        status={props.status}
+        dismissStatus={props.dismissStatus}
+        renderStatus={props.renderStatus}
+      />
       <RowSurface
         stacked={stacked}
         card={props.card}

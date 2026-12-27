@@ -238,10 +238,12 @@ export type ChatComposerBarProps = {
   /**
    * Draws the composer's status: a send that failed (`error`), the host's hold or `notice`, or
    * files and a voice note it could not take (`warning`). Give the node its own `role`: `alert`
-   * for an error, `status` for a warning. Omit to keep Theorem's: in `row`, a card over the
-   * surface; in `stacked`, Astryx's.
+   * for an error, `status` for a warning. `dismiss` clears the files and the voice note the
+   * composer could not take; the same problem shows again when it happens again. It is undefined
+   * for a failure, a hold, your `notice`, and `issues`, which are yours to clear. Omit to keep Theorem's: in `row`, a card
+   * over the surface; in `stacked`, Astryx's.
    */
-  renderStatus?: (status: ChatComposerStatus) => ReactNode;
+  renderStatus?: (status: ChatComposerStatus, dismiss: (() => void) | undefined) => ReactNode;
   /**
    * Draws the words of the working pill and of each background job's, in the `row` layout. The
    * pill keeps its words for screen readers. Omit to keep Theorem's.
@@ -972,7 +974,7 @@ function useFileStaging(
     if (added.length > 0) props.onFilesSelected(added);
     setStagingIssues(staged.issues);
   }
-  return { stageFiles, stagingIssues };
+  return { stageFiles, stagingIssues, clearStagingIssues: () => setStagingIssues([]) };
 }
 
 /** The record button, when the profile takes voice. */
@@ -1329,12 +1331,20 @@ function useComposerParts(props: ChatComposerBarProps) {
     refs.sent();
     props.onSubmit();
   };
-  const { stageFiles, stagingIssues } = useFileStaging(pendingFiles, inputs, props);
+  const { stageFiles, stagingIssues, clearStagingIssues } = useFileStaging(
+    pendingFiles,
+    inputs,
+    props,
+  );
   const anotherDevice = useAnotherDeviceParts(props, stageFiles);
   const { recorder, recordRef } = useHostRecorder(voice, props.renderVoice);
   // why: Under the app's own recorder the composer fades as it was, and says nothing of recording.
   const isRecordingHere = voice.recording && !recorder;
   const placeholder = useComposerPlaceholder(props, isRecordingHere);
+  // why: A failure, a hold and the host's notice show ahead of these and are the host's to clear.
+  const isOwnProblemShown =
+    !(props.failure || props.held || props.notice) &&
+    (stagingIssues.length > 0 || voice.failure !== null);
   return {
     ...actions,
     runPrimary,
@@ -1416,6 +1426,13 @@ function useComposerParts(props: ChatComposerBarProps) {
       voiceFailure: voice.failure,
       labels: iface.labels,
     }),
+    /** Clears the problems the composer keeps itself, while they are what the status says. */
+    dismissStatus: isOwnProblemShown
+      ? () => {
+          clearStagingIssues();
+          voice.setFailure(null);
+        }
+      : undefined,
   };
 }
 
@@ -1476,6 +1493,7 @@ function RowComposerBar({
         )
       }
       status={card ? card.status : parts.status}
+      dismissStatus={card ? undefined : parts.dismissStatus}
       renderStatus={props.renderStatus}
     />
   );
@@ -1493,7 +1511,7 @@ function StackedComposerBar({
 }) {
   const isStopShown = parts.primary === 'stop';
   const status = card ? card.status : parts.status;
-  const hostStatus = status && props.renderStatus?.(status);
+  const hostStatus = status && props.renderStatus?.(status, card ? undefined : parts.dismissStatus);
   const composer = (
     <ChatComposer
       // why: No keyboard focus ring on the composer (product choice): zero Astryx's

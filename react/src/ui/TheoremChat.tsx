@@ -45,7 +45,11 @@ import {
 import { useTheoremInterface } from '../hooks/use-theorem-interface.ts';
 import type { AnotherDeviceCaptureOptions } from './AnotherDeviceCaptureDialog.tsx';
 import type { AskComposerOptions } from './AskComposer.tsx';
-import type { ComposerInputComponent, ComposerVoice } from './ChatComposerBar.tsx';
+import type {
+  ChatComposerBarProps,
+  ComposerInputComponent,
+  ComposerVoice,
+} from './ChatComposerBar.tsx';
 import { ChatComposerBar, type ComposerLayout } from './ChatComposerBar.tsx';
 import type { ComposerPill, ComposerPillWords, ComposerTrayChevron } from './ChatComposerRow.tsx';
 import { ChatTranscript, type ChatTranscriptProps } from './ChatTranscript.tsx';
@@ -226,7 +230,7 @@ export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
   /** Stands in for the send button while the composer is empty; see `ChatComposerBarProps.emptyAction`. */
   composerEmptyAction?: ReactNode;
   /** Draws the composer's status in place of Theorem's; see `ChatComposerBarProps.renderStatus`. */
-  renderComposerStatus?: (status: ChatComposerStatus) => ReactNode;
+  renderComposerStatus?: ChatComposerBarProps['renderStatus'];
   /** Draws the words of the composer's pills; see `ChatComposerBarProps.renderPillWords`. */
   renderComposerPillWords?: (said: ComposerPillWords) => ReactNode;
   /** Draws the composer's voice note, recording and waiting; see `ChatComposerBarProps.renderVoice`. */
@@ -336,7 +340,7 @@ export type TheoremChatComposerProps = {
   /** Stands in for the send button while the composer is empty; see `ChatComposerBarProps.emptyAction`. */
   emptyAction?: ReactNode;
   /** Draws the composer's status in place of Theorem's; see `ChatComposerBarProps.renderStatus`. */
-  renderStatus?: (status: ChatComposerStatus) => ReactNode;
+  renderStatus?: ChatComposerBarProps['renderStatus'];
   /** Draws the words of the composer's pills; see `ChatComposerBarProps.renderPillWords`. */
   renderPillWords?: (said: ComposerPillWords) => ReactNode;
   /** Draws the composer's voice note, recording and waiting; see `ChatComposerBarProps.renderVoice`. */

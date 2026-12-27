@@ -2008,7 +2008,13 @@ async function* runRegisteredTool(
     );
   }
 
-  const fullCtx: ToolContext = { ...ctx, callId, profile, operationId };
+  const fullCtx: ToolContext = {
+    ...ctx,
+    callId,
+    profile,
+    operationId,
+    ...(args.renders ? { renders: args.renders } : {}),
+  };
   const policy = resolveGuardrailPolicy(profile.guardrails);
   const provenance = provenanceFor(tool, args.tools);
 

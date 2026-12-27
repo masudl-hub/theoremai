@@ -306,7 +306,7 @@ registerTool({
 
 Each completed call sends one `client_renderable` event with the fields in `content`. `foldTurnEvents` turns the events into a `client-renderable` block, which your page draws; see [Draw what a tool makes](react/README.md#draw-what-a-tool-makes). The person gets the block with `tools.showData` on or off, and the `reply` guardrails read it as they read the reply's words.
 
-**Draw it again.** A tool that names `input` fields also gets a `replaces` number from the model: `0` for a new item, or the number of one from the same reply. The new item takes the old one's place. If the new call fails, the last one that passed stays. An item belongs to its reply, so a later reply never changes it. Your handler does not receive `replaces`, and your input schema cannot have a field with that name.
+**Draw it again.** A tool that names `input` fields also gets a `replaces` number from the model: `0` for a new item, or the number of one from the same reply. The new item takes the old one's place. If the new call fails, the last one that passed stays. An item belongs to its reply, so a later reply never changes it. Your handler gets the item as `ctx.renders`: its `number`, and `replaces`, the `callId` that first drew it, when this call draws it again. If you save what your tool draws, use it to change what you saved. The number itself is not in your handler's input, and your input schema cannot have a field named `replaces`.
 
 Only a function tool can declare it, and not one that sets `background`.
 

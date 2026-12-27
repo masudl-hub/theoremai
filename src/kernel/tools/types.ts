@@ -6,6 +6,7 @@ import type { CredentialSource } from '../auth/credential-source.ts';
 import type { OAuthEndpoints } from '../auth/types.ts';
 import type {
   RemovedItem,
+  RenderedItem,
   Source,
   ToolCallEdit,
   ToolCallEvent,
@@ -215,6 +216,11 @@ export interface ToolContext {
   host?: unknown;
   /** The page's answer to this call, for a tool with `answeredBy: 'page'`. */
   page?: PageAnswer;
+  /**
+   * The item of the reply this call draws, for a tool whose arguments are the person's
+   * (`clientRenderable`): a handler that keeps what it draws knows a redraw by `replaces`.
+   */
+  renders?: RenderedItem;
   pageExecution?: PageToolExecution;
   /** W3C `traceparent` of this call's `execute_tool` span; parent a tool's own outbound spans on it. */
   traceparent?: string;

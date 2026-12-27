@@ -736,7 +736,7 @@ Meanings follow the OpenTelemetry GenAI conventions on every provider:
 | `cached` / `cacheWrite` | Cache-read / cache-write shares of `input`. A price table bills a write at `Rates.cacheWrite`, or at the input rate when it has none |
 | `cacheWrite1h` | Share of `cacheWrite` that the provider keeps for an hour, billed at `Rates.cacheWrite1h` |
 | `byModality` | Provider-reported shares by modality (`text`, `audio`, `image`, …): `input`, `output`, and `cached`, the share of `cached` by modality. A price table bills each share at its own rate, a cached share at its cached rate (`Rates.byModality.cachedInput`). Where the input or cached rate depends on the modality, a call whose shares do not account for every input or cached token leaves `cost` unset |
-| `cost` | Cost in US dollars (`usd`; OpenRouter also `upstreamUsd`; `partial` only on a `sumTokens` total). `estimated` is set when the provider stated no cost and its price table gave one |
+| `cost` | Cost in US dollars (`usd`; OpenRouter also `upstreamUsd`; `partial` when `usd` leaves something out: a side that the provider did not report, or on a `sumTokens` total a call with no cost). `estimated` is set when the provider stated no cost and its price table gave one |
 | `estimated` | Sides (`'input'` / `'output'`) the provider did not report; absent = both reported |
 | `unknownMedia` | Per side, media parts an estimated side leaves out (no verified rule) |
 
@@ -752,7 +752,8 @@ names and arguments; reasoning the provider does not stream cannot be counted.
 Media is counted by the model family's verified rule (see
 [History estimate](#history-estimate-meter-history)); output media is always
 unknown. A call that failed with no usage emits no `tokens` event — what was
-billed is unknown.
+billed is unknown. A call that broke off or was stopped after the provider reported
+usage does emit one, and a cancelled turn's `done` carries the total.
 
 **Agent tool calls.** An agent tool's call carries the called agent's usage
 as `tokens` on its `complete` or `error`, and `done.tokens` adds it in
@@ -762,7 +763,7 @@ as `tokens` on its `complete` or `error`, and `done.tokens` adds it in
 session, any range. Counts and shares add up; a side is `estimated` when any
 call estimated it (its shares then cover only what providers reported);
 `unknownMedia` adds up per side. `cost.usd` adds up over the calls that
-have a cost and carries `partial: true` when some do not; no call with a cost
+have a cost and carries `partial: true` when some do not, or when one is itself partial; no call with a cost
 means no `cost`. The total carries `estimated: true` when any summed cost is
 estimated. `upstreamUsd` adds up where reported (OpenRouter sends it only
 for BYOK). The trace record's `usage` and the CLI `test` total use it.
@@ -1967,7 +1968,7 @@ Profile `turnBehaviour` (top-level on chat/image/speech):
 | `resumption.partialReply` | **Text only.** What becomes of the words a failed call wrote when the turn sends it again: `'retract'` takes them back, with the sources they cited, and sends the call as it was; `'continue'` keeps them and their sources, and the model reads them with the `resume.partial_reply` note and goes on. A call that showed a structured reply or its draft, or a file, is taken back whole in either mode. Required when `autoContinue` names `provider_error` or `stream_incomplete` |
 | `resumption.maxContinues` | How many times one reply may be continued (enforced); omitted → no cap. Also how many failed model calls one text turn sends again itself; omitted → one |
 | `allowSteering` | **Text and live.** Gates **inject** via `profileAllowsInject` / stages. Stage events always emit. Image/speech must omit |
-| `atStepLimit` | **Text only.** What the last model call under `maxSteps` may do. Omitted or `'stop'`: it may call tools; if it does they run and the turn ends with stop `step_limit` and no answer (no `before_end`, no `done.tools`, no `providerState`). `'answer'`: that call is sent with no function tools and no builtins, so it writes the answer from the turn's history. The provider request still names the function tools in `withdrawnTools`, for a protocol whose saved reasoning is bound to them. Its input ends with the label `turn.last_step`, which tells the model to answer now; `lastStepNote` holds the same text. The history leaves it out. If the model still calls a tool, the call fails with `not_offered`, no tool runs, and the turn stops with `step_limit`. Rejected with `maxSteps: 1` |
+| `atStepLimit` | **Text only.** What the last model call under `maxSteps` may do. Omitted or `'stop'`: it may call tools; if it does they run and the turn ends with stop `step_limit` and no answer (no `before_end`, no `done.tools`). Its `done` carries `providerState`, so the next turn goes on from the tool results. `'answer'`: that call is sent with no function tools and no builtins, so it writes the answer from the turn's history. The provider request still names the function tools in `withdrawnTools`, for a protocol whose saved reasoning is bound to them. Its input ends with the label `turn.last_step`, which tells the model to answer now; `lastStepNote` holds the same text. The history leaves it out. If the model still calls a tool, the call fails with `not_offered`, no tool runs, and the turn stops with `step_limit`. Rejected with `maxSteps: 1` |
 
 Stop / cancel is not a profile field: composer `ProfileInterface` always projects `canStop: true`
 (`TurnRequest.signal`). Text interfaces also project resolved `allowSteering`.
@@ -2215,9 +2216,11 @@ for await (const event of runTurn(req, hostOptions)) {
 with the same split, reading, outcomes, and trace event as `before`, in a trace
 of its own (`RunControls` join it to the turn's). `history` is the history the turn was
 given. `following` holds the messages after it: they are never summarized, and they end
-`result.history` as they are. Pass the turn's `providerState`, `system`, `options`,
-`input.options`, `path`, `promoted`, and `builtInArgs` when it had them, so that a provider
-that writes the summary itself reads the same request. Save `result.providerState` with
+`result.history` as they are. Pass the turn's `providerState`, `system`, `effort`, `metadata`,
+`options`, `input.options`, `path`, `promoted`, `builtInArgs`, `sessionPermissions`, and `host`
+when it had them, so that a provider that writes the summary itself reads the same request.
+If the turn had `background`, pass it with the turn's `execution`: it changes how the tools are
+declared. Save `result.providerState` with
 `result.history`. `model` defaults to the profile's default model, which must have
 `compaction`. It returns `CompactionResult` (`outcome`, `toCompact`,
 `history`, `summary` / `failure`, `droppedMedia`, the compactor's `tokens`),

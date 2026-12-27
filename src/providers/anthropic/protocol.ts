@@ -243,6 +243,16 @@ function opened(message: Record<string, unknown>, reply: Reply): ProtocolEvent<S
   return identity.event ? [identity.event] : [];
 }
 
+/**
+ * What the prompt cost, as the stream opens: a reply cut short never says more. Its output is left
+ * out, since the count there is only of the first token.
+ */
+function promptTokens(reply: Reply): ProtocolEvent<SavedReplies>[] {
+  const { output_tokens: _output, ...usage } = reply.usage;
+  const tokens = tokensOf(usage);
+  return tokens ? [{ type: 'tokens', tokens }] : [];
+}
+
 /** Text or thinking as it goes out, whole or by delta. */
 function said(
   part: Record<string, unknown>,
@@ -290,7 +300,7 @@ function rowEvents(
   errorRow(row, reply);
   switch (row.type) {
     case 'message_start':
-      return opened(asRecord(row.message) ?? {}, reply);
+      return [...opened(asRecord(row.message) ?? {}, reply), ...promptTokens(reply)];
     case 'content_block_start': {
       const block = (asRecord(row.content_block) ?? {}) as JsonObject;
       openBlock(Number(row.index), block, reply);
@@ -341,6 +351,7 @@ function contentOf(reply: Reply, calls: readonly ProtocolEvent<SavedReplies>[]):
       event.type === 'tool_call' ? [[event.call.callId, event.call.arguments] as const] : [],
     ),
   );
+  // probed 2026-12-27: a block of only space goes back as it is, and the thinking around it stays good.
   return [...reply.blocks.values()]
     .filter(({ block }) => block.type !== 'text' || block.text !== '')
     .map(({ block, call }) =>

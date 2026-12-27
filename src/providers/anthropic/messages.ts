@@ -156,10 +156,17 @@ function contentBlocks(parts: readonly InteractionPart[]): JsonObject[] {
   return parts.flatMap(partBlocks);
 }
 
-/** A host's own call id, in the characters the API allows. */
+/**
+ * A host's own call id, in the characters the API allows. An id that has another one goes out
+ * wholly as its bytes, and so does one that looks like such bytes, so two ids never become one.
+ */
 function wireCallId(id: string | undefined): string {
   if (!id) throw new TheoremError('request', 'a tool call in the history has no id');
-  return id.replace(/[^A-Za-z0-9_-]/g, '_');
+  if (/^(?!hex_)[A-Za-z0-9_-]+$/.test(id)) return id;
+  const bytes = Array.from(new TextEncoder().encode(id), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  );
+  return `hex_${bytes.join('')}`;
 }
 
 function assistantBlocks(message: TurnHistoryMessage): JsonObject[] {
@@ -213,12 +220,25 @@ function sentText(at: number, blocks: readonly JsonObject[]): SentText[] {
   return same ? [] : [{ at, text, block }];
 }
 
+/** A system message's text. */
+function systemText(message: TurnHistoryMessage): string {
+  return historyMessageParts(message)
+    .map((part) => {
+      if (part.type === 'text') return part.text;
+      throw new TheoremError(
+        'request',
+        `the Messages API takes text alone in a system message, not ${part.mimeType}`,
+      );
+    })
+    .join('');
+}
+
 /** The history without the system messages that lead it, and the system text with them. */
 function splitSystem(request: ProtocolRequest): { system: string; from: number } {
   const history = request.history ?? [];
   const lead = history.findIndex((message) => historyMessageRole(message) !== 'system');
   const from = lead === -1 ? history.length : lead;
-  const texts = history.slice(0, from).map((message) => message.content ?? '');
+  const texts = history.slice(0, from).map(systemText);
   return { system: [request.system, ...texts].filter(Boolean).join('\n\n'), from };
 }
 
@@ -297,13 +317,17 @@ function turnInput({ input, lastStepNote }: ProtocolRequest): InteractionPart[] 
   return lastStepNote ? input.slice(0, -1) : input;
 }
 
+/**
+ * invariant: probed 2026-12-27: a thinking signature is bound to `eager_input_streaming` too, so a
+ * request that does not stream sends it as well. The API takes it there, and it changes nothing.
+ */
 function toolsOf(request: ProtocolRequest): JsonObject[] {
   const offered = [...(request.withdrawnTools ?? []), ...(request.wireTools ?? [])];
   return offered.map((tool) => ({
     name: tool.name,
     description: tool.description,
     input_schema: tool.parameters as JsonObject,
-    ...(request.stream === false ? {} : { eager_input_streaming: true }),
+    eager_input_streaming: true,
   }));
 }
 

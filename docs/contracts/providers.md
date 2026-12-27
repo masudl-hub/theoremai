@@ -439,20 +439,23 @@ A text turn also sends `tool_choice: none` on that step. A structured turn does 
 Haiku 5.5 at `low` can answer in text, without the answer tool, on the turn after such a step (4 of 9 test runs, probed 2026-12-27). Set `outputs.validation.maxRetries` to at least `1`: with one retry, all 12 runs gave the structured answer.
 
 An object that names its fields and says nothing of others goes out closed. A constraint that the API refuses, such as `maximum`, moves into the field's description. Theorem still checks the reply against the full schema.
-The API refuses an object that allows extra fields, a record, a tuple, and a value with no type, and its error names the part it refused (probed 2026-12-26).
+The API refuses an object that allows extra fields, a record, a tuple, and a value with no type, and its error names the part it refused (probed 2026-12-26). It also refuses a `oneOf` beside an `anyOf` (probed 2026-12-27).
+A call id with a character that the API refuses goes out as `hex_` and the id's bytes, so two ids never become one.
 The API takes tool names of up to 128 letters, digits, `_`, and `-`, and refuses any other character, such as a dot.
 The protocol sends JPEG, PNG, GIF, and WebP images, PDF files, and text files: `text/*`, JSON, JavaScript, and Python. An image goes out under the type that its own bytes name.
 Any other file, such as audio or video, ends the call before it is sent, with an `unsupported` error whose `refusedMedia` names the type. If the profile's `resumption.autoContinue` lists `provider_error`, the turn goes on without that file and `done.mediaRefused` names it. If not, the turn ends.
+A `system` message at the start of the history joins the system instruction. It holds text only, and a file in it fails with a `request` error.
 A `system` message after the start of the history goes out on the user's side.
 Built-in web search and the API's other server tools are not available through this protocol.
 
 `automatic` caching marks two places: the end of the request, which moves with the chat, and the system instruction. Another chat with the same tools and instruction reads the second one, and so does the first request after a compaction. `system` marks the instruction only.
 The API caches a prompt only from a minimum length: 512 tokens on Sonnet 5.6, Opus 5.6, and Haiku 5.5. It gives no error for a shorter one.
 A compaction's summary request reads the cache too. The exception is a structured profile with no tools: the API refuses an output format on that request, and a request without the format reads none of the cache (probed 2026-12-27).
-Each tool of a streamed request sets `eager_input_streaming`, so a long argument arrives as `tool_draft` events while Claude writes it. The call runs only after the reply ends with `tool_use`.
+Each tool sets `eager_input_streaming`, so a long argument arrives as `tool_draft` events while Claude writes it. A request that does not stream sets it too, because the thinking signatures are bound to it (probed 2026-12-27). The call runs only after the reply ends with `tool_use`.
 
 `TurnTokens.input` includes the tokens that the API read from its cache and wrote to it. `cacheWrite1h` is the part of `cacheWrite` that the API keeps for an hour.
 The API reports no cost, so the provider's price table estimates one.
+A stream reports its prompt tokens when it opens. If it then breaks off or is stopped, the call still reports them. Its output is estimated, and `cost.partial` is `true` because the cost covers the prompt alone.
 
 ## OpenRouter
 

@@ -184,3 +184,51 @@ Deno.test('runTurn estimates the portable tool-loop history', async () => {
   const replayedCall = first?.output ?? 0;
   assertEquals((second?.input ?? 0) > firstPrompt + replayedCall, true);
 });
+
+Deno.test('a call that breaks off still reports the tokens the provider counted', async () => {
+  const profile = registerToolProfile('usage_broken_off');
+  const events: TurnEvent[] = [];
+  const provider: TurnModel = {
+    async *complete() {
+      await Promise.resolve();
+      yield { type: 'text', text: 'The room' };
+      yield {
+        type: 'tokens',
+        tokens: { input: 900, output: 0, total: 900, estimated: ['output'] },
+      };
+      throw new Error('socket closed');
+    },
+  };
+  let thrown = '';
+  try {
+    for await (const event of runTurn({ profile, input: { text: 'Check room' } }, provider))
+      events.push(event);
+  } catch (error) {
+    thrown = String(error);
+  }
+  assertEquals(thrown, 'Error: socket closed');
+  assertEquals(tokensOf(events)[0]?.input, 900);
+});
+
+Deno.test('a cancelled turn reports the tokens of the calls it made', async () => {
+  const profile = registerToolProfile('usage_cancelled');
+  const abort = new AbortController();
+  const events: TurnEvent[] = [];
+  const provider: TurnModel = {
+    async *complete() {
+      await Promise.resolve();
+      yield {
+        type: 'tokens',
+        tokens: { input: 900, output: 0, total: 900, estimated: ['output'] },
+      };
+      yield { type: 'text', text: 'The room' };
+      abort.abort();
+      throw new DOMException('stopped', 'AbortError');
+    },
+  };
+  const request = { profile, input: { text: 'Check room' }, signal: abort.signal };
+  for await (const event of runTurn(request, provider)) events.push(event);
+  assertEquals(finalStop(events)?.kind, 'cancelled');
+  const done = events.find((event) => event.type === 'done');
+  assertEquals(done?.type === 'done' ? done.tokens?.input : undefined, 900);
+});

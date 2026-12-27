@@ -176,9 +176,10 @@ Deno.test('anthropicMessages reads a recorded call: thoughts, drafts, the call, 
     [['weather', CALL_ID]],
   );
   const tokens = events.flatMap((event) => (event.type === 'tokens' ? [event.tokens] : []));
-  assertEquals(tokens.length, 1);
-  assertEquals([tokens[0]?.input, tokens[0]?.output, tokens[0]?.thinking], [464, 201, 149]);
-  assertAlmostEquals(tokens[0]?.cost?.usd ?? 0, (464 * 2 + 201 * 10) / 1e6);
+  const total = tokens.at(-1);
+  assertEquals([total?.input, total?.output, total?.thinking], [464, 201, 149]);
+  assertAlmostEquals(total?.cost?.usd ?? 0, (464 * 2 + 201 * 10) / 1e6);
+  assertEquals([total?.estimated, total?.cost?.partial], [undefined, undefined]);
   assertEquals(doneOf(events).stop, { kind: 'tool', native: 'tool_use' });
 });
 
@@ -314,11 +315,11 @@ Deno.test('anthropicMessages puts parallel results in one message and marks no s
   );
   assertEquals(
     messages[1]?.content.map((block) => block.id),
-    [CALL_ID, 'host_call_2'],
+    [CALL_ID, 'hex_686f73742e63616c6c3a32'],
   );
   assertEquals(messages[2]?.content, [
     { type: 'tool_result', tool_use_id: CALL_ID, content: [{ type: 'text', text: '18 degrees' }] },
-    { type: 'tool_result', tool_use_id: 'host_call_2' },
+    { type: 'tool_result', tool_use_id: 'hex_686f73742e63616c6c3a32' },
   ]);
 });
 
@@ -378,7 +379,7 @@ Deno.test('anthropicMessages has the API summarize only where the model can', ()
     assertEquals([apiId, can(apiId)], [apiId, false]);
 });
 
-Deno.test("anthropicMessages streams a tool's arguments as they are written, when it streams", async () => {
+Deno.test('anthropicMessages sends the same tools whether or not it streams', async () => {
   const wireTools = [
     {
       type: 'function' as const,
@@ -389,7 +390,7 @@ Deno.test("anthropicMessages streams a tool's arguments as they are written, whe
   ];
   const eager = async (stream: boolean) =>
     ((await bodyOf({ wireTools, stream })).tools as JsonObject[])[0]?.eager_input_streaming;
-  assertEquals([await eager(true), await eager(false)], [true, undefined]);
+  assertEquals([await eager(true), await eager(false)], [true, true]);
 });
 
 Deno.test('anthropicMessages places the cache breakpoint by mode', async () => {
@@ -422,7 +423,7 @@ Deno.test('anthropicMessages counts cached and written tokens in input, and bill
     ]),
   );
   const events = await complete(call, requestOf());
-  const tokens = events.flatMap((event) => (event.type === 'tokens' ? [event.tokens] : []))[0];
+  const tokens = events.flatMap((event) => (event.type === 'tokens' ? [event.tokens] : [])).at(-1);
   assertEquals(
     [tokens?.input, tokens?.cached, tokens?.cacheWrite, tokens?.cacheWrite1h],
     [1600, 1000, 500, 300],
@@ -450,7 +451,12 @@ Deno.test('anthropicMessages reads a whole reply', async () => {
   const events = await complete(call, requestOf({ stream: false, wireTools: [WEATHER] }));
   assertEquals(sent[0]?.body.stream, false);
   assertEquals(sent[0]?.body.tools, [
-    { name: 'weather', description: 'Weather.', input_schema: { type: 'object' } },
+    {
+      name: 'weather',
+      description: 'Weather.',
+      input_schema: { type: 'object' },
+      eager_input_streaming: true,
+    },
   ]);
   assertEquals(textOf(events, 'text'), 'Checking.');
   const calls = events.flatMap((event) => (event.type === 'tool_call' ? [event.call] : []));
@@ -585,4 +591,89 @@ Deno.test('anthropicMessages fails a stream whose row is an error', async () => 
   const failure = failureOf(await complete(call, requestOf()));
   assertEquals(failure.kind, 'busy');
   assertEquals(failure.message, 'Overloaded');
+});
+
+const WHOLE_REPLY = {
+  type: 'message',
+  id: 'msg_2',
+  model: MODEL,
+  content: [{ type: 'text', text: '18 degrees.' }],
+  stop_reason: 'end_turn',
+  usage: { input_tokens: 5, output_tokens: 6 },
+};
+
+Deno.test('anthropicMessages keeps thinking when the next call does not stream', async () => {
+  const { sent, call } = setup((count) =>
+    count === 1 ? streamed(TOOLS_REPLY) : Response.json(WHOLE_REPLY),
+  );
+  const wireTools = [WEATHER];
+  const first = await complete(call, requestOf({ wireTools }));
+  await complete(
+    call,
+    requestOf({
+      input: [],
+      stream: false,
+      wireTools,
+      history: [ASKED, CALLED, RESULT] as Request['history'],
+      state: doneOf(first).state,
+    }),
+  );
+  assertEquals(sent[1]?.body.tools, sent[0]?.body.tools);
+  assertEquals(
+    replyBlocks(sent[1]?.body ?? {}).map((block) => block.type),
+    ['thinking', 'tool_use'],
+  );
+});
+
+Deno.test('anthropicMessages keeps two host call ids apart', async () => {
+  const ids = ['call.1', 'call_1', 'call:1', 'hex_63616c6c2e31'];
+  const [made] = CALLED.tool_calls;
+  const body = await bodyOf({
+    input: [],
+    wireTools: [WEATHER],
+    history: [
+      ASKED,
+      { ...CALLED, tool_calls: ids.map((id) => ({ ...made, id })) },
+      ...ids.map((id) => ({ ...RESULT, tool_call_id: id })),
+    ] as Request['history'],
+  });
+  const sent = replyBlocks(body).map((block) => String(block.id));
+  assertEquals(new Set(sent).size, ids.length);
+  assertEquals(sent[1], 'call_1');
+  for (const id of sent) assertMatch(id, /^[A-Za-z0-9_-]+$/);
+  const [, , results] = body.messages as { content: JsonObject[] }[];
+  assertEquals(
+    results?.content.map((block) => block.tool_use_id),
+    sent,
+  );
+});
+
+Deno.test('anthropicMessages sends a leading system message written in parts, and names a file in one', async () => {
+  const rule = { type: 'text', text: 'RULE' };
+  const history = (parts: JsonObject[]) => [{ role: 'system', parts }, ASKED] as Request['history'];
+  const body = await bodyOf({ input: [], history: history([rule]) });
+  assertEquals(JSON.stringify(body.system).includes('RULE'), true);
+  await assertRejects(
+    () =>
+      bodyOf({
+        input: [],
+        history: history([rule, { type: 'image', mimeType: 'image/png', data: 'AAAA' }]),
+      }),
+    TheoremError,
+    'image/png',
+  );
+});
+
+Deno.test('anthropicMessages reports what the prompt cost when a stream is cut short', async () => {
+  const { call } = setup(() =>
+    streamed(TOOLS_REPLY.slice(0, TOOLS_REPLY.indexOf('event: message_delta'))),
+  );
+  const events = await complete(call, requestOf({ wireTools: [WEATHER] }));
+  const [tokens, ...more] = events.flatMap((event) =>
+    event.type === 'tokens' ? [event.tokens] : [],
+  );
+  assertEquals(more, []);
+  assertEquals([tokens?.input, tokens?.estimated], [464, ['output']]);
+  assertAlmostEquals(tokens?.cost?.usd ?? 0, (464 * 2) / 1e6);
+  assertEquals(tokens?.cost?.partial, true);
 });

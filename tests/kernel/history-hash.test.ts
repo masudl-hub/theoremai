@@ -1,4 +1,4 @@
-import { historyHash } from '../../src/kernel/checkpoint.ts';
+import { historyHash, withoutUserFence } from '../../src/kernel/checkpoint.ts';
 import { assertEquals } from '../../src/kernel/engine/assert.ts';
 
 Deno.test('historyHash reads a user message the same with or without its fence and id', async () => {
@@ -57,4 +57,33 @@ Deno.test('historyHash still tells an edited word, file or reply apart', async (
     turn('hi', 'AAAA', 'no'),
   ]);
   assertEquals(new Set(hashes).size, 4);
+});
+
+Deno.test('withoutUserFence takes linear time on text made of many context blocks', () => {
+  const block = '<turn_context from="client">\n\n</turn_context>\n\n';
+  const crafted = block.repeat(20_000);
+  const start = performance.now();
+  assertEquals(withoutUserFence(crafted), crafted);
+  assertEquals(withoutUserFence(`${crafted}<user_data>\nhi\n</user_data>`), 'hi');
+  assertEquals(performance.now() - start < 1_000, true);
+});
+
+Deno.test('withoutUserFence reads the blocks, the fence, and what follows it', () => {
+  const context = '<turn_context from="server">\n{"seats":12}\n</turn_context>\n\n';
+  const cases: [sent: string, read: string][] = [
+    ['<user_data>\na\n</user_data>\nb\n</user_data>', 'a\n</user_data>\nb'],
+    ['<user_data>\nhi\n</user_data> Answer now.', 'hi Answer now.'],
+    [`${context}${context}<user_data id="m1">\nhi\n</user_data>`, 'hi'],
+    ['<user_data>\n\n</user_data>', ''],
+  ];
+  for (const [sent, read] of cases) assertEquals(withoutUserFence(sent), read);
+  for (const bare of [
+    'hi',
+    context,
+    '<user_data>\nhi',
+    '<user_data>\n</user_data>',
+    `Say <user_data>\nhi\n</user_data>`,
+    '<turn_context from="server">\nnever closed <user_data>\nhi\n</user_data>',
+  ])
+    assertEquals(withoutUserFence(bare), bare);
 });

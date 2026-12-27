@@ -60,12 +60,15 @@ function schema(value: unknown): unknown {
   if (!isRecord(value)) return value;
   const out: Record<string, unknown> = {};
   const told: string[] = [];
+  // probed 2026-12-27: the API refuses a `oneOf` by name. Beside an `anyOf` it keeps its name, so neither is lost unsaid.
+  const one = 'anyOf' in value ? 'oneOf' : 'anyOf';
   for (const [key, child] of Object.entries(value)) {
     if (key === '$schema') continue;
     if (refused(key, child)) told.push(`${key}: ${JSON.stringify(child)}`);
-    else out[key === 'oneOf' ? 'anyOf' : key] = converted(key, child);
+    else out[key === 'oneOf' ? one : key] = converted(key, child);
   }
   // probed 2026-12-26: an object without `additionalProperties: false` is refused.
+  // probed 2026-12-27: the API joins the closed branches of an `allOf` into one object with the fields of all.
   if (closes(value)) out.additionalProperties = false;
   // why: the model can still aim for a limit the API does not hold it to.
   if (told.length > 0)

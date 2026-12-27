@@ -146,8 +146,9 @@ export function sumTurnTokens(events: readonly TurnEvent[]): TurnTokens | undefi
 }
 
 /**
- * A side is `estimated` when any call estimated it. Cost is `partial` when some call reported none;
- * a missing `upstreamUsd` is not missing data, since a provider may report it for some calls only.
+ * A side is `estimated` when any call estimated it. Cost is `partial` when some call has none or a
+ * partial one; a missing `upstreamUsd` is not missing data, since a provider may report it for some
+ * calls only.
  */
 export function sumTokens(calls: TurnTokens[]): TurnTokens | undefined {
   if (calls.length === 0) return undefined;

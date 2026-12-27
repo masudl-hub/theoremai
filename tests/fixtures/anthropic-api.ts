@@ -9,6 +9,7 @@ interface Body {
   model: string;
   system?: unknown;
   tools?: unknown;
+  output_config?: unknown;
   messages: { role: string; content: Block[] }[];
   compaction?: { type: string; instructions: string };
 }

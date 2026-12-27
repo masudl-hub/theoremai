@@ -671,7 +671,10 @@ function finishEvents(setup: CallSetup) {
       case 'tokens': {
         if (event.tokens.cost || !prices) return event;
         const cost = costFromPrices(prices, setup.binding.apiId, event.tokens);
-        return cost ? { ...event, tokens: { ...event.tokens, cost } } : event;
+        if (!cost) return event;
+        // why: a side the provider did not report counts as 0 here, so the price is of the other alone.
+        const partial = event.tokens.estimated?.length ? { partial: true as const } : {};
+        return { ...event, tokens: { ...event.tokens, cost: { ...cost, ...partial } } };
       }
       default:
         return event;

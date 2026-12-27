@@ -403,6 +403,28 @@ function keepStreamCarry(state: StepExecutionState, control: OutboundStreamContr
   }
 }
 
+/** Ends a call that threw or was stopped, with the tokens its provider had reported by then. */
+async function* endThrownCall(
+  err: unknown,
+  call: ReturnType<typeof startProviderCall>['call'],
+  tally: CallTally,
+  spent: {
+    usage: ReturnType<typeof startProviderCall>['usage'];
+    generation: ResolvedGeneration;
+    state: StepExecutionState;
+  },
+): AsyncGenerator<TurnEvent> {
+  // why: the provider bills what it read for a call that was cut off, so what it reported still counts.
+  const tokens = spent.usage.reported && (await callTokensEvent(spent.usage, spent.generation));
+  call.end({
+    ...(tokens ? { tokens: tokens.tokens } : {}),
+    ...(isAbortError(err) ? { stop: { kind: 'cancelled' } } : { stop: tally.stop, thrown: err }),
+  });
+  if (!tokens) return;
+  recordStepEvent(tokens, spent.state);
+  yield tokens;
+}
+
 async function* executeAutonomousStep(
   args: {
     profile: Profile;
@@ -485,9 +507,7 @@ async function* executeAutonomousStep(
       yield* shown.show(next);
     }
   } catch (err) {
-    call.end(
-      isAbortError(err) ? { stop: { kind: 'cancelled' } } : { stop: tally.stop, thrown: err },
-    );
+    yield* endThrownCall(err, call, tally, { usage, generation, state });
     throw err;
   }
 
@@ -665,7 +685,8 @@ function settleMediaTry(state: StepExecutionState): void {
     restoreMedia(state, tried);
     return;
   }
-  state.mediaRefused = refusedReport(tried);
+  const before = state.mediaBefore?.dropped.length ? [state.mediaBefore] : [];
+  state.mediaRefused = refusedReport([...before, tried]);
 }
 
 function toolResultMessage(call: ModelCall, result: ModelToolResult): TurnHistoryMessage {

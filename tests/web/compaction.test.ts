@@ -1,5 +1,5 @@
 import { assert, assertEquals } from '@std/assert';
-import { anthropicProvider, defaultKernelScope, type ProfileDefinition } from '../../mod.ts';
+import { anthropicProvider, defaultKernelScope, type ProfileDefinition, z } from '../../mod.ts';
 import {
   createMemoryConversationStore,
   createMemorySessionStore,
@@ -48,12 +48,12 @@ function chat(options: Partial<TheoremConversationCoreOptions> = {}, fails?: 're
   });
   let ref: string | undefined;
   /** Sends a message, and answers with how its reply stopped. */
-  const say = async (text: string, compact = false) => {
+  const say = async (text: string, compact = false, effort?: string) => {
     now.compact = compact;
     const lines: ReplyLine[] = [];
     const reply = await core.message(
       { sessionId: 'person-1', signal: new AbortController().signal },
-      { ...(ref ? { ref } : {}), input: { text } },
+      { ...(ref ? { ref } : {}), ...(effort ? { generation: { effort } } : {}), input: { text } },
     );
     for (let next = await reply.next(); !next.done; next = await reply.next())
       lines.push(next.value);
@@ -121,4 +121,59 @@ Deno.test("the app's own compaction is given what compactHistory needs to keep t
   assertEquals(given.length, 1);
   assertEquals([due?.history.length, due?.following.length], [4, 2]);
   assert(due?.providerState, 'the checkpoint did not reach the app');
+});
+
+Deno.test('a compaction runs at the effort the person picked for the reply', async () => {
+  const main = PROFILE.models.main;
+  if (!main) throw new Error('the profile lost its model');
+  const { bodies, summaries, say } = chat({
+    profile: {
+      ...PROFILE,
+      id: 'web-compaction-effort',
+      models: {
+        main: {
+          ...main,
+          efforts: { quick: 'low', deep: 'high' },
+          defaultEffort: 'quick',
+          allowEffortSelect: true,
+        },
+      },
+    },
+  });
+  await say('One.', false, 'deep');
+  await say('Two.', false, 'deep');
+  await say('Three.', true, 'deep');
+  assertEquals(await say('Four.', false, 'deep'), 'completed');
+  assertEquals(summaries.length, 1);
+  assertEquals(bodies[0]?.output_config, { effort: 'high' });
+  assertEquals(summaries[0]?.output_config, bodies[0]?.output_config);
+});
+
+Deno.test('a compaction names the tools as the reply did when calls can go on after it', async () => {
+  defaultKernelScope.tools.register({
+    type: 'function',
+    name: 'web_compaction_dig',
+    description: 'Digs.',
+    category: 'test',
+    access: 'read-only',
+    paths: ['*'],
+    loadTier: 'T0',
+    permission: 'auto',
+    background: 'ask',
+    input: z.strictObject({ depth: z.number() }),
+    output: z.strictObject({ found: z.string() }),
+    handler: () => ({ found: 'clay' }),
+  });
+  const { bodies, summaries, say } = chat({
+    profile: { ...PROFILE, id: 'web-compaction-tools', tools: { allow: ['web_compaction_dig'] } },
+    background: () => ({ detached: () => {}, event: () => {} }),
+  });
+  await say('One.');
+  await say('Two.');
+  await say('Three.', true);
+  assertEquals(await say('Four.'), 'completed');
+  assertEquals(summaries.length, 1);
+  assertEquals(summaries[0]?.tools, bodies[0]?.tools);
+  const [kept, replies] = thinkingOf(bodies);
+  assertEquals(kept, replies - 1);
 });

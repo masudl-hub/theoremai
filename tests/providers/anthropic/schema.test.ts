@@ -67,3 +67,22 @@ Deno.test('outputSchema sends oneOf as anyOf, and reads no property name or valu
     },
   );
 });
+
+Deno.test('outputSchema closes each branch of an allOf, which the API joins', () => {
+  const branch = (name: string) => ({
+    type: 'object',
+    properties: { [name]: { type: 'string' } },
+    required: [name],
+  });
+  assertEquals(outputSchema({ allOf: [branch('a'), branch('b')] }), {
+    allOf: [
+      { ...branch('a'), additionalProperties: false },
+      { ...branch('b'), additionalProperties: false },
+    ],
+  });
+});
+
+Deno.test('outputSchema loses neither side of a schema with both anyOf and oneOf', () => {
+  const either = { anyOf: [{ type: 'string' }], oneOf: [{ type: 'null' }] };
+  assertEquals(outputSchema(either), either);
+});

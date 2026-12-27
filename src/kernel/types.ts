@@ -392,7 +392,10 @@ export interface CompactHistoryRequest
   extends RunControls,
     Pick<
       TurnRequest,
+      | 'background'
       | 'builtInArgs'
+      | 'effort'
+      | 'execution'
       | 'host'
       | 'options'
       | 'path'

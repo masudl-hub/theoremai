@@ -93,8 +93,16 @@ export const providerContinuationSchema: z.ZodType<ProviderContinuationPolicy> =
   history: z.enum(['host', 'stateless', 'provider']).optional(),
 });
 
-const SENT_USER_TEXT =
-  /^(?:<turn_context from="(?:server|client)">\n[\s\S]*?\n<\/turn_context>\n\n)*<user_data(?: id="[^"\n]*")?>\n([\s\S]*)\n<\/user_data>([\s\S]*)$/;
+const CONTEXT_OPEN = /<turn_context from="(?:server|client)">\n/y;
+const CONTEXT_CLOSE = '\n</turn_context>\n\n';
+const USER_OPEN = /<user_data(?: id="[^"\n]*")?>\n/y;
+const USER_CLOSE = '\n</user_data>';
+
+/** Where `tag` ends when it stands at `at`, or -1. */
+function endOfTag(tag: RegExp, text: string, at: number): number {
+  tag.lastIndex = at;
+  return tag.test(text) ? tag.lastIndex : -1;
+}
 
 /**
  * A user message without what a turn sends around it, the `<user_data>` tags and any
@@ -102,8 +110,20 @@ const SENT_USER_TEXT =
  * the note for a file the provider refused, stays.
  */
 export function withoutUserFence(text: string): string {
-  const sent = text.match(SENT_USER_TEXT);
-  return sent ? `${sent[1] ?? ''}${sent[2] ?? ''}` : text;
+  let at = 0;
+  // invariant: a person writes this text, so each block is read once, in one way. A pattern that can
+  // match the blocks in many ways takes exponential time on text made for it.
+  for (;;) {
+    const inside = endOfTag(CONTEXT_OPEN, text, at);
+    if (inside === -1) break;
+    const close = text.indexOf(CONTEXT_CLOSE, inside);
+    if (close === -1) return text;
+    at = close + CONTEXT_CLOSE.length;
+  }
+  const inside = endOfTag(USER_OPEN, text, at);
+  const close = text.lastIndexOf(USER_CLOSE);
+  if (inside === -1 || close < inside) return text;
+  return text.slice(inside, close) + text.slice(close + USER_CLOSE.length);
 }
 
 /**

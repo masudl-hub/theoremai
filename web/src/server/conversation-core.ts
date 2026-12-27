@@ -993,11 +993,14 @@ async function* chatTurn<Item extends InboxItem>(
 function summarizedTurn(
   ran: TurnRequest,
 ): Omit<CompactHistoryRequest, 'profile' | 'history' | 'following' | 'tokens' | 'providerState'> {
-  const { builtInArgs, conversationId, host, model, options, path, projectId, promoted } = ran;
-  const { sessionPermissions, system, metadata, input } = ran;
+  const { background, builtInArgs, conversationId, effort, execution, host, model, options } = ran;
+  const { path, projectId, promoted, sessionPermissions, system, metadata, input } = ran;
   return {
+    ...(background ? { background } : {}),
     ...(builtInArgs ? { builtInArgs } : {}),
     ...(conversationId ? { conversationId } : {}),
+    ...(effort ? { effort } : {}),
+    ...(execution ? { execution } : {}),
     ...(host === undefined ? {} : { host }),
     ...(model ? { model } : {}),
     ...(options ? { options } : {}),

@@ -4,7 +4,7 @@ import type { MediaRefused, RefusedMedia } from '../../turn-events.ts';
 import type { InteractionPart, Profile, TurnHistoryMessage } from '../../types.ts';
 import type { StepExecutionState } from './state.ts';
 
-/** The files a retry took out, and how to put them back if the retry fails too. */
+/** The files taken out of a call, and how to put them back if the retry without them fails too. */
 export interface RefusedMediaTry {
   dropped: RefusedMedia[];
   said: string;
@@ -128,20 +128,27 @@ export function dropRefusedBefore(
   const refused = checkpoint?.refusedMedia;
   if (!refused || checkpoint.provider !== binding?.provider || checkpoint.apiId !== binding.apiId)
     return;
-  state.mediaTry = dropMedia(state, refused.said, labels, refused.types, undefined);
-  if (state.mediaTry.dropped.length > 0) state.mediaRefused = refusedReport(state.mediaTry);
+  state.mediaBefore = dropMedia(state, refused.said, labels, refused.types, undefined);
+  if (state.mediaBefore.dropped.length > 0) state.mediaRefused = refusedReport([state.mediaBefore]);
 }
 
-/** The turn's checkpoint, with the types its provider named for the next turn to leave out. */
+/** What the provider said, each line once. */
+function saidBy(tries: readonly RefusedMediaTry[]): string {
+  return [...new Set(tries.flatMap(({ said }) => said.split('\n')))].join('\n');
+}
+
+/** The turn's checkpoint, with the types its provider named, now or before, for the next turn to leave out. */
 export function withRefusedMedia(
   checkpoint: ProviderCheckpoint,
-  tried: RefusedMediaTry | undefined,
+  { mediaBefore, mediaTry }: Pick<StepExecutionState, 'mediaBefore' | 'mediaTry'>,
 ): ProviderCheckpoint {
-  if (!tried?.named.size) return checkpoint;
-  return { ...checkpoint, refusedMedia: { types: [...tried.named], said: tried.said } };
+  const naming = [mediaBefore, mediaTry].flatMap((tried) => (tried?.named.size ? [tried] : []));
+  if (naming.length === 0) return checkpoint;
+  const types = [...new Set(naming.flatMap(({ named }) => [...named]))];
+  return { ...checkpoint, refusedMedia: { types, said: saidBy(naming) } };
 }
 
 /** What the host reads on `done`. */
-export function refusedReport(tried: RefusedMediaTry): MediaRefused {
-  return { dropped: tried.dropped, said: tried.said };
+export function refusedReport(tries: readonly RefusedMediaTry[]): MediaRefused {
+  return { dropped: tries.flatMap(({ dropped }) => dropped), said: saidBy(tries) };
 }

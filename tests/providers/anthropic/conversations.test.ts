@@ -437,4 +437,12 @@ for (const [timing, written] of [
   });
 }
 
+Deno.test('Claude keeps the thinking of a turn that stopped at its step limit', async () => {
+  const oslo: Reply = { calls: [['weather', { city: 'Oslo' }]] };
+  const { bodies, say } = chat([oslo, oslo, oslo, oslo, { text: 'Four degrees.' }]);
+  const turns = [await say('Oslo, again and again.'), await say('Go on.')];
+  assertEquals(stopsOf(turns), ['step_limit', 'completed']);
+  assertEquals(thinkingOf(bodies), [4, 4]);
+});
+
 catalogGate();

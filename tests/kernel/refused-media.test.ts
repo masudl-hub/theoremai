@@ -1,8 +1,10 @@
 import { runTurn } from '../fixtures/registered-runner.ts';
 import '../fixtures/test-host.ts';
 import { forClient } from '../../src/host/client-turn.ts';
+import type { ProviderCheckpoint } from '../../src/kernel/checkpoint.ts';
 import { registerProfile } from '../../src/kernel/default-scope.ts';
 import { assertEquals } from '../../src/kernel/engine/assert.ts';
+import { withRefusedMedia } from '../../src/kernel/engine/runner/refused-media.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import type {
   ModelEvent,
@@ -56,7 +58,12 @@ function mediaProfile(id: string, resends: boolean) {
   });
 }
 
-async function runScript(profile: string, input: TurnInput, script: ModelEvent[][]) {
+async function runScript(
+  profile: string,
+  input: TurnInput,
+  script: ModelEvent[][],
+  providerState?: ProviderCheckpoint,
+) {
   const requests: ModelRequest[] = [];
   const provider: TurnModel = {
     async *complete(request) {
@@ -67,7 +74,8 @@ async function runScript(profile: string, input: TurnInput, script: ModelEvent[]
     },
   };
   const events: TurnEvent[] = [];
-  for await (const event of runTurn({ profile, input }, provider)) events.push(event);
+  for await (const event of runTurn({ profile, input, providerState }, provider))
+    events.push(event);
   return { events, requests };
 }
 
@@ -327,4 +335,86 @@ Deno.test('a failure after a named drop keeps that file out, and done still name
   assertEquals(done?.type === 'done' ? done.mediaRefused?.dropped : undefined, [
     { mimeType: 'text/plain', from: 'input' },
   ]);
+});
+
+const SAVED: ProviderCheckpoint = {
+  protocol: 'geminiInteractions',
+  provider: HOST_BINDINGS.gemini35FlashLite.provider,
+  version: 1,
+  apiId: HOST_BINDINGS.gemini35FlashLite.apiId,
+  compatibilityKey: '',
+  coveredHistoryLength: 0,
+  coveredHistoryHash: '',
+  data: null,
+};
+
+const PLAIN_HISTORY: TurnHistoryMessage[] = [
+  { role: 'user', parts: [{ type: 'document', ...PLAIN }] },
+  { role: 'assistant', content: 'Read.' },
+];
+
+/** A turn whose checkpoint says that the provider refused plain text before. */
+async function runAfterRefusal(id: string, input: TurnInput, script: ModelEvent[][]) {
+  registerProfile(documentProfile(id));
+  const { events, requests } = await runScript(id, input, script, {
+    ...SAVED,
+    refusedMedia: { types: ['text/plain'], said: 'No plain text.' },
+  });
+  const done = doneOf(events);
+  return { events, requests, done: done?.type === 'done' ? done : undefined };
+}
+
+Deno.test('a type refused in an earlier turn leaves this turn its own retry', async () => {
+  const { events, requests, done } = await runAfterRefusal(
+    'refused_before_then_bad_file',
+    { text: 'and this', attachments: [SHEET], history: PLAIN_HISTORY },
+    [REFUSED, ANSWER],
+  );
+  assertEquals(
+    requests.map((request) => mediaOf(request.history)),
+    [['text/csv'], []],
+  );
+  assertEquals(finalStop(events)?.kind, 'completed');
+  assertEquals(done?.mediaRefused, {
+    dropped: [
+      { mimeType: 'text/plain', from: 'history' },
+      { mimeType: 'text/csv', from: 'input' },
+    ],
+    said: 'No plain text.\nHTTP 400: no video here',
+  });
+});
+
+Deno.test('the checkpoint keeps the types refused before, and adds the ones named now', () => {
+  const tried = (types: string[], said: string) => ({
+    dropped: [],
+    said,
+    originals: new Map(),
+    named: new Set(types),
+  });
+  const mediaBefore = tried(['text/plain'], 'No plain text.');
+  assertEquals(withRefusedMedia(SAVED, {}), SAVED);
+  assertEquals(
+    withRefusedMedia(SAVED, { mediaBefore, mediaTry: tried([], 'HTTP 400') }).refusedMedia,
+    { types: ['text/plain'], said: 'No plain text.' },
+  );
+  assertEquals(
+    withRefusedMedia(SAVED, {
+      mediaBefore,
+      mediaTry: tried(['text/plain', 'text/markdown'], 'No plain text.\nNo markdown.'),
+    }).refusedMedia,
+    { types: ['text/plain', 'text/markdown'], said: 'No plain text.\nNo markdown.' },
+  );
+});
+
+Deno.test('a retry that fails keeps the report of what was left out before it', async () => {
+  const { events, done } = await runAfterRefusal(
+    'refused_before_then_down',
+    { text: 'and this', attachments: [SHEET], history: PLAIN_HISTORY },
+    [REFUSED, REFUSED],
+  );
+  assertEquals(finalStop(events)?.kind, 'provider_error');
+  assertEquals(done?.mediaRefused, {
+    dropped: [{ mimeType: 'text/plain', from: 'history' }],
+    said: 'No plain text.',
+  });
 });

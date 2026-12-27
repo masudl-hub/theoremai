@@ -199,11 +199,17 @@ interface CompactorArgs {
 
 type SummarizedTurn = Pick<
   CompactHistoryRequest,
+  | 'background'
   | 'builtInArgs'
+  | 'conversationId'
+  | 'effort'
+  | 'execution'
   | 'host'
   | 'input'
+  | 'metadata'
   | 'options'
   | 'path'
+  | 'projectId'
   | 'promoted'
   | 'providerState'
   | 'sessionPermissions'
@@ -220,15 +226,21 @@ async function runProviderSummary(args: CompactorArgs): Promise<CompactorRun> {
   const split = providerSplit(args.split);
   if (!split) return notAsked;
   const owner = args.registry.profiles.get(args.owner) as ModelProfile;
-  const { builtInArgs, host, options, path, promoted, providerState, sessionPermissions, system } =
-    turn;
+  const { background, builtInArgs, conversationId, effort, execution, host, metadata } = turn;
+  const { options, path, projectId, promoted, providerState, sessionPermissions, system } = turn;
   const req: TurnRequest = {
     profile: args.owner,
     ...(args.model === owner.defaultModel ? {} : { model: args.model }),
+    background,
     builtInArgs,
+    conversationId,
+    effort,
+    execution,
     host,
+    metadata,
     options,
     path,
+    projectId,
     promoted,
     providerState,
     sessionPermissions,
@@ -603,8 +615,8 @@ async function* emitTurn(args: {
       !(
         'providerContinuation' in profile && profile.providerContinuation?.history === 'stateless'
       ) &&
-      (!state.lastStop || ['completed', 'tool', 'gate'].includes(state.lastStop.kind))
-        ? { providerState: withRefusedMedia(state.providerState, state.mediaTry) }
+      (!state.lastStop || ['completed', 'tool', 'gate', 'step_limit'].includes(state.lastStop.kind))
+        ? { providerState: withRefusedMedia(state.providerState, state) }
         : {}),
       traceparent: state.trace.root.traceparent(),
       ...(tokens ? { tokens } : {}),
@@ -816,7 +828,13 @@ async function* tracedTurnInRegistry(
 async function* emitCancelledDoneAfterAbort(ctx: TraceCtx): AsyncGenerator<TurnEvent> {
   if (ctx.seen.some((e) => e.type === 'done')) return;
   const stop = { kind: 'cancelled' as const };
-  const done: TurnEvent = { type: 'done', stop, traceparent: ctx.root.traceparent() };
+  const tokens = sumTurnTokens(ctx.seen);
+  const done: TurnEvent = {
+    type: 'done',
+    stop,
+    traceparent: ctx.root.traceparent(),
+    ...(tokens ? { tokens } : {}),
+  };
   const outDone = projectForObs(done, ctx.observability);
   yield deliver(ctx, outDone);
 

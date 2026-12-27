@@ -89,6 +89,8 @@ interface StepExecutionState {
   goesOnFromFailedCall?: true;
   /** The files this turn's refused calls went without: those of each type the provider named, or every file once. */
   mediaTry?: RefusedMediaTry;
+  /** The files left out before the first call, of the types an earlier turn's checkpoint names. They are no try of this turn's. */
+  mediaBefore?: RefusedMediaTry;
   mediaRefused?: MediaRefused;
   allEmittedEvents: TurnEvent[];
   attemptEvents: TurnEvent[];

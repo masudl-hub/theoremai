@@ -241,8 +241,9 @@ export interface TurnCost {
   /** What the upstream model vendor charged the provider, when the provider reports it. */
   upstreamUsd?: number;
   /**
-   * Set on a sum (`sumTokens`) when some summed calls reported a cost and
-   * others did not: `usd` covers only the calls that did.
+   * Set when `usd` leaves something out. On one call, the provider did not report every side, so a
+   * stream that broke off is priced on its prompt alone. On a sum (`sumTokens`), some summed calls
+   * have no cost, or a partial one.
    */
   partial?: true;
   /**

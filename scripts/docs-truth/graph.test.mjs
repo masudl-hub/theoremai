@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { entriesForFile, lintDocsTruth, normalizePath, pathRuleMatches } from './graph.mjs';
+import {
+  entriesForFile,
+  lintDocsTruth,
+  normalizePath,
+  onlyDevInstallsDiffer,
+  pathRuleMatches,
+} from './graph.mjs';
 
 // why: No changed sections, so a touched doc counts as touched throughout and the working tree's own diff stays out of these cases.
 const WHOLE_DOCS = new Map();
@@ -10,6 +16,40 @@ test('pathRuleMatches supports trailing slash and globs', () => {
   assert.equal(pathRuleMatches('src/kernel/', 'src/providers/mod.ts'), false);
   assert.equal(pathRuleMatches('src/providers/*.ts', 'src/providers/mod.ts'), true);
   assert.equal(pathRuleMatches('src/**/stop.ts', 'src/kernel/stop.ts'), true);
+});
+
+test('only devDependencies and overrides of dev packages leave a package.json the same for its docs', () => {
+  const lock = JSON.stringify({
+    packages: {
+      'node_modules/@s/dev': { dev: true },
+      'node_modules/both': { dev: true },
+      'node_modules/shipped': {},
+      'node_modules/shipped/node_modules/both': {},
+    },
+  });
+  const version = (fields) => ({
+    manifest: JSON.stringify({ name: 'p', peerDependencies: { zod: '1' }, ...fields }),
+    lock,
+  });
+  const before = version({ devDependencies: { a: '1' } });
+  for (const change of [
+    { devDependencies: { a: '2' } },
+    { overrides: { '@s/dev': '1' } },
+    { overrides: { '@s/dev@^1': { shipped: '2' } } },
+  ]) {
+    assert.equal(onlyDevInstallsDiffer(before, version(change)), true, JSON.stringify(change));
+  }
+  for (const change of [
+    { dependencies: { c: '1' } },
+    { peerDependencies: { zod: '2' } },
+    { exports: './mod.js' },
+    { scripts: { build: 'x' } },
+    { overrides: { shipped: '1' } },
+    { overrides: { both: '1' } },
+    { overrides: { 'not-in-the-lockfile': '1' } },
+  ]) {
+    assert.equal(onlyDevInstallsDiffer(before, version(change)), false, JSON.stringify(change));
+  }
 });
 
 test('providers owns openrouter adapter modules', async () => {

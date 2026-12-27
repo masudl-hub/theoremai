@@ -1,4 +1,4 @@
-import { registerTool, z } from '@theoremjs/agents';
+import { askUserQuestionTool, registerTool, z } from '@theoremjs/agents';
 
 const IN_ANY_TURN = { loadTier: 'T0' as const, paths: ['*'], type: 'function' as const };
 
@@ -11,6 +11,8 @@ const OTHER_PIXEL =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
 export function registerTools(): void {
+  // why: the card of questions, with every kind and every way out, as Theorem builds it.
+  registerTool(askUserQuestionTool());
   registerTool({
     ...IN_ANY_TURN,
     access: 'read-only',

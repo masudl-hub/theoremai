@@ -12,6 +12,7 @@ import {
   isVoiceRecorderFailure,
   type VoiceRecorderFailureCode,
 } from '../client/voice-recorder.ts';
+import type { InkWaveLevels } from './InkWaveform.tsx';
 
 /** A voice note that could not be recorded or staged. */
 export type VoiceFailure = {
@@ -45,8 +46,11 @@ export function useComposerVoice(args: {
   onVoiceStaged?: (file: File) => void;
   onVoiceClear?: () => void;
 }) {
-  const [recording, setRecording] = useState(false);
-  const [inputLevel, setInputLevel] = useState(0);
+  /** When the recording in progress started; null while none is. */
+  const [recordingSince, setRecordingSince] = useState<number | null>(null);
+  const recording = recordingSince !== null;
+  // why: The level changes each frame; a ref moves what reads it without drawing the composer again.
+  const levelsRef = useRef<InkWaveLevels>({ input: 0, output: 0 });
   const [failure, setFailure] = useState<VoiceFailure | null>(null);
   const recorderRef = useRef<ComposerVoiceRecorder | null>(null);
   const onVoiceStagedRef = useRef(args.onVoiceStaged);
@@ -56,7 +60,7 @@ export function useComposerVoice(args: {
 
   const ensureRecorder = useCallback((): ComposerVoiceRecorder => {
     recorderRef.current ??= new ComposerVoiceRecorder(args.inputs.voice?.accept ?? [], (level) => {
-      setInputLevel(level);
+      levelsRef.current = { input: level, output: 0 };
     });
     return recorderRef.current;
   }, [args.inputs.voice?.accept]);
@@ -74,9 +78,9 @@ export function useComposerVoice(args: {
     onVoiceClearRef.current?.();
     try {
       await ensureRecorder().start();
-      setRecording(true);
+      setRecordingSince(Date.now());
     } catch (err) {
-      setRecording(false);
+      setRecordingSince(null);
       setFailure(voiceFailure(err, 'unavailable', args.labels));
     }
   }, [args.inputs.maxFiles, args.labels, args.pendingFiles.length, ensureRecorder]);
@@ -85,12 +89,10 @@ export function useComposerVoice(args: {
     setFailure(null);
     try {
       const file = await ensureRecorder().stop();
-      setRecording(false);
-      setInputLevel(0);
+      setRecordingSince(null);
       onVoiceStagedRef.current?.(file);
     } catch (err) {
-      setRecording(false);
-      setInputLevel(0);
+      setRecordingSince(null);
       setFailure(voiceFailure(err, 'failed', args.labels));
     }
   }, [args.labels, ensureRecorder]);
@@ -106,8 +108,7 @@ export function useComposerVoice(args: {
   const discardRecordingOrVoice = useCallback(() => {
     if (recording) {
       ensureRecorder().cancel();
-      setRecording(false);
-      setInputLevel(0);
+      setRecordingSince(null);
     }
     onVoiceClearRef.current?.();
   }, [ensureRecorder, recording]);
@@ -118,7 +119,8 @@ export function useComposerVoice(args: {
 
   return {
     recording,
-    inputLevel,
+    recordingSince,
+    levelsRef,
     failure,
     setFailure,
     toggleRecording,

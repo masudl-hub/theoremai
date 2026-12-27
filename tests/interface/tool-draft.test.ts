@@ -1,6 +1,6 @@
 import { assertEquals } from '@std/assert';
+import type { ToolBlock } from '../../src/interface/mod.ts';
 import { argumentsSoFar, foldTurnEvents, toolCallsOf } from '../../src/interface/mod.ts';
-import type { ToolBlock } from '../../src/interface/types.ts';
 import type { TurnEvent } from '../../src/kernel/types.ts';
 
 const draft = (text: string, callId = 'call_1', name = 'write_app'): TurnEvent => ({

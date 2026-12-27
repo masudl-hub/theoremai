@@ -254,9 +254,29 @@ function matchersOf(patterns: readonly HostPattern[]): readonly HostMatcher[] {
   return matchers;
 }
 
+const MATCHER_IDS = new WeakMap<readonly HostMatcher[], number>();
+let matcherLists = 0;
+
+/**
+ * A number for a list of matchers, the same for as long as the list lives and never given to
+ * another. No patterns is always 0. {@linkcode matchersOf} answers one list for one list of
+ * patterns, so a profile's patterns keep their number from turn to turn.
+ */
+function matchersId(matchers: readonly HostMatcher[]): number {
+  if (matchers.length === 0) return 0;
+  let id = MATCHER_IDS.get(matchers);
+  if (id === undefined) {
+    matcherLists += 1;
+    id = matcherLists;
+    MATCHER_IDS.set(matchers, id);
+  }
+  return id;
+}
+
 export type { AutomatonData, CompiledPatterns, HostMatcher, HostPattern, PatternSource };
 export {
   listsPatterns,
+  matchersId,
   matchersOf,
   PATTERN_COMPILER_VERSION,
   patternListProblem,

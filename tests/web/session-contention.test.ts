@@ -12,8 +12,10 @@ const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 1));
 /** A host store with a round trip on each call, that counts its swaps. */
 function slowStore(memory = createMemorySessionStore()) {
   const swaps = { written: 0, lost: 0 };
+  const loads = { count: 0 };
   const store: TheoremSessionStore = {
     async load(id) {
+      loads.count++;
       await tick();
       return memory.load(id);
     },
@@ -25,7 +27,7 @@ function slowStore(memory = createMemorySessionStore()) {
       return result;
     },
   };
-  return { memory, store, swaps };
+  return { memory, store, swaps, loads };
 }
 
 function identity(index: number): ToolOperationIdentity {
@@ -82,7 +84,7 @@ Deno.test('parallel tool calls on one session all settle, with no lost swap', as
   );
 });
 
-Deno.test('two handlers over one host store share its queue for a session', async () => {
+Deno.test('two handlers over one host store share its queue, so each write is refused at most once', async () => {
   const { store, swaps } = slowStore();
   const coordinators = [0, 1].map(() =>
     sessionToolCoordinator(sessionStateStore(store, 30 * 60_000, 86_400_000), 'shared'),
@@ -93,7 +95,9 @@ Deno.test('two handlers over one host store share its queue for a session', asyn
       assert(begun.kind === 'acquired');
     }),
   );
-  assertEquals(swaps, { written: 10, lost: 0 });
+  // why: Each handler tries the state it last wrote, then one load inside the queue is enough.
+  assertEquals(swaps.written, 10);
+  assert(swaps.lost <= 10, `${swaps.lost} refused`);
 });
 
 Deno.test('a lookup reads the session and takes no revision', async () => {
@@ -157,4 +161,64 @@ Deno.test('a change that only drops an expired result still saves the drop', asy
   await sessions.mutate('expiring', () => {});
   assertEquals(swaps, { written: 3, lost: 0 });
   assertEquals((await memory.load('expiring'))?.state.operations, {});
+});
+
+Deno.test("a turn's tool calls load the session once, at the first call's lookup", async () => {
+  const { memory, store, swaps, loads } = slowStore();
+  const coordinator = sessionToolCoordinator(
+    sessionStateStore(store, 30 * 60_000, 86_400_000),
+    'one-load',
+  );
+  assertEquals(await coordinator.lookup(identity(1)), undefined);
+  for (const index of [1, 2]) {
+    const begun = await coordinator.begin(identity(index));
+    assert(begun.kind === 'acquired');
+    await coordinator.settle({ ...identity(index), claimToken: begun.claimToken }, outcome(index));
+  }
+  assertEquals(loads.count, 1);
+  assertEquals(swaps, { written: 4, lost: 0 });
+  const saved = (await memory.load('one-load'))?.state.operations ?? {};
+  assertEquals(
+    Object.values(saved).map((operation) => operation.status),
+    ['settled', 'settled'],
+  );
+});
+
+Deno.test("another worker's write between two calls is kept, and the late write lands on it", async () => {
+  const { memory, store, swaps } = slowStore();
+  const worker = () =>
+    sessionToolCoordinator(sessionStateStore({ ...store }, 30 * 60_000, 86_400_000), 'two');
+  const [here, there] = [worker(), worker()];
+  const mine = await here.begin(identity(1));
+  const theirs = await there.begin(identity(2));
+  assert(mine.kind === 'acquired' && theirs.kind === 'acquired');
+  await here.settle({ ...identity(1), claimToken: mine.claimToken }, outcome(1));
+  assertEquals(swaps, { written: 3, lost: 1 });
+  const saved = (await memory.load('two'))?.state.operations ?? {};
+  assertEquals(saved['operation-1']?.status, 'settled');
+  assertEquals(saved['operation-2']?.status, 'running');
+});
+
+Deno.test('a call another worker already ran is never begun again from a held state', async () => {
+  const { store } = slowStore();
+  const worker = () =>
+    sessionToolCoordinator(sessionStateStore({ ...store }, 30 * 60_000, 86_400_000), 'twice');
+  const [here, there] = [worker(), worker()];
+  assertEquals(await here.lookup(identity(1)), undefined);
+  const theirs = await there.begin(identity(1));
+  assert(theirs.kind === 'acquired');
+  await there.settle({ ...identity(1), claimToken: theirs.claimToken }, outcome(1));
+  assertEquals((await here.begin(identity(1))).kind, 'settled');
+});
+
+Deno.test('a change the held state refuses is decided on a fresh load', async () => {
+  const { store } = slowStore();
+  const worker = () =>
+    sessionToolCoordinator(sessionStateStore({ ...store }, 30 * 60_000, 86_400_000), 'refused');
+  const [here, there] = [worker(), worker()];
+  await here.lookup(identity(1));
+  const theirs = await there.begin(identity(1));
+  assert(theirs.kind === 'acquired');
+  await here.settle({ ...identity(1), claimToken: theirs.claimToken }, outcome(1));
+  assertEquals((await there.begin(identity(1))).kind, 'settled');
 });

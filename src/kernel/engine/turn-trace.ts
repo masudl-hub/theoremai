@@ -155,7 +155,9 @@ class OutputFold {
       }
       case 'tool_draft':
       case 'structured_draft':
-        // why: A preview of the call or reply that follows; that one is recorded whole.
+      case 'client_renderable_draft':
+      case 'client_renderable':
+        // why: A preview or a part of the call or reply beside it; that one is recorded whole.
         return;
       default:
         return;

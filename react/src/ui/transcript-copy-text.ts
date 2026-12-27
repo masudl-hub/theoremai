@@ -1,5 +1,17 @@
-import type { TranscriptBlock } from '@theoremjs/agents/interface';
+import type { ToolBlock, ToolEndBlock, TranscriptBlock } from '@theoremjs/agents/interface';
 import type { LabelText } from './labels.ts';
+
+/** A call's name, then what it returned or how it failed. */
+function toolCopyText(t: LabelText, { tool }: ToolBlock | ToolEndBlock): string {
+  const lines = [t('@theorem.transcript.copy_text.tool', { name: tool.name })];
+  const { state } = tool;
+  if (state?.phase === 'complete' && state.output !== undefined) {
+    lines.push(JSON.stringify(state.output, null, 2));
+  } else if (state?.phase === 'error') {
+    lines.push(JSON.stringify(state.failure, null, 2));
+  }
+  return lines.join('\n\n');
+}
 
 /** Plain text copied from a transcript block. */
 export function transcriptBlockCopyText(t: LabelText, block: TranscriptBlock): string {
@@ -14,16 +26,10 @@ export function transcriptBlockCopyText(t: LabelText, block: TranscriptBlock): s
     case 'text':
       return block.text;
     case 'tool':
-    case 'tool-end': {
-      const lines = [t('@theorem.transcript.copy_text.tool', { name: block.tool.name })];
-      const { state } = block.tool;
-      if (state?.phase === 'complete' && state.output !== undefined) {
-        lines.push(JSON.stringify(state.output, null, 2));
-      } else if (state?.phase === 'error') {
-        lines.push(JSON.stringify(state.failure, null, 2));
-      }
-      return lines.join('\n\n');
-    }
+    case 'tool-end':
+      return toolCopyText(t, block);
+    case 'client-renderable':
+      return block.content ? JSON.stringify(block.content, null, 2) : '';
     case 'structured':
       return JSON.stringify(block.value, null, 2);
     case 'media':

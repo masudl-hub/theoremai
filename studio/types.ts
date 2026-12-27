@@ -1,4 +1,4 @@
-import type { ToolBackground } from '@theoremjs/agents/kernel';
+import type { ClientRenderable, ToolBackground } from '@theoremjs/agents/kernel';
 import {
   type AuthUnauthenticatedPolicy,
   type CustomToolType,
@@ -51,6 +51,8 @@ export type StudioToolSpecSeed = {
   after?: boolean;
   /** When the model gets its reply while the body goes on. */
   background?: ToolBackground;
+  /** The fields of a function tool's call that are made for the person. */
+  clientRenderable?: ClientRenderable;
   endpoint?: string;
   method?: HttpMethod;
   headersJson?: string;

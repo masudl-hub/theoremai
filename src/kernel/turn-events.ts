@@ -18,6 +18,13 @@ import {
 } from '../guardrails/event-schemas.ts';
 import type { ErrorKind } from '../guardrails/theorem-error.ts';
 import { type JsonObject, type JsonValue, jsonObjectSchema, jsonValueSchema } from './json.ts';
+import { type AskResponse, askResponseSchema } from './tools/ask/answers.ts';
+import {
+  type AskAllows,
+  type AskCard,
+  askAllowsSchema,
+  askCardSchema,
+} from './tools/ask/questions.ts';
 import { LIVE_TOOL_BEHAVIORS, LIVE_TOOL_SCHEDULINGS, type ToolLive } from './tools/live.ts';
 import { type UserPart, userPartSchema } from './user-parts.ts';
 import type { Equals } from './util/exact-type.ts';
@@ -215,6 +222,8 @@ export interface InjectedMessages {
   host?: JsonObject;
   /** {@linkcode StageInject.userParts}: its `user-text` block keeps them. */
   userParts?: UserPart[];
+  /** {@linkcode StageInject.answers}: its `user-text` block keeps them. */
+  answers?: AskResponse;
 }
 
 /** Why a turn or live utterance ended. */
@@ -637,23 +646,27 @@ const toolWarning = z.object({
 true satisfies Equals<z.infer<typeof toolWarning>, ToolWarning>;
 
 /**
- * A tool completed by asking the user something (`docs/contracts/stages.md`).
- * `prompt` and every option are trimmed and never blank; a `choice` offers at
- * least one option.
+ * A tool completed by asking the user something (`docs/contracts/stages.md`): a card of
+ * questions, as `ask_user_question` returns it. The answers arrive as the user's next turn.
+ * Other fields of the output are allowed and ignored.
  */
-export type AwaitingUserInput = {
+export interface AwaitingUserInput {
   status: typeof AWAITING_USER_INPUT_STATUS;
+  kind: 'questions';
+  /** One line naming what the questions are for. */
   prompt: string;
-} & ({ kind: 'confirm' | 'text'; options?: string[] } | { kind: 'choice'; options: string[] });
-const awaitingBase = { status: z.literal(AWAITING_USER_INPUT_STATUS), prompt: nonEmptyText };
-const awaitingUserInput = z.discriminatedUnion('kind', [
-  z.object({
-    ...awaitingBase,
-    kind: z.enum(['confirm', 'text']),
-    options: z.array(nonEmptyText).optional(),
-  }),
-  z.object({ ...awaitingBase, kind: z.literal('choice'), options: z.array(nonEmptyText).min(1) }),
-]);
+  /** The card the user answers, every option resolved. */
+  card: AskCard;
+  /** What the user may do beyond picking an answer. */
+  allows: AskAllows;
+}
+const awaitingUserInput = z.object({
+  status: z.literal(AWAITING_USER_INPUT_STATUS),
+  kind: z.literal('questions'),
+  prompt: nonEmptyText,
+  card: askCardSchema,
+  allows: askAllowsSchema,
+});
 true satisfies Equals<z.infer<typeof awaitingUserInput>, AwaitingUserInput>;
 /** The schema a pause for user input parses against. */
 export const awaitingUserInputSchema: z.ZodType<AwaitingUserInput> = awaitingUserInput;
@@ -700,6 +713,11 @@ export interface TurnToolSnapshot {
   wire: WireFunctionTool[];
   /** The request has a background service, so `ask` tools offer the `background` argument. */
   modelBackground?: boolean;
+  /**
+   * The gated tools that load on demand (`loadTier: 'T2'`), the only ones a stage's `demote` takes
+   * off the list. A session with no tool registry reads the tier here.
+   */
+  onDemand?: string[];
 }
 const turnToolSnapshot = z.object({
   builtins: z.array(z.string()),
@@ -710,10 +728,24 @@ const turnToolSnapshot = z.object({
   sessionPermissions: z.array(z.string()).optional(),
   wire: z.array(wireFunctionTool),
   modelBackground: z.boolean().optional(),
+  onDemand: z.array(z.string()).optional(),
 });
 true satisfies Equals<z.infer<typeof turnToolSnapshot>, TurnToolSnapshot>;
 /** The schema a tool snapshot parses against. */
 export const turnToolSnapshotSchema: z.ZodType<TurnToolSnapshot> = turnToolSnapshot;
+
+/** What a stage's `promote` and `demote` changed on the model's tool list. */
+export interface ToolListChange {
+  /** The declarations of the tools put on the list. A provider builtin has none, so none is here. */
+  loaded: WireFunctionTool[];
+  /** The ids of the tools taken off it. */
+  unloaded: string[];
+}
+const toolListChange = z.object({
+  loaded: z.array(wireFunctionTool),
+  unloaded: z.array(z.string()),
+});
+true satisfies Equals<z.infer<typeof toolListChange>, ToolListChange>;
 
 export interface ToolEventBase {
   name: string;
@@ -729,6 +761,19 @@ export const gateReferenceSchema: z.ZodType<GateReference> = z.strictObject({
   operationId: z.string().min(1).max(256),
 });
 const toolEventBase = { name: z.string(), callId: z.string() };
+
+/** One item a reply draws for the person (`clientRenderable`), as the call that draws it names it. */
+export interface RenderedItem {
+  /** Its number in this reply, from 1, as the model reads it. */
+  number: number;
+  /** The callId of the call that first drew it, when this call draws it again. */
+  replaces?: string;
+}
+const renderedItem = z.object({
+  number: z.number().int().min(1),
+  replaces: z.string().min(1).optional(),
+});
+true satisfies Equals<z.infer<typeof renderedItem>, RenderedItem>;
 
 /**
  * invariant: The provider request owns the arguments. Kernel events add an operation ID.
@@ -769,6 +814,11 @@ export interface ToolCallRequest extends ToolEventBase {
    * wherever `stepId` is; absent with it.
    */
   stepCallCount?: number;
+  /**
+   * The item this call draws for the person. Absent for a tool whose arguments are not the person's
+   * (`clientRenderable`), and for a call that names an item the tool did not draw.
+   */
+  renders?: RenderedItem;
 }
 const toolCallRequest = z.object({
   ...toolEventBase,
@@ -779,6 +829,7 @@ const toolCallRequest = z.object({
   reasoning: z.array(reasoningPartSchema).optional(),
   stepId: z.string().min(1).optional(),
   stepCallCount: z.number().int().min(1).optional(),
+  renders: renderedItem.optional(),
 });
 true satisfies Equals<z.infer<typeof toolCallRequest>, ToolCallRequest>;
 
@@ -1228,6 +1279,11 @@ export type TurnEvent =
        * context in place of the old (`StageResult.context`).
        */
       contextReplaced?: true;
+      /**
+       * A `promote` or `demote` at this stage changed the model's tool list, from its next step. A
+       * live session given this event by `answerToolCall` changes its own list as it says.
+       */
+      tools?: ToolListChange;
       /** In a live call, the id `LiveSession.wake` returned for the turn this stage belongs to. */
       wake?: string;
     }
@@ -1237,6 +1293,32 @@ export type TurnEvent =
    * runs. Sent only under `outputs.streaming.mode` `sse`.
    */
   | { type: 'tool_draft'; callId: string; name: string; text: string }
+  /**
+   * What a tool call makes for the person (`clientRenderable`), while the model writes it: the next
+   * piece of one text field, decoded, in order. `replaces` is the callId of the call that first drew
+   * the item it draws again, absent for a new one. The `client_renderable` that follows owns the
+   * content. Sent only under `outputs.streaming.mode` `sse`.
+   */
+  | {
+      type: 'client_renderable_draft';
+      callId: string;
+      name: string;
+      replaces?: string;
+      field: string;
+      text: string;
+    }
+  /**
+   * What a completed tool call made for the person: each field its tool names in
+   * `clientRenderable`, after the `reply` guardrails. A failed call sends none. `replaces` is as on
+   * the draft.
+   */
+  | {
+      type: 'client_renderable';
+      callId: string;
+      name: string;
+      replaces?: string;
+      content: Record<string, unknown>;
+    }
   | {
       type: 'tool';
       tool: ToolCallEvent;
@@ -1479,12 +1561,14 @@ const TURN_EVENTS = {
           messages: z.array(turnHistoryMessage),
           host: jsonObjectSchema.optional(),
           userParts: z.array(userPartSchema).optional(),
+          answers: askResponseSchema.optional(),
         }),
       )
       .min(1)
       .optional(),
     released: z.number().int().nonnegative().optional(),
     contextReplaced: z.literal(true).optional(),
+    tools: toolListChange.optional(),
     wake: z.string().min(1).optional(),
   }),
   tool_draft: z.object({
@@ -1492,6 +1576,21 @@ const TURN_EVENTS = {
     callId: z.string().min(1),
     name: z.string(),
     text: z.string(),
+  }),
+  client_renderable_draft: z.object({
+    type: z.literal('client_renderable_draft'),
+    callId: z.string().min(1),
+    name: z.string(),
+    replaces: z.string().min(1).optional(),
+    field: z.string(),
+    text: z.string(),
+  }),
+  client_renderable: z.object({
+    type: z.literal('client_renderable'),
+    callId: z.string().min(1),
+    name: z.string(),
+    replaces: z.string().min(1).optional(),
+    content: jsonObject,
   }),
   tool: z.object({
     type: z.literal('tool'),
@@ -1540,6 +1639,8 @@ const turnEvent = z.union([
     TURN_EVENTS.guardrail,
     TURN_EVENTS.stage,
     TURN_EVENTS.tool_draft,
+    TURN_EVENTS.client_renderable_draft,
+    TURN_EVENTS.client_renderable,
     TURN_EVENTS.tool,
     TURN_EVENTS.hook_failed,
     TURN_EVENTS.error,
@@ -1579,6 +1680,16 @@ function withoutLastCall(reply: readonly TurnEvent[]): TurnEvent[] {
   return [...reply.slice(0, start), ...reply.slice(start).filter((event) => !isReplyEvent(event))];
 }
 
+/** `reply` without the drafts of a call its model never finished; a call that arrived keeps its own. */
+function withoutLostDrafts(reply: readonly TurnEvent[]): TurnEvent[] {
+  const arrived = new Set(
+    reply.flatMap((event) => (event.type === 'tool' ? [event.tool.callId] : [])),
+  );
+  return reply.filter(
+    (event) => event.type !== 'client_renderable_draft' || arrived.has(event.callId),
+  );
+}
+
 /**
  * `reply` with only its first `released` characters of text: the text past them, and every
  * media and structured output that came after, are a draft the user never got.
@@ -1603,7 +1714,8 @@ function cutReply(reply: readonly TurnEvent[], released: number): TurnEvent[] {
  * `events` without the replies a retry threw away: each `attempt` drops the reply events
  * ({@linkcode isReplyEvent}) before it, back to the turn's start or its last `done`. A `stage` event
  * with `released` keeps only that much of the reply's text, and drops what followed it. A `resend`
- * whose reply was `retracted` drops the reply events of the call before it. Tool calls, a tool's
+ * whose reply was `retracted` drops the reply events of the call before it. Both
+ * also drop the drafts of a call that never arrived (`client_renderable_draft`). Tool calls, a tool's
  * citations (those with a `callId`), thoughts and everything else stay, since they happened.
  */
 export function keptReply(events: readonly TurnEvent[]): TurnEvent[] {
@@ -1612,13 +1724,13 @@ export function keptReply(events: readonly TurnEvent[]): TurnEvent[] {
   for (const event of events) {
     if (event.type === 'attempt') {
       const before = kept.splice(turnStart);
-      kept.push(...before.filter((each) => !isReplyEvent(each)));
+      kept.push(...withoutLostDrafts(before).filter((each) => !isReplyEvent(each)));
     }
     if (event.type === 'stage' && event.released !== undefined) {
       kept.push(...cutReply(kept.splice(turnStart), event.released));
     }
     if (event.type === 'resend' && event.reply === 'retracted') {
-      kept.push(...withoutLastCall(kept.splice(turnStart)));
+      kept.push(...withoutLostDrafts(withoutLastCall(kept.splice(turnStart))));
     }
     kept.push(event);
     if (event.type === 'done') turnStart = kept.length;

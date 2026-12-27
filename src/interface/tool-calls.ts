@@ -19,6 +19,7 @@ function madeCall(tool: Extract<ToolCallEvent, { phase?: undefined }>): ToolCall
     ...(tool.access ? { access: tool.access } : {}),
     ...(tool.reasoning ? { reasoning: tool.reasoning } : {}),
     ...(tool.stepId ? { stepId: tool.stepId } : {}),
+    ...(tool.renders ? { renders: tool.renders } : {}),
   };
 }
 

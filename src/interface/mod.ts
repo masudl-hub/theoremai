@@ -20,12 +20,16 @@ export {
   type UserRef,
   userPartSchema,
 } from '../kernel/user-parts.ts';
+export type { AnswersDraftResult } from './answers.ts';
+export { answersDraft, askedIn } from './answers.ts';
 export {
   buildUserTurnBlocks,
   foldConversationTurn,
   foldTurnEvents,
   resetBlockIds,
 } from './blocks.ts';
+export type { RenderableTools } from './client-renderable.ts';
+export { withClientRenderables, withoutClientRenderables } from './client-renderable.ts';
 export type {
   ComposerActionContext,
   ComposerMenuAction,
@@ -103,7 +107,9 @@ export type {
 } from './session.ts';
 export {
   applyTurnEventsToSession,
+  askedCalls,
   awaitingFromEvents,
+  awaitingOf,
   branchInterfaceTurnSession,
   emptyInterfaceTurnSession,
   gatedToolFromEvents,
@@ -130,10 +136,12 @@ export {
   promotedToolIdsFromEvents,
   type ReplyCarried,
   replyCarriedFromEvents,
+  toolSnapshotAfterEvents,
   toolSnapshotFromEvents,
 } from './tool-invoke.ts';
 export type {
   AttachmentValidationResult,
+  ClientRenderableBlock,
   ComposerInterfaceFields,
   ComposerProfileInterface,
   FoldTurnEventsOptions,
@@ -149,6 +157,7 @@ export type {
   ProfileToolsView,
   SpeechProfileInterface,
   TextProfileInterface,
+  ToolBlock,
   ToolCall,
   ToolEndBlock,
   TranscriptBlock,

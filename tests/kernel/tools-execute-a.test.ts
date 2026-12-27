@@ -23,8 +23,10 @@ import type {
   ToolStreamEvent,
   TurnToolSnapshot,
 } from '../../src/kernel/tools/types.ts';
+import { awaitingUserInputSchema } from '../../src/kernel/turn-events.ts';
 import type { Profile, TurnEvent } from '../../src/kernel/types.ts';
 import { startTrace } from '../../src/observability/trace-span.ts';
+import { AWAITING_QUESTIONS } from '../fixtures/awaiting.ts';
 import { toolEventsOf } from '../fixtures/events.ts';
 
 function check(actual: unknown, expected: unknown, label: string): void {
@@ -33,12 +35,8 @@ function check(actual: unknown, expected: unknown, label: string): void {
 
 const base = { name: 'probe', callId: 'c1' };
 const FindingOutput = z.object({ finding: z.string() });
-const AWAITING = { status: AWAITING_USER_INPUT_STATUS, kind: 'text', prompt: 'Your name?' };
-const AwaitingOutput = z.object({
-  status: z.literal(AWAITING_USER_INPUT_STATUS),
-  kind: z.literal('text'),
-  prompt: z.string(),
-});
+const AWAITING = AWAITING_QUESTIONS;
+const AwaitingOutput = awaitingUserInputSchema;
 
 function profileOf(tools: Record<string, unknown> = {}): Profile {
   return {
@@ -325,14 +323,14 @@ Deno.test('projectForModel reports an awaiting output as a prompt and any other 
   check(
     projectForModel(visible, AWAITING),
     {
-      finding: labelText('tool.awaiting_user', { kind: 'text', prompt: 'Your name?' }),
+      finding: labelText('tool.awaiting_user', { kind: 'questions', prompt: 'Your name?' }),
       data: AWAITING,
     },
     'awaiting',
   );
   check(
     projectForModel(visible, AWAITING).finding,
-    'Awaiting user input (text): Your name?',
+    'Awaiting user input (questions): Your name?',
     'awaiting wording',
   );
   check(projectForModel(visible, null), { finding: 'null' }, 'null output');

@@ -21,7 +21,15 @@ export const desk = defineProfile({
   defaultModel: 'full',
   allowModelSelect: true,
   tools: {
-    allow: ['lookup_city', 'draw_city', 'send_postcard', 'file_note', 'wipe_desk', 'slow_report'],
+    allow: [
+      'ask_user_question',
+      'lookup_city',
+      'draw_city',
+      'send_postcard',
+      'file_note',
+      'wipe_desk',
+      'slow_report',
+    ],
   },
   inputs: {
     text: true,

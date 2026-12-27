@@ -81,8 +81,10 @@ async function row(extra: Record<string, unknown>) {
     /** The class of each part of the row, top to bottom. */
     order: () =>
       [...(host.querySelector('.theorem-composer-row')?.children ?? [])].map((part) =>
-        ['tray', 'status', 'surface'].find((name) =>
-          part.classList.contains(`theorem-composer-${name}`),
+        ['tray', 'status', 'surface'].find(
+          (name) =>
+            part.matches(`.theorem-composer-${name}`) ||
+            part.querySelector(`:scope > div > .theorem-composer-${name}`),
         ),
       ),
     close: async () => {
@@ -134,6 +136,219 @@ Deno.test("the host's problem takes the card's place, above the surface", async 
   const mine = parts.findIndex((part) => part.matches('[data-host-status]'));
   const surface = parts.findIndex((part) => part.classList.contains('theorem-composer-surface'));
   assert(mine >= 0 && mine < surface);
+  await drawn.close();
+});
+
+Deno.test("the host's hold is the status, and its draft can't be sent", async () => {
+  const sent: string[] = [];
+  const drawn = await row({
+    held: { message: 'No messages left today.' },
+    phase: 'idle',
+    draftText: 'One more question',
+    onSubmit: () => sent.push('sent'),
+  });
+  const card = drawn.status();
+  assertEquals(card?.dataset.status, 'warning');
+  assertEquals(card?.textContent, 'No messages left today.');
+  const send = drawn.host.querySelector<HTMLButtonElement>('button[aria-label="Send"]');
+  assert(send);
+  assert(send.disabled || send.getAttribute('aria-disabled') === 'true');
+  await act(() => send.click());
+  assertEquals(sent, []);
+  await drawn.close();
+});
+
+Deno.test('a failure shows ahead of the hold', async () => {
+  const drawn = await row({ held: { message: 'Held.' }, failure: { error: 'No.' } });
+  assertEquals(drawn.status()?.textContent, 'No.');
+  await drawn.close();
+});
+
+Deno.test("the host's notice is the status, and its draft still sends", async () => {
+  const sent: string[] = [];
+  const drawn = await row({
+    notice: { type: 'warning', message: 'Two messages left today.' },
+    phase: 'idle',
+    draftText: 'One more question',
+    onSubmit: () => sent.push('sent'),
+  });
+  const card = drawn.status();
+  assertEquals(card?.dataset.status, 'warning');
+  assertEquals(card?.textContent, 'Two messages left today.');
+  const send = drawn.host.querySelector<HTMLButtonElement>('button[aria-label="Send"]');
+  assert(send);
+  assert(!send.disabled && send.getAttribute('aria-disabled') !== 'true');
+  await act(() => send.click());
+  assertEquals(sent, ['sent']);
+  await drawn.close();
+});
+
+Deno.test("a failure and a hold show ahead of the host's notice, and it shows ahead of refused files", async () => {
+  const notice = { type: 'warning', message: 'Notice.' };
+  const failed = await row({ notice, held: { message: 'Held.' }, failure: { error: 'No.' } });
+  assertEquals(failed.status()?.textContent, 'No.');
+  await failed.close();
+  const held = await row({ notice, held: { message: 'Held.' } });
+  assertEquals(held.status()?.textContent, 'Held.');
+  await held.close();
+  const refused = await row({ notice, issues: [ISSUE] });
+  assertEquals(refused.status()?.textContent, 'Notice.');
+  await refused.close();
+});
+
+Deno.test("the host's notice shows ahead of a voice note the composer could not take", async () => {
+  const file = new File(['x'], 'leaf.png', { type: 'image/png' });
+  const voiceIface = {
+    ...iface,
+    inputs: { ...iface.inputs, maxFiles: 1, voice: { accept: ['audio/webm'] } },
+  };
+  const refusedVoice = async (extra: Record<string, unknown>) => {
+    const drawn = await row({ iface: voiceIface, pendingFiles: [file], ...extra });
+    const record = drawn.host.querySelector<HTMLButtonElement>('button[aria-label="Record voice"]');
+    assert(record);
+    await act(() => record.click());
+    return drawn;
+  };
+  const alone = await refusedVoice({});
+  assertEquals(alone.status()?.dataset.status, 'warning');
+  assert(alone.status()?.textContent);
+  await alone.close();
+  const noticed = await refusedVoice({ notice: { type: 'warning', message: 'Notice.' } });
+  assertEquals(noticed.status()?.textContent, 'Notice.');
+  await noticed.close();
+});
+
+Deno.test("the host's notice reaches its own status in both layouts", async () => {
+  for (const layout of ['row', 'stacked']) {
+    const drawnStatus: unknown[] = [];
+    const renderStatus = (status: { message?: string }) => {
+      drawnStatus.push(status);
+      return h('p', { 'data-host-status': '' }, status.message);
+    };
+    const notice = { type: 'error', message: 'Your plan ends today.' };
+    const drawn = await row({ layout, notice, renderStatus });
+    assertEquals(drawn.host.querySelector('[data-host-status]')?.textContent, notice.message);
+    assertEquals(drawnStatus.at(-1), notice);
+    await drawn.close();
+  }
+});
+
+const TAKES_FILES = {
+  ...iface,
+  inputs: {
+    text: true,
+    maxFiles: 1,
+    attachments: { accept: ['image/*'], acceptAttr: 'image/*', anotherDevice: false },
+    voice: { accept: ['audio/webm'] },
+  },
+};
+
+/** The composer under a status of the host's own, which holds a button while it can be dismissed. */
+async function dismissible(extra: Record<string, unknown>) {
+  const renderStatus = (status: { message?: string }, dismiss?: () => void) =>
+    h(
+      'p',
+      { 'data-host-status': '' },
+      status.message,
+      dismiss && h('button', { type: 'button', 'data-dismiss': '', onClick: dismiss }),
+    );
+  const drawn = await row({ iface: TAKES_FILES, renderStatus, ...extra });
+  const shown = () => drawn.host.querySelector('[data-host-status]')?.textContent ?? null;
+  const button = () => drawn.host.querySelector<HTMLButtonElement>('[data-dismiss]');
+  return {
+    shown,
+    button,
+    dismiss: async () => {
+      const x = button();
+      assert(x);
+      await act(() => x.click());
+    },
+    attach: async (file: File) => {
+      const input = drawn.host.querySelector<HTMLInputElement>('input[type="file"]');
+      assert(input);
+      Object.defineProperty(input, 'files', { value: [file], configurable: true });
+      await act(() => {
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    },
+    record: async () => {
+      const mic = drawn.host.querySelector<HTMLButtonElement>('button[aria-label="Record voice"]');
+      assert(mic);
+      await act(() => mic.click());
+    },
+    close: drawn.close,
+  };
+}
+
+const NOT_TAKEN = new File(['x'], 'notes.txt', { type: 'text/plain' });
+const LEAF = new File(['x'], 'leaf.png', { type: 'image/png' });
+
+Deno.test('dismiss clears a refused file in both layouts, and the same file refused again shows again', async () => {
+  for (const layout of ['row', 'stacked']) {
+    const drawn = await dismissible({ layout });
+    await drawn.attach(NOT_TAKEN);
+    const words = drawn.shown();
+    assert(words);
+    await drawn.dismiss();
+    assertEquals(drawn.shown(), null);
+    await drawn.attach(NOT_TAKEN);
+    assertEquals(drawn.shown(), words);
+    assert(drawn.button());
+    await drawn.close();
+  }
+});
+
+Deno.test('dismiss clears a voice note that failed, and the same failure shows again', async () => {
+  const drawn = await dismissible({ pendingFiles: [LEAF] });
+  await drawn.record();
+  const words = drawn.shown();
+  assert(words);
+  await drawn.dismiss();
+  assertEquals(drawn.shown(), null);
+  await drawn.record();
+  assertEquals(drawn.shown(), words);
+  await drawn.close();
+});
+
+Deno.test('dismiss clears a refused file and a failed voice note together', async () => {
+  const drawn = await dismissible({ pendingFiles: [LEAF] });
+  await drawn.attach(NOT_TAKEN);
+  const file = drawn.shown();
+  await drawn.record();
+  assert(file && drawn.shown() !== file);
+  await drawn.dismiss();
+  assertEquals(drawn.shown(), null);
+  await drawn.close();
+});
+
+Deno.test("a failure, a hold, the host's notice and what a send refused have no dismiss", async () => {
+  const others = [
+    { failure: { error: 'No.' } },
+    { held: { message: 'Held.' } },
+    { notice: { type: 'warning', message: 'Notice.' } },
+  ];
+  for (const other of others) {
+    // why: A refused file waits behind each, and its dismiss must not reach the one in front.
+    const drawn = await dismissible(other);
+    await drawn.attach(NOT_TAKEN);
+    assert(drawn.shown());
+    assertEquals(drawn.button(), null);
+    await drawn.close();
+  }
+  const sent = await dismissible({ issues: [ISSUE] });
+  assert(sent.shown());
+  assertEquals(sent.button(), null);
+  await sent.close();
+});
+
+Deno.test("dismiss leaves what a send refused, which is the host's to clear", async () => {
+  const drawn = await dismissible({ issues: [ISSUE] });
+  const words = drawn.shown();
+  await drawn.attach(NOT_TAKEN);
+  assert(drawn.shown() !== words);
+  await drawn.dismiss();
+  assertEquals(drawn.shown(), words);
+  assertEquals(drawn.button(), null);
   await drawn.close();
 });
 

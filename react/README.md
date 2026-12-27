@@ -174,15 +174,19 @@ To draw your own figures like the trace panel does, `@theoremjs/react/ui` also e
 | `initialText` | The text that the composer starts with. The user can send it or change it. The component reads it once, when it mounts. |
 | `initialFiles` | The files that the composer starts with, staged to send. The component reads them once, when it mounts. |
 | `initialVoice` | The voice notes that the composer starts with, staged to send. The component reads them once, when it mounts. |
-| `initialPending` | The messages that the composer starts with set aside: queued, stashed, or steering, as `createComposerPendingMessage` from `@theoremjs/agents/interface` makes them. The component reads them once, when it mounts. |
+| `initialPending` | The messages that the composer starts with set aside: queued, stashed, or steering, as `createComposerPendingMessage` from `@theoremjs/agents/interface` makes them, or as `keptPending` kept them before a reload. A queued one sends once the chat has read the conversation and is idle. The component reads them once, when it mounts. |
+| `initialNotSent` | The messages that the transcript starts with Not sent, as `keptOutgoing` kept them before a reload. Each shows with Retry and Edit; answers to a card show with Retry only, since the card is open again. One still on its way when the page closed waits until the chat has read the conversation. The component reads them once, when it mounts. |
+| `sentIdOf` | Returns the id a message was sent under, from the `host` of a block your app saved. A message on its way or Not sent leaves as soon as the host's copy shows. |
 | `chatRef` | Sends a message, stops a reply, or focuses the composer from your code. See below. |
 | `composer` | `false` leaves the composer out. The chat is the transcript alone, and your own control sends through `chatRef`. Default: `true`. |
 | `composerLayout` | `'stacked'` or `'row'`. In `'row'`, the field, the mic and send share one line, and text that wraps moves the field onto its own line. Above them, a pill shows the reply in progress, with its stop button, and a pill shows each background call. While a reply runs or a step waits, Enter queues a draft and send opens the send menu. Default: `'stacked'`. |
 | `composerEmptyAction` | Shows in place of the send button while the composer has nothing to send, for example a button that starts a call. It never replaces stop or the send menu. `TheoremChatComposer` and `ChatComposerBar` take it as `emptyAction`. Default: the send button. |
-| `renderComposerStatus` | Draws the composer's problem: a send that failed (`type: 'error'`), or files or a voice note it could not take (`type: 'warning'`), with its `message`. Give what you draw its own `role`: `alert` for an error, `status` for a warning. `TheoremChatComposer` and `ChatComposerBar` take it as `renderStatus`. Default: in `'row'`, Theorem's card over the surface (see [The row composer's look](#the-row-composers-look)); in `'stacked'`, Astryx's status, in the status colour. |
+| `renderComposerStatus` | Draws the composer's status: a send that failed (`type: 'error'`), the chat's hold or your `composerNotice`, or files or a voice note it could not take (`type: 'warning'`), with its `message`. The second argument, `dismiss`, clears the files or the voice note the composer could not take; the same problem shows again when it happens again. It is `undefined` for every other status: a failure, a hold, your `composerNotice`, and what a send refused (`issues`, which you clear with `setIssues`). Give what you draw its own `role`: `alert` for an error, `status` for a warning. `TheoremChatComposer` and `ChatComposerBar` take it as `renderStatus`. Default: in `'row'`, Theorem's card over the surface (see [The row composer's look](#the-row-composers-look)); in `'stacked'`, Astryx's status, in the status colour. |
 | `renderComposerPillWords` | Draws the words of the working pill and of each background call's pill in the `'row'` composer, from `{ pill, words }`. `pill` is `'working'` or `'background'`. A background pill also gets `tool`, the name of the tool its call runs, so you can draw each tool's pill its own way. The pill keeps its words for screen readers. `TheoremChatComposer` and `ChatComposerBar` take it as `renderPillWords`. Default: Theorem's words. |
+| `renderComposerVoice` | Draws the composer's voice note, in both layouts. While the person records, it gets `{ state: 'recording', since, levelsRef, onStop }`: when the recording started, the microphone's level in `levelsRef.current.input` (read it each frame), and what ends the recording. What you draw takes the composer's place: the whole surface in `'row'`, the field and the record button in `'stacked'`. Theorem draws no other stop control, so yours must call `onStop`. The focus moves to your first button. The composer eases into what you draw and back, and stretches it to the surface while the height changes, so give it a ground that fills its box. What you drew stays on the page, inert, until it has eased away. A note that waits to send gets `{ state: 'waiting', src, mimeType, onRemove }`, in the tray. A card of questions that the model asks during a recording opens when the recording ends. `TheoremChatComposer` and `ChatComposerBar` take it as `renderVoice`. Default: the record button turns to stop, and a small waveform waits. |
 | `composerTrayChevron` | How the chevron of the `'row'` composer's tray shows that the tray is open. `'swap'` changes the `trayClosed` icon to the `trayOpen` icon immediately. `'turn'` turns the `trayClosed` icon half round while the tray folds or opens, with the same `--duration-medium` and `--ease-standard` as the fold. A theme that changes these two tokens on `.theorem-composer-tray` changes the fold and the turn together. `TheoremChatComposer` and `ChatComposerBar` take it as `trayChevron`. Default: `'swap'`. |
 | `composerFootnote` | A line under the composer that your app fills, such as the `@theorem.composer.ai_notice` label in small secondary text, a count, or both. The line is centred and always one line high (`--theorem-composer-footnote-height`, default `var(--spacing-5)`), so what it holds never moves the composer. Give text `maxLines={1}` so a narrow composer cuts it. `--theorem-composer-footnote-gap` sets the room above it. `TheoremChatComposer` and `ChatComposerBar` take it as `footnote`, for a live call's composer too. Default: no line. |
+| `composerNotice` | Your own status for the composer, `{ type: 'warning' \| 'error', message }`, such as a limit the person is close to. It shows where a failure shows and holds nothing: the person still sends. A failed send and the chat's `held` show ahead of it. Files or a voice note the composer refused wait behind it, so clear it once it no longer applies. An `error` is drawn as an alert. `TheoremChatComposer` and `ChatComposerBar` take it as `notice`. A live call's composer has no status line, so it takes no notice. Default: none. |
 | `media` | Which media from tools the chat shows. `'sent'` shows only what a tool sent to the person. `'all'` also shows what only the model read, for an evaluation view. Default: `'sent'`. See [Tool media](#tool-media). |
 | `resolveMedia` | Turns a tool's reference into an address the page can load. See [Tool media](#tool-media). |
 | `mediaViewer` | The viewer every picture and video opens in. Default: Astryx's Lightbox, with zoom. See [Your own media viewer](#your-own-media-viewer). |
@@ -230,6 +234,7 @@ Each part of the look is a CSS custom property. Set it on any element above the 
 | `--theorem-composer-padding` | The space inside the surface. | `var(--spacing-3)` |
 | `--theorem-composer-tray-content-gap` | The space between the open tray's header and its content. | `var(--spacing-3)` |
 | `--theorem-composer-gap` | The space between the pill row, the tray, the problem and the surface. | `var(--spacing-2)` |
+| `--theorem-composer-morph-duration`, `--theorem-composer-morph-easing` | How the composer eases into the card of questions and into your recorder (`renderVoice`), and back. In `'row'`, the tray opens and folds with it. | `var(--duration-medium)`, `var(--ease-standard)` |
 | `--theorem-composer-inset` | How far the pill row, the tray and the problem sit in from the surface's sides. | `0px` |
 | `--theorem-composer-tray-radius` | The open tray's corner radius. | the surface's radius |
 | `--theorem-composer-tray-folded-radius` | The folded tray's corner radius. | half the folded tray's height, so its ends are round |
@@ -261,7 +266,7 @@ Each part of the look is a CSS custom property. Set it on any element above the 
 }
 ```
 
-The words are labels: `@theorem.composer.pill.working_for`, `@theorem.composer.pill.working` (before the start is known), `@theorem.composer.pill.stop`, `@theorem.composer.pill.background`, `@theorem.composer.tray.expand` and `@theorem.composer.tray.collapse`. See [Wording](#wording). For a rule that no property covers, each part has a class: `theorem-composer-row`, `theorem-composer-pills`, `theorem-composer-pill` (with `data-pill="working"`, `"background"` or `"app"`), `theorem-composer-tray` (with `data-open`), `theorem-composer-tray-chevron` (the turning chevron) and `theorem-composer-surface`.
+The words are labels: `@theorem.composer.pill.working_for`, `@theorem.composer.pill.working` (before the start is known), `@theorem.composer.pill.stop`, `@theorem.composer.pill.background`, `@theorem.composer.tray.expand` and `@theorem.composer.tray.collapse`. See [Wording](#wording). For a rule that no property covers, each part has a class: `theorem-composer-row`, `theorem-composer-pills`, `theorem-composer-pill` (with `data-pill="working"`, `"background"` or `"app"`), `theorem-composer-tray` (with `data-open`), `theorem-composer-tray-chevron` (the turning chevron), `theorem-composer-surface` and `theorem-composer-attach` (the attach button, inside the surface).
 
 ### Refs and your own input
 
@@ -325,9 +330,9 @@ A tool can also return a **reference**: `{ type, mimeType, uri }`, such as a `gs
 
 `resolveMedia` returns a string, `null`, or a promise of either. While it works, and when it returns `null` or throws, the chat shows the file name from the `uri`. `TheoremHost` takes the same `resolveMedia`, and always shows all the media of a call.
 
-In the transcript, a picture shows at half its width, at the picture's own shape, never cropped or stretched. A tall picture fills its column too, whole, as tall as its shape makes it. A picture never shows wider than its own pixel width, so a small picture is never blown up. Pictures shown together are a masonry of two columns, and each picture goes under the shorter column. Sent pictures sit at the right, a tool's at the left. Each file name holds its picture's place until the page has read the shapes of all the pictures in the group, so no picture moves as it loads. A video shows as a small square.
+In the transcript, a picture shows at half its width, at the picture's own shape, never cropped or stretched. A tall picture fills its column too, whole, as tall as its shape makes it. A picture never shows wider than its own pixel width, so a small picture is never blown up. Pictures shown together are a masonry of two columns, and each picture goes under the shorter column. Pictures and videos with nothing between them are one group, whether a tool returned bytes or a reference, and share one viewer. Sent pictures sit at the right, a tool's at the left. Each file name holds its picture's place until the page has read the shapes of all the pictures in the group, so no picture moves as it loads. A video shows as a small square.
 
-A file the person sent works the same way after your app saves it. When you load a saved conversation, give the person's file as a `user-attachment` or `user-voice` block with `uri` and `type` in place of `data`, and your own values for the file in `metadata` if you need them. The chat shows it on the person's side through `resolveMedia`: a picture, a voice note to play, or the file name. A voice note that is not playing holds its wave still and asks the page for no frames, so a chat with many notes costs no time when they are paused.
+A file the person sent works the same way after your app saves it. When you load a saved conversation, give the person's file as a `user-attachment` or `user-voice` block with `uri` and `type` in place of `data`, and your own values for the file in `metadata` if you need them. The chat shows it on the person's side through `resolveMedia`: a picture, a voice note to play, or the file name. A voice note that is not playing holds its wave still and asks the page for no frames, so a chat with many notes costs no time when they are paused. To play voice notes in your own player, use `slots.voice` (see [Draw the name, the calls, and the words yourself](#draw-the-name-the-calls-and-the-words-yourself)).
 
 ### Your own media viewer
 
@@ -348,6 +353,8 @@ function MyViewer({ isOpen, onOpenChange, media, index }: MediaViewerProps) {
 Declare the viewer once, outside your components, as the example does. A function made again on each render is a new component each time, so the open viewer starts over and loses what it holds.
 
 The viewer is mounted only while it is open. It is given the items, the one shown, and `isOpen`, which is `true`. Call `onOpenChange(false)` to close it and `onIndexChange` to show another. An item's `src` is the address the page loads. When the app saved the file, the item also has `reference`, the `{ type, mimeType, uri }` that `resolveMedia` was given, since `src` can be a link that expires. `TheoremHost`, `LiveRunner`, and `TheoremSurface` take the same `mediaViewer`. Without it, they open Astryx's Lightbox, with zoom, as `AstryxMediaViewer` does. To open the page's viewer from your own component inside the surface, call `useMediaViewer(items)` and render its `element`.
+
+When a person opens a picture in the transcript, in a tool's result, or in a decision's answer, the picture's card takes the focus before the viewer opens. Theorem's viewer gives the focus back to that card as it closes, so the keyboard goes on from the picture. In your own viewer, give the focus back to the element that held it when the viewer opened (`document.activeElement` at that moment).
 
 ### Photos and videos from a phone
 
@@ -422,6 +429,38 @@ After the person signs in and the call runs again, the call keeps `signedIn` (`{
 The server saves a typed key. The browser does not keep it. For OAuth and typed keys, see [Tool credentials](https://github.com/masudl-hub/theoremai/blob/main/react/docs/credentials.md). For the data that each answer sends, see [The wire](https://github.com/masudl-hub/theoremai/blob/main/react/docs/wire.md).
 
 If the person sends a new message while a gate is open, the server cancels the open calls. The message names only the calls it cancels. The server reads each call from the reply it saved, not from the browser. The reply to the new message follows in the same stream. See [Composer, queue, and steer](https://github.com/masudl-hub/theoremai/blob/main/react/docs/composer.md).
+
+### Questions
+
+When a reply asks with `ask_user_question`, the composer grows into the card of questions: the same surface, eased to the card's size, while the reply may still run beside it with its stop. It shows one question at a time: its words and the line under them, its field, and an empty "Something else…" field for the person's own words. The main button leaves the question to the agent ("You decide") while it has no answer, then reads Next, then sends from the last question. Back and the progress (`1/3`) show on a card of more than one question; the close button skips the card. Choices are filled rows, each with the digit key that picks it.
+
+The card shows only what the tool's settings allow: no "You decide", "Something else" or skip where they are off. The answers go as the person's next message (`chat.answer`); the server checks them against its own copy of the card.
+
+In the transcript, the call that asked stays in the open, not folded with the reply's other steps. Its row says what the card asks about, from the card's title: "Asking about your herb shelf" while the card waits and "Asked about your herb shelf" after (`@theorem.ask.row_asking`, `@theorem.ask.row_asked`). The answers hang under it, each question over its answer, a photo as a picture and a video by its name, or "Skipped". A picked date reads as people read dates, in the locale, and a range as its two days (`@theorem.ask.answer_date_range`); the `askDate` slot words each day your own way. They are not drawn again as a message of the person's own. While they are on their way the row shows Sending, and answers your app never took show Not sent with Retry. The `askAnswers` slot draws them your own way; see [Draw the name, the calls, and the words yourself](#draw-the-name-the-calls-and-the-words-yourself).
+
+```tsx
+import * as stylex from '@stylexjs/stylex';
+
+const looks = stylex.create({ heading: { letterSpacing: '-0.02em' } });
+
+<TheoremChat
+  transport={transport}
+  ask={{
+    somethingElseLabel: true,
+    fields: { select: MyPlantPicker },
+    slots: { progress: () => null },
+    xstyle: { heading: looks.heading },
+  }}
+/>;
+```
+
+- `fields` draws a kind of question your own way. Each field gets `AskFieldProps`: the question, its answer so far, `onAnswer`, and `invalid`. `ASK_FIELDS` holds Theorem's.
+- `slots` draws `heading`, `progress`, `skip`, `somethingElse`, `back` or `primary` your own way. Each gets `AskSlotProps`. `AskHeading`, `AskProgress`, `AskSkip`, `AskSomethingElse`, `AskBack` and `AskPrimary` are Theorem's, to wrap or reuse.
+- `xstyle` takes StyleX styles by part (`AskPart`): `header`, `heading`, `description`, `progress`, `field`, `option`, `somethingElse`, `skip`, `back`, `primary`.
+- Every word is a label under `@theorem.ask.*`; see [Wording](#wording).
+- `defaultDraft` opens the card on a draft you kept, and `onDraftChange` tells you of each change, so a half-answered card survives a reload.
+- An upload question (`media_upload`) takes the photos and videos the profile's messages take (`inputs.attachments.accept`); with none, its place for files says so. They go with the answers as the message's own files (`chat.answer(response, files)`), so the model sees them.
+- `ask={false}` keeps the composer, and the person answers in words. Outside `TheoremChat`, give `TheoremChatComposer` the same `ask`.
 
 ## Other profile types
 
@@ -825,7 +864,7 @@ function Dock({ chat, iface }) {
 }
 ```
 
-`TheoremChatComposer` takes `layout`, `icons`, `pills`, `anotherDevice`, `trayChevron`, `placeholder`, `inputRef`, `inputComponent`, `triggers`, `refText`, `renderRef`, `emptyAction`, `renderStatus`, `renderPillWords`, and `footnote`. Pass it the `refText` you gave `useTheoremChat`. `TheoremChatTranscript` takes the props of `ChatTranscript` that the chat does not give: `handle`, `emptyState`, `dividers`, `usage`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `toolFailureReasonKinds`, `showWorkStatus`, `showResumedNotice`, `nameAppears`, `renderRef`, `turnKeyOf`, `turnTimeOf`, `loadEarlierWithin`, `drawWithin`, and `slots`. Its `handle` is the handle of the profile when you leave it out. `placeBlocks` places blocks of your own among the chat's, such as a live call's lines that your store does not hold yet (see `liveCaptionLines`): it gets the chat's blocks and answers the blocks to draw. Keep it stable with `useCallback`. The chat never holds, sends, or saves your blocks. Put both pieces inside one `TheoremSurface`. It takes what `TheoremChat` takes for the look and the media: `theme`, `mode`, `labels`, `detectCodeLanguage`, `media`, `resolveMedia`, and `mediaViewer`.
+`TheoremChatComposer` takes `ask`, `layout`, `icons`, `pills`, `anotherDevice`, `trayChevron`, `placeholder`, `inputRef`, `inputComponent`, `triggers`, `refText`, `renderRef`, `emptyAction`, `renderStatus`, `renderPillWords`, `renderVoice`, `footnote`, and `notice`. Pass it the `refText` you gave `useTheoremChat`. `TheoremChatTranscript` takes the props of `ChatTranscript` that the chat does not give: `handle`, `emptyState`, `dividers`, `usage`, `bodyKindPlacement`, `stepLayout`, `showToolDurations`, `toolFailureReasonKinds`, `showWorkStatus`, `showResumedNotice`, `nameAppears`, `renderRef`, `turnKeyOf`, `turnTimeOf`, `loadEarlierWithin`, `drawWithin`, and `slots`. Its `handle` is the handle of the profile when you leave it out. `placeBlocks` places blocks of your own among the chat's, such as a live call's lines that your store does not hold yet (see `liveCaptionLines`): it gets the chat's blocks and answers the blocks to draw. Keep it stable with `useCallback`. The chat never holds, sends, or saves your blocks. Put both pieces inside one `TheoremSurface`. It takes what `TheoremChat` takes for the look and the media: `theme`, `mode`, `labels`, `detectCodeLanguage`, `media`, `resolveMedia`, and `mediaViewer`.
 
 Use `pills` to show your own notice in the pill row of the `row` layout, for example "New from your agent" while the chat is closed. Each pill is `{ id, label, icon?, onSelect? }`. It comes after the working pill and the background calls, and looks like them. The icon goes before the words. A click calls `onSelect`. A pill without `onSelect` only shows.
 
@@ -929,7 +968,7 @@ These rules apply:
 - A reply has its values once it is saved. The chat reads the conversation again when each reply ends, so the slot gets the values then, and gets the same values after a reload. While the reply streams, `host` is empty.
 - A reply that waits on a gate has no values until it ends: its blocks reach `beforeSave` in the save after the person answers.
 - A profile that keeps no conversation (`'stateless'`) saves no reply, so `host` is always empty. Draw from `blocks` there.
-- With `tools.showData: false`, each tool call in `blocks` has `null` output and `{}` arguments, as the transcript shows it. The `host` values are unchanged.
+- With `tools.showData: false`, each tool call in `blocks` has `null` output and `{}` arguments, as the transcript shows it. What a tool made for the person is a `client-renderable` block of its own, and stays whole. The `host` values are unchanged.
 
 ### Draw beside a message's time
 
@@ -993,7 +1032,7 @@ These rules apply:
 
 ### Draw the name, the calls, and the words yourself
 
-Five more `slots` stand in for parts the transcript draws. Use them to change how a part looks or moves. Each one you leave out keeps the transcript's own.
+Nine more `slots` stand in for parts the transcript draws. Use them to change how a part looks or moves. Each one you leave out keeps the transcript's own.
 
 | Slot | Stands in for | Receives |
 | --- | --- | --- |
@@ -1002,6 +1041,10 @@ Five more `slots` stand in for parts the transcript draws. Use them to change ho
 | `markdown` | The Markdown of a reply's words and thoughts. | What the transcript gives Astryx's `Markdown`, its `children` and `isStreaming` among them. |
 | `status` | The words of a reply's work status ("Working for 12s", then "Worked for 22s"). With a trace, they are the trigger that opens it. | `{ words, streaming }`. Its type is `ChatTurnStatus`. |
 | `signIn` | A sign-in the reply asks for: the ask while the call waits, then the line once the person signed in. | The sign-in (`ChatSignIn`), then Theorem's part, to keep, wrap, or replace. `state: 'asking'` has `tool`, `gate`, `answering` (`'auth'`, `'deny'` or `null`), `authenticate(secret?)` and `decline()`. `state: 'signed-in'` has `tool` and `signedIn`. Return `null` from it, or pass `signIn: null`, to show nothing. |
+| `askAnswers` | A card's answers, under the row of the call that asked: each question over its answer, or one line that the person skipped. They take the place of a message of the person's own. | The answers (`ChatAskAnswers`: `tool`, `card`, `response`, `files`, the photos and videos its uploads name by place (`SentFile`), and `delivery`: `'sent'`, `'sending'` or `'not_sent'`), then Theorem's part, to keep, wrap, or replace. Pass `askAnswers: null` to show nothing. Sending and Not sent with Retry show under it either way. |
+| `askDate` | How a date the person picked reads in a card's answers. | The day as YYYY-MM-DD; return its words. A range reads its two days with `@theorem.ask.answer_date_range`. Default: the locale's weekday, day, month and year. |
+| `sources` | Each row of sources in a reply: a chip for each source that fits, then one that opens the rest. A reply's sources are one row under its words; with `bodyKindPlacement={{}}`, a row for each run of them where they were cited. | The row (`ChatSourceRow`: `citations`, its sources as the chips draw them; `blocks`, the citation blocks it draws; `message`, the reply's blocks, the calls the sources came from among them; and `streaming`), then Theorem's part, to keep, wrap, or replace. Pass `sources: null` to show nothing. |
+| `voice` | Each voice note: one the person sent, one in a reply, and a clip in a call's result. To draw a voice note in the composer, use `renderComposerVoice`. | The note (`ChatVoiceNote`: `src`, the address it plays from, `mimeType`, left out when a call's result does not say it, and `from`, `'user'` or `'assistant'`), then Theorem's part, to keep, wrap, or replace. Pass `voice: null` to show nothing. A saved file reaches the slot once `resolveMedia` returns its address; until then, the chat shows the file name. |
 
 `streaming` is `true` while the reply is on its way. A call's `key` is its operation id, or its call id. It stays the same from the live reply to the saved one.
 
@@ -1029,6 +1072,33 @@ Set `loadEarlierWithin` to load a page before the person reaches the top: the di
 
 - While a page loads, the top shows "Loading earlier messages…" (`@theorem.transcript.loading_earlier`). Pass `slots.loadingEarlier` to draw your own line there, or return `null` from it to show nothing.
 - `ChatTranscript` takes `earlier` and `onLoadEarlier`. Pass it `useTheoremChat().earlier` and `useTheoremChat().handleLoadEarlier`.
+
+### Draw what a tool makes
+
+Use `slots.clientRenderable` to draw what a tool makes for the person, such as a sketch the model writes. The tool names those fields in `clientRenderable`. Without the slot, the transcript draws nothing for them.
+
+```tsx
+const drawMade: ChatClientRenderableSlot = (block) => {
+  if (block.name !== 'draw_sketch') return null;
+  const source = block.draft ? block.draft.source : block.content?.source;
+  return <Sketch source={String(source ?? '')} isWriting={block.draft !== undefined} />;
+};
+
+<TheoremChat transcript={{ slots: { clientRenderable: drawMade } }} />
+```
+
+| The block has | What it means |
+| --- | --- |
+| `draft` only | The model is writing the first one. Each field holds the text so far, which can stop in the middle of a tag or a word. |
+| `content` only | A call that passed. Draw it. |
+| `draft` and `content` | The model is drawing it again. Take `content` away and draw `draft` in its place. If the new call fails, `draft` goes and `content` stands again. |
+
+- The block keeps its `id` while it is drawn again, so your component stays mounted.
+- A reply can hold several. Each one stands after the call that first drew it.
+- After a reload, the block has the same `content`.
+- With the slot, an item has one row for its calls, however many times the model drew it: the call at work, or else the last one that passed. While the reply continues, a call that failed keeps its row, which reads as still at work, because the model can draw the item again. If the reply ends and no call passed, the last one shows that it failed. Without the slot, each call has its own row.
+- `block.content` holds the fields as the tool declared them. Theorem does not check their type again on the page.
+- The card of questions is not passed to this slot: the composer draws it.
 
 ### Draw only the messages near the view
 

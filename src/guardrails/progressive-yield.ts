@@ -17,8 +17,11 @@ import type { GuardrailContext, GuardrailHit, ResolvedGuardrailPolicy } from './
 /** A reply boundary the gate reads as the reply streams. */
 export type ReplyBoundary = Extract<Boundary, 'reply' | 'live_reply'>;
 
-/** Where a draft is read: where the whole it previews is (a tool call, a tool's output, a structured reply). */
-export type DraftBoundary = ToolBoundary | Extract<Boundary, 'reply_structured'>;
+/**
+ * Where a draft is read: where the whole it previews is (a tool call, a tool's output, a structured
+ * reply, or what a tool call makes for the person, which is read as the reply is).
+ */
+export type DraftBoundary = ToolBoundary | Extract<Boundary, 'reply' | 'reply_structured'>;
 
 /** Where a gate stands: a reply boundary, or a draft's. */
 export type GateBoundary = ReplyBoundary | DraftBoundary;

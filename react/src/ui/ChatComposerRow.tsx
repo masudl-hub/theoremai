@@ -19,6 +19,7 @@ import {
 } from 'react';
 import type { BackgroundJob } from '../client/transcript-groups.ts';
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
+import { ComposerFold, ComposerMorph } from './ComposerMorph.tsx';
 import { Icons, noIcon, useTheoremIcons } from './icons.ts';
 import { liveDuration, toolLabelText, toolNameLabel } from './labels.ts';
 import { useLabels, useToolLabelCase } from './labels-provider.tsx';
@@ -101,9 +102,18 @@ export type ComposerRowParts = {
   record?: ReactNode;
   /** The send button, or the send menu while a reply runs. */
   action: ReactNode;
+  /**
+   * The card of questions the composer is while one waits: the question stands in `input`, on a
+   * line of its own, with Back and the main button under it in place of the controls.
+   */
+  card?: { back: ReactNode; primary: ReactNode; step: string } | null;
+  /** What the app draws while the person records (`renderVoice`): it fills the whole surface. */
+  recorder?: ReactNode;
   status?: ChatComposerStatus;
+  /** Clears the status, when it is the composer's own to clear. */
+  dismissStatus?: () => void;
   /** Draws the status in place of Theorem's card. */
-  renderStatus?: (status: ChatComposerStatus) => ReactNode;
+  renderStatus?: (status: ChatComposerStatus, dismiss: (() => void) | undefined) => ReactNode;
 };
 
 /**
@@ -112,10 +122,7 @@ export type ComposerRowParts = {
  * a builder sets it in CSS, on any element above the composer, or in their Astryx theme's
  * `localTokens`.
  */
-export const composerKnob = (name: string, fallback: string) =>
-  `var(--theorem-composer-${name}, ${fallback})`;
-
-const knob = composerKnob;
+const knob = (name: string, fallback: string) => `var(--theorem-composer-${name}, ${fallback})`;
 
 const RADIUS = knob('radius', 'var(--radius-chat)');
 const FILL = knob('fill', 'var(--color-background-popover)');
@@ -123,6 +130,24 @@ const SHADOW = knob('shadow', 'var(--shadow-low)');
 const PADDING = knob('padding', 'var(--spacing-3)');
 const GAP = knob('gap', 'var(--spacing-2)');
 const INSET = knob('inset', '0px');
+
+/** The room between the composer and the app's line under it (`footnote`). */
+export const FOOTNOTE_STACK: CSSProperties = { gap: knob('footnote-gap', GAP) };
+
+/**
+ * One line of small text's height, whatever it holds.
+ * why: The line never grows, so a count that arrives after the notice moves nothing; clip keeps a
+ * focus ring's room, which hidden would cut. The room is the spacing step past a ring's reach (its
+ * 2px width past its 3px offset), so a focused part on the line shows its whole ring; Chromium
+ * drops a calc() here, so the room is a step and not the two tokens summed.
+ */
+export const FOOTNOTE_LINE: CSSProperties = {
+  blockSize: knob('footnote-height', 'var(--spacing-5)'),
+  minInlineSize: 0,
+  overflow: 'clip',
+  overflowClipMargin: 'var(--spacing-2)',
+  whiteSpace: 'nowrap',
+};
 const TRAY_RADIUS = knob('tray-radius', RADIUS);
 const TRAY_PADDING = knob('tray-padding', 'var(--spacing-3)');
 const STATUS_FILL = knob('status-fill', FILL);
@@ -451,33 +476,65 @@ const ROW_SURFACE: CSSProperties = {
   borderRadius: RADIUS,
   background: FILL,
   boxShadow: SHADOW,
-  padding: PADDING,
+  // why: The padding is the content's, so the app's recorder reaches the surface's edges.
+  padding: 0,
   // why: As in ChatComposer: buttons follow the shell's curve, so send and the send menu are round.
   '--_button-radius': `max(var(--radius-element), calc(${RADIUS} - ${PADDING}))`,
 } as CSSProperties;
+const ROW_CONTENT: CSSProperties = { padding: PADDING };
 
-/** The surface: attach, the field, then the controls, the mic, and send. */
+/**
+ * The surface: attach, the field, then the controls, the mic, and send. As the card of
+ * questions, the question takes the field's line and Back and the main button the controls'. While
+ * the person records with the app's own recorder, that covers it all.
+ */
 function RowSurface(
-  props: Pick<ComposerRowParts, 'attach' | 'input' | 'controls' | 'record' | 'action'> & {
-    stacked: boolean;
-  },
+  props: Pick<
+    ComposerRowParts,
+    'attach' | 'input' | 'controls' | 'record' | 'action' | 'card' | 'recorder'
+  > & { stacked: boolean },
 ) {
-  const attach = props.attach ? <StackItem>{props.attach}</StackItem> : null;
+  const { card } = props;
+  const attach =
+    props.attach && !card ? (
+      <StackItem className="theorem-composer-attach">{props.attach}</StackItem>
+    ) : null;
   return (
-    <Card elevation="none" className="theorem-composer-surface" style={ROW_SURFACE}>
+    <Card
+      elevation="none"
+      className="theorem-composer-surface"
+      style={ROW_SURFACE}
+      // why: The theme lays the card out on the composer's own surface by this mark.
+      {...(card ? { 'data-theorem-ask': '' } : {})}
+    >
       {/* invariant: One flex row that wraps; stacking only changes the field's width, so the layout reshapes in place. */}
-      <HStack gap={1} wrap="wrap" vAlign="end">
-        {props.stacked ? null : attach}
-        <RowField input={props.input} stacked={props.stacked} />
-        {props.stacked ? attach : null}
-        <StackItem size={props.stacked ? 'fill' : 'static'}>
-          <HStack gap={1} vAlign="center" hAlign="end">
-            {props.controls}
-            {props.record}
-            {props.action}
-          </HStack>
-        </StackItem>
-      </HStack>
+      {/* why: The whole line eases as the composer grows into the card or the recorder, its buttons too. */}
+      <ComposerMorph
+        state={card ? card.step : 'compose'}
+        cover={props.recorder}
+        contentStyle={ROW_CONTENT}
+      >
+        {/* why: As the card, the question's line and the buttons' are two groups a theme spaces by `data-ask-lines`. */}
+        <HStack gap={1} wrap="wrap" vAlign="end" {...(card ? { 'data-ask-lines': '' } : {})}>
+          {props.stacked ? null : attach}
+          <RowField input={props.input} stacked={props.stacked} />
+          {props.stacked ? attach : null}
+          <StackItem size={props.stacked ? 'fill' : 'static'}>
+            {card ? (
+              <HStack gap={1} vAlign="center" hAlign={card.back ? 'between' : 'end'}>
+                {card.back}
+                {card.primary}
+              </HStack>
+            ) : (
+              <HStack gap={1} vAlign="center" hAlign="end">
+                {props.controls}
+                {props.record}
+                {props.action}
+              </HStack>
+            )}
+          </StackItem>
+        </HStack>
+      </ComposerMorph>
     </Card>
   );
 }
@@ -497,9 +554,13 @@ const STATUS_ROLE = { error: 'alert', warning: 'status' } as const;
  * The composer's problem, over the surface so the field stays where it is.
  * why: It sits in the stack above the surface as the tray does, and grows upward.
  */
-function RowStatus({ status, renderStatus }: Pick<ComposerRowParts, 'status' | 'renderStatus'>) {
+function RowStatus({
+  status,
+  dismissStatus,
+  renderStatus,
+}: Pick<ComposerRowParts, 'status' | 'dismissStatus' | 'renderStatus'>) {
   if (!status) return null;
-  if (renderStatus) return renderStatus(status);
+  if (renderStatus) return renderStatus(status, dismissStatus);
   const kind = status.type;
   return (
     <Card
@@ -526,7 +587,8 @@ function RowStatus({ status, renderStatus }: Pick<ComposerRowParts, 'status' | '
  * app's own pills; then the tray, then the composer's problem.
  */
 export function ChatComposerRow(props: ComposerRowParts) {
-  const stacked = useWrapped(props.editorRef, props.draftText);
+  const wrapped = useWrapped(props.editorRef, props.draftText);
+  const stacked = wrapped || Boolean(props.card);
   return (
     <VStack gap={0} width="100%" className="theorem-composer-row" style={{ gap: GAP }}>
       <PillRow
@@ -538,10 +600,18 @@ export function ChatComposerRow(props: ComposerRowParts) {
         onStop={props.onStop}
         hint={props.hint}
       />
-      {props.tray ? <RowTray tray={props.tray} chevron={props.trayChevron ?? 'swap'} /> : null}
-      <RowStatus status={props.status} renderStatus={props.renderStatus} />
+      <ComposerFold item={props.tray} gap={GAP} radius={TRAY_RADIUS}>
+        {(tray) => <RowTray tray={tray} chevron={props.trayChevron ?? 'swap'} />}
+      </ComposerFold>
+      <RowStatus
+        status={props.status}
+        dismissStatus={props.dismissStatus}
+        renderStatus={props.renderStatus}
+      />
       <RowSurface
         stacked={stacked}
+        card={props.card}
+        recorder={props.recorder}
         attach={props.attach}
         input={props.input}
         controls={props.controls}

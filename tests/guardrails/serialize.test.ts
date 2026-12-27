@@ -1,10 +1,10 @@
 import '../fixtures/test-host.ts';
-import { eventHasCanary, mintCanary } from '../../src/guardrails/canary.ts';
+import { eventHasCanary, mintCanary, requestGivesCanary } from '../../src/guardrails/canary.ts';
 import { scopeOf } from '../../src/guardrails/detect-at.ts';
 import { readReply } from '../../src/guardrails/detect-reply.ts';
 import { resolveGuardrailPolicy } from '../../src/guardrails/policy.ts';
 import { DETECT_RULES, EGRESS_RULES } from '../../src/guardrails/rules.ts';
-import { CIRCULAR, scanTextOf, textForScan } from '../../src/guardrails/serialize.ts';
+import { CIRCULAR, givenText, scanTextOf, textForScan } from '../../src/guardrails/serialize.ts';
 import type { GuardrailHit } from '../../src/guardrails/types.ts';
 import { assertEquals } from '../../src/kernel/engine/assert.ts';
 import type { TurnEvent } from '../../src/kernel/types.ts';
@@ -111,4 +111,31 @@ Deno.test('eventHasCanary still finds a canary in a circular structured event', 
   const structured: Record<string, unknown> = { answer: `leak ${canary}` };
   structured.self = structured;
   assertEquals(eventHasCanary({ type: 'structured', structured } as TurnEvent, canary), true);
+});
+
+Deno.test('givenText reads the words of a message and leaves its photo bytes out', () => {
+  const data = 'A'.repeat(5_000_000);
+  const photo = { name: 'plant.jpg', mimeType: 'image/jpeg', data };
+  const message = { text: 'what is this?', attachments: [photo, photo] };
+  assertEquals(
+    givenText(message),
+    '{"text":"what is this?","attachments":[{"name":"plant.jpg","mimeType":"image/jpeg"},"[circular]"]}',
+  );
+  assertEquals(photo.data, data);
+  assertEquals(textForScan(photo).text.includes(data), true);
+});
+
+Deno.test('givenText keeps a text file, and data with no mime type', () => {
+  const file = { mimeType: 'text/plain', data: 'aGk=' };
+  assertEquals(givenText({ file, data: 'kept' }), JSON.stringify({ file, data: 'kept' }));
+});
+
+Deno.test('a canary in a photo does not count as given, so a reply that repeats it still leaks', () => {
+  const canary = mintCanary();
+  const given = (input: Parameters<typeof requestGivesCanary>[0]['input']) =>
+    requestGivesCanary({ input, history: [] }, canary, new WeakSet());
+  const data = btoa(`...${canary}...`);
+  assertEquals(given([{ type: 'image', mimeType: 'image/jpeg', data }]), false);
+  assertEquals(given([{ type: 'document', mimeType: 'text/plain', data }]), true);
+  assertEquals(given([{ type: 'text', text: `my code is ${canary}` }]), true);
 });

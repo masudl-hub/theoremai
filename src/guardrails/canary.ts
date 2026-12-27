@@ -12,7 +12,7 @@ import { OMIT_CANARY } from '../observability/spans.ts';
 import { TheoremError } from './error.ts';
 import { type LabelOverrides, labelText } from './labels.ts';
 import { promptEchoScanFrom, scanTextForPromptEcho } from './prompt-echo.ts';
-import { scanTextOf, textForScan } from './serialize.ts';
+import { givenText, scanTextOf } from './serialize.ts';
 
 /** The tag that opens the fence around user content. */
 const USER_OPEN = '<user_data>';
@@ -62,7 +62,7 @@ function requestGivesCanary(
   for (const part of given) {
     if (('role' in part && part.role === 'assistant') || scanned.has(part)) continue;
     scanned.add(part);
-    if (scanTextForCanaryLeak(textForScan(part).text, canary)) return true;
+    if (scanTextForCanaryLeak(givenText(part), canary)) return true;
   }
   return false;
 }
@@ -1105,8 +1105,11 @@ function hostContentOf(event: ModelEvent): unknown[] {
       return [event.tool];
     case 'tool_draft':
     case 'structured_draft':
+    case 'client_renderable_draft':
     case 'late_results':
       return [event.text];
+    case 'client_renderable':
+      return [event.content];
     case 'error':
       return [event.error, event.errorCopy];
     case 'hook_failed':

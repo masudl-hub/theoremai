@@ -1,8 +1,8 @@
 import { AspectRatio } from '@astryxdesign/core/AspectRatio';
-import { ClickableCard } from '@astryxdesign/core/ClickableCard';
 import { HStack } from '@astryxdesign/core/HStack';
 import { VStack } from '@astryxdesign/core/VStack';
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
+import { ViewerCard } from './media-viewer.tsx';
 
 /**
  * How wide a column of pictures in the chat is: half the column, less half the gap between the two
@@ -82,26 +82,26 @@ function PictureCard(props: {
   // whole width, and draw it at none.
   const picture = `calc(${pixels}px + 2 * var(--border-width))`;
   return (
-    <ClickableCard
+    <ViewerCard
       label={props.label}
       onClick={props.onOpen}
-      padding={0}
       width={props.width}
       maxWidth={props.maxWidth !== undefined && props.maxWidth < pixels ? props.maxWidth : picture}
     >
       <AspectRatio ratio={props.shape.ratio} fit="cover">
         <img src={props.src} alt={props.alt} />
       </AspectRatio>
-    </ClickableCard>
+    </ViewerCard>
   );
 }
 
 /**
- * One picture in the chat, at its own shape, that opens full size. `reading` shows while its shape
- * is read, and `unreadable` when it cannot be.
+ * One picture in the chat, at its own shape, that opens full size. `reading` shows while its
+ * address is found (`src` is `undefined`) and its shape is read, and `unreadable` when either
+ * cannot be (`src` is `null` with no address).
  */
 export function ChatPicture(props: {
-  src: string;
+  src: string | null | undefined;
   alt: string;
   label: string;
   width: string;
@@ -110,11 +110,11 @@ export function ChatPicture(props: {
   unreadable: ReactNode;
   onOpen: () => void;
 }) {
-  const [shape] = usePictureShapes([props.src]);
-  if (shape === undefined) return props.reading;
-  if (shape === null) return props.unreadable;
-  const { reading: _reading, unreadable: _unreadable, ...card } = props;
-  return <PictureCard {...card} shape={shape} />;
+  const { src, reading, unreadable, ...card } = props;
+  const [shape] = usePictureShapes([src ?? undefined]);
+  if (src === null || shape === null) return unreadable;
+  if (src === undefined || shape === undefined) return reading;
+  return <PictureCard {...card} src={src} shape={shape} />;
 }
 
 /** A picture in a row: its address (`undefined` while it is found, `null` when there is none). */

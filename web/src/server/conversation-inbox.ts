@@ -430,5 +430,12 @@ export function sessionConversationInbox(
         return 'released' as const;
       });
     },
+    async letGo(key, hold) {
+      await change(key, (inbox) => {
+        if (inbox.hold !== hold) return;
+        delete inbox.hold;
+        inbox.leasedUntil = 0;
+      });
+    },
   };
 }

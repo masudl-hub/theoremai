@@ -47,12 +47,13 @@ function guardrailsView(guardrails?: ProfileGuardrailsSpec): ProfileGuardrailsVi
       : {}),
     ...(host
       ? {
-          host: host.map(({ id, label, actions, matchers, find }) => ({
+          host: host.map(({ id, label, actions, matchers, find, contentOf }) => ({
             id,
             label,
             actions,
             names: matchers.map(({ name }) => name),
             find: Boolean(find),
+            ...(contentOf ? { contentOf } : {}),
           })),
         }
       : {}),

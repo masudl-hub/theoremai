@@ -20,6 +20,7 @@ import {
   attachmentsRefused,
   type CompactedTurn,
   type CompactionResult,
+  defaultKernelScope,
   type GateReference,
   type LabelOverrides,
   labelText,
@@ -34,6 +35,8 @@ import {
 import { sanitizeTurnRequestWithEvents, withPublicLabels } from '@theoremjs/agents/guardrails';
 import { type ClientTurnOptions, forClient } from '@theoremjs/agents/host';
 import {
+  type AwaitingToolContext,
+  answersDraft,
   appendAssistantEventsToHistory,
   appendUserDraftToHistory,
   applyTurnEventsToSession,
@@ -44,6 +47,7 @@ import {
   historyFromTranscriptBlocks,
   type PendingAttachment,
   prepareUserTurn,
+  type RenderableTools,
   type ReplyCarried,
   replyCarriedFromEvents,
   settlesToolCall,
@@ -51,6 +55,8 @@ import {
   type TranscriptBlock,
   type UserTurnDraft,
   type UserTurnHistoryMedia,
+  withClientRenderables,
+  withoutClientRenderables,
 } from '@theoremjs/agents/interface';
 import { base64ToBytes } from '@theoremjs/agents/kernel';
 import { stampWorked, stoppedReply } from '../client/run-commit.ts';
@@ -107,6 +113,8 @@ export type ConversationHost = {
   forReader(event: TurnEvent): TurnEvent;
   /** A failure as the host's reader reads it: the profile's wording, by `forClient`'s rule. */
   failureText(failure: ErrorEvent): string;
+  /** The registry of the profile's tools: what a saved call made for the person is read by it. */
+  tools: RenderableTools;
 };
 
 /**
@@ -118,9 +126,12 @@ export function readerConversationHost(args: {
   store: TheoremConversationStore;
   profile: { outputs?: Parameters<typeof streamThoughtsEnabled>[0]; labels?: LabelOverrides };
   clientEvents: ClientTurnOptions | undefined;
+  /** The registry the profile's runs take their tools from. Default: the default scope's. */
+  tools?: RenderableTools;
 }): ConversationHost {
-  const { profile, clientEvents } = args;
+  const { profile, clientEvents, tools = defaultKernelScope.tools } = args;
   return {
+    tools,
     sessionId: args.sessionId,
     store: args.store,
     showThoughts: streamThoughtsEnabled(profile.outputs),
@@ -231,7 +242,7 @@ export async function openConversation(
   const opened = await openedAt(host, ref, windowOf(use), restore);
   if (use.kind === 'message') requireWalkAway(opened.conversation, use.abandon);
   if (use.kind === 'answer') requireWaitingOn(opened.conversation, use.call);
-  if (use.kind === 'rewind') rewindPoint(opened.conversation, use.after);
+  if (use.kind === 'rewind') rewindPoint(host, opened.conversation, use.after);
   return opened;
 }
 
@@ -299,7 +310,7 @@ function conversationFromBlocks(
   return {
     conversation: {
       ...emptyConversation(),
-      transcript: withOwnIds(blocks),
+      transcript: withOwnIds(withoutClientRenderables(blocks)),
       history: request.input?.history ?? [],
     },
     events,
@@ -314,7 +325,7 @@ function conversationFromBlocks(
  * the chat's `conversationView`, and the guardrail events for what matched.
  */
 export async function startConversation(
-  host: Pick<ConversationHost, 'sessionId' | 'store'>,
+  host: Pick<ConversationHost, 'sessionId' | 'store'> & Partial<Pick<ConversationHost, 'tools'>>,
   profile: Profile,
   blocks: readonly TranscriptBlock[],
 ): Promise<{ ref: string; view: ConversationView; events: TurnEvent[] }> {
@@ -328,7 +339,11 @@ export async function startConversation(
     );
   }
   // why: A new conversation has no paused reply, so its view is the transcript alone.
-  return { ref: result.ref, view: { transcript: [...conversation.transcript] }, events };
+  const transcript = withClientRenderables(
+    conversation.transcript,
+    host.tools ?? defaultKernelScope.tools,
+  );
+  return { ref: result.ref, view: { transcript }, events };
 }
 
 /**
@@ -367,7 +382,10 @@ export function conversationView(
 ): ConversationView {
   const { paused } = conversation;
   return {
-    transcript: conversation.transcript.map((block) => readerBlock(host, block)),
+    transcript: withClientRenderables(
+      conversation.transcript.map((block) => readerBlock(host, block)),
+      host.tools,
+    ),
     ...(conversation.earlier === undefined ? {} : { earlier: conversation.earlier }),
     ...(paused
       ? {
@@ -738,10 +756,13 @@ function committed(
     ...metered(conversation, reply.events),
     transcript: [
       ...conversation.transcript,
-      ...stampWorked(closing(foldedFor(host, reply.events, reply.idPrefix)), {
-        workedMs: reply.workedMs,
-        endedAt: Date.now(),
-      }),
+      ...stampWorked(
+        closing(withoutClientRenderables(foldedFor(host, reply.events, reply.idPrefix))),
+        {
+          workedMs: reply.workedMs,
+          endedAt: Date.now(),
+        },
+      ),
     ],
     history: replyHistory(reply),
   };
@@ -1011,21 +1032,67 @@ function pendingOf(blob: EncodedBlob): PendingAttachment {
 }
 
 /**
+ * The person's answers as their message's words: refused when the conversation waits on no card
+ * (`asked`), when the message also sends words of its own, or when they do not answer the card
+ * with the message's files, the photos and videos its uploads name.
+ */
+function answeredText(
+  iface: ComposerProfileInterface,
+  input: TheoremTurnInput,
+  asked: AwaitingToolContext | null | undefined,
+): Pick<TheoremTurnInput, 'text'> {
+  if (!input.answers) return input.text === undefined ? {} : { text: input.text };
+  if (input.text !== undefined || input.parts) {
+    // labels-exempt: internal diagnostic; the user reads error.request
+    throw new TheoremError('request', 'a message of answers sends no text or parts of its own', {
+      copy: { key: 'error.request' },
+    });
+  }
+  if (!asked) {
+    throw new TheoremError('request', labelText('session.answers_closed', {}, iface.labels), {
+      copy: { key: 'session.answers_closed' },
+    });
+  }
+  const answered = answersDraft(
+    asked,
+    input.answers,
+    (input.attachments ?? []).map(pendingOf),
+    iface.labels,
+  );
+  if (!answered.ok) {
+    // labels-exempt: internal diagnostic; the user reads error.request
+    throw new TheoremError(
+      'request',
+      'the answers do not answer the card the conversation waits on',
+      {
+        copy: { key: 'error.request' },
+        cause: { code: 'answers_invalid', issues: answered.issues },
+      },
+    );
+  }
+  return answered.draft.text === undefined ? {} : { text: answered.draft.text };
+}
+
+/**
  * The person's message as the profile accepts it: refused when its files break the profile's
  * limits. `server` is the host's own context for the run (the handler's `context` option).
- * `refText` writes the refs of `input.parts` into the message's text.
+ * `refText` writes the refs of `input.parts` into the message's text. `asked` is the card the
+ * conversation waits on, which `input.answers` must answer; none, and answers are refused.
  */
 export function postedMessage(
   iface: ComposerProfileInterface,
   input: TheoremTurnInput,
   server?: unknown,
   refText?: RefText,
+  asked?: AwaitingToolContext | null,
 ): PostedMessage {
+  const said = answeredText(iface, input, asked);
   const prepared = prepareUserTurn(
     iface.inputs,
     {
-      ...(input.text !== undefined ? { text: input.text } : {}),
+      ...said,
       ...(input.parts ? { parts: input.parts } : {}),
+      ...(input.answers ? { answers: input.answers } : {}),
       ...(input.attachments ? { attachments: input.attachments.map(pendingOf) } : {}),
       ...(input.voice ? { voice: input.voice.map(pendingOf) } : {}),
     },
@@ -1033,7 +1100,7 @@ export function postedMessage(
     refText,
   );
   if (!prepared.ok) throw attachmentsRefused(prepared.issues);
-  const { text: _sent, parts: _parts, ...rest } = input;
+  const { text: _sent, parts: _parts, answers: _answers, ...rest } = input;
   const { text, parts } = prepared.draft;
   return {
     draft: prepared.draft,
@@ -1403,12 +1470,18 @@ export async function* answerReply(args: {
  * How many blocks a rewind after the block with id `after` keeps (null keeps none), refused when
  * the transcript does not hold that block.
  */
-function rewindPoint(conversation: StoredConversation, after: string | null): number {
+function rewindPoint(
+  host: Pick<ConversationHost, 'tools'>,
+  conversation: StoredConversation,
+  after: string | null,
+): number {
   if (after === null) return 0;
-  const at = conversation.transcript.findIndex((block) => block.id === after);
+  // why: The page may name a `client-renderable` block, which stands in its view and not in the store.
+  const shown = withClientRenderables(conversation.transcript, host.tools);
+  const at = shown.findIndex((block) => block.id === after);
   // labels-exempt: internal diagnostic; the user reads error.request
   if (at < 0) throw new TheoremError('request', `no transcript block ${after} to rewind to`);
-  return at + 1;
+  return withoutClientRenderables(shown.slice(0, at + 1)).length;
 }
 
 /**
@@ -1425,7 +1498,7 @@ export async function rewindConversation(args: {
   const { host } = args;
   let { opened } = args;
   let { conversation } = opened;
-  const kept = rewindPoint(conversation, args.after);
+  const kept = rewindPoint(host, conversation, args.after);
   requireWalkAway(conversation, args.walkAway);
   const { paused } = conversation;
   if (paused) {

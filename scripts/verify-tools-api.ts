@@ -53,7 +53,7 @@ const ALL_TEST_TOOLS = [
   'web_only_tool',
   'hidden_from_model_tool',
   'get_record_status',
-  'ask_user',
+  'ask_user_question',
 ] as const;
 
 function flashLiteFields(maxSteps: number) {
@@ -501,19 +501,19 @@ function buildInvokeCases(): Case[] {
   });
 
   add(
-    'invoke/ask_user awaiting complete',
+    'invoke/ask_user_question awaiting complete',
     {
       profile: p,
-      name: 'ask_user',
-      input: { kind: 'text', prompt: 'Say hi' },
+      name: 'ask_user_question',
+      input: { title: 'Say hi', questions: [{ id: 'hi', kind: 'text', label: 'Say hi' }] },
     },
     (r) => {
-      const out = outputOf(lastTool(r.events, 'ask_user'));
-      if (lastTool(r.events, 'ask_user')?.phase !== 'complete') {
-        return 'ask_user should complete without resume';
+      const out = outputOf(lastTool(r.events, 'ask_user_question'));
+      if (lastTool(r.events, 'ask_user_question')?.phase !== 'complete') {
+        return 'ask_user_question should complete without resume';
       }
       if (!isRecord(out) || out.status !== 'awaiting_user_input')
-        return 'ask_user should await user input';
+        return 'ask_user_question should await user input';
       if (stopKind(r.events) !== 'completed') return 'expected completed stop';
     },
   );

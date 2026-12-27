@@ -1,7 +1,7 @@
 import { assertEquals } from '@std/assert';
 import {
   anthropicProvider,
-  askUserTool,
+  askUserQuestionTool,
   type CompactionResult,
   type CompactionSpec,
   compactedTurn,
@@ -39,7 +39,7 @@ function chat(
   const now: { compact: boolean; system?: string; summarySystem?: string } = { compact: false };
   const scope = createKernelScope();
   const provider = scope.providers.register(anthropicProvider, { keySlot: 'anthropic' });
-  scope.tools.register(askUserTool);
+  scope.tools.register(askUserQuestionTool());
   scope.tools.register({
     type: 'function',
     name: 'weather',
@@ -133,7 +133,7 @@ function chat(
         maxBytes: 1_000,
         maxTurnBytes: 2_000,
       },
-      tools: { allow: ['weather', 'ask_user', 'film', 'record', 'glance'] },
+      tools: { allow: ['weather', 'ask_user_question', 'film', 'record', 'glance'] },
       ...(outputs ? { outputs } : {}),
       maxSteps: lastStep ?? 4,
       turnBehaviour: {
@@ -241,9 +241,23 @@ Deno.test('Claude keeps its thinking turn after turn, behind files, context and 
   );
 });
 
-Deno.test('Claude asks the person with ask_user, and their answer is the next message', async () => {
+Deno.test('Claude asks the person with a card of questions, and their answer is the next message', async () => {
+  const card = {
+    title: 'Colour',
+    questions: [
+      {
+        id: 'colour',
+        kind: 'select',
+        label: 'Which?',
+        options: [
+          { id: 'red', label: 'Red' },
+          { id: 'blue', label: 'Blue' },
+        ],
+      },
+    ],
+  };
   const { bodies, say } = chat([
-    { calls: [['ask_user', { kind: 'choice', prompt: 'Which?', options: ['red', 'blue'] }]] },
+    { calls: [['ask_user_question', card]] },
     { text: 'Pick one.' },
     { text: 'BLUE' },
   ]);

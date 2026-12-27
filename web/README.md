@@ -26,6 +26,7 @@ Install `@theoremjs/web` and `@theoremjs/agents` at the same version.
 Requirements:
 
 - TypeScript 5.7 or later, for the type declarations.
+- `zod` 4.6.6 or later.
 - For voice, a bundler that resolves `new URL('./worklets/mic-capture.js', import.meta.url)`. Vite does.
 
 ## Entry points
@@ -326,9 +327,10 @@ await chat.submit();
 - `getState()` returns a `ChatState`. It is a new object after each change, and the same object between changes. So you can compare it by reference, as React's `useSyncExternalStore` does.
 - A block of the transcript that reads the same after a change stays the same object, also after the chat reads the conversation from the server again.
 - `subscribe(listener)` calls the listener once for each group of changes, after the code that made them has run. It returns the function that unsubscribes. Until the first subscribe or send, the chat asks nothing of the host. Then it reads a resumed conversation that came without its `conversationView`, and answers a restored page gate as unanswered.
-- `update(options)` gives the controller your latest options, such as a new `context`, `options`, or `pageTools`. Each turn reads the options as they are when it is sent. `conversation`, `conversationView`, `initialText`, `initialFiles`, `initialVoice`, and `initialPending` are read only when the controller is created.
+- `update(options)` gives the controller your latest options, such as a new `context`, `options`, or `pageTools`. Each turn reads the options as they are when it is sent. `conversation`, `conversationView`, `initialText`, `initialFiles`, `initialVoice`, `initialPending`, and `initialNotSent` are read only when the controller is created.
 - A live call takes `stated` in its options, and `setStated(stated)` changes it during the call. As with `setOptions`, the call is taken up again with the prompt lines the new value chooses.
 - Each method is bound to the controller. Pass it as a callback as it is.
+- `state.outgoing` holds each message sent that the host does not have yet, in the order it was sent. It shows in the transcript at once, with `status: 'sending'`. When the host has it, the host's copy joins `blocks` and the message leaves `outgoing`. When the host refuses it or the send fails (the network, a stream that ends unsaved, a file the host can't keep, a stop before the host has it), it stays with `status: 'not_sent'` and its `failure`, with its words and files in `draft`. The composer does not show that failure. `retry(id)` sends it again under its `id`, so a host that has it already keeps one copy; while a reply runs or waits on a gate, it waits in the queue instead. `edit(id)` puts it back in the composer and takes it out of `outgoing`; the draft that was there is stashed first. Answers to a card are not put back (`isEditable(message)` is `false`): the card opens again beside them, where they change, so they offer Retry only. The transcript draws each one where it was sent, by `at` among the messages' times; a retried message is sent now, so it moves to the end. To keep them across a reload, store `keptOutgoing(state)` and give it back as `initialNotSent`, and store `keptPending(state)` and give it back as `initialPending`: a queued message, or a steer the page closed on, comes back queued and sends once the chat has read the conversation and is idle; a stash comes back stashed. It keeps a message still on its way too, with no `failure`: once the next page has read the conversation, that message is Not sent (`session.send_interrupted`) unless the host has it. Give `sentIdOf` to read, from a block's `host`, the `id` your app saved the message under. Then a message in `outgoing` or `pendingMessages` leaves as soon as a block the host draws names its id: the host's copy wins, so a send or a steer whose answer was lost, or a reload mid-send, never shows twice and never sends again.
 - `state.delivery` says how far the latest message has got: `sending` while it posts, `sent` once the server has it, `delivered` once the model works on it, and `read` once the reply starts. The server's own events (`stage`, `guardrail`, `late_results`, `session`, `hook_failed`, `error`, `done`) leave it at `sent`, because they say nothing of the model. It is `null` before the first message and after its turn fails.
 
 `state.phase` is `'idle'`, `'streaming'`, or `'gated'`. At `'gated'`, the reply waits on a tool gate. `state.waitingGate` is that gate when the person must answer it: a confirmation, a permission or a sign-in. It is `null` at other times, and for a page gate, which the page answers.
@@ -337,7 +339,7 @@ The methods for the composer depend on the phase:
 
 | Method | What it does |
 | --- | --- |
-| `submit()` | At `idle`, sends the draft. Otherwise, queues it. |
+| `submit()` | At `idle`, sends the draft. Otherwise, queues it. The profile checks the draft first: one it refuses (too long, or files it can't take) stays in the composer with the reason, and nothing is sent. The composer empties as the message leaves. |
 | `enqueue('steer')` | Sends the draft to the running turn with `transport.steer`. The steer leaves `pendingMessages` when the turn's `stage` event names it in `injected`, and joins the transcript there, between the reply before it and the reply after. A steer the turn never takes waits at the front of the queue. While the steer's request is out, the page does not send the steer again or move it to the queue, and the queue waits. A steer refused after its run ended waits at the front of the queue, and the send from there clears the refusal. When the host saves the steer itself (`intake`), the steer stays in `pendingMessages` with `saved` set, and the page does not send it again. See [Messages the host saved](#messages-the-host-saved). |
 | `enqueue('queue')` | Keeps the draft to send after the reply. When the reply ends without a failure and no gate waits, the first queued message is sent. |
 | `enqueue('stash')` | Keeps the draft without sending it. `queuePending(id)` moves it to the queue. |
@@ -373,7 +375,32 @@ await chat.submit();
 - Your `prepare` reads `turn.input.parts`. The page can send any `kind` and `id`, so check that this person may use what they name.
 - The model reads the text, not the parts. Earlier messages reach the model as text.
 - A queued, stashed, steered, or restored message keeps its parts, and so does the saved transcript.
-- With your own `intake`, call `personMessageOf(steer, refText)` to build the message.
+- With your own `intake`, call `personMessageOf(steer, refText, answersText)` to build the message. For a steer of a card's answers, pass `sent.answersText` as `answersText`.
+
+### Answer a card of questions
+
+Once a reply asks with `ask_user_question`, `chat.getState().asked` holds its card: `callId`, `card` (the questions, every option resolved), and `allows` (whether the person may skip, leave a question to the model, or answer in their own words). It holds the card while the reply goes on with other work. It is `null` once the person has written since, and while answers to the card wait to go or are sending.
+
+```ts
+const { asked } = chat.getState();
+if (asked) {
+  const sent = await chat.answer({
+    callId: asked.callId,
+    status: 'answered',
+    answers: [{ questionId: 'when', kind: 'select', mode: 'answered', value: ['fall'] }],
+  });
+  if (sent && 'issues' in sent) console.warn(sent.issues);
+}
+```
+
+- To build your own card, keep an `AskDraft` with `askDraftStart`, `askDraftAnswer`, `askDraftClear` and `askDraftGo`. `askDraftQuestion` is the question on screen, `askDraftAction` what the main button does (`agent_decides`, `next` or `submit`), `askDraftDecide` leaves the question to the agent, `askDraftUpload(draft, question, files, slotId?)` keeps photos and videos picked for an upload question, `askDraftIssues` says what does not fit yet, and `askDraftSend` or `askSkipped` is what you send (`AskSend`): the response, and the files its uploads name, in the order they name them. For "Something else", `askOwnWords(answer)` is the person's own words in an answer, and `askWithOwnWords(question, answer, text)` is the answer with them: beside their pick, or alone when they picked nothing.
+- `answer(response, files)` sends `files` as the message's own files, which the model sees, and the card closes at once. It checks the answers against the card first (`askResponseIssues`) and sends nothing when they do not fit: it returns their issues. When the files cannot be read or the profile refuses them (`inputs.attachments`), it sends nothing and `failure` says why. It returns `null` when no card waits.
+- Answers given while the reply runs steer it: they go with `transport.steer`, the reply reads them at its next step, and it goes on in the same reply. In a stateless chat they wait in the queue and go once the reply ends. They have no Edit (`isEditable` is `false`, and `restorePending` leaves them where they are), and the composer's tray does not show them: the transcript shows them under the call that asked, sending.
+- The page sends only `answers`, and the files the uploads name as `attachments`. The server finds the card in its own copy of the conversation, or in the reply that runs on it now, checks the answers again, and writes the message's text from them (`askResponseText`). A `text` or `parts` sent beside them is refused, and so are files no upload names.
+- The model reads that text. The saved transcript keeps the answers typed on the message's `user-text` block, as `answers`.
+- Only a conversation the server keeps can be answered. In a stateless chat the only copy of the card is the page's, so the server refuses answers with `session.answers_closed`, as it does answers to a card that is no longer open.
+- A host that saves each message itself (`intake`) gets a message of answers with no `text`, from a `/turn` or a `/steer`. `sent.answersText` is its words, checked against the open card: save them as the message's words, and keep `sent.message.answers` on its `user-text` block. A stage handler that hands the message to the reply passes them as the inject's `answers`.
+- The card reaches the page with `tools.showData: false` too, as the `client-renderable` block of the call that asked. See [Show the person what a tool makes](https://github.com/masudl-hub/theoremai#show-the-person-what-a-tool-makes).
 
 ### Messages the host saved
 
@@ -588,7 +615,8 @@ createTheoremConversationCore({
 ### Share session authority
 
 Use one shared `TheoremSessionStore` when requests can reach several server instances.
-New execution claims retain accepted request data and final prepared input under `operation.invocation`.
+New execution claims retain the accepted `input` and the final prepared input under `operation.invocation`.
+They do not retain the chat or its media, so a record stays small in a chat with photos.
 Use this data in `authorizeToolReplay` to check current access to the affected resource.
 Older records can lack this evidence. Refuse disclosure if your access check needs it.
 It holds approvals and provider checkpoint ownership. Tool credentials use the separate `credentialStore`.
@@ -624,8 +652,9 @@ Historical events can omit operation IDs for display. They cannot authorize a ne
 
 The handler validates versioned state and retries a conflicting transition at most eight times.
 Before each retry it waits a short random time, from 5 ms at first up to 200 ms.
-In one process, writes to one session take turns when they go through the same session store object. Give every handler and session boundary in a process that one object. Then only another process can make a write conflict.
+In one process, writes to one session take turns when they go through the same session store object. Give every handler and session boundary in a process that one object. Then only another process can use up a write's eight tries.
 A lookup of a tool operation only reads, and a change that leaves the state as stored calls no `compareAndSwap`. Neither one makes a new revision.
+Within one turn, a tool call's write starts from the state the turn last read or wrote, without a new `load`. If another write has landed since, `compareAndSwap` refuses it. The handler then loads the session and starts its eight tries, with no wait before the first.
 When the session is still busy after eight tries, the change is not saved and the user reads `session.busy`.
 It does not run tools inside this retry loop. Invalid state fails; it does not become an empty session.
 The previous session `load`/`save` contract is not supported. Existing unversioned state and versions 1 or 2 require an explicit host migration.
@@ -747,7 +776,7 @@ async function received(sessionId: string, text: string, ref: string | undefined
 | Method | Use |
 | --- | --- |
 | `message(at, { ref?, input, context?, generation?, abandon?, saved? })` | Posts the person's message and runs the reply. |
-| `checkMessage(at, { ref?, input, context?, abandon? })` | Throws what `message` throws before it runs anything, and changes nothing. Call it before your app saves a message itself. |
+| `checkMessage(at, { ref?, input, context?, abandon? })` | Throws what `message` throws before it runs anything, and changes nothing. Call it before your app saves a message itself. For a message of answers it returns `answersText`, their words as the model reads them (`CheckedMessage`). |
 | `answer(at, body)` | Answers a call that a paused reply waits on. |
 | `wake(at, { ref })` | Runs a reply to no message, for items that arrived since the model last ran. |
 | `followUp(at, { ref, hold })` | Runs the next reply to no message, under the hold of a run that ended `continue`. |
@@ -837,7 +866,7 @@ The save that `intake` calls in this example is your function. In one write, it 
 | `landsAs` | Each id a reply names the message by: the id of its inbox item, of its inject on a `stage` line, and of each of its blocks. |
 | `hold`, `blocks` | With `opened`: the hold your write took, and the message as transcript blocks. The handler passes them to `message` as `saved`. |
 
-The handler checks the message before it calls `intake`, with the core's `checkMessage`. A message with no `id`, with content the profile does not take, or to a conversation the session cannot read is refused, and `intake` is not called.
+The handler checks the message before it calls `intake`, with the core's `checkMessage`. A message with no `id`, with content the profile does not take, or to a conversation the session cannot read is refused, and `intake` is not called. A message of answers that does not answer the open card is refused the same way. One that does reaches `intake` with `sent.answersText`, its words: see [Answer a card of questions](#answer-a-card-of-questions).
 
 To refuse a message yourself, throw from `intake`. Name the reason, and give its words in the profile's `labels`:
 
@@ -852,6 +881,8 @@ labels: { 'reason.not_allowed': 'You cannot use {name}.' }
 The page reads those words, on `/turn` and on `/steer`. A reason with no words reads as `request.refused`. The second argument of `TheoremError` is for your logs; the person never reads it.
 
 On `/turn`, the stream opens with a `conversation` line that has `posted` and `landsAs`. With `opened`, the reply follows on the same stream. With `saved`, the stream ends there.
+
+The page treats that line as the save. The message shows as sending from the moment it is sent, and joins the transcript once the line says `posted`. A message whose stream fails or ends before then stays in the transcript, Not sent, with its files and the failure (`state.outgoing`). Retry sends it again under the same `id`. So your save must treat a repeated `sent.id` as saved, and return `saved` for it. Put `sent.id` in the `host` of the blocks you save, and give the page `sentIdOf`, so a page that lost the answer, or reloaded before it, finds the message saved.
 
 On `/steer`, the handler does not put the message into the running turn. The reply that holds the conversation reads the message from your inbox: in the same reply when your `prepare` takes it with `run.take`, or in a follow-up. The response is `{ ok: true, saved: { conversation, landsAs } }`. When the steer's save took the conversation, no reply was running. The handler then asks `onContinue`. For `'taken'`, your app runs the reply with `followUp`. Otherwise the handler lets the conversation go, and the page's wake runs the reply. Your `policy` must tell the message to a reply at `opening: 'wake'`.
 
@@ -869,6 +900,8 @@ The inbox is named as follows:
 | --- | --- | --- |
 | A stored chat | The conversation id, and the session. | Process memory, and the session store for the ended calls. |
 | A chat that keeps no conversation (`providerContinuation.history: 'stateless'`) | The run: the `turnId` the page sent, and the session. | Process memory, for as long as the run lasts. |
+
+A steer can carry a card's `answers` in place of words. The server writes their words from the card the running reply asked, which it reads from that reply's lines in process memory until the reply's save holds it, and the `user-text` block keeps them typed.
 
 A page that has a conversation steers and stops by `{ conversation }`. The page's own turn also answers to its `turnId` while it runs, so a steer or stop that names only the turn reaches the same inbox. Both inboxes live in process memory, so a steer must reach the process that runs the reply. A message that waits when a stateless run ends is lost with the run, and the page sends it again. A steer with no reply running is refused with `session.turn_ended`.
 
@@ -1047,7 +1080,7 @@ You cannot pass `inbox` together with `lateResultsDecider`. The core fails at se
 
 | Function | Use |
 | --- | --- |
-| `readerConversationHost({ sessionId, store, profile, clientEvents })` | The conversation of one session, and how its events reach the browser (`forClient`). |
+| `readerConversationHost({ sessionId, store, profile, clientEvents, tools? })` | The conversation of one session, and how its events reach the browser (`forClient`). |
 | `openConversation(host, ref, use)` | Reads the conversation under `ref`, or starts one when `ref` is `undefined`. It refuses a request that `use` does not allow, before anything runs. |
 | `postedMessage(iface, input, context?)` | Checks the person's message against the profile's inputs. `iface` is `interfaceFromProfile(profile, defaultKernelScope.tools)` from `@theoremjs/agents/interface`. |
 | `messageReply({ host, opened, message, walkAway?, runner })` | Posts the message, runs the reply and writes it back. Returns the lines to stream. |
@@ -1113,6 +1146,7 @@ What the loop leaves to you:
 - The session. Every read and write names it, and the store refuses a ref from another session.
 - Gates. A profile whose tools wait for approval needs a session store that issues each gate and checks its answer. `createTheoremHandler` keeps one. With your own server, check the answer, run the call with `invokeTool`, and pass its events to `answerReply`.
 - Walking away. A message to a reply that waits on gates must name exactly `waitingCalls(conversation)` as `abandon`, and pass each call's cancelled run as `walkAway`.
+- What tools make for the person. `readerConversationHost` builds a saved conversation's `client-renderable` blocks from its calls and the tools' `clientRenderable` declarations. Pass `tools` when your tools are in a scope of your own. Default: the default scope's tools. If you read saved blocks yourself, call `withClientRenderables(blocks, tools)` from `@theoremjs/agents/interface` before `blockWithoutToolData`.
 - Tool data. When `profileShowsToolData(profile)` is `false`, give the page each line through `eventWithoutToolData` and each block of a view through `blockWithoutToolData`. All three come from `@theoremjs/agents/interface`. Drop a line or a block that either one returns as `undefined`. Do not apply them to what you save: the model's history is rebuilt from the saved transcript.
 
 On the browser side, `@theoremjs/web/client` reads what your server sends:

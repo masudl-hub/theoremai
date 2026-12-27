@@ -1,5 +1,6 @@
 import type { DecisionQuestion } from '@theoremjs/agents';
 import type {
+  ClientRenderable,
   StructuredSpec,
   ToolAuthConfig,
   ToolBackground,
@@ -45,6 +46,8 @@ export type FunctionToolRegistration = {
   background?: ToolBackground;
   /**Overrides the generic stub. */
   stubResponse?: Record<string, unknown>;
+  /** The fields of a call that are made for the person. */
+  clientRenderable?: ClientRenderable;
   /** The page answers the call: the kernel supplies the handler, and the page sends the output. */
   answeredBy?: 'page';
   /** The decision profile that reads this tool's output at `post_tool`. */

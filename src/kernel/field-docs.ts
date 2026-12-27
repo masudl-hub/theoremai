@@ -37,6 +37,8 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'guardrails.detect.*.at': 'An action per boundary, over action.',
   'guardrails.detect.*.compiled':
     'The table your patterns compile to, from compileDetect or `agents detect-compile`. Needed whenever patterns is set.',
+  'guardrails.detect.*.contentOf':
+    "Which tools' content for the person it reads: only theirs, or all but theirs. Left out, it reads everything.",
   'guardrails.detect.*.find':
     'Its own reading, for what patterns cannot say: a function that returns where the matches start and end. It runs on every text crossing a boundary the detector reads, so it returns at once.',
   'guardrails.detect.*.hint':
@@ -543,6 +545,8 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'registerTool.background.afterMs':
     'Milliseconds the body runs before the model gets its reply. A body that ends sooner answers in the turn.',
   'registerTool.category': 'A label for grouping tools; nothing reads it yet.',
+  'registerTool.clientRenderable':
+    'The fields of a call that are made for the person, such as a drawing the model writes or a question the tool returns.',
   'registerTool.conflictsWith': 'The built-in tools a builtin tool cannot run beside.',
   'registerTool.cost':
     "What one call cost, read from its output and recorded on the call's execute_tool span; it never adds to the turn's tokens. A free call is estimated with usd 0. A throw, or a cost that is not one of the three shapes, is a cost_invalid warning and records unknown.",
@@ -738,7 +742,7 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'tools.parallel':
     'true: the calls of one step run side by side, and a call whose pre_tool answers waitFor starts its body once those calls settle. Left out or false: they run one at a time, in the order the model made them. A step is the calls the model makes together in a turn, or the calls a host runs through invokeToolStep.',
   'tools.showData':
-    'false: the people in the chat see each tool call as its labelled row only. What it ran with and what it returned never reach them, an approval included: they approve the call by its `labels.request`. Left out or true: they can read both. Media a call sends them stays either way.',
+    'false: the people in the chat see each tool call as its labelled row only. What it ran with and what it returned never reach them, an approval included: they approve the call by its `labels.request`. What a tool makes for them (`clientRenderable`), such as a card of questions, still reaches them. Left out or true: they can read both. Media a call sends them stays either way.',
   'tools.t1Policy':
     'Your function that picks, at the start of each turn, which T2 tools to load up front; the rest wait for tools.t2Loader. A throw loads none up front, reported as hook_failed.',
   'tools.t2Loader':
@@ -794,6 +798,7 @@ export const EXPORT_DOCS: Readonly<Record<string, string>> = {
 /** The doc of each value of an `as const` list, keyed by the list's name, then by the value. */
 export const OPTION_DOCS: Readonly<
   Record<
+    | 'ASK_ISSUE_CODES'
     | 'AUTH_UNAUTHENTICATED_POLICIES'
     | 'BLOCKED_REPLY_ON_BLOCK'
     | 'COMPACTION_METERS'
@@ -828,6 +833,28 @@ export const OPTION_DOCS: Readonly<
     Readonly<Record<string, string>>
   >
 > = {
+  ASK_ISSUE_CODES: {
+    wrong_call: 'The response answers another call than the one waiting.',
+    skip_not_allowed: 'The response skips a card that may not be skipped.',
+    unknown_question: 'The card has no question with this id.',
+    kind_mismatch: "The answer's kind is not its question's.",
+    duplicate: 'Two answers name the same question.',
+    missing: 'A question has no answer.',
+    unknown_option: 'The answer names an option the question does not offer.',
+    repeated_option: 'An option is named twice, or in both lists of a constraint answer.',
+    one_option: 'More than one option picked where the question takes one.',
+    date_span: 'A range that ends before it starts, or two days where the question takes one date.',
+    out_of_range: "A number or date outside the question's range, or off its step.",
+    total_mismatch: 'Allocation amounts that are off its step or do not add up to its total.',
+    empty: 'A constraint answer that marks no option.',
+    upload_count: 'Fewer or more files than the question takes.',
+    upload_slot:
+      'A file put in a slot the question does not have, or in none where the question has slots.',
+    unknown_attachment:
+      'An answer names a file the message does not have, one that is not a photo or video, or one another answer names.',
+    unnamed_attachment: 'The message has a file no answer names.',
+    not_allowed: '"You decide" or "Something else" where the card does not allow it.',
+  },
   AUTH_UNAUTHENTICATED_POLICIES: {
     gate: 'The turn stops and asks the host for a credential.',
     report_to_model: "The model is told the tool isn't signed in, and the turn goes on.",

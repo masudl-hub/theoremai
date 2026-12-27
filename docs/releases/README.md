@@ -2,7 +2,7 @@
 
 Each release has notes for a builder who uses the `@theoremjs` packages and decides whether to upgrade. After reading them, the builder knows what they gain, what was wrong before, and what they must change.
 
-The notes for version `X.Y.Z` live in `docs/releases/vX.Y.Z.md`. Write them in the release pull request, beside the version bump. When the version is published, the `Publish npm` workflow posts the file as the GitHub release `vX.Y.Z`. `npm run lint:docs` fails when the version in `package.json` has no notes file, or when the file breaks the pattern below.
+The notes for version `X.Y.Z` live in `docs/releases/vX.Y.Z.md`. Write them in the release pull request, beside the version bump. When the version is published, the `Publish npm` workflow creates the GitHub release `vX.Y.Z`. That page has the Summary, Breaking Changes, and Notes sections, and a link to the whole file. `npm run lint:docs` fails when the version in `package.json` has no notes file, when the file breaks the pattern below, or when those three sections are longer than GitHub accepts (125,000 characters).
 
 ## The pattern
 

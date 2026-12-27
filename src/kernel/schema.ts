@@ -247,6 +247,7 @@ function hostDetectorFields(path: string): [string, FieldMeta][] {
     ]),
     ...patternTail(path, 'The labels’s detect.hint.own, which names the label'),
     [`${path}.find`, field('HostFind')],
+    [`${path}.contentOf`, { ...field('ContentOf'), unset: 'It reads everything' }],
   ];
 }
 /** The rows of a detector that reads with patterns: whose it reads with. */
@@ -686,6 +687,10 @@ export const EXTRA_FIELDS: Record<string, FieldMeta> = withFieldDocs({
   'registerTool.answeredBy': {
     ...field("'page'", ['page']),
     unset: 'Its handler',
+  },
+  'registerTool.clientRenderable': {
+    ...field('{ input: string[] } | { output: string[] }'),
+    unset: 'Nothing is made for the person',
   },
   'registerTool.steps': {
     ...field('Record<string, ToolStepDef>'),

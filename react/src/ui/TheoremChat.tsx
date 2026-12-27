@@ -18,7 +18,7 @@ import {
   removeComposerPendingMessage,
 } from '@theoremjs/agents/interface';
 import type { JsonObject } from '@theoremjs/agents/kernel';
-import type { ChatController, PageTools, StatedTurn } from '@theoremjs/web/client';
+import type { ChatController, NotSentMessage, PageTools, StatedTurn } from '@theoremjs/web/client';
 import {
   type ConversationView,
   createHttpTransport,
@@ -44,7 +44,12 @@ import {
 } from '../hooks/use-theorem-chat.ts';
 import { useTheoremInterface } from '../hooks/use-theorem-interface.ts';
 import type { AnotherDeviceCaptureOptions } from './AnotherDeviceCaptureDialog.tsx';
-import type { ComposerInputComponent } from './ChatComposerBar.tsx';
+import type { AskComposerOptions } from './AskComposer.tsx';
+import type {
+  ChatComposerBarProps,
+  ComposerInputComponent,
+  ComposerVoice,
+} from './ChatComposerBar.tsx';
 import { ChatComposerBar, type ComposerLayout } from './ChatComposerBar.tsx';
 import type { ComposerPill, ComposerPillWords, ComposerTrayChevron } from './ChatComposerRow.tsx';
 import { ChatTranscript, type ChatTranscriptProps } from './ChatTranscript.tsx';
@@ -172,9 +177,20 @@ export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
   initialVoice?: readonly File[];
   /**
    * The messages the composer starts with set aside: queued, stashed or steering, as
-   * `createComposerPendingMessage` makes them. Read once, when the chat mounts.
+   * `createComposerPendingMessage` makes them, or `keptPending` kept them before a reload. A queued
+   * one sends once the chat has read the conversation and is idle. Read once, when the chat mounts.
    */
   initialPending?: readonly ComposerPendingMessage[];
+  /**
+   * The messages the transcript starts with Not sent, as `ChatState.outgoing` held them before a
+   * reload. Read once, when the chat mounts.
+   */
+  initialNotSent?: readonly NotSentMessage[];
+  /**
+   * The id a message the host saved was sent under, read from the `host` of its blocks. A message
+   * on its way, or Not sent, leaves the transcript once the host shows its own copy.
+   */
+  sentIdOf?: (host: JsonObject) => string | undefined;
   /**
    * Called with each new ref the host issues for the conversation: once the message posts, and
    * again as the reply's runs are saved. Keep the latest to resume the chat later. `undefined`
@@ -189,6 +205,12 @@ export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
    * through `chatRef`. Gates are still answered in the transcript. Default `true`.
    */
   composer?: boolean;
+  /**
+   * The card of questions the composer grows into once the reply asks the person
+   * (`ask_user_question`), while the reply may go on: its fields, slots, styles and picture
+   * upload. `false` keeps the composer, and the person answers in words.
+   */
+  ask?: false | AskComposerOptions;
   /**
    * How the composer is laid out: `stacked` (default), Astryx's composer with the field above its
    * controls; or `row`, the field and its buttons on one line, with a pill row above it for the
@@ -207,12 +229,16 @@ export type TheoremChatProps<Host extends JsonObject = JsonObject> = {
   renderRef?: (ref: UserRef) => ReactNode;
   /** Stands in for the send button while the composer is empty; see `ChatComposerBarProps.emptyAction`. */
   composerEmptyAction?: ReactNode;
-  /** Draws the composer's problem in place of Theorem's; see `ChatComposerBarProps.renderStatus`. */
-  renderComposerStatus?: (status: ChatComposerStatus) => ReactNode;
+  /** Draws the composer's status in place of Theorem's; see `ChatComposerBarProps.renderStatus`. */
+  renderComposerStatus?: ChatComposerBarProps['renderStatus'];
   /** Draws the words of the composer's pills; see `ChatComposerBarProps.renderPillWords`. */
   renderComposerPillWords?: (said: ComposerPillWords) => ReactNode;
+  /** Draws the composer's voice note, recording and waiting; see `ChatComposerBarProps.renderVoice`. */
+  renderComposerVoice?: (voice: ComposerVoice) => ReactNode;
   /** The line under the composer; see `ChatComposerBarProps.footnote`. */
   composerFootnote?: ReactNode;
+  /** The host's own status over the composer, which holds no send; see `ChatComposerBarProps.notice`. */
+  composerNotice?: ChatComposerStatus | null;
   /** Photos and videos taken on another device; see `ChatComposerBarProps.anotherDevice`. */
   anotherDevice?: AnotherDeviceCaptureOptions;
   /**
@@ -313,22 +339,31 @@ export type TheoremChatComposerProps = {
   trayChevron?: ComposerTrayChevron;
   /** Stands in for the send button while the composer is empty; see `ChatComposerBarProps.emptyAction`. */
   emptyAction?: ReactNode;
-  /** Draws the composer's problem in place of Theorem's; see `ChatComposerBarProps.renderStatus`. */
-  renderStatus?: (status: ChatComposerStatus) => ReactNode;
+  /** Draws the composer's status in place of Theorem's; see `ChatComposerBarProps.renderStatus`. */
+  renderStatus?: ChatComposerBarProps['renderStatus'];
   /** Draws the words of the composer's pills; see `ChatComposerBarProps.renderPillWords`. */
   renderPillWords?: (said: ComposerPillWords) => ReactNode;
+  /** Draws the composer's voice note, recording and waiting; see `ChatComposerBarProps.renderVoice`. */
+  renderVoice?: (voice: ComposerVoice) => ReactNode;
   /** The line under the composer; see `ChatComposerBarProps.footnote`. */
   footnote?: ReactNode;
+  /** The host's own status, which holds no send; see `ChatComposerBarProps.notice`. */
+  notice?: ChatComposerStatus | null;
   /** Photos and videos taken on another device; see `ChatComposerBarProps.anotherDevice`. */
   anotherDevice?: AnotherDeviceCaptureOptions;
   /** How a background pill's tool label is cased; see `TheoremChatProps.toolLabelCase`. */
   toolLabelCase?: ToolLabelCase;
+  /**
+   * The card of questions, when the conversation waits on one (`chat.asked`): the composer grows
+   * into it and back. `false` keeps the composer, and the person answers in words.
+   */
+  ask?: AskComposerOptions | false;
 };
 
 /**
  * The composer bound to a chat: drafts, files, voice, the pending queue, send and stop, and the
- * working pill on the chat's turn clock. Place it anywhere; `TheoremChat` is built from it and
- * `TheoremChatTranscript`.
+ * working pill on the chat's turn clock, and the card of questions it grows into. Place it
+ * anywhere; `TheoremChat` is built from it and `TheoremChatTranscript`.
  */
 export function TheoremChatComposer({
   chat,
@@ -345,17 +380,34 @@ export function TheoremChatComposer({
   emptyAction,
   renderStatus,
   renderPillWords,
+  renderVoice,
   footnote,
+  notice,
   toolLabelCase,
   anotherDevice,
+  ask,
 }: TheoremChatComposerProps) {
   const { draftText, draftParts } = useChatDraft(chat.controller);
+  const { asked, handleAnswer } = chat;
   return (
     <ChatComposerBar
+      ask={
+        ask !== false && asked
+          ? {
+              ...ask,
+              asked,
+              onAnswer: ({ response, files }) => {
+                void handleAnswer(response, files);
+              },
+            }
+          : undefined
+      }
       emptyAction={emptyAction}
       renderStatus={renderStatus}
       renderPillWords={renderPillWords}
+      renderVoice={renderVoice}
       footnote={footnote}
+      notice={notice}
       anotherDevice={anotherDevice}
       toolLabelCase={toolLabelCase}
       iface={iface}
@@ -370,6 +422,7 @@ export function TheoremChatComposer({
       pendingMessages={chat.pendingMessages}
       issues={chat.issues}
       phase={chat.phase}
+      held={chat.held}
       failure={chat.failure}
       selectedModel={chat.session.selectedModel}
       selectedEffort={chat.session.selectedEffort}
@@ -450,6 +503,7 @@ function ChatBodyComposer({
     return (
       <TheoremChatComposer
         chat={chat}
+        ask={body.ask}
         iface={body.iface}
         placeholder={body.placeholder}
         inputRef={inputRef}
@@ -462,7 +516,9 @@ function ChatBodyComposer({
         emptyAction={body.composerEmptyAction}
         renderStatus={body.renderComposerStatus}
         renderPillWords={body.renderComposerPillWords}
+        renderVoice={body.renderComposerVoice}
         footnote={body.composerFootnote}
+        notice={body.composerNotice}
         anotherDevice={body.anotherDevice}
       />
     );
@@ -488,6 +544,8 @@ function ChatBody<Host extends JsonObject>(props: ChatBodyProps<Host>) {
     initialFiles,
     initialVoice,
     initialPending,
+    initialNotSent,
+    sentIdOf,
     onConversationChange,
     chatRef,
     refText,
@@ -510,6 +568,8 @@ function ChatBody<Host extends JsonObject>(props: ChatBodyProps<Host>) {
     initialFiles,
     initialVoice,
     initialPending,
+    initialNotSent,
+    sentIdOf,
     onConversationChange,
     options,
     onOptionsChange,
@@ -673,6 +733,10 @@ export type TheoremChatTranscriptProps<Host extends JsonObject = JsonObject> = O
   | 'handle'
   | 'streaming'
   | 'delivery'
+  | 'outgoing'
+  | 'pendingMessages'
+  | 'onRetry'
+  | 'onEdit'
   | 'answering'
   | 'clock'
   | 'onToolDecision'
@@ -724,6 +788,11 @@ export function TheoremChatTranscript<Host extends JsonObject = JsonObject>({
       blocks={blocks}
       streaming={chat.streaming}
       delivery={chat.delivery}
+      outgoing={chat.outgoing}
+      pendingMessages={chat.pendingMessages}
+      // why: While the host holds sends, a Not sent message waits with Retry off; Edit still works.
+      onRetry={chat.held ? undefined : (id) => void chat.controller.retry(id)}
+      onEdit={(id) => void chat.controller.edit(id)}
       answering={chat.answering}
       clock={chat.turnClock}
       earlier={chat.earlier}

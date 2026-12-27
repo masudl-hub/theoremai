@@ -456,6 +456,19 @@ export const THEOREM_UI_CATALOG = {
     defaultMessage: 'failed',
     description: 'Message status: the turn failed. The reason shows on hover.',
   },
+  '@theorem.transcript.not_sent': {
+    defaultMessage: 'Not sent',
+    description:
+      "Status under the person's message the host never took. Why follows it, then Retry and Edit.",
+  },
+  '@theorem.transcript.retry': {
+    defaultMessage: 'Retry',
+    description: 'Sends a Not sent message again.',
+  },
+  '@theorem.transcript.edit': {
+    defaultMessage: 'Edit',
+    description: 'Moves a Not sent message back into the composer, out of the transcript.',
+  },
   '@theorem.transcript.generated_image': {
     defaultMessage: 'Generated image',
     description: 'Alt text for a generated image.',
@@ -621,6 +634,135 @@ export const THEOREM_UI_CATALOG = {
     defaultMessage: '{minutes}m {seconds}s',
     description: 'Minutes and seconds.',
     params: ['minutes', 'seconds'],
+  },
+
+  '@theorem.ask.skip': {
+    defaultMessage: 'Skip and continue',
+    description: 'The question card button that skips the questions.',
+  },
+  '@theorem.ask.back': {
+    defaultMessage: 'Back',
+    description: "The question card's link to the question before.",
+  },
+  '@theorem.ask.next': {
+    defaultMessage: 'Next',
+    description: 'The question card button to the next question.',
+  },
+  '@theorem.ask.agent_decides': {
+    defaultMessage: 'You decide',
+    description: 'The question card button that leaves the question on screen to the agent.',
+  },
+  '@theorem.ask.submit': {
+    defaultMessage: 'Send answers',
+    description: "The question card's send button, when the card names none of its own.",
+  },
+  '@theorem.ask.progress': {
+    defaultMessage: '{step}/{count}',
+    description: 'Which question of the card is on screen.',
+    params: ['step', 'count'],
+  },
+  '@theorem.ask.something_else': {
+    defaultMessage: 'Something else',
+    description: "The label of the field for the person's own words, when the host shows it.",
+  },
+  '@theorem.ask.something_else_placeholder': {
+    defaultMessage: 'Something else…',
+    description: "The empty field for the person's own words, under a question's choices.",
+  },
+  '@theorem.ask.answer': {
+    defaultMessage: 'Your answer',
+    description: 'The empty field of a question answered in words.',
+  },
+  '@theorem.ask.hard': {
+    defaultMessage: 'Hard',
+    description: 'Marks a constraint the agent must never break.',
+  },
+  '@theorem.ask.soft': {
+    defaultMessage: 'Soft',
+    description: 'Marks a constraint the agent should keep when it can.',
+  },
+  '@theorem.ask.invalid': {
+    defaultMessage: 'Answer this to go on.',
+    description: 'Under a question with no answer yet, after the person tried to go on.',
+  },
+
+  '@theorem.ask.less': {
+    defaultMessage: 'Less',
+    description: 'The question card button that takes one step off a number.',
+  },
+  '@theorem.ask.more': {
+    defaultMessage: 'More',
+    description: 'The question card button that adds one step to a number.',
+  },
+  '@theorem.ask.range': {
+    defaultMessage: '{min} to {max}',
+    description: 'Under a number question: the numbers it takes.',
+    params: ['min', 'max'],
+  },
+  '@theorem.ask.remove': {
+    defaultMessage: 'Remove',
+    description: 'Takes a choice out of a ranking.',
+  },
+  '@theorem.ask.not_ranked': {
+    defaultMessage: 'Not ranked yet',
+    description: 'In a ranking question, the line between the ranked choices and the rest.',
+  },
+  '@theorem.ask.left': {
+    defaultMessage: '{left} left to place',
+    description:
+      'In an allocation question, in place of "Placed", after the person tried to go on with some still to give out.',
+    params: ['left'],
+  },
+  '@theorem.ask.placed': {
+    defaultMessage: 'Placed',
+    description: 'Above an allocation question: how much is given out.',
+  },
+  '@theorem.ask.placed_of': {
+    defaultMessage: '{placed} of {total}',
+    description: 'How much of an allocation question is given out, of its total.',
+    params: ['placed', 'total'],
+  },
+  '@theorem.ask.files_count': {
+    defaultMessage: '{count} of {max}',
+    description: 'How many photos and videos an upload question holds, of the most it takes.',
+    params: ['count', 'max'],
+  },
+  '@theorem.ask.files_required': {
+    defaultMessage: '{min} required',
+    description: 'The fewest photos and videos an upload question takes.',
+    params: ['min'],
+  },
+  '@theorem.ask.row_asking': {
+    defaultMessage: 'Asking about {title}',
+    description:
+      'The row of the call that asked, while its card waits for the person: the card\'s title, which follows "about".',
+    params: ['title'],
+  },
+  '@theorem.ask.row_asked': {
+    defaultMessage: 'Asked about {title}',
+    description:
+      'The row of the call that asked, once the card has an answer or was skipped: the card\'s title, which follows "about".',
+    params: ['title'],
+  },
+  '@theorem.ask.answer_date_range': {
+    defaultMessage: '{start} to {end}',
+    description:
+      'A range of days the person picked, under the call that asked: each day as `askDate` reads it.',
+    params: ['start', 'end'],
+  },
+  '@theorem.ask.skipped': {
+    defaultMessage: 'Skipped',
+    description:
+      'Under the call that asked, in place of the answers, when the person skipped the card.',
+  },
+  '@theorem.ask.drop_files': {
+    defaultMessage: 'Drop photos or videos here',
+    description: "An upload question's empty place for photos and videos.",
+  },
+  '@theorem.ask.no_files': {
+    defaultMessage: "Photos and videos can't be added here",
+    description:
+      "An upload question's place for files when the chat's profile takes no photos or videos.",
   },
 
   '@theorem.gate.approval.title': {

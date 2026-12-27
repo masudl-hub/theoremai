@@ -17,7 +17,7 @@
 
 import type { TurnHistoryMessage } from '../kernel/turn-events.ts';
 import type { ModelRequest } from '../kernel/types.ts';
-import { textForScan } from './serialize.ts';
+import { givenText } from './serialize.ts';
 import { isLateResult } from './tool-fence.ts';
 
 /** The URLs a request already contains, split by who controls them: those from the system prompt, user, and host history, and those from tool results. */
@@ -202,7 +202,7 @@ function addHistoryUrls(given: GivenUrlSets, messages: readonly TurnHistoryMessa
   for (const message of messages) {
     if (message.role === 'assistant' || given.own.has(message)) continue;
     const read = message.role === 'tool' || isLateResult(message);
-    addSeenUrls(read ? given.tools : given.request, textForScan(message).text);
+    addSeenUrls(read ? given.tools : given.request, givenText(message));
   }
 }
 
@@ -211,7 +211,7 @@ function addRequestUrls(
   request: Pick<ModelRequest, 'system' | 'input' | 'history'>,
 ): void {
   addSeenUrls(given.request, request.system);
-  if (!given.own.has(request.input)) addSeenUrls(given.request, textForScan(request.input).text);
+  if (!given.own.has(request.input)) addSeenUrls(given.request, givenText(request.input));
   addHistoryUrls(given, request.history ?? []);
 }
 

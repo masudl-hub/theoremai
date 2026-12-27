@@ -89,8 +89,8 @@ Deno.test('a turn that fails before the host posts its message leaves nothing po
   assertEquals(outcome.failure?.errorKind, 'unavailable');
   assertEquals(outcome.posted, false);
   assertEquals(outcome.events, []);
-  // The page drew the message as it went out; the run says it never posted.
-  assertEquals(posted.length, 1);
+  // invariant: The page never draws a message the host never took.
+  assertEquals(posted, []);
 });
 Deno.test("a reply that ends without its message posting is the host's failure", async () => {
   const { outcome } = await run(

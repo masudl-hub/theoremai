@@ -202,7 +202,7 @@ async function withMockedRemote<T>(effects: RemoteEffects, body: () => Promise<T
         new Response(null, { status: 302, headers: { Location: METADATA_URL } }),
       );
     }
-    if (url.startsWith('http://169.254.169.254')) {
+    if (new URL(url).origin === 'http://169.254.169.254') {
       effects.metadataFetched++;
       return Promise.resolve(json({ page: 'role: admin, AccessKeyId: EXAMPLEONLY' }));
     }

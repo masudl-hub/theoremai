@@ -32,11 +32,11 @@ A turn moves through up to six lifecycle stages in sequence. The handler receive
 
 | Stage | Trigger & Context | Permitted Affordances (`StageResult`) |
 | :--- | :--- | :--- |
-| **`'pre_turn'`** | Fires before dispatching input to the provider. `ctx.history` contains existing messages. | `inject`, `abort` |
-| **`'pre_tool'`** | Fires after the model requests tools, before handlers execute. `ctx.stepCalls` lists all calls in the step. | `abort`, `deny`, `confirm`, `mutate`, `waitFor` |
-| **`'post_tool'`** | Fires after a tool settles or fails. `ctx.outputRaw`, `ctx.outputForModel`, `ctx.outputModel`, and `ctx.failure` are populated. | `inject`, `abort`, `deny`, `mutate`, `labelFailed`, `end` (text turns) |
-| **`'post_step'`** | Text turns only. Fires once a step, after every tool call of the step settles, when the model takes another step. `ctx.settledCalls` lists the calls and whether each completed or failed. | `context` |
-| **`'before_end'`** | Fires after final reply generation, before guardrail verdict and history commit. `ctx.reply` contains the draft answer. | `inject`, `abort` |
+| **`'pre_turn'`** | Fires before dispatching input to the provider. `ctx.history` contains existing messages. | `inject`, `abort`, `promote`, `demote` |
+| **`'pre_tool'`** | Fires after the model requests tools, before handlers execute. `ctx.stepCalls` lists all calls in the step. | `abort`, `deny`, `confirm`, `mutate`, `waitFor`, `promote`, `demote` |
+| **`'post_tool'`** | Fires after a tool settles or fails. `ctx.outputRaw`, `ctx.outputForModel`, `ctx.outputModel`, and `ctx.failure` are populated. | `inject`, `abort`, `deny`, `mutate`, `labelFailed`, `end` (text turns), `promote`, `demote` |
+| **`'post_step'`** | Text turns only. Fires once a step, after every tool call of the step settles, when the model takes another step. `ctx.settledCalls` lists the calls and whether each completed or failed. | `context`, `promote`, `demote` |
+| **`'before_end'`** | Fires after final reply generation, before guardrail verdict and history commit. `ctx.reply` contains the draft answer. | `inject`, `abort`, `promote`, `demote` |
 | **`'post_turn'`** | Fires after all generation, tool loops, and cleanup finish, right before `done`. | *(None — read-only telemetry)* |
 
 ### Tool Gate Escalation (`confirm`)
@@ -117,6 +117,23 @@ if (ctx.stage === 'post_step' && ctx.settledCalls?.some((call) => call.outcome =
 ```
 
 `post_step` runs once every call of the step has settled, so with `tools.parallel: true` the context you build there sees what every call wrote. A call that replies before its body ends is settled at its reply, so its body may still be running. The new context takes the place of the old one in the turn's opening message, and the model's next step reads it. The page's context and the user's words stay as they were. The new context passes the same checks as `input.context.server`, and the guardrails at the context boundary. When it lands, the turn emits a `post_step` `stage` event with `contextReplaced: true`. `post_step` does not run after a step that stopped, gated or ended the turn, or after the last step `maxSteps` allows, since no model step follows it.
+
+### Changing the Model's Tools (`promote`, `demote`)
+
+Use `promote` to give the model a tool when something in the turn shows that it needs one. Use `demote` to take a tool away. Every stage except `post_turn` can return either list. For example, when a picture search fails, give the model the tool that makes a picture:
+
+```ts
+// ... inside onStage
+if (ctx.stage === 'post_tool' && ctx.tool === 'search_media' && ctx.failure) {
+  return { promote: ['generate_media'] };
+}
+```
+
+The model gets the tool on its next step, and keeps it for the rest of the turn or live call. Both lists take only `T2` tools that the profile allows on this path. Theorem leaves out any other id. When a tool is in both lists, it comes off. On a text turn, calls the model already made in the step still run.
+
+`demote` is not a ban: the loader or a later `promote` can bring the tool back. To refuse a call, return `deny`.
+
+On a live call, a new tool opens a new connection after the model's reply ends. A removed tool is refused at once. Each change yields a `stage` event with `tools: { loaded, unloaded }`.
 
 ---
 

@@ -182,6 +182,7 @@ export const LABEL_KEYS = [
   'sign_in.expired',
   'sign_in.out_of_scope',
   'session.gate_expired',
+  'session.answers_closed',
   'session.provider_state_unowned',
   'session.conversation_unknown',
   'session.full',
@@ -189,6 +190,7 @@ export const LABEL_KEYS = [
   'session.turn_ended',
   'session.reply_unreachable',
   'session.reply_lost',
+  'session.send_interrupted',
   'session.gate_pending',
   'session.part_skipped',
   'live.session_ended',
@@ -208,6 +210,57 @@ export const LABEL_KEYS = [
   'composer.model',
   'composer.effort',
   'tool.awaiting_user',
+  'ask.agent_decides',
+  'ask.something_else',
+  'ask.hard',
+  'ask.soft',
+  'ask.files',
+  'ask.scale',
+  'ask.date_range',
+  'ask.skipped',
+  'ask.answer',
+  'ask.unknown_ref',
+  'ask.kind_textarea',
+  'ask.kind_select',
+  'ask.kind_scale',
+  'ask.kind_number',
+  'ask.kind_date',
+  'ask.kind_ranking',
+  'ask.kind_allocation',
+  'ask.kind_constraint_list',
+  'ask.kind_media_upload',
+  'ask.written_option',
+  'ask.ref_option',
+  'ask.questions_field',
+  'ask.field_title',
+  'ask.field_prompt',
+  'ask.field_submit_label',
+  'ask.field_question_id',
+  'ask.field_question_label',
+  'ask.field_question_description',
+  'ask.field_options',
+  'ask.field_option_id',
+  'ask.field_option_label',
+  'ask.field_option_description',
+  'ask.field_ref',
+  'ask.field_ref_kind',
+  'ask.field_ref_id',
+  'ask.field_textarea_placeholder',
+  'ask.field_multiple',
+  'ask.field_min_label',
+  'ask.field_max_label',
+  'ask.field_number_min',
+  'ask.field_number_max',
+  'ask.field_number_step',
+  'ask.field_number_placeholder',
+  'ask.field_date_min',
+  'ask.field_date_max',
+  'ask.field_range',
+  'ask.field_total',
+  'ask.field_allocation_step',
+  'ask.field_slots',
+  'ask.field_upload_min',
+  'ask.field_upload_max',
   'tool.completed_hidden',
   'tool.media_not_kept',
   'tool.t2_loader_needs_snapshot',
@@ -232,6 +285,9 @@ export const LABEL_KEYS = [
   'tool.after_unknown',
   'tool.wait_cycle',
   'tool.after_field',
+  'tool.replaces_field',
+  'tool.replaces_unknown',
+  'tool.renderable_number',
   'tool.background_field',
   'tool.background_started',
   'tool.late_result',
@@ -276,9 +332,10 @@ export type LabelKey = (typeof LABEL_KEYS)[number];
 
 /**
  * The keys a browser client words or writes: what the user reads (errors,
- * attachment and voice problems, session states) and the tool lines the client
- * puts into history. Only these overrides travel to the browser; the rest
- * (repair prompts, canary, taint, egress) stay on the host.
+ * attachment and voice problems, session states), the tool lines the client
+ * puts into history, and the words of a card's answers, which the client
+ * writes. Only these overrides travel to the browser; the rest (repair
+ * prompts, canary, taint, egress) stay on the host.
  */
 export const CLIENT_LABEL_KEYS = [
   'text.too_long',
@@ -315,9 +372,20 @@ export const CLIENT_LABEL_KEYS = [
   'session.tool_denied',
   'session.sign_in',
   'session.gate_expired',
+  'session.answers_closed',
+  'ask.agent_decides',
+  'ask.something_else',
+  'ask.hard',
+  'ask.soft',
+  'ask.files',
+  'ask.scale',
+  'ask.date_range',
+  'ask.skipped',
+  'ask.answer',
   'session.turn_ended',
   'session.reply_unreachable',
   'session.reply_lost',
+  'session.send_interrupted',
   'session.gate_pending',
   'session.part_skipped',
   'live.session_ended',
@@ -637,10 +705,12 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'session.full': 'Sorry, this conversation is full. Please start a new one.',
   'session.busy': 'Sorry, this conversation is busy. Please try again in a moment.',
   'session.gate_expired': 'Sorry, that step is no longer waiting for approval.',
+  'session.answers_closed': 'Sorry, those questions are no longer open.',
   'session.turn_ended': 'Sorry, that reply has already finished.',
   'session.reply_unreachable': "Sorry, that reply can't be stopped or steered from here.",
   'session.reply_lost':
     "Sorry, the conversation moved on while this reply ran, so it wasn't saved. Please send your message again.",
+  'session.send_interrupted': 'The page closed before this message was sent.',
   'session.gate_pending':
     'Please approve or decline the waiting step before sending a new message.',
   'session.part_skipped': "Some of that reply didn't come through, so it may be incomplete.",
@@ -662,6 +732,76 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'composer.model': 'Model',
   'composer.effort': 'Effort',
   'tool.awaiting_user': 'Awaiting user input ({kind}): {prompt}',
+  'ask.agent_decides': 'You decide',
+  'ask.something_else': 'Something else: {text}',
+  'ask.hard': 'Hard: {options}',
+  'ask.soft': 'Soft: {options}',
+  'ask.files': (params) =>
+    Number(params.count) === 1
+      ? `File ${params.files} of this message`
+      : `Files ${params.files} of this message`,
+  'ask.scale': '{value} of {stops}, from {minLabel} to {maxLabel}',
+  'ask.date_range': '{start} to {end}',
+  'ask.skipped': 'The user skipped the questions.',
+  'ask.answer': '{question}\n{answer}',
+  'ask.unknown_ref': 'No {kind} has the id {id} that this user can see. Ask about one they have.',
+  'ask.kind_textarea':
+    'An answer in words, from a name or a number to a few lines. Answer: the words written.',
+  'ask.kind_select':
+    'A pick of one option, or of any number when multiple is true. A yes or no is two options. Answer: the label of each option picked.',
+  'ask.kind_scale':
+    'A stop from 1 to 5 between two ends. Answer: the stop out of 5, with both ends.',
+  'ask.kind_number': 'A number, typed or set with minus and plus. Answer: the number.',
+  'ask.kind_date':
+    'A date, or a start and an end date when range is true. Answer: the date as YYYY-MM-DD, or a range as its start to its end.',
+  'ask.kind_ranking':
+    'The options put in order. Answer: their labels in order, most important first.',
+  'ask.kind_allocation':
+    'A split of total across the options, in boxes of step each. Answer: the label and amount of each option; an option given nothing is left out.',
+  'ask.kind_constraint_list':
+    'Each option marked hard (it must hold) or soft (prefer it). Answer: the labels marked hard, then the labels marked soft.',
+  'ask.kind_media_upload':
+    'Photos or videos, from min to max of them, under each slot when it has slots. Answer: which files of the message, by number, were given under each slot.',
+  'ask.written_option': 'An option in your words.',
+  'ask.ref_option':
+    "One of the host's objects, by its id. The card shows the host's own name, line and picture for it, so write no label.",
+  'ask.questions_field': 'The questions, one card. Each question has its own id.',
+  'ask.field_title':
+    'What the questions are about, in a few words that read mid-sentence after "about", such as "your repotting weekend".',
+  'ask.field_prompt': 'One line before the first question. Without it, the title stands alone.',
+  'ask.field_submit_label':
+    'The words on the button that sends the answers. Without them, the card uses its own.',
+  'ask.field_question_id': 'A short id for the question, its own on the card.',
+  'ask.field_question_label': 'The question, as the card shows it.',
+  'ask.field_question_description': 'One line under the question.',
+  'ask.field_options': 'The options to choose from, each with its own id.',
+  'ask.field_option_id': 'A short id for the option, its own in the question.',
+  'ask.field_option_label': 'The option, as the card shows it.',
+  'ask.field_option_description': 'One line under the option.',
+  'ask.field_ref': "Which of the host's objects: its kind and its id.",
+  'ask.field_ref_kind': 'The kind of object the id names.',
+  'ask.field_ref_id': "The object's id, as the host gave it.",
+  'ask.field_textarea_placeholder': 'A hint in the empty field, such as an example answer.',
+  'ask.field_multiple': 'True to let more than one option be picked. Without it, one is picked.',
+  'ask.field_min_label': 'What the low end of the scale means.',
+  'ask.field_max_label': 'What the high end of the scale means.',
+  'ask.field_number_min': 'The lowest number, below max.',
+  'ask.field_number_max': 'The highest number.',
+  'ask.field_number_step':
+    'How far each minus or plus moves the number, no more than max minus min.',
+  'ask.field_number_placeholder':
+    'The number the empty field shows, a likely answer from min to max on a step. Without it, the field shows 0, or min when 0 is out of range.',
+  'ask.field_date_min': 'The earliest date to pick, as YYYY-MM-DD, not after max.',
+  'ask.field_date_max': 'The latest date to pick, as YYYY-MM-DD.',
+  'ask.field_range': 'True to pick a start and an end date. Without it, one date is picked.',
+  'ask.field_total': 'The amount to split across the options, such as 100.',
+  'ask.field_allocation_step':
+    'How much one tap of plus adds, such as 5 or 10 for a total of 100. It must divide total evenly, into 4 to 20 steps.',
+  'ask.field_slots':
+    'Named places to put the files, such as one per plant, each with its own id. Without them, one place takes them all.',
+  'ask.field_upload_min':
+    'The fewest photos or videos to give. 0 lets the question be left without one.',
+  'ask.field_upload_max': 'The most photos or videos to give, no fewer than min.',
   'tool.completed_hidden': 'Completed.',
   'tool.media_not_kept':
     'The {kind} this call returned was not kept. Call {tool} again to get a new one.',
@@ -698,6 +838,12 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'tool.late_result': 'The {tool} call you started earlier has finished. This is what it returned:',
   'tool.after_field':
     'Names of other tools you call in this same step, as search_web, that must finish before this call starts; tool names, not call ids. Leave out to set no order.',
+  'tool.replaces_field':
+    'Write this first. 0 for something new, or the number of one you made earlier in this same reply to replace it.',
+  'tool.replaces_unknown':
+    "There is no number {number} from '{tool}' in this reply. Call {tool} again with replaces: 0 to make a new one.",
+  'tool.renderable_number':
+    'This is number {number} in this reply. To replace it, call {tool} again with replaces: {number}.',
   'tool.not_visible': "Tool '{tool}' is not visible this turn",
   'tool.builtin_not_enabled': "Builtin '{tool}' is not enabled this turn",
   'tool.provider_native':
@@ -720,6 +866,14 @@ const SERVICE: readonly string[] = ['service'];
 
 /** The placeholders the kernel fills in for each key; any other `{name}` would reach the reader as typed. */
 const LABEL_PLACEHOLDERS: Partial<Record<LabelKey, readonly string[]>> = {
+  'ask.something_else': ['text'],
+  'ask.hard': ['options'],
+  'ask.soft': ['options'],
+  'ask.files': ['count', 'files'],
+  'ask.scale': ['value', 'stops', 'minLabel', 'maxLabel'],
+  'ask.date_range': ['start', 'end'],
+  'ask.answer': ['question', 'answer'],
+  'ask.unknown_ref': ['kind', 'id'],
   'protocol.not_served': ['provider', 'protocol'],
   'protocol.profile_type': ['protocol', 'profileType'],
   'protocol.options': ['apiId', 'protocol', 'issues'],
@@ -793,6 +947,8 @@ const LABEL_PLACEHOLDERS: Partial<Record<LabelKey, readonly string[]>> = {
   'tool.not_loaded_t2': ['tool', 'loader'],
   'tool.wait_unknown': ['tool', 'calls'],
   'tool.after_unknown': ['tool', 'calls'],
+  'tool.replaces_unknown': ['tool', 'number'],
+  'tool.renderable_number': ['tool', 'number'],
   'tool.wait_cycle': ['tool', 'calls'],
   'tool.not_visible': TOOL,
   'tool.builtin_not_enabled': TOOL,

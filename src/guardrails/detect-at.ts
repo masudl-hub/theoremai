@@ -23,7 +23,7 @@ import { imageLeakSpans, linkLeakSpans, type UrlScope } from './egress-urls.ts';
 import { describeError } from './error.ts';
 import type { GuardrailEvent, GuardrailHit } from './event-schemas.ts';
 import { CANARY_HIT, hitFromSpan, promptEchoHit } from './hits.ts';
-import type { HostMatcher } from './host-patterns.ts';
+import { type HostMatcher, matchersId } from './host-patterns.ts';
 import { injectionSpans } from './injection.ts';
 import { promptEchoRanges } from './prompt-echo.ts';
 import { DETECT_RULES, detectRule } from './rules.ts';
@@ -95,6 +95,8 @@ interface DetectScope extends LeakScope, Pick<GuardrailContext, 'givenUrls' | 'o
   callable?: readonly string[];
   /** Set where a tool's output or error is read: `injection` also reads it for orders aimed at the agent. */
   fromTool?: boolean;
+  /** The tool whose content for the person is read (`clientRenderable`), for a host's `contentOf`. */
+  tool?: string;
 }
 
 const NO_SCOPE: DetectScope = {};
@@ -330,9 +332,18 @@ function hostReader(host: HostDetector, boundary: Boundary, chosen: Reader['chos
   };
 }
 
-/** The host's own detectors that read `boundary`. */
-function hostAt(boundary: Boundary, detect: ResolvedDetect): HostDetector[] {
-  return (detect.host ?? []).filter(({ actions }) => actions[boundary] !== 'ignore');
+/** Whether a host's detector reads what `tool` makes for the person; `undefined` is no tool's content. */
+function readsContent({ contentOf }: HostDetector, tool?: string): boolean {
+  if (!contentOf) return true;
+  if ('only' in contentOf) return tool !== undefined && contentOf.only.includes(tool);
+  return tool === undefined || !contentOf.except.includes(tool);
+}
+
+/** The host's own detectors that read `boundary` in `scope`; in any scope when it is left out. */
+function hostAt(boundary: Boundary, detect: ResolvedDetect, scope?: DetectScope): HostDetector[] {
+  return (detect.host ?? []).filter(
+    (host) => host.actions[boundary] !== 'ignore' && (!scope || readsContent(host, scope.tool)),
+  );
 }
 
 /** Whether `boundary` is where a tool's output or error reaches the model. */
@@ -361,7 +372,7 @@ function readersAt(
       hit: (text, span) => hitOf(detector, text, span),
     });
   }
-  for (const host of hostAt(boundary, detect)) {
+  for (const host of hostAt(boundary, detect, scope)) {
     readers.push(hostReader(host, boundary, host.actions[boundary] as Reader['chosen']));
   }
   return keys ? readers.filter(({ key }) => keys.includes(key)) : readers;
@@ -446,8 +457,8 @@ function hasPart(detector: Detector, scope: DetectScope): boolean {
 }
 
 /**
- * Whether any detector reads one of `boundaries`. Given the turn's `scope`, a
- * detector whose part is absent does not count: it has nothing to find.
+ * Whether any detector reads one of `boundaries`. Given the turn's scope, a
+ * detector whose part is absent does not count, nor a host's that does not read its tool's content.
  */
 function detectReads(
   boundaries: readonly Boundary[],
@@ -456,7 +467,7 @@ function detectReads(
 ): boolean {
   return boundaries.some(
     (boundary) =>
-      hostAt(boundary, detect).length > 0 ||
+      hostAt(boundary, detect, scope).length > 0 ||
       detectorsAt(boundary, detect).some((detector) => !scope || hasPart(detector, scope)),
   );
 }
@@ -561,36 +572,59 @@ function redactDetectors(text: string, detectors: readonly Detector[]): string {
 /** Whose patterns clean a stored trace: what the turn reads with (`true`), or the sides named. */
 type StoredSides = true | { theorem: boolean; host: boolean };
 
+/** One reading of the texts a trace stores. */
+interface StoredReading {
+  spans(text: string): RedactSpan[];
+  /**
+   * Everything `spans` answers by, besides the text: two readings with one key find the same.
+   * Absent when a host's `find` reads, since only the host knows what that answers by.
+   */
+  key?: string;
+}
+
 /**
  * What `detectors` find in a text a trace stores, whatever action a profile sets. `detect` is
  * the profile's, for the patterns a host added to each.
  */
-function storedSpans(
-  text: string,
+function storedReading(
   detectors: readonly Detector[],
   sides: StoredSides,
   detect?: ResolvedDetect,
-): RedactSpan[] {
-  return detectors.flatMap((detector) => {
+): StoredReading {
+  const sources = detectors.map((detector) => {
     const turn = detect?.sources?.[detector];
     const source =
       sides === true
         ? turn
         : { theorem: sides.theorem, matchers: sides.host ? (turn?.matchers ?? []) : [] };
-    return spansOf(detector, text, NO_BOUNDARY, source);
+    return { detector, source };
   });
+  return {
+    spans: (text) =>
+      sources.flatMap(({ detector, source }) => spansOf(detector, text, NO_BOUNDARY, source)),
+    key: sources
+      .map(({ detector, source }) => {
+        const { theorem, matchers } = source ?? { theorem: true, matchers: [] };
+        return `${detector}:${theorem}:${matchersId(matchers)}`;
+      })
+      .join(),
+  };
 }
 
 /** What a host's own detectors find in a text a trace stores. A `find` that fails covers it all. */
-function storedHostSpans(text: string, detect?: ResolvedDetect): RedactSpan[] {
-  return (detect?.host ?? []).flatMap((host) => {
-    const matched = hostSpans(text, host.matchers, 'host');
-    if (!host.find || !text) return matched;
-    const found = foundBy(host.find, text);
-    return Array.isArray(found)
-      ? [...matched, ...found]
-      : [{ start: 0, end: text.length, kind: 'host' }];
-  });
+function storedHostReading(detect?: ResolvedDetect): StoredReading {
+  const hosts = detect?.host ?? [];
+  const spans = (text: string): RedactSpan[] =>
+    hosts.flatMap((host) => {
+      const matched = hostSpans(text, host.matchers, 'host');
+      if (!host.find || !text) return matched;
+      const found = foundBy(host.find, text);
+      return Array.isArray(found)
+        ? [...matched, ...found]
+        : [{ start: 0, end: text.length, kind: 'host' }];
+    });
+  if (hosts.some(({ find }) => find)) return { spans };
+  return { spans, key: `host:${hosts.map(({ matchers }) => matchersId(matchers)).join()}` };
 }
 
 /** Reads several texts crossing one boundary and keeps what was found across them. */
@@ -684,6 +718,7 @@ export type {
   DetectOutcome,
   DetectScope,
   Release,
+  StoredReading,
   StoredSides,
   StreamRead,
   Stretch,
@@ -700,7 +735,7 @@ export {
   leakScopeOf,
   redactDetectors,
   scopeOf,
-  storedHostSpans,
-  storedSpans,
+  storedHostReading,
+  storedReading,
   stronger,
 };

@@ -298,11 +298,15 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     'Shown to the user when the conversation could not be saved because other work on it was in the way.',
   'session.gate_expired':
     'Shown to the user who answers a step that is no longer waiting for approval.',
+  'session.answers_closed':
+    'Shown to the user who sends answers to questions the conversation no longer waits on.',
   'session.turn_ended': 'Shown to the user who tries to steer a reply that has already finished.',
   'session.reply_unreachable':
     'Shown to the user who stops or steers a reply that runs elsewhere, on a host that has no way to reach it.',
   'session.reply_lost':
     'Shown to the user whose reply lost the conversation before it was saved: a newer message took it over, or the reply could not keep its hold.',
+  'session.send_interrupted':
+    "The reason on a Not sent message that was still on its way when the page closed, once the page that opens next finds the host doesn't have it.",
   'session.gate_pending':
     'Shown to the user who sends a message while a step is still waiting for their approval.',
   'session.part_skipped':
@@ -325,6 +329,105 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     'Status on a turn whose model finished without calling the answer tool, with no repair left.',
   'composer.model': 'Title of the model picker beside the composer.',
   'composer.effort': 'Title of the effort picker beside the composer.',
+  'ask.agent_decides':
+    'Told to the model for an ask_user_question answer the user left to it ("You decide").',
+  'ask.something_else':
+    'Told to the model for an ask_user_question answer the user gave in their own words. Takes {text}.',
+  'ask.hard': 'Told to the model for the options a constraint answer marks hard. Takes {options}.',
+  'ask.soft': 'Told to the model for the options a constraint answer marks soft. Takes {options}.',
+  'ask.files':
+    'Told to the model for the photos and videos an upload answer holds: which files of the message they are, by number. Takes {count} and {files}.',
+  'ask.scale':
+    'Told to the model for a scale answer. Takes {value}, {stops}, {minLabel} and {maxLabel}.',
+  'ask.date_range':
+    'Told to the model for a date answer that spans days. Takes {start} and {end}, each YYYY-MM-DD.',
+  'ask.skipped': 'Told to the model when the user skipped an ask_user_question card.',
+  'ask.unknown_ref':
+    'Told to the model when ask_user_question names an option by an id its resolver does not give. Takes {kind} and {id}.',
+  'ask.kind_textarea':
+    "What the model reads on ask_user_question's textarea question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_select':
+    "What the model reads on ask_user_question's select question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_scale':
+    "What the model reads on ask_user_question's scale question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_number':
+    "What the model reads on ask_user_question's number question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_date':
+    "What the model reads on ask_user_question's date question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_ranking':
+    "What the model reads on ask_user_question's ranking question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_allocation':
+    "What the model reads on ask_user_question's allocation question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_constraint_list':
+    "What the model reads on ask_user_question's constraint_list question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.kind_media_upload':
+    "What the model reads on ask_user_question's media_upload question kind. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.written_option':
+    "What the model reads on an option it writes in words. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.ref_option':
+    "What the model reads on an option that names one of the host's objects by id, offered only with resolvers. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.questions_field':
+    "What the model reads on ask_user_question's questions field. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_title':
+    "What the model reads on the title field of the ask_user_question card. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_prompt':
+    "What the model reads on the prompt field of the ask_user_question card. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_submit_label':
+    "What the model reads on the submitLabel field of the ask_user_question card. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_question_id':
+    "What the model reads on the id field of a question in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_question_label':
+    "What the model reads on the label field of a question in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_question_description':
+    "What the model reads on the description field of a question in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_options':
+    "What the model reads on the options field of a question in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_option_id':
+    "What the model reads on the id field of a written option in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_option_label':
+    "What the model reads on the label field of a written option in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_option_description':
+    "What the model reads on the description field of a written option in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_ref':
+    "What the model reads on the ref field of an option in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_ref_kind':
+    "What the model reads on the ref.kind field of an option in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_ref_id':
+    "What the model reads on the ref.id field of an option in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_textarea_placeholder':
+    "What the model reads on the placeholder field of a textarea question in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_multiple':
+    "What the model reads on the multiple field of a select question in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_min_label':
+    "What the model reads on the minLabel field of a scale question in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_max_label':
+    "What the model reads on the maxLabel field of a scale question in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_number_min':
+    "What the model reads on the min field of a number question in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_number_max':
+    "What the model reads on the max field of a number question in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_number_step':
+    "What the model reads on the step field of a number question in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_number_placeholder':
+    "What the model reads on the placeholder field of a number question in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_date_min':
+    "What the model reads on the min field of a date question in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_date_max':
+    "What the model reads on the max field of a date question in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_range':
+    "What the model reads on the range field of a date question in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_total':
+    "What the model reads on the total field of an allocation question in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_allocation_step':
+    "What the model reads on the step field of an allocation question in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_slots':
+    "What the model reads on the slots field of a media_upload question in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_upload_min':
+    "What the model reads on the min field of a media_upload question in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.field_upload_max':
+    "What the model reads on the max field of a media_upload question in ask_user_question. Read when the tool registers, so a profile's labels do not change it.",
+  'ask.answer':
+    'Told to the model for each answer of an ask_user_question card. Takes {question} and {answer}.',
   'tool.awaiting_user':
     'Told to the model when a tool is waiting on the user. Takes {kind} and {prompt}.',
   'tool.completed_hidden':
@@ -376,6 +479,12 @@ export const LABEL_NOTES: Record<LabelKey, string> = {
     'Put in front of a tool call result that a host gives from runTurn.lateResults. Takes {tool}.',
   'tool.after_field':
     "What the model reads on the after field of a tool that sets registerTool.after. Read when the tool registers, so a profile's labels do not change it.",
+  'tool.replaces_field':
+    "What the model reads on the replaces field of a tool that names input fields in registerTool.clientRenderable. Read when the tool registers, so a profile's labels do not change it.",
+  'tool.replaces_unknown':
+    'Told to the model when a call asks to replace something this tool did not make in this reply. Takes {tool} and {number}.',
+  'tool.renderable_number':
+    'Put after the result of a call that showed the person something the model can replace. Takes {tool} and {number}.',
   'tool.not_visible':
     'Told to the model when it calls a tool it cannot see this turn. Takes {tool}.',
   'tool.builtin_not_enabled':

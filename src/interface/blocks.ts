@@ -6,8 +6,9 @@ import type {
   TurnEvent,
   TurnEventOf,
 } from '../kernel/types.ts';
-import { messageParts, type UserPart } from '../kernel/user-parts.ts';
+import { messageParts } from '../kernel/user-parts.ts';
 import { partialJsonObject } from '../kernel/util/partial-json.ts';
+import { LiveRenderables } from './client-renderable.ts';
 import { applyToolDraft, applyToolEvent } from './tool-calls.ts';
 import type {
   CitationBlock,
@@ -181,13 +182,21 @@ function foldCitation(
 /** The `user-text` block of one injected message; none when it has no words and no refs. */
 function userTextBlocks(
   text: string,
-  parts: UserPart[] | undefined,
+  said: Pick<InjectedMessages, 'userParts' | 'answers'>,
   idPrefix: string,
   host: { host?: InjectedMessages['host'] },
 ): TranscriptBlock[] {
+  const { userParts: parts, answers } = said;
   if (!text && !parts) return [];
   return [
-    { id: nextBlockId(idPrefix), kind: 'user-text', text, ...(parts ? { parts } : {}), ...host },
+    {
+      id: nextBlockId(idPrefix),
+      kind: 'user-text',
+      text,
+      ...(parts ? { parts } : {}),
+      ...(answers ? { answers } : {}),
+      ...host,
+    },
   ];
 }
 
@@ -197,21 +206,25 @@ function userTextBlocks(
  */
 function injectedBlocks(inject: InjectedMessages, idPrefix: string): TranscriptBlock[] {
   const host = inject.host === undefined ? {} : { host: inject.host };
-  let userParts = messageParts(inject.userParts);
+  const userParts = messageParts(inject.userParts);
+  let said: Pick<InjectedMessages, 'userParts' | 'answers'> | undefined = {
+    ...(userParts ? { userParts } : {}),
+    ...(inject.answers ? { answers: inject.answers } : {}),
+  };
   return inject.messages.flatMap((message) => {
     if (message.role !== 'user') return [];
     const parts = message.parts ?? [];
-    // why: The inject's parts are one message's: the first of the user's takes them.
-    const takeParts = () => {
-      const taken = userParts;
-      userParts = undefined;
+    // why: The inject's parts and answers are one message's: the first of the user's takes them.
+    const takeSaid = () => {
+      const taken = said ?? {};
+      said = undefined;
       return taken;
     };
     const text = [message.content ?? '', ...parts.map((part) => ('text' in part ? part.text : ''))]
       .join('')
       .trim();
     return [
-      ...userTextBlocks(text, takeParts(), idPrefix, host),
+      ...userTextBlocks(text, takeSaid(), idPrefix, host),
       ...parts.flatMap((part): TranscriptBlock[] =>
         'text' in part
           ? []
@@ -243,6 +256,7 @@ function buildUserTurnBlocks(draft: UserTurnDraft, idPrefix = 'user'): Transcrip
       kind: 'user-text',
       text,
       ...(parts ? { parts } : {}),
+      ...(draft.answers ? { answers: draft.answers } : {}),
     });
   }
   for (const file of draft.attachments ?? []) {
@@ -343,6 +357,7 @@ function foldTurnEvents(
   turnBlockCounter = 0;
 
   const blocks: TranscriptBlock[] = [];
+  const renderables = new LiveRenderables(blocks, () => nextBlockId(idPrefix));
 
   for (const event of keptReply(events)) {
     switch (event.type) {
@@ -362,6 +377,7 @@ function foldTurnEvents(
       case 'tool':
         upsertToolBlock(blocks, event.tool);
         appendToolParts(blocks, event.tool, idPrefix);
+        renderables.call(event.tool);
         break;
       case 'structured_draft':
         upsertStructuredDraft(blocks, event.text, idPrefix);
@@ -392,6 +408,7 @@ function foldTurnEvents(
         for (const steer of event.injected ?? []) blocks.push(...injectedBlocks(steer, idPrefix));
         break;
       default: {
+        renderables.take(event);
         const block = standaloneBlock(event, idPrefix);
         if (block) blocks.push(block);
       }

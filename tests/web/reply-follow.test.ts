@@ -7,6 +7,7 @@ import {
   z,
 } from '../../mod.ts';
 import { createMemoryInbox, type InboxItem } from '../../src/conversation/mod.ts';
+import { createComposerPendingMessage } from '../../src/interface/mod.ts';
 import { createChatController } from '../../web/src/client/chat.ts';
 import {
   type ChatLine,
@@ -675,6 +676,37 @@ Deno.test('a page that sees a reply it did not start follows its lines over the 
   assertEquals(host.reads, reads + 1);
   assertEquals(chat.getState().streaming, false);
   assertEquals(textsOf(chat.getState().blocks), ['Hello']);
+  leave();
+});
+
+Deno.test('a queued message kept across a reload waits for the reply running elsewhere, then sends', async () => {
+  const host = fakeHost(OFFERED);
+  const sent: unknown[] = [];
+  host.transport = {
+    ...host.transport,
+    turn: (request) => {
+      sent.push(request);
+      return new Promise(() => {});
+    },
+  };
+  const chat = createChatController({
+    iface: await textInterface(),
+    transport: host.transport,
+    conversation: 'ref-1',
+    initialPending: [createComposerPendingMessage({ kind: 'queue', draft: { text: 'Next' } })],
+  });
+  const leave = chat.subscribe(() => {});
+  await waitFor(() => host.follows.length === 1);
+  await settle();
+  assertEquals(sent, [], 'nothing sends while the reply runs');
+  host.follows[0].onLine({ type: 'text', text: 'Done' });
+  await settle();
+  assertEquals(sent, [], 'nothing sends while the reply streams');
+  assertEquals(chat.getState().phase, 'streaming');
+  host.view = { transcript: [{ id: 't1', kind: 'text', text: 'Done' }], follow: true, notify: {} };
+  host.follows[0].end();
+  await waitFor(() => sent.length === 1);
+  assertEquals(chat.getState().pendingMessages, []);
   leave();
 });
 

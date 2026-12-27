@@ -414,6 +414,7 @@ function scanFrom(text: string, from: number): number {
   return at;
 }
 
+export type { PromptWords };
 export {
   PROMPT_ECHO_WORDS,
   promptEchoHoldFrom,

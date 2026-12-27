@@ -83,26 +83,6 @@ export function stashLiveCaptionCall(
   return [...past, [...turns]];
 }
 
-function mergeInterimWithFinal(interim: string, final: string): string {
-  if (!interim) return final;
-  if (!final) return interim;
-  if (final.startsWith(interim) || interim.startsWith(final)) {
-    return final.length >= interim.length ? final : interim;
-  }
-  return appendTurnText(interim, final);
-}
-
-function appendTurnText(existing: string, chunk: string): string {
-  if (!existing) return chunk;
-  if (!chunk) return existing;
-  const needsSpace =
-    !existing.endsWith(' ') &&
-    !chunk.startsWith(' ') &&
-    !/^\s/.test(chunk) &&
-    !/^[\s.,!?;:]/.test(chunk);
-  return needsSpace ? `${existing} ${chunk}` : `${existing}${chunk}`;
-}
-
 function nextTurnId(state: LiveCaptionState): string {
   return `${String(Date.now())}-${String(state.turns.length)}`;
 }
@@ -112,6 +92,8 @@ function nextTurnId(state: LiveCaptionState): string {
  * In a named line, final chunks append to the line's last turn when it is speech of the same
  * side, wherever it stands. Without one, they append to the last turn when it is the same side;
  * a side switch starts a new turn. A typed send (`forceNew`) always starts its own, unnamed.
+ * A chunk can end inside a word and carries its own spaces, so chunks join as they came, and a
+ * final chunk takes the place of the interim words, as in the line the session keeps.
  */
 export function applyLiveTranscript(
   state: LiveCaptionState,
@@ -131,13 +113,11 @@ export function applyLiveTranscript(
   const line = options?.forceNew ? UNNAMED : state.openLines[role];
   const at = options?.forceNew ? -1 : openTurnIndex(turns, role, line);
   const open = turns[at];
-  const interimText = isUser ? state.interimUser : state.interimAgent;
 
   if (open !== undefined && open.role !== 'work') {
-    turns[at] = { ...open, text: appendTurnText(open.text, text) };
+    turns[at] = { ...open, text: `${open.text}${text}` };
   } else {
-    const committed = options?.forceNew ? text : mergeInterimWithFinal(interimText, text);
-    turns.push({ id: nextTurnId(state), line, role, text: committed });
+    turns.push({ id: nextTurnId(state), line, role, text });
   }
 
   return {

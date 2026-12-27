@@ -13,6 +13,7 @@ import {
   PROMPT_ECHO_WORDS,
   promptEchoRanges,
   promptEchoScanFrom,
+  promptWords,
   scanTextForPromptEcho,
 } from '../../src/guardrails/prompt-echo.ts';
 import { DETECT_RULES } from '../../src/guardrails/rules.ts';
@@ -431,6 +432,23 @@ Deno.test('turns that overlap each read their own prompt', () => {
     assertEquals(scanTextForPromptEcho(echo, first), true);
     assertEquals(scanTextForPromptEcho(echo, second), false);
   }
+});
+
+Deno.test('turns that hold the same prompt share one reading, and no other prompt gives it', () => {
+  const canary = mintCanary();
+  const stretches = [`${SYSTEM} ${canary}`, 'a second stretch'];
+  const held = promptWords(stretches, canary);
+  assertEquals(promptWords([...stretches], canary) === held, true);
+  for (const [other, token] of [
+    [stretches, undefined],
+    [stretches, mintCanary()],
+    [[stretches.join('')], canary],
+    [[...stretches].reverse(), canary],
+  ] as const) {
+    assertEquals(promptWords([...other], token) === held, false);
+  }
+  // why: Read after the others, so the reading was held through every one of them.
+  assertEquals(promptWords(stretches, canary) === held, true);
 });
 
 Deno.test('a run reaches across neither two stretches nor two readings of one', () => {

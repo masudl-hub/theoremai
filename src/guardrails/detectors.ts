@@ -563,10 +563,21 @@ function sourceOf(rule: DetectorRule | undefined): DetectorSource | undefined {
   };
 }
 
+/** Each profile's setting, resolved: a registered profile's `detect` is never changed. */
+const resolvedDetects = new WeakMap<Exclude<DetectSpec, DetectAction>, ResolvedDetect>();
+
 /** `spec` with everything it leaves out at its default. */
 function resolveDetect(spec?: DetectSpec): ResolvedDetect {
   if (spec === undefined) return DETECT_DEFAULTS;
   if (isAction(spec)) return recordOf(DETECTORS, (detector) => wherever(detector, spec));
+  const known = resolvedDetects.get(spec);
+  if (known) return known;
+  const resolved = resolveRules(spec);
+  resolvedDetects.set(spec, resolved);
+  return resolved;
+}
+
+function resolveRules(spec: Exclude<DetectSpec, DetectAction>): ResolvedDetect {
   const matrix = recordOf(DETECTORS, (detector) => resolveRule(detector, spec[detector]));
   const sources: Partial<Record<Detector, DetectorSource>> = {};
   const hints: Partial<Record<Detector, string>> = {};

@@ -5,7 +5,7 @@ import { createDetectStream } from '../../src/guardrails/detect-stream.ts';
 import { type DetectSpec, detectProblem, resolveDetect } from '../../src/guardrails/detectors.ts';
 import { loadEgressAutomata } from '../../src/guardrails/egress-stream.ts';
 import { resolveGuardrailPolicy } from '../../src/guardrails/policy.ts';
-import type { OwnTools } from '../../src/guardrails/tool-leak.ts';
+import { namePatterns, type OwnTools, ownToolsWithout } from '../../src/guardrails/tool-leak.ts';
 import { ownToolsOf } from '../../src/kernel/tools/project.ts';
 import { createToolRegistry } from '../../src/kernel/tools/registry.ts';
 
@@ -115,4 +115,37 @@ Deno.test("a profile's own tools are its tools' names and their parameters at an
     tools: { allow: ['get_weather'] },
   } as never);
   assertEquals(own, { names: ['get_weather'], params: ['city', 'when', 'day', 'stops', 'at'] });
+});
+
+Deno.test("a tool's parameters are read once, and again when the tool is registered anew", () => {
+  let reads = 0;
+  const counted = (properties: Record<string, unknown>) =>
+    new Proxy({ type: 'object', properties } as Record<string, unknown>, {
+      get(target, key, receiver) {
+        reads++;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+  let inputSchema = counted({ city: { type: 'string' } });
+  const tools = { get: (name: string) => ({ name, inputSchema }) } as never;
+  const profile = { type: 'host', id: 'h', tools: { allow: ['get_weather'] } } as never;
+  assertEquals(ownToolsOf(tools, profile)?.params, ['city']);
+  const first = reads;
+  assert(first > 0);
+  assertEquals(ownToolsOf(tools, profile)?.params, ['city']);
+  assertEquals(reads, first);
+  inputSchema = counted({ town: { type: 'string' } });
+  assertEquals(ownToolsOf(tools, profile)?.params, ['town']);
+});
+
+Deno.test("a turn's patterns are built once, and a whole reading finds every name while a stream reads", () => {
+  assert(namePatterns(OWN) === namePatterns(ownToolsWithout(OWN) as OwnTools));
+  const policy = resolveGuardrailPolicy({ detect: { tool_leak: 'redact' } });
+  const stream = createDetectStream('reply', policy.detect, scopeOf(policy, { ownTools: OWN }));
+  assert(stream);
+  // why: A pattern the stream had moved along its own text would start the other reading late.
+  for (const char of 'a long way in, get_weather was called, then more') {
+    stream.push(char);
+    assertEquals(read('get_weather').text, '[omitted - tool]');
+  }
 });

@@ -3,6 +3,7 @@ import type { Profile, ToolId } from '../types.ts';
 import { inputSchemaForModel } from './model-view.ts';
 import type { ToolRegistry } from './registry.ts';
 import { profileToolAllow } from './resolve.ts';
+import type { JsonSchema } from './schema.ts';
 import type { RegisteredTool } from './types.ts';
 
 function projectTool(
@@ -54,14 +55,26 @@ function addParams(schema: unknown, params: Set<string>): void {
   for (const each of Object.values(rest)) addParams(each, params);
 }
 
+/** The parameter names of each input schema, as the model reads it. */
+const paramNames = new WeakMap<JsonSchema, readonly string[]>();
+
+function paramsOf(inputSchema: JsonSchema): readonly string[] {
+  const known = paramNames.get(inputSchema);
+  if (known) return known;
+  const params = new Set<string>();
+  addParams(inputSchemaForModel(inputSchema), params);
+  const names = [...params];
+  paramNames.set(inputSchema, names);
+  return names;
+}
+
 /** The names of the profile's tools and of their parameters (`GuardrailContext.ownTools`). */
 function ownToolsOf(tools: ToolRegistry, profile: Profile): OwnTools | undefined {
   const projected = projectTools(tools, profile);
   if (projected.length === 0) return undefined;
-  const params = new Set<string>();
-  for (const tool of projected) {
-    if ('inputSchema' in tool) addParams(inputSchemaForModel(tool.inputSchema), params);
-  }
+  const params = new Set(
+    projected.flatMap((tool) => ('inputSchema' in tool ? paramsOf(tool.inputSchema) : [])),
+  );
   return { names: projected.map(({ name }) => name), params: [...params] };
 }
 

@@ -864,6 +864,10 @@ returns the tiered spec (`t1Policy`, `t2Loader`) for `text`, `image`, and `live`
 T2 loading see no tools on `speech` and `decision`, and `invokeTool` rejects
 `decision` explicitly.
 
+What the model sees of a tool's input schema, and the parameter names `tool_leak` looks for, are
+worked out once for each schema object. To change a registered tool's input, register the tool
+again with a new schema; do not change the schema it holds.
+
 The model's protocol writes each builtin the request asks for and owns how each is sent.
 A request asks for fewer than the binding lists when a tool is toggled off or a step must answer.
 The protocol reports what it wrote (`SendInit.wroteTools`). The kernel refuses an asked builtin the protocol did not write (`unsupported`).

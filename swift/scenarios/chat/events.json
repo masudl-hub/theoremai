@@ -1,0 +1,1981 @@
+[
+  {
+    "name": "a thought shows apart from the reply, and runs of either join",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "thought",
+            "text": "Hm"
+          },
+          {
+            "type": "thought",
+            "text": "m."
+          },
+          {
+            "type": "text",
+            "text": "Yes"
+          },
+          {
+            "type": "text",
+            "text": "."
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "said": [["user-text", "Go"], ["text", "Yes."]],
+          "state": {
+            "blocks": {
+              "$has": {
+                "kind": "thought",
+                "text": "Hmm."
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a structured reply fills in as it is written, and settles where it stood",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "structured_draft",
+            "text": "{\"title\":\"Read"
+          },
+          {
+            "type": "structured_draft",
+            "text": "ing\",\"tags\":[\"a\""
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "expect": {
+          "state": {
+            "streamBlocks": {
+              "$has": {
+                "kind": "structured",
+                "value": {
+                  "title": "Reading"
+                },
+                "draft": "{\"title\":\"Reading\",\"tags\":[\"a\""
+              }
+            }
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "guardrail",
+            "guardrail": {
+              "stage": "output_final",
+              "trust": "untrusted",
+              "action": "flag",
+              "hits": [
+                {
+                  "rule": "secrets",
+                  "severity": "high",
+                  "span": {
+                    "start": 0,
+                    "end": 2
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "type": "structured",
+            "structured": {
+              "title": "Reading",
+              "tags": ["a", "b"]
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "blocks": {
+              "$has": {
+                "kind": "structured",
+                "value": {
+                  "title": "Reading",
+                  "tags": ["a", "b"]
+                },
+                "draft": {
+                  "$absent": true
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a retry drops the first attempt, and the kept reply shows alone",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Bad"
+          },
+          {
+            "type": "attempt",
+            "attempt": 1,
+            "reason": "egress"
+          },
+          {
+            "type": "text",
+            "text": "Good"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "said": [["user-text", "Go"], ["text", "Good"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a retried structured reply shows only its last attempt",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "structured_draft",
+            "text": "{\"title\":\"bad\"}"
+          },
+          {
+            "type": "attempt",
+            "attempt": 1,
+            "reason": "validation"
+          },
+          {
+            "type": "structured_draft",
+            "text": "{\"title\":\"good\"}"
+          },
+          {
+            "type": "structured",
+            "structured": {
+              "title": "good"
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "blocks": {
+              "$has": {
+                "kind": "structured",
+                "value": {
+                  "title": "good"
+                },
+                "draft": {
+                  "$absent": true
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a resend that takes back the words shown removes them",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Half a"
+          },
+          {
+            "type": "resend",
+            "stop": {
+              "kind": "stream_incomplete"
+            },
+            "reply": "retracted"
+          },
+          {
+            "type": "text",
+            "text": "Whole"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "said": [["user-text", "Go"], ["text", "Whole"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a resend that goes on keeps the words, and its notice stands before them",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Half a "
+          },
+          {
+            "type": "resend",
+            "stop": {
+              "kind": "stream_incomplete"
+            },
+            "reply": "continued",
+            "notice": "The connection was lost."
+          },
+          {
+            "type": "text",
+            "text": "sentence."
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "blocks": {
+              "$has": {
+                "kind": "resumed",
+                "message": "The connection was lost."
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a resend nobody saw changes nothing",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "resend",
+            "stop": {
+              "kind": "stream_incomplete"
+            },
+            "reply": "unshown"
+          },
+          {
+            "type": "text",
+            "text": "Whole"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "said": [["user-text", "Go"], ["text", "Whole"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call shows its arguments as the model writes them, and the whole call takes its place",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool_draft",
+            "callId": "call-1",
+            "name": "write_report",
+            "text": "{\"title\":\"Hi\","
+          },
+          {
+            "type": "tool_draft",
+            "callId": "call-1",
+            "name": "write_report",
+            "text": "\"body\":\"impo"
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "expect": {
+          "state": {
+            "streamBlocks": {
+              "$has": {
+                "kind": "tool",
+                "tool": {
+                  "callId": "call-1",
+                  "draft": "{\"title\":\"Hi\",\"body\":\"impo"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Writing it."
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "write_report",
+              "callId": "call-1",
+              "arguments": {
+                "title": "Hi",
+                "body": "important"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "expect": {
+          "state": {
+            "streamBlocks": {
+              "$has": {
+                "kind": "tool",
+                "tool": {
+                  "draft": {
+                    "$absent": true
+                  },
+                  "arguments": {
+                    "title": "Hi",
+                    "body": "important"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call shows what it writes, its progress and its warning, then its output",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "name": "write_report",
+              "callId": "call-1",
+              "arguments": {}
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "write_report",
+              "callId": "call-1",
+              "at": 1,
+              "phase": "running",
+              "activity": "Reading the room"
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "write_report",
+              "callId": "call-1",
+              "at": 2,
+              "phase": "draft",
+              "text": "Room is "
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "write_report",
+              "callId": "call-1",
+              "at": 3,
+              "phase": "draft",
+              "text": "dry."
+            }
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "expect": {
+          "state": {
+            "streamBlocks": {
+              "$has": {
+                "kind": "tool",
+                "tool": {
+                  "outputDraft": "Room is dry.",
+                  "activity": "Reading the room",
+                  "state": {
+                    "phase": "running"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "name": "write_report",
+              "callId": "call-1",
+              "at": 4,
+              "phase": "progress",
+              "data": {
+                "step": 1
+              }
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "write_report",
+              "callId": "call-1",
+              "at": 5,
+              "phase": "complete",
+              "output": {
+                "finding": "dry"
+              },
+              "activityPast": "Read the room"
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "blocks": {
+              "$has": {
+                "kind": "tool",
+                "tool": {
+                  "outputDraft": {
+                    "$absent": true
+                  },
+                  "activityPast": "Read the room",
+                  "state": {
+                    "phase": "complete",
+                    "output": {
+                      "finding": "dry"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "two calls at once keep their order, and each ends its own way",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "name": "write_report",
+              "callId": "c1",
+              "arguments": {}
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "write_report",
+              "callId": "c2",
+              "arguments": {}
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "write_report",
+              "callId": "c1",
+              "at": 1,
+              "phase": "running"
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "write_report",
+              "callId": "c2",
+              "at": 1,
+              "phase": "running"
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "write_report",
+              "callId": "c2",
+              "at": 2,
+              "phase": "error",
+              "failure": {
+                "code": "tool_failed",
+                "kind": "unavailable",
+                "message": "The room did not answer."
+              }
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "write_report",
+              "callId": "c1",
+              "at": 3,
+              "phase": "cancel"
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "blocks": {
+              "$has": {
+                "kind": "tool",
+                "tool": {
+                  "callId": "c1",
+                  "state": {
+                    "phase": "cancel"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call goes on in the background after the reply",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "name": "write_report",
+              "callId": "call-1",
+              "arguments": {}
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "write_report",
+              "callId": "call-1",
+              "at": 1,
+              "phase": "running"
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "write_report",
+              "callId": "call-1",
+              "at": 2,
+              "phase": "background",
+              "readBack": "Still running."
+            }
+          },
+          {
+            "type": "text",
+            "text": "I will tell you."
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "blocks": {
+              "$has": {
+                "kind": "tool",
+                "tool": {
+                  "state": {
+                    "phase": "background"
+                  },
+                  "detached": {
+                    "at": 2,
+                    "readBack": "Still running."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "late results are kept in the transcript, and show no words",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "late_results",
+            "text": "The report is ready.",
+            "operationIds": ["op-1"],
+            "stage": "pre_turn",
+            "step": 0,
+            "inReply": false
+          },
+          {
+            "type": "text",
+            "text": "It is ready."
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "blocks": {
+              "$has": {
+                "kind": "late-results",
+                "operationIds": ["op-1"],
+                "inReply": false
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "files a call returns stand before the words that follow: bytes, and a reference the app resolves",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "name": "write_report",
+              "callId": "call-1",
+              "arguments": {}
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "write_report",
+              "callId": "call-1",
+              "at": 2,
+              "phase": "complete",
+              "output": {},
+              "parts": [
+                {
+                  "type": "image",
+                  "mimeType": "image/png",
+                  "data": "AAAA",
+                  "sent": true
+                },
+                {
+                  "type": "image",
+                  "mimeType": "image/png",
+                  "uri": "app://photo/1",
+                  "metadata": {
+                    "id": 1
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "type": "text",
+            "text": "Here."
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "blocks": {
+              "$has": {
+                "kind": "media",
+                "uri": "app://photo/1",
+                "fromTool": true,
+                "sent": true,
+                "metadata": {
+                  "id": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a picture the model makes shows in the reply",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "media",
+            "media": {
+              "mimeType": "image/png",
+              "data": "AAAA"
+            }
+          },
+          {
+            "type": "text",
+            "text": "Done."
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "blocks": {
+              "$has": {
+                "kind": "media",
+                "mimeType": "image/png",
+                "data": "AAAA",
+                "fromTool": {
+                  "$absent": true
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "sources of the web and of a map are cited, by the model and by a call",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Moss."
+          },
+          {
+            "type": "grounding",
+            "grounding": {
+              "searchHtml": "<b>moss</b>"
+            }
+          },
+          {
+            "type": "citation",
+            "sources": [
+              {
+                "title": "Moss",
+                "uri": "https://example.com/moss",
+                "type": "web"
+              }
+            ]
+          },
+          {
+            "type": "citation",
+            "sources": [
+              {
+                "title": "Moss",
+                "uri": "https://example.com/moss",
+                "type": "web"
+              },
+              {
+                "title": "Garden",
+                "uri": "https://example.com/garden",
+                "type": "maps",
+                "placeId": "p1"
+              }
+            ]
+          },
+          {
+            "type": "citation",
+            "sources": [
+              {
+                "title": "Garden",
+                "uri": "https://example.com/garden",
+                "type": "maps",
+                "placeId": "p1"
+              }
+            ],
+            "callId": "call-1"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "blocks": {
+              "$has": {
+                "kind": "citation",
+                "sources": [
+                  {
+                    "title": "Garden",
+                    "uri": "https://example.com/garden",
+                    "type": "maps",
+                    "placeId": "p1"
+                  }
+                ],
+                "callId": "call-1"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "evidence of code the provider ran is kept",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "evidence",
+            "evidence": {
+              "provider": "google",
+              "kind": "code_execution_call",
+              "code": "print(1)",
+              "language": "python",
+              "id": "x1"
+            }
+          },
+          {
+            "type": "evidence",
+            "evidence": {
+              "provider": "google",
+              "kind": "code_execution_result",
+              "result": "1",
+              "callId": "x1"
+            }
+          },
+          {
+            "type": "text",
+            "text": "1"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "blocks": {
+              "$has": {
+                "kind": "evidence",
+                "evidence": {
+                  "kind": "code_execution_result",
+                  "result": "1"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a guardrail that flags the reply is noted before the words it read",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Hello"
+          },
+          {
+            "type": "guardrail",
+            "guardrail": {
+              "stage": "output_final",
+              "trust": "untrusted",
+              "action": "flag",
+              "hits": [
+                {
+                  "rule": "secrets",
+                  "severity": "high",
+                  "span": {
+                    "start": 0,
+                    "end": 2
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "said": [["user-text", "Go"], ["text", "Hello"]],
+          "state": {
+            "blocks": {
+              "$has": {
+                "kind": "guardrail",
+                "guardrail": {
+                  "action": "flag"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "something a call makes for the person fills in, is drawn, and is drawn again in place",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "name": "make_card",
+              "callId": "call-1",
+              "arguments": {}
+            }
+          },
+          {
+            "type": "client_renderable_draft",
+            "callId": "call-1",
+            "name": "make_card",
+            "field": "body",
+            "text": "Water "
+          },
+          {
+            "type": "client_renderable_draft",
+            "callId": "call-1",
+            "name": "make_card",
+            "field": "body",
+            "text": "weekly"
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "expect": {
+          "state": {
+            "streamBlocks": {
+              "$has": {
+                "kind": "client-renderable",
+                "callId": "call-1",
+                "draft": {
+                  "body": "Water weekly"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "client_renderable",
+            "callId": "call-1",
+            "name": "make_card",
+            "content": {
+              "body": "Water weekly."
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "make_card",
+              "callId": "call-1",
+              "at": 2,
+              "phase": "complete",
+              "output": {}
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "make_card",
+              "callId": "call-2",
+              "arguments": {},
+              "renders": {
+                "number": 1,
+                "replaces": "call-1"
+              }
+            }
+          },
+          {
+            "type": "client_renderable_draft",
+            "callId": "call-2",
+            "name": "make_card",
+            "field": "body",
+            "text": "Water dai",
+            "replaces": "call-1"
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "expect": {
+          "state": {
+            "streamBlocks": {
+              "$has": {
+                "kind": "client-renderable",
+                "callId": "call-2",
+                "content": {
+                  "body": "Water weekly."
+                },
+                "draft": {
+                  "body": "Water dai"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "client_renderable",
+            "callId": "call-2",
+            "name": "make_card",
+            "content": {
+              "body": "Water daily."
+            },
+            "replaces": "call-1"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "make_card",
+              "callId": "call-2",
+              "at": 3,
+              "phase": "complete",
+              "output": {}
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "blocks": {
+              "$has": {
+                "kind": "client-renderable",
+                "callId": "call-2",
+                "content": {
+                  "body": "Water daily."
+                },
+                "draft": {
+                  "$absent": true
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a second drawing that fails leaves the first as it was",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "name": "make_card",
+              "callId": "call-1",
+              "arguments": {}
+            }
+          },
+          {
+            "type": "client_renderable",
+            "callId": "call-1",
+            "name": "make_card",
+            "content": {
+              "body": "One"
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "make_card",
+              "callId": "call-1",
+              "at": 2,
+              "phase": "complete",
+              "output": {}
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "make_card",
+              "callId": "call-2",
+              "arguments": {}
+            }
+          },
+          {
+            "type": "client_renderable_draft",
+            "callId": "call-2",
+            "name": "make_card",
+            "field": "body",
+            "text": "Tw",
+            "replaces": "call-1"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "make_card",
+              "callId": "call-2",
+              "at": 3,
+              "phase": "error",
+              "failure": {
+                "code": "tool_failed",
+                "kind": "unavailable",
+                "message": "The room did not answer."
+              }
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "blocks": {
+              "$has": {
+                "kind": "client-renderable",
+                "content": {
+                  "body": "One"
+                },
+                "draft": {
+                  "$absent": true
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "what a reply cost, and why it stopped, end it",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tokens",
+            "tokens": {
+              "input": 10,
+              "output": 5,
+              "total": 15
+            }
+          },
+          {
+            "type": "compaction",
+            "timing": "before",
+            "meter": "history",
+            "tokensBefore": 900,
+            "unknownMedia": 0,
+            "messagesBefore": 9,
+            "messagesAfter": 2,
+            "outcome": "compacted",
+            "history": [],
+            "droppedMedia": 0
+          },
+          {
+            "type": "hook_failed",
+            "hook": "onEvent",
+            "errorKind": "internal"
+          },
+          {
+            "type": "text",
+            "text": "Long"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "said": [["user-text", "Go"], ["text", "Long"]]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a reply cut at its length says so",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Lon"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "length"
+            },
+            "tokens": {
+              "input": 10,
+              "output": 5,
+              "total": 15
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle",
+            "blocks": {
+              "$has": {
+                "kind": "turn-done",
+                "stop": {
+                  "kind": "length"
+                },
+                "tokens": {
+                  "input": 10,
+                  "output": 5,
+                  "total": 15
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a line of its own kind from the app reaches the app, and no words",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "line",
+            "line": {
+              "id": "l1",
+              "role": "assistant"
+            }
+          },
+          {
+            "type": "custom",
+            "kind": "plant",
+            "data": {
+              "id": "moss"
+            }
+          },
+          {
+            "type": "text",
+            "text": "Yes"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "said": [["user-text", "Go"], ["text", "Yes"]],
+          "told": {
+            "onTurnEvent": {
+              "$has": {
+                "type": "custom",
+                "kind": "plant",
+                "data": {
+                  "id": "moss"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a warning on a call reaches the app, and the call goes on",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "name": "highlight",
+              "callId": "call-1",
+              "operationId": "op-1",
+              "arguments": {
+                "id": "moss"
+              }
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "highlight",
+              "callId": "call-1",
+              "operationId": "op-1",
+              "at": 1,
+              "phase": "warning",
+              "warning": {
+                "code": "slow",
+                "message": "It is slow."
+              }
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "told": {
+            "onTurnEvent": {
+              "$has": {
+                "tool": {
+                  "phase": "warning"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a reply that stops with filtered ends, and the next message goes",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Par"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "filtered"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle",
+            "blocks": {
+              "$has": {
+                "kind": "turn-done",
+                "stop": {
+                  "kind": "filtered"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "do": "sendText",
+        "args": ["Again"]
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": {
+              "$size": 2
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a reply that stops with provider_error ends, and the next message goes",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Par"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "provider_error"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle",
+            "blocks": {
+              "$has": {
+                "kind": "turn-done",
+                "stop": {
+                  "kind": "provider_error"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "do": "sendText",
+        "args": ["Again"]
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": {
+              "$size": 2
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a reply that stops with step_limit ends, and the next message goes",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Par"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "step_limit"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle",
+            "blocks": {
+              "$has": {
+                "kind": "turn-done",
+                "stop": {
+                  "kind": "step_limit"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "do": "sendText",
+        "args": ["Again"]
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": {
+              "$size": 2
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a reply that stops with answer_missing ends, and the next message goes",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Par"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "answer_missing"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle",
+            "blocks": {
+              "$has": {
+                "kind": "turn-done",
+                "stop": {
+                  "kind": "answer_missing"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "do": "sendText",
+        "args": ["Again"]
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": {
+              "$size": 2
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a reply that stops with interrupted ends, and the next message goes",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Par"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "interrupted"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle",
+            "blocks": {
+              "$has": {
+                "kind": "turn-done",
+                "stop": {
+                  "kind": "interrupted"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "do": "sendText",
+        "args": ["Again"]
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": {
+              "$size": 2
+            }
+          }
+        }
+      }
+    ]
+  }
+]

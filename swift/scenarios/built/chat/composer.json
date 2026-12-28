@@ -107,5 +107,18 @@
 {},
 {"state":{"blocks":[{"id":"user-00000000-0000-4000-8000-000000000005","kind":"user-text","text":"Hi"}],"chatStarted":true,"draftText":"","phase":"streaming","delivery":"sending","streaming":true},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"turnId":"00000000-0000-4000-8000-000000000003","id":"00000000-0000-4000-8000-000000000002","effort":"normal","input":{"text":"Hi"}}}]},
 {}
+],
+"a voice note goes with the message, and shows in it": [
+{"state":{"iface":{"$iface":"voice"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[{"$file":"note"}],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{},
+{"state":{"blocks":[{"id":"user-00000000-0000-4000-8000-000000000005","kind":"user-voice","name":"note.m4a","mimeType":"audio/mp4","sizeBytes":5,"data":"c291bmQ="}],"chatStarted":true,"pendingVoice":[],"phase":"streaming","delivery":"sending","streaming":true},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"turnId":"00000000-0000-4000-8000-000000000003","id":"00000000-0000-4000-8000-000000000002","effort":"normal","input":{"voice":[{"name":"note.m4a","mimeType":"audio/mp4","data":"c291bmQ="}]}}}]},
+{},
+{"state":{"blocks":[{"id":"user-00000000-0000-4000-8000-000000000005","kind":"user-voice","name":"note.m4a","mimeType":"audio/mp4","sizeBytes":5,"data":"c291bmQ="},{"id":"turn-1","kind":"text","text":"Heard."},{"id":"turn-2","kind":"turn-done","stop":{"kind":"completed"},"compaction":false,"workedMs":0,"endedAt":1767225600000}],"phase":"idle","delivery":"read","streaming":false},"told":[{"onTurnEvent":{"type":"text","text":"Heard."}},{"onTurnEvent":{"type":"done","stop":{"kind":"completed"}}}]}
+],
+"options the app sets go with each message in place of what the person picked": [
+{"state":{"iface":{"$iface":"options"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null,"options":{"declared":{"tone":{"choices":[{"value":"warm"},{"value":"dry"}]}},"values":{"tone":"dry"}}}},
+{},
+{"state":{"blocks":[{"id":"user-00000000-0000-4000-8000-000000000004","kind":"user-text","text":"Hi"}],"chatStarted":true,"phase":"streaming","delivery":"sending","streaming":true},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"turnId":"00000000-0000-4000-8000-000000000002","id":"00000000-0000-4000-8000-000000000001","effort":"normal","input":{"text":"Hi","options":{"tone":"dry"}}}}]},
+{}
 ]
 }

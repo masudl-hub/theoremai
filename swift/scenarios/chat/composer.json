@@ -840,5 +840,120 @@
         }
       }
     ]
+  },
+  {
+    "name": "a voice note goes with the message, and shows in it",
+    "chat": {
+      "iface": "voice",
+      "initialVoice": ["note"]
+    },
+    "files": {
+      "note": {
+        "name": "note.m4a",
+        "type": "audio/mp4",
+        "text": "sound"
+      }
+    },
+    "steps": [
+      {
+        "expect": {
+          "state": {
+            "pendingVoice": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "do": "submit"
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {
+                "body": {
+                  "input": {
+                    "voice": [
+                      {
+                        "mimeType": "audio/mp4"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "state": {
+            "pendingVoice": [],
+            "blocks": {
+              "$has": {
+                "kind": "user-voice",
+                "mimeType": "audio/mp4"
+              }
+            }
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Heard."
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      }
+    ]
+  },
+  {
+    "name": "options the app sets go with each message in place of what the person picked",
+    "chat": {
+      "iface": "options",
+      "options": {
+        "tone": "dry"
+      }
+    },
+    "steps": [
+      {
+        "expect": {
+          "state": {
+            "options": {
+              "values": {
+                "tone": "dry"
+              }
+            }
+          }
+        }
+      },
+      {
+        "do": "sendText",
+        "args": ["Hi"]
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": [
+              {
+                "body": {
+                  "input": {
+                    "options": {
+                      "tone": "dry"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
   }
 ]

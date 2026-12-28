@@ -44,6 +44,9 @@ export function scenarioInterfaces(): Record<string, ComposerProfileInterface> {
   const photos = textOf('scenario_photos', {
     inputs: { text: true, attachments: { accept: ['image/*'] }, ...CHAT_MEDIA_LIMITS },
   });
+  const voice = textOf('scenario_voice', {
+    inputs: { text: true, voice: { accept: ['audio/*'] }, ...CHAT_MEDIA_LIMITS },
+  });
   const redacting = (maxTextChars: number) =>
     textOf('scenario_redacting', {
       inputs: { text: true, maxTextChars },
@@ -63,6 +66,7 @@ export function scenarioInterfaces(): Record<string, ComposerProfileInterface> {
     redacting25: redacting(25),
     redacting35: redacting(35),
     photos: hosted(photos),
+    voice,
     /** The agent may ask questions with a card. */
     asking,
     askingHosted: hosted(asking),

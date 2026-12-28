@@ -30,7 +30,12 @@ const answer = z.strictObject({
 export type Answer = z.infer<typeof answer>;
 
 const pageTool = z.union([
-  z.strictObject({ output: json }),
+  z.strictObject({
+    output: json,
+    /** The app has a step to do once the host has the answer, or once the reply ends. */
+    afterDelivered: z.literal('told').optional(),
+    afterHeard: z.literal('told').optional(),
+  }),
   z.strictObject({ failed: json }),
   z.strictObject({ throws: z.string() }),
   /** The page never answers. */

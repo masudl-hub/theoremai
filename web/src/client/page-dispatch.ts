@@ -1,4 +1,4 @@
-import { errorKind, publicError } from '@theoremjs/agents';
+import { clientFailure } from './failure.ts';
 import type { HostTransport } from './host-transport.ts';
 import { type PageTools, pageToolAnswer } from './live/live-page-tool.ts';
 import type { PagePart } from './tool-resume.ts';
@@ -65,8 +65,9 @@ export function withPageToolDispatch(
           if (result?.afterHeard) heard.push(result.afterHeard);
         })
         .catch((error: unknown) => {
-          if (!signal?.aborted)
-            onEvent({ type: 'error', errorKind: errorKind(error), error: publicError(error) });
+          if (signal?.aborted) return;
+          const { errorKind, error: words } = clientFailure(error);
+          onEvent({ type: 'error', errorKind, error: words });
         });
     };
   };

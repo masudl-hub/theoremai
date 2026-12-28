@@ -21,6 +21,9 @@ import type { Act, Answer, ChatScenario, ChatSetup, Expected, Step, StepTrace } 
 import { type Fields, isFields, mismatches, valueAt } from './match.ts';
 import { Host, MemoryFile, type Request, World } from './world.ts';
 
+/** What a page tool gives back. */
+type PageAnswer = Awaited<ReturnType<NonNullable<ChatOptions['pageTools']>[string]>>;
+
 /** The profiles' interfaces by name, as `interfaces.json` holds them. */
 export type Interfaces = Record<string, ComposerProfileInterface>;
 
@@ -260,7 +263,15 @@ class ChatPlayer {
           told('pageTool', { name, args, ...call });
           if ('holds' in answer) return new Promise(() => {});
           if ('throws' in answer) throw new Error(answer.throws);
-          return answer as Awaited<ReturnType<NonNullable<ChatOptions['pageTools']>[string]>>;
+          if ('output' in answer) {
+            const { output, afterDelivered, afterHeard } = answer;
+            return {
+              output,
+              ...(afterDelivered ? { afterDelivered: () => told('afterDelivered', name) } : {}),
+              ...(afterHeard ? { afterHeard: () => told('afterHeard', name) } : {}),
+            } as PageAnswer;
+          }
+          return answer as PageAnswer;
         },
       ]),
     );

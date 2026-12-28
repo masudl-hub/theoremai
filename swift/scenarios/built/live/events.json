@@ -37,5 +37,19 @@
 {},
 {"log":[{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"evidence","evidence":{"provider":"google","kind":"output_transcription"},"text":"Hi"}},{"told":"onTranscript","value":["Hi",false,{"interim":false}]}]},
 {}
+],
+"a trace the relay sends reaches the app, and one that fails its check does not": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"}]},
+{"log":[{"told":"onTrace","value":{"v":3,"schemaUrl":"https://opentelemetry.io/schemas/1","resource":{},"spans":[],"content":{}}},{"told":"onTurnEvent","value":{"type":"malformed","error":{"name":"TheoremError","message":"a 'trace' line failed its wire check: record.v invalid_value; record.schemaUrl invalid_type; record.resource invalid_type; record.spans invalid_type; record.content invalid_type","kind":"bad_response","copy":{"key":"session.part_skipped"}}}}]},
+{}
+],
+"each state of the session is told, and none ends the call": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"}]},
+{"log":[{"told":"onTurnEvent","value":{"type":"session","session":{"kind":"working"}}},{"told":"onStatusChange","value":"working"},{"told":"onTurnEvent","value":{"type":"session","session":{"kind":"turn_complete"}}},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"session","session":{"kind":"waiting_for_input"}}},{"told":"onTurnEvent","value":{"type":"session","session":{"kind":"idle"}}}]},
+{}
 ]
 }

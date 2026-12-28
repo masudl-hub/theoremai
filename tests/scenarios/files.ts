@@ -4,6 +4,7 @@
  * @module
  */
 
+import { z } from 'zod';
 import {
   type ChatScenario,
   chatScenarios,
@@ -23,7 +24,7 @@ export type ScenarioFile<Scenario> = { name: string; scenarios: Scenario[] };
 type Checked<Scenario> = {
   safeParse: (
     value: unknown,
-  ) => { success: true; data: Scenario[] } | { success: false; error: Error };
+  ) => { success: true; data: Scenario[] } | { success: false; error: z.ZodError };
 };
 
 async function readFolder<Scenario>(
@@ -35,7 +36,7 @@ async function readFolder<Scenario>(
   for await (const { name } of Deno.readDir(from)) {
     if (!name.endsWith('.json')) continue;
     const parsed = schema.safeParse(JSON.parse(await Deno.readTextFile(new URL(name, from))));
-    if (!parsed.success) throw new Error(`${name}: ${parsed.error.message}`);
+    if (!parsed.success) throw new Error(`${name}: ${z.prettifyError(parsed.error)}`);
     files.push({ name: name.slice(0, -'.json'.length), scenarios: parsed.data });
   }
   return files.sort((a, b) => a.name.localeCompare(b.name));

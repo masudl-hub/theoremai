@@ -1657,74 +1657,6 @@
     ]
   },
   {
-    "name": "changed prompt lines take the open call up again with them",
-    "live": {
-      "voiceIngress": false
-    },
-    "steps": [
-      {
-        "do": "connect"
-      },
-      {
-        "relay": "opens"
-      },
-      {
-        "relay": {
-          "says": [
-            {
-              "type": "ready"
-            },
-            {
-              "type": "events",
-              "events": [
-                {
-                  "type": "provider_checkpoint",
-                  "providerState": {
-                    "protocol": "external",
-                    "provider": "company",
-                    "version": 1,
-                    "apiId": "model",
-                    "compatibilityKey": "deployment",
-                    "coveredHistoryLength": 0,
-                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-                    "data": {
-                      "liveHandle": "handle-1"
-                    }
-                  }
-                }
-              ]
-            }
-          ]
-        }
-      },
-      {
-        "do": "setStated",
-        "args": [
-          {
-            "traits": ["x"]
-          }
-        ]
-      },
-      {
-        "clock": 500
-      },
-      {
-        "relay": "opens"
-      },
-      {
-        "expect": {
-          "sent": [
-            {
-              "stated": {
-                "traits": ["x"]
-              }
-            }
-          ]
-        }
-      }
-    ]
-  },
-  {
     "name": "a context changed while the call is away goes with its next opening, once",
     "live": {
       "voiceIngress": false,
@@ -1987,6 +1919,123 @@
             },
             {
               "closes": true
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "changed prompt lines take the open call up again with them",
+    "live": {
+      "voiceIngress": false,
+      "stated": {
+        "options": {
+          "plan": "free"
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": [
+            {
+              "type": "open",
+              "stated": {
+                "options": {
+                  "plan": "free"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "do": "setStated",
+        "args": [
+          {
+            "options": {
+              "plan": "free"
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sockets": {
+            "$size": 1
+          },
+          "status": "listening"
+        }
+      },
+      {
+        "do": "setStated",
+        "args": [
+          {
+            "options": {
+              "plan": "paid"
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "status": "reconnecting"
+        }
+      },
+      {
+        "clock": 500
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "expect": {
+          "sent": [
+            {
+              "stated": {
+                "options": {
+                  "plan": "paid"
+                }
+              },
+              "resume": {
+                "$any": true
+              }
             }
           ]
         }

@@ -950,5 +950,221 @@
         }
       }
     ]
+  },
+  {
+    "name": "a host that answers not_found says so in the kind of failure",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "status": 404,
+        "json": {
+          "error": "Sorry.",
+          "errorKind": "not_found"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle",
+            "outgoing": [
+              {
+                "status": "not_sent",
+                "failure": {
+                  "errorKind": "not_found",
+                  "error": "Sorry."
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a host that answers action says so in the kind of failure",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "status": 400,
+        "json": {
+          "error": "Sorry.",
+          "errorKind": "action"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle",
+            "outgoing": [
+              {
+                "status": "not_sent",
+                "failure": {
+                  "errorKind": "action",
+                  "error": "Sorry."
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a host that answers busy says so in the kind of failure",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "status": 409,
+        "json": {
+          "error": "Sorry.",
+          "errorKind": "busy"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle",
+            "outgoing": [
+              {
+                "status": "not_sent",
+                "failure": {
+                  "errorKind": "busy",
+                  "error": "Sorry."
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a host that answers unsupported says so in the kind of failure",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "status": 400,
+        "json": {
+          "error": "Sorry.",
+          "errorKind": "unsupported"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle",
+            "outgoing": [
+              {
+                "status": "not_sent",
+                "failure": {
+                  "errorKind": "unsupported",
+                  "error": "Sorry."
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a host that answers blocked says so in the kind of failure",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "status": 403,
+        "json": {
+          "error": "Sorry.",
+          "errorKind": "blocked"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle",
+            "outgoing": [
+              {
+                "status": "not_sent",
+                "failure": {
+                  "errorKind": "blocked",
+                  "error": "Sorry."
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a host that answers failed says so in the kind of failure",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Go"]
+      },
+      {
+        "host": "turn",
+        "status": 500,
+        "json": {
+          "error": "Sorry.",
+          "errorKind": "failed"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle",
+            "outgoing": [
+              {
+                "status": "not_sent",
+                "failure": {
+                  "errorKind": "failed",
+                  "error": "Sorry."
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
   }
 ]

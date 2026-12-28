@@ -1,0 +1,625 @@
+[
+  {
+    "name": "the app answers a call made to it, once, with what it did",
+    "chat": {
+      "iface": "hosted",
+      "pageTools": {
+        "highlight": {
+          "output": {
+            "shown": true
+          },
+          "afterDelivered": "told",
+          "afterHeard": "told"
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Show me"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "highlight",
+              "callId": "call-1",
+              "operationId": "op-1",
+              "arguments": {
+                "id": "moss"
+              }
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "highlight",
+              "callId": "call-1",
+              "operationId": "op-1",
+              "at": 1,
+              "phase": "dispatch",
+              "grantId": "grant-1",
+              "arguments": {
+                "id": "moss"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "told": {
+            "pageTool": [
+              {
+                "name": "highlight",
+                "args": {
+                  "id": "moss"
+                },
+                "callId": "call-1",
+                "operationId": "op-1"
+              }
+            ],
+            "afterDelivered": {
+              "$absent": true
+            }
+          },
+          "sent": {
+            "page-result": [
+              {
+                "body": {
+                  "callId": "call-1",
+                  "operationId": "op-1",
+                  "grantId": "grant-1",
+                  "page": {
+                    "output": {
+                      "shown": true
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "page-result",
+        "json": {}
+      },
+      {
+        "expect": {
+          "told": {
+            "afterDelivered": ["highlight"],
+            "afterHeard": {
+              "$absent": true
+            }
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "name": "highlight",
+              "callId": "call-1",
+              "operationId": "op-1",
+              "at": 1,
+              "phase": "dispatch",
+              "grantId": "grant-1",
+              "arguments": {
+                "id": "moss"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "told": {
+            "pageTool": {
+              "$size": 1
+            }
+          },
+          "sent": {
+            "page-result": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "There."
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "told": {
+            "afterHeard": ["highlight"]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a tool of the app that cannot do it says why",
+    "chat": {
+      "iface": "hosted",
+      "pageTools": {
+        "highlight": {
+          "failed": {
+            "code": "no_plant",
+            "message": "No such plant."
+          }
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Show me"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "highlight",
+              "callId": "call-1",
+              "operationId": "op-1",
+              "arguments": {
+                "id": "moss"
+              }
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "highlight",
+              "callId": "call-1",
+              "operationId": "op-1",
+              "at": 1,
+              "phase": "dispatch",
+              "grantId": "grant-1",
+              "arguments": {
+                "id": "moss"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "page-result": [
+              {
+                "body": {
+                  "callId": "call-1",
+                  "operationId": "op-1",
+                  "grantId": "grant-1",
+                  "page": {
+                    "failed": {
+                      "code": "no_plant",
+                      "message": "No such plant."
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a tool of the app that throws leaves the call unanswered, and the reply goes on",
+    "chat": {
+      "iface": "hosted",
+      "pageTools": {
+        "highlight": {
+          "throws": "broken"
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Show me"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "highlight",
+              "callId": "call-1",
+              "operationId": "op-1",
+              "arguments": {
+                "id": "moss"
+              }
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "highlight",
+              "callId": "call-1",
+              "operationId": "op-1",
+              "at": 1,
+              "phase": "dispatch",
+              "grantId": "grant-1",
+              "arguments": {
+                "id": "moss"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "page-result": [
+              {
+                "body": {
+                  "callId": "call-1",
+                  "operationId": "op-1",
+                  "grantId": "grant-1",
+                  "page": {
+                    "unanswered": true
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "page-result",
+        "json": {}
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "I could not."
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call to a tool the app does not have is unanswered at once",
+    "chat": {
+      "iface": "hosted",
+      "pageTools": {}
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Show me"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "highlight",
+              "callId": "call-1",
+              "operationId": "op-1",
+              "arguments": {
+                "id": "moss"
+              }
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "highlight",
+              "callId": "call-1",
+              "operationId": "op-1",
+              "at": 1,
+              "phase": "dispatch",
+              "grantId": "grant-1",
+              "arguments": {
+                "id": "moss"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "page-result": [
+              {
+                "body": {
+                  "callId": "call-1",
+                  "operationId": "op-1",
+                  "grantId": "grant-1",
+                  "page": {
+                    "unanswered": true
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a name every object has is no tool of the app",
+    "chat": {
+      "iface": "hosted",
+      "pageTools": {}
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Show me"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "toString",
+              "callId": "call-1",
+              "operationId": "op-1",
+              "arguments": {
+                "id": "moss"
+              }
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "toString",
+              "callId": "call-1",
+              "operationId": "op-1",
+              "at": 1,
+              "phase": "dispatch",
+              "grantId": "grant-1",
+              "arguments": {}
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "told": {
+            "pageTool": {
+              "$absent": true
+            }
+          },
+          "sent": {
+            "page-result": [
+              {
+                "body": {
+                  "callId": "call-1",
+                  "operationId": "op-1",
+                  "grantId": "grant-1",
+                  "page": {
+                    "unanswered": true
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an answer the host does not take shows as a failure of the reply",
+    "chat": {
+      "iface": "hosted",
+      "pageTools": {
+        "highlight": {
+          "output": {
+            "shown": true
+          }
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Show me"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "highlight",
+              "callId": "call-1",
+              "operationId": "op-1",
+              "arguments": {
+                "id": "moss"
+              }
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "highlight",
+              "callId": "call-1",
+              "operationId": "op-1",
+              "at": 1,
+              "phase": "dispatch",
+              "grantId": "grant-1",
+              "arguments": {
+                "id": "moss"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "host": "page-result",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "told": {
+            "onTurnEvent": {
+              "$has": {
+                "type": "error",
+                "errorKind": "unavailable",
+                "error": "the host is down"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a reply stopped while the app works sends no answer",
+    "chat": {
+      "iface": "hosted",
+      "pageTools": {
+        "highlight": {
+          "holds": true
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Show me"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "highlight",
+              "callId": "call-1",
+              "operationId": "op-1",
+              "arguments": {
+                "id": "moss"
+              }
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "highlight",
+              "callId": "call-1",
+              "operationId": "op-1",
+              "at": 1,
+              "phase": "dispatch",
+              "grantId": "grant-1",
+              "arguments": {
+                "id": "moss"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "do": "stop"
+      },
+      {
+        "expect": {
+          "sent": {
+            "page-result": {
+              "$absent": true
+            },
+            "stop": {
+              "$size": 1
+            }
+          }
+        }
+      }
+    ]
+  }
+]

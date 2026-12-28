@@ -362,5 +362,156 @@
         }
       }
     ]
+  },
+  {
+    "name": "a trace the relay sends reaches the app, and one that fails its check does not",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "trace",
+              "record": {
+                "v": 3,
+                "schemaUrl": "https://opentelemetry.io/schemas/1",
+                "resource": {},
+                "spans": [],
+                "content": {}
+              }
+            },
+            {
+              "type": "trace",
+              "record": {
+                "v": "old"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "status": "listening",
+          "told": {
+            "onTrace": [
+              {
+                "v": 3,
+                "content": {}
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "each state of the session is told, and none ends the call",
+    "live": {
+      "voiceIngress": false
+    },
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "session",
+                  "session": {
+                    "kind": "working"
+                  }
+                },
+                {
+                  "type": "session",
+                  "session": {
+                    "kind": "turn_complete"
+                  }
+                },
+                {
+                  "type": "session",
+                  "session": {
+                    "kind": "waiting_for_input"
+                  }
+                },
+                {
+                  "type": "session",
+                  "session": {
+                    "kind": "idle"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "status": "listening",
+          "told": {
+            "onTurnEvent": [
+              {
+                "session": {
+                  "kind": "working"
+                }
+              },
+              {
+                "session": {
+                  "kind": "turn_complete"
+                }
+              },
+              {
+                "session": {
+                  "kind": "waiting_for_input"
+                }
+              },
+              {
+                "session": {
+                  "kind": "idle"
+                }
+              }
+            ],
+            "onCallEnded": {
+              "$absent": true
+            },
+            "onSessionEnded": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
   }
 ]

@@ -1098,5 +1098,83 @@
         }
       }
     ]
+  },
+  {
+    "name": "the end of work that went on in the background shows where it ended",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1",
+      "conversationView": {
+        "transcript": [
+          {
+            "id": "u1",
+            "kind": "user-text",
+            "text": "Report"
+          },
+          {
+            "id": "w1",
+            "kind": "tool",
+            "tool": {
+              "name": "lookup",
+              "callId": "call-1",
+              "operationId": "op-1",
+              "arguments": {},
+              "detached": {
+                "at": 2
+              },
+              "state": {
+                "name": "lookup",
+                "callId": "call-1",
+                "at": 2,
+                "phase": "background",
+                "readBack": "Running."
+              }
+            }
+          },
+          {
+            "id": "t1",
+            "kind": "text",
+            "text": "I will tell you."
+          },
+          {
+            "id": "e1",
+            "kind": "tool-end",
+            "tool": {
+              "name": "lookup",
+              "callId": "call-1",
+              "operationId": "op-1",
+              "arguments": {},
+              "state": {
+                "name": "lookup",
+                "callId": "call-1",
+                "at": 9,
+                "phase": "complete",
+                "output": {
+                  "ok": true
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "steps": [
+      {
+        "expect": {
+          "state": {
+            "blocks": {
+              "$last": {
+                "kind": "tool-end",
+                "tool": {
+                  "state": {
+                    "phase": "complete"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
   }
 ]

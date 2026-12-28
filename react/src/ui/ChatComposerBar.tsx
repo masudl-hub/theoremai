@@ -188,6 +188,13 @@ export type ChatComposerBarProps = {
    */
   held?: ChatHold | null;
   /**
+   * The `held` object whose words the person hid. While it is the one in `held`, the hold stays on
+   * and says nothing, so the next problem shows: your `notice`, or files and a voice note the
+   * composer could not take, with their `dismiss`. A new `held` object shows its words again.
+   * Omit or `null` when none is hidden.
+   */
+  hiddenHold?: ChatHold | null;
+  /**
    * Called when the person tries to send while `held` is set and there is something to send, with
    * Enter or the send button, which stays disabled. Omit to do nothing.
    */
@@ -1351,9 +1358,11 @@ function useComposerParts(props: ChatComposerBarProps) {
   // why: Under the app's own recorder the composer fades as it was, and says nothing of recording.
   const isRecordingHere = voice.recording && !recorder;
   const placeholder = useComposerPlaceholder(props, isRecordingHere);
+  // why: A hold whose words the person hid still stops sends, but must not cover the next problem.
+  const saidHold = props.held && props.held !== props.hiddenHold ? props.held : null;
   // why: A failure, a hold and the host's notice show ahead of these and are the host's to clear.
   const isOwnProblemShown =
-    !(props.failure || props.held || props.notice) &&
+    !(props.failure || saidHold || props.notice) &&
     (stagingIssues.length > 0 || voice.failure !== null);
   return {
     ...actions,
@@ -1431,7 +1440,7 @@ function useComposerParts(props: ChatComposerBarProps) {
     recorder,
     status: composerStatus({
       failure: props.failure,
-      held: props.held ?? null,
+      held: saidHold,
       notice: props.notice ?? null,
       issues: [...props.issues, ...stagingIssues],
       voiceFailure: voice.failure,

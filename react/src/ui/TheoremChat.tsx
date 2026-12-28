@@ -349,6 +349,8 @@ export type TheoremChatComposerProps = {
   footnote?: ReactNode;
   /** The host's own status, which holds no send; see `ChatComposerBarProps.notice`. */
   notice?: ChatComposerStatus | null;
+  /** The `chat.held` object whose words the person hid; see `ChatComposerBarProps.hiddenHold`. */
+  hiddenHold?: ChatComposerBarProps['hiddenHold'];
   /** Photos and videos taken on another device; see `ChatComposerBarProps.anotherDevice`. */
   anotherDevice?: AnotherDeviceCaptureOptions;
   /** How a background pill's tool label is cased; see `TheoremChatProps.toolLabelCase`. */
@@ -383,6 +385,7 @@ export function TheoremChatComposer({
   renderVoice,
   footnote,
   notice,
+  hiddenHold,
   toolLabelCase,
   anotherDevice,
   ask,
@@ -408,6 +411,7 @@ export function TheoremChatComposer({
       renderVoice={renderVoice}
       footnote={footnote}
       notice={notice}
+      hiddenHold={hiddenHold}
       anotherDevice={anotherDevice}
       toolLabelCase={toolLabelCase}
       iface={iface}

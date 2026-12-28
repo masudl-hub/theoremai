@@ -150,6 +150,8 @@ export type {
   ChatClientRenderableSlot,
   ChatDetailsSlot,
   ChatDrawnPart,
+  ChatEarlierFailedSlot,
+  ChatEarlierFailure,
   ChatLoadingEarlierSlot,
   ChatMarkdownSlot,
   ChatMessageDetails,

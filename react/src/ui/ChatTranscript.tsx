@@ -105,6 +105,7 @@ import type {
   ChatAskAnswers,
   ChatAskAnswersSlot,
   ChatAskDateSlot,
+  ChatEarlierFailure,
   ChatMessageDetails,
   ChatReply,
   ChatSignIn,
@@ -234,7 +235,8 @@ export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
    * Whether the chat holds blocks older than `blocks` (`useTheoremChat().earlier`). `more`: the
    * transcript loads them with `onLoadEarlier` as the person nears its top, and keeps what they
    * read still while each page lands above it. `loading`: a page is on its way, and the top shows
-   * `slots.loadingEarlier`. Default `none`: `blocks` start the conversation.
+   * `slots.loadingEarlier`. `failed`: that page did not load, and the top shows
+   * `slots.earlierFailed`, which asks for it again. Default `none`: `blocks` start the conversation.
    */
   earlier?: ChatState['earlier'];
   /** Loads the page before `blocks` (`useTheoremChat().handleLoadEarlier`). */
@@ -317,6 +319,7 @@ const AppSlots = createContext<
     | 'markdown'
     | 'status'
     | 'loadingEarlier'
+    | 'earlierFailed'
     | 'signIn'
     | 'askAnswers'
     | 'askDate'
@@ -2193,6 +2196,9 @@ function ChatTranscriptBody(props: Omit<ChatTranscriptProps, 'slots'>) {
       <AskState.Provider value={asks}>
         <NotSentActions.Provider value={notSentActions}>
           {props.earlier === 'loading' ? <LoadingEarlier /> : null}
+          {props.earlier === 'failed' && props.onLoadEarlier ? (
+            <EarlierFailed retry={props.onLoadEarlier} />
+          ) : null}
           <ChatMessageList
             ref={listRef}
             isStreaming={props.streaming ?? false}
@@ -2515,4 +2521,21 @@ function LoadingEarlier() {
   const { loadingEarlier } = useContext(AppSlots);
   if (loadingEarlier) return loadingEarlier();
   return <ChatSystemMessage>{t('@theorem.transcript.loading_earlier')}</ChatSystemMessage>;
+}
+
+/** The line at the transcript's top when older messages did not load: the app's, or Theorem's. */
+function EarlierFailed({ retry }: ChatEarlierFailure) {
+  const t = useLabels();
+  const { earlierFailed } = useContext(AppSlots);
+  if (earlierFailed) return earlierFailed({ retry });
+  return (
+    <ChatSystemMessage>
+      <HStack gap={2} vAlign="center" role="alert">
+        <span>{t('@theorem.transcript.earlier_failed')}</span>
+        <Link type="supporting" onClick={retry}>
+          {t('@theorem.transcript.load_earlier_again')}
+        </Link>
+      </HStack>
+    </ChatSystemMessage>
+  );
 }

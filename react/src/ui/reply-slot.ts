@@ -138,6 +138,15 @@ export type ChatStatusSlot = (status: ChatTurnStatus) => ReactNode;
 /** Draws the line at the transcript's top while older messages load. Unset draws Theorem's. */
 export type ChatLoadingEarlierSlot = () => ReactNode;
 
+/** Older messages that did not load, as the transcript's `earlierFailed` slot is given them. */
+export type ChatEarlierFailure = {
+  /** Asks for them again. */
+  retry: () => void;
+};
+
+/** Draws the line at the transcript's top when older messages did not load. Unset draws Theorem's. */
+export type ChatEarlierFailedSlot = (failure: ChatEarlierFailure) => ReactNode;
+
 /**
  * A sign-in a reply asks for, as the transcript's `signIn` slot is given it. `asking`: the call
  * waits on the person, under the reply's words. `signed-in`: the person signed in and the call went
@@ -283,4 +292,9 @@ export type ChatTranscriptSlots<Host extends JsonObject = JsonObject> = {
    * `loading`). Return `null` to show nothing there.
    */
   loadingEarlier?: ChatLoadingEarlierSlot;
+  /**
+   * In place of the line at the transcript's top when older messages did not load (`earlier` is
+   * `failed`). They load again only when `retry` is called.
+   */
+  earlierFailed?: ChatEarlierFailedSlot;
 };

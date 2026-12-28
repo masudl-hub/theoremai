@@ -976,7 +976,7 @@ These rules apply:
 
 ### Draw beside a message's time
 
-Each message has a details row: its time and copy button. The row shows while the message is hovered or has focus, after a tap, and for a few seconds when the message lands. On a screen that cannot hover, a hidden copy button takes no tap: the tap shows the row, and the next tap copies. A keyboard or a screen reader can press the button at any time. The copy button's tooltip, the time's hover card, and the time's count are there only while the row shows, so a long transcript keeps none of them for the messages that nobody looks at. `slots.details` adds your own part right after the time, on the user's messages and on replies. It receives a `ChatMessageDetails`:
+Each message has a details row: its time and copy button. The row shows while the message is hovered or has focus, after a tap, and for a few seconds when the message lands. On a screen that cannot hover, a hidden copy button takes no tap: the tap shows the row, and the next tap copies. A keyboard or a screen reader can press the button at any time. A tap opens no tooltip on the button; a mouse and a keyboard do. The copy button's tooltip, the time's hover card, and the time's count are there only while the row shows, so a long transcript keeps none of them for the messages that nobody looks at. `slots.details` adds your own part right after the time, on the user's messages and on replies. It receives a `ChatMessageDetails`:
 
 | Field | Meaning |
 | --- | --- |

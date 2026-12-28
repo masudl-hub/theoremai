@@ -228,6 +228,26 @@ Deno.test('focus that shows a message stays on its copy button', async () => {
   });
 });
 
+Deno.test('a tap opens no tooltip on the copy button, though the browser then acts as a mouse', async () => {
+  await withPointer(false, () =>
+    withDrawn(20, async (drawn) => {
+      const button = drawn.copyButtons()[0];
+      const message = button?.closest('article');
+      assert(button && message);
+      const before = drawn.tooltips();
+      await tap(message, button);
+      assertEquals(button.style.pointerEvents, '');
+      // The mouse events a browser sends after a tap carry no pointer type.
+      await act(async () => {
+        for (const type of ['mouseenter', 'mousemove'])
+          button.dispatchEvent(new MouseEvent(type, { bubbles: true, movementX: 1 }));
+        await new Promise((resolve) => setTimeout(resolve, TOOLTIP_DELAY_MS + 50));
+      });
+      assertEquals(drawn.tooltips(), before);
+    }),
+  );
+});
+
 Deno.test('a tap on a shown time keeps the details and its hover card', async () => {
   await withDrawn(20, async (drawn) => {
     const time = drawn.host.querySelector('time');

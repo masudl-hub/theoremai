@@ -391,6 +391,9 @@ type BlockHandlers = {
  */
 const ChromeShown = createContext(false);
 
+/** Whether a mouse is over the message or a key moved focus into it, and not only a finger's tap. */
+const PointedAt = createContext(false);
+
 /** A tooltip on `anchor`, there only while its message's details show. */
 function ShownTip({ anchor, content }: { anchor: RefObject<HTMLElement | null>; content: string }) {
   // why: The tooltip attaches beside its anchor, so the anchor stays the same node and keeps focus.
@@ -416,6 +419,7 @@ const NO_HOVER = '(hover: none)';
 function CopyButton({ text }: { text: string }) {
   const t = useLabels();
   const shown = useContext(ChromeShown);
+  const pointedAt = useContext(PointedAt);
   const [copied, setCopied] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   if (!text.trim()) return null;
@@ -442,7 +446,8 @@ function CopyButton({ text }: { text: string }) {
           });
         }}
       />
-      <ShownTip anchor={button} content={label} />
+      {/* why: After a tap a browser sends a mouse's move too, which would open the tooltip over the message. */}
+      {pointedAt ? <ShownTip anchor={button} content={label} /> : null}
     </>
   );
 }
@@ -620,6 +625,7 @@ function isControl(target: EventTarget): boolean {
 function useChromeReveal(isNewest: boolean, status?: ChatMessageStatus) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [keyed, setKeyed] = useState(false);
   const [tapped, setTapped] = useState(false);
   const fresh = useFresh(isNewest, status);
   const revealed = hovered || focused || tapped || fresh;
@@ -658,12 +664,17 @@ function useChromeReveal(isNewest: boolean, status?: ChatMessageStatus) {
       held.current = true;
       setTapped(true);
     },
-    onFocus: () => setFocused(true),
+    onFocus: (event: FocusEvent<HTMLElement>) => {
+      setFocused(true);
+      setKeyed(event.target.matches(':focus-visible'));
+    },
     onBlur: (event: FocusEvent<HTMLElement>) => {
-      if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
+      if (event.currentTarget.contains(event.relatedTarget)) return;
+      setFocused(false);
+      setKeyed(false);
     },
   };
-  return { revealed, handlers };
+  return { revealed, pointedAt: hovered || keyed, handlers };
 }
 
 /** Whether a message has just landed, or its status just changed: true for a few seconds after. */
@@ -705,28 +716,32 @@ function MessageChrome(props: {
   usage?: TurnUsage;
   /** Whether the details show; a failure or a stop waits for it too, like any status. */
   revealed: boolean;
+  /** Whether a mouse or a key, not only a tap, shows them (`PointedAt`). */
+  pointedAt: boolean;
 }) {
   if (props.notSent) return <NotSent {...props.notSent} />;
   const notice = turnNotice(props.error, props.stopped, props.resumed);
   return (
-    <ChromeShown.Provider value={props.revealed}>
-      <ChatMessageMetadata
-        style={{ opacity: props.revealed ? 1 : 0, transition: CHROME_FADE }}
-        // why: The row's first slot is the one nearest the margin.
-        timestamp={
-          <CopyAndTime
-            sender={props.sender}
-            blocks={props.blocks}
-            host={props.host}
-            at={props.at}
-            copyText={props.copyText}
-          />
-        }
-        // why: Astryx's statuses are a closed set, so these ride the footer.
-        footer={notice ?? (props.usage ? <Usage tokens={props.usage} /> : undefined)}
-        status={notice === undefined ? props.status : undefined}
-      />
-    </ChromeShown.Provider>
+    <PointedAt.Provider value={props.pointedAt}>
+      <ChromeShown.Provider value={props.revealed}>
+        <ChatMessageMetadata
+          style={{ opacity: props.revealed ? 1 : 0, transition: CHROME_FADE }}
+          // why: The row's first slot is the one nearest the margin.
+          timestamp={
+            <CopyAndTime
+              sender={props.sender}
+              blocks={props.blocks}
+              host={props.host}
+              at={props.at}
+              copyText={props.copyText}
+            />
+          }
+          // why: Astryx's statuses are a closed set, so these ride the footer.
+          footer={notice ?? (props.usage ? <Usage tokens={props.usage} /> : undefined)}
+          status={notice === undefined ? props.status : undefined}
+        />
+      </ChromeShown.Provider>
+    </PointedAt.Provider>
   );
 }
 
@@ -1960,6 +1975,7 @@ const AssistantTurn = memo(function AssistantTurn(props: AssistantTurnProps) {
             resumed={resumed}
             usage={showUsage ? props.usage : undefined}
             revealed={chrome.revealed}
+            pointedAt={chrome.pointedAt}
           />
         )
       }
@@ -2067,6 +2083,7 @@ const UserTurn = memo(function UserTurn(props: {
       error={props.error}
       {...(props.notSent ? { notSent: props.notSent } : {})}
       revealed={reveal.revealed}
+      pointedAt={reveal.pointedAt}
     />
   );
   // why: Astryx: metadata goes on the last bubble, or on the message when the last

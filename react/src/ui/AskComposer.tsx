@@ -197,6 +197,19 @@ function OptionWords({ label, description }: { label: string; description?: stri
   );
 }
 
+/**
+ * An option's words for a list row, read whole: they wrap and the row grows, with what stands
+ * beside them level with their first line.
+ */
+function optionRow({ label, description }: Pick<AskOption, 'label' | 'description'>) {
+  return {
+    // why: A row cuts a plain string to one line, and wraps a node.
+    label: <span>{label}</span>,
+    description: description ? <span>{description}</span> : undefined,
+    align: 'first-line',
+  } as const;
+}
+
 /** A ranked option's place in the ranking: its number, plain. */
 function Rank({ n }: { n: number }) {
   return (
@@ -359,8 +372,7 @@ function PickField({ question, answer, onAnswer, xstyle }: AskFieldProps<'select
           <ListItem
             key={option.id}
             data-ask-fill={isPicked ? 'picked' : 'filled'}
-            label={option.label}
-            description={option.description}
+            {...optionRow(option)}
             startContent={at < 9 ? <Place n={at + 1} /> : null}
             isSelected={isPicked}
             onClick={() => pick(option.id)}
@@ -388,8 +400,7 @@ function MultiField({ question, answer, onAnswer, xstyle }: AskFieldProps<'selec
         <CheckboxListItem
           key={option.id}
           data-ask-fill={picked.includes(option.id) ? 'filled' : 'plain'}
-          label={option.label}
-          description={option.description}
+          {...optionRow(option)}
           isChecked={picked.includes(option.id)}
           onCheck={() => toggle(option.id)}
           xstyle={xstyle.option}
@@ -609,8 +620,7 @@ function RankingField({ question, answer, onAnswer, xstyle }: AskFieldProps<'ran
     const at = ranked.indexOf(id);
     const shared = {
       itemKey: id,
-      label: option?.label ?? id,
-      description: option?.description,
+      ...optionRow(option ?? { label: id }),
       xstyle: xstyle.option,
     };
     return at >= 0 ? (

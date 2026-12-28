@@ -337,6 +337,31 @@ Deno.test('every list of options shows the line an option has, and none when it 
   }
 });
 
+Deno.test("a choice's words are never cut to one line, in any list of options", async () => {
+  const css = await Deno.readTextFile(
+    new URL(import.meta.resolve('../../react/node_modules/@astryxdesign/core/dist/astryx.css')),
+  );
+  const oneLine = [...css.matchAll(/\.([\w-]+)[^{},]*\{white-space:nowrap\}/g)].map((m) => m[1]);
+  assert(oneLine.length > 0);
+  const options = [{ id: 'a', label: 'Only the ones still growing', description: 'By the window' }];
+  const lists = [
+    { id: 'q', kind: 'select', label: 'Which?', options },
+    { id: 'q', kind: 'select', multiple: true, label: 'Which?', options },
+    { id: 'q', kind: 'ranking', label: 'Which first?', options },
+  ] as AskCard['questions'];
+  for (const question of lists) {
+    const drawn = await composer('row');
+    await drawn.render(askOf({ title: 'Plants', questions: [question] }));
+    const words = [...drawn.host.querySelectorAll('[data-ask-fill] span')].filter((span) =>
+      ['Only the ones still growing', 'By the window'].includes(span.textContent ?? ''),
+    );
+    assert(words.length >= 2, question.kind);
+    for (const span of words)
+      assert(!oneLine.some((name) => span.classList.contains(name)), question.kind);
+    await drawn.close();
+  }
+});
+
 Deno.test('a budget not all placed says how much is left, at its count, and nothing else', async () => {
   const drawn = composer('stacked');
   await drawn.render(

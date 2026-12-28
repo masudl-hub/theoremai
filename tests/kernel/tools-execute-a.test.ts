@@ -707,6 +707,34 @@ Deno.test('a post_tool mutate { details } on a failed call reaches the model and
   );
 });
 
+Deno.test('a post_tool mutate { message } rewords a failed call and keeps its code, kind and details', async () => {
+  const reworded =
+    'Nothing was saved. Another item is already called Ada: give this one another name.';
+  const { events, settlement } = await run(takenTool(), {
+    stages: stagesOf([afterTool(() => ({ mutate: { message: reworded } }))]),
+  });
+  const failure = { ...NAME_TAKEN, message: reworded };
+  check(settlement.failure, failure, 'settled failure');
+  check('denied' in settlement, false, 'the call failed, it was not refused');
+  check(
+    toolEventsOf(events, 'error').map((e) => e.failure),
+    [failure],
+    'error event failure',
+  );
+  check(
+    settlement.modelResult?.modelText?.includes(`Tool error (name_taken): ${reworded}`),
+    true,
+    'the model reads the new message',
+  );
+  check(settlement.modelResult?.modelText?.includes(NAME_TAKEN.message), false, 'and not the old');
+  const both = await run(takenTool(), {
+    stages: stagesOf([
+      afterTool(() => ({ mutate: { message: reworded, details: { recordId: 'rec-1' } } })),
+    ]),
+  });
+  check(both.settlement.failure, { ...failure, details: { recordId: 'rec-1' } }, 'both at once');
+});
+
 Deno.test('a deny carries its details to the failure, at pre_tool and at post_tool', async () => {
   const refused = {
     code: 'finish_failed',
@@ -772,7 +800,7 @@ Deno.test('a post_tool mutate takes { output } on a completed call and { details
     [
       [
         'mutate_invalid',
-        'mutate must be { details: { … } } at this post_tool fire: the call failed',
+        'mutate must be { message: string, details: { … } } at this post_tool fire: the call failed',
       ],
     ],
     'output on a failed call',

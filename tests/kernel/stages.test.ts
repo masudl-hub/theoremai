@@ -709,7 +709,7 @@ Deno.test('applyStageResult: mutate with an undefined subject or an absent subje
   assertEquals(noBody.warnings[0]?.code, 'mutate_invalid');
 });
 
-Deno.test('applyStageResult: a failed call takes mutate { details }, a JSON object, and nothing else', () => {
+Deno.test('applyStageResult: a failed call takes mutate { message, details }, one or both, and nothing else', () => {
   const failed = (mutate: unknown) =>
     applyStageResult({
       stage: 'post_tool',
@@ -718,11 +718,20 @@ Deno.test('applyStageResult: a failed call takes mutate { details }, a JSON obje
       result: { mutate },
     });
   assertEquals(failed({ details: { recordId: 'r1' } }).mutate, { details: { recordId: 'r1' } });
+  assertEquals(failed({ message: 'Say it so.' }).mutate, { message: 'Say it so.' });
+  assertEquals(failed({ message: 'Say it so.', details: {} }).mutate, {
+    message: 'Say it so.',
+    details: {},
+  });
   for (const bad of [
     { output: { finding: 'x' } },
     { details: 'r1' },
     { details: ['r1'] },
     { details: { at: new Date(0) } },
+    { message: ' ' },
+    { message: 7 },
+    { message: 7, details: { recordId: 'r1' } },
+    { message: 'Say it so.', details: 'r1' },
   ]) {
     const out = failed(bad);
     assertEquals(out.mutate, undefined);

@@ -221,6 +221,7 @@ export type {
   StageApplyWarningCode,
   StageContext,
   StageEventExtra,
+  StageFailureRewrite,
   StageHandler,
   StageInject,
   StageMutate,

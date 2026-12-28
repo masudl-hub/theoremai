@@ -437,11 +437,11 @@ function* reviseAfterStages(
   failure: ToolFailure | undefined,
 ): Generator<TurnEvent, Revised | undefined> {
   if (post.deny) return yield* failedWith(guard, deniedFailure(post.deny));
-  if (post.mutate && 'details' in post.mutate) {
-    if (!failure) return undefined;
-    return yield* failedWith(guard, { ...failure, details: post.mutate.details });
+  if (failure) {
+    if (!post.mutate || 'output' in post.mutate) return undefined;
+    return yield* failedWith(guard, { ...failure, ...post.mutate });
   }
-  if (!post.mutate || !reproject) return undefined;
+  if (!post.mutate || !('output' in post.mutate) || !reproject) return undefined;
   const next = reproject(plainToolInput(post.mutate.output));
   if (!next.ok) return yield* failedWith(guard, next.failure);
   const guarded = yield* guard.result(next.modelResult);
@@ -1273,7 +1273,7 @@ export function notLoadedMessage(
 /**
  * A call the kernel refused before its tool's own checks had it: post_tool reads it as
  * `reached: 'early_failure'`, then the call shows its failure. A post_tool `deny` or
- * `mutate { details }` settles it as on any failed call. Nothing here came from a tool, so the
+ * `mutate` settles it as on any failed call. Nothing here came from a tool, so the
  * failure guard reads none of it, and the model reads the failure as the kernel words it.
  */
 export async function* settleEarlyFailure(
@@ -1305,8 +1305,8 @@ export async function* settleEarlyFailure(
     if (post.deny) {
       settled = deniedFailure(post.deny);
       denied = true;
-    } else if (post.mutate && 'details' in post.mutate) {
-      settled = { ...failure, details: post.mutate.details };
+    } else if (post.mutate && !('output' in post.mutate)) {
+      settled = { ...failure, ...post.mutate };
     }
   }
   const modelResult = withItemNote(formatToolFailureForModel(settled), base.itemNote);

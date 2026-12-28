@@ -734,6 +734,15 @@ function stageThenError(events: TurnEvent[]): string[] {
         : [],
   );
 }
+Deno.test('an early failure takes a new message from post_tool', async () => {
+  const { stages } = earlyReads(() => ({ mutate: { message: 'There is no such tool here.' } }));
+  const { settlement } = await drain('xb_no_such_tool', { input: {}, callId: 'call_none', stages });
+  check(
+    settlement.failure,
+    { code: 'unknown_tool', kind: 'request', message: 'There is no such tool here.' },
+    'reworded',
+  );
+});
 Deno.test('a call no tool takes reaches post_tool as an early failure, and its details land', async () => {
   const { post, stages } = earlyReads(() => ({ mutate: { details: { recordId: 'r1' } } }));
   const { events, settlement } = await drain('xb_no_such_tool', {

@@ -99,7 +99,7 @@ export {
   updateComposerPendingDraft,
   userDraftHasPayload,
 } from './pending.ts';
-export { profileInterfaceSchema } from './profile-interface.ts';
+export { inputLimitsShape, profileInterfaceSchema } from './profile-interface.ts';
 export type {
   AwaitingToolContext,
   GatedToolContext,

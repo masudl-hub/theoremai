@@ -12,6 +12,7 @@ import {
   traceRecordSchema,
   z,
 } from '@theoremjs/agents';
+import { inputLimitsShape } from '@theoremjs/agents/interface';
 import { postWithTraces } from './decision-transport.ts';
 import type { TraceFeed } from './trace-feed.ts';
 import { fetchJson, type HttpOptions } from './transport.ts';
@@ -98,10 +99,7 @@ const describedSchema = z.object({
     inputs: z.object({
       text: z.boolean(),
       attachments: z.object({ accept: z.array(z.string()) }).optional(),
-      maxFiles: z.number().optional(),
-      maxBytes: z.number().optional(),
-      maxTurnBytes: z.number().optional(),
-      limitsByMime: z.record(z.string(), z.number()).optional(),
+      ...inputLimitsShape,
     }),
     observability: z.object({ record: z.boolean() }).optional(),
   }),

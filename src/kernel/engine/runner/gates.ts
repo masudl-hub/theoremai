@@ -43,6 +43,7 @@ import type {
   TurnStop,
 } from '../../types.ts';
 import { findLast } from '../../util/find-last.ts';
+import { sameShape } from '../../util/record.ts';
 import type { ItemFixForm } from '../repair.ts';
 import { guardrailCheckAttributes } from '../turn-trace.ts';
 import {
@@ -400,22 +401,6 @@ async function* handleEgressGate(
   return 'pass';
 }
 
-/** Whether two JSON values are equal, whatever order their keys are in. */
-function sameJson(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  const keys = Object.keys(a);
-  return (
-    keys.length === Object.keys(b).length &&
-    keys.every(
-      (key) =>
-        Object.hasOwn(b, key) &&
-        sameJson((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
-    )
-  );
-}
-
 /**
  * The list with its refused items rewritten; `undefined` when `rewritten` is neither shape. A list
  * as long as `list` is the whole list: the item at each refused index is its rewrite, unless it
@@ -437,7 +422,7 @@ function rewrittenList(
   rewritten: unknown[],
 ): unknown[] | undefined {
   const kept = [...list.keys()].filter((index) => !refused.includes(index));
-  const copiesKept = (item: unknown) => kept.some((index) => sameJson(item, list[index]));
+  const copiesKept = (item: unknown) => kept.some((index) => sameShape(item, list[index]));
   if (rewritten.length === list.length) {
     if (refused.some((index) => copiesKept(rewritten[index]))) return undefined;
     return list.map((item, index) => (refused.includes(index) ? rewritten[index] : item));

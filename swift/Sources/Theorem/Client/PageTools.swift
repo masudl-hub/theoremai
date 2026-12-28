@@ -5,7 +5,7 @@ import os
 /// A call the model made of one of the app's own tools.
 public struct PageToolCall: Hashable, Sendable {
   public let name: String
-  public let args: [String: JSONValue]
+  public let args: JSONObject
   public let callId: String
   /// The same for each try of one call, so that a tool can keep from doing its work twice.
   public let operationId: String
@@ -59,7 +59,7 @@ final class PageToolBox: Sendable {
 
   private struct Call: Decodable {
     var name: String
-    var args: [String: JSONValue]
+    var args: JSONObject
     var callId: String
     var operationId: String
   }

@@ -1,6 +1,6 @@
 import Foundation
-import TheoremWire
 import Testing
+import TheoremWire
 
 @testable import Theorem
 
@@ -10,11 +10,11 @@ enum Fixtures {
     .appending(path: "../../../scenarios").standardizedFileURL
 
   static func interface(_ name: String) throws -> String {
-    let all = try JSONDecoder().decode(
-      [String: JSONValue].self,
+    let all = try OrderedJSON.decode(
+      JSONObject.self,
       from: Data(contentsOf: scenarios.appending(path: "interfaces.json")))
     let one = try #require(all[name])
-    return String(decoding: try JSONEncoder().encode(one), as: UTF8.self)
+    return String(decoding: try OrderedJSON.encode(one), as: UTF8.self)
   }
 }
 
@@ -28,16 +28,18 @@ enum Fixtures {
     let head = try await peer.head()
     let body = String(decoding: try await peer.body(head), as: UTF8.self)
     if head.path == "/api/theorem" {
-      try await peer.reply("200 OK", ["Content-Type: application/json"], #"{"interface":\#(described)}"#)
+      try await peer.reply(
+        "200 OK", ["Content-Type: application/json"], #"{"interface":\#(described)}"#)
     } else {
       try await answer(peer, head, body)
     }
   }
   let connection = HostConnection(
     baseURL: try #require(URL(string: server.url())),
+    headers: { ["authorization": "Bearer t"] },
     report: { report in
       if case .uncaught(let text) = report { reports.add(text) }
-    }, headers: { ["authorization": "Bearer t"] })
+    })
   return (server, connection)
 }
 
@@ -45,9 +47,9 @@ enum Fixtures {
 @MainActor func until(
   _ what: String, _ limit: Duration = .seconds(10), _ isTrue: () -> Bool
 ) async throws {
-  let end = ContinuousClock.now + limit
+  var patience = Patience(limit)
   while !isTrue() {
-    guard ContinuousClock.now < end else { throw Late(what: what) }
+    guard await patience.lasts() else { throw Late(what: what) }
     try await Task.sleep(for: .milliseconds(2))
   }
 }

@@ -91,7 +91,7 @@ export function live(settings: LiveCallSettings & Has<Asked>, functions: AppFunc
         : {}),
       ...(tools ? { pageTools: tools } : {}),
       ...(onSnapshot ? { onSnapshot: (frame) => onSnapshot(plain(frame)) } : {}),
-      onTurnEvent: heard('onTurnEvent'),
+      onTurnEvent: app.turnEvents(answers),
       onSessionClosing: heard('onSessionClosing'),
       onSessionReady: heard('onSessionReady'),
       onHostMessage: heard('onHostMessage'),

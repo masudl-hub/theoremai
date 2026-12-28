@@ -13,12 +13,25 @@ import {
   YAxis,
 } from 'recharts';
 import {
+  callTokens,
+  modelCalls,
+  slowestSteps,
+  TIME_KEYS,
+  type TraceTimeShare,
+  type TraceTokenKey,
+  type TraceTokens,
+  tokenSums,
+  traceName,
+  traceTimeShares,
+  turnTokens,
+} from '../client/trace-detail.ts';
+import {
   isCallTrace,
   type TraceTimeSplit,
   type TraceTurn,
   traceActor,
 } from '../client/trace-story.ts';
-import { type TraceNode, traceSpans } from '../client/trace-view.ts';
+import type { TraceNode } from '../client/trace-view.ts';
 import { type RankedBar, RankedBars } from './RankedBars.tsx';
 import { ChartFrame, ChartTip, FIRST_WIDTH_PX } from './TraceOverview.tsx';
 import { useTraceFormat } from './TraceValues.tsx';
@@ -37,8 +50,6 @@ import {
 const CHART_PX = 120;
 /** Height of a share bar, in pixels. */
 const SHARE_PX = 12;
-/** Most steps the slowest-steps chart ranks. */
-const SLOWEST = 5;
 /** Every bar: rounded, and parted from its neighbours by the card's background. */
 const BAR = {
   radius: TRACE_RADIUS,
@@ -47,33 +58,18 @@ const BAR = {
   isAnimationActive: false,
 } as const;
 
-const MODEL_CALLS: ReadonlySet<string> = new Set(['call', 'response']);
-const SPLIT_KEYS = ['model', 'tools', 'guardrails', 'hooks', 'other'] as const;
-const SPLIT_FILL: Readonly<Record<(typeof SPLIT_KEYS)[number], TraceFill>> = {
+const SPLIT_FILL: Readonly<Record<TraceTimeShare['key'], TraceFill>> = {
   model: 'clear',
   tools: 'hatch',
   guardrails: 'shade1',
   hooks: 'shade3',
   other: 'shade2',
 };
-const TOKEN_KEYS = ['fresh', 'cached', 'output'] as const;
-const TOKEN_FILL: Readonly<Record<(typeof TOKEN_KEYS)[number], TraceFill>> = {
+const TOKEN_FILL: Readonly<Record<TraceTokenKey, TraceFill>> = {
   fresh: 'clear',
   cached: 'hatch',
   output: 'shade1',
 };
-
-function numberAt(node: TraceNode, key: string): number | undefined {
-  const value = node.span.attributes[key];
-  return typeof value === 'number' ? value : undefined;
-}
-
-/** A turn's model calls, in the order they started. */
-function modelCalls(root: TraceNode): TraceNode[] {
-  return traceSpans([root])
-    .filter((node) => MODEL_CALLS.has(node.meta.type))
-    .sort((a, b) => a.startMs - b.startMs);
-}
 
 /** A chart's key: each series' swatch and name, with its total at the end. */
 function Legend({
@@ -139,24 +135,19 @@ function ShareBar({
 }
 
 /** A share as a legend reads it; a sliver too thin to round up still says it is there. */
-function shareText(share: number, percent: (share: number) => string): string {
-  return share > 0 && share < 0.01 ? `<${percent(0.01)}` : percent(share);
+function shareText({ share, isSliver }: TraceTimeShare, percent: (share: number) => string) {
+  return isSliver ? `<${percent(0.01)}` : percent(share);
 }
 
-function sumOf(split: TraceTimeSplit): number {
-  return SPLIT_KEYS.reduce((total, key) => total + split[key], 0);
-}
-
-/** Every place time went, however small: a guardrail's few milliseconds still get their line. */
-function SplitLegend({ split, total }: { split: TraceTimeSplit; total: number }) {
+function SplitLegend({ shares }: { shares: readonly TraceTimeShare[] }) {
   const format = useTraceFormat();
   const { t } = format;
   return (
     <Legend
-      items={SPLIT_KEYS.filter((key) => split[key] > 0).map((key) => ({
-        fill: SPLIT_FILL[key],
-        label: t(`@theorem.panel.trace.time.${key}`),
-        value: [format.duration(split[key]), shareText(split[key] / total, format.percent)].join(
+      items={shares.map((part) => ({
+        fill: SPLIT_FILL[part.key],
+        label: t(`@theorem.panel.trace.time.${part.key}`),
+        value: [format.duration(part.ms), shareText(part, format.percent)].join(
           t('@theorem.panel.trace.separator'),
         ),
       }))}
@@ -164,59 +155,56 @@ function SplitLegend({ split, total }: { split: TraceTimeSplit; total: number })
   );
 }
 
-/** A turn's time by where it went: what share went to the model, the bar, and each share. */
-function TimeCard({ split }: { split: TraceTimeSplit }) {
+/** A card of where time went: the total, the model's share of it, a plot, and each share. */
+function TimeCard({
+  title,
+  shares,
+  children,
+}: {
+  title: string;
+  shares: readonly TraceTimeShare[];
+  children: ReactNode;
+}) {
   const format = useTraceFormat();
   const { t } = format;
-  const total = sumOf(split);
-  if (total <= 0) return null;
-  // why: A share under half a percent is too thin to draw; the legend still lists it.
-  const keys = SPLIT_KEYS.filter((key) => split[key] / total >= 0.005);
+  if (shares.length === 0) return null;
+  const model = shares.find((part) => part.key === 'model');
   return (
     <ChartCard
-      title={t('@theorem.panel.trace.time')}
-      value={format.duration(total)}
+      title={title}
+      value={format.duration(shares.reduce((total, part) => total + part.ms, 0))}
       note={
-        split.model > 0
-          ? t('@theorem.panel.trace.charts.modelShare', {
-              share: format.percent(split.model / total),
-            })
-          : undefined
+        model && t('@theorem.panel.trace.charts.modelShare', { share: format.percent(model.share) })
       }
     >
-      <ShareBar parts={keys.map((key) => ({ key, fill: SPLIT_FILL[key], value: split[key] }))} />
-      <SplitLegend split={split} total={total} />
+      {children}
+      <SplitLegend shares={shares} />
     </ChartCard>
   );
 }
 
+/** A turn's time by where it went: what share went to the model, the bar, and each share. */
+function TurnSplitCard({ split }: { split: TraceTimeSplit }) {
+  const { t } = useTraceFormat();
+  const shares = traceTimeShares([split]);
+  return (
+    <TimeCard title={t('@theorem.panel.trace.time')} shares={shares}>
+      <ShareBar
+        parts={shares
+          .filter((part) => part.isDrawn)
+          .map(({ key, ms }) => ({ key, fill: SPLIT_FILL[key], value: ms }))}
+      />
+    </TimeCard>
+  );
+}
+
 /** One column of a tokens chart: a model call, or a whole turn. */
-type TokenRow = {
+type TokenRow = TraceTokens & {
   index: number;
   title: string;
   ms: number;
-  cached: number;
-  fresh: number;
-  output: number;
-  cost?: number;
   open: () => void;
 };
-
-/** A bar's tokens: read from cache, read fresh, written, and its cost when known. */
-function tokenSplit(usage: {
-  input?: number;
-  cached?: number;
-  output?: number;
-  cost?: number;
-}): Pick<TokenRow, 'cached' | 'fresh' | 'output' | 'cost'> {
-  const cached = usage.cached ?? 0;
-  return {
-    cached,
-    fresh: Math.max(0, (usage.input ?? 0) - cached),
-    output: usage.output ?? 0,
-    ...(usage.cost !== undefined && { cost: usage.cost }),
-  };
-}
 
 function TokenTip({ active, payload }: TooltipContentProps) {
   const format = useTraceFormat();
@@ -299,33 +287,28 @@ function Columns<Row extends { index: number; open: () => void }>({
 function TokensCard({ title, rows }: { title: string; rows: readonly TokenRow[] }) {
   const format = useTraceFormat();
   const { t } = format;
-  const sums = { fresh: 0, cached: 0, output: 0 };
-  for (const row of rows) for (const key of TOKEN_KEYS) sums[key] += row[key];
-  const total = sums.fresh + sums.cached + sums.output;
+  const { total, cachedShare, parts } = tokenSums(rows);
   if (total === 0) return null;
-  const input = sums.fresh + sums.cached;
   const labels = { fresh: 'input', cached: 'cached', output: 'output' } as const;
   return (
     <ChartCard
       title={title}
       value={format.number(total)}
-      {...(sums.cached > 0 && {
-        note: t('@theorem.panel.trace.charts.cachedShare', {
-          share: format.percent(sums.cached / input),
-        }),
+      {...(cachedShare !== undefined && {
+        note: t('@theorem.panel.trace.charts.cachedShare', { share: format.percent(cachedShare) }),
       })}
     >
       <Columns
         rows={rows}
-        keys={TOKEN_KEYS.filter((key) => sums[key] > 0)}
+        keys={parts.map((part) => part.key)}
         fills={TOKEN_FILL}
         tip={(props) => <TokenTip {...props} />}
       />
       <Legend
-        items={TOKEN_KEYS.filter((key) => sums[key] > 0).map((key) => ({
+        items={parts.map(({ key, value }) => ({
           fill: TOKEN_FILL[key],
           label: t(`@theorem.panel.trace.charts.${labels[key]}`),
-          value: format.compact(sums[key]),
+          value: format.compact(value),
         }))}
       />
     </ChartCard>
@@ -341,12 +324,7 @@ function useCallRows(root: TraceNode, onSelect: (node: TraceNode) => void): Toke
         index: position + 1,
         title: t('@theorem.panel.trace.charts.call', { index: position + 1 }),
         ms: node.durationMs,
-        ...tokenSplit({
-          input: numberAt(node, 'gen_ai.usage.input_tokens'),
-          cached: numberAt(node, 'gen_ai.usage.cache_read.input_tokens'),
-          output: numberAt(node, 'gen_ai.usage.output_tokens'),
-          cost: numberAt(node, 'theorem.usage.cost_usd'),
-        }),
+        ...callTokens(node),
         open: () => onSelect(node),
       })),
     [root, onSelect, t],
@@ -357,25 +335,22 @@ function useCallRows(root: TraceNode, onSelect: (node: TraceNode) => void): Toke
 function SlowestCard({ root, onSelect }: { root: TraceNode; onSelect: (node: TraceNode) => void }) {
   const format = useTraceFormat();
   const { t } = format;
-  const slowest = useMemo(() => {
-    const calls = modelCalls(root);
-    return traceSpans(root.children)
-      .filter((node) => node.meta.type === 'tool' || MODEL_CALLS.has(node.meta.type))
-      .sort((a, b) => b.durationMs - a.durationMs)
-      .slice(0, SLOWEST)
-      .map((node) => ({
+  const slowest = useMemo(
+    () =>
+      slowestSteps(root).map(({ node, call }) => ({
         node,
         bar: {
           id: node.id,
           name:
-            node.meta.type === 'tool'
-              ? (node.meta.subject ?? node.meta.label)
-              : t('@theorem.panel.trace.charts.call', { index: calls.indexOf(node) + 1 }),
+            call === undefined
+              ? traceName(node)
+              : t('@theorem.panel.trace.charts.call', { index: call }),
           value: node.durationMs,
           fill: ACTOR_FILL[traceActor(node)],
         } satisfies RankedBar,
-      }));
-  }, [root, t]);
+      })),
+    [root, t],
+  );
   const top = slowest[0];
   if (!top) return null;
   return (
@@ -410,7 +385,7 @@ export function TraceCharts({
   const callRows = useCallRows(root, onSelect);
   return (
     <Grid columns={{ minWidth: 260, repeat: 'fit' }} gap={3}>
-      <TimeCard split={split} />
+      <TurnSplitCard split={split} />
       <TokensCard title={t('@theorem.panel.trace.charts.calls')} rows={callRows} />
       <SlowestCard root={root} onSelect={onSelect} />
     </Grid>
@@ -428,7 +403,7 @@ function TurnTimeTip({ active, payload }: TooltipContentProps) {
     <ChartTip>
       <VStack gap={0}>
         <Text weight="medium">{row.title}</Text>
-        {SPLIT_KEYS.filter((key) => row[key] > 0).map((key) => (
+        {TIME_KEYS.filter((key) => row[key] > 0).map((key) => (
           <Text key={key} type="supporting" hasTabularNumbers>
             {[t(`@theorem.panel.trace.time.${key}`), format.duration(row[key])].join(
               t('@theorem.panel.trace.separator'),
@@ -442,34 +417,21 @@ function TurnTimeTip({ active, payload }: TooltipContentProps) {
 
 /** Each turn's time by where it went, stacked: the conversation's total and each share's sum. */
 function TurnTimeCard({ rows, isCalls }: { rows: readonly TurnTimeRow[]; isCalls: boolean }) {
-  const format = useTraceFormat();
-  const { t } = format;
-  const sums: TraceTimeSplit = { model: 0, tools: 0, guardrails: 0, hooks: 0, other: 0 };
-  for (const row of rows) for (const key of SPLIT_KEYS) sums[key] += row[key];
-  const total = sumOf(sums);
-  if (total <= 0) return null;
+  const { t } = useTraceFormat();
   return (
-    <ChartCard
+    <TimeCard
       title={t(
         isCalls ? '@theorem.panel.trace.charts.callTime' : '@theorem.panel.trace.charts.turnTime',
       )}
-      value={format.duration(total)}
-      note={
-        sums.model > 0
-          ? t('@theorem.panel.trace.charts.modelShare', {
-              share: format.percent(sums.model / total),
-            })
-          : undefined
-      }
+      shares={traceTimeShares(rows)}
     >
       <Columns
         rows={rows}
-        keys={SPLIT_KEYS}
+        keys={TIME_KEYS}
         fills={SPLIT_FILL}
         tip={(props) => <TurnTimeTip {...props} />}
       />
-      <SplitLegend split={sums} total={total} />
-    </ChartCard>
+    </TimeCard>
   );
 }
 
@@ -502,12 +464,7 @@ export function ConversationCharts({
         index: position + 1,
         title: t(column, { index: position + 1 }),
         ms: totals.durationMs,
-        ...tokenSplit({
-          input: totals.input?.value,
-          cached: totals.cached?.value,
-          output: totals.output?.value,
-          cost: totals.cost?.value,
-        }),
+        ...turnTokens(totals),
         open: () => onPick(position),
       })),
     [turns, onPick, t, column],

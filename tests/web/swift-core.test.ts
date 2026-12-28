@@ -1127,6 +1127,9 @@ class FakeHost implements TheoremHost {
     this.microphone = events;
     return { stop: () => void this.did.push('stop microphone') };
   };
+  openCamera = (): never => {
+    throw new Error('These tests open no camera');
+  };
 
   /** Moves the clock, with each alarm on the way in a turn of its own. */
   async pass(ms: number): Promise<void> {
@@ -1414,7 +1417,7 @@ Deno.test('The microphone is heard by the client’s worklet until its track sto
   host.microphone?.opened();
   const stream = await asking;
   const mic = audio.createMediaStreamSource(stream);
-  assertThrows(() => audio.createMediaStreamSource({} as MediaStream), TypeError);
+  assertThrows(() => audio.createMediaStreamSource({} as never), TypeError);
   assertThrows(
     () => new web.AudioWorkletNode(audio, 'mic-capture-processor'),
     exceptions.DOMException,

@@ -28,6 +28,7 @@ Deterministic document-health lint for THEOREM. No waivers. No LLM.
 | `docs/_map.mjs` | Entrypoint and document ownership graph: one entry for each `deno.json` export. A change to a provider's wire files must touch that provider's own section of `docs/contracts/providers.md`, such as Anthropic or OpenRouter |
 | `react/README.md` | Consumer guide owned by the `react-package` entry |
 | `web/README.md` | Consumer guide owned by the `web-package` entry |
+| `swift/README.md` | Consumer guide owned by the `swift-package` entry |
 
 ## Rules
 
@@ -50,7 +51,7 @@ Two documentation surfaces. Do not mix them in the publish tarball.
 
 | Surface | Lives in | Ships in package? | Maintained by |
 | --- | --- | --- | --- |
-| **Package docs** | `README.md`, `react/README.md`, `web/README.md` | Yes, in their respective packages | Entries `package`, `react-package` and `web-package` |
+| **Package docs** | `README.md`, `react/README.md`, `web/README.md`, `swift/README.md` | Yes, in their respective packages | Entries `package`, `react-package`, `web-package` and `swift-package` |
 | **Repo contracts** | `docs/contracts/*.md`, `docs/DOCS_TRUTH.md`, `docs/_map.mjs` | **No** | docs-truth module entries — ownership, freshness, evidence |
 
 Publish gates:
@@ -84,6 +85,8 @@ The `react-package` entry monitors `react/src/` and `react/package.json`.
 This includes TypeScript, TSX, JavaScript worklets, and stylesheets. Changes require `react/README.md` in the diff.
 Its provider and session watches require updates to the relevant README sections.
 The `web-package` entry monitors `web/src/` and `web/package.json` the same way. Changes require `web/README.md` in the diff.
+
+The `swift-package` entry monitors `swift/Sources/`, `swift/core/` and `swift/Package.swift`. Changes require `swift/README.md` in the diff.
 
 ## CI and hooks
 

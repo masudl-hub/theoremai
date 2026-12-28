@@ -61,15 +61,20 @@ extension ConsoleFrame where Response == EmptyView {
 
 /// A quiet card round one part of a console.
 public struct ConsoleSection<Content: View>: View {
+  private let isInset: Bool
   private let content: Content
   @Environment(\.theoremTheme) private var theme
 
-  public init(@ViewBuilder content: () -> Content) { self.content = content() }
+  /// `isInset` is false for content that keeps its own distance from the edges.
+  public init(isInset: Bool = true, @ViewBuilder content: () -> Content) {
+    self.isInset = isInset
+    self.content = content()
+  }
 
   public var body: some View {
     VStack(alignment: .leading, spacing: theme.space(3)) { content }
       .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(theme.space(4))
+      .padding(theme.space(isInset ? 4 : 0))
       .background(theme.colors.muted, in: RoundedRectangle(cornerRadius: theme.radius.card))
   }
 }
@@ -238,14 +243,17 @@ public struct RunBar: View {
   private let runLabel: String
   private let runningLabel: String
   private let stopLabel: String
+  private let hasShortcuts: Bool
   private let onRun: () -> Void
   private let onStop: (() -> Void)?
   @Environment(\.theoremTheme) private var theme
 
-  /// The note is an error unless `isReady`. ⌘↩ runs too.
+  /// The note is an error unless `isReady`. ⌘↩ runs too, unless `hasShortcuts` is off, as for all
+  /// but one of the bars on a screen.
   public init(
     note: String? = nil, isReady: Bool, isRunning: Bool, runLabel: String, runningLabel: String,
-    stopLabel: String, onRun: @escaping () -> Void, onStop: (() -> Void)? = nil
+    stopLabel: String, hasShortcuts: Bool = true, onRun: @escaping () -> Void,
+    onStop: (() -> Void)? = nil
   ) {
     self.note = note
     self.isReady = isReady
@@ -253,6 +261,7 @@ public struct RunBar: View {
     self.runLabel = runLabel
     self.runningLabel = runningLabel
     self.stopLabel = stopLabel
+    self.hasShortcuts = hasShortcuts
     self.onRun = onRun
     self.onStop = onStop
   }
@@ -269,11 +278,11 @@ public struct RunBar: View {
       if isRunning, let onStop {
         Button(action: onStop) { Text(verbatim: stopLabel) }
           .buttonStyle(TheoremButtonStyle(.secondary))
-          .keyboardShortcut(.cancelAction)
+          .keyboardShortcut(hasShortcuts ? .cancelAction : nil)
       }
       Button(action: onRun) { Text(verbatim: runLabel) }
         .buttonStyle(TheoremButtonStyle(.primary, isLoading: isRunning))
-        .keyboardShortcut(.return, modifiers: .command)
+        .keyboardShortcut(hasShortcuts ? KeyboardShortcut(.return, modifiers: .command) : nil)
         .disabled(!isReady || isRunning)
         .accessibilityLabel(isRunning ? runningLabel : runLabel)
         .layoutPriority(1)

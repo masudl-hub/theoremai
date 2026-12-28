@@ -1,0 +1,266 @@
+# Theorem for Swift
+
+Show a Theorem agent in an iPhone, iPad or Mac app. The agent runs on your server. The app shows what the agent's profile allows.
+
+A **profile** is the definition of an agent: its models, its inputs, its tools, and its guardrails. A **host** is the server that runs profiles, with the handler of [`@theoremjs/web`](https://www.npmjs.com/package/@theoremjs/web).
+
+```text
+┌──────────────── your app ────────────────┐
+│ TheoremUI    SwiftUI screens             │        ┌──── your server ────┐
+│ Theorem      controllers, sound, camera  │  HTTP  │ the profile, keys,  │
+│   └ client core (JavaScript, included)   │◄──────►│ tools, guardrails   │
+│ TheoremWire  the types of the messages   │        └─────────────────────┘
+└──────────────────────────────────────────┘
+```
+
+The **client core** is the same code that the web packages use. The package includes it and runs it in JavaScriptCore, the JavaScript engine of the system. The core uses no web view.
+
+## Requirements
+
+- iOS 17 or macOS 14, and Swift 6.
+- A host of the same Theorem version as this package.
+- For voice, `NSMicrophoneUsageDescription` in the app's `Info.plist`. For photos and video from the camera, `NSCameraUsageDescription`. iOS closes an app that asks for either without its text.
+- For a call that goes on in the background, the background mode `audio`.
+
+## Install
+
+The package is not published yet. To use it from this repository, build the client core first. Run this command from the root of the repository, and again after each update:
+
+```bash
+deno task swift:build
+```
+
+Then add the `swift` folder to your app as a local package, and add the products that you need.
+
+| Product | Content |
+| --- | --- |
+| `TheoremUI` | The screens, their parts, and the theme |
+| `Theorem` | The controllers, for an interface of your own |
+| `TheoremWire` | The types of the messages between the app and the host |
+
+## Show a chat
+
+```swift
+struct ChatScreen: View {
+  @State private var chat = ChatController(
+    HostConnection(baseURL: URL(string: "https://app.example.com")!))
+
+  var body: some View { TheoremChat(chat) }
+}
+```
+
+The screen asks the host for the profile. It then shows a control only if the profile allows it. For example, it shows no attach button if the profile takes no files.
+
+Keep the controller in a `@State`, or in an object that lives as long as the chat. The chat gets news from the host while a view shows it. A reply that runs goes on when the view goes away.
+
+### Send who the person is
+
+Your host needs to know who sends a request. Give `HostConnection` a closure for the headers. It runs before each request, so it can renew a token.
+
+```swift
+@MainActor func connect(token: @escaping @Sendable () async throws -> String) -> HostConnection {
+  HostConnection(baseURL: URL(string: "https://app.example.com")!) {
+    ["authorization": "Bearer \(try await token())"]
+  }
+}
+```
+
+Make one `HostConnection` for each host, and give it to all controllers.
+
+### Resume a chat
+
+Save the latest **ref**, the text that names a conversation on the host. Give it to the next controller. The handler gets `nil` when the host can no longer open the ref.
+
+```swift
+@MainActor func resumedChat(_ host: HostConnection) -> ChatController {
+  let settings = Client.ChatSettings(
+    conversation: UserDefaults.standard.string(forKey: "conversation"))
+  var handlers = ChatController.Handlers()
+  handlers.onConversationChange = { ref in
+    UserDefaults.standard.set(ref, forKey: "conversation")
+  }
+  return ChatController(host, settings: settings, handlers: handlers)
+}
+```
+
+## Show a live call
+
+A call needs the profile before it starts, so read it with `InterfaceController`.
+
+```swift
+struct CallScreen: View {
+  let host: HostConnection
+  @State private var profile: InterfaceController
+  @State private var call: LiveCallController?
+
+  init(host: HostConnection) {
+    self.host = host
+    _profile = State(initialValue: InterfaceController(host))
+  }
+
+  var body: some View {
+    Group {
+      if let call { TheoremLive(call) } else { ProgressView() }
+    }
+    .task { profile.follow() }
+    .onChange(of: profile.state.iface, initial: true) { _, iface in
+      guard call == nil, let iface else { return }
+      call = LiveCallController(host, settings: Client.LiveCallSettings(iface: iface))
+    }
+    .onDisappear { call?.close() }
+  }
+}
+```
+
+`TheoremLive` does not end the call when it goes away. The example calls `close()` for that. To let the call go on while the person looks at another screen, keep the controller outside the view and show `LiveCallTile`.
+
+## Show a decision, a search or a host's functions
+
+Three more screens let a person try a profile that is not a chat. Give each one its controller.
+
+| Screen | Controller |
+| --- | --- |
+| `TheoremDecision` | `DecisionController` |
+| `TheoremEmbedding` | `EmbeddingController`, and `EmbeddingIndexController` for the documents |
+| `TheoremHost` | `HostController` |
+
+```swift
+struct SearchConsole: View {
+  @State private var search: EmbeddingController
+  @State private var index: EmbeddingIndexController
+
+  init(host: HostConnection) {
+    _search = State(initialValue: EmbeddingController(host))
+    _index = State(initialValue: EmbeddingIndexController(host))
+  }
+
+  var body: some View { TheoremEmbedding(search, index: index) }
+}
+```
+
+When the profile records its runs, each screen has a button that opens the trace.
+
+## Answer a tool in the app
+
+Use `pageTools` when the model must do something in the app, such as open a screen. The profile declares the tool with `answeredBy: 'page'`.
+
+```swift
+@MainActor func addTools(to chat: ChatController, open: @escaping @MainActor (String) -> Void) {
+  chat.pageTools = [
+    "open_plant": { call in
+      guard let name = call.args["name"]?.string else {
+        return .failed("no_name", "The call has no plant name.")
+      }
+      open(name)
+      return .output(["opened": .string(name)])
+    }
+  ]
+}
+```
+
+## Let the person sign in to a tool
+
+Some tools need the person to sign in to another service. The screens open the system's sign-in sheet. Give the scheme of the address that your server opens after it saves the sign-in.
+
+```swift
+struct SignedInChat: View {
+  let chat: ChatController
+  var body: some View {
+    TheoremChat(chat).theoremSignInCallback(scheme: "myapp")
+  }
+}
+```
+
+Without a scheme the sheet opens, but the app cannot know that the person signed in. To open the page your own way, use `theoremSignIn`.
+
+## Change the look and the words
+
+A theme applies to every Theorem view inside the view that has it.
+
+```swift
+struct ThemedChat: View {
+  let chat: ChatController
+  private var theme: TheoremTheme {
+    var theme = TheoremTheme.standard
+    theme.colors.accent = ThemeColor(0x2f7d33, 0x90ca90)
+    theme.type.family = "Figtree"
+    return theme
+  }
+
+  var body: some View { TheoremChat(chat).theoremTheme(theme) }
+}
+```
+
+The package does not include the Figtree font of the web theme, and the default is the system font. To use Figtree, add the font to your app and set `family` as above.
+
+An app can replace each line of text, for each language. A line that you leave out keeps Theorem's words.
+
+```swift
+@MainActor func useOwnWords() throws {
+  try TheoremLabels.shared.use(["en": [.chatGreeting: "How are your plants?"]])
+}
+```
+
+## Build your own interface
+
+Use the controllers when you draw everything in the app. `state` changes on the main thread, and SwiftUI follows it.
+
+```swift
+struct OwnChat: View {
+  let chat: ChatController
+
+  var body: some View {
+    VStack {
+      ForEach(chat.state.rows, id: \.self) { row in
+        switch row {
+        case .user(let message): Text(message.copyText).bold()
+        case .assistant(let reply): Text(reply.copyText)
+        case .divider(let line): Text(line.label)
+        case .unknown: EmptyView()
+        }
+      }
+      TextField("Message", text: Binding(get: { chat.draftText }, set: { chat.draftText = $0 }))
+        .onSubmit { Task { await chat.submit() } }
+    }
+    .task { await chat.followWhileShown() }
+  }
+}
+```
+
+| Controller | Use it for |
+| --- | --- |
+| `ChatController` | A chat |
+| `LiveCallController` | A live call |
+| `DecisionController` | A decision profile |
+| `EmbeddingController`, `EmbeddingIndexController` | An embedding profile |
+| `HostController` | A host's own functions |
+| `InterfaceController` | The description of a profile |
+| `HostRequests` | One request at a time, without state |
+
+To use parts of the ready-made screens in a screen of your own, add `theoremSurface()` to the view around them.
+
+## Save values as JSON
+
+Some values hold JSON whose fields have an order, such as what a tool returned. `JSONDecoder` and `JSONEncoder` lose that order. To save such a value, use `OrderedJSON.encode` and `OrderedJSON.decode`.
+
+A profile is not such a value. Its models and effort levels are Swift dictionaries, which have no order. Do not save a profile to give it to a chat later: the menus of the composer can then change their order. Let the chat ask the host.
+
+## What differs from the web screens
+
+- The composer does not open the keyboard by itself. To open it, set `ComposerOptions.isFocused`.
+- On a phone, the captions of a call are a sheet that starts closed.
+- An SVG picture is drawn once, at a fixed size, by a web view that is not on the screen. Its scripts do not run, and it does not move.
+- The package does not keep the screen on during a call. To keep it on, turn off the idle timer of `UIApplication` while the call runs.
+- When the app goes to the background, iOS gives a reply about 30 seconds to finish. To read the conversation again when the app returns, call `refresh()` of `ChatController`.
+
+## Work on this package
+
+| Command, from the repository root | What it does |
+| --- | --- |
+| `deno task swift:build` | Bundles the client core. Run it after a change in `swift/core/`, `web/src/client/` or `react/src/client/`. |
+| `deno task swift-wire` | Writes the message types from the schemas |
+| `deno task swift-client` | Writes the state types and the names of the lines of text |
+| `deno task swift-parity` | Compares what the web packages offer with `swift/parity.json` |
+| `deno task swift:core` | Runs the shared scenarios in JavaScriptCore on a Mac |
+
+Run `swift test` in the `swift` folder for the tests of the package. `tests/scripts/swift-theme.test.ts` fails when the Swift theme and the web theme differ.

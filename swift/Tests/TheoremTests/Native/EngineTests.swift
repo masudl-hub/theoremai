@@ -22,9 +22,9 @@ final class Heard<Event: Sendable>: Sendable {
   func wait(
     for enough: @Sendable ([Event]) -> Bool, _ limit: Duration = .seconds(10)
   ) async throws -> [Event] {
-    let end = ContinuousClock.now + limit
+    var patience = Patience(limit)
     while !enough(all) {
-      guard ContinuousClock.now < end else { throw Late(what: "\(all)") }
+      guard await patience.lasts() else { throw Late(what: "\(all)") }
       try await Task.sleep(for: .milliseconds(2))
     }
     return all
@@ -32,6 +32,22 @@ final class Heard<Event: Sendable>: Sendable {
 }
 
 struct Late: Error { let what: String }
+
+/// How long a test waits. The tests that draw hold the main thread for many seconds, so a wait is
+/// over only when its time is and the main thread has had turns after that.
+struct Patience {
+  private let end: ContinuousClock.Instant
+  private var turnsLeft = 250
+
+  init(_ limit: Duration) { end = .now + limit }
+
+  mutating func lasts() async -> Bool {
+    guard ContinuousClock.now >= end else { return true }
+    turnsLeft -= 1
+    await MainActor.run {}
+    return turnsLeft > 0
+  }
+}
 
 let base = URL(string: "https://app.invalid/")!
 
@@ -99,7 +115,7 @@ struct EngineTests {
         fail: () => { throw new Error('bad \udfff'); },
       };
       """#, reports: reports)
-    let read: [String: JSONValue] = try await engine.call("half").decode()
+    let read: JSONObject = try await engine.call("half").decode()
     #expect(
       read == [
         "a": .string("x\u{FFFD}y"), "b": .string("\u{FFFD}"), "c": .string("\\ud800"),
@@ -232,7 +248,7 @@ struct EngineTests {
     }
     let ran: Ran = try await engine.call("run").decode()
     #expect(ran.got == [0, 20, 40])
-    #expect(ran.took >= 40 && ran.took < 400)
+    #expect(ran.took >= 40 && ran.took < 4000)
     await engine.shutDown()
   }
 

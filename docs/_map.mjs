@@ -76,6 +76,13 @@ const graph = {
       validates: ['tests/web/', 'scripts/docs-truth/graph.test.mjs'],
     },
 
+    'swift-package': {
+      export: '_internal/swift-package',
+      doc: 'swift/README.md',
+      owns: ['swift/Sources/', 'swift/Package.swift', 'swift/core/'],
+      validates: ['swift/Tests/', 'tests/scripts/swift-readme.test.ts'],
+    },
+
     'studio-package': {
       export: '_internal/studio-package',
       doc: 'studio/README.md',

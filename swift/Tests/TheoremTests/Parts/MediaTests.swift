@@ -31,6 +31,34 @@ private func painted(_ width: Int, _ height: Int, hue: CGFloat = 0.55) -> Theore
 }
 
 @MainActor @Suite struct MediaTests {
+  @Test func anSVGDrawsAtItsOwnShapeAndAsItsColours() async throws {
+    let svg = """
+      <?xml version="1.0"?>
+      <svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" viewBox="0 0 40 20">
+      <script>document.documentElement.remove()</script>
+      <rect width="40" height="20" fill="#ff0000"/></svg>
+      """
+    let url = try #require(URL(string: "https://example.com/\(UUID()).svg"))
+    let picture = try await PictureCache.shared.load(url) { _ in Data(svg.utf8) }
+    #expect(picture.size == CGSize(width: 40, height: 20))
+    let frame = picture.frames[0]
+    #expect((frame.width, frame.height) == (1536, 768))
+    let context = try #require(
+      CGContext(
+        data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    context.draw(frame, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+    let bytes = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+    #expect(bytes[0] > 240 && bytes[1] < 40 && bytes[2] < 40 && bytes[3] == 255)
+  }
+
+  @Test func aPageOrABrokenSVGIsNoPicture() async throws {
+    #expect(!VectorPicture.reads(Data("<!doctype html><p>No".utf8)))
+    #expect(!VectorPicture.reads(Data("say <svg >".utf8)))
+    #expect(await VectorPicture.picture(of: Data("<svg <<<".utf8)) == nil)
+  }
+
   @Test func picturesGoUnderTheShorterColumn() {
     #expect(PictureGroup.columns(ratios: []).isEmpty)
     #expect(PictureGroup.columns(ratios: [2]) == [[0]])

@@ -47,6 +47,15 @@ struct Picture: Sendable {
     size = Self.size(of: source) ?? CGSize(width: first.width, height: first.height)
   }
 
+  private init(_ picture: Picture, size: CGSize) {
+    frames = picture.frames
+    delays = picture.delays
+    self.size = size
+  }
+
+  /// The same picture, for a file that gives another size than its pixels.
+  func sized(_ size: CGSize) -> Picture { Picture(self, size: size) }
+
   func frame(at time: Double) -> CGImage {
     guard frames.count > 1, duration > 0 else { return frames[0] }
     var left = time.truncatingRemainder(dividingBy: duration)
@@ -129,7 +138,8 @@ extension EnvironmentValues {
   func load(_ url: URL, fetch: PictureFetch) async throws -> Picture {
     if let picture = picture(at: url) { return picture }
     let data = try await fetch(url)
-    let picture = await Task.detached(priority: .userInitiated) { Picture(data: data) }.value
+    var picture = await Task.detached(priority: .userInitiated) { Picture(data: data) }.value
+    if picture == nil, VectorPicture.reads(data) { picture = await VectorPicture.picture(of: data) }
     guard let picture else { throw URLError(.cannotDecodeContentData) }
     keep(picture, at: url)
     return picture

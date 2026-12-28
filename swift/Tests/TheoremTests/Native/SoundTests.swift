@@ -186,9 +186,9 @@ private final class FakeHardware: AudioHardware, @unchecked Sendable {
     if now.isRunning { for mixer in now.mixers { _ = mixer.pull(count) } }
   }
   func wait(_ enough: @escaping (State) -> Bool) async throws {
-    let end = ContinuousClock.now + .seconds(5)
+    var patience = Patience(.seconds(5))
     while !enough(now) {
-      guard ContinuousClock.now < end else { throw Late(what: "\(now)") }
+      guard await patience.lasts() else { throw Late(what: "\(now)") }
       try await Task.sleep(for: .milliseconds(2))
     }
   }

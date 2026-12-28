@@ -10,7 +10,9 @@ private func number(_ value: Double) -> String {
 private func seconds(_ value: Double) -> String { number(value) + " s" }
 
 @MainActor @Suite struct ChartTests {
-  static let names = ["Search the web", "Read", "A tool with a name that has no end at all", "🙂🙃", "x"]
+  static let names = [
+    "Search the web", "Read", "A tool with a name that has no end at all", "🙂🙃", "x",
+  ]
 
   static let rows = names.enumerated().map { index, name in
     ChartRow(
@@ -22,7 +24,8 @@ private func seconds(_ value: Double) -> String { number(value) + " s" }
     let shot = try Snapshot.draw("charts-ranked") {
       VStack(spacing: 16) {
         CategoryChart(
-          title: "Sales by region", detail: "A second line of words", value: "1,240", note: "Search",
+          title: "Sales by region", detail: "A second line of words", value: "1,240",
+          note: "Search",
           rows: Self.rows, format: number)
         ChartCard(title: "Rings") { RadialBars(Array(Self.rows.prefix(4)), format: number) }
         ChartCard(title: "Sunburst") { Sunburst(Self.parts, format: number) }
@@ -61,7 +64,8 @@ private func seconds(_ value: Double) -> String { number(value) + " s" }
     }
     func chart(_ series: [ChartSeries]) -> TimeChart {
       TimeChart(
-        title: "Temperature", value: "17°", note: "7–21°", series: series, format: { number($0) + "°" },
+        title: "Temperature", value: "17°", note: "7–21°", series: series,
+        format: { number($0) + "°" },
         formatTick: { $0.formatted(.dateTime.hour()) }, formatDate: { $0.formatted() })
     }
     let points = (0..<20_000).map { index -> ChartSeries.Point in
@@ -89,8 +93,36 @@ private func seconds(_ value: Double) -> String { number(value) + " s" }
     #expect(thin.count <= ChartThinning.limit)
     #expect(thin.contains { $0.value == 99 })
     #expect(zip(thin, thin.dropFirst()).allSatisfy { $0.date <= $1.date })
-    let empty = ChartSeries(id: "", name: "", points: points.map { .init(date: $0.date, value: nil) })
+    let empty = ChartSeries(
+      id: "", name: "", points: points.map { .init(date: $0.date, value: nil) })
     #expect(ChartThinning.thinned(empty).points.isEmpty)
+  }
+
+  @Test func eachLineOfATimeChartSaysItsOwnUnit() {
+    let warm = ChartSeries(id: "t", name: "Temperature", unit: "°C", points: [])
+    let wet = ChartSeries(id: "h", name: "Humidity", unit: "%", points: [])
+    let bare = ChartSeries(id: "n", name: "Count", points: [])
+    let chart = TimeChart(
+      title: "", series: [warm, wet, bare], format: { "\(Int($0))" }, formatTick: { "\($0)" },
+      formatDate: { "\($0)" })
+    #expect([warm, wet, bare].map { chart.said(21, of: $0) } == ["21°C", "21%", "21"])
+  }
+
+  @Test func aTimeAxisNamesTheReadingsOwnTimesAndNoneTwice() {
+    let start = Date(timeIntervalSince1970: 0)
+    func axis(_ count: Int, every hours: Double, words: (Date) -> String) -> [Double] {
+      let points = (0..<count).map {
+        ChartSeries.Point(date: start.addingTimeInterval(Double($0) * hours * 3600), value: 1)
+      }
+      return TimeChart.axisDates(of: [ChartSeries(id: "", name: "", points: points)], words: words)
+        .map { $0.timeIntervalSince(start) / 3600 }
+    }
+    let day = { (date: Date) in "\(Int(date.timeIntervalSince(start) / 86_400))" }
+    #expect(axis(3, every: 24, words: day) == [0, 24, 48])
+    #expect(axis(7, every: 24, words: day) == [0, 48, 96, 144])
+    #expect(axis(48, every: 1, words: day) == [0, 32])
+    #expect(axis(1, every: 1, words: day) == [0])
+    #expect(axis(0, every: 1, words: day).isEmpty)
   }
 
   static let bars = (0..<14).map { index -> WaterfallBar in
@@ -128,7 +160,8 @@ private func seconds(_ value: Double) -> String { number(value) + " s" }
         ColumnChart(
           title: "Tokens", value: "4.2k", note: "3 calls",
           parts: [
-            ChartPart(id: "i", name: "Input", fill: .clear), ChartPart(id: "c", name: "Cached", fill: .hatch),
+            ChartPart(id: "i", name: "Input", fill: .clear),
+            ChartPart(id: "c", name: "Cached", fill: .hatch),
             ChartPart(id: "o", name: "Output", fill: .shade1),
           ],
           columns: Self.columns, format: number)
@@ -145,10 +178,12 @@ private func seconds(_ value: Double) -> String { number(value) + " s" }
     #expect(
       try Snapshot.draw("charts-large", growth: 2.2) {
         VStack(spacing: 16) {
-          CategoryChart(title: "Sales", value: "1,240", note: "Search", rows: Self.rows, format: number)
+          CategoryChart(
+            title: "Sales", value: "1,240", note: "Search", rows: Self.rows, format: number)
           ChartCard(title: "Rings") { RadialBars(Array(Self.rows.prefix(4)), format: number) }
           BarWaterfall(
-            Self.bars, activity: [], total: 14, labels: WaterfallLabels(zoom: "Drag to zoom", reset: "All"),
+            Self.bars, activity: [], total: 14,
+            labels: WaterfallLabels(zoom: "Drag to zoom", reset: "All"),
             format: seconds, onSelect: { _ in })
         }
       }.hasInk)

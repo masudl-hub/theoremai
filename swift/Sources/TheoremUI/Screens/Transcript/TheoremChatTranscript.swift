@@ -1,0 +1,272 @@
+import SwiftUI
+import TheoremWire
+
+/// The transcript of a chat: it scrolls, keeps to the end while a reply streams, and loads earlier
+/// messages near its top.
+public struct TheoremChatTranscript: View {
+  private let chat: ChatController
+  private let slots: ChatTranscriptSlots
+  private let look: ChatTranscriptLook
+  @State private var calls = TranscriptCalls()
+
+  public init(
+    _ chat: ChatController, slots: ChatTranscriptSlots = ChatTranscriptSlots(),
+    look: ChatTranscriptLook = ChatTranscriptLook()
+  ) {
+    self.chat = chat
+    self.slots = slots
+    self.look = look
+  }
+
+  public var body: some View {
+    let state = chat.state
+    ScrollingTranscript(
+      rows: state.rows, earlier: state.earlier,
+      kit: calls.kit(
+        actions: actions, slots: slots, look: shownLook,
+        agent: state.iface?.handle.map { words(.agentHandle, ["handle": .string($0)]) },
+        blocks: slots.isEmpty ? [] : state.shownBlocks),
+      loadEarlier: { Task { await chat.loadEarlier() } })
+  }
+
+  var actions: ChatTranscriptActions {
+    var actions = ChatTranscriptActions()
+    if chat.state.held == nil { actions.retry = { id in Task { await chat.retry(id) } } }
+    actions.edit = { id in Task { await chat.edit(id) } }
+    actions.resolveGate = { answer in Task { await chat.resolveGate(answer) } }
+    return actions
+  }
+
+  /// The app's look, with what the profile decides: whether it shows tools' data, and pictures.
+  var shownLook: ChatTranscriptLook {
+    var look = look
+    guard let iface = chat.state.iface else { return look }
+    look.showToolData =
+      look.showToolData && shared(true) { try Client.interfaceShowsToolData(iface) }
+    look.labels = look.labels ?? iface.lines
+    if case .image(let profile) = iface {
+      look.showsLargePictures = look.showsLargePictures ?? true
+      look.imageAspectRatio =
+        look.imageAspectRatio
+        ?? shared(nil) { try Client.parseAspectRatio(profile.image.aspectRatio) }
+    }
+    return look
+  }
+}
+
+/// Where the list stands in its window.
+private struct ScrollPlace: Equatable {
+  /// How far the list is scrolled.
+  var top: CGFloat = 0
+  var height: CGFloat = 0
+  var window: CGFloat = 0
+  var toEnd: CGFloat { height - top - window }
+}
+
+/// Whether the list keeps to its end.
+@MainActor struct EndFollower {
+  private(set) var isFollowing = true
+  private var last = (top: CGFloat(0), height: CGFloat(0), window: CGFloat(0))
+  /// Nearer to the end than this counts as at the end.
+  static let near: CGFloat = 40
+
+  /// Takes a new place, and says whether to go to the end.
+  mutating func move(top: CGFloat, height: CGFloat, window: CGFloat) -> Bool {
+    let toEnd = height - top - window
+    let wentUp = top < last.top - 2
+    let shrank = height < last.height - 0.5 || window > last.window + 0.5
+    let grew = height > last.height + 0.5 || window < last.window - 0.5
+    last = (top, height, window)
+    if toEnd <= Self.near {
+      isFollowing = true
+    } else if wentUp, !shrank {
+      isFollowing = false
+    }
+    return isFollowing && grew && toEnd > 0.5
+  }
+
+  mutating func goToEnd() { isFollowing = true }
+}
+
+/// When to ask for the page before the first row.
+struct EarlierPager {
+  /// The first row that a page was already asked for.
+  private var asked: String?
+  var isWaiting: Bool { asked != nil }
+
+  /// Whether to load now. A page that failed leaves the first row in reach, and asking again at
+  /// once would never end, so it waits until the person scrolls away and back.
+  mutating func shouldLoad(before first: String?, isNear: Bool, earlier: Client.ChatEarlier)
+    -> Bool
+  {
+    guard isNear else {
+      asked = nil
+      return false
+    }
+    guard earlier == .more, let first, asked != first else { return false }
+    asked = first
+    return true
+  }
+}
+
+/// What the list knows of its scrolling. A plain class, so that a scroll draws nothing again.
+@MainActor private final class ScrollTrack {
+  var follower = EndFollower()
+  var pager = EarlierPager()
+  var place = ScrollPlace()
+  var isChecking = false
+  /// The first row and the earlier messages of now, for a check that began before they changed.
+  var top: (first: String?, earlier: Client.ChatEarlier) = (nil, .none_)
+}
+
+/// A transcript in a scroll view of its own.
+struct ScrollingTranscript: View {
+  let rows: [Client.ChatRow]
+  let earlier: Client.ChatEarlier
+  let kit: TranscriptKit
+  let loadEarlier: () -> Void
+  @State private var track = ScrollTrack()
+  @State private var isAway = false
+  @State private var held: String?
+  @Environment(\.theoremTheme) private var theme
+  @Environment(\.accessibilityReduceMotion) private var reducesMotion
+  @Environment(\.drawsStill) private var isStill
+  nonisolated private static let end = "end of transcript"
+  nonisolated private static let space = "transcript window"
+
+  var body: some View {
+    let _ = track.top = (rows.first?.key, earlier)
+    if isStill {
+      content(isLazy: false)
+    } else {
+      GeometryReader { window in
+        ScrollViewReader { reader in
+          ScrollView {
+            content(isLazy: true)
+              .onGeometryChange(for: ScrollPlace.self) { [height = window.size.height] list in
+                let frame = list.frame(in: .named(Self.space))
+                return ScrollPlace(top: -frame.minY, height: frame.height, window: height)
+              } action: { place in
+                move(to: place, reader)
+              }
+            Color.clear.frame(height: 0).id(Self.end)
+          }
+          .scrollPosition(id: place, anchor: .top)
+          .modifier(OpensAtEnd())
+          .coordinateSpace(name: Self.space)
+          .onChange(of: earlier) { checkTop() }
+          .overlay(alignment: .bottom) {
+            if isAway { jump(reader) }
+          }
+        }
+      }
+    }
+  }
+
+  /// The row that keeps its place as rows come above it. None at the end, where the end is kept.
+  private var place: Binding<String?> {
+    Binding(
+      get: { isAway ? held : nil },
+      set: { key in
+        // why: The loading line goes as its page lands, so a list that held it would lose its place.
+        if let key, key != TranscriptRows.loadingKey { held = key }
+      })
+  }
+
+  private func content(isLazy: Bool) -> some View {
+    TranscriptRows(
+      rows: rows, kit: kit, isLazy: isLazy, isLoadingEarlier: earlier == .loading
+    )
+    .equatable()
+    .padding(.vertical, theme.space(4))
+    .inReadingColumn()
+    .padding(.horizontal, theme.space(3))
+  }
+
+  /// Older messages load once the first is this near to the top, in heights of the window.
+  private static let reach: CGFloat = 1
+
+  private func checkTop() {
+    guard !track.isChecking else { return }
+    track.isChecking = true
+    Task {
+      // why: A page that lands first grows the list and then moves it. Between the two, the first
+      // row seems to be in reach.
+      try? await Task.sleep(for: .milliseconds(50))
+      track.isChecking = false
+      loadIfNear()
+    }
+  }
+
+  private func loadIfNear() {
+    guard track.place.window > 0 else { return }
+    if track.pager.shouldLoad(
+      before: track.top.first, isNear: track.place.top < track.place.window * Self.reach,
+      earlier: track.top.earlier)
+    {
+      loadEarlier()
+    }
+  }
+
+  private func move(to place: ScrollPlace, _ reader: ScrollViewProxy) {
+    track.place = place
+    if place.top < place.window * Self.reach || track.pager.isWaiting { checkTop() }
+    if track.follower.move(top: place.top, height: place.height, window: place.window) {
+      reader.scrollTo(Self.end, anchor: .bottom)
+    }
+    let away = !track.follower.isFollowing
+    if away != isAway {
+      withAnimation(theme.motion.ease(theme.motion.fast, reduced: reducesMotion)) { isAway = away }
+    }
+  }
+
+  private func jump(_ reader: ScrollViewProxy) -> some View {
+    IconButton(.chevronDown, label: words(.astryxChatLayoutScrollButtonScrollToBottom), size: 16) {
+      track.follower.goToEnd()
+      withAnimation(theme.motion.ease(theme.motion.fast, reduced: reducesMotion)) { isAway = false }
+      withAnimation(reducesMotion ? nil : .easeOut(duration: 0.41)) {
+        reader.scrollTo(Self.end, anchor: .bottom)
+      } completion: {
+        // why: Rows are measured as they come into view, so the end can lie further than it seemed.
+        if track.follower.isFollowing { reader.scrollTo(Self.end, anchor: .bottom) }
+      }
+    }
+    .background(theme.colors.popover, in: Circle())
+    .overlay(Circle().strokeBorder(theme.colors.border).allowsHitTesting(false))
+    .themeShadow(theme.shadows.medium)
+    .padding(.bottom, theme.space(3))
+    .transition(.opacity)
+  }
+}
+
+/// Opens the list at its end. Before iOS 18 the first place that the list reports moves it there.
+private struct OpensAtEnd: ViewModifier {
+  func body(content: Content) -> some View {
+    // why: Without `for:` the anchor also holds the end while the person reads further up.
+    if #available(iOS 18, macOS 15, *) {
+      content.defaultScrollAnchor(.bottom, for: .initialOffset)
+    } else {
+      content
+    }
+  }
+}
+
+struct LoadingEarlier: View {
+  let slot: (@MainActor () -> AnyView)?
+  @Environment(\.theoremTheme) private var theme
+
+  var body: some View {
+    if let slot {
+      slot()
+    } else {
+      HStack(spacing: theme.space(2)) {
+        ProgressView().controlSize(.small).accessibilityHidden(true)
+        Text(verbatim: words(.transcriptLoadingEarlier)).typeStyle(theme.type.supporting)
+          .foregroundStyle(theme.colors.textSecondary)
+      }
+      .frame(maxWidth: .infinity)
+      .padding(.vertical, theme.space(2))
+      .accessibilityElement(children: .combine)
+    }
+  }
+}

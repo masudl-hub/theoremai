@@ -149,7 +149,7 @@ public struct ApprovalCard: View {
       }
       if let input, !input.isEmpty {
         Disclosure(isExpanded: $showsInput) {
-          Scroller { CodeBlock(input, language: "json", labels: labels.code) }
+          Scroller { CodeBlock(input, language: "json", labels: labels.code, size: .small) }
             .frame(maxHeight: 280)
             .fixedSize(horizontal: false, vertical: true)
         } header: {
@@ -165,175 +165,19 @@ public struct ApprovalCard: View {
   }
 
   private func button(_ label: String, _ answer: ApprovalAnswer, _ kind: ActionKind) -> some View {
-    Button { onAnswer(answer) } label: { Text(verbatim: label) }
-      .buttonStyle(TheoremButtonStyle(kind, isLoading: decided == answer))
-      .disabled(decided != nil)
-  }
-}
-
-/// How a person signs in to what a tool needs.
-public enum AuthMethod: Sendable, Hashable {
-  /// Opens the service's own page.
-  case authorize
-  /// The service has no page to open. Says so.
-  case unavailable(String)
-  /// Takes a key or a token.
-  case secret(name: String, placeholder: String, note: String)
-  /// Done, in these words.
-  case provided(String)
-}
-
-/// Asks a person to sign in to a service, or for its key.
-public struct AuthChallengeCard: View {
-  private let title: String
-  private let detail: String?
-  private let resource: String?
-  private let scopes: [String]
-  private let method: AuthMethod
-  private let actionLabel: String
-  private let isWorking: Bool
-  private let onAuthorize: () -> Void
-  private let onSubmit: (String) -> Void
-  @State private var secret = ""
-  @Environment(\.theoremTheme) private var theme
-  @Environment(\.drawsStill) private var isStill
-
-  /// `actionLabel` is the button's word: to authorize, or to submit. The key is given to
-  /// `onSubmit` once, and is not kept.
-  public init(
-    title: String, detail: String? = nil, resource: String? = nil, scopes: [String] = [],
-    method: AuthMethod, actionLabel: String, isWorking: Bool = false,
-    onAuthorize: @escaping () -> Void = {}, onSubmit: @escaping (String) -> Void = { _ in }
-  ) {
-    self.title = title
-    self.detail = detail
-    self.resource = resource
-    self.scopes = scopes
-    self.method = method
-    self.actionLabel = actionLabel
-    self.isWorking = isWorking
-    self.onAuthorize = onAuthorize
-    self.onSubmit = onSubmit
-  }
-
-  public var body: some View {
-    ActionCard(title: title) {
-      if let detail, !detail.isEmpty { line(detail, theme.type.body) }
-      if let resource, !resource.isEmpty { line(resource, theme.type.supporting) }
-      if !scopes.isEmpty {
-        FlowLayout(gap: theme.space(1), lineGap: theme.space(1)) {
-          ForEach(Array(scopes.enumerated()), id: \.offset) { FileToken($0.element) }
-        }
-      }
-      switch method {
-      case .authorize: EmptyView()
-      case .unavailable(let words): line(words, theme.type.body)
-      case .provided(let words):
-        HStack(spacing: theme.space(1.5)) {
-          IconView(.success, size: 14).accessibilityHidden(true)
-          Text(verbatim: words).typeStyle(theme.type.supporting)
-        }
-        .foregroundStyle(theme.colors.textSuccess)
-      case .secret(let name, let placeholder, let note): field(name, placeholder, note)
-      }
-    } actions: {
-      switch method {
-      case .authorize:
-        Button(action: onAuthorize) { Text(verbatim: actionLabel) }
-          .buttonStyle(TheoremButtonStyle(.primary, isLoading: isWorking))
-          .disabled(isWorking)
-      case .secret:
-        Button(action: submit) { Text(verbatim: actionLabel) }
-          .buttonStyle(TheoremButtonStyle(.primary, isLoading: isWorking))
-          .disabled(isWorking || trimmed.isEmpty)
-      case .unavailable, .provided: EmptyView()
-      }
+    Button {
+      onAnswer(answer)
+    } label: {
+      Text(verbatim: label)
     }
-    .onDisappear { secret = "" }
-  }
-
-  private func line(_ words: String, _ type: TypeStyle) -> some View {
-    Text(verbatim: words)
-      .typeStyle(type)
-      .foregroundStyle(theme.colors.textSecondary)
-      .fixedSize(horizontal: false, vertical: true)
-  }
-
-  private func field(_ name: String, _ placeholder: String, _ note: String) -> some View {
-    VStack(alignment: .leading, spacing: theme.space(1.5)) {
-      Text(verbatim: name).typeStyle(theme.type.label).accessibilityHidden(true)
-      Group {
-        if isStill {
-          Text(verbatim: placeholder).foregroundStyle(theme.colors.textDisabled)
-        } else {
-          SecureField(placeholder, text: $secret)
-            .textFieldStyle(.plain)
-            .autocorrectionDisabled()
-            .submitLabel(.done)
-            .onSubmit(submit)
-            .accessibilityLabel(name)
-            #if os(iOS)
-              .textInputAutocapitalization(.never)
-            #endif
-        }
-      }
-      .typeStyle(theme.type.body)
-      .padding(.horizontal, theme.space(3))
-      .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-      .background(theme.colors.body, in: RoundedRectangle(cornerRadius: theme.radius.element))
-      .overlay(
-        RoundedRectangle(cornerRadius: theme.radius.element)
-          .strokeBorder(theme.colors.borderControl))
-      line(note, theme.type.supporting)
-    }
-  }
-
-  private var trimmed: String { secret.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-  private func submit() {
-    let key = trimmed
-    guard !key.isEmpty, !isWorking else { return }
-    secret = ""
-    onSubmit(key)
+    .buttonStyle(TheoremButtonStyle(kind, isLoading: decided == answer))
+    .disabled(decided != nil)
   }
 }
 
 /// A person's answer to a request to sign in.
 public enum SignInAnswer: Sendable, Hashable {
   case signIn, notNow
-}
-
-/// Asks a person to sign in, as two buttons with no card.
-public struct SignInAsk: View {
-  private let continueLabel: String
-  private let notNowLabel: String
-  private let answering: SignInAnswer?
-  private let onAnswer: (SignInAnswer) -> Void
-  @Environment(\.theoremTheme) private var theme
-
-  /// `answering` is the answer on its way.
-  public init(
-    continueLabel: String, notNowLabel: String, answering: SignInAnswer? = nil,
-    onAnswer: @escaping (SignInAnswer) -> Void
-  ) {
-    self.continueLabel = continueLabel
-    self.notNowLabel = notNowLabel
-    self.answering = answering
-    self.onAnswer = onAnswer
-  }
-
-  public var body: some View {
-    FlowLayout(gap: theme.space(2), lineGap: theme.space(2)) {
-      button(continueLabel, .signIn, .primary)
-      button(notNowLabel, .notNow, .secondary)
-    }
-  }
-
-  private func button(_ label: String, _ answer: SignInAnswer, _ kind: ActionKind) -> some View {
-    Button { onAnswer(answer) } label: { Text(verbatim: label) }
-      .buttonStyle(TheoremButtonStyle(kind, isLoading: answering == answer))
-      .disabled(answering != nil)
-  }
 }
 
 /// Says that a person signed in.

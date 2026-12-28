@@ -892,6 +892,50 @@ extension Client {
     }
   }
 
+  public enum AskTakesSomethingElseKind: RawRepresentable, Codable, Hashable, Sendable {
+    case number
+    case textarea
+    case select
+    case scale
+    case date
+    case ranking
+    case allocation
+    case constraintList
+    case mediaUpload
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "number": self = .number
+      case "textarea": self = .textarea
+      case "select": self = .select
+      case "scale": self = .scale
+      case "date": self = .date
+      case "ranking": self = .ranking
+      case "allocation": self = .allocation
+      case "constraint_list": self = .constraintList
+      case "media_upload": self = .mediaUpload
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .number: "number"
+      case .textarea: "textarea"
+      case .select: "select"
+      case .scale: "scale"
+      case .date: "date"
+      case .ranking: "ranking"
+      case .allocation: "allocation"
+      case .constraintList: "constraint_list"
+      case .mediaUpload: "media_upload"
+      case .unknown(let value): value
+      }
+    }
+  }
+
   public struct AskedCards: Codable, Hashable, Sendable {
     public var sent: [AskSent]
     public var open: String?
@@ -1018,7 +1062,7 @@ extension Client {
   public struct AwaitingToolContext: Codable, Hashable, Sendable {
     public var name: String
     public var callId: String
-    public var arguments: [String: JSONValue]
+    public var arguments: JSONObject
     public var prompt: String
     public var card: AskCard
     public var allows: Wire.Allows
@@ -1026,7 +1070,7 @@ extension Client {
     public init(
       name: String,
       callId: String,
-      arguments: [String: JSONValue],
+      arguments: JSONObject,
       prompt: String,
       card: AskCard,
       allows: Wire.Allows
@@ -1892,7 +1936,7 @@ extension Client {
     public var kind: String
     public var name: String
     public var callId: String
-    public var content: [String: JSONValue]?
+    public var content: JSONObject?
     public var draft: [String: String]?
     public var id: String
     public var host: JSONValue?
@@ -1901,7 +1945,7 @@ extension Client {
       kind: String = "client-renderable",
       name: String,
       callId: String,
-      content: [String: JSONValue]? = nil,
+      content: JSONObject? = nil,
       draft: [String: String]? = nil,
       id: String,
       host: JSONValue? = nil
@@ -1924,7 +1968,7 @@ extension Client {
       self.kind = try values.decode(String.self, forKey: .kind)
       self.name = try values.decode(String.self, forKey: .name)
       self.callId = try values.decode(String.self, forKey: .callId)
-      self.content = try values.decodeIfPresent([String: JSONValue].self, forKey: .content)
+      self.content = try values.decodeIfPresent(JSONObject.self, forKey: .content)
       self.draft = try values.decodeIfPresent([String: String].self, forKey: .draft)
       self.id = try values.decode(String.self, forKey: .id)
       self.host = values.contains(.host) ? try values.decode(JSONValue.self, forKey: .host) : nil
@@ -1943,6 +1987,7 @@ extension Client {
   }
 
   public enum Code: RawRepresentable, Codable, Hashable, Sendable {
+    case empty
     case wrongCall
     case skipNotAllowed
     case unknownQuestion
@@ -1955,7 +2000,6 @@ extension Client {
     case dateSpan
     case outOfRange
     case totalMismatch
-    case empty
     case uploadCount
     case uploadSlot
     case unknownAttachment
@@ -1966,6 +2010,7 @@ extension Client {
 
     public init(rawValue: String) {
       switch rawValue {
+      case "empty": self = .empty
       case "wrong_call": self = .wrongCall
       case "skip_not_allowed": self = .skipNotAllowed
       case "unknown_question": self = .unknownQuestion
@@ -1978,7 +2023,6 @@ extension Client {
       case "date_span": self = .dateSpan
       case "out_of_range": self = .outOfRange
       case "total_mismatch": self = .totalMismatch
-      case "empty": self = .empty
       case "upload_count": self = .uploadCount
       case "upload_slot": self = .uploadSlot
       case "unknown_attachment": self = .unknownAttachment
@@ -1990,6 +2034,7 @@ extension Client {
 
     public var rawValue: String {
       switch self {
+      case .empty: "empty"
       case .wrongCall: "wrong_call"
       case .skipNotAllowed: "skip_not_allowed"
       case .unknownQuestion: "unknown_question"
@@ -2002,7 +2047,6 @@ extension Client {
       case .dateSpan: "date_span"
       case .outOfRange: "out_of_range"
       case .totalMismatch: "total_mismatch"
-      case .empty: "empty"
       case .uploadCount: "upload_count"
       case .uploadSlot: "upload_slot"
       case .unknownAttachment: "unknown_attachment"
@@ -2099,6 +2143,44 @@ extension Client {
     }
   }
 
+  public enum ComposerLabel: RawRepresentable, Codable, Hashable, Sendable {
+    case voiceUnsupported
+    case voicePermission
+    case voiceUnavailable
+    case voiceFailed
+    case voiceEmpty
+    case composerModel
+    case composerEffort
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "voice.unsupported": self = .voiceUnsupported
+      case "voice.permission": self = .voicePermission
+      case "voice.unavailable": self = .voiceUnavailable
+      case "voice.failed": self = .voiceFailed
+      case "voice.empty": self = .voiceEmpty
+      case "composer.model": self = .composerModel
+      case "composer.effort": self = .composerEffort
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .voiceUnsupported: "voice.unsupported"
+      case .voicePermission: "voice.permission"
+      case .voiceUnavailable: "voice.unavailable"
+      case .voiceFailed: "voice.failed"
+      case .voiceEmpty: "voice.empty"
+      case .composerModel: "composer.model"
+      case .composerEffort: "composer.effort"
+      case .unknown(let value): value
+      }
+    }
+  }
+
   public enum ComposerMenuAction: RawRepresentable, Codable, Hashable, Sendable {
     case steer
     case queue
@@ -2176,6 +2258,63 @@ extension Client {
       case .stash: "stash"
       case .unknown(let value): value
       }
+    }
+  }
+
+  public struct ComposerPendingMoves: Codable, Hashable, Sendable {
+    public var up: Bool
+    public var down: Bool
+
+    public init(
+      up: Bool,
+      down: Bool
+    ) {
+      self.up = up
+      self.down = down
+    }
+  }
+
+  public struct ComposerPickers: Codable, Hashable, Sendable {
+    public var models: [Wire.Choice]
+    public var model: String?
+    public var efforts: [Wire.Choice]
+    public var effort: String?
+    public var options: [OptionPicker]
+
+    public init(
+      models: [Wire.Choice],
+      model: String?,
+      efforts: [Wire.Choice],
+      effort: String?,
+      options: [OptionPicker]
+    ) {
+      self.models = models
+      self.model = model
+      self.efforts = efforts
+      self.effort = effort
+      self.options = options
+    }
+
+    private enum CodingKeys: String, CodingKey {
+      case models, model, efforts, effort, options
+    }
+
+    public init(from decoder: any Decoder) throws {
+      let values = try decoder.container(keyedBy: CodingKeys.self)
+      self.models = try values.decode([Wire.Choice].self, forKey: .models)
+      self.model = try values.decode(String?.self, forKey: .model)
+      self.efforts = try values.decode([Wire.Choice].self, forKey: .efforts)
+      self.effort = try values.decode(String?.self, forKey: .effort)
+      self.options = try values.decode([OptionPicker].self, forKey: .options)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      var values = encoder.container(keyedBy: CodingKeys.self)
+      try values.encode(models, forKey: .models)
+      try values.encode(model, forKey: .model)
+      try values.encode(efforts, forKey: .efforts)
+      try values.encode(effort, forKey: .effort)
+      try values.encode(options, forKey: .options)
     }
   }
 
@@ -2795,11 +2934,11 @@ extension Client {
 
   public struct DroppedImages: Codable, Hashable, Sendable {
     public var images: [String: DecisionAsset]
-    public var state: [String: JSONValue]
+    public var state: JSONObject
 
     public init(
       images: [String: DecisionAsset],
-      state: [String: JSONValue]
+      state: JSONObject
     ) {
       self.images = images
       self.state = state
@@ -2822,12 +2961,12 @@ extension Client {
   public struct DroppedImagesHeld: Codable, Hashable, Sendable {
     public var images: [String: DecisionAsset]
     public var host: [String: DecisionAsset]?
-    public var state: [String: JSONValue]
+    public var state: JSONObject
 
     public init(
       images: [String: DecisionAsset],
       host: [String: DecisionAsset]? = nil,
-      state: [String: JSONValue]
+      state: JSONObject
     ) {
       self.images = images
       self.host = host
@@ -3489,7 +3628,7 @@ extension Client {
     public var summary: String?
     public var request: String?
     public var access: Wire.Access?
-    public var preparedArguments: [String: JSONValue]?
+    public var preparedArguments: JSONObject?
     public var kind: String
     public var authChallenge: Wire.AuthChallenge
 
@@ -3499,7 +3638,7 @@ extension Client {
       summary: String? = nil,
       request: String? = nil,
       access: Wire.Access? = nil,
-      preparedArguments: [String: JSONValue]? = nil,
+      preparedArguments: JSONObject? = nil,
       kind: String = "auth",
       authChallenge: Wire.AuthChallenge
     ) {
@@ -3531,7 +3670,7 @@ extension Client {
     public var operationId: String?
     public var name: String
     public var callId: String
-    public var arguments: [String: JSONValue]
+    public var arguments: JSONObject
     public var reasoning: [Wire.Reasoning]?
     public var gateKind: Wire.GateKind
     public var permission: Wire.Permission?
@@ -3542,7 +3681,7 @@ extension Client {
       operationId: String? = nil,
       name: String,
       callId: String,
-      arguments: [String: JSONValue],
+      arguments: JSONObject,
       reasoning: [Wire.Reasoning]? = nil,
       gateKind: Wire.GateKind,
       permission: Wire.Permission? = nil,
@@ -3619,22 +3758,6 @@ extension Client {
     ) {
       self.model = model
       self.effort = effort
-    }
-  }
-
-  public struct Guardrails: Codable, Hashable, Sendable {
-    public var checks: Double
-    public var ms: Double
-    public var flagged: Double
-
-    public init(
-      checks: Double,
-      ms: Double,
-      flagged: Double
-    ) {
-      self.checks = checks
-      self.ms = ms
-      self.flagged = flagged
     }
   }
 
@@ -3843,8 +3966,8 @@ extension Client {
     public var kind: HostToolViewKind
     public var access: Wire.Access
     public var permission: Wire.Permission
-    public var inputSchema: [String: JSONValue]
-    public var outputSchema: [String: JSONValue]
+    public var inputSchema: JSONObject
+    public var outputSchema: JSONObject
 
     public init(
       name: String,
@@ -3852,8 +3975,8 @@ extension Client {
       kind: HostToolViewKind,
       access: Wire.Access,
       permission: Wire.Permission,
-      inputSchema: [String: JSONValue],
-      outputSchema: [String: JSONValue]
+      inputSchema: JSONObject,
+      outputSchema: JSONObject
     ) {
       self.name = name
       self.description = description
@@ -6541,12 +6664,12 @@ extension Client {
 
   public struct LiveOpening: Codable, Hashable, Sendable {
     public var profile: String?
-    public var openMessage: [String: JSONValue]?
+    public var openMessage: JSONObject?
     public var relayUrl: String?
 
     public init(
       profile: String? = nil,
-      openMessage: [String: JSONValue]? = nil,
+      openMessage: JSONObject? = nil,
       relayUrl: String? = nil
     ) {
       self.profile = profile
@@ -6710,13 +6833,13 @@ extension Client {
   public struct LiveToolGatePrompt: Codable, Hashable, Sendable {
     public var callId: String
     public var toolName: String
-    public var input: [String: JSONValue]
+    public var input: JSONObject
     public var gate: Wire.ToolGate
 
     public init(
       callId: String,
       toolName: String,
-      input: [String: JSONValue],
+      input: JSONObject,
       gate: Wire.ToolGate
     ) {
       self.callId = callId
@@ -6828,7 +6951,7 @@ extension Client {
     public var type: Wire.UserFileType?
     public var fromTool: Bool?
     public var sent: Bool?
-    public var metadata: [String: JSONValue]?
+    public var metadata: JSONObject?
     public var id: String
     public var host: JSONValue?
 
@@ -6840,7 +6963,7 @@ extension Client {
       type: Wire.UserFileType? = nil,
       fromTool: Bool? = nil,
       sent: Bool? = nil,
-      metadata: [String: JSONValue]? = nil,
+      metadata: JSONObject? = nil,
       id: String,
       host: JSONValue? = nil
     ) {
@@ -6869,7 +6992,7 @@ extension Client {
       self.type = try values.decodeIfPresent(Wire.UserFileType.self, forKey: .type)
       self.fromTool = try values.decodeIfPresent(Bool.self, forKey: .fromTool)
       self.sent = try values.decodeIfPresent(Bool.self, forKey: .sent)
-      self.metadata = try values.decodeIfPresent([String: JSONValue].self, forKey: .metadata)
+      self.metadata = try values.decodeIfPresent(JSONObject.self, forKey: .metadata)
       self.id = try values.decode(String.self, forKey: .id)
       self.host = values.contains(.host) ? try values.decode(JSONValue.self, forKey: .host) : nil
     }
@@ -7075,6 +7198,45 @@ extension Client {
       case .isNoneOf: "isNoneOf"
       case .unknown(let value): value
       }
+    }
+  }
+
+  public struct OptionPicker: Codable, Hashable, Sendable {
+    public var name: String
+    public var title: String
+    public var choices: [Wire.Choice]
+    public var value: String?
+
+    public init(
+      name: String,
+      title: String,
+      choices: [Wire.Choice],
+      value: String?
+    ) {
+      self.name = name
+      self.title = title
+      self.choices = choices
+      self.value = value
+    }
+
+    private enum CodingKeys: String, CodingKey {
+      case name, title, choices, value
+    }
+
+    public init(from decoder: any Decoder) throws {
+      let values = try decoder.container(keyedBy: CodingKeys.self)
+      self.name = try values.decode(String.self, forKey: .name)
+      self.title = try values.decode(String.self, forKey: .title)
+      self.choices = try values.decode([Wire.Choice].self, forKey: .choices)
+      self.value = try values.decode(String?.self, forKey: .value)
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      var values = encoder.container(keyedBy: CodingKeys.self)
+      try values.encode(name, forKey: .name)
+      try values.encode(title, forKey: .title)
+      try values.encode(choices, forKey: .choices)
+      try values.encode(value, forKey: .value)
     }
   }
 
@@ -7912,14 +8074,14 @@ extension Client {
     public var mimeType: String?
     public var data: String?
     public var uri: String?
-    public var metadata: [String: JSONValue]?
+    public var metadata: JSONObject?
 
     public init(
       type: String,
       mimeType: String? = nil,
       data: String? = nil,
       uri: String? = nil,
-      metadata: [String: JSONValue]? = nil
+      metadata: JSONObject? = nil
     ) {
       self.type = type
       self.mimeType = mimeType
@@ -8468,7 +8630,7 @@ extension Client {
     public var mimeType: String
     public var data: String?
     public var uri: String?
-    public var metadata: [String: JSONValue]?
+    public var metadata: JSONObject?
 
     public init(
       type: Wire.UserFileType? = nil,
@@ -8476,7 +8638,7 @@ extension Client {
       mimeType: String,
       data: String? = nil,
       uri: String? = nil,
-      metadata: [String: JSONValue]? = nil
+      metadata: JSONObject? = nil
     ) {
       self.type = type
       self.name = name
@@ -9621,7 +9783,7 @@ extension Client {
     public var operationId: String?
     public var name: String
     public var callId: String
-    public var arguments: [String: JSONValue]
+    public var arguments: JSONObject
     public var draft: String?
     public var reasoning: [Wire.Reasoning]?
     public var stepId: String?
@@ -9642,7 +9804,7 @@ extension Client {
       operationId: String? = nil,
       name: String,
       callId: String,
-      arguments: [String: JSONValue],
+      arguments: JSONObject,
       draft: String? = nil,
       reasoning: [Wire.Reasoning]? = nil,
       stepId: String? = nil,
@@ -10218,7 +10380,7 @@ extension Client {
 
   public struct ToolOutputPartFile: Codable, Hashable, Sendable {
     public var sent: Bool?
-    public var metadata: [String: JSONValue]?
+    public var metadata: JSONObject?
     public var type: Wire.UserFileType
     public var mimeType: String
     public var data: String?
@@ -10226,7 +10388,7 @@ extension Client {
 
     public init(
       sent: Bool? = nil,
-      metadata: [String: JSONValue]? = nil,
+      metadata: JSONObject? = nil,
       type: Wire.UserFileType,
       mimeType: String,
       data: String? = nil,
@@ -10242,13 +10404,13 @@ extension Client {
   }
 
   public struct ToolOutputRefPart: Codable, Hashable, Sendable {
-    public var metadata: [String: JSONValue]?
+    public var metadata: JSONObject?
     public var type: Wire.UserFileType
     public var mimeType: String
     public var uri: String
 
     public init(
-      metadata: [String: JSONValue]? = nil,
+      metadata: JSONObject? = nil,
       type: Wire.UserFileType,
       mimeType: String,
       uri: String
@@ -10260,7 +10422,47 @@ extension Client {
     }
   }
 
-  public struct TraceActivity: Codable, Hashable, Sendable {
+  public struct TraceActedCheck: Codable, Hashable, Sendable {
+    public var id: String
+    public var spanId: String
+    public var offsetMs: Double
+    public var mark: TraceCheckMark
+    public var name: String
+    public var actionLabel: String
+    public var actionDoc: String?
+    public var durationMs: Double?
+    public var tool: String?
+    public var reason: String?
+    public var hits: [TraceGuardrailHit]
+
+    public init(
+      id: String,
+      spanId: String,
+      offsetMs: Double,
+      mark: TraceCheckMark,
+      name: String,
+      actionLabel: String,
+      actionDoc: String? = nil,
+      durationMs: Double? = nil,
+      tool: String? = nil,
+      reason: String? = nil,
+      hits: [TraceGuardrailHit]
+    ) {
+      self.id = id
+      self.spanId = spanId
+      self.offsetMs = offsetMs
+      self.mark = mark
+      self.name = name
+      self.actionLabel = actionLabel
+      self.actionDoc = actionDoc
+      self.durationMs = durationMs
+      self.tool = tool
+      self.reason = reason
+      self.hits = hits
+    }
+  }
+
+  public struct TraceActivitySlice: Codable, Hashable, Sendable {
     public var at: Double
     public var model: Double
     public var tools: Double
@@ -10319,9 +10521,9 @@ extension Client {
     case agent
     case decision
     case http
+    case messages
     case response
     case evaluation
-    case messages
     case record
     case part
     /// One this app does not know, from a newer host.
@@ -10336,9 +10538,9 @@ extension Client {
       case "agent": self = .agent
       case "decision": self = .decision
       case "http": self = .http
+      case "messages": self = .messages
       case "response": self = .response
       case "evaluation": self = .evaluation
-      case "messages": self = .messages
       case "record": self = .record
       case "part": self = .part
       default: self = .unknown(rawValue)
@@ -10354,9 +10556,9 @@ extension Client {
       case .agent: "agent"
       case .decision: "decision"
       case .http: "http"
+      case .messages: "messages"
       case .response: "response"
       case .evaluation: "evaluation"
-      case .messages: "messages"
       case .record: "record"
       case .part: "part"
       case .unknown(let value): value
@@ -10408,6 +10610,96 @@ extension Client {
       self.depth = depth
       self.from = from
       self.to = to
+    }
+  }
+
+  public struct TraceCallColumn: Codable, Hashable, Sendable {
+    public var spanId: String
+    public var durationMs: Double
+    public var tokens: TraceTokens
+
+    public init(
+      spanId: String,
+      durationMs: Double,
+      tokens: TraceTokens
+    ) {
+      self.spanId = spanId
+      self.durationMs = durationMs
+      self.tokens = tokens
+    }
+  }
+
+  public enum TraceCheckMark: RawRepresentable, Codable, Hashable, Sendable {
+    case blocked
+    case redacted
+    case steered
+    case tainted
+    case noted
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "blocked": self = .blocked
+      case "redacted": self = .redacted
+      case "steered": self = .steered
+      case "tainted": self = .tainted
+      case "noted": self = .noted
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .blocked: "blocked"
+      case .redacted: "redacted"
+      case .steered: "steered"
+      case .tainted: "tainted"
+      case .noted: "noted"
+      case .unknown(let value): value
+      }
+    }
+  }
+
+  public struct TraceCheckReading: Codable, Hashable, Sendable {
+    public var acted: [TraceActedCheck]
+    public var passed: [TracePassKind]
+
+    public init(
+      acted: [TraceActedCheck],
+      passed: [TracePassKind]
+    ) {
+      self.acted = acted
+      self.passed = passed
+    }
+  }
+
+  public struct TraceEntry: Codable, Hashable, Sendable {
+    public var key: String
+    public var label: String
+    public var value: TraceReadValue
+
+    public init(
+      key: String,
+      label: String,
+      value: TraceReadValue
+    ) {
+      self.key = key
+      self.label = label
+      self.value = value
+    }
+  }
+
+  public struct TraceFile: Codable, Hashable, Sendable {
+    public var name: String
+    public var text: String
+
+    public init(
+      name: String,
+      text: String
+    ) {
+      self.name = name
+      self.text = text
     }
   }
 
@@ -10502,6 +10794,22 @@ extension Client {
     }
   }
 
+  public struct TraceGuardrailCost: Codable, Hashable, Sendable {
+    public var checks: Double
+    public var ms: Double
+    public var flagged: Double
+
+    public init(
+      checks: Double,
+      ms: Double,
+      flagged: Double
+    ) {
+      self.checks = checks
+      self.ms = ms
+      self.flagged = flagged
+    }
+  }
+
   public struct TraceGuardrailHit: Codable, Hashable, Sendable {
     public var rule: String
     public var ruleLabel: String
@@ -10527,6 +10835,19 @@ extension Client {
       self.severityLabel = severityLabel
       self.match = match
       self.count = count
+    }
+  }
+
+  public struct TraceGuardrailReading: Codable, Hashable, Sendable {
+    public var totals: [TraceGuardrailCost]
+    public var checks: TraceCheckReading
+
+    public init(
+      totals: [TraceGuardrailCost],
+      checks: TraceCheckReading
+    ) {
+      self.totals = totals
+      self.checks = checks
     }
   }
 
@@ -10608,18 +10929,122 @@ extension Client {
     public var firstTextMs: Double?
     public var heldMs: Double?
     public var tokensPerSecond: Double?
-    public var guardrails: Guardrails?
+    public var guardrails: TraceGuardrailCost?
 
     public init(
       firstTextMs: Double? = nil,
       heldMs: Double? = nil,
       tokensPerSecond: Double? = nil,
-      guardrails: Guardrails? = nil
+      guardrails: TraceGuardrailCost? = nil
     ) {
       self.firstTextMs = firstTextMs
       self.heldMs = heldMs
       self.tokensPerSecond = tokensPerSecond
       self.guardrails = guardrails
+    }
+  }
+
+  public struct TraceMark: Codable, Hashable, Sendable {
+    public var id: String
+    public var actor: TraceActor
+    public var name: String
+    public var label: String
+    public var durationMs: Double
+    public var cost: Double?
+    public var outcome: TraceOutcome?
+
+    public init(
+      id: String,
+      actor: TraceActor,
+      name: String,
+      label: String,
+      durationMs: Double,
+      cost: Double? = nil,
+      outcome: TraceOutcome? = nil
+    ) {
+      self.id = id
+      self.actor = actor
+      self.name = name
+      self.label = label
+      self.durationMs = durationMs
+      self.cost = cost
+      self.outcome = outcome
+    }
+  }
+
+  public struct TraceMessage: Codable, Hashable, Sendable {
+    public var role: String
+    public var parts: [TraceMessagePart]
+
+    public init(
+      role: String,
+      parts: [TraceMessagePart]
+    ) {
+      self.role = role
+      self.parts = parts
+    }
+  }
+
+  /// Told apart by `kind`.
+  public enum TraceMessagePart: Codable, Hashable, Sendable {
+    case data(TraceMessagePartData)
+    case text(Wire.PartText)
+    case call(TheoremHostCallRequest)
+    /// One this app does not know, from a newer host.
+    case unknown(JSONValue)
+
+    private enum Key: String, CodingKey { case key = "kind" }
+
+    public init(from decoder: any Decoder) throws {
+      let key = try decoder.container(keyedBy: Key.self)
+      switch try key.decode(String.self, forKey: .key) {
+      case "data": self = .data(try TraceMessagePartData(from: decoder))
+      case "text": self = .text(try Wire.PartText(from: decoder))
+      case "call": self = .call(try TheoremHostCallRequest(from: decoder))
+      default: self = .unknown(try JSONValue(from: decoder))
+      }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      switch self {
+      case .data(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("data", forKey: .key)
+        try value.encode(to: encoder)
+      case .text(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("text", forKey: .key)
+        try value.encode(to: encoder)
+      case .call(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("call", forKey: .key)
+        try value.encode(to: encoder)
+      case .unknown(let value): try value.encode(to: encoder)
+      }
+    }
+  }
+
+  public struct TraceMessagePartData: Codable, Hashable, Sendable {
+    public var value: JSONValue?
+
+    public init(
+      value: JSONValue? = nil
+    ) {
+      self.value = value
+    }
+
+    private enum CodingKeys: String, CodingKey {
+      case value
+    }
+
+    public init(from decoder: any Decoder) throws {
+      let values = try decoder.container(keyedBy: CodingKeys.self)
+      self.value = values.contains(.value) ? try values.decode(JSONValue.self, forKey: .value) : nil
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      var values = encoder.container(keyedBy: CodingKeys.self)
+      try values.encodeIfPresent(value, forKey: .value)
     }
   }
 
@@ -10648,6 +11073,32 @@ extension Client {
       self.startMs = startMs
       self.durationMs = durationMs
       self.children = children
+    }
+  }
+
+  public enum TraceNumberUnit: RawRepresentable, Codable, Hashable, Sendable {
+    case none_
+    case usd
+    case duration
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "none": self = .none_
+      case "usd": self = .usd
+      case "duration": self = .duration
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .none_: "none"
+      case .usd: "usd"
+      case .duration: "duration"
+      case .unknown(let value): value
+      }
     }
   }
 
@@ -10680,6 +11131,307 @@ extension Client {
       self.doc = doc
       self.code = code
       self.tone = tone
+    }
+  }
+
+  public struct TracePanel: Codable, Hashable, Sendable {
+    public var attribute: String
+    public var title: String
+    public var doc: String?
+    public var isFolded: Bool
+    public var body: TracePanelBody
+
+    public init(
+      attribute: String,
+      title: String,
+      doc: String? = nil,
+      isFolded: Bool,
+      body: TracePanelBody
+    ) {
+      self.attribute = attribute
+      self.title = title
+      self.doc = doc
+      self.isFolded = isFolded
+      self.body = body
+    }
+  }
+
+  /// Told apart by `kind`.
+  public enum TracePanelBody: Codable, Hashable, Sendable {
+    case prose(Wire.PartText)
+    case data(TraceMessagePartData)
+    case messages(TracePanelBodyMessages)
+    case texts(TracePanelBodyTexts)
+    case tools(TracePanelBodyTools)
+    /// One this app does not know, from a newer host.
+    case unknown(JSONValue)
+
+    private enum Key: String, CodingKey { case key = "kind" }
+
+    public init(from decoder: any Decoder) throws {
+      let key = try decoder.container(keyedBy: Key.self)
+      switch try key.decode(String.self, forKey: .key) {
+      case "prose": self = .prose(try Wire.PartText(from: decoder))
+      case "data": self = .data(try TraceMessagePartData(from: decoder))
+      case "messages": self = .messages(try TracePanelBodyMessages(from: decoder))
+      case "texts": self = .texts(try TracePanelBodyTexts(from: decoder))
+      case "tools": self = .tools(try TracePanelBodyTools(from: decoder))
+      default: self = .unknown(try JSONValue(from: decoder))
+      }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      switch self {
+      case .prose(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("prose", forKey: .key)
+        try value.encode(to: encoder)
+      case .data(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("data", forKey: .key)
+        try value.encode(to: encoder)
+      case .messages(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("messages", forKey: .key)
+        try value.encode(to: encoder)
+      case .texts(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("texts", forKey: .key)
+        try value.encode(to: encoder)
+      case .tools(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("tools", forKey: .key)
+        try value.encode(to: encoder)
+      case .unknown(let value): try value.encode(to: encoder)
+      }
+    }
+  }
+
+  public struct TracePanelBodyMessages: Codable, Hashable, Sendable {
+    public var messages: [TraceMessage]
+
+    public init(
+      messages: [TraceMessage]
+    ) {
+      self.messages = messages
+    }
+  }
+
+  public struct TracePanelBodyTexts: Codable, Hashable, Sendable {
+    public var texts: [String]
+
+    public init(
+      texts: [String]
+    ) {
+      self.texts = texts
+    }
+  }
+
+  public struct TracePanelBodyTools: Codable, Hashable, Sendable {
+    public var tools: [TraceToolOffer]
+
+    public init(
+      tools: [TraceToolOffer]
+    ) {
+      self.tools = tools
+    }
+  }
+
+  public struct TracePassKind: Codable, Hashable, Sendable {
+    public var name: String
+    public var count: Int
+    public var ms: Double?
+
+    public init(
+      name: String,
+      count: Int,
+      ms: Double? = nil
+    ) {
+      self.name = name
+      self.count = count
+      self.ms = ms
+    }
+  }
+
+  public struct TraceReadEvent: Codable, Hashable, Sendable {
+    public var label: String
+    public var offsetMs: Double
+    public var entries: [TraceEntry]
+
+    public init(
+      label: String,
+      offsetMs: Double,
+      entries: [TraceEntry]
+    ) {
+      self.label = label
+      self.offsetMs = offsetMs
+      self.entries = entries
+    }
+  }
+
+  /// Told apart by `kind`.
+  public enum TraceReadValue: Codable, Hashable, Sendable {
+    case option(TraceOptionMeta)
+    case text(Wire.PartText)
+    case time(TraceReadValueTime)
+    case flag(TraceReadValueFlag)
+    case number(TraceReadValueNumber)
+    case list(TraceReadValueList)
+    case groups(TraceReadValueGroups)
+    case stored(TraceReadValueStored)
+    /// One this app does not know, from a newer host.
+    case unknown(JSONValue)
+
+    private enum Key: String, CodingKey { case key = "kind" }
+
+    public init(from decoder: any Decoder) throws {
+      let key = try decoder.container(keyedBy: Key.self)
+      switch try key.decode(String.self, forKey: .key) {
+      case "option": self = .option(try TraceOptionMeta(from: decoder))
+      case "text": self = .text(try Wire.PartText(from: decoder))
+      case "time": self = .time(try TraceReadValueTime(from: decoder))
+      case "flag": self = .flag(try TraceReadValueFlag(from: decoder))
+      case "number": self = .number(try TraceReadValueNumber(from: decoder))
+      case "list": self = .list(try TraceReadValueList(from: decoder))
+      case "groups": self = .groups(try TraceReadValueGroups(from: decoder))
+      case "stored": self = .stored(try TraceReadValueStored(from: decoder))
+      default: self = .unknown(try JSONValue(from: decoder))
+      }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      switch self {
+      case .option(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("option", forKey: .key)
+        try value.encode(to: encoder)
+      case .text(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("text", forKey: .key)
+        try value.encode(to: encoder)
+      case .time(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("time", forKey: .key)
+        try value.encode(to: encoder)
+      case .flag(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("flag", forKey: .key)
+        try value.encode(to: encoder)
+      case .number(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("number", forKey: .key)
+        try value.encode(to: encoder)
+      case .list(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("list", forKey: .key)
+        try value.encode(to: encoder)
+      case .groups(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("groups", forKey: .key)
+        try value.encode(to: encoder)
+      case .stored(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("stored", forKey: .key)
+        try value.encode(to: encoder)
+      case .unknown(let value): try value.encode(to: encoder)
+      }
+    }
+  }
+
+  public struct TraceReadValueFlag: Codable, Hashable, Sendable {
+    public var isOn: Bool
+
+    public init(
+      isOn: Bool
+    ) {
+      self.isOn = isOn
+    }
+  }
+
+  public struct TraceReadValueGroups: Codable, Hashable, Sendable {
+    public var groups: [[TraceEntry]]
+
+    public init(
+      groups: [[TraceEntry]]
+    ) {
+      self.groups = groups
+    }
+  }
+
+  public struct TraceReadValueList: Codable, Hashable, Sendable {
+    public var items: [String]
+
+    public init(
+      items: [String]
+    ) {
+      self.items = items
+    }
+  }
+
+  public struct TraceReadValueNumber: Codable, Hashable, Sendable {
+    public var value: Double
+    public var unit: TraceNumberUnit
+
+    public init(
+      value: Double,
+      unit: TraceNumberUnit
+    ) {
+      self.value = value
+      self.unit = unit
+    }
+  }
+
+  public struct TraceReadValueStored: Codable, Hashable, Sendable {
+    public var code: String
+    public var language: TraceStoredLanguage
+
+    public init(
+      code: String,
+      language: TraceStoredLanguage
+    ) {
+      self.code = code
+      self.language = language
+    }
+  }
+
+  public struct TraceReadValueTime: Codable, Hashable, Sendable {
+    public var ms: Double
+
+    public init(
+      ms: Double
+    ) {
+      self.ms = ms
+    }
+  }
+
+  public struct TraceReading: Codable, Hashable, Sendable {
+    public var isCalls: Bool
+    public var turns: [TraceTurnSummary]
+    public var totals: TraceTotals
+    public var tools: Double
+    public var time: [TraceTimeShare]
+    public var tokens: TraceTokenSums
+    public var open: TraceTurnReading?
+    public var words: TraceWords
+
+    public init(
+      isCalls: Bool,
+      turns: [TraceTurnSummary],
+      totals: TraceTotals,
+      tools: Double,
+      time: [TraceTimeShare],
+      tokens: TraceTokenSums,
+      open: TraceTurnReading? = nil,
+      words: TraceWords
+    ) {
+      self.isCalls = isCalls
+      self.turns = turns
+      self.totals = totals
+      self.tools = tools
+      self.time = time
+      self.tokens = tokens
+      self.open = open
+      self.words = words
     }
   }
 
@@ -10845,6 +11597,35 @@ extension Client {
     }
   }
 
+  public struct TraceSection: Codable, Hashable, Sendable {
+    public var key: String
+    public var title: String?
+    public var entries: [TraceEntry]
+
+    public init(
+      key: String,
+      title: String? = nil,
+      entries: [TraceEntry]
+    ) {
+      self.key = key
+      self.title = title
+      self.entries = entries
+    }
+  }
+
+  public struct TraceSlowStep: Codable, Hashable, Sendable {
+    public var mark: TraceMark
+    public var call: Double?
+
+    public init(
+      mark: TraceMark,
+      call: Double? = nil
+    ) {
+      self.mark = mark
+      self.call = call
+    }
+  }
+
   public struct TraceSpan: Codable, Hashable, Sendable {
     public var traceId: String
     public var spanId: String
@@ -10916,6 +11697,28 @@ extension Client {
       try values.encode(events, forKey: .events)
       try values.encode(links, forKey: .links)
       try values.encode(status, forKey: .status)
+    }
+  }
+
+  public struct TraceSpanBar: Codable, Hashable, Sendable {
+    public var mark: TraceMark
+    public var depth: Double
+    public var from: Double
+    public var to: Double
+    public var isFailed: Bool
+
+    public init(
+      mark: TraceMark,
+      depth: Double,
+      from: Double,
+      to: Double,
+      isFailed: Bool
+    ) {
+      self.mark = mark
+      self.depth = depth
+      self.from = from
+      self.to = to
+      self.isFailed = isFailed
     }
   }
 
@@ -11006,14 +11809,70 @@ extension Client {
     }
   }
 
+  public struct TraceSpanReading: Codable, Hashable, Sendable {
+    public var mark: TraceMark
+    public var offsetMs: Double
+    public var message: String?
+    public var panels: [TracePanel]
+    public var record: TraceSpanRecord
+    public var children: [TraceMark]
+    public var words: TraceSpanWords
+
+    public init(
+      mark: TraceMark,
+      offsetMs: Double,
+      message: String? = nil,
+      panels: [TracePanel],
+      record: TraceSpanRecord,
+      children: [TraceMark],
+      words: TraceSpanWords
+    ) {
+      self.mark = mark
+      self.offsetMs = offsetMs
+      self.message = message
+      self.panels = panels
+      self.record = record
+      self.children = children
+      self.words = words
+    }
+  }
+
+  public struct TraceSpanRecord: Codable, Hashable, Sendable {
+    public var usage: [TraceEntry]?
+    public var fields: [TraceEntry]
+    public var sections: [TraceSection]
+    public var events: [TraceReadEvent]
+    public var links: [[TraceEntry]]
+    public var resource: [TraceEntry]?
+    public var metadata: [TraceEntry]?
+
+    public init(
+      usage: [TraceEntry]? = nil,
+      fields: [TraceEntry],
+      sections: [TraceSection],
+      events: [TraceReadEvent],
+      links: [[TraceEntry]],
+      resource: [TraceEntry]? = nil,
+      metadata: [TraceEntry]? = nil
+    ) {
+      self.usage = usage
+      self.fields = fields
+      self.sections = sections
+      self.events = events
+      self.links = links
+      self.resource = resource
+      self.metadata = metadata
+    }
+  }
+
   public enum TraceSpanType: RawRepresentable, Codable, Hashable, Sendable {
     case session
     case host
     case tool
     case decision
     case http
-    case turn
     case call
+    case turn
     case response
     case reconnect
     case cutout
@@ -11028,8 +11887,8 @@ extension Client {
       case "tool": self = .tool
       case "decision": self = .decision
       case "http": self = .http
-      case "turn": self = .turn
       case "call": self = .call
+      case "turn": self = .turn
       case "response": self = .response
       case "reconnect": self = .reconnect
       case "cutout": self = .cutout
@@ -11045,14 +11904,45 @@ extension Client {
       case .tool: "tool"
       case .decision: "decision"
       case .http: "http"
-      case .turn: "turn"
       case .call: "call"
+      case .turn: "turn"
       case .response: "response"
       case .reconnect: "reconnect"
       case .cutout: "cutout"
       case .evaluation: "evaluation"
       case .unknown(let value): value
       }
+    }
+  }
+
+  public struct TraceSpanWords: Codable, Hashable, Sendable {
+    public var usage: String
+    public var usageDoc: String
+    public var children: String
+    public var childrenDoc: String
+    public var events: String
+    public var links: String
+    public var resource: String
+    public var metadata: String
+
+    public init(
+      usage: String,
+      usageDoc: String,
+      children: String,
+      childrenDoc: String,
+      events: String,
+      links: String,
+      resource: String,
+      metadata: String
+    ) {
+      self.usage = usage
+      self.usageDoc = usageDoc
+      self.children = children
+      self.childrenDoc = childrenDoc
+      self.events = events
+      self.links = links
+      self.resource = resource
+      self.metadata = metadata
     }
   }
 
@@ -11194,6 +12084,64 @@ extension Client {
     }
   }
 
+  /// Told apart by `kind`.
+  public enum TraceStepLine: Codable, Hashable, Sendable {
+    case words(TraceStepLineWords)
+    case requested(TraceStepLineRequested)
+    case wrote
+    /// One this app does not know, from a newer host.
+    case unknown(JSONValue)
+
+    private enum Key: String, CodingKey { case key = "kind" }
+
+    public init(from decoder: any Decoder) throws {
+      let key = try decoder.container(keyedBy: Key.self)
+      switch try key.decode(String.self, forKey: .key) {
+      case "words": self = .words(try TraceStepLineWords(from: decoder))
+      case "requested": self = .requested(try TraceStepLineRequested(from: decoder))
+      case "wrote": self = .wrote
+      default: self = .unknown(try JSONValue(from: decoder))
+      }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      switch self {
+      case .words(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("words", forKey: .key)
+        try value.encode(to: encoder)
+      case .requested(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("requested", forKey: .key)
+        try value.encode(to: encoder)
+      case .wrote:
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("wrote", forKey: .key)
+      case .unknown(let value): try value.encode(to: encoder)
+      }
+    }
+  }
+
+  public struct TraceStepLineRequested: Codable, Hashable, Sendable {
+    public var count: Int
+
+    public init(
+      count: Int
+    ) {
+      self.count = count
+    }
+  }
+
+  public struct TraceStepLineWords: Codable, Hashable, Sendable {
+    public var words: [String]
+
+    public init(
+      words: [String]
+    ) {
+      self.words = words
+    }
+  }
+
   public struct TraceStepSpan: Codable, Hashable, Sendable {
     public var id: String
     public var node: TraceNode
@@ -11216,6 +12164,151 @@ extension Client {
     }
   }
 
+  public enum TraceStoredLanguage: RawRepresentable, Codable, Hashable, Sendable {
+    case text
+    case json
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "text": self = .text
+      case "json": self = .json
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .text: "text"
+      case .json: "json"
+      case .unknown(let value): value
+      }
+    }
+  }
+
+  /// Told apart by `kind`.
+  public enum TraceStoryBody: Codable, Hashable, Sendable {
+    case ask(Wire.PartText)
+    case span(TraceStoryBodySpan)
+    case event(TraceStoryBodyEvent)
+    case answer(TraceStoryBodyAnswer)
+    case failure(TraceStoryBodyFailure)
+    /// One this app does not know, from a newer host.
+    case unknown(JSONValue)
+
+    private enum Key: String, CodingKey { case key = "kind" }
+
+    public init(from decoder: any Decoder) throws {
+      let key = try decoder.container(keyedBy: Key.self)
+      switch try key.decode(String.self, forKey: .key) {
+      case "ask": self = .ask(try Wire.PartText(from: decoder))
+      case "span": self = .span(try TraceStoryBodySpan(from: decoder))
+      case "event": self = .event(try TraceStoryBodyEvent(from: decoder))
+      case "answer": self = .answer(try TraceStoryBodyAnswer(from: decoder))
+      case "failure": self = .failure(try TraceStoryBodyFailure(from: decoder))
+      default: self = .unknown(try JSONValue(from: decoder))
+      }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      switch self {
+      case .ask(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("ask", forKey: .key)
+        try value.encode(to: encoder)
+      case .span(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("span", forKey: .key)
+        try value.encode(to: encoder)
+      case .event(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("event", forKey: .key)
+        try value.encode(to: encoder)
+      case .answer(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("answer", forKey: .key)
+        try value.encode(to: encoder)
+      case .failure(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("failure", forKey: .key)
+        try value.encode(to: encoder)
+      case .unknown(let value): try value.encode(to: encoder)
+      }
+    }
+  }
+
+  public struct TraceStoryBodyAnswer: Codable, Hashable, Sendable {
+    public var text: String?
+
+    public init(
+      text: String? = nil
+    ) {
+      self.text = text
+    }
+  }
+
+  public struct TraceStoryBodyEvent: Codable, Hashable, Sendable {
+    public var label: String
+    public var doc: String
+    public var detail: [String]
+
+    public init(
+      label: String,
+      doc: String,
+      detail: [String]
+    ) {
+      self.label = label
+      self.doc = doc
+      self.detail = detail
+    }
+  }
+
+  public struct TraceStoryBodyFailure: Codable, Hashable, Sendable {
+    public var label: String?
+
+    public init(
+      label: String? = nil
+    ) {
+      self.label = label
+    }
+  }
+
+  public struct TraceStoryBodySpan: Codable, Hashable, Sendable {
+    public var mark: TraceMark
+    public var line: TraceStepLine
+    public var isNested: Bool
+
+    public init(
+      mark: TraceMark,
+      line: TraceStepLine,
+      isNested: Bool
+    ) {
+      self.mark = mark
+      self.line = line
+      self.isNested = isNested
+    }
+  }
+
+  public struct TraceStoryLine: Codable, Hashable, Sendable {
+    public var id: String
+    public var spanId: String
+    public var offsetMs: Double
+    public var body: TraceStoryBody
+
+    public init(
+      id: String,
+      spanId: String,
+      offsetMs: Double,
+      body: TraceStoryBody
+    ) {
+      self.id = id
+      self.spanId = spanId
+      self.offsetMs = offsetMs
+      self.body = body
+    }
+  }
+
   public struct TraceSum: Codable, Hashable, Sendable {
     public var value: Double
     public var complete: Bool
@@ -11226,6 +12319,60 @@ extension Client {
     ) {
       self.value = value
       self.complete = complete
+    }
+  }
+
+  public struct TraceTimeShare: Codable, Hashable, Sendable {
+    public var key: TraceTimeShareKey
+    public var ms: Double
+    public var share: Double
+    public var isDrawn: Bool
+    public var isSliver: Bool
+
+    public init(
+      key: TraceTimeShareKey,
+      ms: Double,
+      share: Double,
+      isDrawn: Bool,
+      isSliver: Bool
+    ) {
+      self.key = key
+      self.ms = ms
+      self.share = share
+      self.isDrawn = isDrawn
+      self.isSliver = isSliver
+    }
+  }
+
+  public enum TraceTimeShareKey: RawRepresentable, Codable, Hashable, Sendable {
+    case tools
+    case guardrails
+    case model
+    case hooks
+    case other
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "tools": self = .tools
+      case "guardrails": self = .guardrails
+      case "model": self = .model
+      case "hooks": self = .hooks
+      case "other": self = .other
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .tools: "tools"
+      case .guardrails: "guardrails"
+      case .model: "model"
+      case .hooks: "hooks"
+      case .other: "other"
+      case .unknown(let value): value
+      }
     }
   }
 
@@ -11251,6 +12398,45 @@ extension Client {
     }
   }
 
+  public enum TraceTokenKey: RawRepresentable, Codable, Hashable, Sendable {
+    case output
+    case fresh
+    case cached
+    /// One this app does not know, from a newer host.
+    case unknown(String)
+
+    public init(rawValue: String) {
+      switch rawValue {
+      case "output": self = .output
+      case "fresh": self = .fresh
+      case "cached": self = .cached
+      default: self = .unknown(rawValue)
+      }
+    }
+
+    public var rawValue: String {
+      switch self {
+      case .output: "output"
+      case .fresh: "fresh"
+      case .cached: "cached"
+      case .unknown(let value): value
+      }
+    }
+  }
+
+  public struct TraceTokenPart: Codable, Hashable, Sendable {
+    public var key: TraceTokenKey
+    public var value: Double
+
+    public init(
+      key: TraceTokenKey,
+      value: Double
+    ) {
+      self.key = key
+      self.value = value
+    }
+  }
+
   public struct TraceTokenSum: Codable, Hashable, Sendable {
     public var estimated: Bool
     public var value: Double
@@ -11264,6 +12450,75 @@ extension Client {
       self.estimated = estimated
       self.value = value
       self.complete = complete
+    }
+  }
+
+  public struct TraceTokenSums: Codable, Hashable, Sendable {
+    public var total: Double
+    public var cachedShare: Double?
+    public var parts: [TraceTokenPart]
+
+    public init(
+      total: Double,
+      cachedShare: Double? = nil,
+      parts: [TraceTokenPart]
+    ) {
+      self.total = total
+      self.cachedShare = cachedShare
+      self.parts = parts
+    }
+  }
+
+  public struct TraceTokens: Codable, Hashable, Sendable {
+    public var fresh: Double
+    public var cached: Double
+    public var output: Double
+    public var cost: Double?
+
+    public init(
+      fresh: Double,
+      cached: Double,
+      output: Double,
+      cost: Double? = nil
+    ) {
+      self.fresh = fresh
+      self.cached = cached
+      self.output = output
+      self.cost = cost
+    }
+  }
+
+  public struct TraceToolOffer: Codable, Hashable, Sendable {
+    public var name: String
+    public var description: String?
+    public var parameters: JSONValue?
+
+    public init(
+      name: String,
+      description: String? = nil,
+      parameters: JSONValue? = nil
+    ) {
+      self.name = name
+      self.description = description
+      self.parameters = parameters
+    }
+
+    private enum CodingKeys: String, CodingKey {
+      case name, description, parameters
+    }
+
+    public init(from decoder: any Decoder) throws {
+      let values = try decoder.container(keyedBy: CodingKeys.self)
+      self.name = try values.decode(String.self, forKey: .name)
+      self.description = try values.decodeIfPresent(String.self, forKey: .description)
+      self.parameters = values.contains(.parameters) ? try values.decode(JSONValue.self, forKey: .parameters) : nil
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+      var values = encoder.container(keyedBy: CodingKeys.self)
+      try values.encode(name, forKey: .name)
+      try values.encodeIfPresent(description, forKey: .description)
+      try values.encodeIfPresent(parameters, forKey: .parameters)
     }
   }
 
@@ -11317,6 +12572,49 @@ extension Client {
     }
   }
 
+  public struct TraceTurnReading: Codable, Hashable, Sendable {
+    public var id: String
+    public var tools: Double
+    public var latency: TraceLatency
+    public var time: [TraceTimeShare]
+    public var calls: [TraceCallColumn]
+    public var callSums: TraceTokenSums
+    public var slowest: [TraceSlowStep]
+    public var bars: [TraceSpanBar]
+    public var activity: [TraceActivitySlice]
+    public var story: [TraceStoryLine]
+    public var checks: TraceCheckReading
+    public var search: [TraceSearchField]
+
+    public init(
+      id: String,
+      tools: Double,
+      latency: TraceLatency,
+      time: [TraceTimeShare],
+      calls: [TraceCallColumn],
+      callSums: TraceTokenSums,
+      slowest: [TraceSlowStep],
+      bars: [TraceSpanBar],
+      activity: [TraceActivitySlice],
+      story: [TraceStoryLine],
+      checks: TraceCheckReading,
+      search: [TraceSearchField]
+    ) {
+      self.id = id
+      self.tools = tools
+      self.latency = latency
+      self.time = time
+      self.calls = calls
+      self.callSums = callSums
+      self.slowest = slowest
+      self.bars = bars
+      self.activity = activity
+      self.story = story
+      self.checks = checks
+      self.search = search
+    }
+  }
+
   public struct TraceTurnRow: Codable, Hashable, Sendable {
     public var actor: TraceActor
     public var title: String?
@@ -11336,6 +12634,34 @@ extension Client {
     }
   }
 
+  public struct TraceTurnSummary: Codable, Hashable, Sendable {
+    public var id: String
+    public var label: String
+    public var subject: String?
+    public var row: TraceTurnRow
+    public var totals: TraceTotals
+    public var split: TraceTimeSplit
+    public var tokens: TraceTokens
+
+    public init(
+      id: String,
+      label: String,
+      subject: String? = nil,
+      row: TraceTurnRow,
+      totals: TraceTotals,
+      split: TraceTimeSplit,
+      tokens: TraceTokens
+    ) {
+      self.id = id
+      self.label = label
+      self.subject = subject
+      self.row = row
+      self.totals = totals
+      self.split = split
+      self.tokens = tokens
+    }
+  }
+
   public enum TraceValueFormat: RawRepresentable, Codable, Hashable, Sendable {
     case number
     case boolean
@@ -11344,14 +12670,14 @@ extension Client {
     case text
     case parts
     case tokens
-    case json
-    case list
-    case time
     case seconds
     case milliseconds
     case usd
+    case list
     case content
+    case json
     case messages
+    case time
     /// One this app does not know, from a newer host.
     case unknown(String)
 
@@ -11364,14 +12690,14 @@ extension Client {
       case "text": self = .text
       case "parts": self = .parts
       case "tokens": self = .tokens
-      case "json": self = .json
-      case "list": self = .list
-      case "time": self = .time
       case "seconds": self = .seconds
       case "milliseconds": self = .milliseconds
       case "usd": self = .usd
+      case "list": self = .list
       case "content": self = .content
+      case "json": self = .json
       case "messages": self = .messages
+      case "time": self = .time
       default: self = .unknown(rawValue)
       }
     }
@@ -11385,14 +12711,14 @@ extension Client {
       case .text: "text"
       case .parts: "parts"
       case .tokens: "tokens"
-      case .json: "json"
-      case .list: "list"
-      case .time: "time"
       case .seconds: "seconds"
       case .milliseconds: "milliseconds"
       case .usd: "usd"
+      case .list: "list"
       case .content: "content"
+      case .json: "json"
       case .messages: "messages"
+      case .time: "time"
       case .unknown(let value): value
       }
     }
@@ -11450,11 +12776,11 @@ extension Client {
 
   public struct TraceValueShapeFields: Codable, Hashable, Sendable {
     public var fields: [String: TraceAttributeMeta]
-    public var items: [[String: JSONValue]]
+    public var items: [JSONObject]
 
     public init(
       fields: [String: TraceAttributeMeta],
-      items: [[String: JSONValue]]
+      items: [JSONObject]
     ) {
       self.fields = fields
       self.items = items
@@ -11488,6 +12814,19 @@ extension Client {
       value: String
     ) {
       self.value = value
+    }
+  }
+
+  public struct TraceWords: Codable, Hashable, Sendable {
+    public var duration: String
+    public var cost: String
+
+    public init(
+      duration: String,
+      cost: String
+    ) {
+      self.duration = duration
+      self.cost = cost
     }
   }
 
@@ -11832,7 +13171,7 @@ extension Client {
     public var data: String?
     public var uri: String?
     public var type: Wire.UserFileType?
-    public var metadata: [String: JSONValue]?
+    public var metadata: JSONObject?
     public var id: String
     public var host: JSONValue?
 
@@ -11844,7 +13183,7 @@ extension Client {
       data: String? = nil,
       uri: String? = nil,
       type: Wire.UserFileType? = nil,
-      metadata: [String: JSONValue]? = nil,
+      metadata: JSONObject? = nil,
       id: String,
       host: JSONValue? = nil
     ) {
@@ -11873,7 +13212,7 @@ extension Client {
       self.data = try values.decodeIfPresent(String.self, forKey: .data)
       self.uri = try values.decodeIfPresent(String.self, forKey: .uri)
       self.type = try values.decodeIfPresent(Wire.UserFileType.self, forKey: .type)
-      self.metadata = try values.decodeIfPresent([String: JSONValue].self, forKey: .metadata)
+      self.metadata = try values.decodeIfPresent(JSONObject.self, forKey: .metadata)
       self.id = try values.decode(String.self, forKey: .id)
       self.host = values.contains(.host) ? try values.decode(JSONValue.self, forKey: .host) : nil
     }
@@ -12072,6 +13411,8 @@ extension Client {
     public internal(set) var draftVersion: Int = 0
     /// The transcript as a screen shows it: a row for each message, reply and divider.
     public internal(set) var rows: [ChatRow] = []
+    /// What the composer lets the person pick: a model, its effort, and the profile's options.
+    public internal(set) var pickers: ComposerPickers = StoreStart.read(#"{"models":[],"model":null,"efforts":[],"effort":null,"options":[]}"#)
     /// Where the profile's interface stands. `live`: the profile is for calls, so this chat cannot run it.
     public internal(set) var described: ChatDescribed = StoreStart.read(#""loading""#)
     /// Why the host could not describe the profile.
@@ -12106,6 +13447,7 @@ extension Client {
       change.draftParts?.apply(to: &draftParts)
       change.draftVersion?.apply(to: &draftVersion)
       change.rows?.apply(to: &rows)
+      change.pickers?.apply(to: &pickers)
       change.described?.apply(to: &described)
       change.describeFailure?.apply(to: &describeFailure)
     }
@@ -12138,11 +13480,12 @@ extension Client {
     var draftParts: FieldChange<[Wire.UserPart]?>?
     var draftVersion: FieldChange<Int>?
     var rows: ListChange<ChatRow>?
+    var pickers: FieldChange<ComposerPickers>?
     var described: FieldChange<ChatDescribed>?
     var describeFailure: FieldChange<ClientFailure?>?
 
     var faults: [any Error] {
-      [iface?.fault, blocks?.fault, earlier?.fault, streamBlocks?.fault, chatStarted?.fault, held?.fault, pendingFiles?.fault, pendingVoice?.fault, pendingMessages?.fault, outgoing?.fault, issues?.fault, failure?.fault, answering?.fault, phase?.fault, waitingGate?.fault, asked?.fault, delivery?.fault, streaming?.fault, runningElsewhere?.fault, options?.fault, workingSince?.fault, backgroundJobs?.fault, draftText?.fault, draftParts?.fault, draftVersion?.fault, rows?.fault, described?.fault, describeFailure?.fault].compactMap { $0 }
+      [iface?.fault, blocks?.fault, earlier?.fault, streamBlocks?.fault, chatStarted?.fault, held?.fault, pendingFiles?.fault, pendingVoice?.fault, pendingMessages?.fault, outgoing?.fault, issues?.fault, failure?.fault, answering?.fault, phase?.fault, waitingGate?.fault, asked?.fault, delivery?.fault, streaming?.fault, runningElsewhere?.fault, options?.fault, workingSince?.fault, backgroundJobs?.fault, draftText?.fault, draftParts?.fault, draftVersion?.fault, rows?.fault, pickers?.fault, described?.fault, describeFailure?.fault].compactMap { $0 }
     }
   }
 
@@ -12483,6 +13826,12 @@ extension Client {
     try Helpers.call("approvalHeading", .filled("words"), .value(gate), .value(toolName), .optional(agent))
   }
 
+  /// One answer in words, as the model reads it. A Swift app sends a split of points with no order,
+  /// so its parts come in the order of the question's options.
+  @MainActor public static func askAnswerText(_ question: AskQuestion, answer: AskAnswer, labels: Labels? = nil) throws -> String {
+    try Helpers.call("askAnswerText", .value(question), .value(answer), .optional(labels))
+  }
+
   /// The row of a call that asked the person. While its card waits (`isWaiting`) it says what it asks
   /// about, from the card's title, and waits as a gate does; after, what it asked about.
   @MainActor public static func askCallRow(_ asked: AskCallRowAsked, options: ToolCallRowOptions) throws -> ToolCallRow {
@@ -12543,6 +13892,11 @@ extension Client {
     try Helpers.call("askDraftUpload", .value(draft), .value(question), .value(files), .optional(slotId))
   }
 
+  /// Where a number question starts: what it suggests, else 0 where that fits, else its lowest.
+  @MainActor public static func askNumberStart(min: Double, max: Double, step: Double, placeholder: Double? = nil) throws -> Double {
+    try Helpers.call("askNumberStart", .fields(["min": .value(min), "max": .value(max), "step": .value(step), "placeholder": .optional(placeholder)]))
+  }
+
   /// The person's own words in `answer` ("Something else"): all of it, or what they added to a pick.
   @MainActor public static func askOwnWords(_ answer: AskAnswer? = nil) throws -> String {
     try Helpers.call("askOwnWords", .optional(answer))
@@ -12551,6 +13905,16 @@ extension Client {
   /// What the card sends to skip `asked`: no answers, and no files.
   @MainActor public static func askSkipped(_ asked: AskAsked) throws -> AskSend {
     try Helpers.call("askSkipped", .value(asked))
+  }
+
+  /// True when a question of `kind` takes words of the user's own ("Something else").
+  @MainActor public static func askTakesSomethingElse(_ kind: AskTakesSomethingElseKind) throws -> Bool {
+    try Helpers.call("askTakesSomethingElse", .value(kind))
+  }
+
+  /// Whether an upload takes a file of `mimeType`: a photo or a video.
+  @MainActor public static func askUploadTakes(_ mimeType: String) throws -> Bool {
+    try Helpers.call("askUploadTakes", .value(mimeType))
   }
 
   /// `answer` to `question` with the person's own `text`: added to their pick, or the whole answer
@@ -12583,6 +13947,11 @@ extension Client {
     try Helpers.call("assistantTurnCopyText", .value(blocks))
   }
 
+  /// The user-facing text for an attachment issue.
+  @MainActor public static func attachmentIssueText(_ issue: AttachmentValidationIssue, labels: Labels? = nil) throws -> String {
+    try Helpers.call("attachmentIssueText", .value(issue), .optional(labels))
+  }
+
   /// The calls still running in the background, oldest first: each tool call whose last phase is
   /// `background`, until its end block or a late-results message carries its result.
   @MainActor public static func backgroundJobs(_ blocks: [Wire.TranscriptBlock]) throws -> [BackgroundJob] {
@@ -12595,7 +13964,7 @@ extension Client {
   }
 
   /// A new row for a list of objects: its required fields, each at its sample.
-  @MainActor public static func blankRow(_ item: JSONValue) throws -> [String: JSONValue] {
+  @MainActor public static func blankRow(_ item: JSONValue) throws -> JSONObject {
     try Helpers.call("blankRow", .value(item))
   }
 
@@ -12616,7 +13985,7 @@ extension Client {
   }
 
   /// A value in `branch`, its body at its sample.
-  @MainActor public static func branchSample(_ branch: SchemaBranch) throws -> [String: JSONValue] {
+  @MainActor public static func branchSample(_ branch: SchemaBranch) throws -> JSONObject {
     try Helpers.call("branchSample", .value(branch))
   }
 
@@ -12693,6 +14062,22 @@ extension Client {
   /// Whether the composer holds something to send: text that isn't blank, a file, or a voice note.
   @MainActor public static func composerHasPayload(_ draftText: String, pendingFiles: [ClientFile], pendingVoice: [ClientFile]) throws -> Bool {
     try Helpers.call("composerHasPayload", .value(draftText), .value(pendingFiles), .value(pendingVoice))
+  }
+
+  /// What the composer calls a picker, or says of voice input that failed.
+  @MainActor public static func composerLabel(_ key: ComposerLabel, labels: Labels? = nil) throws -> String {
+    try Helpers.call("composerLabel", .value(key), .optional(labels))
+  }
+
+  /// Which ways the message with this id can move: a move stays among the messages of its kind, so a
+  /// message can go up only past one of its kind before it, and down only past one after it.
+  @MainActor public static func composerPendingMoves(_ messages: [ComposerPendingMessage], id: String) throws -> ComposerPendingMoves {
+    try Helpers.call("composerPendingMoves", .value(messages), .value(id))
+  }
+
+  /// Short preview for pending bars (text, else attachment hint).
+  @MainActor public static func composerPendingPreview(_ message: ComposerPendingMessage) throws -> String {
+    try Helpers.call("composerPendingPreview", .value(message))
   }
 
   /// The send-menu action a keydown asks for: ⌘↵ steers, ⌘⇧↵ sends now, ⌘⇧S stashes (Ctrl
@@ -12844,6 +14229,11 @@ extension Client {
     try Helpers.call("hasLead", .value(layout), .value(media))
   }
 
+  /// Whether any of `parts` is a ref.
+  @MainActor public static func hasRef(_ parts: [Wire.UserPart]? = nil) throws -> Bool {
+    try Helpers.call("hasRef", .optional(parts))
+  }
+
   /// Why a call failed, as a banner reads it: it never reached its tool, or the tool failed.
   @MainActor public static func hostCallFailure(_ hostCallState: HostCallState) throws -> HostCallFailure? {
     try Helpers.call("hostCallFailure", .value(hostCallState))
@@ -12892,7 +14282,7 @@ extension Client {
   }
 
   /// The value in `branch` with `body` as its body.
-  @MainActor public static func inBranch(_ branch: SchemaBranch, body: JSONValue) throws -> [String: JSONValue] {
+  @MainActor public static func inBranch(_ branch: SchemaBranch, body: JSONValue) throws -> JSONObject {
     try Helpers.call("inBranch", .value(branch), .value(body))
   }
 
@@ -13067,6 +14457,12 @@ extension Client {
     try Helpers.call("mediaFileName", .value(uri))
   }
 
+  /// `parts` as a message keeps them: neighbouring words joined, empty words dropped, and the space at
+  /// both ends trimmed. `nil` when they name no ref, as the plain text then says everything.
+  @MainActor public static func messageParts(_ parts: [Wire.UserPart]? = nil) throws -> [Wire.UserPart]? {
+    try Helpers.call("messageParts", .optional(parts))
+  }
+
   /// The last message's text from `role`, read from a span's input or output messages.
   @MainActor public static func messageText(_ node: TraceNode, key: MessageTextKey, role: String) throws -> String {
     try Helpers.call("messageText", .value(node), .value(key), .value(role))
@@ -13165,9 +14561,10 @@ extension Client {
     try Helpers.call("questionViews", .value(questions))
   }
 
-  /// The documents, most alike to the query first; a vector of another width is left out.
-  @MainActor public static func rankMatches(_ query: [Double], documents: [[Double]]) throws -> [EmbeddingMatch] {
-    try Helpers.call("rankMatches", .value(query), .value(documents))
+  /// The documents, most alike to the query first; a vector of another width is left out. A long
+  /// index takes long to send over, so it is ranked off the main thread.
+  public static func rankMatches(_ query: [Double], documents: [[Double]]) async throws -> [EmbeddingMatch] {
+    try await Helpers.later("rankMatches", .value(query), .value(documents))
   }
 
   /// A host's decide reply, checked: the answers, and any trace records it delivers.
@@ -13231,7 +14628,7 @@ extension Client {
   }
 
   /// Required fields, and optional ones the schema gives an example for; a plain value of the field's type when the schema declares no sample.
-  @MainActor public static func sampleFromSchema(_ schema: JSONValue) throws -> [String: JSONValue] {
+  @MainActor public static func sampleFromSchema(_ schema: JSONValue) throws -> JSONObject {
     try Helpers.call("sampleFromSchema", .value(schema))
   }
 
@@ -13293,7 +14690,7 @@ extension Client {
   }
 
   /// The state as named fields, or undefined when it is a list, a value, or nothing.
-  @MainActor public static func stateFields(_ state: JSONValue? = nil) throws -> [String: JSONValue]? {
+  @MainActor public static func stateFields(_ state: JSONValue? = nil) throws -> JSONObject? {
     try Helpers.call("stateFields", .optional(state))
   }
 
@@ -13316,6 +14713,11 @@ extension Client {
   /// after it, which its uploads name. They show under the call that asked, not in the reply.
   @MainActor public static func takenAnswers(_ blocks: [Wire.TranscriptBlock]) throws -> [[Wire.TranscriptBlock]] {
     try Helpers.call("takenAnswers", .value(blocks))
+  }
+
+  /// A message's plain text: its words, with each ref as `refs` has it by id, else as its id.
+  @MainActor public static func textOfParts(_ parts: [Wire.UserPart], refs: [String: String]) throws -> String {
+    try Helpers.call("textOfParts", .value(parts), .value(refs))
   }
 
   @MainActor public static func timeDomainBytesToLevel(_ samples: [Double]) throws -> Double {
@@ -13352,7 +14754,7 @@ extension Client {
   }
 
   /// How busy the model and the tools were across the turn, in `buckets` equal slices (0 to 1 each).
-  @MainActor public static func traceActivity(_ root: TraceNode, buckets: Double) throws -> [TraceActivity] {
+  @MainActor public static func traceActivity(_ root: TraceNode, buckets: Double) throws -> [TraceActivitySlice] {
     try Helpers.call("traceActivity", .value(root), .value(buckets))
   }
 
@@ -13362,6 +14764,15 @@ extension Client {
 
   @MainActor public static func traceBars(_ root: TraceNode) throws -> [TraceBar] {
     try Helpers.call("traceBars", .value(root))
+  }
+
+  /// The file that the records save as, the one the studio imports.
+  public static func traceFile(_ records: [Wire.TraceRecord]) async throws -> TraceFile {
+    try await Helpers.later("traceFile", .value(records))
+  }
+
+  public static func traceGuardrailReading(_ records: [Wire.TraceRecord]) async throws -> TraceGuardrailReading {
+    try await Helpers.later("traceGuardrailReading", .value(records))
   }
 
   /// Every guardrail check the turn recorded, in the order they ran: the passes as well as what they caught.
@@ -13378,8 +14789,19 @@ extension Client {
     try Helpers.call("traceMatchIds", .value(nodes), .value(filters))
   }
 
+  /// The ids of the turn's spans that meet every filter; undefined when there is no filter.
+  public static func traceMatches(_ records: [Wire.TraceRecord], turnId: String, filters: [TraceFilter]) async throws -> [String]? {
+    try await Helpers.later("traceMatches", .value(records), .value(turnId), .value(filters))
+  }
+
   @MainActor public static func traceOutcome(_ node: TraceNode) throws -> TraceOutcome? {
     try Helpers.call("traceOutcome", .value(node))
+  }
+
+  /// What the inspector shows of `records`: every turn, and all of the one that `turnId` names. A trace
+  /// of one turn opens it.
+  public static func traceReading(_ records: [Wire.TraceRecord], turnId: String? = nil) async throws -> TraceReading {
+    try await Helpers.later("traceReading", .value(records), .optional(turnId))
   }
 
   /// The fields a search over `nodes` offers: type, status, duration, and events,
@@ -13387,6 +14809,11 @@ extension Client {
   /// text, JSON, and structured values are reached by the text field.
   @MainActor public static func traceSearchFields(_ nodes: [TraceNode]) throws -> [TraceSearchField] {
     try Helpers.call("traceSearchFields", .value(nodes))
+  }
+
+  /// One span of `records`, read in full; undefined when the records do not hold it.
+  public static func traceSpanReading(_ records: [Wire.TraceRecord], id: String) async throws -> TraceSpanReading? {
+    try await Helpers.later("traceSpanReading", .value(records), .value(id))
   }
 
   /// Every node of `nodes`, depth first.
@@ -13482,7 +14909,7 @@ extension Client {
   }
 
   /// The object with `key` set, or dropped when the value is empty. An optional field left empty isn't sent.
-  @MainActor public static func withField(_ row: [String: JSONValue], key: String, value: JSONValue) throws -> [String: JSONValue] {
+  @MainActor public static func withField(_ row: JSONObject, key: String, value: JSONValue) throws -> JSONObject {
     try Helpers.call("withField", .value(row), .value(key), .value(value))
   }
 
@@ -13518,6 +14945,10 @@ extension Client {
 }
 
 extension Client {
+  @MainActor public static var askScaleStops: Double {
+    get throws { try Helpers.value("ASK_SCALE_STOPS") }
+  }
+
   @MainActor public static var inputLevelGain: Double {
     get throws { try Helpers.value("INPUT_LEVEL_GAIN") }
   }

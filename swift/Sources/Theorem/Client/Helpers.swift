@@ -40,7 +40,7 @@ enum HelperArgument: Encodable, Sendable {
   }
 
   static func list(_ arguments: [HelperArgument]) throws -> Data {
-    try CoreCoding.encoder.encode(arguments)
+    try CoreCoding.encode(arguments)
   }
 }
 
@@ -95,6 +95,13 @@ enum Helpers {
     _ name: String, _ arguments: HelperArgument...
   ) async throws -> Answer {
     TheoremLabels.shared.follow(background)
+    return try await answerLater(name, arguments)
+  }
+
+  /// Off the main thread, since the records of a long trace take long to write and to read too.
+  private nonisolated static func answerLater<Answer: Decodable & Sendable>(
+    _ name: String, _ arguments: [HelperArgument]
+  ) async throws -> Answer {
     let request = try request(name, arguments)
     return try await ClientError.from {
       try await background.call("helper", with: request)

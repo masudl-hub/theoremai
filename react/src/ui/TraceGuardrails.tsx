@@ -4,7 +4,7 @@ import { Text } from '@astryxdesign/core/Text';
 import { Token } from '@astryxdesign/core/Token';
 import { Tooltip as HoverTip } from '@astryxdesign/core/Tooltip';
 import { VStack } from '@astryxdesign/core/VStack';
-import { TOOL_RULES } from '@theoremjs/agents/guardrails';
+import { checkMark, checkName, sortChecks, type TracePassKind } from '../client/trace-detail.ts';
 import type { TraceGuardrailCheck, TraceGuardrailHit } from '../client/trace-story.ts';
 import type { TraceNode } from '../client/trace-view.ts';
 import { Arrive, Stream } from './arrive.tsx';
@@ -12,11 +12,6 @@ import { Icons } from './icons.ts';
 import { useTraceFormat } from './TraceValues.tsx';
 
 type Format = ReturnType<typeof useTraceFormat>;
-
-/** What a check is called: the timed check's own name, or else the text it looked at. */
-function checkName(check: TraceGuardrailCheck): string {
-  return check.checkLabel ?? check.stageLabel;
-}
 
 /** One rule a check matched: what it caught and how serious, why that matters, and the matched text when kept. The id is on hover, for finding the rule in code. */
 function HitWhy({ hit, format }: { hit: TraceGuardrailHit; format: Format }) {
@@ -75,47 +70,44 @@ function CheckWhy({ check, format }: { check: TraceGuardrailCheck; format: Forma
   );
 }
 
-/** What a check did, as a token. A report of a call made after a remote read says so in place of "flagged". */
+/** What a check did, as a token. */
 function ActionToken({ check, format }: { check: TraceGuardrailCheck; format: Format }) {
-  if (check.action === 'block') {
-    return (
-      <Token
-        label={check.actionLabel}
-        color="red"
-        icon={<Icon icon={Icons.guardBlocked} size="sm" />}
-      />
-    );
+  const mark = checkMark(check);
+  switch (mark) {
+    case 'blocked':
+      return (
+        <Token
+          label={check.actionLabel}
+          color="red"
+          icon={<Icon icon={Icons.guardBlocked} size="sm" />}
+        />
+      );
+    case 'redacted':
+      return (
+        <Token
+          label={check.actionLabel}
+          color="orange"
+          icon={<Icon icon={Icons.guardRedacted} size="sm" />}
+        />
+      );
+    case 'steered':
+    case 'tainted':
+      return (
+        <Token
+          label={format.t(`@theorem.panel.trace.guardrails.${mark}`)}
+          color="yellow"
+          icon={<Icon icon={Icons.guardTainted} size="sm" />}
+        />
+      );
+    case 'noted':
+      return (
+        <Token
+          label={check.actionLabel}
+          color="blue"
+          icon={<Icon icon={Icons.guardNoted} size="sm" />}
+        />
+      );
   }
-  if (check.action === 'redact') {
-    return (
-      <Token
-        label={check.actionLabel}
-        color="orange"
-        icon={<Icon icon={Icons.guardRedacted} size="sm" />}
-      />
-    );
-  }
-  const rules = new Set(check.hits.map((hit) => hit.rule));
-  if (rules.has(TOOL_RULES.steeredTurn) || rules.has(TOOL_RULES.taintedTurn)) {
-    return (
-      <Token
-        label={format.t(
-          rules.has(TOOL_RULES.steeredTurn)
-            ? '@theorem.panel.trace.guardrails.steered'
-            : '@theorem.panel.trace.guardrails.tainted',
-        )}
-        color="yellow"
-        icon={<Icon icon={Icons.guardTainted} size="sm" />}
-      />
-    );
-  }
-  return (
-    <Token
-      label={check.actionLabel}
-      color="blue"
-      icon={<Icon icon={Icons.guardNoted} size="sm" />}
-    />
-  );
 }
 
 function ActedCheck({
@@ -149,19 +141,12 @@ function ActedCheck({
 }
 
 /** "Input check 0.8ms, Result check ×3 0.4ms": the passes, one entry per kind of check with its count and total time. */
-function passSummary(passes: readonly TraceGuardrailCheck[], format: Format): string {
-  const kinds = new Map<string, { count: number; ms: number; timed: boolean }>();
-  for (const check of passes) {
-    const kind = kinds.get(checkName(check)) ?? { count: 0, ms: 0, timed: false };
-    kinds.set(checkName(check), {
-      count: kind.count + 1,
-      ms: kind.ms + (check.durationMs ?? 0),
-      timed: kind.timed || check.durationMs !== undefined,
-    });
-  }
-  return [...kinds]
-    .map(([name, { count, ms, timed }]) =>
-      [name, count > 1 && `×${count}`, timed && format.duration(ms)].filter(Boolean).join(' '),
+function passSummary(passes: readonly TracePassKind[], format: Format): string {
+  return passes
+    .map(({ name, count, ms }) =>
+      [name, count > 1 && `×${count}`, ms !== undefined && format.duration(ms)]
+        .filter(Boolean)
+        .join(' '),
     )
     .join(', ');
 }
@@ -179,11 +164,8 @@ export function TraceGuardrails({
   onSelect?: (node: TraceNode) => void;
 }) {
   const format = useTraceFormat();
-  const acted = checks.filter((check) => check.action !== 'allow');
-  const passed = passSummary(
-    checks.filter((check) => check.action === 'allow'),
-    format,
-  );
+  const { acted, passed: passes } = sortChecks(checks);
+  const passed = passSummary(passes, format);
   return (
     <Stream>
       <VStack gap={1}>

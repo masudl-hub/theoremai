@@ -411,7 +411,9 @@ private struct ZoomablePicture: View {
         start = from
         let about = CGPoint(
           x: value.startLocation.x - room.width / 2, y: value.startLocation.y - room.height / 2)
-        set(from.scaled(to: from.scale * value.magnification, about: about, picture: size, room: room))
+        set(
+          from.scaled(to: from.scale * value.magnification, about: about, picture: size, room: room)
+        )
       }
       .onEnded { _ in start = nil }
   }

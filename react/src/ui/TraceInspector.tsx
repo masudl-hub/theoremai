@@ -16,6 +16,7 @@ import { VStack } from '@astryxdesign/core/VStack';
 import type { TraceRecord } from '@theoremjs/agents';
 import type { TraceFeed } from '@theoremjs/web/client';
 import { type ReactNode, useMemo, useState } from 'react';
+import { conversationTotals, toolCount, traceFile } from '../client/trace-detail.ts';
 import {
   isCallTrace,
   type TraceTurn,
@@ -34,7 +35,6 @@ import {
   traceMatchIds,
   traceSearchFields,
   traceSpans,
-  traceTotals,
   traceTree,
 } from '../client/trace-view.ts';
 import { useTraceRecords } from '../hooks/use-trace-records.ts';
@@ -207,19 +207,8 @@ function ConversationOverview({
   end: ReactNode;
 }) {
   const { t } = useTraceFormat();
-  const nodes = useMemo(() => turns.map((turn) => turn.node), [turns]);
-  // why: Time between turns is the person's, not the agent's: the duration sums the turns.
-  const totals = useMemo(
-    () => ({
-      ...traceTotals(nodes),
-      durationMs: turns.reduce((total, turn) => total + turn.totals.durationMs, 0),
-    }),
-    [nodes, turns],
-  );
-  const tools = useMemo(
-    () => traceSpans(nodes).filter((node) => node.meta.type === 'tool').length,
-    [nodes],
-  );
+  const totals = useMemo(() => conversationTotals(turns), [turns]);
+  const tools = useMemo(() => toolCount(turns.map((turn) => turn.node)), [turns]);
   const isCalls = isCallTrace(turns);
   return (
     <VStack gap={5} padding={4}>
@@ -288,7 +277,7 @@ function TurnOverview({
   const latency = useMemo(() => (root ? traceLatency(root) : undefined), [root]);
   const guardrails = useMemo(() => (root ? traceGuardrails(root) : []), [root]);
   if (!turn || !root) return null;
-  const tools = traceSpans([root]).filter((node) => node.meta.type === 'tool').length;
+  const tools = toolCount([root]);
   return (
     <VStack gap={5} padding={4}>
       <TurnPicker turns={turns} index={index} onChange={onPick} onBack={onBack} end={end} />
@@ -424,17 +413,6 @@ function Overview({
   );
 }
 
-/** The agent the records ran, which names their file. */
-function tracedAgent(records: readonly TraceRecord[]): string {
-  for (const record of records) {
-    for (const span of record.spans) {
-      const name = span.attributes['gen_ai.agent.name'];
-      if (typeof name === 'string' && name) return name;
-    }
-  }
-  return 'trace';
-}
-
 /** Saves the records on screen as `<agent>-<time>.trace.json`, the file the studio imports. */
 function TraceDownload({ records }: { records: readonly TraceRecord[] }) {
   const { t } = useTraceFormat();
@@ -447,12 +425,12 @@ function TraceDownload({ records }: { records: readonly TraceRecord[] }) {
       tooltip={label}
       icon={<Icon icon={Icons.download} />}
       onClick={() => {
-        const stamp = new Date().toISOString().replaceAll(':', '-').slice(0, 19);
-        const file = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' });
+        const { name, text } = traceFile(records, new Date());
+        const file = new Blob([text], { type: 'application/json' });
         const url = URL.createObjectURL(file);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `${tracedAgent(records)}-${stamp}.trace.json`;
+        link.download = name;
         link.click();
         // why: revoked in the same task, some browsers cancel the download before it starts.
         setTimeout(() => {

@@ -16,19 +16,27 @@ public struct CodeLabels: Sendable, Hashable {
 
 /// Code with its language, coloured words and a copy button. Long lines wrap.
 public struct CodeBlock: View {
+  public enum Size: Sendable, Hashable {
+    case regular
+    /// For data beside other text, such as what a tool was given.
+    case small
+  }
+
   private let code: String
   private let language: String?
   private let labels: CodeLabels
+  private let size: Size
   @State private var isOpen = true
   @State private var pages = CodePages()
   @Environment(\.theoremTheme) private var theme
   @Environment(\.accessibilityReduceMotion) private var reducesMotion
 
   /// `language` is a fence's word, such as `swift`, or `diff-ts` for a change to a language.
-  public init(_ code: String, language: String? = nil, labels: CodeLabels) {
+  public init(_ code: String, language: String? = nil, labels: CodeLabels, size: Size = .regular) {
     self.code = code.withPlainNewlines
     self.language = language
     self.labels = labels
+    self.size = size
   }
 
   public var body: some View {
@@ -94,7 +102,10 @@ public struct CodeBlock: View {
   }
 
   private func rows(_ pages: [CodePage]) -> some View {
-    ForEach(pages) { CodePageView(page: $0).equatable() }
+    ForEach(pages) {
+      CodePageView(page: $0, style: size == .small ? theme.type.codeSmall : theme.type.code)
+        .equatable()
+    }
   }
 }
 
@@ -205,16 +216,17 @@ struct CodePage: Identifiable, Hashable {
 
 private struct CodePageView: View, Equatable {
   let page: CodePage
+  let style: TypeStyle
   @Environment(\.theoremTheme) private var theme
   @Environment(\.colorScheme) private var scheme
 
   nonisolated static func == (one: CodePageView, other: CodePageView) -> Bool {
-    one.page == other.page
+    one.page == other.page && one.style == other.style
   }
 
   var body: some View {
     Text(text)
-      .typeStyle(theme.type.code)
+      .typeStyle(style)
       .textSelection(.enabled)
       .frame(maxWidth: .infinity, alignment: .leading)
       .fixedSize(horizontal: false, vertical: true)

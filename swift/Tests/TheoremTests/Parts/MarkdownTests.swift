@@ -87,8 +87,10 @@ private func words(_ block: MarkdownBlock) -> String {
   @Test func sectionsReadLikeTheWhole() {
     let sources = [
       everything, "a\n\n    code\n\n    more\n\nb", "- a\n\n- b\n\n\n- c\n\ntext\n\n- d",
-      "1. a\n\n   ```\n   x\n\n   y\n   ```\n\n2. b", "text\n```\ncode\n```\nafter", "~~~\n```\n~~~",
-      "> a\n\n> b", "a\r\n\r\nb\r\n\r\n```js\r\nx\r\n```\r\n", "[a]\n\ntext\n\n[a]: https://a.example",
+      "1. a\n\n   ```\n   x\n\n   y\n   ```\n\n2. b", "text\n```\ncode\n```\nafter",
+      "~~~\n```\n~~~",
+      "> a\n\n> b", "a\r\n\r\nb\r\n\r\n```js\r\nx\r\n```\r\n",
+      "[a]\n\ntext\n\n[a]: https://a.example",
     ]
     for source in sources {
       let one = MarkdownReader.blocks(of: source)
@@ -145,6 +147,15 @@ private func words(_ block: MarkdownBlock) -> String {
     #expect(MarkdownTail.trimmed(source) == shown)
   }
 
+  @Test func aBlockOfMarkupShowsItsWords() {
+    let page = "<answer>\n  <name>Ana & Bo</name>\n</answer>"
+    #expect(whole(page) == [.paragraph(AttributedString(page))])
+    let mixed = whole("Before\n\n<div>one</div>\n\n**After**\n\n<p>two</p>")
+    #expect(mixed.count == 4)
+    #expect(mixed[1] == .paragraph(AttributedString("<div>one</div>")))
+    #expect(mixed[3] == .paragraph(AttributedString("<p>two</p>")))
+  }
+
   @Test func dropsUnsafeLinks() {
     let blocks = whole("[a](javascript:alert(1)) [b](https://b.example) [c](data:text/html,x)")
     guard case .paragraph(let text) = blocks[0] else { return #expect(Bool(false)) }
@@ -154,7 +165,8 @@ private func words(_ block: MarkdownBlock) -> String {
   @Test func linksReachDefinitionsThatComeLater() {
     var document = MarkdownDocument()
     document.update("See [docs].\n\nMore.\n\nEnd", isStreaming: true)
-    document.update("See [docs].\n\nMore.\n\nEnd\n\n[docs]: https://d.example\n", isStreaming: false)
+    document.update(
+      "See [docs].\n\nMore.\n\nEnd\n\n[docs]: https://d.example\n", isStreaming: false)
     guard case .paragraph(let text)? = document.sections.first?.blocks.first else {
       return #expect(Bool(false))
     }
@@ -174,7 +186,8 @@ private func words(_ block: MarkdownBlock) -> String {
     let sources = [
       String(repeating: "*", count: 5_000), String(repeating: "[", count: 2_000),
       String(repeating: "> ", count: 200) + "x", String(repeating: "`", count: 999),
-      String(repeating: "👩‍👩‍👧‍👦", count: 500), "\u{0}\u{fffd}\u{202e}abc", "|", "||\n|-|", "- ", "#", "```",
+      String(repeating: "👩‍👩‍👧‍👦", count: 500), "\u{0}\u{fffd}\u{202e}abc", "|", "||\n|-|", "- ", "#",
+      "```",
       String(repeating: "- a\n  ", count: 200),
     ]
     for source in sources {
@@ -229,9 +242,10 @@ extension MarkdownBlock {
     #expect(tokens("{\"a\": true, \"b\": \"c\"}", "json").contains("property:\"a\""))
     #expect(tokens("<a href=\"x\">text</a>", "html").contains("tag:a"))
     #expect(tokens("SELECT * from t -- all", "sql").contains("keyword:SELECT"))
-    #expect(tokens("name: yes # note", "yaml") == [
-      "property:name", "punctuation::", "constant:yes", "comment:# note",
-    ])
+    #expect(
+      tokens("name: yes # note", "yaml") == [
+        "property:name", "punctuation::", "constant:yes", "comment:# note",
+      ])
   }
 
   @Test func everyLetterIsKept() {
@@ -315,19 +329,22 @@ extension MarkdownBlock {
     let head = (1...9).map { "Column \($0)" }.joined(separator: " | ")
     let rule = Array(repeating: "---", count: 9).joined(separator: " | ")
     let row = (1...9).map { "Cell \($0) with words" }.joined(separator: " | ")
-    let source = "\(word)\n\n| \(head) |\n| \(rule) |\n| \(row) |\n\n```\n\(word)\n```\n\n1000. big\n1001. bigger"
+    let source =
+      "\(word)\n\n| \(head) |\n| \(rule) |\n| \(row) |\n\n```\n\(word)\n```\n\n1000. big\n1001. bigger"
     #expect(try Snapshot.draw("markdown-wide") { MarkdownView(source, labels: .test) }.hasInk)
   }
 
   @Test func chips() throws {
     let items = (1...12).map {
       CitationItem(
-        id: "\($0)", title: $0 == 2 ? String(repeating: "A very long title ", count: 9) : "Source \($0)",
+        id: "\($0)",
+        title: $0 == 2 ? String(repeating: "A very long title ", count: 9) : "Source \($0)",
         url: URL(string: "https://example.com/\($0)"))
     }
     let shot = try Snapshot.draw("chips") {
       VStack(alignment: .leading, spacing: 16) {
-        CitationRow(items, label: "Sources", itemLabel: { "\($0), \($1)" }, moreLabel: { "+\($0) more" })
+        CitationRow(
+          items, label: "Sources", itemLabel: { "\($0), \($1)" }, moreLabel: { "+\($0) more" })
         CitationRow(
           [items[1]], label: "Sources", itemLabel: { "\($0), \($1)" }, moreLabel: { "+\($0)" })
         RefText([

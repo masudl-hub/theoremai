@@ -11,6 +11,7 @@
           "id": "later",
           "kind": "stash",
           "createdAt": 2,
+          "updatedAt": 2,
           "draft": {
             "text": "Later"
           }
@@ -19,6 +20,7 @@
           "id": "next",
           "kind": "queue",
           "createdAt": 1,
+          "updatedAt": 1,
           "draft": {
             "text": "Next"
           }
@@ -432,7 +434,7 @@
               "page": "b"
             },
             "stated": {
-              "plan": "free"
+              "options": { "plan": "free" }
             }
           }
         ]
@@ -449,7 +451,7 @@
               {
                 "body": {
                   "stated": {
-                    "plan": "free"
+                    "options": { "plan": "free" }
                   },
                   "input": {
                     "text": "Hi",

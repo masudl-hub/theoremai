@@ -82,7 +82,7 @@ function driver(names: string[]): string {
 struct Line<Value: Codable>: Codable { var value: Value }
 struct Name: Codable { var name: String }
 func echo<Value: Codable>(_: Value.Type, _ data: Data) throws -> Data {
-  try JSONEncoder().encode(try JSONDecoder().decode(Line<Value>.self, from: data))
+  try OrderedJSON.encode(try OrderedJSON.decode(Line<Value>.self, from: data))
 }
 @main enum Main {
   static func main() throws {
@@ -110,9 +110,10 @@ async function withSwift(
   const dir = await Deno.makeTempDir();
   try {
     await Deno.writeTextFile(`${dir}/Main.swift`, driver(names));
-    const sources = ['JSONValue.swift', 'WireTypes.swift'].map(
-      (name) => new URL(name, OUT).pathname,
-    );
+    const folder = new URL('.', OUT);
+    const sources = [...Deno.readDirSync(folder)]
+      .filter(({ name }) => name.endsWith('.swift'))
+      .map(({ name }) => new URL(name, folder).pathname);
     const built = await new Deno.Command('swiftc', {
       args: [
         ...['-swift-version', '6', '-warnings-as-errors', '-parse-as-library'],
@@ -213,9 +214,9 @@ const HOSTILE: Record<string, string | undefined> = {
   '"👩‍👩‍👧 e\\u0301"': '"👩‍👩‍👧 e\u0301"',
   '{"":null,"__proto__":1}': '{"":null,"__proto__":1}',
   [`${'['.repeat(400)}${']'.repeat(400)}`]: `${'['.repeat(400)}${']'.repeat(400)}`,
-  // why: Refused, not a crash: a number past any double, half an emoji, and nesting past 512.
+  '"\\ud83c"': '"\ufffd"',
+  // why: Refused, not a crash: a number past any double, and nesting past 512.
   '1e400': undefined,
-  '"\\ud83c"': undefined,
   [`${'['.repeat(20_000)}${']'.repeat(20_000)}`]: undefined,
 };
 

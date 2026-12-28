@@ -69,8 +69,17 @@ enum MarkdownReader {
     }
     let root = Node(kind: nil, identity: 0)
     for (intent, range) in text.runs[\.presentationIntent] {
+      guard let intent else {
+        // A block of HTML has no place of its own. It shows as the words it is.
+        let words = String(text[range].characters).trimmingCharacters(in: .newlines)
+        if !words.allSatisfy(\.isWhitespace) {
+          root.child(kind: .paragraph, identity: -1 - root.children.count).text =
+            AttributedString(words)
+        }
+        continue
+      }
       var node = root
-      for part in (intent?.components ?? []).reversed() {
+      for part in intent.components.reversed() {
         node = node.child(kind: part.kind, identity: part.identity)
       }
       node.text.append(text[range])

@@ -281,12 +281,16 @@ class Reader {
 
   fields(properties: readonly ts.Symbol[], at: string): Record<string, Field> {
     const fields: Record<string, Field> = {};
+    const names = new Set(properties.map(({ name }) => name));
     for (const property of properties) {
       const type = this.#checker.getTypeOfSymbol(property);
       const isOptional = (property.flags & ts.SymbolFlags.Optional) !== 0 || takesUndefined(type);
       if (type.isUnion() ? type.types.every(isNothing) : isNothing(type)) continue;
       const read = this.read(type, `${at}.${property.name}`);
-      const shape: Shape = read.is === 'double' && WHOLE.has(property.name) ? { is: 'int' } : read;
+      // why: The `step` between a `min` and a `max` is an amount, not the place of a step.
+      const isAmount = property.name === 'step' && names.has('min');
+      const isWhole = read.is === 'double' && WHOLE.has(property.name) && !isAmount;
+      const shape: Shape = isWhole ? { is: 'int' } : read;
       fields[property.name] = { shape, required: !isOptional && shape.is !== 'json' };
     }
     return fields;

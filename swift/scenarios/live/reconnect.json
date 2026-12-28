@@ -1931,7 +1931,7 @@
       "voiceIngress": false,
       "stated": {
         "options": {
-          "plan": "free"
+          "options": { "plan": "free" }
         }
       }
     },
@@ -1978,7 +1978,7 @@
               "type": "open",
               "stated": {
                 "options": {
-                  "plan": "free"
+                  "options": { "plan": "free" }
                 }
               }
             }
@@ -1990,7 +1990,7 @@
         "args": [
           {
             "options": {
-              "plan": "free"
+              "options": { "plan": "free" }
             }
           }
         ]
@@ -2008,7 +2008,7 @@
         "args": [
           {
             "options": {
-              "plan": "paid"
+              "options": { "plan": "paid" }
             }
           }
         ]
@@ -2030,7 +2030,7 @@
             {
               "stated": {
                 "options": {
-                  "plan": "paid"
+                  "options": { "plan": "paid" }
                 }
               },
               "resume": {

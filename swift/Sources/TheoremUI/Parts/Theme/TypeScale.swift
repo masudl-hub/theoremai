@@ -39,6 +39,12 @@ public struct TypeScale: Sendable, Hashable {
   public var label: TypeStyle
   public var supporting: TypeStyle
   public var code: TypeStyle
+  /// Code beside other text, two points under `code`.
+  public var codeSmall: TypeStyle {
+    var style = code
+    style.size -= 2
+    return style
+  }
   /// A chart's axis words.
   public var tick: TypeStyle
   /// A chart's headline number.
@@ -77,8 +83,8 @@ public struct TypeScale: Sendable, Hashable {
     body: TypeStyle(size: 14, leading: 1.4286),
     large: TypeStyle(size: 17, weight: .semibold, leading: 1.4118, relativeTo: .headline),
     label: TypeStyle(size: 14, weight: .medium, leading: 1.4286),
-    supporting: TypeStyle(size: 12, leading: 1.5, relativeTo: .footnote),
-    code: TypeStyle(size: 13, leading: 1.4286, isCode: true),
+    supporting: TypeStyle(size: 12, leading: 1.6667, relativeTo: .footnote),
+    code: TypeStyle(size: 14, leading: 1.4286, isCode: true),
     tick: TypeStyle(size: 11, leading: 1.3, relativeTo: .caption2),
     figure: TypeStyle(size: 24, weight: .medium, leading: 1.25, relativeTo: .title2),
     headings: [
@@ -86,8 +92,8 @@ public struct TypeScale: Sendable, Hashable {
       TypeStyle(size: 20, weight: .semibold, leading: 1.4, relativeTo: .title2),
       TypeStyle(size: 17, weight: .bold, leading: 1.4118, relativeTo: .title3),
       TypeStyle(size: 14, weight: .bold, leading: 1.4286, relativeTo: .headline),
-      TypeStyle(size: 12, weight: .semibold, leading: 1.5, relativeTo: .subheadline),
-      TypeStyle(size: 11, weight: .semibold, leading: 1.5, relativeTo: .footnote),
+      TypeStyle(size: 12, weight: .semibold, leading: 1.6667, relativeTo: .subheadline),
+      TypeStyle(size: 10, weight: .semibold, leading: 1.6, relativeTo: .footnote),
     ])
 
   /// The same steps on a phone's sizes.

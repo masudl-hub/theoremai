@@ -1074,13 +1074,13 @@ extension Wire {
     public var callId: String
     public var name: String
     public var replaces: String?
-    public var content: [String: JSONValue]
+    public var content: JSONObject
 
     public init(
       callId: String,
       name: String,
       replaces: String? = nil,
-      content: [String: JSONValue]
+      content: JSONObject
     ) {
       self.callId = callId
       self.name = name
@@ -1184,11 +1184,11 @@ extension Wire {
 
   public struct ChatLineCustom: Codable, Hashable, Sendable {
     public var kind: String
-    public var data: [String: JSONValue]
+    public var data: JSONObject
 
     public init(
       kind: String,
-      data: [String: JSONValue]
+      data: JSONObject
     ) {
       self.kind = kind
       self.data = data
@@ -1713,7 +1713,7 @@ extension Wire {
     public var mimeType: String
     public var data: String?
     public var sent: Bool?
-    public var metadata: [String: JSONValue]?
+    public var metadata: JSONObject?
     public var uri: String?
 
     public init(
@@ -1721,7 +1721,7 @@ extension Wire {
       mimeType: String,
       data: String? = nil,
       sent: Bool? = nil,
-      metadata: [String: JSONValue]? = nil,
+      metadata: JSONObject? = nil,
       uri: String? = nil
     ) {
       self.type = type
@@ -2024,12 +2024,12 @@ extension Wire {
   }
 
   public struct Edited: Codable, Hashable, Sendable {
-    public var from: [String: JSONValue]
-    public var to: [String: JSONValue]
+    public var from: JSONObject
+    public var to: JSONObject
 
     public init(
-      from: [String: JSONValue],
-      to: [String: JSONValue]
+      from: JSONObject,
+      to: JSONObject
     ) {
       self.from = from
       self.to = to
@@ -2239,7 +2239,7 @@ extension Wire {
       }
     }
 
-    public var raw: [String: JSONValue]? {
+    public var raw: JSONObject? {
       switch self {
       case .codeExecutionCall(let value): value.raw
       case .codeExecutionResult(let value): value.raw
@@ -2266,7 +2266,7 @@ extension Wire {
 
   public struct EvidenceCodeExecutionCall: Codable, Hashable, Sendable {
     public var provider: String
-    public var raw: [String: JSONValue]?
+    public var raw: JSONObject?
     public var partial: Bool?
     public var code: String
     public var language: String?
@@ -2274,7 +2274,7 @@ extension Wire {
 
     public init(
       provider: String,
-      raw: [String: JSONValue]? = nil,
+      raw: JSONObject? = nil,
       partial: Bool? = nil,
       code: String,
       language: String? = nil,
@@ -2291,7 +2291,7 @@ extension Wire {
 
   public struct EvidenceCodeExecutionResult: Codable, Hashable, Sendable {
     public var provider: String
-    public var raw: [String: JSONValue]?
+    public var raw: JSONObject?
     public var partial: Bool?
     public var result: String?
     public var isError: Bool?
@@ -2299,7 +2299,7 @@ extension Wire {
 
     public init(
       provider: String,
-      raw: [String: JSONValue]? = nil,
+      raw: JSONObject? = nil,
       partial: Bool? = nil,
       result: String? = nil,
       isError: Bool? = nil,
@@ -2316,13 +2316,13 @@ extension Wire {
 
   public struct EvidenceProviderStep: Codable, Hashable, Sendable {
     public var provider: String
-    public var raw: [String: JSONValue]?
+    public var raw: JSONObject?
     public var partial: Bool?
     public var step: String
 
     public init(
       provider: String,
-      raw: [String: JSONValue]? = nil,
+      raw: JSONObject? = nil,
       partial: Bool? = nil,
       step: String
     ) {
@@ -2335,13 +2335,13 @@ extension Wire {
 
   public struct EvidenceSessionResumption: Codable, Hashable, Sendable {
     public var provider: String
-    public var raw: [String: JSONValue]?
+    public var raw: JSONObject?
     public var partial: Bool?
     public var resumable: Bool
 
     public init(
       provider: String,
-      raw: [String: JSONValue]? = nil,
+      raw: JSONObject? = nil,
       partial: Bool? = nil,
       resumable: Bool
     ) {
@@ -2354,13 +2354,13 @@ extension Wire {
 
   public struct EvidenceSignal: Codable, Hashable, Sendable {
     public var provider: String
-    public var raw: [String: JSONValue]?
+    public var raw: JSONObject?
     public var partial: Bool?
     public var kind: SignalKind
 
     public init(
       provider: String,
-      raw: [String: JSONValue]? = nil,
+      raw: JSONObject? = nil,
       partial: Bool? = nil,
       kind: SignalKind
     ) {
@@ -2373,14 +2373,14 @@ extension Wire {
 
   public struct EvidenceTranscription: Codable, Hashable, Sendable {
     public var provider: String
-    public var raw: [String: JSONValue]?
+    public var raw: JSONObject?
     public var partial: Bool?
     public var kind: TranscriptionKind
     public var interim: Bool?
 
     public init(
       provider: String,
-      raw: [String: JSONValue]? = nil,
+      raw: JSONObject? = nil,
       partial: Bool? = nil,
       kind: TranscriptionKind,
       interim: Bool? = nil
@@ -2597,7 +2597,7 @@ extension Wire {
   }
 
   public struct GateApproval: Codable, Hashable, Sendable {
-    public var preparedArguments: [String: JSONValue]?
+    public var preparedArguments: JSONObject?
     public var tool: String
     public var permission: Permission?
     public var summary: String?
@@ -2606,7 +2606,7 @@ extension Wire {
     public var kind: ApprovalKind
 
     public init(
-      preparedArguments: [String: JSONValue]? = nil,
+      preparedArguments: JSONObject? = nil,
       tool: String,
       permission: Permission? = nil,
       summary: String? = nil,
@@ -2625,7 +2625,7 @@ extension Wire {
   }
 
   public struct GateAuth: Codable, Hashable, Sendable {
-    public var preparedArguments: [String: JSONValue]?
+    public var preparedArguments: JSONObject?
     public var tool: String
     public var permission: Permission?
     public var summary: String?
@@ -2634,7 +2634,7 @@ extension Wire {
     public var authChallenge: AuthChallenge
 
     public init(
-      preparedArguments: [String: JSONValue]? = nil,
+      preparedArguments: JSONObject? = nil,
       tool: String,
       permission: Permission? = nil,
       summary: String? = nil,
@@ -2682,12 +2682,12 @@ extension Wire {
   }
 
   public struct Grounding: Codable, Hashable, Sendable {
-    public var metadata: [String: JSONValue]?
+    public var metadata: JSONObject?
     public var chunks: [JSONValue]?
     public var searchHtml: String?
 
     public init(
-      metadata: [String: JSONValue]? = nil,
+      metadata: JSONObject? = nil,
       chunks: [JSONValue]? = nil,
       searchHtml: String? = nil
     ) {
@@ -2843,7 +2843,7 @@ extension Wire {
     public var reasoning: [Reasoning]?
     public var tool_call_id: String?
     public var name: String?
-    public var metadata: [String: JSONValue]?
+    public var metadata: JSONObject?
     public var from: String?
 
     public init(
@@ -2854,7 +2854,7 @@ extension Wire {
       reasoning: [Reasoning]? = nil,
       tool_call_id: String? = nil,
       name: String? = nil,
-      metadata: [String: JSONValue]? = nil,
+      metadata: JSONObject? = nil,
       from: String? = nil
     ) {
       self.role = role
@@ -3316,14 +3316,14 @@ extension Wire {
   public struct Injected: Codable, Hashable, Sendable {
     public var id: String
     public var messages: [HistoryMessage]
-    public var host: [String: JSONValue]?
+    public var host: JSONObject?
     public var userParts: [UserPart]?
     public var answers: AskResponse?
 
     public init(
       id: String,
       messages: [HistoryMessage],
-      host: [String: JSONValue]? = nil,
+      host: JSONObject? = nil,
       userParts: [UserPart]? = nil,
       answers: AskResponse? = nil
     ) {
@@ -3614,12 +3614,12 @@ extension Wire {
   public struct Link: Codable, Hashable, Sendable {
     public var traceId: String
     public var spanId: String
-    public var attributes: [String: JSONValue]
+    public var attributes: JSONObject
 
     public init(
       traceId: String,
       spanId: String,
-      attributes: [String: JSONValue]
+      attributes: JSONObject
     ) {
       self.traceId = traceId
       self.spanId = spanId
@@ -3870,7 +3870,7 @@ extension Wire {
     public var model: String?
     public var effort: String?
     public var resume: Resume?
-    public var host: [String: JSONValue]?
+    public var host: JSONObject?
 
     public init(
       type: String = "open",
@@ -3882,7 +3882,7 @@ extension Wire {
       model: String? = nil,
       effort: String? = nil,
       resume: Resume? = nil,
-      host: [String: JSONValue]? = nil
+      host: JSONObject? = nil
     ) {
       self.type = type
       self.wire = wire
@@ -3911,7 +3911,7 @@ extension Wire {
       self.model = try values.decodeIfPresent(String.self, forKey: .model)
       self.effort = try values.decodeIfPresent(String.self, forKey: .effort)
       self.resume = try values.decodeIfPresent(Resume.self, forKey: .resume)
-      self.host = try values.decodeIfPresent([String: JSONValue].self, forKey: .host)
+      self.host = try values.decodeIfPresent(JSONObject.self, forKey: .host)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -4001,7 +4001,7 @@ extension Wire {
     public var operationId: String
     public var status: ExecuteToolResultStatus
     public var grantId: String?
-    public var arguments: [String: JSONValue]?
+    public var arguments: JSONObject?
     public var gate: ToolGate?
     public var body: HostErrorBody?
 
@@ -4010,7 +4010,7 @@ extension Wire {
       operationId: String,
       status: ExecuteToolResultStatus,
       grantId: String? = nil,
-      arguments: [String: JSONValue]? = nil,
+      arguments: JSONObject? = nil,
       gate: ToolGate? = nil,
       body: HostErrorBody? = nil
     ) {
@@ -4101,14 +4101,14 @@ extension Wire {
     public var type: String
     public var name: String
     public var description: String
-    public var parameters: [String: JSONValue]
+    public var parameters: JSONObject
     public var live: LoadedToolLive?
 
     public init(
       type: String = "function",
       name: String,
       description: String,
-      parameters: [String: JSONValue],
+      parameters: JSONObject,
       live: LoadedToolLive? = nil
     ) {
       self.type = type
@@ -4185,7 +4185,7 @@ extension Wire {
     public var `protocol`: String
     public var provider: String
     public var apiId: String
-    public var options: [String: JSONValue]?
+    public var options: JSONObject?
     public var keySlot: String?
     public var fallbackKeySlot: String?
     public var efforts: [String: Effort]?
@@ -4202,7 +4202,7 @@ extension Wire {
       `protocol`: String,
       provider: String,
       apiId: String,
-      options: [String: JSONValue]? = nil,
+      options: JSONObject? = nil,
       keySlot: String? = nil,
       fallbackKeySlot: String? = nil,
       efforts: [String: Effort]? = nil,
@@ -4300,7 +4300,7 @@ extension Wire {
     public var sampleRate: Double
     public var include: Include
     public var scrub: Scrub
-    public var resource: [String: JSONValue]
+    public var resource: JSONObject
     public var retainForDays: Double
     public var rotateAfterMiB: Double
     public var hasOnWriteError: Bool
@@ -4311,7 +4311,7 @@ extension Wire {
       sampleRate: Double,
       include: Include,
       scrub: Scrub,
-      resource: [String: JSONValue],
+      resource: JSONObject,
       retainForDays: Double,
       rotateAfterMiB: Double,
       hasOnWriteError: Bool
@@ -4409,12 +4409,12 @@ extension Wire {
   public struct PageFailed: Codable, Hashable, Sendable {
     public var code: String
     public var message: String?
-    public var details: [String: JSONValue]?
+    public var details: JSONObject?
 
     public init(
       code: String,
       message: String? = nil,
-      details: [String: JSONValue]? = nil
+      details: JSONObject? = nil
     ) {
       self.code = code
       self.message = message
@@ -6218,12 +6218,12 @@ extension Wire {
   public struct SpanEvent: Codable, Hashable, Sendable {
     public var name: String
     public var timeUnixNano: String
-    public var attributes: [String: JSONValue]
+    public var attributes: JSONObject
 
     public init(
       name: String,
       timeUnixNano: String,
-      attributes: [String: JSONValue]
+      attributes: JSONObject
     ) {
       self.name = name
       self.timeUnixNano = timeUnixNano
@@ -7497,7 +7497,7 @@ extension Wire {
     public var callId: String
     public var at: Double
     public var grantId: String
-    public var arguments: [String: JSONValue]
+    public var arguments: JSONObject
     public var operationId: String?
 
     public init(
@@ -7505,7 +7505,7 @@ extension Wire {
       callId: String,
       at: Double,
       grantId: String,
-      arguments: [String: JSONValue],
+      arguments: JSONObject,
       operationId: String? = nil
     ) {
       self.name = name
@@ -7644,7 +7644,7 @@ extension Wire {
       }
     }
 
-    public var preparedArguments: [String: JSONValue]? {
+    public var preparedArguments: JSONObject? {
       switch self {
       case .approval(let value): value.preparedArguments
       case .auth(let value): value.preparedArguments
@@ -7740,7 +7740,7 @@ extension Wire {
   public struct ToolRequest: Codable, Hashable, Sendable {
     public var name: String
     public var callId: String
-    public var arguments: [String: JSONValue]
+    public var arguments: JSONObject
     public var activity: String?
     public var access: Access?
     public var reasoning: [Reasoning]?
@@ -7752,7 +7752,7 @@ extension Wire {
     public init(
       name: String,
       callId: String,
-      arguments: [String: JSONValue],
+      arguments: JSONObject,
       activity: String? = nil,
       access: Access? = nil,
       reasoning: [Reasoning]? = nil,
@@ -7886,16 +7886,16 @@ extension Wire {
   public struct TraceRecord: Codable, Hashable, Sendable {
     public var v: Int
     public var schemaUrl: String
-    public var resource: [String: JSONValue]
-    public var metadata: [String: JSONValue]?
+    public var resource: JSONObject
+    public var metadata: JSONObject?
     public var spans: [TraceRecordSpan]
     public var content: [String: String]
 
     public init(
       v: Int = 3,
       schemaUrl: String,
-      resource: [String: JSONValue],
-      metadata: [String: JSONValue]? = nil,
+      resource: JSONObject,
+      metadata: JSONObject? = nil,
       spans: [TraceRecordSpan],
       content: [String: String]
     ) {
@@ -7916,7 +7916,7 @@ extension Wire {
     public var kind: SpanKind
     public var startTimeUnixNano: String
     public var endTimeUnixNano: String
-    public var attributes: [String: JSONValue]
+    public var attributes: JSONObject
     public var events: [SpanEvent]
     public var links: [Link]
     public var status: SpanStatus
@@ -7929,7 +7929,7 @@ extension Wire {
       kind: SpanKind,
       startTimeUnixNano: String,
       endTimeUnixNano: String,
-      attributes: [String: JSONValue],
+      attributes: JSONObject,
       events: [SpanEvent],
       links: [Link],
       status: SpanStatus
@@ -8091,7 +8091,7 @@ extension Wire {
       }
     }
 
-    public var host: [String: JSONValue]? {
+    public var host: JSONObject? {
       switch self {
       case .userText(let value): value.host
       case .userFile(let value): value.host
@@ -8117,13 +8117,13 @@ extension Wire {
 
   public struct TranscriptBlockCitation: Codable, Hashable, Sendable {
     public var id: String
-    public var host: [String: JSONValue]?
+    public var host: JSONObject?
     public var sources: [Source]
     public var callId: String?
 
     public init(
       id: String,
-      host: [String: JSONValue]? = nil,
+      host: JSONObject? = nil,
       sources: [Source],
       callId: String? = nil
     ) {
@@ -8136,18 +8136,18 @@ extension Wire {
 
   public struct TranscriptBlockClientRenderable: Codable, Hashable, Sendable {
     public var id: String
-    public var host: [String: JSONValue]?
+    public var host: JSONObject?
     public var name: String
     public var callId: String
-    public var content: [String: JSONValue]?
+    public var content: JSONObject?
     public var draft: [String: String]?
 
     public init(
       id: String,
-      host: [String: JSONValue]? = nil,
+      host: JSONObject? = nil,
       name: String,
       callId: String,
-      content: [String: JSONValue]? = nil,
+      content: JSONObject? = nil,
       draft: [String: String]? = nil
     ) {
       self.id = id
@@ -8161,12 +8161,12 @@ extension Wire {
 
   public struct TranscriptBlockEvidence: Codable, Hashable, Sendable {
     public var id: String
-    public var host: [String: JSONValue]?
+    public var host: JSONObject?
     public var evidence: Evidence
 
     public init(
       id: String,
-      host: [String: JSONValue]? = nil,
+      host: JSONObject? = nil,
       evidence: Evidence
     ) {
       self.id = id
@@ -8177,12 +8177,12 @@ extension Wire {
 
   public struct TranscriptBlockGrounding: Codable, Hashable, Sendable {
     public var id: String
-    public var host: [String: JSONValue]?
+    public var host: JSONObject?
     public var grounding: Grounding
 
     public init(
       id: String,
-      host: [String: JSONValue]? = nil,
+      host: JSONObject? = nil,
       grounding: Grounding
     ) {
       self.id = id
@@ -8193,12 +8193,12 @@ extension Wire {
 
   public struct TranscriptBlockGuardrail: Codable, Hashable, Sendable {
     public var id: String
-    public var host: [String: JSONValue]?
+    public var host: JSONObject?
     public var guardrail: GuardrailEvent
 
     public init(
       id: String,
-      host: [String: JSONValue]? = nil,
+      host: JSONObject? = nil,
       guardrail: GuardrailEvent
     ) {
       self.id = id
@@ -8209,14 +8209,14 @@ extension Wire {
 
   public struct TranscriptBlockLateResults: Codable, Hashable, Sendable {
     public var id: String
-    public var host: [String: JSONValue]?
+    public var host: JSONObject?
     public var text: String
     public var operationIds: [String]
     public var inReply: Bool
 
     public init(
       id: String,
-      host: [String: JSONValue]? = nil,
+      host: JSONObject? = nil,
       text: String,
       operationIds: [String],
       inReply: Bool
@@ -8231,25 +8231,25 @@ extension Wire {
 
   public struct TranscriptBlockMedia: Codable, Hashable, Sendable {
     public var id: String
-    public var host: [String: JSONValue]?
+    public var host: JSONObject?
     public var mimeType: String
     public var data: String?
     public var uri: String?
     public var type: UserFileType?
     public var fromTool: Bool?
     public var sent: Bool?
-    public var metadata: [String: JSONValue]?
+    public var metadata: JSONObject?
 
     public init(
       id: String,
-      host: [String: JSONValue]? = nil,
+      host: JSONObject? = nil,
       mimeType: String,
       data: String? = nil,
       uri: String? = nil,
       type: UserFileType? = nil,
       fromTool: Bool? = nil,
       sent: Bool? = nil,
-      metadata: [String: JSONValue]? = nil
+      metadata: JSONObject? = nil
     ) {
       self.id = id
       self.host = host
@@ -8265,12 +8265,12 @@ extension Wire {
 
   public struct TranscriptBlockResumed: Codable, Hashable, Sendable {
     public var id: String
-    public var host: [String: JSONValue]?
+    public var host: JSONObject?
     public var message: String
 
     public init(
       id: String,
-      host: [String: JSONValue]? = nil,
+      host: JSONObject? = nil,
       message: String
     ) {
       self.id = id
@@ -8281,13 +8281,13 @@ extension Wire {
 
   public struct TranscriptBlockStructured: Codable, Hashable, Sendable {
     public var id: String
-    public var host: [String: JSONValue]?
+    public var host: JSONObject?
     public var value: JSONValue?
     public var draft: String?
 
     public init(
       id: String,
-      host: [String: JSONValue]? = nil,
+      host: JSONObject? = nil,
       value: JSONValue? = nil,
       draft: String? = nil
     ) {
@@ -8304,7 +8304,7 @@ extension Wire {
     public init(from decoder: any Decoder) throws {
       let values = try decoder.container(keyedBy: CodingKeys.self)
       self.id = try values.decode(String.self, forKey: .id)
-      self.host = try values.decodeIfPresent([String: JSONValue].self, forKey: .host)
+      self.host = try values.decodeIfPresent(JSONObject.self, forKey: .host)
       self.value = values.contains(.value) ? try values.decode(JSONValue.self, forKey: .value) : nil
       self.draft = try values.decodeIfPresent(String.self, forKey: .draft)
     }
@@ -8320,12 +8320,12 @@ extension Wire {
 
   public struct TranscriptBlockThought: Codable, Hashable, Sendable {
     public var id: String
-    public var host: [String: JSONValue]?
+    public var host: JSONObject?
     public var text: String
 
     public init(
       id: String,
-      host: [String: JSONValue]? = nil,
+      host: JSONObject? = nil,
       text: String
     ) {
       self.id = id
@@ -8336,12 +8336,12 @@ extension Wire {
 
   public struct TranscriptBlockTool: Codable, Hashable, Sendable {
     public var id: String
-    public var host: [String: JSONValue]?
+    public var host: JSONObject?
     public var tool: TranscriptBlockToolTool
 
     public init(
       id: String,
-      host: [String: JSONValue]? = nil,
+      host: JSONObject? = nil,
       tool: TranscriptBlockToolTool
     ) {
       self.id = id
@@ -8354,7 +8354,7 @@ extension Wire {
     public var operationId: String?
     public var name: String
     public var callId: String
-    public var arguments: [String: JSONValue]
+    public var arguments: JSONObject
     public var draft: String?
     public var reasoning: [Reasoning]?
     public var stepId: String?
@@ -8375,7 +8375,7 @@ extension Wire {
       operationId: String? = nil,
       name: String,
       callId: String,
-      arguments: [String: JSONValue],
+      arguments: JSONObject,
       draft: String? = nil,
       reasoning: [Reasoning]? = nil,
       stepId: String? = nil,
@@ -8416,7 +8416,7 @@ extension Wire {
 
   public struct TranscriptBlockTurnDone: Codable, Hashable, Sendable {
     public var id: String
-    public var host: [String: JSONValue]?
+    public var host: JSONObject?
     public var stop: Stop?
     public var tokens: TokenUsage?
     public var interactionId: String?
@@ -8426,7 +8426,7 @@ extension Wire {
 
     public init(
       id: String,
-      host: [String: JSONValue]? = nil,
+      host: JSONObject? = nil,
       stop: Stop? = nil,
       tokens: TokenUsage? = nil,
       interactionId: String? = nil,
@@ -8447,7 +8447,7 @@ extension Wire {
 
   public struct TranscriptBlockUserFile: Codable, Hashable, Sendable {
     public var id: String
-    public var host: [String: JSONValue]?
+    public var host: JSONObject?
     public var kind: UserFileKind
     public var name: String
     public var mimeType: String
@@ -8455,11 +8455,11 @@ extension Wire {
     public var data: String?
     public var uri: String?
     public var type: UserFileType?
-    public var metadata: [String: JSONValue]?
+    public var metadata: JSONObject?
 
     public init(
       id: String,
-      host: [String: JSONValue]? = nil,
+      host: JSONObject? = nil,
       kind: UserFileKind,
       name: String,
       mimeType: String,
@@ -8467,7 +8467,7 @@ extension Wire {
       data: String? = nil,
       uri: String? = nil,
       type: UserFileType? = nil,
-      metadata: [String: JSONValue]? = nil
+      metadata: JSONObject? = nil
     ) {
       self.id = id
       self.host = host
@@ -8484,14 +8484,14 @@ extension Wire {
 
   public struct TranscriptBlockUserText: Codable, Hashable, Sendable {
     public var id: String
-    public var host: [String: JSONValue]?
+    public var host: JSONObject?
     public var text: String
     public var parts: [UserPart]?
     public var answers: AskResponse?
 
     public init(
       id: String,
-      host: [String: JSONValue]? = nil,
+      host: JSONObject? = nil,
       text: String,
       parts: [UserPart]? = nil,
       answers: AskResponse? = nil

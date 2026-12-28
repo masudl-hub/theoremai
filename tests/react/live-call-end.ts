@@ -1,4 +1,5 @@
 /// <reference lib="dom" />
+import type { LiveCallInput } from '../../web/src/client/live-call-controller.ts';
 import { liveTextInterface } from '../fixtures/live-text-profile.ts';
 import { installDom, loadReact } from '../fixtures/react-page.ts';
 
@@ -61,8 +62,9 @@ type Socket = {
 
 const settle = () => act(() => new Promise((done) => setTimeout(done, 20)));
 
-/** A page with one call; `connection` is what it opens, `heard` the host's handler. */
-function page(connection: () => unknown) {
+/** A page with one call; `opens` is what it connects to, `heard` the host's handler. */
+function page(opens: () => unknown) {
+  const connection = opens as LiveCallInput['connection'];
   const host = document.body.appendChild(document.createElement('div'));
   const root = createRoot(host);
   let call: Call | undefined;

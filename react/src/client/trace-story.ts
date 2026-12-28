@@ -516,6 +516,13 @@ function traceTimeSplit(root: TraceNode): TraceTimeSplit {
   };
 }
 
+/** How many guardrail checks ran, how long they took, and how many were not a plain pass. */
+export interface TraceGuardrailCost {
+  checks: number;
+  ms: number;
+  flagged: number;
+}
+
 /**
  * How quickly a turn answered and what its guardrails cost. Each value is
  * absent when the trace did not record it.
@@ -527,8 +534,8 @@ export interface TraceLatency {
   heldMs?: number;
   /** Output tokens per second of writing, from each call's first text to its end. */
   tokensPerSecond?: number;
-  /** Guardrail checks the trace recorded, how long they took, and how many were not a plain pass. */
-  guardrails?: { checks: number; ms: number; flagged: number };
+  /** What the guardrail checks in the trace took. */
+  guardrails?: TraceGuardrailCost;
 }
 
 const MS_PER_S = 1000;

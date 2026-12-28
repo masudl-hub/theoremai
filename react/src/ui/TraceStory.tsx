@@ -6,10 +6,10 @@ import { Text } from '@astryxdesign/core/Text';
 import { Tooltip } from '@astryxdesign/core/Tooltip';
 import { VStack } from '@astryxdesign/core/VStack';
 import type { ReactNode } from 'react';
+import { traceCost, traceName, traceStepLine } from '../client/trace-detail.ts';
 import {
   type TraceActor,
   type TraceStep,
-  toolArguments,
   traceActor,
   traceOutcome,
 } from '../client/trace-story.ts';
@@ -33,23 +33,16 @@ export function ActorMark({ actor, icon }: { actor: TraceActor; icon?: TheoremIc
   return <Icon icon={icon ?? ACTOR_ICON[actor]} size="sm" color="secondary" />;
 }
 
-/** "city: Lisbon · to: USD": a tool call's plain arguments on one line. */
-function argumentsLine(node: TraceNode, separator: string): string {
-  return toolArguments(node)
-    .map(([key, value]) => (key ? `${key}: ${value}` : value))
-    .join(separator);
-}
-
 /** Duration, then cost when the span reported one. */
 function StepMeasure({ node }: { node: TraceNode }) {
   const format = useTraceFormat();
-  const cost = node.span.attributes['theorem.usage.cost_usd'];
+  const cost = traceCost(node);
   return (
     <VStack gap={0} hAlign="end">
       <Text type="supporting" hasTabularNumbers>
         {format.duration(node.durationMs)}
       </Text>
-      {typeof cost === 'number' ? (
+      {cost !== undefined ? (
         <Text type="supporting" color="secondary" hasTabularNumbers>
           {format.usd(cost)}
         </Text>
@@ -72,13 +65,15 @@ function spanLine(
   step: Extract<TraceStep, { kind: 'span' }>,
   format: ReturnType<typeof useTraceFormat>,
 ): string {
-  const { node } = step;
-  if (node.meta.type === 'tool')
-    return argumentsLine(node, format.t('@theorem.panel.trace.separator'));
-  if (node.meta.type !== 'call' && node.meta.type !== 'response') return node.meta.label;
-  return step.requested > 0
-    ? format.t('@theorem.panel.trace.story.requested', { count: step.requested })
-    : format.t('@theorem.panel.trace.story.wrote');
+  const line = traceStepLine(step);
+  switch (line.kind) {
+    case 'words':
+      return line.words.join(format.t('@theorem.panel.trace.separator'));
+    case 'requested':
+      return format.t('@theorem.panel.trace.story.requested', { count: line.count });
+    case 'wrote':
+      return format.t('@theorem.panel.trace.story.wrote');
+  }
 }
 
 /** What a span step says under its name: how it ended when that is news, then its line. */
@@ -136,7 +131,7 @@ function SpanItem({ step, isSelected, select }: StepProps<'span'>) {
       startContent={<ActorMark actor={traceActor(step.node)} />}
       label={
         <Text weight="medium" maxLines={1}>
-          {step.node.meta.subject ?? step.node.meta.label}
+          {traceName(step.node)}
         </Text>
       }
       description={spanDescription(step, format)}

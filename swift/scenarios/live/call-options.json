@@ -7,7 +7,7 @@
         "language": "fr"
       },
       "stated": {
-        "traits": ["x"]
+        "options": { "tone": "x" }
       },
       "model": "fast",
       "effort": "low"
@@ -33,7 +33,7 @@
                 "language": "fr"
               },
               "stated": {
-                "traits": ["x"]
+                "options": { "tone": "x" }
               },
               "model": "fast",
               "effort": "low"
@@ -48,7 +48,7 @@
     "call": {
       "iface": "liveText",
       "stated": {
-        "traits": ["x"]
+        "options": { "tone": "x" }
       }
     },
     "steps": [
@@ -97,7 +97,7 @@
         "args": [
           {
             "stated": {
-              "traits": ["x"]
+              "options": { "tone": "x" }
             }
           }
         ]
@@ -117,7 +117,7 @@
         "args": [
           {
             "stated": {
-              "traits": ["y"]
+              "options": { "tone": "y" }
             }
           }
         ]
@@ -133,7 +133,7 @@
           "sent": [
             {
               "stated": {
-                "traits": ["y"]
+                "options": { "tone": "y" }
               }
             }
           ]

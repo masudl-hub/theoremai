@@ -125,7 +125,8 @@ struct MainHearing<Owner: AnyObject & Sendable>: Sendable {
   }
 
   func hear<Value: Decodable & Sendable>(
-    _ value: CoreValue, as name: String, _ run: @escaping @MainActor @Sendable (Owner, Value) -> Void
+    _ value: CoreValue, as name: String,
+    _ run: @escaping @MainActor @Sendable (Owner, Value) -> Void
   ) {
     do {
       let read = try value.decode(Value.self)
@@ -138,6 +139,28 @@ struct MainHearing<Owner: AnyObject & Sendable>: Sendable {
     } catch {
       report(.uncaught("\(name) does not read: \(error)"))
     }
+  }
+}
+
+/// A value that is set here and shows at once, while the core may change it too. What the core says
+/// counts once it has had all that was set.
+struct SetEcho<Value: Sendable>: Sendable {
+  private var waiting = 0
+  private var core: Value
+
+  init(_ value: Value) { core = value }
+
+  mutating func sent() { waiting += 1 }
+
+  /// Takes what the core says, and gives the value to show, or nil while the core is behind.
+  mutating func heard(_ change: (inout Value) -> Void) -> Value? {
+    change(&core)
+    return waiting == 0 ? core : nil
+  }
+
+  mutating func settled() -> Value? {
+    waiting -= 1
+    return waiting == 0 ? core : nil
   }
 }
 

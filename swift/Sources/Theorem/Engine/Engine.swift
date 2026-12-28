@@ -5,7 +5,7 @@ import JavaScriptCore
 ///
 /// It shuts down when it is let go. `shutDown()` does so at once and says when it is done.
 final class Engine: Sendable {
-  private let core: Core
+  let core: Core
 
   /// Loads the scripts on the engine's queue, before any call. When that fails, the error is
   /// reported as uncaught and each call throws it.

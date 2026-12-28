@@ -83,8 +83,11 @@ extension PaneFailure where Actions == EmptyView {
 /// A spinner that comes only where the wait is long enough to see, with how long it has been.
 public struct PaneLoading: View {
   private let label: String
-  private let since: Date
-  private let format: (TimeInterval) -> String
+  private var since: Date { given ?? start }
+  private let format: ((TimeInterval) -> String)?
+  /// When it first showed, for a place that does not say since when it waits.
+  @State private var start = Date.now
+  private let given: Date?
   @State private var isShown = false
   @Environment(\.theoremTheme) private var theme
   @Environment(\.drawsStill) private var isStill
@@ -92,19 +95,28 @@ public struct PaneLoading: View {
   /// `format` writes the seconds since `since`.
   public init(label: String, since: Date, format: @escaping (TimeInterval) -> String) {
     self.label = label
-    self.since = since
+    self.given = since
     self.format = format
+  }
+
+  /// A spinner that does not say how long it has been.
+  public init(label: String) {
+    self.label = label
+    self.given = nil
+    self.format = nil
   }
 
   public var body: some View {
     VStack(spacing: theme.space(3)) {
       ProgressView().controlSize(.large).accessibilityHidden(true)
       Text(verbatim: label).typeStyle(theme.type.body)
-      TimelineView(.periodic(from: since, by: 1)) { time in
-        Text(verbatim: format(max(0, time.date.timeIntervalSince(since))))
-          .typeStyle(theme.type.supporting, tabular: true)
+      if let format {
+        TimelineView(.periodic(from: since, by: 1)) { time in
+          Text(verbatim: format(max(0, time.date.timeIntervalSince(since))))
+            .typeStyle(theme.type.supporting, tabular: true)
+        }
+        .accessibilityHidden(true)
       }
-      .accessibilityHidden(true)
     }
     .multilineTextAlignment(.center)
     .foregroundStyle(theme.colors.textSecondary)

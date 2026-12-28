@@ -38,7 +38,7 @@ private struct ButtonFace: View {
       .typeStyle(theme.type.label)
       .multilineTextAlignment(.center)
       .opacity(isLoading ? 0 : 1)
-      .overlay { if isLoading { ProgressView().controlSize(.small) } }
+      .overlay { if isLoading { InkSpinner() } }
       .padding(.horizontal, theme.space(3))
       .padding(.vertical, theme.space(1.5))
       .frame(minHeight: 32)
@@ -71,6 +71,20 @@ private struct ButtonFace: View {
   }
 }
 
+/// A spinner in the colour of the text around it. The system's keeps a colour of its own on a Mac.
+private struct InkSpinner: View {
+  var body: some View {
+    TimelineView(.animation) { context in
+      let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.8)
+      Circle().trim(from: 0, to: 0.7)
+        .stroke(style: StrokeStyle(lineWidth: 2, lineCap: .round))
+        .rotationEffect(.degrees(turn / 0.8 * 360))
+        .frame(width: 14, height: 14)
+    }
+    .accessibilityRepresentation { ProgressView() }
+  }
+}
+
 /// A round button with an icon alone. VoiceOver says `label`.
 public struct IconButton: View {
   private let icon: TheoremIcon
@@ -96,10 +110,13 @@ public struct IconButton: View {
 
 struct IconButtonStyle: ButtonStyle {
   var side: CGFloat = 32
+  @TypeGrowth private var growth: CGFloat
   @Environment(\.theoremTheme) private var theme
 
   func makeBody(configuration: Configuration) -> some View {
-    configuration.label
+    // The icon grows to twice its size, and its ground keeps clear of the next one.
+    let side = side * max(1, min(growth, 2) * 0.75)
+    return configuration.label
       .foregroundStyle(theme.colors.iconSecondary)
       .frame(minWidth: side, minHeight: side)
       .background(

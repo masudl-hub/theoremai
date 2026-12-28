@@ -18,6 +18,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { traceCost, traceName } from '../client/trace-detail.ts';
 import {
   type TraceBar,
   traceActivity,
@@ -66,7 +67,7 @@ function BarTip({ active, payload }: TooltipContentProps) {
   if (!active || !row) return null;
   const { node, from } = row.bar;
   const outcome = traceOutcome(node);
-  const cost = node.span.attributes['theorem.usage.cost_usd'];
+  const cost = traceCost(node);
   return (
     <ChartTip>
       <VStack gap={0}>
@@ -78,7 +79,7 @@ function BarTip({ active, payload }: TooltipContentProps) {
           {[
             format.duration(node.durationMs),
             format.t('@theorem.panel.trace.offset', { duration: format.duration(from) }),
-            ...(typeof cost === 'number' ? [format.usd(cost)] : []),
+            ...(cost !== undefined ? [format.usd(cost)] : []),
           ].join(format.t('@theorem.panel.trace.separator'))}
         </Text>
         {outcome ? (
@@ -264,7 +265,7 @@ function SpanBars({
         id: bar.node.id,
         bar,
         range: [bar.from, bar.to],
-        name: bar.node.meta.subject ?? bar.node.meta.label,
+        name: traceName(bar.node),
       })),
     [root],
   );

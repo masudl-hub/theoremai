@@ -53,6 +53,8 @@ extension ClientFile: Codable {
   }
 
   public func encode(to encoder: any Encoder) throws {
+    // why: What is encoded may be all that is left of the file until its reader has it.
+    HeldFiles.shared.send(held)
     var fields = encoder.container(keyedBy: Key.self)
     try fields.encode("file", forKey: .mark)
     try fields.encode(id, forKey: .id)
@@ -97,12 +99,12 @@ final class HeldFiles: Sendable {
   private struct Weak: Sendable { weak var file: HeldFile? }
   private struct State: Sendable {
     var files: [String: Weak] = [:]
-    /// Files on their way out of a core, and until when they are kept for that.
+    /// Files on their way into a core or out of one, and until when they are kept for that.
     var sent: [String: (file: HeldFile, until: ContinuousClock.Instant)] = [:]
     var isSweeping = false
   }
 
-  /// How long a file that nothing else holds may take from the core to its reader.
+  /// How long a file that nothing else holds may take to reach its reader.
   private let travel: Duration
   private let state = OSAllocatedUnfairLock(initialState: State())
 
@@ -112,7 +114,7 @@ final class HeldFiles: Sendable {
   func remove(_ id: String) { state.withLock { $0.files[id] = nil } }
   func find(_ id: String) -> HeldFile? { state.withLock { $0.files[id]?.file } }
 
-  /// Keeps a file until it had time to reach Swift.
+  /// Keeps a file until it had time to reach the other side.
   func send(_ file: HeldFile) {
     let mustSweep = state.withLock { state in
       state.sent[file.id] = (file, .now + travel)

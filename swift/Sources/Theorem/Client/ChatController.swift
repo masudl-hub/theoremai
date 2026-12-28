@@ -13,12 +13,12 @@ import os
     /// Writes a message's ref into its text. The ref's id when left out.
     public var refText: (@Sendable (Wire.PartRef) -> String)?
     /// The id a saved message was sent under, read from the `host` of its blocks.
-    public var sentIdOf: (@Sendable ([String: JSONValue]) -> String?)?
+    public var sentIdOf: (@Sendable (JSONObject) -> String?)?
     /// The app's key for the turn that a block's `host` belongs to: blocks with different keys never
     /// share a turn.
-    public var turnKeyOf: (@Sendable ([String: JSONValue]) -> String)?
+    public var turnKeyOf: (@Sendable (JSONObject) -> String)?
     /// When a block was written, read from its `host`.
-    public var turnTimeOf: (@Sendable ([String: JSONValue]) -> Date?)?
+    public var turnTimeOf: (@Sendable (JSONObject) -> Date?)?
     /// Orders the blocks that the transcript shows, as to place blocks of the app's own among them.
     /// It runs for each change of the transcript, with all of it, so a long chat pays for it.
     public var placeBlocks: (@Sendable ([Wire.TranscriptBlock]) -> [Wire.TranscriptBlock])?
@@ -58,13 +58,26 @@ import os
   public var settings: Client.ChatSettings { didSet { update() } }
   public var handlers: Handlers { didSet { handlersChanged() } }
   /// The app's own tools, by name.
-  public var pageTools: [String: PageTool]? { didSet { tools.tools = pageTools; update() } }
+  public var pageTools: [String: PageTool]? {
+    didSet {
+      tools.tools = pageTools
+      update()
+    }
+  }
 
   @ObservationIgnored public var connection: HostConnection { bridge.connection }
   @ObservationIgnored private let bridge: ControllerBridge
   @ObservationIgnored private let tools = PageToolBox()
   @ObservationIgnored private let answers: OSAllocatedUnfairLock<Handlers>
   @ObservationIgnored private var echo: DraftEcho<Draft>
+  @ObservationIgnored private var files: SetEcho<[ClientFile]>
+  @ObservationIgnored private var voice: SetEcho<[ClientFile]>
+  @ObservationIgnored private(set) var isFollowed = false
+  /// Whether the app called `follow()`, and how many views show the chat.
+  @ObservationIgnored private var followsForApp = false
+  @ObservationIgnored private var viewers = 0
+  /// False in a test of what the chat does while nobody looks at it.
+  @ObservationIgnored var followsAtFirstUse = true
 
   private struct Draft: Equatable, Sendable {
     var text: String
@@ -78,9 +91,10 @@ import os
     var settings = settings
     settings.endpoint = settings.endpoint ?? connection.endpoints.profile
     (self.settings, self.pageTools, self.handlers) = (settings, pageTools, handlers)
-    bridge = ControllerBridge(connection, kind: "chat")
+    bridge = ControllerBridge(connection, kind: "chat", follows: false)
     answers = OSAllocatedUnfairLock(initialState: handlers)
     echo = DraftEcho(Draft(text: settings.initialText ?? ""))
+    (files, voice) = (SetEcho([]), SetEcho([]))
     tools.tools = pageTools
     state.draftText = settings.initialText ?? ""
   }
@@ -150,13 +164,21 @@ import os
           }
         },
         ask: { _, value in try await tools.answer(value) }))
+    if followsAtFirstUse { startFollowing() }
     return bridge
   }
 
   private func apply(_ change: Client.ChatChange) {
     var rest = change
     (rest.draftText, rest.draftParts, rest.draftVersion) = (nil, nil, nil)
+    (rest.pendingFiles, rest.pendingVoice) = (nil, nil)
     state.apply(rest)
+    if let told = change.pendingFiles, let now = files.heard({ told.apply(to: &$0) }) {
+      state.pendingFiles = now
+    }
+    if let told = change.pendingVoice, let now = voice.heard({ told.apply(to: &$0) }) {
+      state.pendingVoice = now
+    }
     var version: Int?
     if let told = change.draftVersion, case .success(let number) = told.result { version = number }
     let draft = echo.heard(version: version) { draft in
@@ -171,7 +193,41 @@ import os
 
   /// Asks the host for the profile and the conversation, and keeps `state` up to date from here on.
   /// Call it when the chat comes on the screen. A second call does nothing.
-  public func follow() { _ = core }
+  public func follow() {
+    followsForApp = true
+    _ = core
+    startFollowing()
+  }
+
+  /// Follows until the task that runs this is cancelled, as when a view goes. The chat stops asking
+  /// the host once no such view is left, unless the app called `follow()` itself.
+  public func followWhileShown() async {
+    viewers += 1
+    _ = core
+    startFollowing()
+    while !Task.isCancelled { try? await Task.sleep(for: .seconds(86_400)) }
+    viewers -= 1
+    if viewers == 0, !followsForApp { stopFollowing() }
+  }
+
+  private func startFollowing() {
+    guard !isFollowed else { return }
+    isFollowed = true
+    bridge.send("follow")
+  }
+
+  /// Stops asking the host for news, as when the chat leaves the screen. A reply that runs goes on.
+  /// `follow()` starts again.
+  public func unfollow() {
+    followsForApp = false
+    stopFollowing()
+  }
+
+  private func stopFollowing() {
+    guard bridge.isMade, isFollowed else { return }
+    isFollowed = false
+    core.send("unfollow")
+  }
 
   /// Reads the conversation from the host again, as after a push.
   public func refresh() async { await core.finish("refresh") }
@@ -199,8 +255,32 @@ import os
     }
   }
 
-  public func setPendingFiles(_ files: [ClientFile]) { core.send("setPendingFiles", .value(files)) }
-  public func setPendingVoice(_ files: [ClientFile]) { core.send("setPendingVoice", .value(files)) }
+  /// The composer's files. They show at once, so a change made right after can start from them.
+  public func setPendingFiles(_ files: [ClientFile]) {
+    self.files.sent()
+    state.pendingFiles = files
+    core.send("setPendingFiles", .value(files))
+    settle { chat in
+      if let now = chat.files.settled() { chat.state.pendingFiles = now }
+    }
+  }
+  /// The composer's voice note. It shows at once.
+  public func setPendingVoice(_ files: [ClientFile]) {
+    voice.sent()
+    state.pendingVoice = files
+    core.send("setPendingVoice", .value(files))
+    settle { chat in
+      if let now = chat.voice.settled() { chat.state.pendingVoice = now }
+    }
+  }
+  /// Runs `done` once the core has had all that was sent to it.
+  private func settle(_ done: @escaping @MainActor (ChatController) -> Void) {
+    let core = core
+    Task { [weak self] in
+      await core.finish("settled")
+      if let self { done(self) }
+    }
+  }
   public func setPendingMessages(_ messages: [Client.ComposerPendingMessage]) {
     core.send("setPendingMessages", .value(messages))
   }
@@ -236,6 +316,8 @@ import os
   }
   /// Moves a stashed message into the queue.
   public func queuePending(_ id: String) { core.send("queuePending", .value(id)) }
+  /// Takes a waiting message away. One that the host saved stays.
+  public func removePending(_ id: String) { core.send("removePending", .value(id)) }
   /// Moves a waiting message one place among those of its kind.
   public func movePending(_ id: String, up: Bool) {
     core.send("movePending", .value(id), .value(up ? "up" : "down"))
@@ -301,5 +383,17 @@ extension Client.ChatState {
   /// The transcript with the reply that streams.
   public var shownBlocks: [Wire.TranscriptBlock] {
     streamBlocks.isEmpty ? blocks : blocks + streamBlocks
+  }
+
+  /// The blocks that a row was made from, in order: the ones of its `blockIds` that the chat has. A
+  /// divider has none, and so has a message that the host does not have yet.
+  public func blocks(of row: Client.ChatRow) -> [Wire.TranscriptBlock] {
+    let ids: Set<String>
+    switch row {
+    case .user(let row): ids = Set(row.blockIds)
+    case .assistant(let row): ids = Set(row.blockIds)
+    case .divider, .unknown: return []
+    }
+    return shownBlocks.filter { $0.id.map(ids.contains) ?? false }
   }
 }

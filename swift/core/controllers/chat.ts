@@ -1,6 +1,10 @@
 /** @module A chat, as Swift makes and drives it. */
 
-import type { ComposerPendingMessage, ProfileInterface } from '@theoremjs/agents/interface';
+import {
+  type ComposerPendingMessage,
+  type ProfileInterface,
+  removeComposerPendingMessage,
+} from '@theoremjs/agents/interface';
 import {
   type ChatController,
   type ChatOptions,
@@ -10,6 +14,7 @@ import {
   createHttpTransport,
   createInterfaceController,
 } from '../../../web/src/client/index.ts';
+import { pickersKeeper } from '../pickers.ts';
 import { type ChatFields, LISTS } from '../states.ts';
 import { Transcript, type TranscriptOptions } from '../transcript.ts';
 import { onWords } from '../words.ts';
@@ -70,7 +75,7 @@ export function chat(settings: ChatSettings & Has<Asked>, functions: AppFunction
       ...(answers.includes('sentIdOf') ? { sentIdOf: (host) => app.now('sentIdOf', host) } : {}),
       onConversationChange: app.listener(answers, 'onConversationChange'),
       onOptionsChange: app.listener(answers, 'onOptionsChange'),
-      onTurnEvent: app.listener(answers, 'onTurnEvent'),
+      onTurnEvent: app.turnEvents(answers),
     };
   };
 
@@ -89,15 +94,17 @@ export function chat(settings: ChatSettings & Has<Asked>, functions: AppFunction
         : {}),
     });
   let transcript = transcriptOf(settings.answers);
+  const pickers = pickersKeeper();
   const read = (): ChatFields => {
     const state = view.getState();
-    const { shownBlocks: _shown, turnClock: _clock, session: _session, ...shown } = state;
+    const { shownBlocks: _shown, turnClock: _clock, session, ...shown } = state;
     const { draftText, draftParts } = controller.getState();
     const found = described.getState();
     const isLive = iface()?.type === 'live';
     return {
       ...shown,
       rows: transcript.rows(state, iface() ?? null, latest.transcript ?? PLAIN),
+      pickers: pickers(iface() ?? null, session, state.options),
       draftText,
       draftParts,
       draftVersion,
@@ -115,6 +122,12 @@ export function chat(settings: ChatSettings & Has<Asked>, functions: AppFunction
   return {
     methods: {
       ...own,
+      /** Takes a waiting message away. One that the host saved is the host's, and stays. */
+      removePending(id: string) {
+        controller.setPendingMessages((all) => removeComposerPendingMessage(all, id));
+      },
+      /** Its answer comes after all that was called before it, and after what that changed. */
+      settled() {},
       /** Someone looks at the chat: from here on it asks the host for what it shows. */
       follow() {
         if (stops.length > 0) return;
@@ -128,6 +141,10 @@ export function chat(settings: ChatSettings & Has<Asked>, functions: AppFunction
         }
         stops.push(controller.subscribe(emitter.changed));
         emitter.flush();
+      },
+      /** Nobody looks at the chat now. A reply that runs goes on, and `follow` says what came of it. */
+      unfollow() {
+        for (const stop of stops.splice(0)) stop();
       },
       update(next: ChatSettings & Has<Asked>) {
         if (String(next.pageTools) !== String(latest.pageTools)) {

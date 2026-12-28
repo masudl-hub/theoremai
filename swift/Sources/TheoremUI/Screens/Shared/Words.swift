@@ -2,7 +2,7 @@ import Foundation
 import TheoremWire
 
 /// The line `key`, in the app's words. A view that shows it follows a change of the words.
-@MainActor func words(_ key: LabelKey, _ values: [String: JSONValue] = [:]) -> String {
+@MainActor func words(_ key: LabelKey, _ values: JSONObject = [:]) -> String {
   values.isEmpty ? TheoremLabels.shared.text(key) : TheoremLabels.shared.text(key, values)
 }
 

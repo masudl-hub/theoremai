@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 // Not `@testable`: this file sees only what an app sees.
 import TheoremUI
+import TheoremWire
 
 @MainActor @Suite struct PublicPartsTests {
   @Test func anAppBuildsEveryValue() {
@@ -11,7 +12,8 @@ import TheoremUI
     _ = CodeBlock("", labels: code)
     _ = RefText([])
     _ = CitationRow(
-      [CitationItem(id: "", title: "")], label: "", itemLabel: { "\($0)\($1)" }, moreLabel: { "\($0)" })
+      [CitationItem(id: "", title: "")], label: "", itemLabel: { "\($0)\($1)" },
+      moreLabel: { "\($0)" })
 
     let rows = [ChartRow(id: "", name: "", value: 0)]
     _ = RankedBars(rows) { "\($0)" }
@@ -50,8 +52,11 @@ import TheoremUI
     _ = SidePanelToggle(
       isOpen: .constant(true), labels: SidePanelLabels(name: "", show: "", hide: "", resize: ""))
     _ = ApprovalCard(
-      title: "", labels: ApprovalLabels(approve: "", deny: "", input: "", code: code)) { _ in }
-    _ = AuthChallengeCard(title: "", method: .authorize, actionLabel: "")
+      title: "", labels: ApprovalLabels(approve: "", deny: "", input: "", code: code)
+    ) { _ in }
+    _ = AuthChallengeCard(
+      .init(slot: "", authType: .oauth2, service: "", message: ""), toolName: ""
+    ) { _ in }
     _ = PaneState(title: "")
     _ = PaneLoading(label: "", since: .now) { "\($0)" }
   }

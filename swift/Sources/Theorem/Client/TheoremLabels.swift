@@ -41,7 +41,7 @@ import TheoremWire
 
   private struct Filled: Hashable {
     var key: LabelKey
-    var values: [String: JSONValue]
+    var values: JSONObject
   }
 
   private init() {
@@ -51,7 +51,8 @@ import TheoremWire
   /// Takes the app's words, and its language when `locale` is given. It throws, and changes nothing,
   /// for a locale or a message that does not read.
   public func use(_ labels: Table, locale: Locale? = nil) throws {
-    var next = Settings(locale: locale?.identifier(.bcp47) ?? settings.locale, toolLabelCase: settings.toolLabelCase)
+    var next = Settings(
+      locale: locale?.identifier(.bcp47) ?? settings.locale, toolLabelCase: settings.toolLabelCase)
     for (tag, table) in labels {
       next.labels[tag] = Dictionary(uniqueKeysWithValues: table.map { ($0.rawValue, $1) })
     }
@@ -69,7 +70,7 @@ import TheoremWire
   }
 
   /// The line `key` with its values filled in, by the rules of the language for numbers and plurals.
-  public func text(_ key: LabelKey, _ values: [String: JSONValue]) -> String {
+  public func text(_ key: LabelKey, _ values: JSONObject) -> String {
     // why: Reading `lines` has a view that shows this line follow a change of the words.
     let line = text(key)
     let asked = Filled(key: key, values: values)

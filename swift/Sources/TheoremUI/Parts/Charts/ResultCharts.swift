@@ -1,5 +1,6 @@
 import Charts
 import SwiftUI
+import Theorem
 
 /// Readings of one thing over time.
 public struct ChartSeries: Identifiable, Sendable, Hashable {
@@ -17,10 +18,13 @@ public struct ChartSeries: Identifiable, Sendable, Hashable {
   public let id: String
   public var name: String
   public var points: [Point]
+  /// What each reading of this line is in, such as `°C`.
+  public var unit: String?
 
-  public init(id: String, name: String, points: [Point]) {
+  public init(id: String, name: String, unit: String? = nil, points: [Point]) {
     self.id = id
     self.name = name
+    self.unit = unit
     self.points = points
   }
 }
@@ -84,7 +88,7 @@ public struct TimeChart: View {
             .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
             .foregroundStyle(color(index))
             .accessibilityLabel(Text(verbatim: "\(one.name), \(formatDate(point.date))"))
-            .accessibilityValue(Text(verbatim: format(value)))
+            .accessibilityValue(Text(verbatim: said(value, of: one)))
           }
         }
         // A lone reading makes no line.
@@ -99,8 +103,15 @@ public struct TimeChart: View {
     .chartLegend(.hidden)
     .chartYScale(domain: .automatic(includesZero: false))
     .chartXAxis {
-      AxisMarks(values: .automatic(desiredCount: 4)) { mark in
-        AxisValueLabel(collisionResolution: .greedy) {
+      let dates = Self.axisDates(of: series, words: formatTick)
+      AxisMarks(values: dates) { mark in
+        // The words at each end stay over the chart, not past its edge.
+        let isFirst = mark.index == 0
+        let isLast = mark.index == dates.count - 1 && !isFirst
+        AxisValueLabel(
+          anchor: isFirst ? .topLeading : isLast ? .topTrailing : .top,
+          collisionResolution: .greedy
+        ) {
           if let date = mark.as(Date.self) { tick(formatTick(date)) }
         }
       }
@@ -115,6 +126,24 @@ public struct TimeChart: View {
     }
   }
 
+  /// The times the axis names: at most four of the readings' own, none in the words of the one before.
+  static func axisDates(of series: [ChartSeries], words: (Date) -> String) -> [Date] {
+    let dates = Set(
+      series.flatMap(\.points).filter { $0.value?.isFinite == true }.map(\.date)
+    ).sorted()
+    let step = Swift.max(1, (dates.count + 1) / 3)
+    var last: String?
+    return stride(from: 0, to: dates.count, by: step).compactMap { index in
+      let said = words(dates[index])
+      defer { last = said }
+      return said == last ? nil : dates[index]
+    }
+  }
+
+  func said(_ value: Double, of one: ChartSeries) -> String {
+    shared(format(value)) { try Client.withUnit(format(value), unit: one.unit) }
+  }
+
   private func tick(_ words: String) -> some View {
     Text(verbatim: words)
       .typeStyle(theme.type.tick, tabular: true)
@@ -122,8 +151,8 @@ public struct TimeChart: View {
   }
 
   private func rule(at date: Date) -> some ChartContent {
-    let readings = series.compactMap { one -> (String, ChartSeries.Point)? in
-      one.nearest(to: date).map { (one.name, $0) }
+    let readings = series.compactMap { one -> (ChartSeries, ChartSeries.Point)? in
+      one.nearest(to: date).map { (one, $0) }
     }
     let at = readings.first?.1.date ?? date
     return RuleMark(x: .value(title, at))
@@ -134,8 +163,9 @@ public struct TimeChart: View {
       ) {
         ChartTip(
           title: formatDate(at),
-          lines: readings.map { name, point in
-            series.count > 1 ? "\(name)  \(format(point.value ?? 0))" : format(point.value ?? 0)
+          lines: readings.map { one, point in
+            let reading = said(point.value ?? 0, of: one)
+            return series.count > 1 ? "\(one.name)  \(reading)" : reading
           }
         )
         .background(theme.colors.popover, in: RoundedRectangle(cornerRadius: theme.radius.element))

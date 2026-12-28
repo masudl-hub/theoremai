@@ -24,7 +24,7 @@ public struct ClientError: LocalizedError, Hashable, Sendable {
       var kind: Wire.FailureKind?
       var publicMessage: String?
     }
-    let fields = error.fields.flatMap { try? CoreCoding.decoder.decode(Fields.self, from: $0) }
+    let fields = error.fields.flatMap { try? CoreCoding.decode(Fields.self, from: $0) }
     (name, message, stack) = (error.name, error.message, error.stack)
     (kind, publicMessage) = (fields?.kind, fields?.publicMessage)
   }

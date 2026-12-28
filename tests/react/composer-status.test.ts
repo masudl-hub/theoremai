@@ -489,7 +489,8 @@ for (const layout of ['row', 'stacked'] as const) {
     const tray = drawn.host.querySelector<HTMLElement>(
       layout === 'row' ? '.theorem-composer-tray' : '.astryx-chat-composer-drawer',
     );
-    assert(tray?.textContent?.includes('And the roots?'));
+    assert(tray);
+    assert(tray.textContent?.includes('And the roots?'));
     assert(tray.querySelector('img'));
     assertEquals(tray.querySelector('[aria-expanded]:not([aria-haspopup])'), null);
     await drawn.close();

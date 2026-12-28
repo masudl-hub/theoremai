@@ -6,52 +6,15 @@ import { Text } from '@astryxdesign/core/Text';
 import { Timestamp } from '@astryxdesign/core/Timestamp';
 import { Tooltip } from '@astryxdesign/core/Tooltip';
 import { VStack } from '@astryxdesign/core/VStack';
-import {
-  inlineContent,
-  TRACE_ATTRIBUTE_GROUPS,
-  type TraceAttributeGroup,
-  type TraceAttributeMeta,
-  type TraceOptionMeta,
-  type TraceRecord,
-  traceAttributeMeta,
-} from '@theoremjs/agents';
 import { useMemo, useState } from 'react';
-import {
-  nanosToMs,
-  type TraceSum,
-  type TraceTokenSum,
-  traceValueShape,
-} from '../client/trace-view.ts';
+import type { TraceEntry, TraceReadValue } from '../client/trace-detail.ts';
+import type { TraceSum, TraceTokenSum } from '../client/trace-view.ts';
 import { type LabelText, workDuration } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
 import { keyedByContent } from './row-keys.ts';
 
 /** Width of every label column in the panel's lists, so they line up. */
-export const TRACE_LABEL_PX = 120;
-
-export type AttributeSection = {
-  key: TraceAttributeGroup | 'other';
-  attributes: Record<string, unknown>;
-};
-
-/** A span's attributes by catalog group, in the catalog's order; keys it does not name last. */
-export function attributeSections(
-  attributes: Readonly<Record<string, unknown>>,
-): AttributeSection[] {
-  const byGroup = new Map<TraceAttributeGroup | 'other', Record<string, unknown>>();
-  for (const [key, value] of Object.entries(attributes)) {
-    const group = traceAttributeMeta(key)?.group ?? 'other';
-    byGroup.set(group, { ...byGroup.get(group), [key]: value });
-  }
-  const order: (TraceAttributeGroup | 'other')[] = [
-    ...(Object.keys(TRACE_ATTRIBUTE_GROUPS) as TraceAttributeGroup[]),
-    'other',
-  ];
-  return order.flatMap((key) => {
-    const grouped = byGroup.get(key);
-    return grouped ? [{ key, attributes: grouped }] : [];
-  });
-}
+const TRACE_LABEL_PX = 120;
 
 /** Formats for trace values, in the viewer's locale. */
 export interface TraceFormat {
@@ -104,10 +67,9 @@ export function useTraceFormat(): TraceFormat {
 }
 
 /** A value as it was stored, with its references rebuilt, shown on click. */
-function StoredText({ record, value }: { record: TraceRecord; value: unknown }) {
+function StoredText({ value }: { value: Extract<TraceReadValue, { kind: 'stored' }> }) {
   const { t } = useTraceFormat();
   const [isShown, setIsShown] = useState(false);
-  const inlined = inlineContent(record, value);
   return (
     <VStack gap={1}>
       <Button
@@ -118,140 +80,71 @@ function StoredText({ record, value }: { record: TraceRecord; value: unknown }) 
         onClick={() => setIsShown((shown) => !shown)}
       />
       {isShown ? (
-        <CodeBlock
-          code={typeof inlined === 'string' ? inlined : JSON.stringify(inlined, null, 2)}
-          language={typeof inlined === 'string' ? 'text' : 'json'}
-          isWrapped
-          size="sm"
-          hasCopyButton
-        />
+        <CodeBlock code={value.code} language={value.language} isWrapped size="sm" hasCopyButton />
       ) : null}
     </VStack>
   );
 }
 
-/** An option's label, with its meaning on hover. */
-function OptionValue({ option }: { option: TraceOptionMeta }) {
-  return (
-    <Tooltip content={option.doc}>
-      <Text>{option.label}</Text>
-    </Tooltip>
-  );
-}
-
 function formatNumber(
   format: TraceFormat,
-  meta: TraceAttributeMeta | undefined,
-  value: number,
+  { value, unit }: Extract<TraceReadValue, { kind: 'number' }>,
 ): string {
-  switch (meta?.format) {
+  switch (unit) {
     case 'usd':
       return format.usd(value);
-    case 'milliseconds':
+    case 'duration':
       return format.duration(value);
-    case 'seconds':
-      return format.duration(value * 1_000);
-    default:
+    case 'none':
       return format.number(value);
   }
 }
 
-function StringValue({ meta, value }: { meta: TraceAttributeMeta | undefined; value: string }) {
-  const option = meta?.options?.[value];
-  if (option) return <OptionValue option={option} />;
-  if (meta?.format === 'time')
-    return (
-      <Timestamp value={nanosToMs(value)} format="system_date_time" size="base" color="primary" />
-    );
-  return <Text wordBreak="break-word">{value}</Text>;
-}
-
-function ScalarValue({
-  meta,
-  value,
-}: {
-  meta: TraceAttributeMeta | undefined;
-  value: number | boolean;
-}) {
+/** One attribute value as its reading says; an option has its meaning on hover. */
+function TraceValue({ value }: { value: TraceReadValue }) {
   const format = useTraceFormat();
-  if (typeof value === 'boolean')
-    return <Text>{format.t(value ? '@theorem.panel.trace.yes' : '@theorem.panel.trace.no')}</Text>;
-  return <Text hasTabularNumbers>{formatNumber(format, meta, value)}</Text>;
-}
-
-function ListValue({
-  meta,
-  value,
-}: {
-  meta: TraceAttributeMeta | undefined;
-  value: readonly string[];
-}) {
-  const format = useTraceFormat();
-  return <Text>{format.list(value.map((item) => meta?.options?.[item]?.label ?? item))}</Text>;
-}
-
-/** One attribute value, read by its catalog entry; a key the catalog does not name reads by its shape. */
-export function TraceValue({
-  record,
-  meta,
-  value,
-}: {
-  record: TraceRecord;
-  meta: TraceAttributeMeta | undefined;
-  value: unknown;
-}) {
-  const shape = traceValueShape(meta, value);
-  switch (shape.kind) {
+  switch (value.kind) {
+    case 'option':
+      return (
+        <Tooltip content={value.doc}>
+          <Text>{value.label}</Text>
+        </Tooltip>
+      );
     case 'text':
-      return <StringValue meta={meta} value={shape.value} />;
-    case 'scalar':
-      return <ScalarValue meta={meta} value={shape.value} />;
+      return <Text wordBreak="break-word">{value.text}</Text>;
+    case 'time':
+      return <Timestamp value={value.ms} format="system_date_time" size="base" color="primary" />;
+    case 'flag':
+      return (
+        <Text>{format.t(value.isOn ? '@theorem.panel.trace.yes' : '@theorem.panel.trace.no')}</Text>
+      );
+    case 'number':
+      return <Text hasTabularNumbers>{formatNumber(format, value)}</Text>;
     case 'list':
-      return <ListValue meta={meta} value={shape.value} />;
-    case 'fields':
+      return <Text>{format.list(value.items)}</Text>;
+    case 'groups':
       return (
         <VStack gap={2}>
-          {keyedByContent(shape.items, (item) => JSON.stringify(item)).map(({ item, key }) => (
-            <TraceAttributeList
-              key={key}
-              record={record}
-              attributes={item}
-              metaOf={(key) => shape.fields[key]}
-            />
-          ))}
+          {keyedByContent(value.groups, (group) => JSON.stringify(group)).map(
+            ({ item: group, key }) => (
+              <TraceEntryList key={key} entries={group} />
+            ),
+          )}
         </VStack>
       );
     case 'stored':
-      return <StoredText record={record} value={value} />;
+      return <StoredText value={value} />;
   }
 }
 
-/** Attributes as label and value rows, worded by `metaOf`; a key it does not name shows as recorded. */
-export function TraceAttributeList({
-  record,
-  attributes,
-  metaOf,
-  maxNumOfItems,
-  title,
-}: {
-  record: TraceRecord;
-  attributes: Readonly<Record<string, unknown>>;
-  metaOf: (key: string) => TraceAttributeMeta | undefined;
-  maxNumOfItems?: number;
-  title?: string;
-}) {
-  const entries = Object.entries(attributes);
+/** Attributes as label and value rows. */
+export function TraceEntryList({ entries }: { entries: readonly TraceEntry[] }) {
   if (entries.length === 0) return null;
   return (
-    <MetadataList
-      columns="single"
-      label={{ position: 'start', width: TRACE_LABEL_PX }}
-      maxNumOfItems={maxNumOfItems}
-      title={title}
-    >
-      {entries.map(([key, value]) => (
-        <MetadataListItem key={key} label={metaOf(key)?.label ?? key}>
-          <TraceValue record={record} meta={metaOf(key)} value={value} />
+    <MetadataList columns="single" label={{ position: 'start', width: TRACE_LABEL_PX }}>
+      {entries.map((entry) => (
+        <MetadataListItem key={entry.key} label={entry.label}>
+          <TraceValue value={entry.value} />
         </MetadataListItem>
       ))}
     </MetadataList>

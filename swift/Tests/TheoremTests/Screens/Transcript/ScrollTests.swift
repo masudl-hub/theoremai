@@ -1,0 +1,252 @@
+import AppKit
+import Observation
+import SwiftUI
+import Testing
+import TheoremWire
+
+@testable import Theorem
+@testable import TheoremUI
+
+@MainActor @Observable private final class Book {
+  var rows: [Client.ChatRow]
+  var earlier = Client.ChatEarlier.none_
+  var loads = 0
+  var onLoad: () -> Void = {}
+  init(_ rows: [Client.ChatRow]) { self.rows = rows }
+}
+
+private struct BookView: View {
+  let book: Book
+  @State private var calls = TranscriptCalls()
+  var body: some View {
+    ScrollingTranscript(
+      rows: book.rows, earlier: book.earlier,
+      kit: calls.kit(
+        actions: ChatTranscriptActions(), slots: ChatTranscriptSlots(), look: ChatTranscriptLook(),
+        agent: nil, blocks: []),
+      loadEarlier: {
+        book.loads += 1
+        book.onLoad()
+      })
+  }
+}
+
+@MainActor private func said(_ numbers: Range<Int>) -> [Client.ChatRow] {
+  numbers.map { number in
+    let words = String(repeating: "Leaf \(number) turns yellow. ", count: 1 + abs(number * 7) % 9)
+    return number.isMultiple(of: 2)
+      ? Rows.asked("Question \(number)", key: "q\(number)")
+      : Rows.replied(words + "\n\n- one\n- **two**", key: "r\(number)")
+  }
+}
+
+@MainActor @Suite(.serialized) struct ScrollTests {
+  private func scroller(_ stage: Stage) throws -> NSScrollView {
+    func find(_ view: NSView) -> NSScrollView? {
+      if let found = view as? NSScrollView, found.frame.height > 300 { return found }
+      return view.subviews.lazy.compactMap(find).first
+    }
+    return try #require(find(stage.host))
+  }
+
+  private func toEnd(_ view: NSScrollView) -> CGFloat {
+    (view.documentView?.frame.height ?? 0) - view.contentView.bounds.maxY
+  }
+
+  /// Scrolls in steps, as the keys and the scroll bar do.
+  private func scroll(_ view: NSScrollView, to top: CGFloat, _ stage: Stage) {
+    while abs(view.contentView.bounds.minY - top) >= 1 {
+      let left = view.contentView.bounds.minY - top
+      step(view, by: max(-300, min(300, left)))
+      stage.settle(0.02)
+      if abs(view.contentView.bounds.minY - top) >= abs(left) { break }
+    }
+    stage.settle(0.1)
+  }
+
+  private func step(_ view: NSScrollView, by delta: CGFloat) {
+    NotificationCenter.default.post(
+      name: NSScrollView.willStartLiveScrollNotification, object: view)
+    view.contentView.scroll(to: CGPoint(x: 0, y: view.contentView.bounds.minY - delta))
+    view.reflectScrolledClipView(view.contentView)
+    NotificationCenter.default.post(name: NSScrollView.didLiveScrollNotification, object: view)
+    NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: view)
+  }
+
+  /// Lets tasks run too, which a view starts when what it draws changes.
+  private func rest(_ stage: Stage, _ seconds: Double) async {
+    let end = Date().addingTimeInterval(seconds)
+    var turns = 0
+    // why: Other suites share the main thread, so time alone does not say that the tasks ran.
+    while Date() < end || turns < 12 {
+      try? await Task.sleep(for: .milliseconds(5))
+      stage.settle(0.01)
+      turns += 1
+    }
+  }
+
+  private func reaches(_ stage: Stage, _ isTrue: () -> Bool) async -> Bool {
+    let end = Date().addingTimeInterval(20)
+    while !isTrue(), Date() < end { await rest(stage, 0.02) }
+    return isTrue()
+  }
+
+  private func top(_ stage: Stage, _ label: String) -> CGFloat? {
+    guard let node = stage.elements.first(where: { $0.label.contains(label) })?.node,
+      let frame = node.value(forKey: "accessibilityFrame") as? NSValue
+    else { return nil }
+    return frame.rectValue.maxY
+  }
+
+  @Test func itOpensAtTheEndAndKeepsToItWhileAReplyGrows() throws {
+    let book = Book(said(0..<60))
+    let stage = Stage(width: 390, height: 700) { BookView(book: book) }
+    stage.settle(0.3)
+    let view = try scroller(stage)
+    #expect(abs(toEnd(view)) < 2)
+    #expect(view.contentView.bounds.minY > 700)
+    for count in 1...12 {
+      let text = String(repeating: "More words come in. ", count: count * 12)
+      book.rows = said(0..<60) + [Rows.replied(text, key: "new", streaming: true)]
+      stage.settle(0.06)
+    }
+    stage.settle(0.2)
+    #expect(abs(toEnd(view)) < 2, "\(toEnd(view)) from the end")
+  }
+
+  @Test func itStaysWhereThePersonScrollsAndHasAWayBack() throws {
+    let book = Book(said(0..<60))
+    let stage = Stage(width: 390, height: 700) { BookView(book: book) }
+    stage.settle(0.3)
+    let view = try scroller(stage)
+    let jump = words(.astryxChatLayoutScrollButtonScrollToBottom)
+    #expect(stage.element(jump) == nil)
+    scroll(view, to: view.contentView.bounds.minY - 900, stage)
+    stage.settle(0.3)
+    let before = view.contentView.bounds.minY
+    for count in 1...6 {
+      let text = String(repeating: "More words come in. ", count: count * 12)
+      book.rows = said(0..<60) + [Rows.replied(text, key: "new", streaming: true)]
+      stage.settle(0.06)
+    }
+    #expect(abs(view.contentView.bounds.minY - before) < 2)
+    #expect(stage.press(jump))
+    stage.settle(0.8)
+    #expect(abs(toEnd(view)) < 2, "\(toEnd(view)) from the end")
+    #expect(stage.element(jump) == nil)
+    scroll(view, to: view.contentView.bounds.minY - 1_500, stage)
+    stage.settle(0.3)
+    let again = view.contentView.bounds.minY
+    #expect(toEnd(view) > 1_000)
+    book.rows = said(0..<61)
+    stage.settle(0.3)
+    #expect(abs(view.contentView.bounds.minY - again) < 2)
+    #expect(stage.element(jump) != nil)
+  }
+
+  @Test(arguments: [1, 1.9]) func theLoadingLineShows(_ growth: CGFloat) throws {
+    let shot = try Snapshot.draw(
+      "rows-loading\(growth > 1 ? "-large" : "")", width: 390, growth: growth, theme: .phone
+    ) {
+      TranscriptRows(
+        rows: said(0..<2),
+        kit: TranscriptCalls().kit(
+          actions: ChatTranscriptActions(), slots: ChatTranscriptSlots(),
+          look: ChatTranscriptLook(), agent: nil, blocks: []),
+        isLoadingEarlier: true
+      ).padding(12)
+    }
+    #expect(shot.hasInk)
+  }
+
+  enum Landing: CaseIterable { case more, last, failed, unseen }
+
+  /// `at` is where the person reads as the page is asked for, and `up` how far they scroll as it
+  /// loads.
+  @Test(
+    arguments: Landing.allCases,
+    [(at: 0, up: 0), (at: 60, up: 300), (at: 180, up: 0), (at: 580, up: 90)])
+  func anEarlierPageDoesNotMoveWhatIsRead(
+    _ landing: Landing, _ place: (at: CGFloat, up: CGFloat)
+  ) async throws {
+    let book = Book(said(40..<80))
+    book.earlier = .more
+    let stage = Stage(width: 390, height: 700) { BookView(book: book) }
+    await rest(stage, 0.2)
+    let view = try scroller(stage)
+    #expect(book.loads == 0)
+    scroll(view, to: place.at, stage)
+    #expect(await reaches(stage) { book.loads == 1 })
+    if landing != .unseen { book.earlier = .loading }
+    await rest(stage, 0.1)
+    scroll(view, to: max(0, view.contentView.bounds.minY - place.up), stage)
+    await rest(stage, 0.1)
+    let label = try #require(
+      (40..<80).map { "Question \($0)" }.first { name in
+        top(stage, name).map { (100..<650).contains($0) } ?? false
+      })
+    let start = try #require(top(stage, label))
+    if landing != .failed { book.rows = said(0..<80) }
+    book.earlier = landing == .last ? .none_ : .more
+    await rest(stage, 0.3)
+    let landed = try #require(top(stage, label))
+    // why: At the very top the line itself is on screen, so the rows close up as it goes.
+    let gap: CGFloat = landing == .failed && view.contentView.bounds.minY < 1 ? 60 : 2
+    #expect(abs(landed - start) < gap, "moved \(landed - start)")
+    #expect(landing == .failed || view.contentView.bounds.minY > 2_000)
+    #expect(book.loads == 1)
+  }
+
+  @Test func aFailedPageIsAskedForAgainOnlyOnComingBack() async throws {
+    let book = Book(said(40..<80))
+    book.earlier = .more
+    book.onLoad = { [weak book] in book?.earlier = .loading }
+    let stage = Stage(width: 390, height: 700) { BookView(book: book) }
+    await rest(stage, 0.3)
+    let view = try scroller(stage)
+    scroll(view, to: 200, stage)
+    #expect(await reaches(stage) { book.loads == 1 })
+    await rest(stage, 0.15)
+    book.earlier = .more
+    await rest(stage, 0.3)
+    #expect(book.loads == 1)
+    scroll(view, to: 2_500, stage)
+    await rest(stage, 0.15)
+    scroll(view, to: 200, stage)
+    #expect(await reaches(stage) { book.loads == 2 })
+  }
+
+  @Test(arguments: [100, 2_000]) func manyRows(_ count: Int) throws {
+    let clock = ContinuousClock()
+    let book = Book(said(0..<count))
+    var stage: Stage?
+    let opening = clock.measure {
+      stage = Stage(width: 390, height: 700) { BookView(book: book) }
+      stage?.settle(0)
+    }
+    let shown = try #require(stage)
+    shown.settle(0.5)
+    let view = try scroller(shown)
+    #expect(abs(toEnd(view)) < 2)
+    let base = book.rows
+    func times(_ count: Int, _ step: (Int) -> Void) -> [Double] {
+      (0..<count).map { index in
+        let start = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        step(index)
+        shown.settle(0)
+        return Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - start) / 1e6
+      }.sorted()
+    }
+    let stream = times(60) { index in
+      let text = String(repeating: "More words come in. ", count: index + 1)
+      book.rows = base + [Rows.replied(text, key: "new", streaming: true)]
+    }
+    #expect(abs(toEnd(view)) < 2, "\(toEnd(view)) from the end")
+    let scrolling = times(300) { index in
+      step(view, by: 60)
+    }
+    print(
+      "\(count) rows: open \(opening); a token \(stream[30]) ms, worst \(stream[59]); "
+        + "60 pt of scrolling \(scrolling[150]) ms, 95% \(scrolling[285]), worst \(scrolling[299])")
+  }
+}

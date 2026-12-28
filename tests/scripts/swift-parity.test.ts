@@ -41,7 +41,7 @@ Deno.test('each name Swift is said to have is in the Swift package', async () =>
     for (const [name, path] of Object.entries(swift)) {
       for (const part of path.split('.')) {
         const declared = new RegExp(
-          `public [a-z ]*\\b(struct|enum|class|actor|protocol|typealias|func|let|var) ${part}\\b`,
+          `public [a-z() ]*\\b(struct|enum|class|actor|protocol|typealias|func|let|var) ${part}\\b`,
         );
         assert(declared.test(source), `${name}: Swift declares no public ${part} (${path})`);
       }

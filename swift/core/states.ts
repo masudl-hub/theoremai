@@ -21,6 +21,7 @@ import type {
   TheoremEmbeddingState,
   TheoremHostState,
 } from '../../web/src/client/index.ts';
+import type { ComposerPickers } from './pickers.ts';
 import type { ChatRow } from './transcript.ts';
 
 export type ChatFields = Omit<ChatViewState, 'shownBlocks' | 'turnClock' | 'session'> &
@@ -29,6 +30,8 @@ export type ChatFields = Omit<ChatViewState, 'shownBlocks' | 'turnClock' | 'sess
     draftVersion: number;
     /** The transcript as a screen shows it: a row for each message, reply and divider. */
     rows: ChatRow[];
+    /** What the composer lets the person pick: a model, its effort, and the profile's options. */
+    pickers: ComposerPickers;
     /** Where the profile's interface stands. `live`: the profile is for calls, so this chat cannot run it. */
     described: 'loading' | 'ready' | 'error' | 'live';
     /** Why the host could not describe the profile. */

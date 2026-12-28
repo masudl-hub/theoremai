@@ -1,4 +1,5 @@
 import Foundation
+import TheoremWire
 
 /// A value that came out of the core.
 enum CoreValue: Equatable, Sendable {
@@ -10,8 +11,8 @@ enum CoreValue: Equatable, Sendable {
 
   func decode<Value: Decodable>(_ type: Value.Type = Value.self) throws -> Value {
     switch self {
-    case .json(let data): return try CoreCoding.decoder.decode(type, from: data)
-    case .undefined: return try CoreCoding.decoder.decode(type, from: Data("null".utf8))
+    case .json(let data): return try CoreCoding.decode(type, from: data)
+    case .undefined: return try CoreCoding.decode(type, from: Data("null".utf8))
     case .bytes(let data):
       guard let bytes = data as? Value else {
         throw CoreError(name: "TypeError", message: "The core gave bytes, not a \(type)")
@@ -35,7 +36,7 @@ enum CoreArgument: Sendable {
   case asyncFunction(@Sendable ([CoreValue]) async throws -> CoreArgument)
 
   static func value(_ value: some Encodable) throws -> CoreArgument {
-    .json(try CoreCoding.encoder.encode(value))
+    .json(try CoreCoding.encode(value))
   }
 
   /// A function that only listens.
@@ -64,28 +65,30 @@ struct CoreError: Error, Equatable, Sendable, LocalizedError {
 
 /// JSON as the core writes it: a date is what `Date.toISOString` gives.
 enum CoreCoding {
-  static let decoder: JSONDecoder = {
-    let decoder = JSONDecoder()
-    decoder.dateDecodingStrategy = .custom { decoder in
-      let value = try decoder.singleValueContainer()
-      let text = try value.decode(String.self)
-      guard let date = date(text) else {
-        throw DecodingError.dataCorruptedError(
-          in: value, debugDescription: "\(text) is no ISO 8601 date")
+  static func decode<Value: Decodable>(
+    _ type: Value.Type = Value.self, from data: Data
+  ) throws -> Value {
+    try OrderedJSON.decode(type, from: data) { decoder in
+      decoder.dateDecodingStrategy = .custom { decoder in
+        let value = try decoder.singleValueContainer()
+        let text = try value.decode(String.self)
+        guard let date = date(text) else {
+          throw DecodingError.dataCorruptedError(
+            in: value, debugDescription: "\(text) is no ISO 8601 date")
+        }
+        return date
       }
-      return date
     }
-    return decoder
-  }()
+  }
 
-  static let encoder: JSONEncoder = {
-    let encoder = JSONEncoder()
-    encoder.dateEncodingStrategy = .custom { date, encoder in
-      var value = encoder.singleValueContainer()
-      try value.encode(text(date))
+  static func encode(_ value: some Encodable) throws -> Data {
+    try OrderedJSON.encode(value) { encoder in
+      encoder.dateEncodingStrategy = .custom { date, encoder in
+        var value = encoder.singleValueContainer()
+        try value.encode(text(date))
+      }
     }
-    return encoder
-  }()
+  }
 
   private static let withFraction = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
   private static let withoutFraction = Date.ISO8601FormatStyle()

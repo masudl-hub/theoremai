@@ -52,7 +52,9 @@ public struct Disclosure<Header: View, Content: View>: View {
 
   public var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Button { isExpanded.toggle() } label: {
+      Button {
+        isExpanded.toggle()
+      } label: {
         HStack(spacing: theme.space(1.5)) {
           header
           IconView(.chevronDown, size: 10)
@@ -65,9 +67,9 @@ public struct Disclosure<Header: View, Content: View>: View {
         .touchTarget()
       }
       .buttonStyle(PressableRowStyle())
-      // The system's own group says whether it is open, in the reader's language.
+      // The system's own group drops a press here, so a switch says whether it is open.
       .accessibilityRepresentation {
-        DisclosureGroup(isExpanded: $isExpanded) {} label: { header }
+        Toggle(isOn: $isExpanded) { header }
       }
       if isMounted || isExpanded {
         FoldLayout(share: share) { content() }

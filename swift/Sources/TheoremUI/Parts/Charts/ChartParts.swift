@@ -36,33 +36,40 @@ extension ChartColors {
 }
 
 /// The frame of a chart: its title and headline number, over the chart.
-public struct ChartCard<Content: View>: View {
+public struct ChartCard<Aside: View, Content: View>: View {
   private let title: String
   private let detail: String?
   private let value: String?
   private let note: String?
+  private let aside: Aside
   private let content: Content
   @Environment(\.theoremTheme) private var theme
 
-  /// `value` is the number the chart is about, and `note` says what it is.
+  /// `value` is the number the chart is about, and `note` says what it is. `aside` stands beside
+  /// the title, such as a button that changes the chart.
   public init(
     title: String, detail: String? = nil, value: String? = nil, note: String? = nil,
-    @ViewBuilder content: () -> Content
+    @ViewBuilder aside: () -> Aside, @ViewBuilder content: () -> Content
   ) {
     self.title = title
     self.detail = detail
     self.value = value
     self.note = note
+    self.aside = aside()
     self.content = content()
   }
 
   public var body: some View {
     VStack(alignment: .leading, spacing: theme.space(3)) {
       VStack(alignment: .leading, spacing: theme.space(1)) {
-        Text(verbatim: title)
-          .typeStyle(theme.type.supporting)
-          .foregroundStyle(theme.colors.textSecondary)
-          .accessibilityAddTraits(.isHeader)
+        HStack(alignment: .firstTextBaseline, spacing: theme.space(2)) {
+          Text(verbatim: title)
+            .typeStyle(theme.type.supporting)
+            .foregroundStyle(theme.colors.textSecondary)
+            .accessibilityAddTraits(.isHeader)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          aside
+        }
         if let detail {
           Text(verbatim: detail)
             .typeStyle(theme.type.supporting)
@@ -70,18 +77,14 @@ public struct ChartCard<Content: View>: View {
             .lineLimit(2)
         }
         if let value {
-          HStack(alignment: .firstTextBaseline, spacing: theme.space(2)) {
-            Text(verbatim: value)
-              .typeStyle(theme.type.figure, tabular: true)
-              .foregroundStyle(theme.charts.clear)
-              .lineLimit(1)
-              .minimumScaleFactor(0.5)
-              .layoutPriority(1)
-            if let note {
-              Text(verbatim: note)
-                .typeStyle(theme.type.supporting)
-                .foregroundStyle(theme.colors.textSecondary)
-                .lineLimit(2)
+          ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: theme.space(2)) {
+              figure(value).lineLimit(1)
+              noteText?.lineLimit(1)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+              figure(value).fixedSize(horizontal: false, vertical: true)
+              noteText
             }
           }
           .accessibilityElement(children: .combine)
@@ -96,7 +99,32 @@ public struct ChartCard<Content: View>: View {
     .overlay(shape.strokeBorder(theme.colors.border))
   }
 
+  private func figure(_ value: String) -> some View {
+    Text(verbatim: value)
+      .typeStyle(theme.type.figure, tabular: true)
+      .foregroundStyle(theme.charts.clear)
+  }
+
+  private var noteText: (some View)? {
+    note.map {
+      Text(verbatim: $0)
+        .typeStyle(theme.type.supporting)
+        .foregroundStyle(theme.colors.textSecondary)
+    }
+  }
+
   private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: theme.radius.page) }
+}
+
+extension ChartCard where Aside == EmptyView {
+  public init(
+    title: String, detail: String? = nil, value: String? = nil, note: String? = nil,
+    @ViewBuilder content: () -> Content
+  ) {
+    self.init(
+      title: title, detail: detail, value: value, note: note, aside: { EmptyView() },
+      content: content)
+  }
 }
 
 /// Charts beside one another where they fit, and under one another where they do not.
@@ -119,9 +147,12 @@ public struct ChartGrid<Content: View>: View {
 /// The square that names a fill.
 struct ChartSwatch: View {
   let style: AnyShapeStyle
+  @TypeGrowth(relativeTo: .footnote) private var growth: CGFloat
 
   var body: some View {
     RoundedRectangle(cornerRadius: 2).fill(style).frame(width: 10, height: 10)
+      // Keeps to the middle of the capitals as they grow.
+      .alignmentGuide(.firstTextBaseline) { [growth] in $0[.bottom] + 4.5 * (growth - 1) }
       .accessibilityHidden(true)
   }
 }
@@ -154,23 +185,42 @@ struct ChartKey: View {
   }
 
   private func row(_ entry: Entry, isWide: Bool) -> some View {
-    HStack(spacing: theme.space(1.5)) {
+    HStack(alignment: .firstTextBaseline, spacing: theme.space(1.5)) {
       ChartSwatch(style: entry.style)
-      Text(verbatim: entry.name)
-        .typeStyle(theme.type.supporting)
-        .foregroundStyle(theme.colors.textSecondary)
-        .lineLimit(1)
-      if let value = entry.value {
-        if isWide { Spacer(minLength: theme.space(2)) }
-        Text(verbatim: value)
-          .typeStyle(theme.type.supporting, tabular: true)
-          .foregroundStyle(theme.colors.text)
-          .lineLimit(1)
-          .layoutPriority(1)
+      if isWide {
+        ViewThatFits(in: .horizontal) {
+          HStack(alignment: .firstTextBaseline, spacing: theme.space(2)) {
+            name(entry).lineLimit(1)
+            Spacer(minLength: 0)
+            value(entry)
+          }
+          VStack(alignment: .leading, spacing: 0) {
+            name(entry)
+            value(entry)
+          }
+        }
+      } else {
+        name(entry).lineLimit(1)
+        value(entry).layoutPriority(1)
       }
     }
     .opacity(entry.isQuiet ? 0.4 : 1)
     .accessibilityElement(children: .combine)
+  }
+
+  private func name(_ entry: Entry) -> some View {
+    Text(verbatim: entry.name)
+      .typeStyle(theme.type.supporting)
+      .foregroundStyle(theme.colors.textSecondary)
+  }
+
+  @ViewBuilder private func value(_ entry: Entry) -> some View {
+    if let value = entry.value {
+      Text(verbatim: value)
+        .typeStyle(theme.type.supporting, tabular: true)
+        .foregroundStyle(theme.colors.text)
+        .lineLimit(1)
+    }
   }
 }
 

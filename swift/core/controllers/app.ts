@@ -5,7 +5,13 @@
  * @module
  */
 
-import type { HttpOptions, PageToolResult, PageTools } from '../../../web/src/client/index.ts';
+import {
+  type ClientTurnEvent,
+  clientFailure,
+  type HttpOptions,
+  type PageToolResult,
+  type PageTools,
+} from '../../../web/src/client/index.ts';
 import { withFiles } from '../files.ts';
 import type { StateChange } from './emitter.ts';
 
@@ -53,6 +59,20 @@ export class App {
   /** A listener for the core, or none when the app does not listen: some change what the core does. */
   listener<Value>(has: readonly string[], name: string): ((value: Value) => void) | undefined {
     return has.includes(name) ? (value) => this.tell(name, value) : undefined;
+  }
+
+  /** The listener of a reply's events. JSON has no words for an `Error`, so a `malformed` one says its failure. */
+  turnEvents(has: readonly string[]): ((event: ClientTurnEvent) => void) | undefined {
+    const tell = this.listener<unknown>(has, 'onTurnEvent');
+    return (
+      tell &&
+      ((event) =>
+        tell(
+          event.type === 'malformed'
+            ? { type: event.type, failure: clientFailure(event.error) }
+            : event,
+        ))
+    );
   }
 
   /** The page tools, by the names the app has. What each does after its answer, it does by itself. */

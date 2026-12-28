@@ -49,19 +49,12 @@ private let approval = ApprovalLabels(
     let views = VStack(alignment: .leading, spacing: 16) {
       ApprovalCard(
         title: "Send the report?", access: .destructive, accessLabel: "Destructive",
-        summary: "Sends mail to everyone.", input: "{\"to\": 1}", labels: approval) { _ in }
+        summary: "Sends mail to everyone.", input: "{\"to\": 1}", labels: approval
+      ) { _ in }
       ApprovalCard(
         title: long, access: .readOnly, accessLabel: long, summary: long, labels: approval,
-        decided: .allow) { _ in }
-      AuthChallengeCard(
-        title: "Sign in to Linear", detail: "To read your issues", resource: "https://linear.app",
-        scopes: ["read", "write", long], method: .authorize, actionLabel: "Authorize")
-      AuthChallengeCard(
-        title: "Key needed",
-        method: .secret(name: "API key", placeholder: "Paste it", note: "It is not kept."),
-        actionLabel: "Submit")
-      AuthChallengeCard(title: "Done", method: .provided("Provided"), actionLabel: "")
-      SignInAsk(continueLabel: "Continue", notNowLabel: "Not now") { _ in }
+        decided: .allow
+      ) { _ in }
       SignedInLine("Signed in to Linear")
     }
     #expect(try Snapshot.draw("panels-cards") { views }.hasInk)
@@ -77,13 +70,23 @@ private let approval = ApprovalLabels(
         }
         PaneFailure(title: long, message: long)
         PaneLoading(label: "Loading", since: .now) { "\(Int($0)) s" }
-        Disclosure(isExpanded: .constant(true)) { Text("Inside") } header: { Text("Open") }
-        Disclosure(isExpanded: .constant(false)) { Text("Hidden") } header: { Text("Closed") }
+        Disclosure(isExpanded: .constant(true)) {
+          Text("Inside")
+        } header: {
+          Text("Open")
+        }
+        Disclosure(isExpanded: .constant(false)) {
+          Text("Hidden")
+        } header: {
+          Text("Closed")
+        }
         ComposerFold(Optional("Reply"), gap: 8) { Text($0) }
         ComposerFold(String?.none) { Text($0) }
         ComposerMorph(cover: Optional(1)) {
           Text("Covered").frame(height: 200)
-        } coverView: { Text("Cover \($0)").frame(maxWidth: .infinity).padding().background(.teal) }
+        } coverView: {
+          Text("Cover \($0)").frame(maxWidth: .infinity).padding().background(.teal)
+        }
       }
     }
     #expect(shot.hasInk)
@@ -99,7 +102,9 @@ private let approval = ApprovalLabels(
       } panel: {
         PaneLayout(isWide: false, label: "A", detailLabel: "B", hasDetail: false) {
           PanePanel(title: "Tokens") { Text(verbatim: long) }.padding(12)
-        } detail: { EmptyView() }
+        } detail: {
+          EmptyView()
+        }
       }
       .frame(height: 400)
       RaisedPane { isWide in

@@ -127,9 +127,9 @@ private final class FakeCamera: CameraHardware {
   func newest() -> CVPixelBuffer? { state.withLockUnchecked { $0.picture } }
 
   func wait(_ enough: @escaping ([String]) -> Bool) async throws {
-    let end = ContinuousClock.now + .seconds(5)
+    var patience = Patience(.seconds(5))
     while !enough(log) {
-      guard ContinuousClock.now < end else { throw Late(what: "\(log)") }
+      guard await patience.lasts() else { throw Late(what: "\(log)") }
       try await Task.sleep(for: .milliseconds(2))
     }
   }

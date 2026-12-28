@@ -42,6 +42,25 @@ npm publish --dry-run --access public --tag ci-validate
 
 The required `publish-dry-run` job in CI runs the JSR and npm dry runs on every pull request.
 
+## Change the Swift package
+
+The package in `swift/` runs the client code of `web/` and `react/` inside an app. Its types are generated. Its screens are written by hand in SwiftUI. You need a Mac with Xcode.
+
+| If you change | Run |
+| --- | --- |
+| A schema of the wire | `deno task swift-wire` |
+| A type, a helper or a label that Swift uses | `deno task swift-client` |
+| `swift/core/`, or client code in `web/` or `react/` | `deno task swift:build`, before the Swift tests |
+| A scenario in `tests/scenarios/` | `deno task scenarios`, then `npx biome check --write swift/scenarios` |
+
+Then run the checks:
+
+- `deno task swift:core` plays each shared scenario in Apple's JavaScript engine. It takes about one minute.
+- `cd swift && swift test` runs the Swift tests, which play the same scenarios through the Swift API.
+- `deno task swift-parity` compares `swift/parity.json` with the public names of `web/client` and `react`. It prints each name that the file lacks, and each name that is gone. In the file, write what Swift has for the name, or why it has nothing.
+
+No check compares the layout of a SwiftUI screen with its React screen. If you change a React screen, change the Swift screen in the same commit.
+
 ## Run the security scans locally
 
 CI runs the same scans in the `Security` and `Mutation testing` workflows. Snyk scans the repo through its GitHub integration instead, on its own schedule and on each pull request. It reads the `.snyk` policy at the root. Run Snyk locally only when you change dependencies or the policy, because each local test counts against the account's test quota.

@@ -26,7 +26,10 @@ import Foundation
 
   /// Something for the developer that no screen shows.
   public enum Report: Hashable, Sendable {
-    case debug(String), info(String), warning(String), error(String)
+    case debug(String)
+    case info(String)
+    case warning(String)
+    case error(String)
     /// A fault of the app or of Theorem: nobody waited for the call that failed.
     case uncaught(String)
   }
@@ -43,13 +46,13 @@ import Foundation
   ///   - credentials: whether requests carry the app's cookies.
   ///   - isInspectable: lets Safari's Web Inspector look into the client core. Leave it off in an
   ///     app that ships.
-  ///   - report: hears what no screen shows. Left out, it goes to the system log.
   ///   - headers: gives the headers of a request, such as the person's token, right before each one.
+  ///   - report: hears what no screen shows. Left out, it goes to the system log.
   public convenience init(
     baseURL: URL, endpoints: Endpoints = Endpoints(),
     credentials: Client.Credentials = .sameOrigin, isInspectable: Bool = false,
-    report: (@Sendable (Report) -> Void)? = nil,
-    headers: (@Sendable () async throws -> [String: String])? = nil
+    headers: (@Sendable () async throws -> [String: String])? = nil,
+    report: (@Sendable (Report) -> Void)? = nil
   ) {
     let camera = CameraPreview()
     let tell: @Sendable (CoreReport) -> Void

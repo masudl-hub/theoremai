@@ -1,9 +1,9 @@
 import { assertEquals } from '@std/assert';
+import type { ToolCall } from '@theoremjs/agents/interface';
 import {
   hostCallFailure,
   hostCallStatus,
   hostConsoleView,
-  type ToolCall,
 } from '../../web/src/client/host-call.ts';
 
 const callIn = (state: unknown) => ({ state }) as unknown as ToolCall;

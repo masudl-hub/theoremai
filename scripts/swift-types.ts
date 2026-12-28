@@ -355,8 +355,10 @@ export class Types {
         return { string: 'String', boolean: 'Bool', number: 'Int' }[typeof shape.value as 'string'];
       case 'array':
         return `[${this.type(shape.of)}]`;
-      case 'map':
-        return `[String: ${this.type(shape.of)}]`;
+      case 'map': {
+        const of = this.type(shape.of);
+        return of === 'JSONValue' ? 'JSONObject' : `[String: ${of}]`;
+      }
       case 'nullable':
         return `${this.type(shape.of)}?`;
       default: {
@@ -557,7 +559,7 @@ function kindName(kind: Shape): string {
 
 /** The names Swift and this module already use. */
 const SWIFT_TYPES = new Set(
-  'Any Array Bool Character Codable Data Date Decoder Dictionary Double Encoder Error Float Hashable Int JSONValue Key Never Optional Result Self Sendable Set String Task Type URL Void'.split(
+  'Any Array Bool Character Codable Data Date Decoder Dictionary Double Encoder Error Float Hashable Int JSONObject JSONValue Key Never Optional Result Self Sendable Set String Task Type URL Void'.split(
     ' ',
   ),
 );

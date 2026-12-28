@@ -78,7 +78,9 @@ final class Core: @unchecked Sendable {
   /// it ends.
   private var running: [Int: any HostedWork] = [:]
   private var replies: [Int: CoreReply] = [:]
-  private var promises: [Int: (task: Task<Void, Never>, resolve: JSValue, reject: JSValue)] = [:]
+  /// What the core waits for the app to answer.
+  private(set) var promises: [Int: (task: Task<Void, Never>, resolve: JSValue, reject: JSValue)] =
+    [:]
   private var nextId = 1
   private var alarm: (id: Int, ring: JSValue, task: Task<Void, Never>?)?
   private var thrown: JSValue?

@@ -379,6 +379,59 @@ Deno.test("a failure, a hold, the host's notice and what a send refused have no 
   await sent.close();
 });
 
+Deno.test('under a hold whose words the person hid, a refused file and a failed voice note show, and dismiss', async () => {
+  for (const layout of ['row', 'stacked']) {
+    const held = { message: 'No messages left today.' };
+    const drawn = await dismissible({ layout, held, hiddenHold: held, pendingFiles: [LEAF] });
+    assertEquals(drawn.shown(), null);
+    await drawn.attach(NOT_TAKEN);
+    const file = drawn.shown();
+    assert(file && file !== held.message);
+    await drawn.dismiss();
+    assertEquals(drawn.shown(), null);
+    await drawn.record();
+    const voice = drawn.shown();
+    assert(voice && voice !== file && voice !== held.message);
+    await drawn.dismiss();
+    assertEquals(drawn.shown(), null);
+    await drawn.close();
+  }
+});
+
+Deno.test('a hidden hold still sends nothing, and a new hold with the same words shows them', async () => {
+  const held = { message: 'No messages left today.' };
+  const heard: string[] = [];
+  const draft = {
+    phase: 'idle',
+    draftText: 'One more question',
+    hiddenHold: held,
+    onSubmit: () => heard.push('sent'),
+    onHeldSubmit: () => heard.push('held'),
+  };
+  const hidden = await row({ ...draft, held });
+  // why: Compared as values, a failure would print the whole document.
+  assert(!hidden.status());
+  const send = hidden.host.querySelector<HTMLButtonElement>('button[aria-label="Send"]');
+  assertEquals(send?.getAttribute('aria-disabled'), 'true');
+  await act(() => send?.click());
+  assertEquals(heard, ['held']);
+  await hidden.close();
+  const again = await row({ ...draft, held: { ...held } });
+  assertEquals(again.status()?.textContent, held.message);
+  await again.close();
+});
+
+Deno.test("the host's notice shows under a hidden hold", async () => {
+  const held = { message: 'Held.' };
+  const drawn = await row({
+    held,
+    hiddenHold: held,
+    notice: { type: 'warning', message: 'Notice.' },
+  });
+  assertEquals(drawn.status()?.textContent, 'Notice.');
+  await drawn.close();
+});
+
 Deno.test("dismiss leaves what a send refused, which is the host's to clear", async () => {
   const drawn = await dismissible({ issues: [ISSUE] });
   const words = drawn.shown();

@@ -68,7 +68,7 @@ import { tabFills } from './lib/tab-fills.ts';
 export const LABEL_COLUMN = 96;
 
 /** What a row says about its field: the catalog entry at `path`, or `meta` in its place. */
-interface Described {
+export interface Described {
   /** The field's place in the profile: its catalog path, which also finds where the files set it. */
   path: string;
   /**
@@ -1286,25 +1286,16 @@ export function NamesRow({
   const status = useFieldStatus()(field);
   const { required, unset } = presence({ path, meta });
   return (
-    <InspectorRow
-      label={label}
-      path={path}
-      meta={meta}
-      isRequired={required}
-      hasIssue={status !== undefined}
-      hasNote={Boolean(status?.message)}
-    >
-      <StackItem size="fill">
-        <NamesInput
-          label={label}
-          status={status}
-          value={value}
-          placeholder={placeholder ?? unset}
-          isDisabled={isDisabled}
-          disabledMessage={disabledMessage}
-          onChange={onChange}
-        />
-      </StackItem>
-    </InspectorRow>
+    <FillRow label={label} path={path} meta={meta} required={required} status={status}>
+      <NamesInput
+        label={label}
+        status={status}
+        value={value}
+        placeholder={placeholder ?? unset}
+        isDisabled={isDisabled}
+        disabledMessage={disabledMessage}
+        onChange={onChange}
+      />
+    </FillRow>
   );
 }

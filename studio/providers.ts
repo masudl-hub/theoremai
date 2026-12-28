@@ -418,77 +418,80 @@ interface FieldsScope {
   unset?: string;
 }
 
-function fieldsOf(node: OptionSchema, { prefix, held, unset }: FieldsScope): ProtocolOptionField[] {
+function fieldsOf(node: OptionSchema, scope: FieldsScope): ProtocolOptionField[] {
   return Object.entries(node.properties ?? {}).flatMap(([name, property]) => {
-    const path = prefix ? `${prefix}.${name}` : name;
+    const path = scope.prefix ? `${scope.prefix}.${name}` : name;
     const needed = node.required?.includes(name) ?? false;
-    const required = held && needed;
+    const required = scope.held && needed;
     if (property.type === 'object' && property.properties)
       return fieldsOf(property, {
         prefix: path,
         held: required,
-        unset: property.unset ?? (needed ? unset : undefined),
+        unset: property.unset ?? (needed ? scope.unset : undefined),
       });
-    // A setting its optional group needs is required once another setting of the group is set.
-    const others = Object.keys(node.properties ?? {}).filter((other) => other !== name);
-    const presence: Pick<FieldMeta, 'required' | 'unset'> = !needed
-      ? {}
-      : required
-        ? { required: true }
-        : {
-            unset,
-            ...(others.length
-              ? { required: `when ${others.map(optionLabel).join(' or ')} is set` }
-              : {}),
-          };
-    const base = { path, label: optionLabel(name), required };
-    const meta = (type: string, choices?: ProtocolOptionField['choices']) =>
-      metaOf(property, type, presence, choices);
-    const literals = property.anyOf?.filter(
-      (choice): choice is OptionSchema & { const: string | number } =>
-        typeof choice.const === 'string' || typeof choice.const === 'number',
-    );
-    const literalChoices = literals?.map((choice) => choice.const);
-    if (property.enum?.every((value) => typeof value === 'string')) {
-      const choices = property.enum.map((value) => {
-        const description = property.optionDescriptions?.[value as string];
-        return { value: value as string, ...(description ? { description } : {}) };
-      });
-      return [{ ...base, kind: 'choice' as const, choices, meta: meta('string', choices) }];
-    }
-    if (
-      literalChoices &&
-      literalChoices.length === property.anyOf?.length &&
-      literalChoices.length > 0
-    ) {
-      const numeric = literalChoices.every((value) => typeof value === 'number');
-      if (numeric || literalChoices.every((value) => typeof value === 'string')) {
-        const choices = (literals ?? []).map((choice) => ({
-          value: String(choice.const),
-          ...(choice.title ? { label: choice.title } : {}),
-          ...(choice.description ? { description: choice.description } : {}),
-        }));
-        return [
-          {
-            ...base,
-            kind: 'choice' as const,
-            choices,
-            meta: meta(numeric ? 'number' : 'string', choices),
-            ...(numeric ? { choiceType: 'number' as const } : {}),
-          },
-        ];
-      }
-    }
-    if (property.type === 'boolean')
-      return [{ ...base, kind: 'boolean' as const, meta: meta('boolean') }];
-    if (property.type === 'array' && property.items?.type === 'string')
-      return [{ ...base, kind: 'names' as const, meta: meta('string[]') }];
-    if (property.type === 'string')
-      return [{ ...base, kind: 'text' as const, meta: meta('string') }];
-    if (property.type === 'number' || property.type === 'integer')
-      return [{ ...base, kind: 'number' as const, meta: meta('number') }];
-    return [];
+    const row = rowOf(property);
+    if (!row) return [];
+    const { type, ...held } = row;
+    const presence = needed ? presenceOf(node, name, scope) : {};
+    const meta = metaOf(property, type, presence, held.choices);
+    return [{ path, label: optionLabel(name), required, ...held, meta }];
   });
+}
+
+/** When a setting its group needs must be set: always, or once another setting of an optional group is. */
+function presenceOf(
+  node: OptionSchema,
+  name: string,
+  { held, unset }: FieldsScope,
+): Pick<FieldMeta, 'required' | 'unset'> {
+  if (held) return { required: true };
+  const others = Object.keys(node.properties ?? {}).filter((other) => other !== name);
+  if (others.length === 0) return { unset };
+  return { unset, required: `when ${others.map(optionLabel).join(' or ')} is set` };
+}
+
+/** How a row holds a setting, and the type its entry shows. */
+type OptionRow = Pick<ProtocolOptionField, 'kind' | 'choices' | 'choiceType'> & { type: string };
+
+const PLAIN_ROWS: Record<string, OptionRow> = {
+  boolean: { kind: 'boolean', type: 'boolean' },
+  string: { kind: 'text', type: 'string' },
+  number: { kind: 'number', type: 'number' },
+  integer: { kind: 'number', type: 'number' },
+};
+
+/** The row for a setting, or none when a row cannot hold it. */
+function rowOf(property: OptionSchema): OptionRow | undefined {
+  const choice = enumRow(property) ?? literalRow(property);
+  if (choice) return choice;
+  if (property.type === 'array')
+    return property.items?.type === 'string' ? { kind: 'names', type: 'string[]' } : undefined;
+  return PLAIN_ROWS[property.type ?? ''];
+}
+
+function enumRow({ enum: values, optionDescriptions }: OptionSchema): OptionRow | undefined {
+  if (!values?.every((value) => typeof value === 'string')) return undefined;
+  const choices = values.map((value) => {
+    const description = optionDescriptions?.[value];
+    return { value, ...(description ? { description } : {}) };
+  });
+  return { kind: 'choice', type: 'string', choices };
+}
+
+/** A union of named values, all text or all numbers. */
+function literalRow({ anyOf = [] }: OptionSchema): OptionRow | undefined {
+  const values = anyOf.map((choice) => choice.const);
+  if (values.length === 0) return undefined;
+  const numeric = values.every((value) => typeof value === 'number');
+  if (!numeric && !values.every((value) => typeof value === 'string')) return undefined;
+  const choices = anyOf.map((choice) => ({
+    value: String(choice.const),
+    ...(choice.title ? { label: choice.title } : {}),
+    ...(choice.description ? { description: choice.description } : {}),
+  }));
+  return numeric
+    ? { kind: 'choice', type: 'number', choices, choiceType: 'number' }
+    : { kind: 'choice', type: 'string', choices };
 }
 
 /** An option's name as a row labels it: `persistViaInteractionId` is Persist via interaction id. */

@@ -69,7 +69,8 @@ The host cancels them before it starts the new reply.
 
 The transport validates each turn line or live envelope against the schema for its kind.
 It reports an unknown kind as `unsupported`.
-It reports invalid JSON, a missing kind, or an invalid known kind as `malformed`.
+It reads past what a later host added. It leaves out a field, a word or a kind of block that it does not know, with the smallest value that needs it.
+It reports invalid JSON, a missing kind, or an invalid known kind as `malformed`. So it does with a line that cannot do without an unknown word.
 The resulting `bad_response` diagnostic names the failure, not the malformed value.
 The reply or live call continues without that part.
 

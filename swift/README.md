@@ -18,7 +18,7 @@ The **client core** is the same code that the web packages use. The package incl
 ## Requirements
 
 - iOS 17 or macOS 14, and Swift 6.
-- A host of the same Theorem version as this package.
+- A host of the same Theorem version as this package, or a later one that still [accepts this version](https://github.com/masudl-hub/theoremai/blob/main/web/README.md#ship-an-app-apart-from-its-server).
 - For voice, `NSMicrophoneUsageDescription` in the app's `Info.plist`. For photos and video from the camera, `NSCameraUsageDescription`. iOS closes an app that asks for either without its text.
 - For a call that goes on in the background, the background mode `audio`.
 
@@ -287,3 +287,5 @@ A profile is not such a value. Its models and effort levels are Swift dictionari
 | `deno task swift:core` | Runs the shared scenarios in JavaScriptCore on a Mac |
 
 Run `swift test` in the `swift` folder for the tests of the package. `tests/scripts/swift-theme.test.ts` fails when the Swift theme and the web theme differ.
+
+Before you change what the server sends, read [Keep installed apps working](old-app/README.md).

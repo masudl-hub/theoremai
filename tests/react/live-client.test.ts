@@ -192,7 +192,11 @@ Deno.test('a malformed envelope or gate arrives as malformed', () => {
     operationId: 'call_1',
     status: 'complete',
   });
-  assertBadEnvelope({ type: 'error', errorKind: 'secret-value' });
+});
+
+Deno.test('an error of a kind the client does not know arrives as an error without its kind', () => {
+  const read = readEnvelope({ type: 'error', error: 'it broke', errorKind: 'secret-value' });
+  assertEquals(read, { type: 'error', error: 'it broke' });
 });
 
 Deno.test("a malformed event arrives as malformed in its place; the envelope's other events stand", () => {

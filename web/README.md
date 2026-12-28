@@ -1181,6 +1181,7 @@ const call = new LiveSessionClient({ sendWireVersion: true });
 - Each request then carries the `x-theorem-wire` header, and a live call's open message carries `wire`.
 - When the server no longer accepts that version, the request fails with kind `unsupported`. The wording is the label `session.app_outdated`, which asks the person to update the app.
 - An app that is newer than the server is accepted. So is a request with no version.
+- An app that is older than the server reads past what the server added. It leaves out a field, a word or a kind of block that it does not know, and shows the rest.
 - `sendWireVersion` is off by default. If a browser page calls a server on another origin, that server must allow the `x-theorem-wire` header first.
 - If that server is on another origin, expose the `x-theorem-keep-alive` header too. Without it, the page cannot tell a quiet stream from a lost one.
 

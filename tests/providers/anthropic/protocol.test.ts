@@ -278,7 +278,7 @@ Deno.test('anthropicMessages keeps withdrawn tools on an answer-only step, so th
   const { body } = await secondStep((request) => ({
     ...request,
     wireTools: [],
-    withdrawnTools: [WEATHER],
+    declaredTools: [WEATHER],
   }));
   assertEquals(
     (body.tools as JsonObject[]).map((tool) => tool.name),

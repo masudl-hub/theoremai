@@ -35,6 +35,7 @@ function chat(
     fails?: 'refused' | 'tool_use';
   },
   lastStep?: number,
+  toolFailures?: number,
 ) {
   const now: { compact: boolean; system?: string; summarySystem?: string } = { compact: false };
   const scope = createKernelScope();
@@ -133,7 +134,10 @@ function chat(
         maxBytes: 1_000,
         maxTurnBytes: 2_000,
       },
-      tools: { allow: ['weather', 'ask_user_question', 'film', 'record', 'glance'] },
+      tools: {
+        allow: ['weather', 'ask_user_question', 'film', 'record', 'glance'],
+        ...(toolFailures ? { loopGuard: { toolFailures } } : {}),
+      },
       ...(outputs ? { outputs } : {}),
       maxSteps: lastStep ?? 4,
       turnBehaviour: {
@@ -350,6 +354,34 @@ Deno.test('Claude keeps its thinking behind a summary of a turn that answered on
   const [kept, replies] = thinkingOf(bodies);
   assertEquals(kept, replies - 1);
 });
+
+for (const structured of [false, true]) {
+  Deno.test(`Claude keeps its thinking when the loop guard closes a tool, structured ${structured}`, async () => {
+    const { bodies, say } = chat(
+      [
+        { calls: [['weather', { city: 'Atlantis' }]] },
+        { calls: [['weather', { city: 'Oslo' }]] },
+        structured ? { calls: [['final_answer', { degrees: 4 }]] } : { text: 'I could not look.' },
+      ],
+      structured ? { structured: 'degrees' } : undefined,
+      undefined,
+      undefined,
+      1,
+    );
+    const events = await say('Atlantis?');
+    assertEquals(stopsOf([events]), ['completed']);
+    assertEquals(warningsOf(events), []);
+    const refused = events.flatMap((event) =>
+      event.type === 'tool' && event.tool.phase === 'error' ? [event.tool.failure?.code] : [],
+    );
+    assertEquals(refused.at(-1), 'tool_failing');
+    assertEquals(refused.length, 2);
+    assertEquals(bodies[1]?.tools, bodies[0]?.tools);
+    assertEquals(bodies[2]?.tools, bodies[0]?.tools);
+    assertEquals('tool_choice' in (bodies[1] ?? {}), false);
+    assertEquals(thinkingOf(bodies), [2, 2]);
+  });
+}
 
 Deno.test('a call Claude makes on its last step to a tool taken away never runs', async () => {
   const { bodies, say } = chat(

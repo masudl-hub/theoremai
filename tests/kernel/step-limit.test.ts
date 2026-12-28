@@ -89,7 +89,7 @@ Deno.test("atStepLimit 'answer' sends the last step without tools, so the turn a
     ],
   );
   assertEquals(
-    requests.map((request) => request.withdrawnTools?.map((tool) => tool.name)),
+    requests.map((request) => request.declaredTools?.map((tool) => tool.name)),
     [undefined, undefined, ['fetch_sensor']],
   );
   assertEquals(

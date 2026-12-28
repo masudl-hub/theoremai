@@ -2000,7 +2000,7 @@ placeholder, or a placeholder the key never fills in.
 | Last step | `turn.last_step` (the request's last words when `atStepLimit: 'answer'` takes the tools away) | labels |
 | Compaction | `compaction.request` (what the compactor is asked), `compaction.provider_request` (what the provider is asked under `writer: 'provider'`) | labels |
 | Composer | `composer.model`, `composer.effort` (the pickers' titles) | labels |
-| Tools | `tool.*` (model-facing), such as `tool.not_offered` (the model called a tool on a step that can only answer); `tool.completed_hidden` | labels |
+| Tools | `tool.*` (model-facing), such as `tool.not_offered` (the model called a tool on a step that can only answer), and `tool.same_call` and `tool.failing` (what `tools.loopGuard` refuses); `tool.completed_hidden` | labels |
 | Sign-in | `sign_in.link` (the channel line with `{link}`), `sign_in.pending`, `sign_in.done`, `sign_in.declined`, `sign_in.expired`, `sign_in.out_of_scope` — each names `{service}` | labels |
 
 Every detector of Theorem's has a `detect.hint.<detector>` key, such as

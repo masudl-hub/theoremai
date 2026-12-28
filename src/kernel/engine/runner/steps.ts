@@ -35,9 +35,9 @@ import {
   shownToolArguments,
   type ToolStageSupport,
 } from '../../tools/execute.ts';
-import { recordTurnCall } from '../../tools/loop-guard.ts';
+import { closedTools, recordTurnCall } from '../../tools/loop-guard.ts';
 import { formatToolResult } from '../../tools/model-text.ts';
-import { profileToolsParallel } from '../../tools/resolve.ts';
+import { profileToolsParallel, profileToolsSpec } from '../../tools/resolve.ts';
 import type { ModelToolResult, ToolCallEvent, ToolCallRequest } from '../../tools/types.ts';
 import { isReplyEvent, type ReasoningPart } from '../../turn-events.ts';
 import type {
@@ -77,19 +77,6 @@ function isStepLimitReached(step: number, maxSteps: number): boolean {
   return maxSteps > 0 && step >= maxSteps;
 }
 
-/** The step's generation: the turn's history so far, and no tools when the step must answer. */
-function generationForProviderStep(
-  generation: ResolvedGeneration,
-  state: StepExecutionState,
-  answerOnly: boolean,
-): ResolvedGeneration {
-  // why: A stage can put a builtin on the list mid-turn, and that replaces the snapshot's array.
-  const { builtins } = generation.tools;
-  const forStep = { ...generation, builtins, history: modelHistory(state) };
-  if (!answerOnly) return forStep;
-  return { ...forStep, builtins: [], tools: { ...generation.tools, wire: [] } };
-}
-
 /**
  * True on the last step `maxSteps` allows, for a profile whose `atStepLimit` is `'answer'` and a
  * turn that has tools to take away. A request for the provider's own summary keeps its tools.
@@ -102,6 +89,48 @@ function isAnswerOnlyStep(profile: Profile, generation: ResolvedGeneration, step
     profile.turnBehaviour?.atStepLimit === 'answer' &&
     isStepLimitReached(step, generation.maxSteps ?? 0)
   );
+}
+
+/** What one step's request carries of the turn's tools. */
+interface StepTools {
+  /** The step is the turn's last and must answer, so every tool is withdrawn from it. */
+  mustAnswer: boolean;
+  builtins: ResolvedGeneration['builtins'];
+  /** The tools the model may call in the step. */
+  wire: ResolvedGeneration['tools']['wire'];
+  /** The turn's whole list, when the step withdraws any of it (`ModelRequest.declaredTools`). */
+  declared?: ResolvedGeneration['tools']['wire'];
+}
+
+/**
+ * The turn's tools, less those withdrawn from this step: all of them when it must answer, else the
+ * ones the loop guard has closed. The turn's own list is not changed, so a tool is back on the step
+ * after the guard allows it again. A call to a withdrawn tool is refused with the reason it was
+ * withdrawn for (`offeredTool` in `tools/execute.ts`).
+ */
+function toolsForStep(
+  profile: Profile,
+  generation: ResolvedGeneration,
+  state: StepExecutionState,
+): StepTools {
+  // why: A stage can put a builtin on the list mid-turn, and that replaces the snapshot's array.
+  const { builtins, wire: all } = generation.tools;
+  if (isAnswerOnlyStep(profile, generation, state.stepCount)) {
+    return {
+      mustAnswer: true,
+      builtins: [],
+      wire: [],
+      ...(all.length > 0 ? { declared: all } : {}),
+    };
+  }
+  const closed = closedTools(profileToolsSpec(profile)?.loopGuard, state.calls);
+  const wire = all.filter(({ name }) => !closed.includes(name));
+  return {
+    mustAnswer: false,
+    builtins,
+    wire,
+    ...(wire.length < all.length ? { declared: all } : {}),
+  };
 }
 
 /**
@@ -125,24 +154,25 @@ function holdModelCall(calls: ModelCall[], tool: ToolCallEvent): boolean {
 
 /** The step's request, with what it gives the model noted on `state`, and its call's usage and trace. */
 function startProviderCall(
+  profile: Profile,
   generation: ResolvedGeneration,
   system: BoundSystem,
   state: StepExecutionState,
-  answerOnly: boolean,
-  labels: Profile['labels'],
 ) {
-  const lastStepNote = answerOnly ? labelText('turn.last_step', {}, labels) : undefined;
+  const { labels } = profile;
+  const { mustAnswer, builtins, wire, declared } = toolsForStep(profile, generation, state);
+  const lastStepNote = mustAnswer ? labelText('turn.last_step', {}, labels) : undefined;
+  const history = modelHistory(state);
   const usage = startCallUsage(system.text, {
-    history: modelHistory(state),
+    history,
     input: sentInput({ input: generation.input, lastStepNote }),
   });
   state.lastCall = usage;
-  const genForStep = generationForProviderStep(generation, state, answerOnly);
-  const withdrawn = answerOnly ? generation.tools.wire : [];
+  const genForStep = { ...generation, builtins, history, tools: { ...generation.tools, wire } };
   const request = withAnswerTool(
     {
       ...providerCompleteRequest(state.tools, genForStep, system.text),
-      ...(withdrawn.length > 0 ? { withdrawnTools: withdrawn } : {}),
+      ...(declared ? { declaredTools: declared } : {}),
       ...(lastStepNote ? { lastStepNote } : {}),
     },
     generation,
@@ -451,11 +481,10 @@ async function* executeAutonomousStep(
 ): AsyncGenerator<TurnEvent, StepOutcome> {
   const { profile, generation, system, provider, signal } = args;
   const { usage, genForStep, request, call } = startProviderCall(
+    profile,
     generation,
     system,
     state,
-    isAnswerOnlyStep(profile, generation, state.stepCount),
-    profile.labels,
   );
   const tally: CallTally = {
     calls: [],
@@ -784,11 +813,6 @@ function* applyToolSettlement(
   if (settlement.gated) {
     return 'gated';
   }
-  state.calls = recordTurnCall(
-    state.calls,
-    { tool: call.name, input: call.arguments },
-    settlement.failure,
-  );
   if (settlement.modelResult?.provenance) {
     state.taint = recordTaint(
       state.taint,
@@ -839,6 +863,23 @@ function stepCallRequest(
 
 /** Why no model step follows a step's calls. */
 type StepStop = 'cancelled' | 'gated' | 'ended';
+
+/** Counts how a step's calls settled, for the loop guard. A call that was stopped or waits on an approval has not settled. */
+function countStepCalls(
+  state: StepExecutionState,
+  calls: readonly ModelCall[],
+  settlements: readonly (ToolExecuteSettlement | undefined)[],
+): void {
+  for (const [index, call] of calls.entries()) {
+    const settlement = settlements[index];
+    if (!settlement || settlement.aborted || settlement.gated) continue;
+    state.calls = recordTurnCall(
+      state.calls,
+      { tool: call.name, input: call.arguments },
+      settlement.failure,
+    );
+  }
+}
 
 /** Records each call's settlement in the order the model made them. A cancel counts before a gate, and a gate before an end. */
 async function* settleStepCalls(
@@ -1031,6 +1072,8 @@ async function* handleModelCalls(
     calls.map((call) => inStep(order, call.callId, () => execute(call))),
   );
 
+  // why: A step that must answer refuses every call, whatever its tool. The guard's counts outlive it when the reply is written again.
+  if (!turn.mustAnswer) countStepCalls(state, calls, settlements);
   const stop = yield* settleStepCalls(state, calls, settlements);
   if (stop) return endStoppedStep(state, stop);
   if (calls.length === 0) return false;

@@ -445,7 +445,8 @@ In all these cases the compactor writes the summary, the kept turns go back with
 The API stores no conversation. A request that has a checkpoint and lacks the history it covers fails with a `request` error.
 On the last step of `atStepLimit: 'answer'`, the tools stay in the request, because the signatures are bound to them.
 The request then ends with the label `turn.last_step`, which tells Claude to answer now. Without it, Sonnet 5.6 and Opus 5.6 ended the turn with no words (probed 2026-12-27). The checkpoint keeps the note, so later requests send it again.
-A text turn also sends `tool_choice: none` on that step. A structured turn does not, because Claude answers through a tool and these models refuse a forced one. If Claude calls a tool that the step withdrew, the kernel refuses the call with the failure `not_offered`, and the turn stops with `step_limit`.
+A text turn also sends `tool_choice: none` on that step. A structured turn does not, because Claude answers through a tool and these models refuse a forced one. The tools also stay in the request when the loop guard closes one ([Loop guard](./kernel.md#loop-guard)). Claude can then still call the closed tool, and the kernel refuses that call with the failure `tool_failing`.
+If Claude calls a tool that the last step withdrew, the kernel refuses the call with the failure `not_offered`, and the turn stops with `step_limit`.
 Haiku 5.5 at `low` can answer in text, without the answer tool, on the turn after such a step (4 of 9 test runs, probed 2026-12-27). Set `outputs.validation.maxRetries` to at least `1`: with one retry, all 12 runs gave the structured answer.
 
 An object that names its fields and says nothing of others goes out closed. A constraint that the API refuses, such as `maximum`, moves into the field's description. Theorem still checks the reply against the full schema.

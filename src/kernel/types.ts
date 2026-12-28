@@ -1844,11 +1844,12 @@ export interface ModelRequest extends Omit<ProviderGenerationConfig, 'summaries'
   history?: TurnHistoryMessage[];
   wireTools?: WireFunctionTool[];
   /**
-   * On a step that must answer, the tools the turn's earlier steps offered; `wireTools` leaves them
-   * out. For a protocol whose saved reasoning is bound to the tool list: it declares them again and
-   * forbids a call. Any other protocol ignores them.
+   * On a step that withdraws tools (it must answer, or the loop guard has closed some), the turn's
+   * whole list in its order; `wireTools` holds only what the model may call. For a protocol whose
+   * saved reasoning is bound to the tool list: it declares this list again, and the kernel refuses
+   * a call to a withdrawn tool. Any other protocol ignores it.
    */
-  withdrawnTools?: WireFunctionTool[];
+  declaredTools?: WireFunctionTool[];
   /**
    * On a step that must answer, the words that tell the model so (the label `turn.last_step`). The
    * kernel sends them as the last text part of a protocol's `input`, on this call alone: no history

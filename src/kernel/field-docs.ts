@@ -736,9 +736,9 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'tools.loopGuard':
     'Stops a model that keeps sending calls that fail. Each refusal is a failed call the model reads, with code same_call or tool_failing, and the tool never runs it. Left out, nothing is refused.',
   'tools.loopGuard.sameCall':
-    "true: a call that is the same tool with the same input as the model's call just before it is refused when that call failed.",
+    'true: a call that is the same tool with the same input as one that failed is refused until another tool succeeds.',
   'tools.loopGuard.toolFailures':
-    'After a tool has failed this many times in a turn, its calls are refused for the rest of the turn. Only a call of that tool that succeeds sets its count back to 0.',
+    "After a tool has failed this many times in a turn it is closed: it leaves the model's tool list, and a call to it is refused. Only a call of that tool that succeeds sets its count back to 0.",
   'tools.parallel':
     'true: the calls of one step run side by side, and a call whose pre_tool answers waitFor starts its body once those calls settle. Left out or false: they run one at a time, in the order the model made them. A step is the calls the model makes together in a turn, or the calls a host runs through invokeToolStep.',
   'tools.showData':

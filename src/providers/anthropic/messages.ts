@@ -316,12 +316,17 @@ function turnInput({ input, lastStepNote }: ProtocolRequest): InteractionPart[] 
 }
 
 /**
+ * The tools the model may call, with those withdrawn from this step in the places they had: a
+ * thinking signature is bound to the list and its order.
+ *
  * invariant: probed 2026-12-27: a thinking signature is bound to `eager_input_streaming` too, so a
  * request that does not stream sends it as well. The API takes it there, and it changes nothing.
  */
 function toolsOf(request: ProtocolRequest): JsonObject[] {
-  const offered = [...(request.withdrawnTools ?? []), ...(request.wireTools ?? [])];
-  return offered.map((tool) => ({
+  const { declaredTools: declared = [], wireTools: wire = [] } = request;
+  const names = new Set(declared.map((tool) => tool.name));
+  const sent = [...declared, ...wire.filter((tool) => !names.has(tool.name))];
+  return sent.map((tool) => ({
     name: tool.name,
     description: tool.description,
     input_schema: tool.parameters as JsonObject,

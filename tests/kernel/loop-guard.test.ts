@@ -2,14 +2,22 @@ import { runTurn } from '../fixtures/registered-runner.ts';
 import '../fixtures/test-host.ts';
 import { assertEquals, assertThrows } from '@std/assert';
 import { z } from 'zod';
-import { registerProfile, registerTool, type TurnEvent } from '../../mod.ts';
+import {
+  registerProfile,
+  registerStructured,
+  registerTool,
+  type StageContext,
+  type TurnEvent,
+} from '../../mod.ts';
 import { TheoremError } from '../../src/guardrails/error.ts';
 import { ToolFailed } from '../../src/kernel/tools/failed.ts';
-import type { TurnModel } from '../../src/kernel/types.ts';
+import type { ModelRequest, TurnModel } from '../../src/kernel/types.ts';
 import { toolEventsOf } from '../fixtures/events.ts';
 import { geminiModels } from '../fixtures/models.ts';
 
 const ran: string[] = [];
+/** Whether `loop_other` fails. */
+let otherFails = false;
 
 registerTool({
   type: 'function',
@@ -46,6 +54,9 @@ registerTool({
   output: z.object({ done: z.boolean() }),
   handler: () => {
     ran.push('other');
+    if (otherFails) {
+      throw new ToolFailed({ code: 'no_other', kind: 'failed', message: 'Not now.' });
+    }
     return { done: true };
   },
 });
@@ -67,6 +78,14 @@ registerProfile({
 });
 registerProfile({
   ...base,
+  id: 'loop_last_step',
+  identity: { handle: 'loop_last_step', system: 'You help.' },
+  maxSteps: 5,
+  turnBehaviour: { atStepLimit: 'answer' },
+  tools: { allow: ['loop_lookup', 'loop_other'], loopGuard: { toolFailures: 3 } },
+});
+registerProfile({
+  ...base,
   id: 'loop_open',
   identity: { handle: 'loop_open', system: 'You help.' },
   tools: { allow: ['loop_lookup', 'loop_other'] },
@@ -75,11 +94,12 @@ registerProfile({
 type Call = { name: string; arguments: Record<string, unknown> };
 
 /** A model that makes each step's calls in order, then answers. */
-function scripted(steps: readonly (readonly Call[])[]): TurnModel {
+function scripted(steps: readonly (readonly Call[])[], requests: ModelRequest[] = []): TurnModel {
   let step = 0;
   return {
-    async *complete() {
+    async *complete(request) {
       await Promise.resolve();
+      requests.push(request);
       const calls = steps[step];
       step += 1;
       if (!calls) {
@@ -123,10 +143,112 @@ Deno.test('the same failed call sent again is refused, and the tool closes at it
   ]);
 });
 
-Deno.test('a call is the same only when the call just before it was: another call between lets it run', async () => {
+Deno.test('another tool that works lets a failed call be sent again', async () => {
   const refused = await codes('loop_guarded', [[lookup('bad')], [other], [lookup('bad')]]);
   assertEquals(ran, ['bad', 'other', 'bad']);
   assertEquals(refused, ['no_item', 'no_item']);
+});
+
+Deno.test('a failed call stays refused when what came between failed too', async () => {
+  otherFails = true;
+  try {
+    const refused = await codes('loop_guarded', [[lookup('bad')], [other], [lookup('bad')]]);
+    assertEquals(ran, ['bad', 'other']);
+    assertEquals(refused, ['no_item', 'no_other', 'same_call']);
+  } finally {
+    otherFails = false;
+  }
+});
+
+Deno.test('a failed call stays refused when only its own tool worked, on other input', async () => {
+  const refused = await codes('loop_guarded', [[lookup('bad')], [lookup('good')], [lookup('bad')]]);
+  assertEquals(ran, ['bad', 'good']);
+  assertEquals(refused, ['no_item', 'same_call']);
+});
+
+/** The tools each model step was offered, and what `before_end` was told is closed. */
+const namesOf = (tools: ModelRequest['wireTools']) => tools?.map(({ name }) => name);
+
+async function offeredTools(steps: readonly (readonly Call[])[]) {
+  ran.length = 0;
+  const requests: ModelRequest[] = [];
+  const closed: StageContext['closedTools'][] = [];
+  const request = {
+    profile: 'loop_guarded',
+    input: { text: 'Find it.' },
+    onStage: (ctx: StageContext) => {
+      if (ctx.stage === 'before_end') closed.push(ctx.closedTools);
+      return undefined;
+    },
+  };
+  const events: TurnEvent[] = [];
+  for await (const event of runTurn(request, scripted(steps, requests))) events.push(event);
+  const refused = toolEventsOf(events, 'error').map((error) => error.failure.code);
+  const offered = requests.map(({ wireTools }) => namesOf(wireTools) ?? []);
+  return { offered, closed, refused };
+}
+
+Deno.test("a closed tool leaves the model's list, a call to it is refused, and before_end is told", async () => {
+  const { offered, closed, refused } = await offeredTools([
+    [lookup('bad', '1')],
+    [lookup('bad', '2')],
+    [lookup('bad', '3')],
+    [lookup('good')],
+    [other],
+  ]);
+  const both = ['loop_lookup', 'loop_other'];
+  assertEquals(offered, [both, both, both, ['loop_other'], ['loop_other'], ['loop_other']]);
+  assertEquals(ran, ['bad', 'bad', 'bad', 'other']);
+  assertEquals(refused, ['no_item', 'no_item', 'no_item', 'tool_failing']);
+  assertEquals(closed, [['loop_lookup']]);
+});
+
+Deno.test('a closed tool and the last step each give their own reason, and keep the whole list declared', async () => {
+  ran.length = 0;
+  const requests: ModelRequest[] = [];
+  const steps = [
+    [lookup('bad', '1')],
+    [lookup('bad', '2')],
+    [lookup('bad', '3')],
+    [lookup('good')],
+    [lookup('good'), other],
+  ];
+  const events = await Array.fromAsync(
+    runTurn({ profile: 'loop_last_step', input: { text: 'Find it.' } }, scripted(steps, requests)),
+  );
+  const both = ['loop_lookup', 'loop_other'];
+  assertEquals(
+    requests.map((request) => [
+      namesOf(request.wireTools) ?? [],
+      namesOf(request.declaredTools),
+      request.lastStepNote !== undefined,
+    ]),
+    [
+      [both, undefined, false],
+      [both, undefined, false],
+      [both, undefined, false],
+      [['loop_other'], both, false],
+      [[], both, true],
+    ],
+  );
+  assertEquals(ran, ['bad', 'bad', 'bad']);
+  assertEquals(
+    toolEventsOf(events, 'error').map((error) => error.failure.code),
+    ['no_item', 'no_item', 'no_item', 'tool_failing', 'not_offered', 'not_offered'],
+  );
+});
+
+Deno.test('a tool closed in a step is back when a later call of that step works', async () => {
+  const { offered, closed } = await offeredTools([
+    [lookup('bad', '1')],
+    [lookup('bad', '2')],
+    [lookup('bad', '3'), lookup('good')],
+  ]);
+  assertEquals(
+    offered.map((names) => names.length),
+    [2, 2, 2, 2],
+  );
+  assertEquals(closed, [undefined]);
 });
 
 Deno.test('input that differs only in key order is the same call', async () => {
@@ -201,4 +323,56 @@ Deno.test('tools.loopGuard.toolFailures must be a whole number, 1 or more', () =
       'tools.loopGuard.toolFailures',
     );
   }
+});
+
+Deno.test('a call refused only because it came on the last step does not count against its tool', async () => {
+  ran.length = 0;
+  registerStructured('loop_reply', {
+    jsonSchema: {
+      type: 'object',
+      properties: { found: { type: 'boolean' } },
+      required: ['found'],
+    },
+  });
+  registerProfile({
+    ...base,
+    id: 'loop_retry',
+    identity: { handle: 'loop_retry', system: 'You help.' },
+    maxSteps: 2,
+    turnBehaviour: { atStepLimit: 'answer' },
+    tools: {
+      allow: ['loop_lookup', 'loop_other'],
+      loopGuard: { sameCall: true, toolFailures: 1 },
+    },
+    outputs: {
+      structured: 'loop_reply',
+      validation: {
+        fields: {
+          found: (found: unknown) =>
+            found === true ? { isValid: true } : { isValid: false, error: 'Look first.' },
+        },
+        maxRetries: 1,
+      },
+    },
+  });
+  let step = 0;
+  const model: TurnModel = {
+    async *complete() {
+      await Promise.resolve();
+      step += 1;
+      if (step % 2 === 0) yield { type: 'structured', structured: { found: step === 4 } };
+      if (step < 4) {
+        const call = step === 1 ? other : lookup('good');
+        yield { type: 'tool', tool: { ...call, callId: `r${step}` } };
+      }
+    },
+  };
+  const events = await Array.fromAsync(
+    runTurn({ profile: 'loop_retry', input: { text: 'Find it.' } }, model),
+  );
+  assertEquals(
+    toolEventsOf(events, 'error').map((error) => error.failure.code),
+    ['not_offered'],
+  );
+  assertEquals(ran, ['other', 'good']);
 });

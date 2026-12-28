@@ -814,7 +814,7 @@ const DEFAULTS: Record<LabelKey, LabelDefault> = {
   'tool.input_host_fields':
     'Your call to {tool} sent {fields}, which {tool} does not take. Call it again without them.',
   'tool.same_call':
-    '{tool} did not run: you sent the same call that just failed. Change what you send, or do something else.',
+    '{tool} did not run: this same call already failed. Change what you send, or do something else.',
   'tool.failing':
     '{tool} did not run: it failed {count} times in this turn, so it does not run again until the turn ends.',
   'tool.hook_failed': 'This tool call did not run: the app hit an error before it could start.',

@@ -1483,11 +1483,14 @@ tools: { allow: ['save_plan'], loopGuard: { sameCall: true, toolFailures: 3 } }
 
 | Setting | Refuses | Code | Label |
 | --- | --- | --- | --- |
-| `sameCall: true` | A call to the same tool with the same input as the call that just failed. Key order does not make an input different | `same_call` | `@theorem.tool.same_call` |
-| `toolFailures: n` | A call to a tool that failed `n` times in this turn. Only a success of that tool resets its count | `tool_failing` | `@theorem.tool.failing` |
+| `sameCall: true` | A call to the same tool with the same input as a call that failed, until another tool succeeds. Key order does not make an input different | `same_call` | `@theorem.tool.same_call` |
+| `toolFailures: n` | A call to a tool that failed `n` times in this turn: the tool is closed. Only a success of that tool resets its count | `tool_failing` | `@theorem.tool.failing` |
 
 - A refused call does not run. It fails with kind `blocked`, and the model reads the label.
-- A failure of kind `rate_limit`, `busy`, `unavailable`, `network`, `timeout` or `cancelled` does not count, and does not make the next same call a refusal.
+- A closed tool is not in the tools a text turn's next model step gets. It is back when the guard allows it again. The turn's own list does not change, and the provider request names it whole in `declaredTools`.
+- On the last step of `atStepLimit: 'answer'` every tool is withdrawn, so a call to a closed tool fails there with `not_offered`, not `tool_failing`. No call on that step counts for the guard. At `before_end`, `ctx.closedTools` names the closed tools ([stages.md](./stages.md)).
+- A refused call counts as a failure of its tool.
+- A failure of kind `rate_limit`, `busy`, `unavailable`, `network`, `timeout` or `cancelled` does not count: the same call may be sent again.
 - The guard reads only the model's calls. A host profile does not take it, and a call through `invokeTool` is not refused.
 - The calls of one step are read against the calls before that step.
 - A text turn starts with no count, and so does each cycle of a live call. A turn that pauses and resumes starts again with no count.
@@ -2028,7 +2031,7 @@ Profile `turnBehaviour` (top-level on chat/image/speech):
 | `resumption.partialReply` | **Text only.** What becomes of the words a failed call wrote when the turn sends it again: `'retract'` takes them back, with the sources they cited, and sends the call as it was; `'continue'` keeps them and their sources, and the model reads them with the `resume.partial_reply` note and goes on. A call that showed a structured reply or its draft, or a file, is taken back whole in either mode. Required when `autoContinue` names `provider_error` or `stream_incomplete` |
 | `resumption.maxContinues` | How many times one reply may be continued (enforced); omitted → no cap. Also how many failed model calls one text turn sends again itself; omitted → one |
 | `allowSteering` | **Text and live.** Gates **inject** via `profileAllowsInject` / stages. Stage events always emit. Image/speech must omit |
-| `atStepLimit` | **Text only.** What the last model call under `maxSteps` may do. Omitted or `'stop'`: it may call tools; if it does they run and the turn ends with stop `step_limit` and no answer (no `before_end`, no `done.tools`). Its `done` carries `providerState`, so the next turn goes on from the tool results. `'answer'`: that call is sent with no function tools and no builtins, so it writes the answer from the turn's history. The provider request still names the function tools in `withdrawnTools`, for a protocol whose saved reasoning is bound to them. Its input ends with the label `turn.last_step`, which tells the model to answer now; `lastStepNote` holds the same text. The history leaves it out. If the model still calls a tool, the call fails with `not_offered`, no tool runs, and the turn stops with `step_limit`. Rejected with `maxSteps: 1` |
+| `atStepLimit` | **Text only.** What the last model call under `maxSteps` may do. Omitted or `'stop'`: it may call tools; if it does they run and the turn ends with stop `step_limit` and no answer (no `before_end`, no `done.tools`). Its `done` carries `providerState`, so the next turn goes on from the tool results. `'answer'`: that call is sent with no function tools and no builtins, so it writes the answer from the turn's history. The provider request still names the function tools in `declaredTools`, for a protocol whose saved reasoning is bound to them. Its input ends with the label `turn.last_step`, which tells the model to answer now; `lastStepNote` holds the same text. The history leaves it out. If the model still calls a tool, the call fails with `not_offered`, no tool runs, and the turn stops with `step_limit`. Rejected with `maxSteps: 1` |
 
 Stop / cancel is not a profile field: composer `ProfileInterface` always projects `canStop: true`
 (`TurnRequest.signal`). Text interfaces also project resolved `allowSteering`.

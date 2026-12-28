@@ -79,7 +79,7 @@ import {
 import { ToolFailed } from './failed.ts';
 import { type HandlerEventChecks, HandlerEvents } from './handler-events.ts';
 import { fetchToolMedia } from './image-fetch.ts';
-import { loopGuardFailure } from './loop-guard.ts';
+import { closedToolFailure, sameCallFailure } from './loop-guard.ts';
 import { formatToolFailureForModel, formatToolResult, frameToolFailure } from './model-text.ts';
 import { agentOutputSchema, markedFieldsIn, outputForModel } from './model-view.ts';
 import type {
@@ -1956,9 +1956,18 @@ export function settleCoordinatedFailure(
   );
 }
 
-/** The tool the call names, or the failure when none is registered or the step only answers. */
+/**
+ * The tool the call names, or the failure when none is registered or it was withdrawn from the step:
+ * the step only answers, or the loop guard has closed the tool. That reason comes before any fault in
+ * the call itself, since a call put right would not run either.
+ */
 function offeredTool(
-  { profile, name, ctx }: Pick<RegisteredToolCall, 'profile' | 'name' | 'ctx'>,
+  {
+    profile,
+    name,
+    ctx,
+    fromModel,
+  }: Pick<RegisteredToolCall, 'profile' | 'name' | 'ctx' | 'fromModel'>,
   tool: RegisteredTool | undefined,
 ): { tool: RegisteredTool } | { failure: ToolFailure } {
   if (!tool) {
@@ -1979,7 +1988,15 @@ function offeredTool(
       },
     };
   }
-  return { tool };
+  const closed = fromModel
+    ? closedToolFailure({
+        guard: profileToolsSpec(profile)?.loopGuard,
+        calls: ctx.turn?.calls,
+        tool: name,
+        labels: profile.labels,
+      })
+    : undefined;
+  return closed ? { failure: closed } : { tool };
 }
 
 /** Why the call may not run as it was made, or `undefined` when it may. The first reason counts. */
@@ -2005,7 +2022,7 @@ function callEligibilityFailure(
       : undefined;
   return (
     replaces ??
-    loopGuardFailure({
+    sameCallFailure({
       guard: profileToolsSpec(profile)?.loopGuard,
       calls: ctx.turn?.calls,
       tool: name,

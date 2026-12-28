@@ -405,6 +405,24 @@ Deno.test('forClient keeps saved state and the history the model reads from a vi
   }
 });
 
+Deno.test('forClient keeps the signed thinking behind a call from a visitor', () => {
+  const event = {
+    type: 'tool',
+    tool: {
+      name: 'look',
+      callId: 'c1',
+      arguments: { q: 'ferns' },
+      reasoning: [{ data: { signature: 'PRIVATE' }, origin: { apiId: 'PRIVATE' } }],
+      stepId: 's1',
+    },
+  } as unknown as TurnEvent;
+  assertEquals(forClient(event), {
+    type: 'tool',
+    tool: { name: 'look', callId: 'c1', arguments: { q: 'ferns' }, stepId: 's1' },
+  });
+  assertEquals(forClient(event, { reader: 'builder' }), event);
+});
+
 Deno.test("forClient keeps a called agent's saved state from a visitor", () => {
   for (const event of [ENDED, COMPACTED]) {
     const nested: TurnEvent = {

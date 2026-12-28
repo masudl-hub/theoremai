@@ -101,6 +101,12 @@ for await (const event of live.events()) {
 Save a turn's `providerState` and history on the server, from the event itself. The visitor's
 copy has neither, because they hold private context, hidden tool data, and the model's signed
 thinking. A live call's page resumes the call, so `provider_checkpoint` keeps both.
+A call's first event loses its `reasoning` for the same reason: the signed thinking goes back to
+the model from your server's copy.
+
+`createTheoremHandler` and `createTheoremConversationCore` put a saved conversation through the same
+options when a page reads it. The store keeps each block whole. A block's `host` holds your app's own
+values, which Theorem cannot judge, so the page gets all of them unless `redactHost` picks.
 
 Outbound canary/egress for live is applied inside `runSession`. Hosts that
 build a custom relay still may call `processLiveOutboundBatch` /
@@ -179,10 +185,10 @@ late answer is then refused like any `executeTool` for a settled call.
 
 | Export | Role |
 | --- | --- |
-| `forClient(event, options?)` | Copy one event for its reader. For a visitor (the default), without `errorInternal` (it rides error events, an ended Live session, a tool call's failure such as a refused OAuth refresh, a host hook's crash (`hook_failed`), guardrail decisions, and a compaction's `failure` and `providerFailure`; `errorKind` and the user's `error` stay), an error event's `refusedMedia`, and a guardrail decision's `errorSummary`; strips `evidence.raw` unless `includeEvidenceRaw: true`; strips a tool loader's `loadedTools` and a `stage` event's `tools`; strips `providerState` and a compaction's `summary`, and empties `history`, on `done` (its `compaction`) and `compaction` events; always strips `GuardrailHit.match`. With `reader: 'builder'`, the raw reason stands where the visitor's wording did: an error event's `error` and an ended session's `message` are their `errorInternal`, a tool call's `failure.error` is its `failure.message`, and a guardrail decision keeps its `errorInternal` and `errorSummary`. A called agent's event, which rides in its call's `progress` `data.event`, is copied by the same rule. With `redact`, the app's own rule runs on each copy last, the called agent's event included |
+| `forClient(event, options?)` | Copy one event for its reader. For a visitor (the default), without `errorInternal` (it rides error events, an ended Live session, a tool call's failure such as a refused OAuth refresh, a host hook's crash (`hook_failed`), guardrail decisions, and a compaction's `failure` and `providerFailure`; `errorKind` and the user's `error` stay), an error event's `refusedMedia`, and a guardrail decision's `errorSummary`; strips the `reasoning` on a call's first event; strips `evidence.raw` unless `includeEvidenceRaw: true`; strips a tool loader's `loadedTools` and a `stage` event's `tools`; strips `providerState` and a compaction's `summary`, and empties `history`, on `done` (its `compaction`) and `compaction` events; always strips `GuardrailHit.match`. With `reader: 'builder'`, the raw reason stands where the visitor's wording did: an error event's `error` and an ended session's `message` are their `errorInternal`, a tool call's `failure.error` is its `failure.message`, and a guardrail decision keeps its `errorInternal` and `errorSummary`. A called agent's event, which rides in its call's `progress` `data.event`, is copied by the same rule. With `redact`, the app's own rule runs on each copy last, the called agent's event included |
 | `forClientEvents(events, options?)` | Batch helper for Live relays and HTTP stream flush |
 | `clientError(err, labels?, options?)` | A caught failure as `{ error, errorKind }`, by the same rule as `forClient`: the profile's wording for a visitor, the raw reason for a builder. The body of an error reply |
-| `ClientTurnOptions` | `{ includeEvidenceRaw?: boolean; reader?: 'visitor' \| 'builder'; redact?: (event: TurnEvent) => TurnEvent }` |
+| `ClientTurnOptions` | `{ includeEvidenceRaw?: boolean; reader?: 'visitor' \| 'builder'; redact?: (event: TurnEvent) => TurnEvent; redactHost?: (host: JsonObject) => JsonObject \| undefined }` |
 
 `reader` says who reads the copy, and `'visitor'` is the default. `'builder'` is for a
 development tool that runs on the builder's own machine with the builder's own keys, as the

@@ -77,6 +77,7 @@ import {
   type ReplySaving,
   type ReplyToSave,
   type ReplyTurn,
+  readerBlock,
   readerConversationHost,
   readState,
   requireWalkAway,
@@ -1239,7 +1240,17 @@ async function currentView<Item extends InboxItem>(
   since: string | undefined,
 ): Promise<ConversationView> {
   const { conversation, running } = opened;
-  const view = { ...conversationView(host, conversation), ...(running ? { running } : {}) };
+  const view = {
+    ...conversationView(host, conversation),
+    ...(running
+      ? {
+          running: {
+            ...running,
+            prompt: running.prompt.map((block) => readerBlock(host, block)),
+          },
+        }
+      : {}),
+  };
   const { replyFeed, inbox } = ctx.options;
   const following = replyFeed ? { follow: true as const } : {};
   // why: a person's message can wait in any chat, so every view asks whether the chat wakes

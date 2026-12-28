@@ -52,7 +52,8 @@ class ChatPlayer {
   #setup: ChatSetup;
   #described: ComposerProfileInterface | undefined;
   #chat: ChatController;
-  #unsubscribe: (() => void) | undefined;
+  /** What ends each `subscribe`, the first one first. */
+  #leave: (() => void)[] = [];
   #conversation: string | undefined;
   readonly journal: Journal;
   /** `held` and `failure` as the state had them before the last step. */
@@ -106,12 +107,14 @@ class ChatPlayer {
   #call(name: string, values: unknown[]): Promise<unknown> {
     const chat = this.#chat;
     if (name === 'subscribe') {
-      this.#unsubscribe = chat.subscribe(() => {
-        this.journal.heard += 1;
-      });
+      this.#leave.push(
+        chat.subscribe(() => {
+          this.journal.heard += 1;
+        }),
+      );
       return Promise.resolve();
     }
-    if (name === 'unsubscribe') return Promise.resolve(this.#unsubscribe?.());
+    if (name === 'unsubscribe') return Promise.resolve(this.#leave.shift()?.());
     if (name === 'describe') return this.#describe();
     if (name === 'update') {
       this.#setup = { ...this.#setup, ...(values[0] as Partial<ChatSetup>) };
@@ -134,8 +137,8 @@ class ChatPlayer {
 
   async #reload(changed: Partial<ChatSetup>): Promise<void> {
     const state = this.#chat.getState();
-    const listening = this.#unsubscribe !== undefined;
-    this.#unsubscribe?.();
+    const listening = this.#leave.length;
+    for (const leave of this.#leave.splice(0)) leave();
     this.#world.forget();
     for (const { request } of this.#host.all) request.drop();
     await this.#world.settle();
@@ -155,8 +158,7 @@ class ChatPlayer {
       ...changed,
     };
     this.#chat = createChatController(this.#options());
-    this.#unsubscribe = undefined;
-    if (listening) this.#act({ do: 'subscribe' });
+    for (let nth = 0; nth < listening; nth++) this.#act({ do: 'subscribe' });
   }
 
   #namesOf(files: readonly File[]): string[] {

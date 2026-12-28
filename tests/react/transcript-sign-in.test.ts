@@ -127,6 +127,41 @@ Deno.test('Not now answers the sign-in with deny', async () => {
   assertEquals(decided, [[2, 'deny']]);
 });
 
+Deno.test('a sign-in opens web pages only', async () => {
+  const opened: unknown[] = [];
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'open');
+  Object.defineProperty(globalThis, 'open', {
+    value: (url: unknown) => {
+      opened.push(url);
+      return null;
+    },
+    configurable: true,
+  });
+  try {
+    for (const authorizationUrl of [
+      'javascript:alert(1)',
+      ' JavaScript:alert(1)',
+      'data:text/html,hi',
+      'not an address',
+      'https://accounts.example/auth',
+    ]) {
+      const authChallenge = { ...gate.authChallenge, authorizationUrl };
+      const state = { ...asking.tool.state, gate: { ...gate, authChallenge } };
+      const block = { ...asking, tool: { ...asking.tool, state } };
+      await drawn({ blocks: [prompt, words, block, paused] }, (host) => {
+        const go = [...host.querySelectorAll('button')].find(
+          (button) => button.textContent?.trim() === 'Continue',
+        );
+        go?.click();
+      });
+    }
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'open', had);
+    else Reflect.deleteProperty(globalThis, 'open');
+  }
+  assertEquals(opened, ['https://accounts.example/auth']);
+});
+
 Deno.test('a call that went on after the sign-in keeps one line where it is', async () => {
   await drawn({ blocks: [prompt, words, signedIn] }, (host) => {
     assert(host.textContent?.includes('Signed in to Google Sheets'));

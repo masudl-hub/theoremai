@@ -218,6 +218,16 @@ export function AuthChallengeCard(props: AuthChallengeCardProps) {
 }
 
 /** Wait for the sign-in popup to report its slot signed in. */
+/**
+ * Where a sign-in opens. A tool's server gives the address, so only a web page counts: a
+ * `javascript:` address would run on this page.
+ */
+function signInPage(authorizationUrl: string | undefined): string | undefined {
+  if (!authorizationUrl || !URL.canParse(authorizationUrl)) return undefined;
+  const { protocol } = new URL(authorizationUrl);
+  return protocol === 'https:' || protocol === 'http:' ? authorizationUrl : undefined;
+}
+
 function useOAuthPopup(slot: string, onComplete: () => void): (url: string) => void {
   const [popup, setPopup] = useState<Window | null>(null);
   useEffect(() => {
@@ -269,7 +279,7 @@ function AuthChallengeBody({
       <AuthChallengeDetails challenge={challenge} />
       <AuthAction
         authType={authType}
-        authUrl={challenge.authorizationUrl}
+        authUrl={signInPage(challenge.authorizationUrl)}
         slot={slot}
         secret={secret}
         submitted={submitted}
@@ -365,7 +375,8 @@ export function SignInAsk(props: SignInAskProps) {
 function SignInAskBody({ gate, onAuthenticated, onDecline, answering = null }: SignInAskProps) {
   const t = useLabels();
   const challenge = gate.authChallenge;
-  const { authType, slot, authorizationUrl } = challenge;
+  const { authType, slot } = challenge;
+  const authorizationUrl = signInPage(challenge.authorizationUrl);
   const [secret, setSecret] = useState('');
   const onOAuthComplete = useCallback(() => onAuthenticated(), [onAuthenticated]);
   const openSignIn = useOAuthPopup(slot, onOAuthComplete);

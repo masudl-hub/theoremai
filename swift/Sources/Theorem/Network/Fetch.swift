@@ -75,14 +75,27 @@ final class Fetch: Running, TaskListener, @unchecked Sendable {
       return nil
     }
     var next = next
+    let isSameOrigin = url.origin == from?.origin
+    if !isSameOrigin {
+      // why: A browser asks the other origin first. Here nothing does, so what the app gave for its
+      // own host, the body included, stays there.
+      guard ["GET", "HEAD"].contains(next.httpMethod ?? "GET") else { return nil }
+      for (name, _) in request.headers where !Self.isForAnyone(name) {
+        next.setValue(nil, forHTTPHeaderField: name)
+      }
+    }
     next.httpShouldHandleCookies = mayUseCookies(url)
     // why: The system drops this header on every redirect, the Fetch standard on one that leaves
     // the origin.
-    let isSameOrigin = url.origin == from?.origin
     let given = isSameOrigin ? request.headers.first { $0.name == "authorization" }?.value : nil
     next.setValue(given, forHTTPHeaderField: "authorization")
     if isSameOrigin { from = url } else { from = nil }
     return next
+  }
+
+  /// The headers that the Fetch standard sends to any origin without asking it.
+  private static func isForAnyone(_ name: String) -> Bool {
+    ["accept", "accept-language", "content-language", "content-type"].contains(name.lowercased())
   }
 
   func received(_ response: URLResponse) {

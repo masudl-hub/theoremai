@@ -1,31 +1,53 @@
 import AVFoundation
-import CryptoKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Finds an address that the system's player can open.
+/// An address that the system's player can open. A file made for it goes when nothing holds this.
+final class Playable: Sendable {
+  let url: URL
+  private let isOwn: Bool
+
+  init(_ url: URL, isOwn: Bool = false) {
+    self.url = url
+    self.isOwn = isOwn
+  }
+
+  deinit {
+    if isOwn { try? FileManager.default.removeItem(at: url) }
+  }
+}
+
 enum PlayableMedia {
   /// The address itself, or a temporary file with the bytes of a `data:` address.
-  static func url(for url: URL, mimeType: String?) async throws -> URL {
-    guard url.scheme == "data" else { return url }
+  static func open(_ url: URL, mimeType: String?) async throws -> Playable {
+    guard url.scheme == "data" else { return Playable(url) }
     return try await Task.detached(priority: .userInitiated) {
       try file(for: url, mimeType: mimeType)
     }.value
   }
 
-  static func file(for url: URL, mimeType: String?) throws -> URL {
+  static func file(for url: URL, mimeType: String?) throws -> Playable {
     let data = try Data(contentsOf: url)
     guard !data.isEmpty else { throw URLError(.zeroByteResource) }
-    let name = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-    let folder = FileManager.default.temporaryDirectory.appending(path: "theorem-media")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-    let file = folder.appending(path: name).appendingPathExtension(
+    let file = folder.appending(path: UUID().uuidString).appendingPathExtension(
       fileExtension(for: mimeType ?? type(of: url)))
-    if !FileManager.default.fileExists(atPath: file.path) {
+    #if os(iOS)
+      // An open file stays readable, so a clip plays on when the phone locks.
+      try data.write(to: file, options: [.atomic, .completeFileProtectionUnlessOpen])
+    #else
       try data.write(to: file, options: .atomic)
-    }
-    return file
+    #endif
+    return Playable(file, isOwn: true)
   }
+
+  /// Emptied once per launch: an app that was ended left its files.
+  private static let folder: URL = {
+    let app = Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName
+    let folder = FileManager.default.temporaryDirectory.appending(path: "theorem-media-\(app)")
+    try? FileManager.default.removeItem(at: folder)
+    return folder
+  }()
 
   /// The type a `data:` address names.
   static func type(of url: URL) -> String? {
@@ -46,6 +68,7 @@ enum PlayableMedia {
   private(set) var isPlaying = false
   private(set) var hasFailed = false
   @ObservationIgnored private var source: URL?
+  @ObservationIgnored private var playable: Playable?
   @ObservationIgnored private var watches: [Task<Void, Never>] = []
 
   /// Opens `url`, ready to play. Does nothing where it is open already.
@@ -58,9 +81,10 @@ enum PlayableMedia {
       return
     }
     do {
-      let playable = try await PlayableMedia.url(for: url, mimeType: mimeType)
+      let playable = try await PlayableMedia.open(url, mimeType: mimeType)
       guard source == url, !Task.isCancelled else { return }
-      watch(AVPlayer(url: playable))
+      self.playable = playable
+      watch(AVPlayer(url: playable.url))
     } catch {
       if source == url { hasFailed = true }
     }
@@ -80,6 +104,7 @@ enum PlayableMedia {
     watches = []
     player?.pause()
     player = nil
+    playable = nil
     source = nil
     isPlaying = false
     hasFailed = false
@@ -116,8 +141,9 @@ enum PlayableMedia {
 extension Picture {
   /// The first frame of a video.
   static func poster(of url: URL, mimeType: String?) async throws -> Picture {
-    let playable = try await PlayableMedia.url(for: url, mimeType: mimeType)
-    let generator = AVAssetImageGenerator(asset: AVURLAsset(url: playable))
+    let playable = try await PlayableMedia.open(url, mimeType: mimeType)
+    defer { withExtendedLifetime(playable) {} }
+    let generator = AVAssetImageGenerator(asset: AVURLAsset(url: playable.url))
     generator.appliesPreferredTrackTransform = true
     generator.maximumSize = CGSize(width: 1280, height: 1280)
     return Picture(image: try await generator.image(at: .zero).image)

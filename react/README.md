@@ -447,7 +447,7 @@ A **gate** is a point where a tool call stops and waits for a person. There are 
 - An approval gate asks the person to allow the call.
 - A sign-in gate asks the person for a credential.
 
-The transcript shows an approval gate as a card above the reply's words. It shows a sign-in gate with no card, under the reply's words: why it asks (`@theorem.gate.auth.detail`), then **Continue** and **Not now**. Continue opens an OAuth sign-in in a popup, or sends the key typed above it. Not now denies the call, which goes on without the sign-in. When the person answers, the server settles the call and the turn continues.
+The transcript shows an approval gate as a card above the reply's words. It shows a sign-in gate with no card, under the reply's words: why it asks (`@theorem.gate.auth.detail`), then **Continue** and **Not now**. Continue opens an OAuth sign-in in a popup, or sends the key typed above it. The popup opens only an `http` or `https` address. With another address, the gate says that there is no sign-in page. Not now denies the call, which goes on without the sign-in. When the person answers, the server settles the call and the turn continues.
 
 After the person signs in and the call runs again, the call keeps `signedIn` (`{ service, slot, at }`, on `ToolCall` from `@theoremjs/agents/interface`). The transcript then shows one line where the call is: "Signed in to {service}" (`@theorem.gate.auth.signed_in`, icon `signedIn`). The saved reply keeps it. To draw your own ask or line, use `slots.signIn` (see [Draw the name, the calls, and the words yourself](#draw-the-name-the-calls-and-the-words-yourself)).
 

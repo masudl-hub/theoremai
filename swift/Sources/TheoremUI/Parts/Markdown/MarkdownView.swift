@@ -346,9 +346,25 @@ private struct MarkdownImage: View {
   let url: URL
   let alt: String
   let type: TypeStyle
+  /// The picture that the person asked for.
+  @State private var asked: URL?
   @Environment(\.theoremTheme) private var theme
+  @Environment(\.pictureHosts) private var hosts
 
   var body: some View {
+    if asked == url || hosts.allow(url) || PictureCache.shared.picture(at: url) != nil {
+      picture
+    } else {
+      Button {
+        asked = url
+      } label: {
+        FileToken([alt, url.host() ?? ""].filter { !$0.isEmpty }.joined(separator: " · "), icon: .fileImage)
+      }
+      .buttonStyle(PressableRowStyle())
+    }
+  }
+
+  private var picture: some View {
     MediaReader(url: url) { state in
       switch state {
       case .loaded(let picture):

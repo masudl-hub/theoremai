@@ -99,16 +99,23 @@ public typealias PictureFetch = @Sendable (URL) async throws -> Data
 private struct PictureFetchKey: EnvironmentKey {
   static let defaultValue: PictureFetch = { url in
     if url.scheme == "data" || url.isFileURL { return try Data(contentsOf: url) }
-    let (data, response) = try await URLSession.shared.data(from: url)
+    // To a file, so that a huge reply does not fill the memory.
+    let (file, response) = try await URLSession.shared.download(from: url)
+    defer { try? FileManager.default.removeItem(at: file) }
     if let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
       throw URLError(.badServerResponse)
     }
-    return data
+    let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+    guard size <= 64 << 20 else { throw URLError(.dataLengthExceedsMaximum) }
+    return try Data(contentsOf: file)
   }
 }
 
 extension EnvironmentValues {
   /// How pictures are fetched. An app replaces it to add a header or a cache of its own.
+  ///
+  /// It gets the address of every picture, those that a model wrote included. Check the host before
+  /// you add a token.
   public var theoremPictureFetch: PictureFetch {
     get { self[PictureFetchKey.self] }
     set { self[PictureFetchKey.self] = newValue }

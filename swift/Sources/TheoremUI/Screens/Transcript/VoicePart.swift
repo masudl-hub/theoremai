@@ -41,7 +41,12 @@ struct VoicePart: View {
 /// The address of media that came as bytes or as a link.
 enum MediaSource {
   static func url(mimeType: String, data: String?, uri: String?) -> URL? {
-    if let uri { return URL(string: uri) }
+    if let uri {
+      // A saved message names no file of this device.
+      return URL(string: uri).flatMap {
+        ["http", "https", "data"].contains($0.scheme?.lowercased()) ? $0 : nil
+      }
+    }
     return data.flatMap { URL(string: "data:\(mimeType);base64,\($0)") }
   }
 }

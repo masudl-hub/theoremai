@@ -138,6 +138,18 @@ const NO_BODY = new Set([101, 103, 204, 205, 304]);
 
 export type ResponseInit = { status?: number; statusText?: string; headers?: HeadersInit };
 
+function statusOf(init: ResponseInit): number {
+  const status = init?.status === undefined ? 200 : Math.trunc(Number(init.status));
+  if (status >= 200 && status <= 599) return status;
+  throw new RangeError(`The status (${init?.status}) is outside 200 to 599`);
+}
+
+function statusTextOf(init: ResponseInit): string {
+  const text = String(init?.statusText ?? '');
+  if (!/[^\t\x20-\x7e\x80-\xff]/.test(text)) return text;
+  throw new TypeError('The status text has a character it cannot have');
+}
+
 export class Response {
   readonly headers: Headers;
   readonly status: number;
@@ -148,18 +160,13 @@ export class Response {
   #redirected = false;
 
   constructor(body: unknown = null, init: ResponseInit = {}) {
-    const status = init?.status === undefined ? 200 : Math.trunc(Number(init.status));
-    if (!(status >= 200 && status <= 599)) {
-      throw new RangeError(`The status (${init?.status}) is outside 200 to 599`);
-    }
-    this.status = status;
-    this.statusText = String(init?.statusText ?? '');
-    if (/[^\t\x20-\x7e\x80-\xff]/.test(this.statusText)) {
-      throw new TypeError('The status text has a character it cannot have');
-    }
+    this.status = statusOf(init);
+    this.statusText = statusTextOf(init);
     this.headers = new Headers(init?.headers);
     if (body === null || body === undefined) return;
-    if (NO_BODY.has(status)) throw new TypeError(`A response of status ${status} has no body`);
+    if (NO_BODY.has(this.status)) {
+      throw new TypeError(`A response of status ${this.status} has no body`);
+    }
     const { stream, type } = streamOf(body);
     this.body = stream;
     if (type && !this.headers.has('content-type')) this.headers.set('content-type', type);

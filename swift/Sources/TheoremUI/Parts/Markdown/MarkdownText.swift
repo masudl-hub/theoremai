@@ -58,6 +58,7 @@ struct InlineText: View {
   @TypeGrowth private var growth: CGFloat
   @Environment(\.theoremTheme) private var theme
   @Environment(\.colorScheme) private var scheme
+  @Environment(\.linkSchemes) private var linkSchemes
 
   init(_ text: AttributedString, type: TypeStyle, color: ThemeColor, fade: TextFade? = nil) {
     self.text = text
@@ -98,7 +99,7 @@ struct InlineText: View {
         part.strikethroughStyle = .single
         part.foregroundColor = theme.colors.textSecondary.color(in: scheme)
       }
-      if let link = run.link {
+      if let link = run.link, linkSchemes.opens(link) {
         part.link = link
         part.foregroundColor = theme.colors.textAccent.color(in: scheme)
         part.underlineStyle = .single

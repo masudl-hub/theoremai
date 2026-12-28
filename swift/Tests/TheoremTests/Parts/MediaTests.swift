@@ -97,12 +97,16 @@ private func painted(_ width: Int, _ height: Int, hue: CGFloat = 0.55) -> Theore
     #expect(Zoom.fit(CGSize(width: 10, height: 10), in: room) == CGSize(width: 10, height: 10))
   }
 
-  @Test func aDataAddressBecomesAFileOnce() throws {
+  @Test func aDataAddressIsAFileWhileItIsHeld() throws {
     let url = URL(string: "data:audio/wav;base64,UklGRg==")!
-    let file = try PlayableMedia.file(for: url, mimeType: nil)
+    var held: Playable? = try PlayableMedia.file(for: url, mimeType: nil)
+    let other = try PlayableMedia.file(for: url, mimeType: nil)
+    let file = try #require(held?.url)
     #expect(file.pathExtension == "wav")
     #expect(try Data(contentsOf: file) == Data("RIFF".utf8))
-    #expect(try PlayableMedia.file(for: url, mimeType: nil) == file)
+    held = nil
+    #expect(!FileManager.default.fileExists(atPath: file.path))
+    #expect(FileManager.default.fileExists(atPath: other.url.path))
     #expect(PlayableMedia.type(of: URL(string: "data:,hi")!) == nil)
     #expect(throws: (any Error).self) {
       try PlayableMedia.file(for: URL(string: "data:audio/wav;base64,")!, mimeType: nil)

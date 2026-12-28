@@ -8,6 +8,8 @@ struct MarkdownDocument: Sendable {
     let id: Int
     let source: String
     let definitions: String
+    /// Every name in brackets, which a definition can turn into a link.
+    let labels: Set<String>
     var blocks: [MarkdownBlock]
     /// Whether the section can still grow.
     var isOpen = false
@@ -37,15 +39,16 @@ struct MarkdownDocument: Sendable {
     let start = source.utf8.index(source.startIndex, offsetBy: settled.utf8.count)
     let cuts = MarkdownSplitter.sections(of: source[start...])
     let finished = isStreaming ? max(0, cuts.count - 1) : cuts.count
-    let known = definitions.text
-    for cut in cuts { definitions.collect(from: cut) }
-    let links = definitions.text
+    var added: Set<String> = []
+    for (offset, cut) in cuts.enumerated() {
+      added.formUnion(definitions.collect(from: cut, isGrowing: offset >= finished))
+    }
 
     var next = Array(sections.prefix(settledCount))
-    if links != known {
+    if !added.isEmpty {
       // A definition can come after the text that uses it.
-      for index in next.indices where next[index].source.contains("[") {
-        next[index] = read(next[index].source, id: next[index].id, links: links)
+      for index in next.indices where !next[index].labels.isDisjoint(with: added) {
+        next[index] = read(next[index].source, id: next[index].id, labels: next[index].labels)
         if let detectLanguage {
           next[index].blocks = next[index].blocks.map { $0.naming(detectLanguage) }
         }
@@ -56,13 +59,14 @@ struct MarkdownDocument: Sendable {
       let isTail = isStreaming && offset == cuts.count - 1
       let text = isTail ? MarkdownTail.trimmed(String(cut)) : String(cut)
       let index = settledCount + offset
-      let used = text.contains("[") ? links : ""
+      let labels = LinkLabel.all(in: text)
       if sections.indices.contains(index), sections[index].id == id,
-        sections[index].source == text, sections[index].definitions == used
+        sections[index].source == text,
+        sections[index].definitions == definitions.text(for: labels)
       {
         next.append(sections[index])
       } else {
-        next.append(read(text, id: id, links: links))
+        next.append(read(text, id: id, labels: labels))
         next[next.count - 1].isOpen = true
       }
       if !isTail, next[next.count - 1].isOpen {
@@ -80,16 +84,16 @@ struct MarkdownDocument: Sendable {
     settledCount += finished
   }
 
-  private mutating func read(_ source: String, id: Int, links: String) -> Section {
+  private mutating func read(_ source: String, id: Int, labels: Set<String>) -> Section {
     readCount += 1
-    let used = source.contains("[") ? links : ""
+    let used = definitions.text(for: labels)
     let blocks: [MarkdownBlock]
     if let fence = MarkdownFence(source) {
       blocks = [.code(language: fence.language, text: fence.body)]
     } else {
       blocks = MarkdownReader.blocks(of: used.isEmpty ? source : source + "\n\n" + used)
     }
-    return Section(id: id, source: source, definitions: used, blocks: blocks)
+    return Section(id: id, source: source, definitions: used, labels: labels, blocks: blocks)
   }
 }
 
@@ -113,19 +117,71 @@ extension String {
   }
 }
 
-/// `[name]: address` lines, which a link anywhere in the text can use.
+/// `[name]: address` lines, which a link anywhere in the text can use. The first of a name counts.
 private struct LinkDefinitions: Sendable {
-  private var lines: [String] = []
+  private var lines: [String: (order: Int, line: String)] = [:]
 
-  var text: String { lines.joined(separator: "\n") }
+  /// The lines that define `labels`.
+  func text(for labels: Set<String>) -> String {
+    guard !lines.isEmpty, !labels.isEmpty else { return "" }
+    return labels.compactMap { lines[$0] }.sorted { $0.order < $1.order }.map(\.line)
+      .joined(separator: "\n")
+  }
 
-  mutating func collect(from section: Substring) {
-    guard section.contains("]:") else { return }
-    for line in section.split(separator: "\n") where line.hasPrefix("[") && line.contains("]:") {
-      let words = String(line)
-      guard !words.hasPrefix("[^"), !lines.contains(words) else { continue }
-      lines.append(words)
+  /// Adds the definitions in `section`, and returns the names that are new. The last line of a
+  /// section that still grows waits until it ends: half an address is another address.
+  mutating func collect(from section: Substring, isGrowing: Bool) -> Set<String> {
+    guard section.contains("]:") else { return [] }
+    var found = section.split(separator: "\n", omittingEmptySubsequences: false)
+    if let first = found.first, FenceMark(first) != nil { return [] }
+    if isGrowing { found.removeLast() }
+    var added: Set<String> = []
+    for line in found where line.hasPrefix("[") && !line.hasPrefix("[^") {
+      guard let (label, end) = LinkLabel.first(in: line), line[end...].first == ":",
+        !line[..<end].dropFirst().contains("["),
+        lines[label] == nil
+      else { continue }
+      lines[label] = (lines.count, String(line))
+      added.insert(label)
     }
+    return added
+  }
+}
+
+/// The name in a pair of brackets, as a link and its definition share it.
+private enum LinkLabel {
+  static func all(in text: String) -> Set<String> {
+    var labels: Set<String> = []
+    var rest = text[...]
+    while let (label, end) = first(in: rest) {
+      labels.insert(label)
+      rest = rest[end...]
+    }
+    return labels
+  }
+
+  /// The first name that holds no bracket of its own, and where its `]` ends.
+  static func first(in text: Substring) -> (label: String, end: Substring.Index)? {
+    let bytes = text.utf8
+    var start: Substring.Index?
+    var index = bytes.startIndex
+    while index < bytes.endIndex {
+      let next = bytes.index(after: index)
+      switch bytes[index] {
+      case UInt8(ascii: "\\"):
+        index = next < bytes.endIndex ? bytes.index(after: next) : next
+        continue
+      case UInt8(ascii: "["): start = next
+      case UInt8(ascii: "]"):
+        if let start {
+          let words = text[start..<index].split(whereSeparator: \.isWhitespace)
+          return (words.joined(separator: " ").lowercased(), next)
+        }
+      default: break
+      }
+      index = next
+    }
+    return nil
   }
 }
 

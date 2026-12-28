@@ -20,6 +20,7 @@ public struct CitationItem: Identifiable, Sendable, Hashable {
 public struct CitationChip: View {
   private let item: CitationItem
   private let label: String
+  @Environment(\.linkSchemes) private var linkSchemes
 
   /// `label` is what VoiceOver says, such as the source's number and title.
   public init(_ item: CitationItem, label: String) {
@@ -28,7 +29,7 @@ public struct CitationChip: View {
   }
 
   public var body: some View {
-    if let url = item.url, MarkdownReader.isSafe(url) {
+    if let url = item.url, linkSchemes.opens(url) {
       Link(destination: url) { CitationFace(item: item) }
         .buttonStyle(PressableRowStyle())
         .accessibilityLabel(label)
@@ -95,6 +96,7 @@ public struct CitationRow: View {
   private let moreLabel: (_ count: Int) -> String
   @Environment(\.theoremTheme) private var theme
   @Environment(\.openURL) private var openURL
+  @Environment(\.linkSchemes) private var linkSchemes
   @Environment(\.drawsStill) private var isStill
 
   public init(
@@ -139,9 +141,9 @@ public struct CitationRow: View {
       Menu {
         ForEach(hidden) { item in
           Button(item.title) {
-            if let url = item.url, MarkdownReader.isSafe(url) { openURL(url) }
+            if let url = item.url, linkSchemes.opens(url) { openURL(url) }
           }
-          .disabled(item.url == nil)
+          .disabled(item.url.map(linkSchemes.opens) != true)
         }
       } label: {
         face

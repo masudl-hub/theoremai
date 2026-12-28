@@ -80,7 +80,8 @@ protocol TaskListener: AnyObject {
 }
 
 extension TaskListener {
-  func redirect(to request: URLRequest) -> URLRequest? { request }
+  /// A WebSocket follows no redirect, as in a browser.
+  func redirect(to request: URLRequest) -> URLRequest? { nil }
   func received(_ response: URLResponse) {}
   func received(_ data: Data) {}
   func opened(_ name: String?) {}

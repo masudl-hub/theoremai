@@ -156,7 +156,9 @@ private struct SignInLine: View {
 
 extension Wire.AuthChallenge {
   fileprivate var signInPage: SignInRequest? {
+    // A tool's server gives the address, so it opens no other app.
     authorizationUrl.flatMap(URL.init(string:))
+      .flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil }
       .map { SignInRequest(url: $0, service: service, slot: slot) }
   }
 

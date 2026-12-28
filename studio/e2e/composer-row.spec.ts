@@ -81,7 +81,7 @@ test('a draft while it replies: Enter queues, and the one button opens the send 
   await page.keyboard.press('Escape');
   await composer(page).fill('after');
   await composer(page).press('Enter');
-  await expect(page.getByRole('button', { name: 'Collapse queued' })).toBeVisible();
+  await expect(page.getByText('Queued', { exact: true })).toBeVisible();
   expect((await seen(page)).length).toBe(1);
   await release(page, 'rowqueue');
   await expect(page.getByText('Fake reply on full to "after"')).toBeVisible();
@@ -129,7 +129,7 @@ test('a staged file opens the drawer under the row, and the field stays in reach
     mimeType: 'image/png',
     buffer: PIXEL,
   });
-  await expect(page.getByRole('button', { name: 'Collapse attached' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove pixel.png' })).toBeVisible();
   // why: A click lands only on what is on top, so the drawer must not cover the field or send.
   await composer(page).click();
   await composer(page).fill('look');

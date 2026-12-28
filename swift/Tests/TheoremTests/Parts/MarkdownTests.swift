@@ -59,6 +59,14 @@ private func whole(_ source: String) -> [MarkdownBlock] {
   return document.sections.flatMap(\.blocks)
 }
 
+private func depth(_ block: MarkdownBlock) -> Int {
+  switch block {
+  case .quote(let blocks): 1 + (blocks.map(depth).max() ?? 0)
+  case .list(let list): 1 + (list.items.flatMap(\.blocks).map(depth).max() ?? 0)
+  default: 1
+  }
+}
+
 private func words(_ block: MarkdownBlock) -> String {
   switch block {
   case .paragraph(let text), .heading(_, let text): String(text.characters)
@@ -198,6 +206,61 @@ private func words(_ block: MarkdownBlock) -> String {
     }
   }
 
+  /// A phone gives its main thread 1 MB of stack.
+  @Test func deepTextFitsTheStackOfAPhone() async {
+    let sources = [
+      String(repeating: ">", count: 50_000) + " end",
+      (0..<400).map { String(repeating: "  ", count: $0) + "- end" }.joined(separator: "\n"),
+      String(repeating: "- > ", count: 2_000) + "end",
+    ]
+    let depths = await withCheckedContinuation { done in
+      let thread = Thread {
+        done.resume(returning: sources.map { MarkdownReader.blocks(of: $0).map(depth).max() ?? 0 })
+      }
+      thread.stackSize = 1 << 20
+      thread.start()
+    }
+    // A list and its item are two levels.
+    #expect(depths == [9, 9, 12], "\(depths)")
+  }
+
+  @Test func aDefinitionReadsAgainOnlyWhatUsesIt() {
+    var document = MarkdownDocument()
+    let source = (0..<200).map { "Use [n\($0)] here.\n\n[n\($0)]: https://e.example/\($0)\n" }
+      .joined(separator: "\n")
+    var updates = 0
+    for end in stride(from: 24, to: source.count, by: 24) {
+      document.update(String(source.prefix(end)), isStreaming: true)
+      updates += 1
+    }
+    document.update(source, isStreaming: false)
+    #expect(document.readCount <= updates * 2 + 800, "\(document.readCount) for \(updates)")
+    #expect(document.sections.flatMap(\.blocks) == whole(source))
+  }
+
+  @Test func aHalfWrittenDefinitionIsNoAddress() {
+    var document = MarkdownDocument()
+    let source = "See [Docs  page].\n\n[docs page]: https://d.example/whole\n\n[docs page]: https://no.example"
+    for end in 1...source.count { document.update(String(source.prefix(end)), isStreaming: true) }
+    document.update(source, isStreaming: false)
+    guard case .paragraph(let text)? = document.sections.first?.blocks.first else {
+      return #expect(Bool(false))
+    }
+    #expect(text.runs.compactMap(\.link).map(\.absoluteString) == ["https://d.example/whole"])
+  }
+
+  @Test func onlyKnownSchemesAndHostsOpen() throws {
+    let usual = LinkSchemes.usual
+    let opens = ["https://a.example", "MAILTO:a@b.example", "/here", "shortcuts://run", "sms:1"]
+      .map { usual.opens(URL(string: $0)!) }
+    #expect(opens == [true, true, true, false, false])
+    let picture = try #require(URL(string: "https://CDN.example/a.png?q=words"))
+    #expect(!PictureHosts.only([]).allow(picture))
+    #expect(PictureHosts.only(["cdn.example"]).allow(picture))
+    #expect(!PictureHosts.only(["example"]).allow(picture))
+    #expect(PictureHosts.any.allow(picture))
+  }
+
   @Test func numbersNestedLists() {
     #expect([1, 26, 27, 703].map(ListNumber.letters) == ["a", "z", "aa", "aaa"])
     #expect([4, 9, 1994, 0].map(ListNumber.roman) == ["iv", "ix", "mcmxciv", "0"])
@@ -291,6 +354,44 @@ extension MarkdownBlock {
   @Test func everyBlock() throws {
     let shot = try Snapshot.draw("markdown") { MarkdownView(everything, labels: .test) }
     #expect(shot.hasInk)
+  }
+
+  @Test func deepQuotesAndLists() throws {
+    let source =
+      String(repeating: ">", count: 3_000) + " end\n\n"
+      + String(repeating: "- > ", count: 200) + "end\n\n"
+      + (0..<60).map { String(repeating: "  ", count: $0) + "- item \($0)" }.joined(separator: "\n")
+    let start = ContinuousClock.now
+    #expect(try Snapshot.draw("markdown-deep") { MarkdownView(source, labels: .test) }.hasInk)
+    // This took a minute with 24 quotes in one another.
+    #expect(ContinuousClock.now - start < .seconds(5))
+  }
+
+  /// A picture whose address could carry words of the chat waits for a tap.
+  @Test func aPictureOnAnUnknownHostIsNotFetched() async throws {
+    let fetched = Fetched()
+    let source = "![A plant](https://evil.example/a.png?q=words)"
+    for (hosts, count) in [(PictureHosts.only([]), 0), (.only(["evil.example"]), 1)] {
+      let host = NSHostingView(
+        rootView: MarkdownView(source, labels: .test).theoremPictures(from: hosts)
+          .environment(\.theoremPictureFetch) { url in
+            fetched.add(url)
+            throw URLError(.badURL)
+          })
+      let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 300, height: 200), styleMask: [], backing: .buffered, defer: true)
+      window.contentView = host
+      host.layoutSubtreeIfNeeded()
+      for _ in 0..<40 where fetched.count <= count { try await Task.sleep(for: .milliseconds(25)) }
+      #expect(fetched.count == count)
+      window.contentView = nil
+    }
+  }
+
+  private final class Fetched: @unchecked Sendable {
+    private let lock = NSLock()
+    private var urls: [URL] = []
+    var count: Int { lock.withLock { urls.count } }
+    func add(_ url: URL) { lock.withLock { urls.append(url) } }
   }
 
   @Test func thoughtAndLargeType() throws {

@@ -11,8 +11,8 @@ import type { TheoremHost } from './host.ts';
 
 /** The number a constraint asks for: `640`, `{ ideal: 640 }` or `{ exact: 640 }`. */
 function asked(size: ConstrainULong | undefined, missing: number): number {
-  if (typeof size === 'number') return size;
-  return size?.exact ?? size?.ideal ?? size?.max ?? missing;
+  const { exact, ideal, max } = typeof size === 'object' ? size : { exact: size };
+  return [exact, ideal, max].find((given) => given !== undefined) ?? missing;
 }
 
 /**

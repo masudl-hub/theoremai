@@ -61,6 +61,14 @@ struct MarkdownTable: Hashable, Sendable {
 
 /// Blocks from Foundation's own Markdown reader, which names each run's place but makes no tree.
 enum MarkdownReader {
+  /// How many quotes, lists and items hold one another. What is deeper joins the last one. Each
+  /// level takes stack, of which a phone's main thread has 1 MB, so a few thousand `>` would end
+  /// the app.
+  static let mostLevels = 16
+  /// The same for quotes alone. From about ten, SwiftUI takes twice as long for each quote more: 24
+  /// took 20 seconds.
+  static let mostQuotes = 8
+
   static func blocks(of source: String) -> [MarkdownBlock] {
     let options = AttributedString.MarkdownParsingOptions(
       interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
@@ -79,12 +87,30 @@ enum MarkdownReader {
         continue
       }
       var node = root
-      for part in intent.components.reversed() {
+      for part in path(of: intent) {
         node = node.child(kind: part.kind, identity: part.identity)
       }
       node.text.append(text[range])
     }
     return root.children.flatMap { $0.blocks() }
+  }
+
+  /// The blocks around a run, outermost first, without those that are too deep.
+  private static func path(of intent: PresentationIntent) -> [PresentationIntent.IntentType] {
+    var outer: [PresentationIntent.IntentType] = []
+    var inner: [PresentationIntent.IntentType] = []
+    var quotes = 0
+    for part in intent.components.reversed() {
+      switch part.kind {
+      case .blockQuote:
+        quotes += 1
+        if quotes <= mostQuotes, outer.count < mostLevels { outer.append(part) }
+      case .orderedList, .unorderedList, .listItem:
+        if outer.count < mostLevels { outer.append(part) }
+      default: inner.append(part)
+      }
+    }
+    return outer + inner
   }
 
   /// A block being gathered, outermost first.

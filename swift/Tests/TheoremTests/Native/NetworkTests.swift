@@ -199,13 +199,17 @@ struct FetchTests {
       seen.add(head)
       switch head.path {
       case "/near": try await peer.reply("307 Temporary Redirect", ["Location: /end"])
+      case "/carry": try await peer.reply("307 Temporary Redirect", ["Location: \(far)"])
       case "/away": try await peer.reply("302 Found", ["Location: \(far)"])
       case "/loop": try await peer.reply("302 Found", ["Location: /loop"])
       default: try await peer.reply("200 OK", [], String(decoding: body, as: UTF8.self))
       }
     }
     let network = try network(server.url())
-    let auth = [(name: "authorization", value: "Bearer t")]
+    let auth = [
+      (name: "authorization", value: "Bearer t"), (name: "x-api-key", value: "k"),
+      (name: "accept", value: "text/x"),
+    ]
     let near = try await load(
       network, HostRequest(server.url("/near"), "POST", headers: auth, body: Data("b".utf8)))
     #expect(near.text == "b")
@@ -215,6 +219,13 @@ struct FetchTests {
     let away = try await load(network, HostRequest(server.url("/away"), headers: auth))
     #expect(away.text == "other")
     #expect(seen.all.last?.headers["authorization"] == nil)
+    #expect(seen.all.last?.headers["x-api-key"] == nil)
+    #expect(seen.all.last?.headers["accept"] == "text/x")
+    let before = seen.all.filter { $0.path == "/far" }.count
+    let carry = try await load(
+      network, HostRequest(server.url("/carry"), "POST", headers: auth, body: Data("b".utf8)))
+    #expect(carry.head?.status == 307)
+    #expect(seen.all.filter { $0.path == "/far" }.count == before)
     #expect(try await load(network, HostRequest(server.url("/loop"))).failure != nil)
     network.shutDown()
   }

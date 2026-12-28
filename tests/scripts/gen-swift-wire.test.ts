@@ -7,6 +7,38 @@ Deno.test('the Swift types are the ones the wire schemas make now (`deno task sw
 
 type Sample = { name: string; value: unknown };
 
+type Inner = (next: unknown) => unknown[];
+
+/** Values of a schema that says its one type. */
+const TYPED: Record<string, (schema: Schema, inner: Inner) => unknown[]> = {
+  string: (schema) => ['x'.repeat(Math.max(1, schema.minLength ?? 1))],
+  boolean: () => [true, false],
+  integer: (schema) => [Math.max(1, schema.minimum ?? 1)],
+  number: (schema) => [schema.maximum === undefined ? 1.5 : schema.maximum / 2],
+  null: () => [null],
+  array: (schema, inner) =>
+    inner(schema.items).map((item) => Array(schema.minItems ?? 1).fill(item)),
+  object: (schema, inner) =>
+    schema.properties
+      ? objects(schema, inner)
+      : inner(schema.additionalProperties).map((value) => ({ x: value })),
+};
+
+/** Values of a schema made of others, or nothing when it is not. */
+function composed(schema: Schema, inner: Inner): unknown[] | undefined {
+  const options = schema.anyOf ?? schema.oneOf;
+  if (options) return options.flatMap(inner);
+  if (!schema.allOf) return undefined;
+  const [first, ...rest] = schema.allOf.map(inner) as Record<string, unknown>[][];
+  return first.map((value) => Object.assign({}, value, ...rest.map((values) => values[0])));
+}
+
+function typed(schema: Schema, inner: Inner): unknown[] {
+  if (Array.isArray(schema.type)) return schema.type.flatMap((type) => inner({ ...schema, type }));
+  const make = TYPED[schema.type ?? ''];
+  return make ? make(schema, inner) : [null, true, 7, 'x', [1.5], { x: null }];
+}
+
 /** Values `schema` takes: every option of a union, every value of a set, and each field both ways. */
 function samples(schema: Schema, root: Schema, depth = 0): unknown[] {
   const inner = (next: unknown) => samples((next ?? {}) as Schema, root, depth + 1);
@@ -15,36 +47,10 @@ function samples(schema: Schema, root: Schema, depth = 0): unknown[] {
   if (schema.$ref) return inner(root.$defs?.[schema.$ref.replace('#/$defs/', '')]).slice(0, 24);
   if (schema.const !== undefined) return [schema.const];
   if (schema.enum) return schema.enum;
-  const options = schema.anyOf ?? schema.oneOf;
-  if (options) return options.flatMap(inner);
-  if (schema.allOf) {
-    const [first, ...rest] = schema.allOf.map(inner) as Record<string, unknown>[][];
-    return first.map((value) => Object.assign({}, value, ...rest.map((values) => values[0])));
-  }
-  if (Array.isArray(schema.type)) return schema.type.flatMap((type) => inner({ ...schema, type }));
-  switch (schema.type) {
-    case 'string':
-      return ['x'.repeat(Math.max(1, schema.minLength ?? 1))];
-    case 'boolean':
-      return [true, false];
-    case 'integer':
-      return [Math.max(1, schema.minimum ?? 1)];
-    case 'number':
-      return [schema.maximum === undefined ? 1.5 : schema.maximum / 2];
-    case 'null':
-      return [null];
-    case 'array':
-      return inner(schema.items).map((item) => Array(schema.minItems ?? 1).fill(item));
-    case 'object':
-      return schema.properties
-        ? objects(schema, inner)
-        : inner(schema.additionalProperties).map((value) => ({ x: value }));
-    default:
-      return [null, true, 7, 'x', [1.5], { x: null }];
-  }
+  return composed(schema, inner) ?? typed(schema, inner);
 }
 
-function objects(schema: Schema, inner: (next: unknown) => unknown[]): unknown[] {
+function objects(schema: Schema, inner: Inner): unknown[] {
   const fields = Object.entries(schema.properties ?? {}).map(([name, field]) => {
     const { type, anyOf, oneOf, $ref } = field as Schema;
     const anyJson = !(type ?? anyOf ?? oneOf ?? $ref);

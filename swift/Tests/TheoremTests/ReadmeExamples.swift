@@ -83,6 +83,16 @@ struct SignedInChat: View {
   }
 }
 
+struct TrustingChat: View {
+  let chat: ChatController
+
+  var body: some View {
+    TheoremChat(chat)
+      .theoremPictures(from: .only(["cdn.example.com"]))
+      .theoremLinks(alsoOpen: ["myapp"])
+  }
+}
+
 struct OwnChat: View {
   let chat: ChatController
 

@@ -226,6 +226,27 @@ While a reply runs, the row composer shows a pill that says what the reply does 
 
 A picture or video from a tool can have a `description`, which the tool gives on the server. VoiceOver reads it as the name of the file. Without one, the name is "Image" or "Video".
 
+## Choose what a reply can load and open
+
+A model writes the text of a reply, and text that the model read can change what it writes. So a reply does two things only when you or the person allow them:
+
+- **Pictures in the text.** The address of a picture can carry words of the conversation to its host. Until the person taps it, the reply shows the picture's name and host. To load pictures from your own hosts at once, name the hosts. Pictures that a tool returns always load.
+- **Links.** Web, mail and phone links open. A link with another scheme, such as `myapp:`, shows as plain text until you name the scheme.
+
+```swift
+struct TrustingChat: View {
+  let chat: ChatController
+
+  var body: some View {
+    TheoremChat(chat)
+      .theoremPictures(from: .only(["cdn.example.com"]))
+      .theoremLinks(alsoOpen: ["myapp"])
+  }
+}
+```
+
+To load pictures from every host, as the web screens do, pass `.any`.
+
 ## Build your own interface
 
 Use the controllers when you draw everything in the app. `state` changes on the main thread, and SwiftUI follows it.
@@ -275,6 +296,9 @@ A profile is not such a value. Its models and effort levels are Swift dictionari
 - The composer does not open the keyboard by itself. To open it, set `ComposerOptions.isFocused`.
 - On a phone, the captions of a call are a sheet that starts closed.
 - An SVG picture is drawn once, at a fixed size, by a web view that is not on the screen. Its scripts do not run, and it does not move.
+- A picture in the text of a reply waits for a tap. See [Choose what a reply can load and open](#choose-what-a-reply-can-load-and-open).
+- A reply shows at most 8 quotes inside one another, and 16 levels of quotes and lists. Deeper text joins the last level.
+- A request that is sent to another host keeps none of the headers that your app added. A request with a body is not sent on, and a WebSocket follows no redirect.
 - The package does not keep the screen on during a call. To keep it on, turn off the idle timer of `UIApplication` while the call runs.
 - When the app goes to the background, iOS gives a reply about 30 seconds to finish. To read the conversation again when the app returns, call `refresh()` of `ChatController`.
 

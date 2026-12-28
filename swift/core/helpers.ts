@@ -58,15 +58,20 @@ const NAMED: Readonly<Record<string, unknown>> = {
 /** What Swift has no value for: nothing at all, and what the app's labels fill in. */
 type Placeholder = { $theorem: 'undefined' | 'words' | 'keyName' | 'usd' | 'locale' };
 
+const FILLED: Record<Placeholder['$theorem'], () => unknown> = {
+  undefined: () => undefined,
+  words: () => words().t,
+  keyName: () => words().keyName,
+  usd: () => words().usd,
+  locale: () => words().locale,
+};
+
+const isPlaceholder = (argument: unknown): argument is Placeholder =>
+  typeof argument === 'object' && argument !== null && '$theorem' in argument;
+
 function filled(argument: unknown): unknown {
-  if (typeof argument !== 'object' || argument === null || !('$theorem' in argument))
-    return argument;
-  const { $theorem: name } = argument as Placeholder;
-  if (name === 'words') return words().t;
-  if (name === 'keyName') return words().keyName;
-  if (name === 'usd') return words().usd;
-  if (name === 'locale') return words().locale;
-  return name === 'undefined' ? undefined : argument;
+  if (!isPlaceholder(argument) || !Object.hasOwn(FILLED, argument.$theorem)) return argument;
+  return FILLED[argument.$theorem]();
 }
 
 /** `marked`: the arguments hold a placeholder or a file. Most hold none, and are not searched. */

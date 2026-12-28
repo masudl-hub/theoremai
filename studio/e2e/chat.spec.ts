@@ -109,7 +109,7 @@ test('a queued message runs when the reply finishes', async ({ page }) => {
   await send(page, 'first [hold queue]');
   await expect(page.getByText('Working', { exact: true })).toBeVisible();
   await sendBy(page, /^Queue/, 'after');
-  await expect(page.getByRole('button', { name: 'Collapse queued' })).toBeVisible();
+  await expect(page.getByText('Queued', { exact: true })).toBeVisible();
   expect((await seen(page)).length).toBe(1);
   await release(page, 'queue');
   await expect(page.getByText('Fake reply on full to "after"')).toBeVisible();
@@ -120,7 +120,7 @@ test('a steering message reaches the running reply', async ({ page }) => {
   await send(page, '[call lookup_city {"city":"Porto"}] [hold steer]');
   await expect(page.getByText('Working', { exact: true })).toBeVisible();
   await sendBy(page, /^Steer/, '[steer] go north');
-  await expect(page.getByRole('button', { name: 'Collapse steering' })).toBeVisible();
+  await expect(page.getByText('Steering', { exact: true })).toBeVisible();
   await release(page, 'steer');
   await expect(page.getByText('Fake reply on full to "[steer] go north" steered')).toBeVisible();
   const asked = (await seen(page)).at(-1)?.body.messages ?? [];
@@ -138,7 +138,7 @@ test('send now stops the reply and sends instead', async ({ page }) => {
 test('a stashed message waits and sends when asked', async ({ page }) => {
   await open(page);
   await sendBy(page, /^Stash/, 'for later');
-  await expect(page.getByRole('button', { name: 'Collapse stashed' })).toBeVisible();
+  await expect(page.getByText('Stashed', { exact: true })).toBeVisible();
   await expect(composer(page)).toHaveText('');
   expect((await seen(page)).length).toBe(0);
   await page.getByRole('button', { name: 'Send now' }).click();
@@ -157,7 +157,7 @@ test('an attached image reaches the model', async ({ page }) => {
       mimeType: 'image/png',
       buffer: Buffer.from(PIXEL, 'base64'),
     });
-  await expect(page.getByRole('button', { name: 'Collapse attached' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Remove pixel.png' })).toBeVisible();
   await send(page, 'look');
   await expect(page.getByText('with 1 attached')).toBeVisible();
 });

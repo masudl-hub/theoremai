@@ -105,6 +105,31 @@ import TheoremWire
     #expect(reports.all == [])
   }
 
+  /// The system does not keep the order between a block on the main queue and a task that goes on
+  /// there, so without care an answer comes first in some calls of a thousand.
+  @Test func whatACallChangedIsThereWhenItAnswers() async throws {
+    @MainActor final class Shown { var text: String? }
+    let (server, connection) = try await host("text") { _, _, _ in }
+    defer { withExtendedLifetime(server) {} }
+    let shown = Shown()
+    let main = MainHearing(shown, connection)
+    let chat = ControllerBridge(connection, kind: "chat")
+    chat.make(
+      Client.ChatSettings(endpoint: connection.endpoints.profile),
+      .init(tell: { name, value in
+        guard name == "change" else { return }
+        main.hear(value, as: name) { (shown, change: Client.ChatChange) in
+          if case .success(let text) = change.draftText?.result { shown.text = text }
+        }
+      }))
+    var late = 0
+    for at in 0..<5_000 {
+      await chat.finish("setDraftText", .value("\(at)"), .value(at))
+      if shown.text != "\(at)" { late += 1 }
+    }
+    #expect(late == 0)
+  }
+
   @Test func aHostThatRefusesLeavesTheMessageToSendAgain() async throws {
     let (server, connection) = try await host("hosted") { peer, _, _ in
       try await peer.reply(

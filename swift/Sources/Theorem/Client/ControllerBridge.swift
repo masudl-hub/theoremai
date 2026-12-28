@@ -86,13 +86,13 @@ final class ControllerBridge {
     _ method: String, _ arguments: [HelperArgument]
   ) async throws -> Answer {
     let request = try request(method, arguments)
-    return try await ClientError.from { try await engine.call("run", with: request) }.decode()
+    return try await ClientError.from { try await answer(request) }.decode()
   }
 
   /// Runs a method to its end. The state says how it went, so what else goes wrong is reported.
   func finish(_ method: String, _ arguments: HelperArgument...) async {
     do {
-      _ = try await engine.call("run", with: try request(method, arguments))
+      _ = try await answer(try request(method, arguments))
     } catch is CancellationError {
       // The caller waits no longer. The core goes on.
     } catch let error as CoreError where error.isShutDown {
@@ -100,6 +100,20 @@ final class ControllerBridge {
     } catch {
       report("\(kind).\(method): \(error.localizedDescription)")
     }
+  }
+
+  /// The core's answer, once the main thread has had all that the core told before it.
+  private func answer(_ request: [CoreArgument]) async throws -> CoreValue {
+    let result: Result<CoreValue, any Error>
+    do {
+      result = .success(try await engine.call("run", with: request))
+    } catch {
+      result = .failure(error)
+    }
+    // why: The system does not keep the order between a block on the main queue, as in
+    // `MainHearing`, and a task that goes on there. Two blocks do keep it.
+    await withCheckedContinuation { heard in DispatchQueue.main.async { heard.resume() } }
+    return try result.get()
   }
 
   private func request(

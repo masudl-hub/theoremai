@@ -28,10 +28,11 @@ import WebKit
       && start.drop { $0.isWhitespace || $0 == "\u{FEFF}" }.first == "<"
   }
 
+  /// How long a picture may take. A test on a busy machine gives it more.
+  static var patience: Duration = .seconds(10)
+
   /// Nil where it does not draw, or takes longer than `patience`.
-  static func picture(
-    of data: Data, side: Double = 1536, patience: Duration = .seconds(10)
-  ) async -> Picture? {
+  static func picture(of data: Data, side: Double = 1536) async -> Picture? {
     let settings = WKWebViewConfiguration()
     settings.websiteDataStore = .nonPersistent()
     let web = WKWebView(frame: .zero, configuration: settings)

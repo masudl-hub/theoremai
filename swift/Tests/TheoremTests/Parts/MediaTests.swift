@@ -38,6 +38,9 @@ private func painted(_ width: Int, _ height: Int, hue: CGFloat = 0.55) -> Theore
       <script>document.documentElement.remove()</script>
       <rect width="40" height="20" fill="#ff0000"/></svg>
       """
+    let usual = VectorPicture.patience
+    defer { VectorPicture.patience = usual }
+    VectorPicture.patience = .seconds(90)
     let url = try #require(URL(string: "https://example.com/\(UUID()).svg"))
     let picture = try await PictureCache.shared.load(url) { _ in Data(svg.utf8) }
     #expect(picture.size == CGSize(width: 40, height: 20))

@@ -95,5 +95,59 @@
 {},
 {"state":{"outgoing":[{"id":"00000000-0000-4000-8000-000000000002","draft":{"text":"Still there?"},"at":1767225600000,"blocks":[{"id":"user-00000000-0000-4000-8000-000000000004","kind":"user-text","text":"Still there?"}],"status":"sending"}],"failure":null,"phase":"streaming"},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000003","id":"00000000-0000-4000-8000-000000000002","effort":"normal","input":{"text":"Still there?"}}}],"heard":2},
 {}
+],
+"a host that always says results wait is woken ever less often": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}},{"route":"wake","method":"POST","path":"/api/theorem/wake","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000001","effort":"normal"}},{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}],"told":[{"onTurnEvent":{"type":"text","text":"Hi"}},{"onTurnEvent":{"type":"done","stop":{"kind":"completed"}}}],"heard":5},
+{},
+{},
+{},
+{"sent":[{"route":"wake","method":"POST","path":"/api/theorem/wake","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000002","effort":"normal"}},{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}],"told":[{"onTurnEvent":{"type":"text","text":"Hi"}},{"onTurnEvent":{"type":"done","stop":{"kind":"completed"}}}],"heard":4},
+{},
+{},
+{},
+{"sent":[{"route":"wake","method":"POST","path":"/api/theorem/wake","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000003","effort":"normal"}},{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}],"told":[{"onTurnEvent":{"type":"text","text":"Hi"}},{"onTurnEvent":{"type":"done","stop":{"kind":"completed"}}}],"heard":4},
+{},
+{"sent":[{"route":"wake","method":"POST","path":"/api/theorem/wake","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000004","effort":"normal"}},{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}],"told":[{"onTurnEvent":{"type":"text","text":"Hi"}},{"onTurnEvent":{"type":"done","stop":{"kind":"completed"}}}],"heard":4},
+{},
+{},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}],"heard":1},
+{},
+{},
+{},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}},{"route":"wake","method":"POST","path":"/api/theorem/wake","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000005","effort":"normal"}},{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}],"told":[{"onTurnEvent":{"type":"text","text":"Hi"}},{"onTurnEvent":{"type":"done","stop":{"kind":"completed"}}}],"heard":5},
+{}
+],
+"a wake that waits for its time runs only while someone is here to see it": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}},{"route":"wake","method":"POST","path":"/api/theorem/wake","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000001","effort":"normal"}},{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}],"told":[{"onTurnEvent":{"type":"text","text":"Hi"}},{"onTurnEvent":{"type":"done","stop":{"kind":"completed"}}}],"heard":5},
+{},
+{},
+{},
+{},
+{"sent":[{"route":"wake","method":"POST","path":"/api/theorem/wake","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000002","effort":"normal"}},{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}],"told":[{"onTurnEvent":{"type":"text","text":"Hi"}},{"onTurnEvent":{"type":"done","stop":{"kind":"completed"}}}],"heard":4},
+{},
+{}
+],
+"a push that says changed and closes at once opens again after a second, not without a pause": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}},{"route":"notify","method":"POST","path":"/api/theorem/notify","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{}},{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}],"heard":2},
+{},
+{},
+{},
+{"sent":[{"route":"notify","method":"POST","path":"/api/theorem/notify","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{}},{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}],"heard":1},
+{},
+{},
+{},
+{}
+],
+"a push whose host gives a wait of zero keeps the same pause": [
+{"state":{"iface":{"$iface":"hosted"},"blocks":[],"earlier":"none","streamBlocks":[],"chatStarted":false,"draftText":"","held":null,"pendingFiles":[],"pendingVoice":[],"pendingMessages":[],"outgoing":[],"issues":[],"failure":null,"answering":null,"phase":"idle","waitingGate":null,"asked":null,"session":{"history":[],"sessionPermissions":[],"gatedTool":null,"awaitingTool":null,"assistantEvents":[],"pendingUserDraft":null,"promotedToolIds":[],"selectedModel":"fast","selectedEffort":"normal"},"delivery":null,"streaming":false,"runningElsewhere":null}},
+{"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}},{"route":"notify","method":"POST","path":"/api/theorem/notify","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{}}],"heard":1},
+{},
+{},
+{},
+{"sent":[{"route":"notify","method":"POST","path":"/api/theorem/notify","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{}}]},
+{}
 ]
 }

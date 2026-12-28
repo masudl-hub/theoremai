@@ -11,7 +11,7 @@ import type { Host, Request } from './world.ts';
 
 export type Played = { failures: string[]; trace: StepTrace[] };
 
-interface Player<Step> {
+export interface Player<Step> {
   readonly journal: Journal;
   /** Plays one step and lets all it starts run; each way an `expect` does not hold. */
   play(step: Step): Promise<string[]>;

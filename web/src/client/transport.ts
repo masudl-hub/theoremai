@@ -397,13 +397,17 @@ export type ConversationView = {
   running?: RunningReply;
   /**
    * The host pushes the end of a call that still runs. `retryMs` is its wait to reopen the push.
+   * With none, or 0, the page leaves at least a second from one opening to the next.
    * `since` is the session's notifier mark this read was taken under, for the page's `/notify`.
    * Unset (a host before 0.3.5), the push says `changed` as it opens.
    */
   notify?: { retryMs?: number; since?: string };
   /** The host streams the lines of a reply that runs elsewhere (`transport.follow`). */
   follow?: true;
-  /** Results wait that no reply has read: the page wakes the conversation (`transport.wake`). */
+  /**
+   * Results wait that no reply has read: the page wakes the conversation (`transport.wake`). While
+   * they still wait after a wake, the page waits longer before each next one, up to 10 minutes.
+   */
   wake?: true;
 };
 const conversationView = z.object({

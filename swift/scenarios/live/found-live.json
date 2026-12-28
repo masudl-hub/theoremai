@@ -1,0 +1,35 @@
+[
+  {
+    "name": "a relay error before the call is ready lets go of the socket",
+    "live": {},
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "error"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "status": "error",
+          "sockets": [
+            {
+              "closed": {
+                "$any": true
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+]

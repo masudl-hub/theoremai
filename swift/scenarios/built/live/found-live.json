@@ -1,0 +1,8 @@
+{
+"a relay error before the call is ready lets go of the socket": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":0,"closed":{}},{"told":"onError","value":{"name":"TheoremStreamError","message":"unavailable","kind":"unavailable"}},{"told":"onStatusChange","value":"error"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"failed","error":{"name":"TheoremStreamError","message":"unavailable","kind":"unavailable"}}}]},
+{}
+]
+}

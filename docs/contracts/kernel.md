@@ -591,6 +591,8 @@ Live sessions emit the same stage names around utterance cycles and
    The kernel validates native state, and the model's protocol encodes the next request.
    Native continuation does not replace authoritative tool outcomes.
    Server-side `codeExecution` does not consume a runner step.
+   A tool the profile's `loopGuard` has closed is left out of the next step's tools until the
+   guard allows it again; the request names the turn's whole list in `declaredTools`.
    With `atStepLimit: 'answer'`, the last step's request ends with the label
    `turn.last_step`, and a tool the model still calls fails with `not_offered`.
    Files of a type that an earlier turn's checkpoint names in `refusedMedia` leave the

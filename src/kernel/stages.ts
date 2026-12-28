@@ -133,7 +133,7 @@ export type StageCallBag = {
    * this turn, the model filled host-only fields, its arguments or the turn's taint blocked it, the
    * kernel cannot run its tool, or the call store failed as the kernel looked the call up. Then `failure` names why, `callNotStarted` is true, and
    * `outputRaw`, `outputForModel` and `activityPast` are absent. No tool wrote its text, so the
-   * failure guard does not read it, nor a `deny` or `mutate: { details }` on it.
+   * failure guard does not read it, nor a `deny` or `mutate` on it.
    */
   reached?: PostToolReached;
   outputRaw?: unknown;
@@ -254,9 +254,11 @@ export interface StageResult {
    * - `pre_tool`: `{ input }` replaces the call input, which is validated again.
    * - `post_tool` on a completed call: `{ output }` replaces the raw output, which is validated
    *   again.
-   * - `post_tool` on a failed call: `{ details }` replaces `failure.details`, a JSON object. The
-   *   code, kind and message stay. To keep the old details, spread `ctx.failure.details` into the
-   *   new ones. The model reads the new details, and the guardrails read them first.
+   * - `post_tool` on a failed call: `{ message, details }`, one or both. `message` replaces
+   *   `failure.message`, a string that is not blank. `details` replaces `failure.details`, a JSON
+   *   object. What you leave out stays, and so do the code and kind. To keep the old details,
+   *   spread `ctx.failure.details` into the new ones. The model reads the new message and details,
+   *   and the guardrails read them first.
    *
    * Any other key at a fire is a `mutate_invalid` warning, and nothing changes.
    */
@@ -290,15 +292,18 @@ export interface StageResult {
   context?: { server: unknown };
 }
 
-/** A rewrite of a tool call's input, its output, or its failure's details. */
-export type StageMutate =
-  | { input: unknown }
-  | { output: unknown }
-  | { details: Record<string, unknown> };
+/** A failed call's new message, new details, or both. What it leaves out stays. */
+export interface StageFailureRewrite {
+  message?: string;
+  details?: Record<string, unknown>;
+}
+
+/** A rewrite of a tool call's input, its output, or its failure's message and details. */
+export type StageMutate = { input: unknown } | { output: unknown } | StageFailureRewrite;
 
 /**
  * What `mutate` rewrites at one stage fire: a `pre_tool` call's `input`, a completed call's
- * `output`, or a failed call's `details`.
+ * `output`, or, as `details`, a failed call's `message` and `details`.
  */
 export type StageMutateSubject = 'input' | 'output' | 'details';
 
@@ -964,6 +969,24 @@ function applyToolListFields(
 /** Why a `post_tool` fire takes only `subject`, for a warning that says so. */
 const MUTATE_FIRE = { input: '', output: ': the call completed', details: ': the call failed' }; // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
 
+/** A failed call's `mutate`, or a warning and nothing when either part is not what it must be. */
+function failureRewrite(
+  mutate: Record<string, unknown>,
+  warnings: StageApplyWarning[],
+): StageFailureRewrite | undefined {
+  const { message, details } = mutate;
+  if (message !== undefined && (typeof message !== 'string' || message.trim() === '')) {
+    warn(warnings, 'mutate_invalid', 'mutate', 'mutate.message must be a string that is not blank'); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    return undefined;
+  }
+  if (details === undefined) return { message };
+  if (!isRecord(details) || !jsonValueSchema.safeParse(details).success) {
+    warn(warnings, 'mutate_invalid', 'mutate', 'mutate.details must be a JSON object'); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    return undefined;
+  }
+  return { ...(message === undefined ? {} : { message }), details };
+}
+
 function applyMutateField(
   result: Record<string, unknown>,
   input: StageApplyInput,
@@ -992,8 +1015,13 @@ function applyMutateField(
     return;
   }
   const mutate = result.mutate;
-  if (!isRecord(mutate) || mutate[subject] === undefined) {
-    const shape = subject === 'details' ? '{ details: { … } }' : `{ ${subject}: unknown }`;
+  const given =
+    isRecord(mutate) &&
+    (mutate[subject] !== undefined || (subject === 'details' && mutate.message !== undefined));
+  if (!given) {
+    // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
+    const shape =
+      subject === 'details' ? '{ message: string, details: { … } }' : `{ ${subject}: unknown }`;
     warn(
       out.warnings,
       'mutate_invalid',
@@ -1004,18 +1032,8 @@ function applyMutateField(
     return;
   }
   if (subject === 'details') {
-    const details = mutate.details;
-    if (!isRecord(details) || !jsonValueSchema.safeParse(details).success) {
-      warn(
-        out.warnings,
-        'mutate_invalid',
-        'mutate',
-        // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
-        'mutate.details must be a JSON object',
-      );
-      return;
-    }
-    out.mutate = { details };
+    const rewrite = failureRewrite(mutate, out.warnings);
+    if (rewrite) out.mutate = rewrite;
     return;
   }
   out.mutate = subject === 'input' ? { input: mutate.input } : { output: mutate.output };

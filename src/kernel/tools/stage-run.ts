@@ -16,6 +16,7 @@ import {
   type PostToolReached,
   runStage,
   type StageCallBag,
+  type StageFailureRewrite,
   type StageHandler,
   type StageResult,
   type StepCall,
@@ -121,8 +122,8 @@ export type PostToolStageOutcome = {
   /** The caller lands these after recording the tool result. */
   inject: InjectUnit[];
   deny?: { code: string; message: string; details?: Record<string, unknown> };
-  /** `output`: the caller validates and projects it again. `details`: the caller fails the call with them. */
-  mutate?: { output: unknown } | { details: Record<string, unknown> };
+  /** `output`: the caller validates and projects it again. `message` and `details`: the caller fails the call with them. */
+  mutate?: { output: unknown } | StageFailureRewrite;
   labelFailed?: true;
   /** The turn ends once the step's calls settle. */
   end?: true;

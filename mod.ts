@@ -347,6 +347,7 @@ export type {
   StageApplyWarningCode,
   StageContext,
   StageEventExtra,
+  StageFailureRewrite,
   StageHandler,
   StageMutate,
   StageMutateSubject,

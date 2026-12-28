@@ -174,10 +174,11 @@ interface StageResult {
   confirm?: true | { summary?: string };
   /**
    * pre_tool: `{ input }` replaces the input. post_tool on a completed call: `{ output }` replaces
-   * the raw output. Both validate again. post_tool on a failed call: `{ details }`, a JSON object,
-   * replaces `failure.details`; the code, kind and message stay.
+   * the raw output. Both validate again. post_tool on a failed call: `{ message, details }`, one or
+   * both, replaces `failure.message` (not blank) and `failure.details` (a JSON object). What is left
+   * out stays, and so do the code and kind.
    */
-  mutate?: { input: unknown } | { output: unknown } | { details: Record<string, unknown> };
+  mutate?: { input: unknown } | { output: unknown } | { message?: string; details?: Record<string, unknown> };
   /** post_tool only: the call completed, but the terminal event shows its failed label. */
   labelFailed?: true;
   /** pre_tool only: call ids from `stepCalls` that must settle before this call's body starts. */
@@ -496,7 +497,7 @@ runner for, a failed T2 promotion in `invokeTool`), skips 3–11 and goes to 12
 with `reached: 'early_failure'`, `callNotStarted: true`, its `failure` and its
 `input`. Every other call reaches 12 with `reached: 'tool'`. No tool wrote an
 early failure's text, so the failure guard does not read it, nor a `deny` or
-`mutate: { details }` the host gives it: that text is the kernel's and the
+`mutate` the host gives it: that text is the kernel's and the
 host's own.
 
 Every call that becomes a step and settles in the turn settles through 12
@@ -557,14 +558,14 @@ Some calls do not settle in this turn:
     call that ran did not do what was asked. Apply `deny` → the model gets that
     failure instead, with the deny's `details` when it gives them; apply `mutate { output }` → **re-validate** output schema,
     re-project, **re-guard**; fail → error settle. On a failed or unstarted call,
-    apply `mutate { details }` → the failure keeps its code, kind and message,
-    takes the new `details`, and goes through the failure guard again; the
-    model's read-back, the `error` event, the stored outcome and the trace carry
-    the new details. A host that gives each settled call a record puts the
+    apply `mutate { message, details }`, one or both → the failure keeps its code and kind,
+    takes the new `message` and `details`, keeps the one left out, and goes through
+    the failure guard again; the model's read-back, the `error` event, the stored
+    outcome and the trace carry what is new. A host that gives each settled call a record puts the
     record's id here, for example
     `mutate: { details: { recordId } }`, spreading the old details in to keep them. The subject is
-    fixed by the fire: `{ details }` on a completed call, `{ output }` on a failed
-    one, `details` that is not a JSON object, and any `mutate` on the T2 loader
+    fixed by the fire: `{ message }` or `{ details }` on a completed call, `{ output }` on a failed
+    one, a `message` that is blank or not a string, `details` that is not a JSON object, and any `mutate` on the T2 loader
     (whose output drives the snapshot) are `mutate_invalid` warnings.
 13. **One** terminal host event per `callId`, after the host had its say:
     `tool.phase: 'complete'` with the final raw output, or `tool.phase: 'error'`

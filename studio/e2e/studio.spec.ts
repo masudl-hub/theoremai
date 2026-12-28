@@ -57,7 +57,7 @@ test('a split greets on neither side, and nothing frosts the transcript', async 
 test('stop stops both sides', async ({ page }) => {
   await twoSides(page);
   await send(page, '[hold both]');
-  await expect(page.getByText('Working')).toHaveCount(2);
+  await expect(page.getByText('Working', { exact: true })).toHaveCount(2);
   await page.getByRole('button', { name: 'Stop' }).click();
   await expect(page.getByText('Interrupted')).toHaveCount(2);
 });
@@ -65,7 +65,7 @@ test('stop stops both sides', async ({ page }) => {
 test('a steer reaches both running sides', async ({ page }) => {
   await twoSides(page);
   await send(page, '[hold steer2]');
-  await expect(page.getByText('Working')).toHaveCount(2);
+  await expect(page.getByText('Working', { exact: true })).toHaveCount(2);
   await sendBy(page, /Steer/, '[steer] shorter');
   await release(page, 'steer2');
   await expect(page.getByText(/steered/).first()).toBeVisible();

@@ -51,6 +51,7 @@ import {
   type ProviderHostOptions,
   type StageHandler,
   TheoremError,
+  TIMER_MAX_MS,
   type ToolGate,
   type TurnWiring,
   type z,
@@ -76,6 +77,7 @@ import { hostInterface, theoremHostCallRequestSchema } from '../client/host-tran
 import {
   type ConversationLine,
   type ConversationView,
+  KEEP_ALIVE_HEADER,
   type TheoremSavedMessage,
   type TheoremSteerRequest,
   type TheoremStopRequest,
@@ -90,6 +92,7 @@ import {
   theoremTurnRequestSchema,
   theoremWakeRequestSchema,
 } from '../client/transport.ts';
+import { checkWireVersion, WIRE_VERSION_HEADER } from '../client/wire-version.ts';
 import { type ReplyLine, statelessRefusal } from './conversation.ts';
 import {
   type ChatContext,
@@ -203,6 +206,12 @@ export type TheoremHandlerOptions<Item extends InboxItem = InboxItem> = ReplyWir
   operationRetentionMs: number;
   /** Maximum UTF-8 request body bytes before JSON parsing. Unset, a body of any size is read. */
   maxRequestBytes?: number;
+  /**
+   * How long a reply or `/notify` stream may be quiet before the handler sends a blank line, in
+   * milliseconds. The page takes a stream quiet for three times this as a lost connection. Set it
+   * under the idle timeout of any proxy between the two. Default `15000`.
+   */
+  keepAliveMs?: number;
   pageToolBroker?: PageToolBroker;
   /**
    * How long the page has to answer a tool call it runs, in milliseconds. A call it has not
@@ -354,10 +363,48 @@ export type TheoremHostHandlerOptions = Omit<
   profile: Extract<Profile, { type: 'host' }> | Extract<ProfileDefinition, { type: 'host' }>;
 };
 
-const NDJSON_HEADERS = {
-  'content-type': 'application/x-ndjson; charset=utf-8',
-  'cache-control': 'no-store',
-} as const;
+const DEFAULT_KEEP_ALIVE_MS = 15_000;
+
+/** The host's `keepAliveMs`, checked: three of them must fit the page's timer. */
+function keepAliveInterval(ms = DEFAULT_KEEP_ALIVE_MS): number {
+  if (!Number.isSafeInteger(ms) || ms <= 0 || ms > TIMER_MAX_MS / 3) {
+    // labels-exempt: builder config error at setup; no user sees it
+    throw new TheoremError('config', `keepAliveMs is not valid: ${ms}`);
+  }
+  return ms;
+}
+
+const KEEP_ALIVE_LINE = new TextEncoder().encode('\n');
+
+function ndjsonResponse(ctx: HandlerContext, stream: ReadableStream<Uint8Array>): Response {
+  return new Response(stream, {
+    headers: {
+      'content-type': 'application/x-ndjson; charset=utf-8',
+      'cache-control': 'no-store',
+      [KEEP_ALIVE_HEADER]: String(ctx.keepAliveMs),
+    },
+  });
+}
+
+/**
+ * Sends a blank line whenever a stream has been quiet for `everyMs`, so a page can tell a quiet
+ * stream from a dead one. A reader of the lines skips blank ones.
+ */
+function keepAlive(everyMs: number, send: (line: Uint8Array) => void) {
+  const beat = () => {
+    send(KEEP_ALIVE_LINE);
+    timer = setTimeout(beat, everyMs);
+  };
+  let timer = setTimeout(beat, everyMs);
+  return {
+    /** A line went out: the quiet starts again. */
+    sent() {
+      clearTimeout(timer);
+      timer = setTimeout(beat, everyMs);
+    },
+    stop: () => clearTimeout(timer),
+  };
+}
 
 function withSessionCookie(response: Response, session: Session | undefined): Response {
   if (session?.setCookie) response.headers.append('set-cookie', session.setCookie);
@@ -416,6 +463,7 @@ type HandlerContext = {
       /** The app's turn for a call that no reply runs: an answered call, a host's call. */
       prepare?: AppPrepare;
     };
+  keepAliveMs: number;
   profile: Profile;
   /** A chat's: none for a host profile, which takes no messages. */
   chat?: ChatContext;
@@ -488,10 +536,15 @@ function eventStream(
   const line = (value: unknown) => encoder.encode(`${JSON.stringify(value)}\n`);
   // invariant: The source runs to its end after the browser goes, so a stopped reply still reaches its save.
   let cancelled = false;
+  let quiet: ReturnType<typeof keepAlive> | undefined;
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
+      const alive = keepAlive(ctx.keepAliveMs, (blank) => controller.enqueue(blank));
+      quiet = alive;
       const send = (value: unknown) => {
-        if (!cancelled) controller.enqueue(line(value));
+        if (cancelled) return;
+        controller.enqueue(line(value));
+        alive.sent();
       };
       try {
         for await (const line of source()) {
@@ -501,13 +554,15 @@ function eventStream(
       } catch (err) {
         if (!request.signal.aborted) send({ type: 'error', ...caughtError(ctx, err, request) });
       }
+      alive.stop();
       if (!cancelled) controller.close();
     },
     cancel() {
       cancelled = true;
+      quiet?.stop();
     },
   });
-  return new Response(stream, { headers: NDJSON_HEADERS });
+  return ndjsonResponse(ctx, stream);
 }
 
 function providerFor(
@@ -848,9 +903,11 @@ async function notify(
   const body = await readBody(request, theoremNotifyRequestSchema, ctx.options.maxRequestBytes);
   let open = true;
   let unsubscribe = () => {};
+  let quiet: ReturnType<typeof keepAlive> | undefined;
   const end = () => {
     if (open) unsubscribe();
     open = false;
+    quiet?.stop();
   };
   let lines!: ReadableStreamDefaultController<Uint8Array>;
   const stream = new ReadableStream<Uint8Array>({
@@ -861,7 +918,9 @@ async function notify(
   });
   // why: The stream exists before the subscribe, so the line the subscribe sends at once has somewhere to go.
   const send = () => {
-    if (open) lines.enqueue(CHANGED_LINE);
+    if (!open) return;
+    lines.enqueue(CHANGED_LINE);
+    quiet?.sent();
   };
   const subscribed = await coreOf(ctx, chat, request).subscribe(
     contextOf(ctx, request, session.id),
@@ -869,15 +928,17 @@ async function notify(
     body.since,
   );
   // why: A stream cancelled while the subscribe ran leaves no subscriber behind.
-  if (open) unsubscribe = subscribed;
-  else subscribed();
+  if (open) {
+    unsubscribe = subscribed;
+    quiet = keepAlive(ctx.keepAliveMs, (blank) => lines.enqueue(blank));
+  } else subscribed();
   const leave = () => {
     if (open) lines.close();
     end();
   };
   if (request.signal.aborted) leave();
   else request.signal.addEventListener('abort', leave, { once: true });
-  return new Response(stream, { headers: NDJSON_HEADERS });
+  return ndjsonResponse(ctx, stream);
 }
 
 /** The conversation cut after one block; a reply that waits on gates is walked away from first. */
@@ -1116,6 +1177,7 @@ function serve(
   requestByteLimit(options.maxRequestBytes);
   const ctx: HandlerContext = {
     options,
+    keepAliveMs: keepAliveInterval(options.keepAliveMs),
     ...sessionParts(name, profile, options),
     ...(chatOptions.chat ? { chat: chatOptions.chat } : {}),
     own: createOwnInbox(),
@@ -1125,6 +1187,7 @@ function serve(
   return async (request) => {
     let session: Session | undefined;
     try {
+      checkWireVersion(request.headers.get(WIRE_VERSION_HEADER));
       session = await sessionOf(ctx, request);
       return withSessionCookie(await route(ctx, request, session), session);
     } catch (err) {

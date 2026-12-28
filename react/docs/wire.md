@@ -20,6 +20,10 @@ The browser rejects an invalid description with `bad_response`.
 | `/invoke` | `theoremInvokeRequestSchema` | Answer a paused tool call |
 | `/page-result` | `pageToolResultSchema` | Return an active dispatch result |
 | `/steer` | `theoremSteerRequestSchema` | Send a steer to a running turn |
+| `/stop` | `theoremStopRequestSchema` | Stop a running reply |
+| `/follow` | `theoremFollowRequestSchema` | Read a running reply that another page started |
+| `/wake` | `theoremWakeRequestSchema` | Run a reply for a background call that ended |
+| `/notify` | `theoremNotifyRequestSchema` | Wait for a change to the conversation |
 | `/conversation` | `theoremConversationRequestSchema` | Read the conversation that a ref names |
 | `/rewind` | `theoremRewindRequestSchema` | Cut the conversation after one transcript block |
 
@@ -72,6 +76,38 @@ The reply or live call continues without that part.
 The chat identifies skipped parts in the composer. The live interface identifies them in its failure banner.
 Both use the labels key `session.part_skipped`.
 `streamInterfaceTurn` reports skipped parts through `view.skipped`.
+
+A reply ends with a `done` event. A stream that has sent part of a reply and closes without `done`, or closes in the middle of a line, is a lost connection.
+The client reports it as a `network` error. When the host's conversation holds the whole reply, or the reply's own error, the chat clears that error.
+
+The handler sends a blank line when a stream is quiet for `keepAliveMs`. A reader of the stream must skip blank lines.
+The `x-theorem-keep-alive` response header states that time in milliseconds.
+A stream with this header that is quiet for three times as long is a lost connection. Without the header, the client sets no limit.
+
+## State the wire version
+
+An app that ships apart from its host sends `WIRE_VERSION`. A request carries it in the `x-theorem-wire` header.
+A live open message carries it in `wire`. A client sends it only when `sendWireVersion` is `true`.
+
+- The host accepts a message with no version, and a version newer than its own.
+- It refuses a version below `OLDEST_WIRE_VERSION` with kind `unsupported` and the labels key `session.app_outdated`.
+- It refuses a value that is not a whole number with kind `request`.
+
+`WIRE_VERSION` goes up when an installed app would misread the new wire, or would be refused by it.
+A new optional field, or a new kind of line, does not change it.
+
+## Read the wire in Swift
+
+`swift/Sources/TheoremWire/WireTypes.swift` holds the Swift types of these messages. `scripts/gen-swift-wire.ts` makes them from the schemas.
+After you change a wire schema, run `deno task swift-wire`. A test fails while the file is out of date.
+Each Swift enum has an `unknown` case, so an app reads past a kind that a newer host sends.
+Swift holds a null in an optional field as a missing field, unless the field takes any JSON.
+
+Check a message against its Zod schema before Swift reads it. Swift then reads every message that the schema accepts, with two exceptions.
+Swift refuses text that holds half of a surrogate pair, and JSON that is nested deeper than 512 levels. JavaScript accepts both.
+Replace each half pair in the text before you give the text to Swift.
+
+The npm packages do not contain these types.
 
 ## Open and resume a live session
 

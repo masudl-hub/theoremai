@@ -798,3 +798,49 @@ Deno.test('a read that sees the end but loses to an older draw reads again', asy
     held.free();
   }
 });
+
+Deno.test('a quiet stream sends blank lines, which no line of the page comes from', async () => {
+  const handler = createTheoremHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
+    profile: PROFILE,
+    provider: () => fixtureHostOptions(caller()),
+    conversationStore: createMemoryConversationStore(),
+    session: () => 'one-person',
+    notifier: createMemoryNotifier(),
+    keepAliveMs: 5,
+  });
+  const leave = new AbortController();
+  const response = await handler(
+    new Request('http://host.test/api/theorem/notify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+      signal: leave.signal,
+    }),
+  );
+  assertEquals(response.headers.get('x-theorem-keep-alive'), '5');
+  assert(response.body);
+  let text = '';
+  for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+    text += chunk;
+    if (text.endsWith('\n\n\n')) leave.abort();
+  }
+  assertEquals(text.trim(), '{"type":"changed"}');
+});
+
+Deno.test('a keep-alive a timer cannot hold is a config error', () => {
+  for (const keepAliveMs of [0, -1, 1.5, 2 ** 31]) {
+    assertThrows(
+      () =>
+        createTheoremHandler({
+          operationRetentionMs: TEST_OPERATION_RETENTION_MS,
+          profile: PROFILE,
+          provider: () => fixtureHostOptions(caller()),
+          conversationStore: createMemoryConversationStore(),
+          keepAliveMs,
+        }),
+      Error,
+      'keepAliveMs',
+    );
+  }
+});

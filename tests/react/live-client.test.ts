@@ -2446,3 +2446,126 @@ Deno.test('a lost socket still fails a step waiting on the relay as network', as
     live.restore();
   }
 });
+
+/** A call that plays through `heldAudio`, and each status it goes through. */
+async function speakingCall() {
+  const live = liveHarness();
+  const audio = heldAudio();
+  const statuses: string[] = [];
+  const errors: Error[] = [];
+  const client = new LiveSessionClient({
+    createSocket: live.createSocket,
+    voiceIngress: false,
+    onError: (err) => errors.push(err),
+    onStatusChange: (status) => {
+      if (status !== statuses.at(-1)) statuses.push(status);
+    },
+  });
+  await client.connect();
+  const socket = live.sockets[0];
+  await live.ready(socket);
+  statuses.length = 0;
+  const say = (...events: unknown[]) => live.say(socket, { type: 'events', events });
+  const leave = () => {
+    client.disconnect();
+    audio.restore();
+    live.restore();
+  };
+  /** The last sound ends, and the status that follows it settles. */
+  const finish = async () => {
+    audio.finish();
+    await say();
+  };
+  return { client, live, socket, errors, finish, audio, statuses, say, leave };
+}
+
+const ENDED = { type: 'done', stop: { kind: 'completed' } };
+
+Deno.test('a call stays speaking after the reply is written, until its last sound has played', async () => {
+  const { finish, statuses, say, leave } = await speakingCall();
+  try {
+    await say(sound);
+    await say(sound, ENDED);
+    await finish();
+    assertEquals(statuses, ['speaking']);
+    await finish();
+    assertEquals(statuses, ['speaking', 'listening']);
+  } finally {
+    leave();
+  }
+});
+
+Deno.test('a call listens at once when the reply ends with no sound left, or is interrupted', async () => {
+  const { finish, statuses, say, leave } = await speakingCall();
+  try {
+    await say(sound);
+    await finish();
+    await say(ENDED);
+    assertEquals(statuses.at(-1), 'listening');
+    await say(sound);
+    assertEquals(statuses.at(-1), 'speaking');
+    await say({ ...ENDED, stop: { kind: 'cancelled' }, interrupted: true });
+    assertEquals(statuses.at(-1), 'listening');
+  } finally {
+    leave();
+  }
+});
+
+const badSound = { type: 'media', media: { data: '%%%', mimeType: 'audio/pcm;rate=24000' } };
+const INTERRUPTED = { ...ENDED, stop: { kind: 'cancelled' }, interrupted: true };
+
+Deno.test('audio that cannot be decoded never leaves a call stuck on speaking', async () => {
+  for (const kind of ['completed', 'tool', 'generation_complete']) {
+    const { statuses, errors, say, leave } = await speakingCall();
+    try {
+      await say(badSound);
+      await say({ type: 'done', stop: { kind } });
+      assertEquals([statuses.at(-1), errors.length], ['listening', 1], kind);
+    } finally {
+      leave();
+    }
+  }
+});
+
+Deno.test('sound that arrives together with its own interruption is not played', async () => {
+  const { audio, statuses, say, leave } = await speakingCall();
+  try {
+    await say(sound, INTERRUPTED);
+    assertEquals([audio.playing(), statuses.at(-1)], [0, 'listening']);
+    await say(INTERRUPTED, sound);
+    assertEquals([audio.playing(), statuses.at(-1)], [1, 'speaking']);
+  } finally {
+    leave();
+  }
+});
+
+Deno.test('a reply ended twice, or ended after its sound, listens once', async () => {
+  for (const early of [true, false]) {
+    const { finish, statuses, say, leave } = await speakingCall();
+    try {
+      await say(sound);
+      if (early) await say(ENDED, ENDED);
+      await finish();
+      await say(ENDED);
+      await say(ENDED);
+      assertEquals(statuses, ['speaking', 'listening']);
+    } finally {
+      leave();
+    }
+  }
+});
+
+Deno.test('a sound that ends after the call is over does not bring its status back', async () => {
+  for (const end of ['drop', 'hang up']) {
+    const { client, live, socket, finish, statuses, say, leave } = await speakingCall();
+    try {
+      await say(sound, ENDED);
+      if (end === 'drop') live.drop(socket);
+      else client.disconnect();
+      await finish();
+      assertEquals(statuses, ['speaking', 'disconnected'], end);
+    } finally {
+      leave();
+    }
+  }
+});

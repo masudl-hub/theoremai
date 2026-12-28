@@ -14,7 +14,8 @@ export type LiveAudioOptions = {
   microphone?: MediaTrackConstraints;
   /**
    * While the model's voice plays, a microphone frame quieter than this RMS (0 to 1) is not
-   * sent, so speaker bleed does not interrupt the model. `0` sends every frame. Default `0.05`.
+   * sent, so speaker bleed does not interrupt the model. `0` sends every frame. Default `0.05`,
+   * for a browser. A native iPhone app uses `IPHONE_BARGE_IN_RMS`.
    */
   bargeInRms?: number;
   /** The sample rate, in Hz, of the 16-bit PCM the client sends. Default `16000`. */
@@ -48,6 +49,14 @@ export type LiveClientTuning = {
 const DEFAULT_RECONNECT_DELAYS_MS: readonly number[] = [500, 1000, 2000, 4000, 8000];
 const DEFAULT_CONNECT_TIMEOUT_MS = 20_000;
 const DEFAULT_BARGE_IN_RMS = 0.05;
+
+// probed 2026-12-28: an iPhone sent no echo at 0.05, but only 11 of about 60 frames of a person
+// talking over the voice, at 0.076; a quiet room read under 0.001.
+/**
+ * `bargeInRms` for an iPhone app that records through the system's voice processing, which takes
+ * the model's own voice out of the microphone.
+ */
+export const IPHONE_BARGE_IN_RMS = 0.02;
 const DEFAULT_INPUT_SAMPLE_RATE = 16_000;
 const DEFAULT_OUTPUT_SAMPLE_RATE = 24_000;
 const DEFAULT_MICROPHONE: MediaTrackConstraints = {

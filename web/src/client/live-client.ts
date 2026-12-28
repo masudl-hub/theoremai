@@ -55,6 +55,7 @@ import { MIC_CAPTURE_PROCESSOR, micCaptureWorkletUrl } from './mic-capture.ts';
 import { downsampleAndConvertToInt16, pcm16BytesToFloat32 } from './pcm-downsample.ts';
 import { type ClientTurnEvent, hostError, type StatedTurn } from './transport.ts';
 import { issuedOperationId } from './turn-client.ts';
+import { WIRE_VERSION } from './wire-version.ts';
 
 type LiveToolCall = {
   operationId?: string;
@@ -116,6 +117,8 @@ export interface LiveClientOptions extends LiveClientTuning {
    * connections reuse the same microphone, playback, and tool client. Default: `new WebSocket(url)`.
    */
   createSocket?: (url: string, open: LiveSocketOpen) => LiveSocket | Promise<LiveSocket>;
+  /** Opens each call with `WIRE_VERSION`, for an app that ships apart from its relay. Default `false`. */
+  sendWireVersion?: boolean;
   /**
    * The host's own message from its relay (`liveHostEnvelope`), as it arrives: ahead of what the
    * client is still reading, so a hang-up it carries lands before a close that follows it. Without
@@ -497,6 +500,7 @@ export class LiveSessionClient {
     const { options, stated, model, effort, openMessage: host } = this.options;
     return {
       type: 'open',
+      ...(this.options.sendWireVersion ? { wire: WIRE_VERSION } : {}),
       ...(this.history.length ? { history: structuredClone(this.history) } : {}),
       ...(options ? { options } : {}),
       ...(stated ? { stated } : {}),
@@ -788,6 +792,7 @@ export class LiveSessionClient {
     }
     this.scheduleMediaChunks(accum.mediaChunks);
     this.checkHeard();
+    this.checkSpoken();
   }
 
   /** Run `step` once the model's reply is over and heard; see `PageToolResult.afterHeard`. */
@@ -810,6 +815,18 @@ export class LiveSessionClient {
       // why: a node still playing ends later, and its onended checks again.
       if (this.replyOpen || this.playbackNodes.length > 0) return;
       this.runHeardSteps();
+    });
+  }
+
+  /**
+   * Rests the status once no sound is left: none plays, and none waits to be decoded. So a reply
+   * whose audio could not be decoded rests too.
+   */
+  private checkSpoken(): void {
+    if (this.status !== 'speaking') return;
+    void this.audioChain.then(() => {
+      if (this.status !== 'speaking' || this.playbackNodes.length > 0) return;
+      this.setStatus(this.restingStatus());
     });
   }
 
@@ -1034,7 +1051,7 @@ export class LiveSessionClient {
         }
         break;
       case 'done':
-        this.handleDoneTurnEvent(event);
+        this.handleDoneTurnEvent(event, accum);
         break;
     }
   }
@@ -1089,8 +1106,10 @@ export class LiveSessionClient {
     });
   }
 
-  private handleDoneTurnEvent(event: TurnEventOf<'done'>): void {
+  private handleDoneTurnEvent(event: TurnEventOf<'done'>, accum: InboundTurnAccum): void {
     if (event.interrupted) {
+      // why: Sound that came in the same envelope, before the interruption, is part of what it cuts off.
+      accum.mediaChunks = [];
       this.cancelPlayback();
       this.runHeardSteps();
     }
@@ -1102,7 +1121,8 @@ export class LiveSessionClient {
       this.replyOpen = false;
     if (event.stop.kind !== 'generation_complete') {
       this.serverWorking = false;
-      this.setStatus('listening');
+      // why: The host sends `done` once the reply is written, before its sound has played.
+      if (event.interrupted || this.status !== 'speaking') this.setStatus('listening');
     }
   }
 
@@ -1192,9 +1212,7 @@ export class LiveSessionClient {
         if (this.playbackNodes.length === 0) {
           this.checkHeard();
           this.stopPlaybackMeter();
-          if (this.status === 'speaking') {
-            this.setStatus(this.restingStatus());
-          }
+          this.checkSpoken();
         }
       };
     } catch (err) {

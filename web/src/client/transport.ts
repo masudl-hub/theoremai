@@ -26,6 +26,7 @@ import {
   isAbortError,
   pageFailureSchema,
   TheoremError,
+  TIMER_MAX_MS,
   TURN_EVENT_SCHEMAS,
   type TurnEvent,
   type TurnToolSnapshot,
@@ -58,6 +59,7 @@ import {
   type UnsupportedEvent,
   type WireLines,
 } from './wire-line.ts';
+import { WIRE_VERSION, WIRE_VERSION_HEADER } from './wire-version.ts';
 
 export type { MalformedEvent, UnsupportedEvent, WireLines } from './wire-line.ts';
 
@@ -309,6 +311,8 @@ true satisfies Equals<z.infer<typeof theoremSavedMessage>, TheoremSavedMessage>;
 export type TheoremSteerReply = { saved?: TheoremSavedMessage };
 const theoremSteerReply = z.object({ saved: theoremSavedMessage.optional() });
 true satisfies Equals<z.infer<typeof theoremSteerReply>, TheoremSteerReply>;
+/** A `/steer` reply as the browser reads it. */
+export const theoremSteerReplySchema: z.ZodType<TheoremSteerReply> = theoremSteerReply;
 
 /**
  * Stop an in-flight reply where it stands; its stream ends with what the reply left. With
@@ -347,6 +351,8 @@ const conversationLine = z.object({
   opened: z.array(z.string().min(1)).min(1).optional(),
 });
 true satisfies Equals<z.infer<typeof conversationLine>, ConversationLine>;
+/** The line that names a reply's conversation, as the browser reads it. */
+export const conversationLineSchema: z.ZodType<ConversationLine> = conversationLine;
 
 /** The lines a chat's reply streams: turn events, and the conversation's ref. */
 export const CHAT_LINES: WireLines<TurnEvent | ConversationLine> = {
@@ -414,6 +420,8 @@ const conversationView = z.object({
   wake: z.literal(true).optional(),
 });
 true satisfies Equals<z.infer<typeof conversationView>, ConversationView>;
+/** A conversation as the browser reads it back. */
+export const conversationViewSchema: z.ZodType<ConversationView> = conversationView;
 
 /**
  * Read a conversation: a `/conversation` body. With no `before`, the host answers its view, with
@@ -441,6 +449,8 @@ const theoremEarlierPage = z.object({
   earlier: z.string().min(1).optional(),
 });
 true satisfies Equals<z.infer<typeof theoremEarlierPage>, TheoremEarlierPage>;
+/** An `/earlier` reply as the browser reads it. */
+export const theoremEarlierPageSchema: z.ZodType<TheoremEarlierPage> = theoremEarlierPage;
 
 /** Follow the reply that runs on a conversation now: a `/follow` body. */
 export type TheoremFollowRequest = { conversation: string };
@@ -486,7 +496,10 @@ export const theoremNotifyRequestSchema: z.ZodType<TheoremNotifyRequest> = theor
 
 /** A line of `/notify`: something in the session changed, so read the conversation again. */
 export type NotifyLine = { type: 'changed' };
-const NOTIFY_LINES: WireLines<NotifyLine> = { changed: z.object({ type: z.literal('changed') }) };
+/** Each line of a `/notify` stream and its schema. */
+export const NOTIFY_LINES: WireLines<NotifyLine> = {
+  changed: z.object({ type: z.literal('changed') }),
+};
 
 /**
  * Cut the conversation after the transcript block with id `after` (null empties it): a
@@ -513,6 +526,8 @@ export const theoremStartRequestSchema: z.ZodType<TheoremStartRequest> = theorem
 export type TheoremRewound = { conversation: string; view: ConversationView };
 const theoremRewound = z.object({ conversation: z.string().min(1), view: conversationView });
 true satisfies Equals<z.infer<typeof theoremRewound>, TheoremRewound>;
+/** A `/rewind` or `/start` reply as the browser reads it. */
+export const theoremRewoundSchema: z.ZodType<TheoremRewound> = theoremRewound;
 
 /** A turn event, one of a kind this client does not know (`unsupported`), or one that failed its check (`malformed`). */
 export type ClientTurnEvent = TurnEvent | UnsupportedEvent | MalformedEvent;
@@ -668,10 +683,59 @@ function flushNdjsonChunk<Line extends { type: string }>(
   return rest;
 }
 
+/** The response header that says how often, in milliseconds, the host breaks a stream's quiet. */
+export const KEEP_ALIVE_HEADER = 'x-theorem-keep-alive';
+
+const MISSED_KEEP_ALIVES = 3;
+
+/**
+ * How long `response` may be quiet before its connection counts as lost. Undefined when the host
+ * promises no keep-alive (one before this header, or one on an origin that does not expose it), so
+ * its quiet says nothing.
+ */
+function quietLimitMs(response: Response): number | undefined {
+  const every = Number(response.headers.get(KEEP_ALIVE_HEADER));
+  const limit = every * MISSED_KEEP_ALIVES;
+  return Number.isSafeInteger(limit) && limit > 0 && limit <= TIMER_MAX_MS ? limit : undefined;
+}
+
+/** `read`, or a `network` failure once nothing has come for `limitMs`. */
+async function readWithin<T>(read: Promise<T>, limitMs: number | undefined): Promise<T> {
+  if (limitMs === undefined) return read;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const lost = new Promise<never>((_resolve, reject) => {
+    const wait = () => {
+      const due = Date.now() + limitMs;
+      timer = setTimeout(() => {
+        // why: A page the system froze wakes with this timer long overdue; what came meanwhile is still to be read.
+        if (Date.now() - due > limitMs) wait();
+        // labels-exempt: internal diagnostic; the user reads error.network
+        else reject(new TheoremError('network', `the stream was quiet for ${limitMs} ms`));
+      }, limitMs);
+    };
+    wait();
+  });
+  try {
+    return await Promise.race([read, lost]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function isWholeJson(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Read an NDJSON reply, checking each line against `lines`: a kind it doesn't
  * list reaches `onLine` as `unsupported`, and a line that fails its check as
- * `malformed`; the stream goes on. An `error` line ends it.
+ * `malformed`; the stream goes on. An `error` line ends it. A stream that misses the
+ * keep-alives its host promised, or closes inside a line, fails as `network`.
  */
 export async function readNdjsonStream<Line extends { type: string }>(
   response: Response,
@@ -683,6 +747,7 @@ export async function readNdjsonStream<Line extends { type: string }>(
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
+  const limitMs = quietLimitMs(response);
   let buffer = '';
   const onAbort = () => {
     void reader.cancel();
@@ -692,12 +757,21 @@ export async function readNdjsonStream<Line extends { type: string }>(
   try {
     for (;;) {
       throwIfAborted(signal);
-      const { done, value } = await reader.read();
+      const { done, value } = await readWithin(reader.read(), limitMs);
       if (done) break;
       buffer = flushNdjsonChunk(buffer + decoder.decode(value, { stream: true }), lines, onLine);
     }
+    // why: A cancelled body ends as a whole one does.
+    throwIfAborted(signal);
     const tail = buffer.trim();
+    if (tail && !isWholeJson(tail)) {
+      // labels-exempt: internal diagnostic; the user reads error.network
+      throw new TheoremError('network', 'the stream closed inside a line');
+    }
     if (tail) onLine(parseStreamLine(lines, tail));
+  } catch (err) {
+    void reader.cancel().catch(() => undefined);
+    throw err;
   } finally {
     signal?.removeEventListener('abort', onAbort);
   }
@@ -707,6 +781,12 @@ export type HttpOptions = {
   fetch?: typeof fetch;
   /** Extra request headers (auth tokens, CSRF). A function is re-read per request. */
   headers?: HeadersInit | (() => HeadersInit | Promise<HeadersInit>);
+  /**
+   * Sends `WIRE_VERSION` with each request, so a host that no longer speaks it can ask for an
+   * update. For an app that ships apart from its host. Default `false`: a host on another origin
+   * must allow the `x-theorem-wire` header before a browser may send it.
+   */
+  sendWireVersion?: boolean;
   /** Cookie policy. Default `same-origin`; use `include` when the handler is on another origin. */
   credentials?: RequestCredentials;
 };
@@ -715,6 +795,7 @@ async function resolveHeaders(options: HttpOptions): Promise<Headers> {
   const extra = typeof options.headers === 'function' ? await options.headers() : options.headers;
   const headers = new Headers(extra);
   headers.set('content-type', 'application/json');
+  if (options.sendWireVersion) headers.set(WIRE_VERSION_HEADER, String(WIRE_VERSION));
   return headers;
 }
 

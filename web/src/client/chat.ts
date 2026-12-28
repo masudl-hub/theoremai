@@ -43,7 +43,13 @@ import type { JsonObject } from '@theoremjs/agents/kernel';
 import { composerHasPayload } from './composer-primary.ts';
 import { type ComposerDraftFields, composerFieldsFromDraft } from './decode-composer-draft.ts';
 import { encodeComposerDraft } from './encode-composer-draft.ts';
-import { type ClientFailure, clientFailure, type TurnFailure, turnFailure } from './failure.ts';
+import {
+  type ClientFailure,
+  clientFailure,
+  failureFields,
+  type TurnFailure,
+  turnFailure,
+} from './failure.ts';
 import { followGenerationDefaults } from './generation-selection.ts';
 import { type PageTools, warnPageToolMismatch } from './live/live-page-tool.ts';
 import { withPageToolDispatch } from './page-dispatch.ts';
@@ -438,6 +444,8 @@ type RunStart = {
   streamBlocks: TranscriptBlock[];
   /** The host's id of the last of `blocks`: what the host's transcript held when the run started. */
   lastHosted: string | undefined;
+  /** The gate the chat waited on when the run started, which the run answers or walks away from. */
+  gate: string | undefined;
 };
 
 /** What a run is handed when it starts. */
@@ -723,6 +731,8 @@ class Chat implements ChatController {
   #earlierCursor: string | undefined;
   /** The page of older blocks on its way. */
   #loadingEarlier: Promise<void> | null = null;
+  /** The failure shown for a run whose connection this page lost, and where that run started. */
+  #lost: { failure: ClientFailure; start: RunStart } | null = null;
   /** Reads the conversation again once the hold of the reply that runs elsewhere lapses. */
   #holdTimer: ReturnType<typeof setTimeout> | null = null;
   /** The `heldUntil` of the last read made when a hold lapsed. */
@@ -1552,11 +1562,35 @@ class Chat implements ChatController {
 
   #showFailure(failure: TurnFailure | undefined): void {
     if (!failure || failure.aborted) return;
-    const { error, errorKind, errorInternal } = failure;
     this.#set({
-      failure: { error, errorKind, ...(errorInternal ? { errorInternal } : {}) },
+      failure: failureFields(failure),
       ...(failure.issues ? { issues: failure.issues } : {}),
     });
+  }
+
+  /** Shows why a run failed, and keeps it to clear if only the connection was lost (`#clearLost`). */
+  #showRunFailure(failure: TurnFailure | undefined, start: RunStart): void {
+    this.#showFailure(failure);
+    const shown = this.#state.failure;
+    if (failure?.aborted || failure?.errorKind !== 'network' || !shown) return;
+    this.#lost = { failure: shown, start };
+  }
+
+  /** The host's conversation holds the end of the run this page lost, so its failure is over. */
+  #clearLost(view: ConversationView): void {
+    const lost = this.#lost;
+    if (!lost || view.running || !this.#replyEnded(view, lost.start)) return;
+    this.#lost = null;
+    if (this.#state.failure === lost.failure) this.#set({ failure: null });
+  }
+
+  /** Whether the host has the end of the run that began at `start`: its reply ended, failed, or waits on a gate. */
+  #replyEnded(view: ConversationView, start: RunStart): boolean {
+    // why: Still on the gate the run answered or walked away from, the host never heard the run.
+    if (view.paused) return this.#state.session.gatedTool?.callId !== start.gate;
+    return blocksAfter(this.#hosted, start.lastHosted).some(
+      (block) => block.kind === 'turn-done' || block.kind === 'error',
+    );
   }
 
   /** Draws the conversation as the host shows it: its transcript, and the reply that waits on gates. */
@@ -1594,6 +1628,7 @@ class Chat implements ChatController {
       chatStarted: view.transcript.length > 0 || after.length > 0 || view.running !== undefined,
       runningElsewhere: view.running ?? null,
     });
+    this.#clearLost(view);
     this.#wakeDue = view.wake === true;
     this.#followOffered = view.follow === true;
     this.#setPush(view.notify);
@@ -1898,14 +1933,13 @@ class Chat implements ChatController {
   #notSent(id: string, failure: ClientFailure): boolean {
     const message = this.#state.outgoing.find((m) => m.id === id);
     if (message?.status !== 'sending') return false;
-    const { error, errorKind, errorInternal } = failure;
     const marked: OutgoingMessage = {
       id,
       draft: message.draft,
       at: message.at,
       blocks: message.blocks,
       status: 'not_sent',
-      failure: { error, errorKind, ...(errorInternal ? { errorInternal } : {}) },
+      failure: failureFields(failure),
     };
     this.#set({ outgoing: this.#state.outgoing.map((m) => (m.id === id ? marked : m)) });
     return true;
@@ -2108,6 +2142,7 @@ class Chat implements ChatController {
     this.#savedAs = null;
     this.#ownPosted = 0;
     this.#streamed = false;
+    this.#lost = null;
     // why: A message streams once it posts, so the previous reply never shows as streaming before it.
     // A wake shows only once the host's reply begins; one with nothing to wake for shows nothing.
     if (!options.wake) this.#set({ failure: null, ...(message ? {} : { streaming: true }) });
@@ -2115,6 +2150,7 @@ class Chat implements ChatController {
       blocks: this.#state.blocks,
       streamBlocks: this.#state.streamBlocks,
       lastHosted: this.#hosted[this.#state.blocks.length - 1]?.id,
+      gate: this.#state.session.gatedTool?.callId,
     };
     // why: A run that answers a gate continues its reply; any other starts one.
     if (!this.#state.session.gatedTool) this.#replyWorkedMs = 0;
@@ -2143,21 +2179,23 @@ class Chat implements ChatController {
           message !== undefined &&
           !outcome.posted &&
           this.#notSent(message.id, outcome.failure ?? unpostedFailure(iface));
+        let failed = outcome.failure !== undefined;
         let waits: boolean;
         if (keepsConversation(iface)) {
-          waits = await this.#settleHosted(outcome, start, options, marked);
+          ({ waits, failed } = await this.#settleHosted(outcome, start, options, marked));
         } else if (marked) {
           waits = this.#state.session.gatedTool !== null;
         } else {
           waits = this.#settleLocal(iface, outcome, { workedMs: this.#replyWorkedMs, endedAt });
         }
-        this.#runEnded(!outcome.failure && !waits && !this.#stopped);
+        this.#runEnded(!failed && !waits && !this.#stopped);
       } catch (err) {
         // why: The run left no view to draw; the composer says so, and the chat stays as it stood.
         // A message it never posted says so on itself, once.
         this.#endRun();
         const failure = turnFailure(err, iface.labels);
-        if (!marked && !(message && this.#notSent(message.id, failure))) this.#showFailure(failure);
+        if (!marked && !(message && this.#notSent(message.id, failure)))
+          this.#showRunFailure(failure, start);
         this.#runEnded(false);
       }
     })();
@@ -2193,8 +2231,8 @@ class Chat implements ChatController {
   /**
    * A host that keeps the conversation is the truth: the chat draws it again from its ref, even
    * after a message that never posted (a walk can settle calls before it fails). A failure shows
-   * in the composer unless the host's transcript closed on it. Returns whether the reply waits
-   * on gates.
+   * in the composer unless the host's transcript closed on it, or holds the whole of a reply
+   * whose connection this page lost. Returns whether the reply waits on gates, and whether it failed.
    */
   async #settleHosted(
     outcome: RunOutcome,
@@ -2202,14 +2240,14 @@ class Chat implements ChatController {
     { message, wake }: RunOptions,
     /** The run's failure is already shown, on the message it never posted. */
     failureShown: boolean,
-  ): Promise<boolean> {
+  ): Promise<{ waits: boolean; failed: boolean }> {
     const { failure } = outcome;
     if (failure) this.#setDelivery(null);
     const ref = this.#conversation;
     if (ref === undefined) {
       this.#set({ streamBlocks: start.streamBlocks });
       if (!failureShown) this.#showFailure(failure);
-      return this.#state.session.gatedTool !== null;
+      return { waits: this.#state.session.gatedTool !== null, failed: failure !== undefined };
     }
     const view = await this.#options.transport.conversation({ conversation: ref });
     const savedAs = this.#savedAs;
@@ -2220,10 +2258,21 @@ class Chat implements ChatController {
     // why: The page does not repeat a run that failed or was stopped, or a wake the host ran nothing for (another reply holds the conversation). The next read can wake.
     if (failure || (wake && !this.#streamed)) this.#wakeDue = false;
     const since = blocksAfter(this.#hosted, start.lastHosted);
-    if (!failureShown && !since.some((b) => b.kind === 'error')) {
-      this.#showFailure(failure);
+    const waits = view.paused !== undefined;
+    // why: The host finished the reply whose connection dropped, and the read just drew all of it.
+    if (
+      !failureShown &&
+      failure?.errorKind === 'network' &&
+      !view.running &&
+      this.#replyEnded(view, start) &&
+      !since.some((b) => b.kind === 'error')
+    ) {
+      return { waits, failed: false };
     }
-    return view.paused !== undefined;
+    if (!failureShown && !since.some((b) => b.kind === 'error')) {
+      this.#showRunFailure(failure, start);
+    }
+    return { waits, failed: failure !== undefined };
   }
 
   /** The host saved the message and no reply has read it: it waits with the pending messages. */

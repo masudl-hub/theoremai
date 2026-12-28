@@ -97,3 +97,161 @@ Deno.test('a page whose reply lost the conversation to another message shows the
   assertEquals(failure.errorKind, 'conflict');
   assertEquals(failure.error, labelText('session.reply_lost'));
 });
+
+/** A chat with a scripted host whose first `/turn` reply reaches the page cut after its first text. */
+async function chatWithCutReply(readFails: number) {
+  const model: TurnModel = {
+    complete: () =>
+      (async function* () {
+        yield { type: 'text' as const, text: 'First half, ' };
+        yield { type: 'text' as const, text: 'second half.' };
+        yield { type: 'done' as const, stop: { kind: 'completed' } };
+      })(),
+  };
+  const handler = createTheoremHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
+    profile: PROFILE,
+    provider: () => fixtureHostOptions(model),
+    conversationStore: createMemoryConversationStore(),
+    notifier: createMemoryNotifier(),
+  });
+  let failing = readFails;
+  const transport = browserFor(
+    async (request) => {
+      const { pathname } = new URL(request.url);
+      if (pathname.endsWith('/conversation') && failing > 0) {
+        failing -= 1;
+        throw new TypeError('offline');
+      }
+      const response = await handler(request);
+      if (!pathname.endsWith('/turn')) return response;
+      const lines = (await response.text()).split('\n');
+      const kept = lines.slice(0, lines.findIndex((line) => line.includes('First half')) + 1);
+      return new Response(`${kept.join('\n')}\n`, response);
+    },
+    { cookie: '' },
+  );
+  const iface = await transport.describe();
+  assert(iface.type === 'text');
+  const chat = createChatController({ iface, transport });
+  await chat.sendText('hello');
+  return chat;
+}
+
+const wordsOf = (chat: Awaited<ReturnType<typeof chatWithCutReply>>) =>
+  chat.getState().blocks.flatMap((block) => (block.kind === 'text' ? [block.text] : []));
+
+Deno.test('a cut reply the host finished shows whole, with no failure', async () => {
+  const chat = await chatWithCutReply(0);
+  assertEquals(wordsOf(chat), ['First half, second half.']);
+  assertEquals(chat.getState().failure, null);
+});
+
+Deno.test('a cut reply shows its failure until a later read brings the whole of it', async () => {
+  const chat = await chatWithCutReply(1);
+  assertEquals(chat.getState().failure?.errorKind, 'network');
+  await chat.refresh();
+  assertEquals(wordsOf(chat), ['First half, second half.']);
+  assertEquals(chat.getState().failure, null);
+});
+
+/** Pages of one person on one host, each of whose network fails when told to. */
+function pagesOf(complete: TurnModel['complete']) {
+  const handler = createTheoremHandler({
+    operationRetentionMs: TEST_OPERATION_RETENTION_MS,
+    profile: PROFILE,
+    provider: () => fixtureHostOptions({ complete }),
+    conversationStore: createMemoryConversationStore(),
+    notifier: createMemoryNotifier(),
+  });
+  const jar = { cookie: '' };
+  const page = async (conversation?: string) => {
+    const net: { turn: 'up' | 'down' | 'cut'; read: 'up' | 'down' } = { turn: 'up', read: 'up' };
+    const transport = browserFor(async (request) => {
+      const { pathname } = new URL(request.url);
+      const turn = pathname.endsWith('/turn');
+      if (turn ? net.turn === 'down' : net.read === 'down') throw new TypeError('offline');
+      const response = await handler(request);
+      if (!turn || net.turn !== 'cut') return response;
+      const lines = (await response.text()).split('\n');
+      const kept = lines.slice(0, lines.findIndex((line) => line.includes('"text"')) + 1);
+      return new Response(`${kept.join('\n')}\n`, response);
+    }, jar);
+    const iface = await transport.describe();
+    assert(iface.type === 'text');
+    let ref = conversation;
+    const chat = createChatController({
+      iface,
+      transport,
+      conversation,
+      onConversationChange: (now) => {
+        ref = now;
+      },
+    });
+    return { net, chat, ref: () => ref };
+  };
+  return page;
+}
+
+const says = (text: string): TurnModel['complete'] =>
+  async function* () {
+    yield { type: 'text', text };
+    yield { type: 'done', stop: { kind: 'completed' } };
+  };
+
+const stateOf = ({ chat }: Awaited<ReturnType<ReturnType<typeof pagesOf>>>) => {
+  const { blocks, outgoing, failure } = chat.getState();
+  return {
+    said: blocks.flatMap((block) => (block.kind === 'user-text' ? [block.text] : [])),
+    outgoing: outgoing.map((message) => message.status),
+    failure: failure?.errorKind ?? null,
+  };
+};
+
+Deno.test("another page's whole reply never hides that this page's message was not sent", async () => {
+  const page = pagesOf(says('Hello.'));
+  const mine = await page();
+  await mine.chat.sendText('first');
+  await mine.chat.refresh();
+  mine.net.turn = 'down';
+  await mine.chat.sendText('never arrives');
+  const before = stateOf(mine);
+  assertEquals(before, { said: ['first'], outgoing: ['not_sent'], failure: null });
+  const other = await page(mine.ref());
+  await other.chat.refresh();
+  await other.chat.sendText('from my phone');
+  await mine.chat.refresh();
+  assertEquals(stateOf(mine), { ...before, said: ['first', 'from my phone'] });
+});
+
+Deno.test('a cut reply the host could not finish says so once its page reads it', async () => {
+  const mine = await pagesOf(async function* () {
+    yield { type: 'text', text: 'Half ' };
+    throw new Error('the model fell over');
+  })();
+  mine.net.turn = 'cut';
+  mine.net.read = 'down';
+  await mine.chat.sendText('hello');
+  const before = stateOf(mine);
+  mine.net.read = 'up';
+  await mine.chat.refresh();
+  assertEquals(before.failure, 'network');
+  assertEquals(stateOf(mine).failure, null);
+  assertEquals(
+    mine.chat.getState().blocks.map((block) => block.kind),
+    ['user-text', 'text', 'error'],
+  );
+});
+
+Deno.test('a lost failure ends with the next message, which shows its own', async () => {
+  const mine = await pagesOf(says('Hello.'))();
+  mine.net.turn = 'cut';
+  mine.net.read = 'down';
+  await mine.chat.sendText('one');
+  const one = stateOf(mine);
+  mine.net.turn = 'down';
+  mine.net.read = 'up';
+  await mine.chat.sendText('two');
+  assertEquals(one, { said: ['one'], outgoing: [], failure: 'network' });
+  assertEquals(stateOf(mine), { said: ['one'], outgoing: ['not_sent'], failure: null });
+});

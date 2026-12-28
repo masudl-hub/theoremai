@@ -221,7 +221,7 @@ Set these options when your app needs a different retry plan, microphone, or rel
 | `connectTimeoutMs` | How long a connect may take before it fails with `timeout`. | `20000` |
 | `resumeOnEnded` | `false` ends the call when the provider ends the session at its time limit, even with a resumption handle. The client then calls `onSessionEnded`. | `true` |
 | `audio.microphone` | The `MediaTrackConstraints` the client asks the browser for. | One channel, with echo cancellation, noise suppression, and auto gain on |
-| `audio.bargeInRms` | While the model speaks, the client does not send a microphone frame quieter than this level (0 to 1). Speaker sound then does not interrupt the model. `0` sends every frame. | `0.05` |
+| `audio.bargeInRms` | While the model speaks, the client does not send a microphone frame quieter than this level (0 to 1). Speaker sound then does not interrupt the model. `0` sends every frame. For an iPhone app that records through the system's voice processing, use `IPHONE_BARGE_IN_RMS`. | `0.05` |
 | `audio.inputSampleRate` | The sample rate, in Hz, of the PCM the client sends. | `16000` |
 | `audio.outputSampleRate` | The sample rate, in Hz, of raw PCM audio from the model. | `24000` |
 | `relayUrl` | The relay address. | `wss://<host>/api/live/relay?profile=<id>` |
@@ -469,6 +469,7 @@ const transport = withPageToolDispatch(
 | `conversationLeaseMs` | How long a reply keeps its chat after it last renewed, in milliseconds. A running reply renews every third of it. A wake that finds another reply running tries again once this runs out. Default: `60000`. |
 | `onContinue` | Who runs the next reply when a reply ends with items that wait and may be told now. Return `'here'`, and the handler runs it in the same response. Return `'taken'`, and your app runs it with the conversation core's `followUp`. Unset, the handler lets the chat go, and the page wakes it. |
 | `intake` | Your app's own save of each message the page sends, on `/turn` and `/steer`. Set it when a message must be in your database before any reply runs. Needs `inbox`. See [Save a page's message in your own write](#save-a-pages-message-in-your-own-write). |
+| `keepAliveMs` | How long a reply or `/notify` stream may be quiet before the handler sends a blank line, in milliseconds. The page takes a stream that is quiet for three times this as a lost connection. Set it under the idle timeout of any proxy between the two. Default: `15000`. |
 | `notifier`, `notifyRetryMs` | Tell an open page that a background call ended, and how long the page waits to reopen a cut stream. Unset, the page reads the end on its next turn or reload. With `core`, give them to the core. See [the background section](#share-session-authority). |
 | `replyFeed` | Lets every page open on a conversation draw a running reply's lines live, whoever started it. Needs `notifier`. Unset, a page that did not start the reply reads it once it ends. With `core`, give it to the core. See [Follow a running reply](#follow-a-running-reply). |
 | `credentialStore` | Where tool credentials are kept, by session. Default: process memory. |
@@ -1157,11 +1158,32 @@ On the browser side, `@theoremjs/web/client` reads what your server sends:
 | Export | Use |
 | --- | --- |
 | `CHAT_LINES` | The schemas of a reply's lines: each turn event, and the `conversation` line. |
+| `WIRE_VERSION`, `OLDEST_WIRE_VERSION`, `WIRE_VERSION_HEADER` | The wire version this package speaks, the oldest one its host accepts, and the request header that carries it. See [Ship an app apart from its server](#ship-an-app-apart-from-its-server). |
 | `ChatLine`, `ChatLineSink` | A checked line, and the callback that receives each one. |
 | `fetchConversation(url, body, options?)` | POSTs a conversation read, and checks the view your server answers. |
 | `fetchRewound(url, body, options?)` | POSTs a rewind, and checks the rewound conversation. |
 | `fetchStarted(url, body, options?)` | POSTs blocks to start a conversation on, and checks the started conversation. |
 | `failedTraces(err)` | The trace records that a failed decision left, for the trace inspector. |
+
+## Ship an app apart from its server
+
+A page loads its code from your server, so the two match. An installed app is as old as its last update. Let such an app tell the server which wire version it speaks:
+
+```ts
+import { createHttpTransport, LiveSessionClient } from '@theoremjs/web/client';
+
+const transport = createHttpTransport({
+  endpoint: 'https://example.com/api/theorem',
+  sendWireVersion: true,
+});
+const call = new LiveSessionClient({ sendWireVersion: true });
+```
+
+- Each request then carries the `x-theorem-wire` header, and a live call's open message carries `wire`.
+- When the server no longer accepts that version, the request fails with kind `unsupported`. The wording is the label `session.app_outdated`, which asks the person to update the app.
+- An app that is newer than the server is accepted. So is a request with no version.
+- `sendWireVersion` is off by default. If a browser page calls a server on another origin, that server must allow the `x-theorem-wire` header first.
+- If that server is on another origin, expose the `x-theorem-keep-alive` header too. Without it, the page cannot tell a quiet stream from a lost one.
 
 ## More documentation
 

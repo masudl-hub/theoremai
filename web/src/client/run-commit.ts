@@ -1,4 +1,4 @@
-import type { TheoremError, TurnEvent } from '@theoremjs/agents';
+import { TheoremError, type TurnEvent } from '@theoremjs/agents';
 import {
   applyTurnEventsToSession,
   type ComposerProfileInterface,
@@ -30,6 +30,16 @@ export function sessionAfter(
   };
 }
 
+/** Events only a reply still being written sends, so its end must follow. */
+const REPLY_PARTS: ReadonlySet<TurnEvent['type']> = new Set([
+  'text',
+  'thought',
+  'media',
+  'structured',
+  'structured_draft',
+  'tool',
+]);
+
 /** Where a run shows itself as it streams: the reply so far, and each line the stream left out. */
 export type StreamView = {
   blocks(blocks: TranscriptBlock[]): void;
@@ -42,8 +52,11 @@ export type StreamView = {
  * leaves what it delivered. A `conversation` line goes to `onConversation`. An
  * `unsupported` line is the host's to read on its own transport, and a
  * `malformed` one goes to `view.skipped`: neither enters the reply.
+ *
+ * Fails as `network` when the stream closes inside a reply: some HTTP stacks report a connection
+ * that dropped as a clean end, so only the reply's own end says it is whole.
  */
-export function streamFoldedTurn(args: {
+export async function streamFoldedTurn(args: {
   iface: ComposerProfileInterface;
   view: StreamView;
   /** Seeded by the caller, and filled as the stream delivers. */
@@ -52,8 +65,16 @@ export function streamFoldedTurn(args: {
   onConversation?(line: ConversationLine): void;
   stream: (onLine: ChatLineSink) => Promise<void>;
 }): Promise<void> {
-  return args.stream((line) => {
+  let open = false;
+  let elsewhere = false;
+  await args.stream((line) => {
     if (line.type === 'conversation') {
+      // why: A posted line starts the reply. After a `landsAs` one only the settles of the calls the
+      // message walked away from may follow: the reply can run elsewhere, with no end here.
+      if (line.posted) {
+        open = false;
+        elsewhere = line.landsAs !== undefined;
+      }
       args.onConversation?.(line);
       return;
     }
@@ -63,8 +84,15 @@ export function streamFoldedTurn(args: {
       return;
     }
     args.events.push(line);
+    if (line.type === 'done' || line.type === 'error') open = false;
+    else if (!elsewhere && REPLY_PARTS.has(line.type)) open = true;
     args.view.blocks(foldAssistantTurn(args.iface, args.events));
   });
+  // why: An answer to one of several gates ends its stream with the reply still waiting on the rest.
+  if (open && gatedToolFromEvents(args.events) === null) {
+    // labels-exempt: internal diagnostic; the user reads error.network
+    throw new TheoremError('network', 'the stream closed before the reply ended');
+  }
 }
 
 /** `blocks` with its last `turn-done` carrying the reply's work. */

@@ -22,7 +22,31 @@ export type ClientFailure = {
   errorKind: ErrorKind;
   /** Raw detail for the builder; never shown to the user. */
   errorInternal?: string;
+  /** The stack of the error on this page, then of each error that caused it, for the builder. */
+  errorStack?: string;
 };
+
+/** The stack of `err`, then of each error that caused it. */
+function stackOf(err: unknown): string | undefined {
+  const stacks: string[] = [];
+  const seen = new Set<unknown>();
+  for (let at = err; at instanceof Error && !seen.has(at); at = at.cause) {
+    seen.add(at);
+    if (at.stack) stacks.push(at.stack);
+  }
+  return stacks.length > 0 ? stacks.join('\nCaused by: ') : undefined;
+}
+
+/** A failure's own fields, without what a turn adds to them. */
+export function failureFields(failure: ClientFailure): ClientFailure {
+  const { error, errorKind, errorInternal, errorStack } = failure;
+  return {
+    error,
+    errorKind,
+    ...(errorInternal ? { errorInternal } : {}),
+    ...(errorStack ? { errorStack } : {}),
+  };
+}
 
 /**
  * Word a caught value for the user with the profile's `labels` (the interface's
@@ -38,10 +62,12 @@ export function clientFailure(err: unknown, labels?: LabelOverrides): ClientFail
   }
   const error = publicError(err, labels);
   const internal = describeError(err);
+  const errorStack = stackOf(err);
   return {
     error,
     errorKind: errorKind(err),
     ...(internal && internal !== error ? { errorInternal: internal } : {}),
+    ...(errorStack ? { errorStack } : {}),
   };
 }
 

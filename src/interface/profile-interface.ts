@@ -258,7 +258,7 @@ const profileInterface = z.discriminatedUnion('type', [
     ...common,
     type: z.literal('transcription'),
     identity: z.object({ handle: z.string() }),
-    maxSteps: z.undefined().optional(),
+    maxSteps: z.never().optional(),
     outputs: outputs.optional(),
     inputs,
     canStop: z.literal(true),

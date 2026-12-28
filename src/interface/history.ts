@@ -13,7 +13,13 @@ import { readParts } from '../kernel/tools/output-parts.ts';
 import { keptReply, type ToolCallRequest } from '../kernel/turn-events.ts';
 import type { InteractionPart, TurnBlob, TurnEvent, TurnHistoryMessage } from '../kernel/types.ts';
 import { applyToolEvent, toolCallRanWith } from './tool-calls.ts';
-import type { ToolCall, TranscriptBlock, UserTurnDraft } from './types.ts';
+import type {
+  ToolCall,
+  TranscriptBlock,
+  UserAttachmentBlock,
+  UserTextBlock,
+  UserTurnDraft,
+} from './types.ts';
 
 /**
  * The kernel sets `readBack` on every `complete`, `error` and `background` event, so a call without
@@ -313,6 +319,25 @@ function userMessageRefused(guardrail: GuardrailEvent): boolean {
   return action === 'block' && boundary !== undefined && MESSAGE_BOUNDARIES.includes(boundary);
 }
 
+/** A block of a message the person sent: its words or one of its files. */
+function isPersonBlock(block: TranscriptBlock): block is UserTextBlock | UserAttachmentBlock {
+  return (
+    block.kind === 'user-text' || block.kind === 'user-attachment' || block.kind === 'user-voice'
+  );
+}
+
+/**
+ * Whether this block opens a message, after a block of the message `messageId`. Words always do. A
+ * file does when it names another message, so a refusal of files alone keeps the message before them.
+ */
+function startsMessage(
+  block: UserTextBlock | UserAttachmentBlock,
+  messageId: string | undefined,
+): boolean {
+  if (block.kind === 'user-text') return true;
+  return block.messageId !== undefined && block.messageId !== messageId;
+}
+
 /**
  * The history a transcript's blocks give. Attachment and voice blocks are omitted: their preview
  * `data` is UI-only. A message a guardrail refused (`userMessageRefused`) is left out.
@@ -350,18 +375,13 @@ function historyFromTranscriptBlocks(blocks: readonly TranscriptBlock[]): TurnHi
     }
     flushStep();
     flushText();
-    if (block.kind === 'user-text') {
-      beforeMessage = history;
-      messageId = block.messageId;
-      history = appendUserDraftToHistory(history, { text: block.text });
-      continue;
-    }
-    if (block.kind === 'user-attachment' || block.kind === 'user-voice') {
-      // why: A message of files alone starts here, so a refusal of it keeps the message before it.
-      if (block.messageId !== undefined && block.messageId !== messageId) {
+    if (isPersonBlock(block)) {
+      if (startsMessage(block, messageId)) {
         beforeMessage = history;
         messageId = block.messageId;
       }
+      if (block.kind === 'user-text')
+        history = appendUserDraftToHistory(history, { text: block.text });
       continue;
     }
     if (block.kind === 'guardrail') {

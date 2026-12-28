@@ -1176,5 +1176,128 @@
         }
       }
     ]
+  },
+  {
+    "name": "a stop holds the queue when the reply before it is read only after the next began",
+    "chat": {
+      "iface": "hosted",
+      "conversation": "ref-1",
+      "conversationView": {
+        "transcript": []
+      }
+    },
+    "answers": {
+      "stop": {
+        "json": {}
+      }
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Hello"]
+      },
+      {
+        "do": "setDraftText",
+        "args": ["Queued"]
+      },
+      {
+        "do": "enqueue",
+        "args": ["queue"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "text",
+            "text": "Hi"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "do": "sendText",
+        "args": ["Next"]
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "streaming"
+          },
+          "sent": {
+            "turn": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "host": "conversation",
+        "json": {
+          "transcript": []
+        }
+      },
+      {
+        "answers": {
+          "conversation": {
+            "json": {
+              "transcript": []
+            }
+          }
+        }
+      },
+      {
+        "do": "stop"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "cancelled"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "clock": 1000
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "idle",
+            "pendingMessages": [
+              {
+                "draft": {
+                  "text": "Queued"
+                }
+              }
+            ]
+          },
+          "sent": {
+            "turn": {
+              "$size": 2
+            }
+          }
+        }
+      }
+    ]
   }
 ]

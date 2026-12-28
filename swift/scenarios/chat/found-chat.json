@@ -1,0 +1,66 @@
+[
+  {
+    "name": "a read that fails once the next message is out leaves its reply in hand",
+    "why": "Stop did nothing, and a third message went out beside the reply that still ran",
+    "chat": {
+      "iface": "hosted"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["One"]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "text",
+            "text": "Hi"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "do": "sendText",
+        "args": ["Two"]
+      },
+      {
+        "host": "conversation",
+        "fail": "offline"
+      },
+      {
+        "expect": {
+          "state": {
+            "phase": "streaming"
+          }
+        }
+      },
+      {
+        "do": "stop"
+      },
+      {
+        "expect": {
+          "sent": {
+            "turn": {
+              "$size": 2
+            },
+            "stop": {
+              "$size": 1
+            }
+          }
+        }
+      }
+    ]
+  }
+]

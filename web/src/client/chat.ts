@@ -645,6 +645,8 @@ class Chat implements ChatController {
   #flushQueued = false;
 
   #busy = false;
+  /** How many runs have started. */
+  #runs = 0;
   #abort: AbortController | null = null;
   #turnId: string | null = null;
   /** The visitor stopped the run in flight, so the queue waits. */
@@ -2117,6 +2119,8 @@ class Chat implements ChatController {
     const abort = options.turn ? new AbortController() : null;
     const turnId = options.turn ? newId() : undefined;
     this.#busy = true;
+    this.#runs++;
+    const nth = this.#runs;
     this.#abort = abort;
     this.#turnId = turnId ?? null;
     this.#stopped = false;
@@ -2138,6 +2142,15 @@ class Chat implements ChatController {
     if (!this.#state.session.gatedTool) this.#replyWorkedMs = 0;
     const startedAt = Date.now();
     let marked = false;
+    let over = false;
+    const endRun = () => {
+      if (!over) this.#endRun();
+      over = true;
+    };
+    // invariant: The next run may start while this one reads the conversation; then the queue, and what can stop, are that run's.
+    const runEnded = (drain: boolean) => {
+      if (this.#runs === nth) this.#runEnded(drain);
+    };
 
     const done = (async () => {
       try {
@@ -2154,7 +2167,7 @@ class Chat implements ChatController {
         });
         const endedAt = Date.now();
         this.#replyWorkedMs += endedAt - startedAt;
-        this.#endRun();
+        endRun();
 
         // why: A message the host never took says why on itself, not in the composer.
         marked =
@@ -2170,15 +2183,15 @@ class Chat implements ChatController {
         } else {
           waits = this.#settleLocal(iface, outcome, { workedMs: this.#replyWorkedMs, endedAt });
         }
-        this.#runEnded(!failed && !waits && !this.#stopped);
+        runEnded(!failed && !waits && !this.#stopped);
       } catch (err) {
         // why: The run left no view to draw; the composer says so, and the chat stays as it stood.
         // A message it never posted says so on itself, once.
-        this.#endRun();
+        endRun();
         const failure = turnFailure(err, iface.labels);
         if (!marked && !(message && this.#notSent(message.id, failure)))
           this.#showRunFailure(failure, start);
-        this.#runEnded(false);
+        runEnded(false);
       }
     })();
     this.#run = done;

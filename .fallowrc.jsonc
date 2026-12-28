@@ -20,6 +20,7 @@
     "tests/scenarios/random-cli.ts",
     // `deno task swift:core` bundles these.
     "swift/core/start.ts",
+    "swift/core/bridge.ts",
     "swift/runner/play.ts",
     "swift/runner/shims.ts",
     "tests/fixtures/**/*.ts",

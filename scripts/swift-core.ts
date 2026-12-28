@@ -10,45 +10,9 @@
  * @module
  */
 
-import { basename, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { askShims } from '../swift/runner/shims.ts';
-
-const ROOT = new URL('../', import.meta.url);
-const at = (path: string) => fileURLToPath(new URL(path, ROOT));
-
-/** Where the client core's own files are said to be. Nothing is read from there. */
-const CORE_URL = 'theorem://core/core.js';
-
-async function run(command: string, args: string[], env: Record<string, string> = {}) {
-  const { code } = await new Deno.Command(command, {
-    args,
-    env,
-    cwd: at('.'),
-    stdout: 'inherit',
-    stderr: 'inherit',
-  }).output();
-  return code;
-}
-
-async function must(command: string, args: string[]): Promise<void> {
-  if ((await run(command, args)) !== 0) throw new Error(`${command} ${args[0]} failed`);
-}
-
-/** Bundles a module and all it imports as one plain script: JavaScriptCore loads no modules. */
-async function bundle(entry: string, folder: string): Promise<string> {
-  const options = ['bundle', '--quiet', '--platform', 'browser'];
-  // why: The client loads `prepare-turn.ts` with `import()`. Made into one file at once, `deno
-  // bundle` then leaves out the start of a module that is imported through a `mod.ts`. Made into
-  // parts first, it has no `mod.ts` left to go through.
-  await must('deno', [...options, '--code-splitting', '--outdir', folder, entry]);
-  const out = join(folder, 'all.js');
-  await must('deno', [...options, '-o', out, join(folder, basename(entry, '.ts').concat('.js'))]);
-  const code = (await Deno.readTextFile(out)).replaceAll('import.meta.url', `'${CORE_URL}'`);
-  const left = /\bimport\.meta\b|^(?:import|export)\b/m.exec(code)?.[0];
-  if (left) throw new Error(`the bundle has '${left}', which only a module can have`);
-  return `(() => {\n'use strict';\n${code}\n})();\n`;
-}
+import { at, bundle, must, run } from './swift-bundle.ts';
 
 /** The shims, and then the players with the core: some of the core needs the shims as it loads. */
 async function writeScript(to: string): Promise<void> {

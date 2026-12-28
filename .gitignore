@@ -58,3 +58,7 @@ tmp/probe-runs/*
 # The studio's browser tests
 studio/test-results/
 .guardrails-bench/
+
+# Swift package builds
+swift/.build/
+swift/Sources/Theorem/Core/

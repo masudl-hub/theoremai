@@ -104,6 +104,7 @@
     "field-docs": "deno run --allow-read --allow-write --allow-env --allow-run=npx,git scripts/gen-field-docs.ts",
     "swift-wire": "deno run --allow-read --allow-write --allow-env scripts/gen-swift-wire.ts",
     "scenarios": "deno run --allow-read --allow-write --allow-env --allow-sys tests/scenarios/build.ts",
+    "swift:build": "deno run -A scripts/swift-bundle.ts",
     "swift:core": "deno run -A scripts/swift-core.ts",
     "swift-parity": "deno run --allow-read --allow-env --allow-sys scripts/swift-parity.ts",
     "verify:publish": "deno run --allow-read scripts/verify-publish-bundle.ts",

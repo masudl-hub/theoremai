@@ -459,7 +459,7 @@ export {
 } from './user-parts.ts';
 export { base64ToBytes, bytesToBase64 } from './util/base64.ts';
 export type { Equals } from './util/exact-type.ts';
-export { isRecord } from './util/record.ts';
+export { isRecord, sameShape } from './util/record.ts';
 export type {
   AuthUnauthenticatedPolicy,
   CustomToolType,

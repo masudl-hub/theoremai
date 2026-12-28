@@ -143,6 +143,19 @@ const profileOptions = z.record(
   }),
 );
 
+/** The file limits of an interface's inputs, which every interface type sends the same way. */
+export const inputLimitsShape: {
+  maxFiles: z.ZodOptional<z.ZodNumber>;
+  maxBytes: z.ZodOptional<z.ZodNumber>;
+  maxTurnBytes: z.ZodOptional<z.ZodNumber>;
+  limitsByMime: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodNumber>>;
+} = {
+  maxFiles: z.number().optional(),
+  maxBytes: z.number().optional(),
+  maxTurnBytes: z.number().optional(),
+  limitsByMime: z.record(z.string(), z.number()).optional(),
+};
+
 const inputs = z.object({
   text: z.boolean(),
   maxTextChars: z.number().optional(),
@@ -150,10 +163,7 @@ const inputs = z.object({
     .object({ accept: z.array(z.string()), acceptAttr: z.string(), anotherDevice: z.boolean() })
     .nullable(),
   voice: z.object({ accept: z.array(z.string()) }).nullable(),
-  maxFiles: z.number().optional(),
-  maxBytes: z.number().optional(),
-  maxTurnBytes: z.number().optional(),
-  limitsByMime: z.record(z.string(), z.number()).optional(),
+  ...inputLimitsShape,
   options: profileOptions.optional(),
   context: z.object({ from: z.array(z.enum(CONTEXT_SENDERS)), maxChars: z.number() }).optional(),
 });

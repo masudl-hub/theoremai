@@ -57,6 +57,8 @@ Then run the checks:
 
 - `deno task swift:core` plays each shared scenario in Apple's JavaScript engine. It takes about one minute.
 - `cd swift && swift test` runs the Swift tests, which play the same scenarios through the Swift API.
+- `tests/real-server/` has cases that the web client and the Swift package both play against one server, over real connections. `swift test` starts that server. It leaves these cases out on a Mac without Deno.
+- `deno test -A tests/old-app/` runs the client of each wire version that is still accepted against the server as it is now. When it fails, read [Keep installed apps working](swift/old-app/README.md).
 - `deno task swift-parity` compares `swift/parity.json` with the public names of `web/client` and `react`. It prints each name that the file lacks, and each name that is gone. In the file, write what Swift has for the name, or why it has nothing.
 
 No check compares the layout of a SwiftUI screen with its React screen. If you change a React screen, change the Swift screen in the same commit.

@@ -1,0 +1,205 @@
+[
+  {
+    "name": "a reply streams",
+    "part": "chat",
+    "steps": [{ "do": "sendText", "args": ["Hello"] }],
+    "expect": {
+      "streamed": [
+        "After 1: ",
+        "After 1: one, ",
+        "After 1: one, two, ",
+        "After 1: one, two, three."
+      ],
+      "state": { "phase": "idle", "delivery": "read", "failure": null, "blocks": { "$size": 3 } }
+    }
+  },
+  {
+    "name": "a tool waits for approval, and runs when allowed",
+    "part": "chat",
+    "steps": [
+      { "do": "sendText", "args": ["Please delete 7"] },
+      { "do": "decide", "args": ["allow"] }
+    ],
+    "expect": {
+      "said": "\"deleted\"",
+      "state": { "phase": "idle", "waitingGate": null, "failure": null }
+    }
+  },
+  {
+    "name": "a tool waits for approval, and does not run when denied",
+    "part": "chat",
+    "steps": [
+      { "do": "sendText", "args": ["Please delete 7"] },
+      { "do": "decide", "args": ["deny"] }
+    ],
+    "expect": { "state": { "phase": "idle", "waitingGate": null, "failure": null } }
+  },
+  {
+    "name": "a hosted conversation is sent, read again, refused, retried, edited and cut",
+    "part": "chat",
+    "steps": [
+      { "do": "sendText", "args": ["First"] },
+      { "do": "reload" },
+      { "do": "sendText", "args": ["[refuse] Second"] },
+      { "do": "retry", "args": [{ "$from": "outgoing.0.id" }] },
+      { "do": "sendText", "args": ["[refuse] Third"] },
+      { "do": "edit", "args": [{ "$from": "outgoing.0.id" }] },
+      { "do": "setDraftText", "args": ["Third, in other words"] },
+      { "do": "submit" },
+      { "do": "reload" },
+      { "do": "branch", "args": [1] },
+      { "do": "sendText", "args": ["After the cut"] },
+      { "do": "reload" }
+    ],
+    "expect": {
+      "said": "After 2: one, two, three.",
+      "state": { "phase": "idle", "failure": null, "outgoing": [], "blocks": { "$size": 5 } }
+    }
+  },
+  {
+    "name": "a picture is uploaded",
+    "part": "chat",
+    "files": [
+      {
+        "name": "dot.png",
+        "type": "image/png",
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+      }
+    ],
+    "steps": [
+      { "do": "setPendingFiles" },
+      { "do": "setDraftText", "args": ["What is this?"] },
+      { "do": "submit" },
+      { "do": "reload" }
+    ],
+    "expect": {
+      "said": "I got a picture of 70 bytes.",
+      "state": { "phase": "idle", "failure": null, "pendingFiles": [], "issues": [] }
+    }
+  },
+  {
+    "name": "the server fails",
+    "part": "busy",
+    "steps": [{ "do": "sendText", "args": ["Hello"] }],
+    "expect": {
+      "said": "Sorry, the usage limit has been reached.",
+      "state": { "phase": "idle", "failure": null }
+    }
+  },
+  {
+    "name": "the connection drops in the middle of a reply",
+    "part": "chat",
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["[cut] Hello"]
+      },
+      { "do": "reload" }
+    ],
+    "expect": {
+      "streamed": ["After 1: ", "After 1: one, "],
+      "state": {
+        "phase": "idle",
+        "failure": null,
+        "blocks": [
+          { "kind": "user-text" },
+          { "text": "After 1: one, " },
+          { "stop": { "kind": "cancelled" } }
+        ]
+      }
+    }
+  },
+  {
+    "name": "the connection drops, and the host ends the reply all the same",
+    "part": "chat",
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["[lost] Hello"]
+      },
+      { "do": "reload" }
+    ],
+    "expect": {
+      "streamed": ["After 1: ", "After 1: one, "],
+      "state": {
+        "phase": "idle",
+        "failure": null,
+        "blocks": [
+          { "kind": "user-text" },
+          { "text": "After 1: one, two, three." },
+          { "stop": { "kind": "completed" } }
+        ]
+      }
+    }
+  },
+  {
+    "name": "decisions are made, and one is refused",
+    "part": "decision",
+    "kind": "decision",
+    "steps": [
+      { "do": "decide", "args": [{ "action": "delete" }] },
+      { "do": "decide", "args": [{ "action": "read" }] },
+      {
+        "do": "decide",
+        "args": [
+          {
+            "action": "A state of more than two hundred bytes, which is the most that this profile takes from a client. The host reads its size before it asks any question, so no model is called for it, and the client is told that the request was at fault."
+          }
+        ]
+      }
+    ],
+    "expect": { "state": { "status": "error", "failure": { "errorKind": "request" } } }
+  },
+  {
+    "name": "a text is embedded",
+    "part": "embedding",
+    "kind": "embedding",
+    "steps": [
+      {
+        "do": "embed",
+        "args": [["A small red boat", { "parts": [{ "type": "text", "text": "A big one" }] }]]
+      }
+    ],
+    "expect": { "state": { "failure": null, "result": { "$any": true } } }
+  },
+  {
+    "name": "an app calls the host's tools",
+    "part": "host",
+    "kind": "host",
+    "steps": [
+      {
+        "do": "run",
+        "args": ["real_lookup", { "id": "1234" }],
+        "until": { "calls.0.isRunning": false }
+      },
+      {
+        "do": "run",
+        "args": ["real_delete", { "id": "7" }],
+        "until": { "calls.0.isRunning": false }
+      },
+      { "do": "answer", "args": [{ "$from": "calls.0.id" }, "allow"] },
+      {
+        "do": "run",
+        "args": ["real_delete", { "id": "8" }],
+        "until": { "calls.0.isRunning": false }
+      },
+      { "do": "answer", "args": [{ "$from": "calls.0.id" }, "deny"] }
+    ],
+    "expect": { "state": { "calls": { "$size": 3 } } }
+  },
+  {
+    "name": "a call takes text and sound, and answers in sound",
+    "part": "live",
+    "kind": "live",
+    "steps": [
+      { "do": "start", "until": { "sessionActive": true } },
+      { "do": "sendText", "args": ["good morning"] },
+      { "do": "speak", "args": [{ "level": 0.5, "samples": 4800, "times": 4 }] },
+      { "do": "end", "until": { "sessionActive": false } }
+    ],
+    "expect": {
+      "said": "the loudest",
+      "state": { "failure": null, "canRestart": true }
+    }
+  }
+]

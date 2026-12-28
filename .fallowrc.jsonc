@@ -18,6 +18,8 @@
     "tests/scenarios/build.ts",
     // `deno run -A tests/scenarios/random-cli.ts` runs it.
     "tests/scenarios/random-cli.ts",
+    // swift/Tests/TheoremTests/RealServer/RealServer.swift runs it.
+    "tests/real-server/run.ts",
     // tests/old-app/freeze.ts bundles it, by path.
     "tests/old-app/reader.ts",
     // `deno task swift:core` bundles these.

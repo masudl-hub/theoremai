@@ -168,10 +168,11 @@ Deno.test('a call on the last step, which can only answer, is refused in the ope
     event.type === 'tool' && event.tool.phase === 'complete'
       ? ['complete']
       : event.type === 'tool' && event.tool.phase === 'error'
-        ? [event.tool.failure.code]
+        ? [event.tool.failure.code, event.tool.failure.message]
         : [],
   );
-  assertEquals(settled, ['complete', 'not_offered']);
+  const notOffered = labelText('tool.not_offered', { tool: 'fetch_sensor' });
+  assertEquals(settled, ['complete', 'not_offered', notOffered]);
   assertEquals(finalStop(events)?.kind, 'step_limit');
 });
 

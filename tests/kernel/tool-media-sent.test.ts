@@ -173,6 +173,13 @@ Deno.test('the next turn reads no bytes of a hidden tool, or of one that keeps n
   }
 });
 
+Deno.test('the complete event of a tool that keeps no media says the model read its text alone', async () => {
+  const kept = complete(await turn(scopeWith(), caller([])));
+  assertEquals(kept.modelRead, [0, 1, 2]);
+  const notKept = complete(await turn(scopeWith({ keepsMedia: false }), caller([])));
+  assertEquals(notKept.modelRead, [0]);
+});
+
 Deno.test('a hidden tool shows what it sent and the model reads none of it', async () => {
   const seen: ModelRequest[] = [];
   const events = await turn(scopeWith({ exposeToModel: false }), caller(seen));

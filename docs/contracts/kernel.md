@@ -675,7 +675,7 @@ The kernel validates protocol events before it releases them or executes client 
 | `type` | Payload highlights |
 | --- | --- |
 | `thought` | Model reasoning stream (read for images, links, canary, prompt echo and boundary markers, and never stopped: a leak is flagged by default and omitted where the profile sets `redact` or `block`; dropped when `streamThoughts: false`) |
-| `thinking` | None. The model is thinking and `streamThoughts` is `false`. Sent once in place of each run of thoughts, so a page can say so; the thoughts' words stay in the trace |
+| `thinking` | None. The model is thinking and `streamThoughts` is `false`, on this profile or on an agent that called it. Sent once in place of each run of thoughts, so a page can say so; the thoughts' words stay in the trace |
 | `text` | User-visible assistant text |
 | `tool_draft` | A piece of a tool call the model is still writing: `callId`, `name`, `text` (the next piece of its arguments' JSON). A preview only: the `tool` event with the same `callId` is the call. A draft stops when its call's check would redact or block what it holds, or when its `name` changes. Sent only when the provider streams the reply |
 | `client_renderable_draft` | The next piece, `text`, of one `field` a call is writing for the person (`callId`, `name`, `replaces?`), read at `reply`. A preview only: `client_renderable` is the content. Sent only when the provider streams the reply. See [Content for the person](#content-for-the-person) |
@@ -1320,7 +1320,10 @@ a compactor's are. Host abort cancels both turns.
 **Events and trace.** The called agent's reply (its `text` and
 `structured_draft`) streams as the call's `draft` phases, until the agent
 retries its reply (`attempt`) or a `resend` takes back what it showed (`reply: 'retracted'`). The call's output is the agent's kept reply. Its other events stream as the call's
-`progress` (`data: { agent, event }`). Its `invoke_agent` span is a child of the
+`progress` (`data: { agent, event }`). When the caller has `streamThoughts: false`, the called agent's
+thoughts are kept too, whatever its own profile says: its progress has a `thinking` event in place of
+each run of them. This holds for every agent below the caller, and for a detached call. The words stay
+in the trace. Its `invoke_agent` span is a child of the
 call's `execute_tool` span in the caller's record, sharing its canaries.
 
 **Trust.** A called agent with no tools and no model builtins read only what it
@@ -1814,7 +1817,7 @@ Profile `outputs` pins behavior the kernel enforces before the protocol runs:
 | Pin | Effect |
 | --- | --- |
 | `structured` | Schema id or option-mapped ids. Sent as the response format, or as the answer tool's input when the turn has function tools ([Structured output](#structured-output)) |
-| `streaming` | `mode`, `streamThoughts`. Under `sse`, the reply, tool calls, and tool output stream as they are written, each piece checked first; thinking streams unless `streamThoughts` is `false`, and then a `thinking` event without words takes its place. Under `buffered`, each arrives whole |
+| `streaming` | `mode`, `streamThoughts`. Under `sse`, the reply, tool calls, and tool output stream as they are written, each piece checked first; thinking streams unless `streamThoughts` is `false`, and then a `thinking` event without words takes its place, for the agents this one calls too. Under `buffered`, each arrives whole |
 | `validation` | Field validators, `maxRetries` (repair guidance is the labels' `repair.default_guidance`) |
 
 ### Structured output

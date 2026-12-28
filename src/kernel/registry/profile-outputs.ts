@@ -13,4 +13,9 @@ function profileTurnOutputs(profile: Profile): ProfileOutputsSpec | undefined {
   return profile.outputs;
 }
 
-export { profileTurnOutputs };
+/** Whether the profile keeps its model's thoughts from the host (`streamThoughts: false`). */
+function profileKeepsThoughts(profile: Profile): boolean {
+  return profileTurnOutputs(profile)?.streaming?.streamThoughts === false;
+}
+
+export { profileKeepsThoughts, profileTurnOutputs };

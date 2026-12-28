@@ -76,7 +76,8 @@ interface OutboundStreamControl {
   toolDrafts?: ReadonlyMap<string, { name: string; text: string }>;
 }
 
-function shouldSkipStreamEvent(event: ModelEvent, profile: Profile): boolean {
+/** Whether an event is a thought the profile keeps from the host. */
+function keepsThought(event: ModelEvent, profile: Profile): boolean {
   return (
     event.type === 'thought' && profileTurnOutputs(profile)?.streaming?.streamThoughts === false
   );
@@ -624,9 +625,9 @@ async function* yieldProviderEvents(args: StreamArgs): AsyncGenerator<StreamEven
 export type { OutboundStreamControl, StreamArgs };
 export {
   isWithheldOnBlock,
+  keepsThought,
   RenderableDrafts,
   StructuredDrafts,
-  shouldSkipStreamEvent,
   shownToHost,
   yieldProviderEvents,
 };

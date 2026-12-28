@@ -107,7 +107,7 @@ import {
   type StepExecutionState,
   type TurnTraceState,
 } from './state.ts';
-import { shouldSkipStreamEvent } from './stream.ts';
+import { keepsThought } from './stream.ts';
 
 function projectForObs(
   event: TurnEvent,
@@ -133,14 +133,25 @@ function deliver(ctx: TraceCtx, event: TurnEvent): TurnEvent {
   return out;
 }
 
+/**
+ * Deliver an event, or for a thought the profile keeps (`streamThoughts: false`), only that the
+ * model is thinking.
+ * invariant: A kept thought's words never reach the host; the one event in their place has no text.
+ */
+function* deliverShown(ctx: TraceCtx, event: TurnEvent, profile: Profile): Generator<TurnEvent> {
+  if (!keepsThought(event, profile)) {
+    yield deliver(ctx, event);
+    return;
+  }
+  if (ctx.seen.at(-1)?.type !== 'thinking') yield deliver(ctx, { type: 'thinking' });
+}
+
 function* emitObservedStage(
   ctx: TraceCtx,
   stageEv: TurnEvent,
   profile: Profile,
 ): Generator<TurnEvent> {
-  const stageOut = projectForObs(stageEv, ctx.observability);
-  if (shouldSkipStreamEvent(stageOut, profile)) return;
-  yield deliver(ctx, stageOut);
+  yield* deliverShown(ctx, projectForObs(stageEv, ctx.observability), profile);
 }
 
 function getCompactionSpec(profile: ModelProfile, modelId: string): CompactionSpec | undefined {
@@ -642,7 +653,7 @@ async function* streamTurnEvents(
     const attached = await maybeAttachAfter(event, ctx, gen, compactionSpec, crashes);
     for (const crash of crashes) yield deliver(ctx, crash);
     const out = projectForObs(attached, ctx.observability);
-    if (!shouldSkipStreamEvent(out, profile)) yield deliver(ctx, out);
+    yield* deliverShown(ctx, out, profile);
 
     if (out.type === 'done' && ctx.state) {
       // why: Skip duplicate post_turn when pre_turn abort already emitted it inside emitTurn.

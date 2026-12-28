@@ -34,6 +34,7 @@ export function sessionAfter(
 const REPLY_PARTS: ReadonlySet<TurnEvent['type']> = new Set([
   'text',
   'thought',
+  'thinking',
   'media',
   'structured',
   'structured_draft',
@@ -42,7 +43,8 @@ const REPLY_PARTS: ReadonlySet<TurnEvent['type']> = new Set([
 
 /** Where a run shows itself as it streams: the reply so far, and each line the stream left out. */
 export type StreamView = {
-  blocks(blocks: TranscriptBlock[]): void;
+  /** `thinking`: the reply's latest event is the model's thinking, shown or not. */
+  blocks(blocks: TranscriptBlock[], thinking: boolean): void;
   /** A `malformed` line: left out, and the reply goes on. */
   skipped(error: TheoremError): void;
 };
@@ -86,7 +88,10 @@ export async function streamFoldedTurn(args: {
     args.events.push(line);
     if (line.type === 'done' || line.type === 'error') open = false;
     else if (!elsewhere && REPLY_PARTS.has(line.type)) open = true;
-    args.view.blocks(foldAssistantTurn(args.iface, args.events));
+    args.view.blocks(
+      foldAssistantTurn(args.iface, args.events),
+      line.type === 'thought' || line.type === 'thinking',
+    );
   });
   // why: An answer to one of several gates ends its stream with the reply still waiting on the rest.
   if (open && gatedToolFromEvents(args.events) === null) {

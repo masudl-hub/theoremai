@@ -633,8 +633,8 @@ export function endedOperations(blocks: readonly TranscriptBlock[]): Set<string>
   return ended;
 }
 
-/** A tool call still running in the background, as the composer's pill row shows it. */
-export type BackgroundJob = {
+/** A tool call that runs, as the composer's pill row shows it. */
+export type RunningTool = {
   callId: string;
   label: string;
   /** The name of the tool the call runs, so an app can draw each tool's pill its own way. */
@@ -642,6 +642,30 @@ export type BackgroundJob = {
   /** The tool's name, when no activity label words the call, so `label` is that name in words. */
   unlabelledTool?: string;
 };
+
+/** A tool call still running in the background, as the composer's pill row shows it. */
+export type BackgroundJob = RunningTool;
+
+function runningTool(tool: Extract<TranscriptBlock, { kind: 'tool' }>['tool']): RunningTool {
+  return {
+    callId: tool.callId,
+    label: toolCallLabel(tool),
+    tool: tool.name,
+    ...(activityOf(tool) === undefined ? { unlabelledTool: tool.name } : {}),
+  };
+}
+
+/**
+ * The calls a streaming reply waits on, oldest first: each one the model is writing or the host
+ * runs. One that waits for the person or went to the background is not among them.
+ */
+export function runningTools(streamBlocks: readonly TranscriptBlock[]): RunningTool[] {
+  return streamBlocks.flatMap((block) =>
+    block.kind === 'tool' && (block.tool.state ?? { phase: 'running' }).phase === 'running'
+      ? [runningTool(block.tool)]
+      : [],
+  );
+}
 
 /**
  * The calls still running in the background, oldest first: each tool call whose last phase is
@@ -657,12 +681,7 @@ export function backgroundJobs(blocks: readonly TranscriptBlock[]): BackgroundJo
     if (block.kind !== 'tool' || block.tool.state?.phase !== 'background') continue;
     const { operationId } = block.tool;
     if (operationId && landed.has(operationId)) continue;
-    jobs.push({
-      callId: block.tool.callId,
-      label: toolCallLabel(block.tool),
-      tool: block.tool.name,
-      ...(activityOf(block.tool) === undefined ? { unlabelledTool: block.tool.name } : {}),
-    });
+    jobs.push(runningTool(block.tool));
   }
   return jobs;
 }

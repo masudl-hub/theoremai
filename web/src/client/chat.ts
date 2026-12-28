@@ -307,6 +307,11 @@ export type ChatState = {
   delivery: MessageDelivery | null;
   streaming: boolean;
   /**
+   * The model is thinking right now: the latest thing the reply streamed is its thinking. It says
+   * so also for a profile that keeps the thoughts themselves (`streamThoughts: false`).
+   */
+  thinking: boolean;
+  /**
    * A reply that runs away from this page (another tab, another channel, or before a reload), as
    * the host's last read said; `null` when none does. While one runs the phase is `streaming`:
    * the page stops and steers it by the conversation, queues behind it, and its prompt shows in
@@ -670,7 +675,7 @@ class Chat implements ChatController {
   #answeredPage: string | null = null;
   #pageToolsWarned: string | undefined;
   #frame: (() => void) | null = null;
-  #frameBlocks: TranscriptBlock[] | null = null;
+  #frameBlocks: Pick<ChatState, 'streamBlocks' | 'thinking'> | null = null;
   /** What the last view said about the host's push; unset, nothing is listened for. */
   #notify: ConversationView['notify'];
   #listening: AbortController | null = null;
@@ -749,6 +754,7 @@ class Chat implements ChatController {
       session: emptyInterfaceTurnSession(),
       delivery: null,
       streaming: false,
+      thinking: false,
       runningElsewhere: null,
       options: picksOf(options.iface, options.options, {}).options,
     };
@@ -908,13 +914,13 @@ class Chat implements ChatController {
         iface,
         events: [],
         view: {
-          blocks: (partial) => {
+          blocks: (partial, thinking) => {
             if (this.#following !== following) return;
             lines += 1;
             this.#followedSince = following.since;
             following.partial = partial;
             if (!this.#state.streaming) this.#set({ streaming: true });
-            this.#streamFrame([...following.prompt, ...partial]);
+            this.#streamFrame([...following.prompt, ...partial], thinking);
           },
           skipped: (error) => this.#set({ failure: clientFailure(error, iface.labels) }),
         },
@@ -935,7 +941,7 @@ class Chat implements ChatController {
     this.#frame?.();
     this.#frame = null;
     this.#frameBlocks = null;
-    if (this.#state.streaming) this.#set({ streaming: false });
+    if (this.#state.streaming) this.#set({ streaming: false, thinking: false });
   }
 
   async #listen(listening: AbortController): Promise<void> {
@@ -2099,15 +2105,15 @@ class Chat implements ChatController {
     });
   }
 
-  #streamFrame(partial: TranscriptBlock[]): void {
-    this.#frameBlocks = partial;
+  #streamFrame(partial: TranscriptBlock[], thinking: boolean): void {
+    this.#frameBlocks = { streamBlocks: partial, thinking };
     if (this.#frame) return;
     // why: A stream can carry many lines a frame; the chat draws the latest once per frame.
     this.#frame = nextFrame(() => {
       this.#frame = null;
       const next = this.#frameBlocks;
       this.#frameBlocks = null;
-      if (next) this.#set({ streamBlocks: next });
+      if (next) this.#set(next);
     });
   }
 
@@ -2156,7 +2162,7 @@ class Chat implements ChatController {
           scope: { conversation: this.#conversation, turnId, id: message?.id },
           signal: abort?.signal,
           view: {
-            blocks: (partial) => this.#streamFrame(partial),
+            blocks: (partial, thinking) => this.#streamFrame(partial, thinking),
             // why: The reply goes on; the composer names what it left out.
             skipped: (error) => this.#set({ failure: clientFailure(error, iface.labels) }),
           },
@@ -2203,7 +2209,7 @@ class Chat implements ChatController {
     this.#busy = false;
     this.#abort = null;
     this.#turnId = null;
-    this.#set({ streaming: false });
+    this.#set({ streaming: false, thinking: false });
   }
 
   /** Steers the reply never took wait at the front of the queue; the queue sends on when `drain`. */

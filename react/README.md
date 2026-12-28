@@ -182,7 +182,7 @@ To draw your own figures like the trace panel does, `@theoremjs/react/ui` also e
 | `composerLayout` | `'stacked'` or `'row'`. In `'row'`, the field, the mic and send share one line, and text that wraps moves the field onto its own line. Above them, a pill shows the reply in progress, with its stop button, and a pill shows each background call. While a reply runs or a step waits, Enter queues a draft and send opens the send menu. Default: `'stacked'`. |
 | `composerEmptyAction` | Shows in place of the send button while the composer has nothing to send, for example a button that starts a call. It never replaces stop or the send menu. `TheoremChatComposer` and `ChatComposerBar` take it as `emptyAction`. Default: the send button. |
 | `renderComposerStatus` | Draws the composer's status: a send that failed (`type: 'error'`), the chat's hold or your `composerNotice`, or files or a voice note it could not take (`type: 'warning'`), with its `message`. The second argument, `dismiss`, clears the files or the voice note the composer could not take; the same problem shows again when it happens again. It is `undefined` for every other status: a failure, a hold, your `composerNotice`, and what a send refused (`issues`, which you clear with `setIssues`). To let the person hide the hold's words, keep the `held` object they hid, and give it to `TheoremChatComposer` or `ChatComposerBar` as `hiddenHold`. Give what you draw its own `role`: `alert` for an error, `status` for a warning. `TheoremChatComposer` and `ChatComposerBar` take it as `renderStatus`. Default: in `'row'`, Theorem's card over the surface (see [The row composer's look](#the-row-composers-look)); in `'stacked'`, Astryx's status, in the status colour. |
-| `renderComposerPillWords` | Draws the words of the working pill and of each background call's pill in the `'row'` composer, from `{ pill, words }`. `pill` is `'working'` or `'background'`. A background pill also gets `tool`, the name of the tool its call runs, so you can draw each tool's pill its own way. The pill keeps its words for screen readers. `TheoremChatComposer` and `ChatComposerBar` take it as `renderPillWords`. Default: Theorem's words. |
+| `renderComposerPillWords` | Draws the words of the working pill and of each background call's pill in the `'row'` composer, from `{ pill, words }`. `pill` is `'working'` or `'background'`. The working pill also gets `doing` (`'thinking'`, `'tool'` or `'other'`), `elapsedMs` and `duration` (how long the reply has run, once its start is known), and `tools`, each call that runs as `{ callId, tool, label }`, oldest first. So you can show the label of the tool that runs (see [What the working pill says](#what-the-working-pill-says)). A background pill also gets `tool`, the name of the tool its call runs, so you can draw each tool's pill its own way. The pill keeps its words for screen readers. `TheoremChatComposer` and `ChatComposerBar` take it as `renderPillWords`. Default: Theorem's words. |
 | `renderComposerVoice` | Draws the composer's voice note, in both layouts. While the person records, it gets `{ state: 'recording', since, levelsRef, onStop }`: when the recording started, the microphone's level in `levelsRef.current.input` (read it each frame), and what ends the recording. What you draw takes the composer's place: the whole surface in `'row'`, the field and the record button in `'stacked'`. Theorem draws no other stop control, so yours must call `onStop`. The focus moves to your first button. The composer eases into what you draw and back, and stretches it to the surface while the height changes, so give it a ground that fills its box. What you drew stays on the page, inert, until it has eased away. A note that waits to send gets `{ state: 'waiting', src, mimeType, onRemove }`, in the tray. A card of questions that the model asks during a recording opens when the recording ends. `TheoremChatComposer` and `ChatComposerBar` take it as `renderVoice`. Default: the record button turns to stop, and a small waveform waits. |
 | `composerTrayChevron` | How the chevron of the `'row'` composer's tray shows that the tray is open. `'swap'` changes the `trayClosed` icon to the `trayOpen` icon immediately. `'turn'` turns the `trayClosed` icon half round while the tray folds or opens, with the same `--duration-medium` and `--ease-standard` as the fold. A theme that changes these two tokens on `.theorem-composer-tray` changes the fold and the turn together. `TheoremChatComposer` and `ChatComposerBar` take it as `trayChevron`. Default: `'swap'`. |
 | `composerFootnote` | A line under the composer that your app fills, such as the `@theorem.composer.ai_notice` label in small secondary text, a count, or both. The line is centred and always one line high (`--theorem-composer-footnote-height`, default `var(--spacing-5)`), so what it holds never moves the composer. Give text `maxLines={1}` so a narrow composer cuts it. `--theorem-composer-footnote-gap` sets the room above it. `TheoremChatComposer` and `ChatComposerBar` take it as `footnote`, for a live call's composer too. Default: no line. |
@@ -247,6 +247,8 @@ Each part of the look is a CSS custom property. Set it on any element above the 
 | `--theorem-composer-pill-fill` | The fill of each pill. | the surface's fill |
 | `--theorem-composer-pill-shadow` | The shadow of each pill. | the surface's shadow |
 | `--theorem-composer-pill-end-padding` | The space between the working pill's stop button and the pill's end. | half the pill's height less the stop button's, so the same ring of space goes round the button |
+| `--theorem-composer-pill-working-width` | The width of the working pill's words. Set it to the width of your longest words, and the pill does not move when they change. Words that do not fit end in an ellipsis. | `auto`, the width of the words |
+| `--theorem-composer-pill-stop-gap` | The space between the working pill's words and its stop button. | `var(--spacing-2)` |
 | `--theorem-composer-pill-align` | Where the pills sit in the row, as `justify-content`. Pills that do not fit start at the row's start and scroll. | `center` |
 | `--theorem-composer-pill-shadow-room` | How far the pill shadow reaches past a pill. The row keeps that much room, so the shadow is not cut. Raise it with a larger `pill-shadow`. | `var(--spacing-3)` |
 
@@ -266,7 +268,31 @@ Each part of the look is a CSS custom property. Set it on any element above the 
 }
 ```
 
-The words are labels: `@theorem.composer.pill.working_for`, `@theorem.composer.pill.working` (before the start is known), `@theorem.composer.pill.stop`, `@theorem.composer.pill.background`, `@theorem.composer.tray.expand` and `@theorem.composer.tray.collapse`. See [Wording](#wording). For a rule that no property covers, each part has a class: `theorem-composer-row`, `theorem-composer-pills`, `theorem-composer-pill` (with `data-pill="working"`, `"background"` or `"app"`), `theorem-composer-tray` (with `data-open`), `theorem-composer-tray-chevron` (the turning chevron), `theorem-composer-surface` and `theorem-composer-attach` (the attach button, inside the surface).
+The words are labels: those of [the working pill](#what-the-working-pill-says), `@theorem.composer.pill.stop`, `@theorem.composer.pill.background`, `@theorem.composer.tray.expand` and `@theorem.composer.tray.collapse`. See [Wording](#wording). For a rule that no property covers, each part has a class: `theorem-composer-row`, `theorem-composer-pills`, `theorem-composer-pill` (with `data-pill="working"`, `"background"` or `"app"`; the working pill also has `data-doing`), `theorem-composer-pill-words` (the working pill's words), `theorem-composer-tray` (with `data-open`), `theorem-composer-tray-chevron` (the turning chevron), `theorem-composer-surface` and `theorem-composer-attach` (the attach button, inside the surface).
+
+### What the working pill says
+
+The working pill tells the person what the reply is doing now. When a tool runs, the pill says that first.
+
+| `doing` | The reply | Labels, with and without the time | Default |
+| --- | --- | --- | --- |
+| `'thinking'` | The model thinks, also when the profile sets `streamThoughts: false`. | `@theorem.composer.pill.thinking_for`, `@theorem.composer.pill.thinking` | "Thinking for 5s" |
+| `'tool'` | A tool runs, or the model writes its call. | `@theorem.composer.pill.tool_for`, `@theorem.composer.pill.tool` | "Working for 5s" |
+| `'other'` | Neither: the reply starts, or the model writes its answer. | `@theorem.composer.pill.working_for`, `@theorem.composer.pill.working` | "Working for 5s" |
+
+To change the words, override the labels. The two tool labels take `{tool}`, the label of the latest call that runs. To draw something else, use `renderComposerPillWords`:
+
+```tsx
+<TheoremChat
+  endpoint="/api/theorem"
+  composerLayout="row"
+  renderComposerPillWords={(said) =>
+    said.pill === 'working' ? (said.tools.at(-1)?.label ?? said.words) : said.words
+  }
+/>
+```
+
+In your own layout, `chat.thinking` and `chat.runningTools` from `useTheoremChat` say the same. Pass them to `ChatComposerBar` as `thinking` and `runningTools`. `TheoremChatComposer` does this for you.
 
 ### Refs and your own input
 

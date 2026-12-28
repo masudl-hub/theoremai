@@ -1977,5 +1977,56 @@
         }
       }
     ]
+  },
+  {
+    "name": "a line with a number too large to hold is left out, and the reply goes on",
+    "why": "The number reads as infinity, which JSON writes as null, so the state would change on its way to an app.",
+    "chat": {
+      "iface": "text"
+    },
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Hello"]
+      },
+      {
+        "host": "turn",
+        "text": "{\"type\":\"tool\",\"tool\":{\"name\":\"write_report\",\"callId\":\"c\",\"operationId\":\"o\",\"arguments\":{\"q\":1e999}}}\n{\"type\":\"tool\",\"tool\":{\"name\":\"write_report\",\"callId\":\"d\",\"operationId\":\"p\",\"arguments\":{\"q\":1e308,\"id\":\"1e999\"}}}\n"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Hi"
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "said": [["user-text", "Hello"], ["text", "Hi"]],
+          "told": {
+            "onTurnEvent": [
+              {
+                "type": "malformed"
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "arguments": {
+                    "q": 1e308,
+                    "id": "1e999"
+                  }
+                }
+              },
+              {
+                "$any": true
+              }
+            ]
+          }
+        }
+      }
+    ]
   }
 ]

@@ -627,6 +627,19 @@
               "type": "error",
               "errorKind": "unavailable",
               "error": "Down."
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "evidence",
+                  "text": "Hello",
+                  "evidence": {
+                    "provider": "google",
+                    "kind": "output_transcription"
+                  }
+                }
+              ]
             }
           ]
         }
@@ -652,7 +665,10 @@
                   "kind": "unavailable"
                 }
               }
-            ]
+            ],
+            "onTranscript": {
+              "$absent": true
+            }
           }
         }
       }

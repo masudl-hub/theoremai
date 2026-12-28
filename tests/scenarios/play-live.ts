@@ -46,6 +46,7 @@ export async function playLive(
   const failures: string[] = [];
   const trace: LiveStepTrace[] = [];
   try {
+    player.open();
     for (const [at, step] of scenario.steps.entries()) {
       try {
         failures.push(...(await player.play(step)).map((failure) => `step ${at}: ${failure}`));
@@ -111,6 +112,10 @@ class LivePlayer {
         }
       },
     });
+  }
+
+  /** Makes the call's screen, when the scenario is of one. */
+  open(): void {
     if (!this.#setup) return;
     const screen = createLiveCallController(this.#input(this.#setup), {
       startVideo: this.#camera.start,

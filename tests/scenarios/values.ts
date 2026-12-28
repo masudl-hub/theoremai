@@ -78,8 +78,8 @@ export class Values {
     if (Array.isArray(arg)) return arg.map((item) => this.read(item));
     if (!isFields(arg)) return arg;
     const [key, ...others] = Object.keys(arg);
-    const mark = others.length === 0 && key !== undefined ? this.#marks[key] : undefined;
-    if (mark && key !== undefined) return mark(arg[key]);
+    const mark = others.length === 0 && key !== undefined && Object.hasOwn(this.#marks, key);
+    if (mark) return this.#marks[key]?.(arg[key]);
     return Object.fromEntries(Object.entries(arg).map(([name, item]) => [name, this.read(item)]));
   }
 }
@@ -129,7 +129,8 @@ export function plain(value: unknown): unknown {
   if (typeof value !== 'object' || value === null) return value;
   return Object.fromEntries(
     Object.entries(value)
-      .filter(([key, item]) => key !== 'errorStack' && plain(item) !== undefined)
-      .map(([key, item]) => [key, plain(item)]),
+      .filter(([key]) => key !== 'errorStack')
+      .map(([key, item]) => [key, plain(item)])
+      .filter(([, item]) => item !== undefined),
   );
 }

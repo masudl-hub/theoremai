@@ -97,10 +97,23 @@ export function readWireValue<Line extends { type: string }>(
   return malformed(`a '${type}' line failed its wire check: ${issueSummary(line.error)}`);
 }
 
-/** JSON text as a value, or undefined when it is not JSON. The parser's own error quotes the text, so it is not kept. */
+/** Text that may hold a number past a double: an exponent of three digits, or 309 digits in a row. */
+const MAY_OVERFLOW = /\d[eE]\+?\d{3}|\d{309}/;
+
+function finite(_key: string, value: unknown): unknown {
+  // labels-exempt: caught below; a line with this number reads as one that is not JSON
+  if (value === Number.POSITIVE_INFINITY || value === Number.NEGATIVE_INFINITY)
+    throw new SyntaxError('a number is too large');
+  return value;
+}
+
+/**
+ * JSON text as a value, or undefined when it is not JSON or holds a number too large for a double,
+ * which JSON could not write again. The parser's own error quotes the text, so it is not kept.
+ */
 function jsonValue(text: string): { value: unknown } | undefined {
   try {
-    return { value: JSON.parse(text) };
+    return { value: JSON.parse(text, MAY_OVERFLOW.test(text) ? finite : undefined) };
   } catch (err) {
     if (err instanceof SyntaxError) return undefined;
     throw err;

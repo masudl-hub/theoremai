@@ -32,12 +32,12 @@ export type Interfaces = Record<string, ComposerProfileInterface>;
 export async function playChat(scenario: ChatScenario, interfaces: Interfaces): Promise<Played> {
   const world = new World();
   const restore = world.install();
-  const player = new ChatPlayer(scenario, interfaces, world);
   try {
+    const player = new ChatPlayer(scenario, interfaces, world);
     await world.settle();
     return await playSteps(player, scenario.steps);
   } finally {
-    player.close();
+    world.forget();
     restore();
   }
 }
@@ -78,11 +78,6 @@ class ChatPlayer {
     this.#setup = scenario.chat;
     this.#conversation = scenario.chat.conversation;
     this.#chat = createChatController(this.#options());
-  }
-
-  close(): void {
-    this.#unsubscribe?.();
-    this.#world.forget();
   }
 
   /** Plays one step and lets all it starts run; each way an `expect` does not hold. */
@@ -140,7 +135,8 @@ class ChatPlayer {
   async #reload(changed: Partial<ChatSetup>): Promise<void> {
     const state = this.#chat.getState();
     const listening = this.#unsubscribe !== undefined;
-    this.close();
+    this.#unsubscribe?.();
+    this.#world.forget();
     for (const { request } of this.#host.all) request.drop();
     await this.#world.settle();
     // why: An app keeps these on disk, so they come back as text does.

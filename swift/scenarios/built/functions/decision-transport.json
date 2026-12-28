@@ -64,7 +64,7 @@
 {"returns":{"a":1,"b":2}},
 {},
 {},
-{"returns":{"0":"[","1":"o","2":"b","3":"j","4":"e","5":"c","6":"t","7":" ","8":"U","9":"n","10":"d","11":"e","12":"f","13":"i","14":"n","15":"e","16":"d","17":"]"}}
+{"returns":{"toString":1}}
 ],
 "questions are shown without their instructions": [
 {"returns":[{"id":"q","type":"choice","labels":["yes","no"]},{"id":"s","type":"score","labels":["low","mid","high","3",""]},{"id":"b","type":"box","labels":[],"image":"pic"},{"id":"c","type":"box","labels":[]}]},

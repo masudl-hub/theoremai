@@ -107,16 +107,17 @@ const turnStop = z.object({ kind: z.enum(TURN_STOP_KINDS), native: z.string().op
 true satisfies Equals<z.infer<typeof turnStop>, TurnStop>;
 
 const blockId = { id: z.string(), host: jsonObjectSchema.optional() };
+const userBlock = { ...blockId, messageId: z.string().optional() };
 const transcriptBlock = z.discriminatedUnion('kind', [
   z.object({
-    ...blockId,
+    ...userBlock,
     kind: z.literal('user-text'),
     text: z.string(),
     parts: z.array(userPartSchema).optional(),
     answers: askResponseSchema.optional(),
   }),
   z.object({
-    ...blockId,
+    ...userBlock,
     kind: z.enum(['user-attachment', 'user-voice']),
     name: z.string(),
     mimeType: z.string(),

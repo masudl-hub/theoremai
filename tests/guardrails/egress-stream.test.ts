@@ -18,6 +18,7 @@ import { DETECT_RULES } from '../../src/guardrails/rules.ts';
 import type { GuardrailContext } from '../../src/guardrails/types.ts';
 import { assertEquals } from '../../src/kernel/engine/assert.ts';
 import { REPLY_DETECTORS, replyGate, replyHits, replyStream } from '../fixtures/detect.ts';
+import { growth, growthName } from '../fixtures/growth.ts';
 import { referenceMatchStart } from './egress-reference.ts';
 
 function seeded(seed: number): (n: number) => number {
@@ -389,23 +390,21 @@ Deno.test('the settled stream views are prefixes of the batch views, each update
 
 /** The reply gate and its detectors, fed `sentence` over and over, four characters at a time: four times the text takes about four times as long. */
 async function assertLinear(sentence: string, context: GuardrailContext): Promise<void> {
-  const time = async (length: number): Promise<number> => {
-    const text = sentence.repeat(Math.ceil(length / sentence.length)).slice(0, length);
-    // The fastest of five: other work on the machine only ever adds time.
-    let fastest = Number.POSITIVE_INFINITY;
-    for (let run = 0; run < 5; run++) {
-      const gate = await replyGate(context);
-      const started = performance.now();
+  const ratio = await growth({
+    short: 10_000,
+    long: 40_000,
+    runs: 5,
+    prepare: async (length) => ({
+      text: sentence.repeat(Math.ceil(length / sentence.length)).slice(0, length),
+      gate: await replyGate(context),
+    }),
+    work: async ({ text, gate }) => {
       for (let at = 0; at < text.length; at += 4) await gate.process(text.slice(at, at + 4));
       await gate.flush();
-      fastest = Math.min(fastest, performance.now() - started);
-    }
-    return fastest;
-  };
-  await time(5_000);
-  const ratio = (await time(40_000)) / (await time(10_000));
+    },
+  });
   // A rescan of the whole reply at each step is sixteen times.
-  assertEquals(ratio < 8 ? 'linear' : `40k/10k took ${ratio.toFixed(1)}x`, 'linear');
+  assertEquals(growthName(ratio, 8), 'linear');
 }
 
 for (const [kind, sentence] of [

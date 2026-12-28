@@ -225,7 +225,17 @@ export interface TranscriptBlockBase {
   host?: JsonObject;
 }
 
-export interface UserTextBlock extends TranscriptBlockBase {
+/** A block of a message the person sent. */
+export interface UserBlockBase extends TranscriptBlockBase {
+  /**
+   * The message the block is part of: the same on its words and on each of its files. Absent on a
+   * block saved before 0.3.7 or made by a host that does not set it; a file then belongs to the
+   * message before it.
+   */
+  messageId?: string;
+}
+
+export interface UserTextBlock extends UserBlockBase {
   kind: 'user-text';
   text: string;
   /** The message's words and refs, when it names the host's objects; `text` is their plain copy. */
@@ -234,7 +244,7 @@ export interface UserTextBlock extends TranscriptBlockBase {
   answers?: AskResponse;
 }
 
-export interface UserAttachmentBlock extends TranscriptBlockBase {
+export interface UserAttachmentBlock extends UserBlockBase {
   kind: 'user-attachment' | 'user-voice';
   name: string;
   mimeType: string;

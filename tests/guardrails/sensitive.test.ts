@@ -7,6 +7,7 @@ import {
 } from '../../src/guardrails/corpus/secrets.ts';
 import { sensitiveSpans } from '../../src/guardrails/sensitive.ts';
 import { assertEquals } from '../../src/kernel/engine/assert.ts';
+import { growth, growthName } from '../fixtures/growth.ts';
 
 Deno.test('sensitiveSpans detects SSN and API keys from corpus secrets', () => {
   assertEquals(sensitiveSpans(`SSN: ${TEST_SSN}`).length > 0, true);
@@ -335,22 +336,15 @@ Deno.test('sensitiveSpans finds an email address, whole', () => {
   assertEquals(found('@jane said hi; a@b is no address', 'email'), []);
 });
 
-Deno.test('sensitiveSpans reads a long run of letters with no @ once', () => {
-  // The fastest of ten: other work on the machine only ever adds time.
-  const time = (length: number) => {
-    const text = `${'a'.repeat(length)} ${'a.'.repeat(length / 2)}`;
-    let fastest = Number.POSITIVE_INFINITY;
-    for (let run = 0; run < 10; run++) {
-      const started = performance.now();
-      sensitiveSpans(text, ONLY('email'));
-      fastest = Math.min(fastest, performance.now() - started);
-    }
-    return fastest;
-  };
-  time(16_000);
-  const ratio = time(128_000) / time(16_000);
+Deno.test('sensitiveSpans reads a long run of letters with no @ once', async () => {
+  const ratio = await growth({
+    short: 16_000,
+    long: 128_000,
+    prepare: (length) => `${'a'.repeat(length)} ${'a.'.repeat(length / 2)}`,
+    work: (text) => sensitiveSpans(text, ONLY('email')),
+  });
   // A scan from each letter to the end of the run is sixty-four times.
-  assertEquals(ratio < 24 ? 'linear' : `128k/16k took ${ratio.toFixed(1)}x`, 'linear');
+  assertEquals(growthName(ratio, 24), 'linear');
 });
 
 Deno.test('sensitiveSpans finds a phone number in each shape', () => {

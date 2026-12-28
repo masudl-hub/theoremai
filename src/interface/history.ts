@@ -321,6 +321,7 @@ function historyFromTranscriptBlocks(blocks: readonly TranscriptBlock[]): TurnHi
   let history: TurnHistoryMessage[] = [];
   /** The history before the person's latest message, while no reply to it has begun. */
   let beforeMessage: TurnHistoryMessage[] | undefined;
+  let messageId: string | undefined;
   let text = '';
   let step: { text: string; calls: ToolCall[] } = { text: '', calls: [] };
   const flushText = () => {
@@ -351,10 +352,18 @@ function historyFromTranscriptBlocks(blocks: readonly TranscriptBlock[]): TurnHi
     flushText();
     if (block.kind === 'user-text') {
       beforeMessage = history;
+      messageId = block.messageId;
       history = appendUserDraftToHistory(history, { text: block.text });
       continue;
     }
-    if (block.kind === 'user-attachment' || block.kind === 'user-voice') continue;
+    if (block.kind === 'user-attachment' || block.kind === 'user-voice') {
+      // why: A message of files alone starts here, so a refusal of it keeps the message before it.
+      if (block.messageId !== undefined && block.messageId !== messageId) {
+        beforeMessage = history;
+        messageId = block.messageId;
+      }
+      continue;
+    }
     if (block.kind === 'guardrail') {
       if (beforeMessage && userMessageRefused(block.guardrail)) history = beforeMessage;
       continue;

@@ -314,6 +314,133 @@ Deno.test("the called agent's reply streams as the call's drafts, its other even
   );
 });
 
+const HELPER = 'agent_tool_helper';
+const HELPER_SYSTEM = 'You check.';
+
+/** The caller asks the researcher, which asks a helper of its own; `keeps` names whose thoughts stay private. */
+function thinkingScope(keeps: string[], tool: Partial<AgentToolDef> = {}): KernelScope {
+  const scope = createKernelScope();
+  const add = (id: string, system: string, allow: string[]) => {
+    const profile = textProfile(id, system, allow);
+    scope.profiles.register(
+      keeps.includes(id)
+        ? { ...profile, outputs: { streaming: { streamThoughts: false } } }
+        : profile,
+    );
+  };
+  add(HELPER, HELPER_SYSTEM, []);
+  scope.tools.register(agentTool({ name: 'ask_helper', profile: HELPER }));
+  add(RESEARCHER, RESEARCHER_SYSTEM, ['ask_helper']);
+  scope.tools.register(agentTool(tool));
+  add(CALLER, 'You help.', ['ask_researcher']);
+  return scope;
+}
+
+/** Every agent thinks, asks the next one down, then answers. */
+function thinkingProvider(): TurnModel {
+  const asked = new Set<string>();
+  return {
+    async *complete(req) {
+      await Promise.resolve();
+      const [who, next] = req.system.includes(HELPER_SYSTEM)
+        ? ['helper', undefined]
+        : isResearcher(req)
+          ? ['researcher', 'ask_helper']
+          : ['caller', 'ask_researcher'];
+      yield { type: 'thought', text: `${who} secret ` };
+      yield { type: 'thought', text: 'musing' };
+      if (next && !asked.has(next)) {
+        asked.add(next);
+        yield { type: 'tool', tool: { name: next, arguments: { text: 'q' }, callId: next } };
+        return;
+      }
+      yield { type: 'text', text: `${who} answer` };
+    },
+  };
+}
+
+/** Whose thinking the host read word for word, at any depth. */
+function readThoughts(events: TurnEvent[]): string[] {
+  const sent = JSON.stringify(events);
+  return ['caller', 'researcher', 'helper'].filter((who) => sent.includes(`${who} secret`));
+}
+
+/** What a relayed agent's own events were, at any depth, by agent. */
+function relayedTypes(events: TurnEvent[], agent: string): string[] {
+  return toolPhases(events, 'progress').flatMap((tool) => {
+    const data = (tool as { data: { agent: string; event: TurnEvent } }).data;
+    return [
+      ...(data.agent === agent ? [data.event.type] : []),
+      ...relayedTypes([data.event], agent),
+    ];
+  });
+}
+
+Deno.test('a caller that keeps its thoughts keeps those of every agent under it', async () => {
+  const records: TraceRecord[] = [];
+  const events = await collect(thinkingScope([CALLER]), thinkingProvider(), undefined, records);
+  assertEquals(readThoughts(events), []);
+  for (const agent of [RESEARCHER, HELPER]) {
+    const types = relayedTypes(events, agent);
+    assertEquals(types.includes('thinking'), true);
+    assertEquals(types.includes('thought'), false);
+  }
+  const stored = JSON.stringify(records);
+  for (const who of ['caller', 'researcher', 'helper']) {
+    assertEquals(stored.includes(`${who} secret`), true);
+  }
+});
+
+Deno.test('an agent that keeps its thoughts keeps those of its own helper, not of its caller', async () => {
+  const events = await collect(thinkingScope([RESEARCHER]), thinkingProvider());
+  assertEquals(readThoughts(events), ['caller']);
+});
+
+Deno.test('with no agent keeping its thoughts, each one still reaches the host', async () => {
+  const events = await collect(thinkingScope([]), thinkingProvider());
+  assertEquals(readThoughts(events), ['caller', 'researcher', 'helper']);
+});
+
+Deno.test("a host's own call to an agent tool follows the profile it calls for", async () => {
+  const events: TurnEvent[] = [];
+  for await (const event of thinkingScope([CALLER]).invokeTool({
+    profile: CALLER,
+    name: 'ask_researcher',
+    input: { text: 'direct' },
+    provider: fixtureHostOptions(thinkingProvider()),
+  })) {
+    events.push(event);
+  }
+  assertEquals(readThoughts(events), []);
+  assertEquals(relayedTypes(events, HELPER).includes('thinking'), true);
+});
+
+Deno.test("a detached agent's late events keep the thoughts its caller keeps", async () => {
+  const handles: ToolBackgroundHandle[] = [];
+  const events: TurnEvent[] = [];
+  const late: TurnEvent[] = [];
+  for await (const event of runScopedTurn(
+    thinkingScope([CALLER], { background: 'always' }),
+    {
+      profile: CALLER,
+      input: { text: 'Go' },
+      execution: createMemoryToolExecution(),
+      background: {
+        detached: (handle) => handles.push(handle),
+        event: (event) => {
+          late.push(event);
+        },
+      },
+    },
+    thinkingProvider(),
+  )) {
+    events.push(event);
+  }
+  await handles[0]?.done;
+  assertEquals(readThoughts([...events, ...late]), []);
+  assertEquals(relayedTypes(late, HELPER).includes('thinking'), true);
+});
+
 Deno.test('a call past maxCallsPerTurn is declined without running the agent', async () => {
   const seen: string[] = [];
   const events = await collect(scopeWith({ maxCallsPerTurn: 1 }), routedProvider(2, seen));

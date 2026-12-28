@@ -1198,8 +1198,9 @@ export type TurnEvent =
   | { type: 'text'; text: string }
   | { type: 'thought'; text: string }
   /**
-   * The model is thinking, and the profile keeps the words of it (`streamThoughts: false`). It
-   * says that and nothing else, once, where the thoughts would have gone; the next event ends it.
+   * The model is thinking, and the profile, or an agent that called it, keeps the words of it
+   * (`streamThoughts: false`). It says that and nothing else, once, where the thoughts would have
+   * gone; the next event ends it.
    */
   | { type: 'thinking' }
   /**

@@ -127,7 +127,7 @@ async function codes(profile: string, steps: readonly (readonly Call[])[]): Prom
   return toolEventsOf(events, 'error').map((error) => error.failure.code);
 }
 
-Deno.test('the same failed call sent again is refused, and the tool closes at its third failure', async () => {
+Deno.test('the same failed call sent again is refused, and the tool closes at its third failed step', async () => {
   const refused = await codes(
     'loop_guarded',
     Array.from({ length: 6 }, () => [lookup('bad')]),
@@ -260,7 +260,7 @@ Deno.test('input that differs only in key order is the same call', async () => {
   assertEquals(refused, ['no_item', 'same_call']);
 });
 
-Deno.test("a tool's failures count across the turn; another tool's success does not reset them", async () => {
+Deno.test("a tool's failed steps count across the turn; another tool's success does not reset them", async () => {
   const refused = await codes('loop_guarded', [
     [lookup('bad', '1')],
     [other],
@@ -285,13 +285,48 @@ Deno.test('a success of the tool itself sets its count back to 0', async () => {
   assertEquals(refused, ['no_item', 'no_item', 'no_item', 'no_item']);
 });
 
-Deno.test('a failure that may pass later never counts: the same call runs again', async () => {
-  const refused = await codes(
+Deno.test('a time limit counts as any failure does', async () => {
+  const same = await codes('loop_guarded', [[lookup('slow')], [lookup('slow')]]);
+  assertEquals(ran, ['slow']);
+  assertEquals(same, ['slow', 'same_call']);
+  const changed = await codes(
     'loop_guarded',
-    Array.from({ length: 4 }, () => [lookup('slow')]),
+    ['1', '2', '3', '4'].map((note) => [lookup('slow', note)]),
   );
-  assertEquals(ran, ['slow', 'slow', 'slow', 'slow']);
-  assertEquals(refused, ['slow', 'slow', 'slow', 'slow']);
+  assertEquals(ran, ['slow', 'slow', 'slow']);
+  assertEquals(changed, ['slow', 'slow', 'slow', 'tool_failing']);
+});
+
+Deno.test('three calls that fail side by side are one failed step, so the tool stays open', async () => {
+  const { offered, closed, refused } = await offeredTools([
+    [lookup('bad', '1'), lookup('bad', '2'), lookup('bad', '3')],
+    [lookup('good')],
+  ]);
+  assertEquals(ran, ['bad', 'bad', 'bad', 'good']);
+  assertEquals(refused, ['no_item', 'no_item', 'no_item']);
+  assertEquals(
+    offered.map((names) => names.length),
+    [2, 2, 2],
+  );
+  assertEquals(closed, [undefined]);
+});
+
+Deno.test('a step where one call works sets the count back to 0, whatever failed beside it', async () => {
+  for (const mixed of [
+    [lookup('bad', '3'), lookup('good')],
+    [lookup('good'), lookup('bad', '3')],
+  ]) {
+    const refused = await codes('loop_guarded', [
+      [lookup('bad', '1')],
+      [lookup('bad', '2')],
+      mixed,
+      [lookup('bad', '4')],
+      [lookup('bad', '5')],
+      [lookup('bad', '6')],
+      [lookup('good')],
+    ]);
+    assertEquals(refused, [...Array.from({ length: 6 }, () => 'no_item'), 'tool_failing']);
+  }
 });
 
 Deno.test("a step's calls are read against the calls before the step", async () => {
@@ -323,6 +358,48 @@ Deno.test('tools.loopGuard.toolFailures must be a whole number, 1 or more', () =
       'tools.loopGuard.toolFailures',
     );
   }
+});
+
+Deno.test('a failed step counts beside those of the reply it rewrites', async () => {
+  ran.length = 0;
+  registerStructured('loop_found', {
+    jsonSchema: { type: 'object', properties: { found: { type: 'boolean' } }, required: ['found'] },
+  });
+  registerProfile({
+    ...base,
+    id: 'loop_rewrite',
+    identity: { handle: 'loop_rewrite', system: 'You help.' },
+    tools: { allow: ['loop_lookup'], loopGuard: { toolFailures: 2 } },
+    outputs: {
+      structured: 'loop_found',
+      validation: {
+        fields: {
+          found: (found: unknown) =>
+            found === true ? { isValid: true } : { isValid: false, error: 'Look first.' },
+        },
+        maxRetries: 1,
+      },
+    },
+  });
+  let step = 0;
+  const model: TurnModel = {
+    async *complete() {
+      await Promise.resolve();
+      step += 1;
+      if (step === 2 || step === 5) {
+        yield { type: 'structured', structured: { found: step === 5 } };
+        return;
+      }
+      yield { type: 'tool', tool: { ...lookup('bad', String(step)), callId: `w${step}` } };
+    },
+  };
+  const events = await Array.fromAsync(
+    runTurn({ profile: 'loop_rewrite', input: { text: 'Find it.' } }, model),
+  );
+  assertEquals(
+    toolEventsOf(events, 'error').map((error) => error.failure.code),
+    ['no_item', 'no_item', 'tool_failing'],
+  );
 });
 
 Deno.test('a call refused only because it came on the last step does not count against its tool', async () => {

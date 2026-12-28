@@ -762,7 +762,7 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
   'tools.loopGuard.sameCall':
     'true: a call that is the same tool with the same input as one that failed is refused until another tool succeeds.',
   'tools.loopGuard.toolFailures':
-    "After a tool has failed this many times in a turn it is closed: it leaves the model's tool list, and a call to it is refused. Only a call of that tool that succeeds sets its count back to 0.",
+    "After a tool has failed in this many steps in a row it is closed: it leaves the model's tool list, and a call to it is refused until the turn ends. A step fails when no call to the tool in it succeeds. A step that does not call the tool does not count.",
   'tools.parallel':
     'true: the calls of one step run side by side, and a call whose pre_tool answers waitFor starts its body once those calls settle. Left out or false: they run one at a time, in the order the model made them. A step is the calls the model makes together in a turn, or the calls a host runs through invokeToolStep.',
   'tools.showData':
@@ -850,6 +850,7 @@ export const OPTION_DOCS: Readonly<
     | 'TOOL_ACCESS'
     | 'TOOL_AUTH_TYPES'
     | 'TOOL_BACKGROUND_MODES'
+    | 'TOOL_FAILURE_CODES'
     | 'TOOL_LOAD_TIERS'
     | 'TOOL_PERMISSION'
     | 'TOOL_TYPES'
@@ -1042,6 +1043,51 @@ export const OPTION_DOCS: Readonly<
     ask: 'The model chooses, call by call, whether to go on without the result.',
     always: 'The model gets its reply at once, and the body goes on after the turn.',
     afterMs: 'The model gets its reply once the body has run past this time.',
+  },
+  TOOL_FAILURE_CODES: {
+    not_allowed: 'The profile does not allow the tool.',
+    unknown_tool: 'No tool has this name.',
+    not_loaded: 'The tool exists and is not loaded in this turn.',
+    not_gated: 'The turn does not grant the tool.',
+    not_offered: 'The step can only answer, so it has no tools.',
+    provider_native: 'The provider runs this tool, so a call to it does not run here.',
+    tool_failing: 'The loop guard closed the tool: it failed in too many steps in a row.',
+    same_call: 'The loop guard refused a call that already failed, sent again with the same input.',
+    call_limit: 'An agent tool was called more often than one turn allows.',
+    malformed_arguments:
+      'The provider sent arguments that are not a JSON object, or a call with no name.',
+    invalid_input: "The input does not fit the tool's schema, or sets a field the host fills.",
+    unknown_item: 'The call replaces a drawn item that does not exist.',
+    wait_unknown: 'The call waits for a call that is not in its step.',
+    wait_cycle: 'The calls of a step wait for each other.',
+    arguments_blocked: "A guardrail stopped the call's arguments.",
+    tainted_turn: 'The turn has read untrusted content, and the call may not run after it.',
+    remote_destination: 'The call names a destination that the turn may not send to.',
+    network_blocked: "The network rules refused the tool's address.",
+    refused_by_host: "The host's `onAgentCall` refused to run the agent.",
+    denied: 'The person declined the approval or the sign-in.',
+    expired: 'The approval or the sign-in waited too long.',
+    cancelled: 'The call was stopped before it finished.',
+    not_authorized:
+      'The tool has no credential to send, or a stage refused the call and gave no code.',
+    out_of_scope: 'The tool asked for a permission that its sign-in does not declare.',
+    credential_audience_mismatch:
+      'The credential belongs to another service than the one the call goes to.',
+    rate_limit_window: 'The tool is at its own request limit, so nothing was sent.',
+    network_error: 'The request did not reach the service, or its answer did not arrive whole.',
+    timeout: 'The service did not answer in time.',
+    request_failed: 'The request failed for another reason.',
+    response_too_large: "The service's answer is larger than the tool accepts.",
+    invalid_response: "The service's answer cannot be read.",
+    handler_error: "The tool's handler threw an error that is not a `ToolFailed`.",
+    invalid_output: "The tool's answer does not fit its output schema.",
+    output_blocked: "A guardrail stopped the tool's answer.",
+    result_too_large: 'The answer is larger than a background call can keep.',
+    run_failed: 'A background call failed after its turn had its reply.',
+    awaiting_after_reply: "A background call asked for the person's input after its turn ended.",
+    agent_failed: 'The agent that the tool runs did not finish its turn.',
+    hook_failed: 'A host hook that approves, starts, or keeps the call threw an error.',
+    invoke_failed: 'The call ended with no result.',
   },
   TOOL_LOAD_TIERS: {
     T0: 'At the start of every turn.',

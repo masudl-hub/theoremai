@@ -1076,9 +1076,8 @@ export interface ProfileToolsSpec {
    * Stops a model that keeps sending calls that fail. Each refusal is a failed call the model reads,
    * with code same_call or tool_failing, and the tool never runs it. Left out, nothing is refused.
    *
-   * @remarks Counts the model's calls in one turn; a host's own calls are never refused. A failure
-   * whose kind says the same call may work later (rate_limit, busy, unavailable, network, timeout,
-   * cancelled) never counts, and a refusal counts as a failure.
+   * @remarks Counts the model's calls in one turn; a host's own calls are never refused. Every kind
+   * of failure counts, network and timeout too, and so does a refusal.
    */
   loopGuard?: ProfileLoopGuard;
 }
@@ -1094,9 +1093,9 @@ export interface ProfileLoopGuard {
    */
   sameCall?: boolean;
   /**
-   * After a tool has failed this many times in a turn it is closed: it leaves the model's tool
-   * list, and a call to it is refused. Only a call of that tool that succeeds sets its count back
-   * to 0.
+   * After a tool has failed in this many steps in a row it is closed: it leaves the model's tool
+   * list, and a call to it is refused until the turn ends. A step fails when no call to the tool in
+   * it succeeds. A step that does not call the tool does not count.
    *
    * @remarks A whole number, 1 or more. A live call's list stays as it is; the call is refused.
    */
@@ -1145,9 +1144,8 @@ export interface LiveProfileToolsSpec {
    * Stops a model that keeps sending calls that fail. Each refusal is a failed call the model reads,
    * with code same_call or tool_failing, and the tool never runs it. Left out, nothing is refused.
    *
-   * @remarks Counts the model's calls in one cycle of the call, as a turn counts them. A failure
-   * whose kind says the same call may work later (rate_limit, busy, unavailable, network, timeout,
-   * cancelled) never counts, and a refusal counts as a failure.
+   * @remarks Counts the model's calls in one cycle of the call, as a turn counts them. Every kind
+   * of failure counts, network and timeout too, and so does a refusal.
    */
   loopGuard?: ProfileLoopGuard;
 }

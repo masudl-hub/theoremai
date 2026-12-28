@@ -35,6 +35,7 @@ import {
   toolEvent,
   toolNetworkPolicy,
 } from './events.ts';
+import type { ToolFailureCode } from './failure-codes.ts';
 import type { HandlerEvents } from './handler-events.ts';
 import { answeredIn, type LimitFull, takeLimitPlace } from './http-limit.ts';
 import {
@@ -577,7 +578,7 @@ async function* remoteAuthAndPreBody(args: {
 }
 
 /** A thrown request's code: a kind with a code of its own, else `request_failed`. */
-const THROWN_CODES: Partial<Record<ErrorKind, string>> = {
+const THROWN_CODES: Partial<Record<ErrorKind, ToolFailureCode>> = {
   network: 'network_error',
   cancelled: 'cancelled',
   timeout: 'timeout',
@@ -1257,7 +1258,7 @@ class McpSessionFailure extends Error {
   }
 }
 
-function sessionFailure(code: string, message: string): McpSessionFailure {
+function sessionFailure(code: `mcp_${string}`, message: string): McpSessionFailure {
   return new McpSessionFailure({ code, kind: 'failed', message });
 }
 

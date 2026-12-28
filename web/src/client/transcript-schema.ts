@@ -89,6 +89,12 @@ const turnStop = z.object({ kind: z.enum(TURN_STOP_KINDS), native: z.string().op
 true satisfies Equals<z.infer<typeof turnStop>, TurnStop>;
 
 const blockId = { id: z.string(), host: jsonObjectSchema.optional() };
+/** Where a file's bytes are, and what it is to the model. */
+const mediaSource = {
+  data: z.string().optional(),
+  uri: z.string().optional(),
+  type: z.enum(MEDIA_INPUT_KIND_VALUES).optional(),
+};
 const transcriptBlock = z.discriminatedUnion('kind', [
   z.object({
     ...blockId,
@@ -103,9 +109,7 @@ const transcriptBlock = z.discriminatedUnion('kind', [
     name: z.string(),
     mimeType: z.string(),
     sizeBytes: z.number(),
-    data: z.string().optional(),
-    uri: z.string().optional(),
-    type: z.enum(MEDIA_INPUT_KIND_VALUES).optional(),
+    ...mediaSource,
     metadata: z.record(z.string(), z.unknown()).optional(),
   }),
   z.object({ ...blockId, kind: z.literal('thought'), text: z.string() }),
@@ -130,9 +134,7 @@ const transcriptBlock = z.discriminatedUnion('kind', [
     ...blockId,
     kind: z.literal('media'),
     mimeType: z.string(),
-    data: z.string().optional(),
-    uri: z.string().optional(),
-    type: z.enum(MEDIA_INPUT_KIND_VALUES).optional(),
+    ...mediaSource,
     fromTool: z.literal(true).optional(),
     sent: z.literal(true).optional(),
     description: z.string().optional(),

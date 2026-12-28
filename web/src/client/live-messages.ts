@@ -171,7 +171,7 @@ export type LiveServerEnvelope =
     };
 
 /** Each envelope kind as it arrives: `events` holds values each checked as a turn event on its own. */
-type LiveServerWireEnvelope =
+export type LiveServerWireEnvelope =
   | Exclude<LiveServerEnvelope, { type: 'events' }>
   | { type: 'events'; events: unknown[] };
 

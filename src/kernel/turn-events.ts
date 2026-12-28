@@ -1675,7 +1675,7 @@ export const TURN_EVENT_SCHEMAS: { readonly [K in TurnEventType]: z.ZodType<Turn
   TURN_EVENTS;
 
 /** A tool call's phase of one kind, as its event carries it. */
-type ToolPhaseOf<P extends ToolCallPhase> = Extract<ToolPhaseEvent, { phase: P }>;
+export type ToolPhaseOf<P extends ToolCallPhase> = Extract<ToolPhaseEvent, { phase: P }>;
 
 /**
  * The schemas of the event parts a transcript block holds: a call's standing phases, why a call

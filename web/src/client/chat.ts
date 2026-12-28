@@ -39,7 +39,7 @@ import {
   type UserTurnDraft,
   userDraftToSteerInject,
 } from '@theoremjs/agents/interface';
-import type { JsonObject } from '@theoremjs/agents/kernel';
+import { type JsonObject, sameShape } from '@theoremjs/agents/kernel';
 import { composerHasPayload } from './composer-primary.ts';
 import { type ComposerDraftFields, composerFieldsFromDraft } from './decode-composer-draft.ts';
 import { encodeComposerDraft } from './encode-composer-draft.ts';
@@ -529,7 +529,7 @@ function keepIds(
     const was = shown[index];
     if (!was || was.kind !== block.kind) return block;
     const named = was.id === block.id ? block : { ...block, id: was.id };
-    return sameData(was, named) ? was : named;
+    return sameShape(was, named) ? was : named;
   });
 }
 
@@ -555,26 +555,6 @@ function blocksAfter(
 ): TranscriptBlock[] {
   const at = last === undefined ? -1 : blocks.findIndex((block) => block.id === last);
   return blocks.slice(at + 1);
-}
-
-/** Whether two values read the same: arrays and plain objects by content, anything else by identity. */
-function sameData(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (Array.isArray(a)) {
-    return Array.isArray(b) && a.length === b.length && a.every((one, i) => sameData(one, b[i]));
-  }
-  if (!isPlain(a) || !isPlain(b)) return false;
-  const keys = Object.keys(a);
-  return (
-    keys.length === Object.keys(b).length &&
-    keys.every((key) => Object.hasOwn(b, key) && sameData(a[key], b[key]))
-  );
-}
-
-function isPlain(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== 'object' || value === null) return false;
-  const proto = Object.getPrototypeOf(value);
-  return proto === Object.prototype || proto === null;
 }
 
 function withTurnError(blocks: TranscriptBlock[], error: string): TranscriptBlock[] {

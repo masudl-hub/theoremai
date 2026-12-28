@@ -35,7 +35,7 @@ import type {
   UserRef,
 } from '@theoremjs/agents/interface';
 import { askedCalls, askedIn, stopText, type TranscriptBlock } from '@theoremjs/agents/interface';
-import type { JsonObject } from '@theoremjs/agents/kernel';
+import { type JsonObject, sameShape } from '@theoremjs/agents/kernel';
 import {
   type AnsweringGate,
   type ChatState,
@@ -115,7 +115,7 @@ import type {
 import { keyedByContent } from './row-keys.ts';
 import { ShapedData } from './ShapedData.tsx';
 import { type ChatFile, dataUrl, sentReference, useSentFileSrcs } from './sent-files.ts';
-import { sameShape, useStable } from './stable.ts';
+import { useStable } from './stable.ts';
 import { ApprovalCard, SignedInLine, SignInAsk, type ToolDecision } from './ToolGateCard.tsx';
 import {
   MediaFileToken,

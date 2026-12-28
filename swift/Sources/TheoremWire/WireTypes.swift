@@ -838,6 +838,7 @@ extension Wire {
     case providerWarning(ChatLineProviderWarning)
     case text(PartText)
     case thought(PartText)
+    case thinking(ChatLineThinking)
     case line(ChatLineLine)
     case custom(ChatLineCustom)
     case structured(ChatLineStructured)
@@ -874,6 +875,7 @@ extension Wire {
       case "provider_warning": self = .providerWarning(try ChatLineProviderWarning(from: decoder))
       case "text": self = .text(try PartText(from: decoder))
       case "thought": self = .thought(try PartText(from: decoder))
+      case "thinking": self = .thinking(try ChatLineThinking(from: decoder))
       case "line": self = .line(try ChatLineLine(from: decoder))
       case "custom": self = .custom(try ChatLineCustom(from: decoder))
       case "structured": self = .structured(try ChatLineStructured(from: decoder))
@@ -919,6 +921,10 @@ extension Wire {
       case .thought(let value):
         var key = encoder.container(keyedBy: Key.self)
         try key.encode("thought", forKey: .key)
+        try value.encode(to: encoder)
+      case .thinking(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("thinking", forKey: .key)
         try value.encode(to: encoder)
       case .line(let value):
         var key = encoder.container(keyedBy: Key.self)
@@ -1460,6 +1466,12 @@ extension Wire {
       try values.encodeIfPresent(structured, forKey: .structured)
       try values.encodeIfPresent(removed, forKey: .removed)
       try values.encodeIfPresent(failed, forKey: .failed)
+    }
+  }
+
+  public struct ChatLineThinking: Codable, Hashable, Sendable {
+
+    public init() {
     }
   }
 
@@ -4474,6 +4486,7 @@ extension Wire {
     case providerCheckpoint(ChatLineProviderCheckpoint)
     case text(PartText)
     case thought(PartText)
+    case thinking(ChatLineThinking)
     case line(ChatLineLine)
     case custom(ChatLineCustom)
     case structured(ChatLineStructured)
@@ -4509,6 +4522,7 @@ extension Wire {
       case "provider_checkpoint": self = .providerCheckpoint(try ChatLineProviderCheckpoint(from: decoder))
       case "text": self = .text(try PartText(from: decoder))
       case "thought": self = .thought(try PartText(from: decoder))
+      case "thinking": self = .thinking(try ChatLineThinking(from: decoder))
       case "line": self = .line(try ChatLineLine(from: decoder))
       case "custom": self = .custom(try ChatLineCustom(from: decoder))
       case "structured": self = .structured(try ChatLineStructured(from: decoder))
@@ -4553,6 +4567,10 @@ extension Wire {
       case .thought(let value):
         var key = encoder.container(keyedBy: Key.self)
         try key.encode("thought", forKey: .key)
+        try value.encode(to: encoder)
+      case .thinking(let value):
+        var key = encoder.container(keyedBy: Key.self)
+        try key.encode("thinking", forKey: .key)
         try value.encode(to: encoder)
       case .line(let value):
         var key = encoder.container(keyedBy: Key.self)

@@ -64,7 +64,7 @@ import {
   useState,
 } from 'react';
 import { stageComposerFiles } from '../client/composer-attachments.ts';
-import type { BackgroundJob } from '../client/transcript-groups.ts';
+import type { BackgroundJob, RunningTool } from '../client/transcript-groups.ts';
 import type { InkWaveLevels } from '../components/InkWaveform.tsx';
 import { useComposerVoice, type VoiceFailure } from '../components/use-composer-voice.ts';
 import { useEditorSelection } from '../components/use-editor-selection.ts';
@@ -175,6 +175,10 @@ export type ChatComposerBarProps = {
   trayChevron?: ComposerTrayChevron;
   /** When the reply in progress started, its approval waits skipped; the `row` layout's working pill counts from it. */
   workingSince?: number;
+  /** The model is thinking right now; the `row` layout's working pill says so. */
+  thinking?: boolean;
+  /** The tool calls the reply waits on, oldest first; the `row` layout's working pill says one runs. */
+  runningTools?: readonly RunningTool[];
   draftText: string;
   pendingFiles: readonly File[];
   pendingVoice: readonly File[];
@@ -258,7 +262,9 @@ export type ChatComposerBarProps = {
   renderStatus?: (status: ChatComposerStatus, dismiss: (() => void) | undefined) => ReactNode;
   /**
    * Draws the words of the working pill and of each background job's, in the `row` layout. The
-   * pill keeps its words for screen readers. Omit to keep Theorem's.
+   * working pill also gives what the reply is doing, how long it has run, and each tool that runs
+   * with its label, so the pill can show any of them. The pill keeps its words for screen
+   * readers. Omit to keep Theorem's.
    */
   renderPillWords?: (said: ComposerPillWords) => ReactNode;
   /**
@@ -1499,6 +1505,8 @@ function RowComposerBar({
     <ChatComposerRow
       isWorking={props.phase === 'streaming'}
       workingSince={props.workingSince}
+      thinking={props.thinking}
+      runningTools={props.runningTools}
       backgroundJobs={props.backgroundJobs ?? []}
       pills={parts.pills}
       renderPillWords={props.renderPillWords}

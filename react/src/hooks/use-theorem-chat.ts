@@ -21,6 +21,8 @@ import {
   type BackgroundJob,
   backgroundJobs,
   groupTranscriptBlocks,
+  type RunningTool,
+  runningTools,
 } from '../client/transcript-groups.ts';
 import { liveTurnStart, type TurnClock, useTurnClock } from './use-turn-clock.ts';
 
@@ -51,6 +53,10 @@ export function useTheoremChat(options: UseTheoremChatOptions): TheoremChatState
     [state.blocks, state.streamBlocks],
   );
   const jobs = useMemo(() => backgroundJobs(shownBlocks), [shownBlocks]);
+  const tools = useMemo(
+    () => (state.streaming ? runningTools(state.streamBlocks) : []),
+    [state.streaming, state.streamBlocks],
+  );
   const groups = useMemo(() => groupTranscriptBlocks(shownBlocks), [shownBlocks]);
   const turnClock = useTurnClock(groups, state.streaming);
   // why: The transcript draws each gate by its index; the chat answers the one gate that waits.
@@ -70,6 +76,7 @@ export function useTheoremChat(options: UseTheoremChatOptions): TheoremChatState
     workingSince:
       state.runningElsewhere?.since ?? liveTurnStart(groups, turnClock, state.streaming),
     backgroundJobs: jobs,
+    runningTools: tools,
     setDraftText: chat.setDraftText,
     setDraftParts: chat.setDraftParts,
     setPendingFiles: chat.setPendingFiles,
@@ -147,6 +154,8 @@ export type TheoremChatState = Omit<ChatState, keyof ChatDraft> & {
   workingSince: number | undefined;
   /** The tool calls still running in the background, oldest first, until their results land. */
   backgroundJobs: BackgroundJob[];
+  /** The tool calls the reply waits on right now, oldest first; empty when no reply streams. */
+  runningTools: RunningTool[];
   setDraftText: ChatController['setDraftText'];
   setDraftParts: ChatController['setDraftParts'];
   setPendingFiles: ChatController['setPendingFiles'];

@@ -210,6 +210,7 @@ For full-featured conversational interfaces, `runTurn()` emits granular lifecycl
 | :--- | :--- | :--- |
 | **`text`** | `text: string` | Incremental completion text token delta. |
 | **`thought`** | `text: string` | Incremental internal reasoning token delta (when `streaming.streamThoughts` is enabled). |
+| **`thinking`** | none | The model is thinking, and `streaming.streamThoughts` is `false`. Sent once in place of each run of thoughts. |
 | **`tool`** | `tool: ToolCallEvent` | Tool execution updates: emitted when a tool call starts (`input`) and when it finishes (`output`). |
 | **`structured`** | `structured: unknown` | Verified JSON object matching the registered schema and passing all host checks. |
 | **`stage`** | `stage: TurnStage` | Lifecycle transitions: `'pre_turn'`, `'pre_tool'`, `'post_tool'`, `'post_step'`, `'before_end'`, `'post_turn'`. |

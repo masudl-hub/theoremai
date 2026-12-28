@@ -106,6 +106,33 @@ function said(blocks: readonly { kind: string; text?: string }[]): [string, stri
   );
 }
 
+Deno.test("a chat says the model is thinking until the reply's next event, whether it shows the thoughts or not", async () => {
+  const host = heldHost();
+  const chat = createChatController({ transport: host.transport, iface: textInterface() });
+  const frame = () => new Promise((resolve) => setTimeout(resolve, 50));
+  chat.setDraftText('Hello');
+  const sent = chat.submit();
+  await settle();
+  const [turn] = host.turns;
+  assert(turn);
+  assertEquals(chat.getState().thinking, false);
+  for (const thought of [{ type: 'thinking' }, { type: 'thought', text: 'Hm' }] as const) {
+    turn.line(thought);
+    await frame();
+    assertEquals(chat.getState().thinking, true);
+    turn.line({ type: 'text', text: 'Well' });
+    await frame();
+    assertEquals(chat.getState().thinking, false);
+  }
+  turn.line({ type: 'thinking' });
+  await frame();
+  assertEquals(chat.getState().thinking, true);
+  turn.line({ type: 'done', stop: { kind: 'completed' } });
+  turn.end();
+  await sent;
+  assertEquals(chat.getState().thinking, false);
+});
+
 Deno.test('a chat starts with the text, files, voice notes and set-aside messages it is given', () => {
   const host = heldHost();
   const file = new File(['%PDF'], 'pass.pdf', { type: 'application/pdf' });

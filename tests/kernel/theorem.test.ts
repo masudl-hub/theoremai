@@ -1616,7 +1616,8 @@ Deno.test('outputs.streaming.streamThoughts=false filters out thought events fro
   const mockProvider: import('../../src/kernel/types.ts').TurnModel = {
     async *complete() {
       await Promise.resolve();
-      yield { type: 'thought', text: 'internal deep thoughts...' };
+      yield { type: 'thought', text: 'internal deep ' };
+      yield { type: 'thought', text: 'thoughts...' };
       yield { type: 'text', text: 'final clean output' };
     },
   };
@@ -1635,6 +1636,15 @@ Deno.test('outputs.streaming.streamThoughts=false filters out thought events fro
     events.some((e) => e.type === 'thought'),
     false,
   );
+  // The host learns that the model thinks, once and before the reply, and none of the words.
+  const shown = events.map((e) => e.type).filter((type) => type === 'thinking' || type === 'text');
+  assertEquals(shown[0], 'thinking');
+  assertEquals(shown.lastIndexOf('thinking'), 0);
+  assertEquals(
+    events.filter((e) => e.type === 'thinking'),
+    [{ type: 'thinking' }],
+  );
+  assertEquals(JSON.stringify(events).includes('internal deep'), false);
   assertEquals(replyText(events), 'final clean output');
   assertEquals(
     events.some((e) => e.type === 'done'),

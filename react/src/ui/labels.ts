@@ -478,17 +478,25 @@ export const THEOREM_UI_CATALOG = {
     defaultMessage: 'Edit',
     description: 'Moves a Not sent message back into the composer, out of the transcript.',
   },
+  '@theorem.transcript.image': {
+    defaultMessage: 'Image',
+    description: 'Alt text for an image from a tool that has no description.',
+  },
+  '@theorem.transcript.video': {
+    defaultMessage: 'Video',
+    description: 'Alt text for a video from a tool that has no description.',
+  },
   '@theorem.transcript.generated_image': {
     defaultMessage: 'Generated image',
-    description: 'Alt text for a generated image.',
+    description: 'Alt text for an image a model generated.',
   },
   '@theorem.transcript.generated_video': {
     defaultMessage: 'Generated video',
-    description: 'Alt text for a generated video.',
+    description: 'Alt text for a video a model generated.',
   },
   '@theorem.transcript.open_generated_image': {
     defaultMessage: 'Open generated image',
-    description: 'Opens the image full size.',
+    description: 'Opens an image a model generated full size.',
   },
   '@theorem.transcript.generating_image': {
     defaultMessage: 'Generating image',

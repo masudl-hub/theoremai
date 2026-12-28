@@ -462,7 +462,7 @@ Deno.test('foldTurnEvents makes no media of the addresses in a tool output', () 
     ['tool', 'text'],
   );
 });
-Deno.test('foldTurnEvents keeps what a tool sent apart from what only the model read, with its metadata', () => {
+Deno.test('foldTurnEvents keeps what a tool sent apart from what only the model read, with its description and metadata', () => {
   resetBlockIds();
   const blocks = foldTurnEvents(
     callEvents(
@@ -485,6 +485,7 @@ Deno.test('foldTurnEvents keeps what a tool sent apart from what only the model 
             type: 'video',
             mimeType: 'video/mp4',
             uri: 'files/clip-1',
+            description: 'A fern unrolls',
             metadata: { caption: 'Clip', durationMs: 4000 },
           },
         ],
@@ -512,6 +513,7 @@ Deno.test('foldTurnEvents keeps what a tool sent apart from what only the model 
         uri: 'files/clip-1',
         type: 'video',
         sent: true,
+        description: 'A fern unrolls',
         metadata: { caption: 'Clip', durationMs: 4000 },
       },
     ],

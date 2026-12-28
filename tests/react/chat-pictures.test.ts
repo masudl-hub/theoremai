@@ -82,8 +82,14 @@ const opened: string[] = [];
 let opener: Element | null = null;
 /** How many items the page's viewer was last given. */
 let walked = 0;
-const viewer = (props: { media: readonly { src: string }[]; index: number }) => {
+/** What the page's viewer was last told each item shows. */
+let described: unknown[] = [];
+const viewer = (props: {
+  media: readonly { src: string; alt: string; caption?: unknown }[];
+  index: number;
+}) => {
   walked = props.media.length;
+  described = props.media.map(({ alt, caption }) => [alt, caption]);
   opened.push(props.media[props.index]?.src ?? '');
   opener = document.activeElement;
   return null;
@@ -94,7 +100,7 @@ const saved = new Map<string, string>();
 const resolveMedia = (reference: { uri: string }) => saved.get(reference.uri) ?? null;
 
 /** Draws `blocks` and finishes every read when `read` is set; returns the page and its end. */
-async function shown(blocks: unknown[], read = true) {
+async function shown(blocks: unknown[], read = true, imageOutput?: { ratio?: number }) {
   const host = document.body.appendChild(document.createElement('div'));
   const root = createRoot(host);
   await act(() =>
@@ -102,7 +108,7 @@ async function shown(blocks: unknown[], read = true) {
       h(
         ToolMediaProvider,
         { mediaViewer: viewer, resolveMedia },
-        h(ChatTranscript, { handle: 'Orchid', blocks }),
+        h(ChatTranscript, { handle: 'Orchid', blocks, imageOutput }),
       ),
     ),
   );
@@ -346,6 +352,7 @@ saved.set('app://tall.png', address(PORTRAIT));
 saved.set('app://wide.png', address(LANDSCAPE));
 saved.set('app://under.png', address(TALL));
 saved.set('app://clip.mp4', 'https://files.test/clip.mp4');
+saved.set('app://again.mp4', 'https://files.test/again.mp4');
 const ASK = { id: 'u1', kind: 'user-text', text: 'Show me' };
 const picturesIn = (host: Element) =>
   [...host.querySelectorAll('img')].filter((img) => img.src.startsWith('data:'));
@@ -407,5 +414,78 @@ Deno.test('a video sent as a reference shares the viewer with the pictures besid
   const [picture] = picturesIn(page.host);
   assert(picture && (await opens(picture)), 'the picture opens on itself');
   assertEquals(walked, 2, 'the viewer walks the picture and the video');
+  await page.end();
+});
+
+/** What a screen reader calls each picture, and the button that opens it. */
+const namesOf = (host: Element) =>
+  picturesIn(host).map((picture) => [
+    picture.getAttribute('alt'),
+    cardOf(picture)?.querySelector('button')?.getAttribute('aria-label') ??
+      cardOf(picture)?.querySelector('button')?.textContent,
+  ]);
+
+Deno.test('a picture is named by its description, else by its kind and what made it', async () => {
+  const page = await shown([
+    ASK,
+    { ...linked('m1', 'app://tall.png'), description: ' A fern <b>frond</b> ' },
+    { ...linked('m2', 'app://wide.png'), description: '  ' },
+    // A saved reply can keep only `sent`.
+    { ...linked('m3', 'app://under.png'), fromTool: undefined },
+    { id: 'm4', kind: 'media', mimeType: 'image/png', data: PORTRAIT },
+  ]);
+  const names = namesOf(page.host).map(([alt, button]) => {
+    assertEquals(button, alt, 'the button that opens a picture has its name');
+    return alt;
+  });
+  assertEquals(names.toSorted(), ['A fern <b>frond</b>', 'Generated image', 'Image', 'Image']);
+  assertEquals(page.host.querySelector('b'), null, 'a description is plain text');
+  const [picture] = picturesIn(page.host);
+  assert(picture && (await opens(picture)));
+  assertEquals(
+    described,
+    [
+      ['A fern <b>frond</b>', undefined],
+      ['Image', undefined],
+      ['Image', undefined],
+      ['Generated image', undefined],
+    ],
+    'the viewer names each picture the same, and draws no caption',
+  );
+  await page.end();
+});
+
+Deno.test('a video is named once, by its description or as a video', async () => {
+  const page = await shown([
+    ASK,
+    { ...linked('m1', 'app://clip.mp4', 'video', 'video/mp4'), description: 'A fern unrolls' },
+    linked('m2', 'app://again.mp4', 'video', 'video/mp4'),
+    { id: 'm3', kind: 'media', mimeType: 'video/mp4', data: 'Y2xpcA==' },
+  ]);
+  assertEquals(
+    [...page.host.querySelectorAll('.astryx-thumbnail')].map((video) =>
+      video.getAttribute('aria-label'),
+    ),
+    ['A fern unrolls', 'Video', 'Generated video'],
+  );
+  await page.end();
+});
+
+Deno.test("an image agent's large pictures say what opens: the generated one, or what is described", async () => {
+  const page = await shown(
+    [
+      ASK,
+      { id: 'm1', kind: 'media', mimeType: 'image/png', data: PORTRAIT },
+      { ...linked('m2', 'app://wide.png'), description: 'A fern frond' },
+      linked('m3', 'app://under.png'),
+    ],
+    true,
+    {},
+  );
+  assertEquals(namesOf(page.host), [
+    ['Generated image', 'Open generated image'],
+    ['A fern frond', 'A fern frond'],
+    ['Image', 'Image'],
+  ]);
   await page.end();
 });

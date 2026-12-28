@@ -1641,6 +1641,7 @@ extension Wire {
     public var sent: Bool?
     public var metadata: [String: JSONValue]?
     public var uri: String?
+    public var description: String?
 
     public init(
       type: UserFileType,
@@ -1648,7 +1649,8 @@ extension Wire {
       data: String? = nil,
       sent: Bool? = nil,
       metadata: [String: JSONValue]? = nil,
-      uri: String? = nil
+      uri: String? = nil,
+      description: String? = nil
     ) {
       self.type = type
       self.mimeType = mimeType
@@ -1656,6 +1658,7 @@ extension Wire {
       self.sent = sent
       self.metadata = metadata
       self.uri = uri
+      self.description = description
     }
   }
 
@@ -7865,6 +7868,7 @@ extension Wire {
     public var type: UserFileType?
     public var fromTool: Bool?
     public var sent: Bool?
+    public var description: String?
     public var metadata: [String: JSONValue]?
 
     public init(
@@ -7876,6 +7880,7 @@ extension Wire {
       type: UserFileType? = nil,
       fromTool: Bool? = nil,
       sent: Bool? = nil,
+      description: String? = nil,
       metadata: [String: JSONValue]? = nil
     ) {
       self.id = id
@@ -7886,6 +7891,7 @@ extension Wire {
       self.type = type
       self.fromTool = fromTool
       self.sent = sent
+      self.description = description
       self.metadata = metadata
     }
   }

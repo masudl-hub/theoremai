@@ -18,7 +18,7 @@ test('a tool that reads runs without asking', async ({ page }) => {
 test("a tool's image stands in the reply where the call ran", async ({ page }) => {
   await open(page);
   await send(page, '[call draw_city {"city":"Faro"}]');
-  const image = page.getByRole('button', { name: 'Generated image' });
+  const image = page.getByRole('button', { name: 'Image', exact: true });
   const answer = page.getByText('Tool answered on full');
   await expect(answer).toBeVisible();
   await expect(image).toBeVisible();
@@ -42,7 +42,7 @@ test('the studio shows all the media a tool returned, and the model reads no ref
   await expect(page.getByText('Tool answered on full')).toBeVisible();
   const shown = async () => {
     // The sent picture, the one only the model read, and the reference the studio resolves.
-    await expect(page.getByRole('button', { name: 'Generated image' })).toHaveCount(3);
+    await expect(page.getByRole('button', { name: 'Image', exact: true })).toHaveCount(3);
     // A reference nothing resolves reads as the file it names.
     await expect(page.getByText('back.pdf', { exact: true })).toBeVisible();
   };

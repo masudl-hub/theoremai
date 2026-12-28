@@ -120,6 +120,7 @@ import { ApprovalCard, SignedInLine, SignInAsk, type ToolDecision } from './Tool
 import {
   MediaFileToken,
   type MediaReference,
+  modelGenerated,
   type ToolMediaShown,
   toolMediaShows,
   useResolvedMedia,
@@ -780,7 +781,11 @@ function isSentPicture(block: TranscriptBlock): block is SentPictureBlock {
 }
 
 /** How a gallery shows one file, and what stands in its place (`named`) until it can be shown. */
-type GalleryFace = Pick<MediaViewerItem, 'type' | 'alt' | 'caption'> & { named: ReactNode };
+type GalleryFace = Pick<MediaViewerItem, 'type' | 'alt' | 'caption'> & {
+  named: ReactNode;
+  /** What the button of a large image is called; its `alt` without one. */
+  openLabel?: string;
+};
 
 /** One file of a gallery: `src` is `undefined` while it is found, `null` when there is none. */
 type GalleryFile = GalleryFace & { src: string | null | undefined; saved: boolean };
@@ -883,18 +888,31 @@ function isGalleryBlock(block: TranscriptBlock): block is MediaTranscriptBlock {
   );
 }
 
-/** The reply's pictures and videos as a gallery: a saved one goes by its file name until it shows. */
+/** What a reply's picture or video is called without a description: by its kind, and whether a model generated it. */
+function replyFileLabel(file: ChatFile, isImage: boolean) {
+  if (modelGenerated(file)) {
+    return isImage ? '@theorem.transcript.generated_image' : '@theorem.transcript.generated_video';
+  }
+  return isImage ? '@theorem.transcript.image' : '@theorem.transcript.video';
+}
+
+/**
+ * The reply's pictures and videos as a gallery, each named by its description, or by its kind
+ * without one. A saved one goes by its file name until it shows.
+ */
 function useReplyGallery(files: readonly ChatFile[]) {
   const t = useLabels();
   return useFileGallery(files, (file, reference) => {
     const isImage = file.mimeType.startsWith('image/');
-    const alt = t(
-      isImage ? '@theorem.transcript.generated_image' : '@theorem.transcript.generated_video',
-    );
+    const kindName = t(replyFileLabel(file, isImage));
+    const description = file.description?.trim();
     return {
       type: isImage ? 'image' : 'video',
-      alt,
-      named: reference ? <MediaFileToken reference={reference} /> : <Token label={alt} />,
+      alt: description || kindName,
+      ...(isImage && !description && modelGenerated(file)
+        ? { openLabel: t('@theorem.transcript.open_generated_image') }
+        : {}),
+      named: reference ? <MediaFileToken reference={reference} /> : <Token label={kindName} />,
     };
   });
 }
@@ -902,7 +920,8 @@ function useReplyGallery(files: readonly ChatFile[]) {
 /** A video as a small square that opens it; its name until it can be shown. */
 function GalleryVideo({ file, onOpen }: { file: GalleryFile; onOpen: () => void }) {
   if (!file.src) return file.named;
-  return <Thumbnail alt={file.alt} label={file.alt} onClick={onOpen} />;
+  // why: Astryx reads `label` and `alt` one after the other, so both would say the name twice.
+  return <Thumbnail label={file.alt} onClick={onOpen} />;
 }
 
 /**
@@ -940,13 +959,12 @@ export function MediaGallery({ files }: { files: readonly ChatFile[] }) {
  * ratio, or a saved image's file name.
  */
 function GeneratedImage(props: { file: GalleryFile; ratio?: number; onOpen: () => void }) {
-  const t = useLabels();
-  const { src, alt, named, saved } = props.file;
+  const { src, alt, named, saved, openLabel } = props.file;
   return (
     <ChatPicture
       src={src}
       alt={alt}
-      label={t('@theorem.transcript.open_generated_image')}
+      label={openLabel ?? alt}
       width="100%"
       maxWidth={GENERATED_IMAGE_MAX_WIDTH}
       reading={

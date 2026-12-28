@@ -1114,6 +1114,11 @@ A tool returns media as `ToolOutputPart`s (`toolOutputPartSchema`):
 | Sent bytes | `{ type, mimeType, data, sent: true }` | Yes | Yes |
 | Reference | `{ type, mimeType, uri }` | No | Yes, through the app's resolver |
 
+A reference can carry `description`: what the picture or video shows, in plain text. The chat uses
+it as the file's name for a screen reader, and does not show it as a caption.
+Without one, the name is "Image" or "Video". The model never sees the description. The guards
+read the description at `tool_shown_<kind>` with the rest of the part.
+
 Every part but text can also carry `metadata`: your own values for the file, such as a caption
 or a length. Theorem does not read them, and the model never sees them. The `complete` event,
 the chat's media block, and the `reference` that `resolveMedia` gets carry them as you gave them.
@@ -2790,7 +2795,7 @@ no JSON Schema.
 `foldTurnEvents` maps kernel `media` events (base64) to `media` blocks. It adds a `media` block
 for each media part of a completed tool call, where the call stands in the reply, with
 `fromTool: true`. Bytes keep `data` and `sent`. A reference keeps `uri` and `type` and is always
-`sent`. An address inside a tool's output never becomes a block. `historyFromTranscriptBlocks`
+`sent`; its block also keeps the part's `description`. An address inside a tool's output never becomes a block. `historyFromTranscriptBlocks`
 ignores media blocks: the tool's own block holds what the model read of its media (`modelRead`).
 It leaves out a user message when a `guardrail` block after it, before any block of the reply,
 passes `userMessageRefused`.

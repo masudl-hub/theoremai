@@ -111,6 +111,8 @@ export interface ToolOutputMediaPart extends InteractionMediaPart {
 
 /** A reference a tool returned: the person is shown it through the app's own resolver, and the model never reads it. */
 export interface ToolOutputRefPart extends InteractionMediaRefPart {
+  /** What the picture or video shows, in plain text: the name a screen reader gives it. The model never sees it. */
+  description?: string;
   /** Your own values, carried with the file to every view and resolver; Theorem does not read them, and the model never sees them. */
   metadata?: Record<string, unknown>;
 }
@@ -126,7 +128,10 @@ const toolOutputMediaPart = interactionMediaPart.extend({
   metadata: jsonObject.optional(),
 });
 true satisfies Equals<z.infer<typeof toolOutputMediaPart>, ToolOutputMediaPart>;
-const toolOutputRefPart = interactionMediaRefPart.extend({ metadata: jsonObject.optional() });
+const toolOutputRefPart = interactionMediaRefPart.extend({
+  description: z.string().optional(),
+  metadata: jsonObject.optional(),
+});
 true satisfies Equals<z.infer<typeof toolOutputRefPart>, ToolOutputRefPart>;
 const toolOutputPart = z.union([interactionTextPart, toolOutputMediaPart, toolOutputRefPart]);
 true satisfies Equals<z.infer<typeof toolOutputPart>, ToolOutputPart>;

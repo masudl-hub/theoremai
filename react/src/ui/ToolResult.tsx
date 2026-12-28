@@ -51,7 +51,9 @@ function ResultLead({
   );
   const media = useMemo(() => returnedMedia(parts, t('@theorem.host.image')), [parts, t]);
   const references = useMemo(() => referencesIn(parts), [parts]);
-  const gallery = references.filter(({ mimeType }) => showsInGallery(mimeType));
+  const gallery = references
+    .filter(({ mimeType }) => showsInGallery(mimeType))
+    .map((reference) => ({ ...reference, fromTool: true as const }));
   const others = references.filter(({ mimeType }) => !showsInGallery(mimeType));
   const [open, setOpen] = useState<number | null>(null);
   if (!hasLead(layout, media) && references.length === 0) return null;

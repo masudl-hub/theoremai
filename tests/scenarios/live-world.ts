@@ -8,6 +8,7 @@
 
 import { base64ToBytes } from '../../src/kernel/mod.ts';
 import type { startLiveVideoCapture } from '../../web/src/client/live/live-video.ts';
+import type { LiveSocket } from '../../web/src/client/live-client.ts';
 import type { Device, RelayStep, WaitKind } from './format.ts';
 
 export type Log = (entry: Record<string, unknown>) => void;
@@ -38,17 +39,14 @@ function named(name: string): Error {
   return err;
 }
 
-const CONNECTING = 0;
-const OPEN = 1;
-const CLOSED = 3;
+/** What `WebSocket` itself says of its states. */
+export const SOCKET_STATES = { CONNECTING: 0, OPEN: 1, CLOSED: 3 } as const;
+const { CONNECTING, OPEN, CLOSED } = SOCKET_STATES;
 
 /** One socket the client opened, and the relay's side of it. */
-export class Socket {
-  static readonly CONNECTING = CONNECTING;
-  static readonly OPEN = OPEN;
-  static readonly CLOSED = CLOSED;
-  readyState = CONNECTING;
-  binaryType = 'blob';
+export class Socket implements LiveSocket {
+  readyState: LiveSocket['readyState'] = CONNECTING;
+  binaryType: BinaryType = 'blob';
   onopen: ((event: unknown) => void) | null = null;
   onmessage: ((event: unknown) => void) | null = null;
   onclose: ((event: unknown) => void) | null = null;

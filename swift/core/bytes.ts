@@ -14,16 +14,6 @@ export function viewOf(source: unknown): Bytes | undefined {
   return source instanceof ArrayBuffer ? new Uint8Array(source) : undefined;
 }
 
-export function joined(chunks: readonly Uint8Array[]): Bytes {
-  const all = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0));
-  let at = 0;
-  for (const chunk of chunks) {
-    all.set(chunk, at);
-    at += chunk.length;
-  }
-  return all;
-}
-
 /** The code point at `at`, with half a surrogate pair read as U+FFFD. */
 function scalarAt(text: string, at: number): number {
   const point = text.codePointAt(at) ?? 0;

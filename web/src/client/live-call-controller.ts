@@ -20,7 +20,7 @@ import {
   type LiveFinishedStep,
   stashLiveCaptionCall,
 } from './live/live-captions.ts';
-import { type LiveCallOptions, warnPageToolMismatch } from './live/live-page-tool.ts';
+import { type LiveCallOptions, pageToolWarner } from './live/live-page-tool.ts';
 import {
   type LiveConnectPhase,
   type LiveSessionStatus,
@@ -237,7 +237,7 @@ class LiveCallModel implements LiveCallController {
   #gate: OpenGate | null = null;
   #expiredStep: LiveFinishedStep | null = null;
   #hold: { step: LiveFinishedStep; ms: number; timer: ReturnType<typeof setTimeout> } | null = null;
-  #pageToolsWarned: string | undefined;
+  readonly #warnMismatch = pageToolWarner();
 
   constructor(input: LiveCallInput, platform: LiveCallPlatform) {
     checkLiveCallInput(input);
@@ -292,13 +292,7 @@ class LiveCallModel implements LiveCallController {
   };
 
   #warnPageTools(): void {
-    const declared = this.#input.iface.tools.page;
-    if (declared === undefined) return;
-    const handled = Object.keys(this.#input.pageTools ?? {}).sort();
-    const key = JSON.stringify([declared, handled]);
-    if (key === this.#pageToolsWarned) return;
-    this.#pageToolsWarned = key;
-    warnPageToolMismatch(declared, handled);
+    this.#warnMismatch(this.#input.iface.tools.page, this.#input.pageTools);
   }
 
   /** Puts `change` over the state, with what follows from it. */

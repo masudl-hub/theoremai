@@ -1,6 +1,7 @@
 /** @module `Blob` and `File`, with their bytes in memory. */
 
-import { type Bytes, decodeUtf8, encodeUtf8, joined, viewOf } from './bytes.ts';
+import { type Bytes, decodeUtf8, encodeUtf8, viewOf } from './bytes.ts';
+import { joined } from './joined.ts';
 import { ReadableStream } from './streams.ts';
 
 /** A media type is kept in lower case, and dropped when it has a character that is not printable. */

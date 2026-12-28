@@ -51,7 +51,7 @@ import {
   turnFailure,
 } from './failure.ts';
 import { followGenerationDefaults } from './generation-selection.ts';
-import { type PageTools, warnPageToolMismatch } from './live/live-page-tool.ts';
+import { type PageTools, pageToolWarner } from './live/live-page-tool.ts';
 import { withPageToolDispatch } from './page-dispatch.ts';
 import { sessionAfter, stampWorked, stoppedReply, streamFoldedTurn } from './run-commit.ts';
 import {
@@ -689,7 +689,7 @@ class Chat implements ChatController {
   #live = false;
   #defaultsFrom: ComposerProfileInterface | undefined;
   #answeredPage: string | null = null;
-  #pageToolsWarned: string | undefined;
+  readonly #warnMismatch = pageToolWarner();
   #frame: (() => void) | null = null;
   #frameBlocks: TranscriptBlock[] | null = null;
   /** What the last view said about the host's push; unset, nothing is listened for. */
@@ -1783,13 +1783,7 @@ class Chat implements ChatController {
   /** Says in the console, once for each set of names, where the page's tools and the profile's disagree. */
   #warnPageTools(): void {
     const { iface, pageTools } = this.#options;
-    const declared = iface && 'tools' in iface ? iface.tools.page : undefined;
-    if (declared === undefined) return;
-    const handled = Object.keys(pageTools ?? {}).sort();
-    const key = JSON.stringify([declared, handled]);
-    if (key === this.#pageToolsWarned) return;
-    this.#pageToolsWarned = key;
-    warnPageToolMismatch(declared, handled);
+    this.#warnMismatch(iface && 'tools' in iface ? iface.tools.page : undefined, pageTools);
   }
 
   /** Puts a message back in the composer. What the composer holds now is stashed first, so nothing typed is lost. */

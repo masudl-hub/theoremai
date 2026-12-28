@@ -21,7 +21,7 @@ import { onWords } from '../words.ts';
 import { App, type AppFunctions, type Bridged, type Has, httpOptions } from './app.ts';
 import { Emitter } from './emitter.ts';
 
-export type Asked =
+export type ChatAsked =
   | 'refText'
   | 'sentIdOf'
   | 'turnKeyOf'
@@ -45,7 +45,7 @@ export type ChatSettings = Omit<
 
 const PLAIN: TranscriptOptions = {};
 
-export function chat(settings: ChatSettings & Has<Asked>, functions: AppFunctions): Bridged {
+export function chat(settings: ChatSettings & Has<ChatAsked>, functions: AppFunctions): Bridged {
   const app = new App(functions);
   const transport = createHttpTransport(httpOptions(settings.endpoint));
   const described = createInterfaceController({ transport });
@@ -81,7 +81,7 @@ export function chat(settings: ChatSettings & Has<Asked>, functions: AppFunction
 
   const controller = createChatController(options());
   const view = createChatView(controller);
-  const transcriptOf = (answers: readonly Asked[]) =>
+  const transcriptOf = (answers: readonly ChatAsked[]) =>
     new Transcript({
       ...(answers.includes('turnKeyOf')
         ? { turnKeyOf: (host) => app.now<string>('turnKeyOf', host) ?? '' }
@@ -93,7 +93,7 @@ export function chat(settings: ChatSettings & Has<Asked>, functions: AppFunction
         ? { placeBlocks: (blocks) => app.now<typeof blocks>('placeBlocks', blocks) ?? blocks }
         : {}),
     });
-  let transcript = transcriptOf(settings.answers);
+  let transcript: Transcript = transcriptOf(settings.answers);
   const pickers = pickersKeeper();
   const read = (): ChatFields => {
     const state = view.getState();
@@ -146,7 +146,7 @@ export function chat(settings: ChatSettings & Has<Asked>, functions: AppFunction
       unfollow() {
         for (const stop of stops.splice(0)) stop();
       },
-      update(next: ChatSettings & Has<Asked>) {
+      update(next: ChatSettings & Has<ChatAsked>) {
         if (String(next.pageTools) !== String(latest.pageTools)) {
           pageTools = app.pageTools(next.pageTools);
         }

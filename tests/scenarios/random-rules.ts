@@ -84,40 +84,61 @@ type Requests = {
   answered: Answer | null;
 };
 
+/** The requests to one route, as the steps of a scenario open and end them. */
+class RouteRequests {
+  readonly #route: string;
+  readonly #open: boolean[] = [];
+  answered: Answer | null;
+
+  constructor(route: string, answered: Answer | null) {
+    this.#route = route;
+    this.answered = answered;
+  }
+
+  get left(): number {
+    return this.#open.filter(Boolean).length;
+  }
+
+  /** What the step itself does: the host's answers, a reload, and the end of a reply. */
+  #did(done: Fields): void {
+    if (isFields(done.answers) && this.#route in done.answers) {
+      this.answered = done.answers[this.#route] as Answer | null;
+    }
+    if ('reload' in done) this.#open.fill(false);
+    if (done.host !== this.#route || !ends(done as Answer)) return;
+    const nth = typeof done.nth === 'number' ? done.nth : this.#open.lastIndexOf(true);
+    if (nth in this.#open) this.#open[nth] = false;
+  }
+
+  read(done: Fields, { sent = [], aborted = [] }: StepTrace): void {
+    this.#did(done);
+    for (const one of sent) {
+      if (!isFields(one) || one.route !== this.#route) continue;
+      // The page before a reload may send one more as it goes.
+      if ('reload' in done) this.#open.fill(false);
+      this.#open.push(!(this.answered && ends(this.answered)));
+    }
+    for (const name of aborted) {
+      const nth = Number(name.slice(name.lastIndexOf('.') + 1));
+      if (name.startsWith(`${this.#route}.`)) this.#open[nth] = false;
+    }
+  }
+}
+
 /** What became of the requests to a route. */
 function requestsTo(
   route: string,
   { steps, answers }: { steps: readonly object[]; answers?: Record<string, Answer> },
   trace: readonly StepTrace[],
 ): Requests {
-  let answered: Answer | null = answers?.[route] ?? null;
-  const open: boolean[] = [];
+  const requests = new RouteRequests(route, answers?.[route] ?? null);
   let most = 0;
   let worst = -1;
   for (const [at, step] of trace.entries()) {
-    const done: Fields = { ...steps[at - 1] };
-    if (isFields(done.answers) && route in done.answers) {
-      answered = done.answers[route] as Answer | null;
-    }
-    if ('reload' in done) open.fill(false);
-    if (done.host === route && ends(done as Answer)) {
-      const nth = typeof done.nth === 'number' ? done.nth : open.lastIndexOf(true);
-      if (nth in open) open[nth] = false;
-    }
-    for (const sent of step.sent ?? []) {
-      if (!isFields(sent) || sent.route !== route) continue;
-      // The page before a reload may send one more as it goes.
-      if ('reload' in done) open.fill(false);
-      open.push(!(answered && ends(answered)));
-    }
-    for (const name of step.aborted ?? []) {
-      const nth = Number(name.slice(name.lastIndexOf('.') + 1));
-      if (name.startsWith(`${route}.`)) open[nth] = false;
-    }
-    const now = open.filter(Boolean).length;
-    if (now > most) [most, worst] = [now, at - 1];
+    requests.read({ ...steps[at - 1] }, step);
+    if (requests.left > most) [most, worst] = [requests.left, at - 1];
   }
-  return { most, at: worst, left: open.filter(Boolean).length, answered };
+  return { most, at: worst, left: requests.left, answered: requests.answered };
 }
 
 function oneOpen(route: string, { most, at }: Requests): Broken[] {
@@ -181,64 +202,81 @@ const DESCRIBES = ['describe', 'two'];
 /** Requests that may outlive a cancel: a page tool's answer goes out after its call has ended. */
 const OUTLIVES = [...DESCRIBES, 'page-result', 'two/page-result'];
 
+const callRuns = ({ calls }: Fields): boolean =>
+  Array.isArray(calls) && calls.some((call) => isFields(call) && call.isRunning === true);
+
+const hasStarted = ({ startedAt = null }: Fields): boolean => startedAt !== null;
+
+/** The routes the client sent a request to. */
+function routesOf(trace: readonly StepTrace[]): string[] {
+  const sent = trace.flatMap((step) => step.sent ?? []).filter(isFields);
+  return [...new Set(sent.flatMap(({ route }) => (typeof route === 'string' ? [route] : [])))];
+}
+
+/** The one press of a step, when it is a cancel. */
+function cancelIn(step: object): { do: string; args?: unknown[] } | undefined {
+  if ('together' in step) return undefined;
+  return actsOf(step).find((act) => act.do.startsWith('cancel'));
+}
+
+/** What still goes on right after the cancel in step `at`. */
+function goesOn(
+  scenario: Made<'controllers'>,
+  trace: StepTrace[],
+  { at, kind, state }: { at: number; kind: string; state: Fields },
+): Broken[] {
+  const until = trace.slice(0, at + 2);
+  const broken = routesOf(trace)
+    .filter((route) => !OUTLIVES.includes(route) && requestsTo(route, scenario, until).left > 0)
+    .map((route) => ({ rule: 'cancel-ends', what: `${route} runs on after step ${at}` }));
+  if (hasStarted(state)) {
+    broken.push({ rule: 'cancel-ends', what: `${kind} is busy after step ${at}` });
+  }
+  return broken;
+}
+
+/** After a cancel nothing goes on, and what the host still says about the calls changes nothing. */
+function cancelRules(scenario: Made<'controllers'>, trace: StepTrace[], kind: string): Broken[] {
+  const broken: Broken[] = [];
+  const state: Fields = { ...trace[0]?.state };
+  let cancelled = false;
+  for (const [at, step] of scenario.steps.entries()) {
+    const changed = trace[at + 1]?.state;
+    Object.assign(state, changed);
+    const cancel = cancelIn(step);
+    if (actsOf(step).length > 0) {
+      const ofAll = cancel?.do === 'cancelAll' || (cancel?.do === 'cancel' && !cancel.args);
+      cancelled = ofAll && !callRuns(state);
+    }
+    if (cancel && (cancel.do === 'cancelAll' || !kind.startsWith('createHost'))) {
+      broken.push(...goesOn(scenario, trace, { at, kind, state }));
+    }
+    if (cancelled && 'host' in step && !DESCRIBES.includes(step.host) && changed) {
+      const what = `${step.host} changed ${Object.keys(changed).join(', ')} after a cancel, in step ${at}`;
+      broken.push({ rule: 'cancel-holds', what });
+    }
+  }
+  return broken;
+}
+
+/** The route of which a controller has one request open at most. */
+const ONE_OPEN: Record<string, string> = {
+  createDecisionController: 'decide',
+  createEmbeddingController: 'embed',
+  createEmbeddingIndexController: 'embed',
+};
+
 function controllerRules(scenario: Made<'controllers'>, trace: StepTrace[]): Broken[] {
   const { steps, make } = scenario;
   const broken = heardByNobody(steps, trace);
   const kind = make[make.length - 1].call;
   const end = endOf(trace);
-  const routes = new Set(
-    trace.flatMap(({ sent = [] }) =>
-      sent.flatMap((one) => (isFields(one) && typeof one.route === 'string' ? [one.route] : [])),
-    ),
-  );
-  const open = [...routes].some((route) => requestsTo(route, scenario, trace).left > 0);
-  const calls = Array.isArray(end.calls) ? end.calls : [];
-  const runs =
-    end.isRunning === true || calls.some((call) => isFields(call) && call.isRunning === true);
-  const busy = runs || (end.startedAt ?? null) !== null;
+  const open = routesOf(trace).some((route) => requestsTo(route, scenario, trace).left > 0);
+  const busy = end.isRunning === true || callRuns(end) || hasStarted(end);
   if (busy && !open) broken.push({ rule: 'over-when-ended', what: `${kind} still runs` });
-  if (kind === 'createDecisionController') {
-    broken.push(...oneOpen('decide', requestsTo('decide', scenario, trace)));
-  }
-  if (kind === 'createEmbeddingController' || kind === 'createEmbeddingIndexController') {
-    broken.push(...oneOpen('embed', requestsTo('embed', scenario, trace)));
-  }
-
-  // After a cancel, what the host still says about the calls changes nothing.
-  const state: Fields = { ...trace[0]?.state };
-  let cancelled = false;
-  for (const [at, step] of steps.entries()) {
-    const changed = trace[at + 1]?.state;
-    Object.assign(state, changed);
-    const acts = actsOf(step);
-    if (acts.length > 0) {
-      const calls = Array.isArray(state.calls) ? state.calls : [];
-      cancelled =
-        !('together' in step) &&
-        (acts[0].do === 'cancelAll' || (acts[0].do === 'cancel' && !acts[0].args)) &&
-        !calls.some((call) => isFields(call) && call.isRunning === true);
-      const all = acts[0].do === 'cancelAll' || !kind.startsWith('createHost');
-      if (!('together' in step) && acts[0].do.startsWith('cancel') && all) {
-        const until = trace.slice(0, at + 2);
-        for (const route of routes) {
-          const { left } = requestsTo(route, scenario, until);
-          if (!OUTLIVES.includes(route) && left > 0) {
-            broken.push({ rule: 'cancel-ends', what: `${route} runs on after step ${at}` });
-          }
-        }
-        if ((state.startedAt ?? null) !== null) {
-          broken.push({ rule: 'cancel-ends', what: `${kind} is busy after step ${at}` });
-        }
-      }
-    }
-    if (cancelled && 'host' in step && !DESCRIBES.includes(step.host) && changed) {
-      broken.push({
-        rule: 'cancel-holds',
-        what: `${step.host} changed ${Object.keys(changed).join(', ')} after a cancel, in step ${at}`,
-      });
-    }
-  }
-  return broken;
+  const route = ONE_OPEN[kind];
+  if (route) broken.push(...oneOpen(route, requestsTo(route, scenario, trace)));
+  return [...broken, ...cancelRules(scenario, trace, kind)];
 }
 
 /** How many times the device gave what was asked for, given the steps that settled its waits. */
@@ -247,84 +285,126 @@ function granted(given: Device['microphone'], asked: number, settled: boolean[])
   return given === 'waits' ? settled.slice(0, asked).filter(Boolean).length : asked;
 }
 
+/** What a call has on, by what the device and the relay were asked. */
+class CallTally {
+  readonly sockets = new Set<number>();
+  readonly outputs = new Set<number>();
+  readonly #stopped = new Set<number>();
+  #cameras = 0;
+  #microphones = 0;
+  #stops = 0;
+  called = 0;
+  ended = 0;
+
+  press(name: string): void {
+    if (name === 'connect' || name === 'start' || name === 'restart') this.called++;
+  }
+
+  read(entry: Fields): void {
+    if (typeof entry.socket === 'number') {
+      if ('opens' in entry) this.sockets.add(entry.socket);
+      if ('closed' in entry) this.sockets.delete(entry.socket);
+    }
+    if (typeof entry.output === 'number') {
+      if ('opens' in entry) this.outputs.add(entry.output);
+      if ('closes' in entry) this.outputs.delete(entry.output);
+    }
+    this.#readDevice(entry);
+    if (entry.told === 'onCallEnded') this.ended++;
+  }
+
+  #readDevice(entry: Fields): void {
+    if (typeof entry.camera === 'number') {
+      if ('opens' in entry) this.#cameras++;
+      if ('stops' in entry) this.#stopped.add(entry.camera);
+    }
+    if (entry.microphone === 'opens') this.#microphones++;
+    if (entry.microphone === 'stops') this.#stops++;
+  }
+
+  microphones(given: Device['microphone'], settled: boolean[]): { given: number; on: number } {
+    const count = granted(given, this.#microphones, settled);
+    return { given: count, on: count - this.#stops };
+  }
+
+  camerasOn(given: Device['camera'], settled: boolean[]): number {
+    return granted(given, this.#cameras, settled) - this.#stopped.size;
+  }
+}
+
+/** What stays on when the client has said that the call ended. */
+function onAfterEnd(tally: CallTally, microphone: Device['microphone']): string[] {
+  if (tally.called === 0 || tally.ended !== tally.called) return [];
+  return [
+    ...(tally.sockets.size > 0 ? ['a socket'] : []),
+    ...(tally.outputs.size > 0 ? ['an output'] : []),
+    ...(microphone !== 'waits' && tally.microphones(microphone, []).on > 0 ? ['a microphone'] : []),
+  ];
+}
+
+/** What stays on once the person left and the device gave all it had to. */
+function staysOn({ steps, device }: Made<'live'>, tally: CallTally): string[] {
+  const settled = (kind: string): boolean[] =>
+    steps.flatMap((step) =>
+      'settle' in step && step.settle === kind ? [step.fail === undefined] : [],
+    );
+  const { sockets, outputs } = tally;
+  const microphones = tally.microphones(device?.microphone, settled('microphone'));
+  const cameras = tally.camerasOn(device?.camera, settled('camera'));
+  return [
+    ...(sockets.size > 0 ? [`socket ${[...sockets].join()} stays open`] : []),
+    ...(outputs.size > 0 ? [`output ${[...outputs].join()} stays open`] : []),
+    ...(microphones.on > 0
+      ? [`${microphones.on} of ${microphones.given} microphones stay on`]
+      : []),
+    ...(cameras > 0 ? [`${cameras} cameras stay on`] : []),
+  ];
+}
+
+/** Whether an entry of the log starts something. */
+function starts(entry: Fields, device: Device | undefined): boolean {
+  // The app makes the socket it was asked for before the end: the client has only to close it.
+  if ('socket' in entry && 'opens' in entry && device?.socket === 'waits') return false;
+  if (entry.asked === 'socket' || entry.microphone === 'opens') return true;
+  return ['opens', 'plays', 'sent'].some((key) => key in entry);
+}
+
+/** Whether a field of a call's state means that something still goes on. */
+const goes = ([field, value]: [string, unknown]): boolean =>
+  field === 'status'
+    ? value !== 'disconnected' && value !== 'error'
+    : OVER.includes(field) && Boolean(value);
+
 function liveRules(scenario: Made<'live'>, trace: LiveStepTrace[]): Broken[] {
   const broken: Broken[] = [];
   const { steps, device } = scenario;
   const say = (rule: string, what: string) => void broken.push({ rule, what });
   const log = trace.map((step) => (step.log ?? []) as Fields[]);
-  const sockets = new Set<number>();
-  const outputs = new Set<number>();
-  const cameras: number[] = [];
-  const stopped = new Set<number>();
-  let microphones = 0;
-  let stops = 0;
-  let called = 0;
-  let ended = 0;
+  const tally = new CallTally();
   let held = false;
   for (const [at, entries] of log.entries()) {
-    for (const entry of entries) {
-      if (typeof entry.socket === 'number') {
-        if ('opens' in entry) sockets.add(entry.socket);
-        if ('closed' in entry) sockets.delete(entry.socket);
-      }
-      if (typeof entry.output === 'number') {
-        if ('opens' in entry) outputs.add(entry.output);
-        if ('closes' in entry) outputs.delete(entry.output);
-      }
-      if (typeof entry.camera === 'number') {
-        if ('opens' in entry) cameras.push(entry.camera);
-        if ('stops' in entry) stopped.add(entry.camera);
-      }
-      if (entry.microphone === 'opens') microphones++;
-      if (entry.microphone === 'stops') stops++;
-      if (entry.told === 'onCallEnded') ended++;
-    }
-    for (const { do: name } of actsOf(steps[at])) {
-      if (name === 'connect' || name === 'start' || name === 'restart') called++;
-    }
+    for (const entry of entries) tally.read(entry);
+    for (const act of actsOf(steps[at])) tally.press(act.do);
+    const { called, ended, sockets } = tally;
     if (ended > called) say('one-end', `call ${called} ended ${ended} times by step ${at}`);
-    if (called > 0 && ended === called && !held) {
-      const on = [
-        ...(sockets.size > 0 ? ['a socket'] : []),
-        ...(outputs.size > 0 ? ['an output'] : []),
-        ...(device?.microphone !== 'waits' && granted(device?.microphone, microphones, []) > stops
-          ? ['a microphone']
-          : []),
-      ];
-      held = on.length > 0;
-      if (held) say('off-when-ended', `after onCallEnded ${on.join(' and ')} stays on`);
+    const on = held ? [] : onAfterEnd(tally, device?.microphone);
+    if (on.length > 0) {
+      held = true;
+      say('off-when-ended', `after onCallEnded ${on.join(' and ')} stays on`);
     }
     if (sockets.size > 1) say('one-open', `${sockets.size} sockets are open after step ${at}`);
   }
 
   const left = steps.findIndex((step) => actsOf(step).some(({ as }) => as === 'left'));
   if (left < 0) return broken;
-  const settled = (kind: string): boolean[] =>
-    steps.flatMap((step) =>
-      'settle' in step && step.settle === kind ? [step.fail === undefined] : [],
-    );
-  if (sockets.size > 0) say('off-when-over', `socket ${[...sockets].join()} stays open`);
-  if (outputs.size > 0) say('off-when-over', `output ${[...outputs].join()} stays open`);
-  const on = granted(device?.microphone, microphones, settled('microphone'));
-  if (stops < on) say('off-when-over', `${on - stops} of ${on} microphones stay on`);
-  const given = granted(device?.camera, cameras.length, settled('camera'));
-  if (stopped.size < given) say('off-when-over', `${given - stopped.size} cameras stay on`);
+  for (const what of staysOn(scenario, tally)) say('off-when-over', what);
   for (const entry of log.slice(left + 1).flat()) {
-    // The app makes the socket it was asked for before the end: the client has only to close it.
-    if ('socket' in entry && 'opens' in entry && device?.socket === 'waits') continue;
-    const starts = ['opens', 'plays', 'sent'].find((key) => key in entry);
-    if (starts || entry.asked === 'socket' || entry.microphone === 'opens') {
-      say('quiet-when-over', `after the end: ${JSON.stringify(entry).slice(0, 80)}`);
-    }
+    if (!starts(entry, device)) continue;
+    say('quiet-when-over', `after the end: ${JSON.stringify(entry).slice(0, 80)}`);
   }
-  if (scenario.call) {
-    const end = endOf(trace);
-    for (const [field, value] of Object.entries(end)) {
-      const works =
-        (OVER.includes(field) && value) ||
-        (field === 'status' && value !== 'disconnected' && value !== 'error');
-      if (works) say('over-when-ended', `${field} is ${JSON.stringify(value).slice(0, 60)}`);
-    }
+  if (!scenario.call) return broken;
+  for (const [field, value] of Object.entries(endOf(trace)).filter(goes)) {
+    say('over-when-ended', `${field} is ${JSON.stringify(value).slice(0, 60)}`);
   }
   return broken;
 }

@@ -32,6 +32,25 @@ export function installDom(): void {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 }
 
+/** `installDom`, with what a chat's composer and its text field read too. */
+export function installChatDom(): void {
+  installDom();
+  for (const key of [
+    'HTMLDivElement',
+    'Text',
+    'Range',
+    'Selection',
+    'NodeFilter',
+    'DocumentFragment',
+    'Event',
+    'KeyboardEvent',
+    'InputEvent',
+  ]) {
+    const value = (globalThis.window as unknown as Record<string, unknown>)[key];
+    Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+  }
+}
+
 // why: Specifiers held in values keep the type check off the React tree, which has its own.
 const load = (path: string) => import(path);
 const REACT = new URL('../../react/node_modules/', import.meta.url).href;

@@ -3,8 +3,9 @@ import { defaultKernelScope, type ProfileDefinition, type TurnModel } from '../.
 import type { TranscriptBlock } from '../../src/interface/mod.ts';
 import { createHttpTransport } from '../../web/src/client/transport.ts';
 import { createMemoryConversationStore, createTheoremHandler } from '../../web/src/server/mod.ts';
+import { browserOf } from '../fixtures/browser.ts';
 import { registerFixtureProviders } from '../fixtures/provider-scope.ts';
-import { installDom, loadReact } from '../fixtures/react-page.ts';
+import { installChatDom, loadReact } from '../fixtures/react-page.ts';
 import { fixtureHostOptions } from '../fixtures/registered-runner.ts';
 import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
 
@@ -54,35 +55,14 @@ const handler = createTheoremHandler({
   provider: () => fixtureHostOptions(model),
   conversationStore: createMemoryConversationStore(),
 });
-let cookie = '';
 const transport = createHttpTransport({
   endpoint: 'https://app.test/api/theorem',
-  fetch: async (url, init) => {
-    const headers = new Headers(init?.headers);
-    if (cookie) headers.set('cookie', cookie);
-    const response = await handler(new Request(url, { ...init, headers }));
-    cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie;
-    return response;
-  },
+  fetch: browserOf(handler),
 });
 const iface = await transport.describe();
 if (iface.type !== 'text') throw new Error('the profile is not a text profile');
 
-installDom();
-for (const key of [
-  'HTMLDivElement',
-  'Text',
-  'Range',
-  'Selection',
-  'NodeFilter',
-  'DocumentFragment',
-  'Event',
-  'KeyboardEvent',
-  'InputEvent',
-]) {
-  const value = (globalThis.window as unknown as Record<string, unknown>)[key];
-  Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
-}
+installChatDom();
 
 const { React, createRoot, source } = await loadReact();
 const { useTheoremChat } = await source('hooks/use-theorem-chat.ts');

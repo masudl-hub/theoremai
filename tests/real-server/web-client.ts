@@ -37,7 +37,12 @@ export type Case = {
   expect: { state: Fields; said?: string; streamed?: string[] };
 };
 /** What a client came to: its state at rest after each step, and all that went by. */
-export type Played = { states: unknown[]; streamed: string[]; told: unknown[]; device: Fields[] };
+export type PlayedOnWeb = {
+  states: unknown[];
+  streamed: string[];
+  told: unknown[];
+  device: Fields[];
+};
 
 /** How long nothing must change for a client to be at rest: longer than any wait of the server. */
 const QUIET_MS = 500;
@@ -64,8 +69,8 @@ type Client = {
 };
 
 /** Plays `test` as the client `name` of the server at `url`. */
-export async function playOnWeb(test: Case, url: string, name: string): Promise<Played> {
-  const played: Played = { states: [], streamed: [], told: [], device: [] };
+export async function playOnWeb(test: Case, url: string, name: string): Promise<PlayedOnWeb> {
+  const played: PlayedOnWeb = { states: [], streamed: [], told: [], device: [] };
   const client = await CLIENTS[test.kind ?? 'chat'](test, `${url}/${name}/${test.part}`, played);
   let changed = Date.now();
   const leave = client.subscribe(() => {
@@ -105,7 +110,7 @@ export async function playOnWeb(test: Case, url: string, name: string): Promise<
 }
 
 /** Each way `played` is not what the case says of it. */
-export function faultsOf({ name, expect }: Case, played: Played): string[] {
+export function faultsOf({ name, expect }: Case, played: PlayedOnWeb): string[] {
   const state = played.states.at(-1);
   const faults = mismatches(expect.state, state, state, name);
   if (expect.streamed) faults.push(...mismatches(expect.streamed, played.streamed, {}, name));
@@ -130,7 +135,7 @@ function plain(value: unknown): unknown {
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, plain(item)]));
 }
 
-type Make = (test: Case, endpoint: string, played: Played) => Client | Promise<Client>;
+type Make = (test: Case, endpoint: string, played: PlayedOnWeb) => Client | Promise<Client>;
 
 const CLIENTS: Record<NonNullable<Case['kind']>, Make> = {
   async chat(test, endpoint, played) {

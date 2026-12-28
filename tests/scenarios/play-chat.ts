@@ -18,7 +18,14 @@ import {
 import '../../web/src/client/prepare-turn.ts';
 import { createHttpTransport, type TheoremTransport } from '../../web/src/client/transport.ts';
 import type { Act, Answer, ChatScenario, ChatSetup, Expected, Step, StepTrace } from './format.ts';
-import { Journal, type Played, playSteps, requestFields } from './journal.ts';
+import {
+  Journal,
+  type Played,
+  plainParts,
+  playInWorld,
+  playSteps,
+  requestFields,
+} from './journal.ts';
 import { type Fields, isFields, mismatches, valueAt } from './match.ts';
 import { Host, MemoryFile, World } from './world.ts';
 
@@ -85,16 +92,15 @@ class ChatPlayer {
   async play(step: Step): Promise<string[]> {
     if ('expect' in step) return this.#mismatches(step.expect);
     this.#before = this.#chat.getState();
-    if ('clock' in step) {
-      await this.#world.advance(step.clock);
+    if ('reload' in step) {
+      await this.#reload(step.reload);
+      await this.#world.settle();
       return [];
     }
-    if ('do' in step) this.#act(step);
-    else if ('together' in step) for (const act of step.together) this.#act(act);
-    else if ('answers' in step) this.#host.answer(step.answers);
-    else if ('reload' in step) await this.#reload(step.reload);
-    else this.#host.at(step.host, step.nth).send(this.#value(step) as Answer);
-    await this.#world.settle();
+    await playInWorld(step, this.#world, this.#host, {
+      act: (act: Act) => this.#act(act),
+      answerOf: (hosted) => this.#value(hosted) as Answer,
+    });
     return [];
   }
 
@@ -107,11 +113,7 @@ class ChatPlayer {
   #call(name: string, values: unknown[]): Promise<unknown> {
     const chat = this.#chat;
     if (name === 'subscribe') {
-      this.#leave.push(
-        chat.subscribe(() => {
-          this.journal.heard += 1;
-        }),
-      );
+      this.#leave.push(chat.subscribe(this.journal.listener()));
       return Promise.resolve();
     }
     if (name === 'unsubscribe') return Promise.resolve(this.#leave.shift()?.());
@@ -140,7 +142,7 @@ class ChatPlayer {
     const listening = this.#leave.length;
     for (const leave of this.#leave.splice(0)) leave();
     this.#world.forget();
-    for (const { request } of this.#host.all) request.drop();
+    this.#host.drop();
     await this.#world.settle();
     // why: An app keeps these on disk, so they come back as text does.
     const kept = JSON.parse(
@@ -286,13 +288,7 @@ class ChatPlayer {
       const name = this.#nameOf(value);
       return name ? { $file: name } : { name: value.name, type: value.type, size: value.size };
     }
-    if (Array.isArray(value)) return value.map((item) => this.#plain(item) ?? null);
-    if (!isFields(value)) return value;
-    return Object.fromEntries(
-      Object.entries(value)
-        .filter(([key, item]) => key !== 'errorStack' && item !== undefined)
-        .map(([key, item]) => [key, this.#plain(item)]),
-    );
+    return plainParts(value, (part) => this.#plain(part));
   }
 
   changes(): StepTrace {

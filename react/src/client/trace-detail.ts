@@ -81,7 +81,7 @@ function tracedAgent(records: readonly TraceRecord[]): string {
 }
 
 /** The file the records save as, the one the studio imports: `<agent>-<time>.trace.json`. */
-export function traceFile(
+export function traceDownload(
   records: readonly TraceRecord[],
   at: Date,
 ): { name: string; text: string } {

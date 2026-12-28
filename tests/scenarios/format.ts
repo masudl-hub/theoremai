@@ -360,12 +360,16 @@ const functionCall = z.strictObject({
 });
 export type FunctionCall = z.infer<typeof functionCall>;
 
-const functionScenario = z.strictObject({
+const about = {
   name: z.string().min(1),
   why: z.string().optional(),
   /** Where the host is, for `answers`. Default `/api/theorem`. */
   endpoint: z.string().optional(),
   answers: z.record(z.string(), answer).optional(),
+};
+
+const functionScenario = z.strictObject({
+  ...about,
   calls: z.array(functionCall).min(1),
 });
 export type FunctionScenario = z.infer<typeof functionScenario>;
@@ -402,10 +406,7 @@ export type ControllerStep = z.infer<typeof controllerStep>;
 
 /** A controller of one part of the client: what it shows as a person and a host act on it. */
 const controllerScenario = z.strictObject({
-  name: z.string().min(1),
-  why: z.string().optional(),
-  endpoint: z.string().optional(),
-  answers: z.record(z.string(), answer).optional(),
+  ...about,
   /** What the scenario is about, made in order. The last one's `getState` is the state. */
   make: z.array(functionCall.required({ as: true })).min(1),
   steps: z.array(controllerStep).min(1),

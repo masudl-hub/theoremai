@@ -1903,7 +1903,7 @@ export function workDuration(t: LabelText, durationMs: number): string {
 }
 
 /** A console result's quiet line: model, time, tokens, and cost, leaving out what it lacks. */
-export function resultMeta(
+export function resultMetaLine(
   t: LabelText,
   usd: Intl.NumberFormat,
   result: {

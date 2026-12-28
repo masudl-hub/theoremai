@@ -1,4 +1,8 @@
-import { createLiveCaptionLog } from '@theoremjs/web/client';
+import {
+  createLiveCaptionLog,
+  type LiveCaptionLog,
+  type LiveCaptionLogState,
+} from '@theoremjs/web/client';
 import { useState, useSyncExternalStore } from 'react';
 
 /**
@@ -7,7 +11,8 @@ import { useState, useSyncExternalStore } from 'react';
  * call's turn events (thoughts, tool calls, the reply's end) through
  * `applyTurnEvent`. A typed send is `noteSentText`, which always starts its own line.
  */
-export function useLiveCaptionLog() {
+export function useLiveCaptionLog(): LiveCaptionLogState &
+  Omit<LiveCaptionLog, 'getState' | 'subscribe'> {
   const [{ getState, subscribe, ...actions }] = useState(createLiveCaptionLog);
   return { ...useSyncExternalStore(subscribe, getState, getState), ...actions };
 }

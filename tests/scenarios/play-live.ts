@@ -16,7 +16,6 @@ import {
 import {
   type LiveClientOptions,
   LiveSessionClient,
-  type LiveSocket,
   prepareLiveAudio,
 } from '../../web/src/client/live-client.ts';
 import type {
@@ -29,8 +28,8 @@ import type {
   LiveStepTrace,
   RelayStep,
 } from './format.ts';
-import { errorFields } from './journal.ts';
-import { Camera, Socket, Sound, Waits } from './live-world.ts';
+import { errorFields, plainParts, playInto } from './journal.ts';
+import { Camera, SOCKET_STATES, Socket, Sound, Waits } from './live-world.ts';
 import { type Fields, isFields, mismatches } from './match.ts';
 import type { Interfaces } from './play-chat.ts';
 import { World } from './world.ts';
@@ -47,15 +46,8 @@ export async function playLive(
   const trace: LiveStepTrace[] = [];
   try {
     player.open();
-    for (const [at, step] of scenario.steps.entries()) {
-      try {
-        failures.push(...(await player.play(step)).map((failure) => `step ${at}: ${failure}`));
-      } catch (err) {
-        failures.push(`step ${at}: ${err instanceof Error ? err.message : String(err)}`);
-        break;
-      }
-      trace.push(player.changes());
-    }
+    const play = (step: LiveStep) => player.play(step);
+    await playInto(scenario.steps, play, () => player.changes(), { failures, trace });
     failures.push(...player.unexpected);
   } finally {
     player.close();
@@ -66,13 +58,7 @@ export async function playLive(
 /** `value` as JSON has it, with each error by what it says of itself. */
 function plain(value: unknown): unknown {
   if (value instanceof Error) return plain(errorFields(value));
-  if (Array.isArray(value)) return value.map((item) => plain(item) ?? null);
-  if (!isFields(value)) return value;
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([key, item]) => key !== 'errorStack' && item !== undefined)
-      .map(([key, item]) => [key, plain(item)]),
-  );
+  return plainParts(value, plain);
 }
 
 class LivePlayer {
@@ -105,12 +91,15 @@ class LivePlayer {
     this.#restore = this.#world.install({
       ...this.#sound.globals(),
       console: { ...console, warn: (said: unknown) => this.#tell('warned', said) },
-      WebSocket: class extends Socket {
-        constructor(url: string) {
-          super(url, sockets.length, undefined, note);
-          sockets.push(this);
-        }
-      },
+      WebSocket: Object.assign(
+        class extends Socket {
+          constructor(url: string) {
+            super(url, sockets.length, undefined, note);
+            sockets.push(this);
+          }
+        },
+        SOCKET_STATES,
+      ),
     });
   }
 
@@ -274,7 +263,7 @@ class LivePlayer {
   }
 
   readonly #createSocket: NonNullable<LiveClientOptions['createSocket']> = (url, { reconnect }) => {
-    const open = () => this.#socket(url, reconnect) as unknown as LiveSocket;
+    const open = () => this.#socket(url, reconnect);
     if (this.#scenario.device?.socket !== 'waits') return open();
     this.#note({ asked: 'socket', url, reconnect });
     return this.#waits.wait('socket').then(open);

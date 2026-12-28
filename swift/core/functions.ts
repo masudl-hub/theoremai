@@ -12,7 +12,7 @@ import {
   droppedImages as dropped,
 } from '../../react/src/client/decision-images.ts';
 import type { VoiceRecorderFailureCode } from '../../react/src/client/voice-recorder.ts';
-import { type LabelText, resultMeta as meta } from '../../react/src/ui/labels.ts';
+import { type LabelText, resultMetaLine as metaLine } from '../../react/src/ui/labels.ts';
 import { type LabelOverrides, labelText } from '../../src/guardrails/labels.ts';
 import type { AskAnswer } from '../../src/kernel/tools/ask/answers.ts';
 import {
@@ -41,7 +41,7 @@ export function resultMeta(
     tokens: string;
   },
 ): string {
-  return meta(t, usd, { ...result, tokens: () => result.tokens });
+  return metaLine(t, usd, { ...result, tokens: () => result.tokens });
 }
 
 /** How each date of a time chart reads: on its axis, and in full. */

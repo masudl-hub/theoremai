@@ -7,6 +7,7 @@
  */
 
 import { base64ToBytes } from '../../src/kernel/mod.ts';
+import { joined } from '../../swift/core/joined.ts';
 import type { Answer } from './format.ts';
 
 /** 2026-01-01T00:00:00Z. */
@@ -96,13 +97,22 @@ function put(target: object, key: string, value: unknown): () => void {
   };
 }
 
+/** What the client reads of a `File`. */
+export interface FileLike {
+  readonly name: string;
+  readonly type: string;
+  readonly size: number;
+  readonly lastModified: number;
+  arrayBuffer(): Promise<ArrayBuffer>;
+}
+
 /** A file whose bytes are in memory, so reading it waits on nothing but a promise. */
-export class MemoryFile {
+export class MemoryFile implements FileLike {
   readonly name: string;
   readonly type: string;
   readonly size: number;
   readonly lastModified = START;
-  #bytes: Uint8Array;
+  #bytes: Uint8Array<ArrayBuffer>;
 
   constructor(
     parts: (string | ArrayBuffer | Uint8Array)[],
@@ -118,19 +128,9 @@ export class MemoryFile {
     this.size = this.#bytes.length;
   }
 
-  arrayBuffer(): Promise<Uint8Array> {
-    return Promise.resolve(this.#bytes.slice());
+  arrayBuffer(): Promise<ArrayBuffer> {
+    return Promise.resolve(this.#bytes.slice().buffer);
   }
-}
-
-function joined(chunks: readonly Uint8Array[]): Uint8Array {
-  const all = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0));
-  let at = 0;
-  for (const chunk of chunks) {
-    all.set(chunk, at);
-    at += chunk.length;
-  }
-  return all;
 }
 
 type Part = { bytes: Uint8Array } | { end: true } | { error: unknown };
@@ -287,6 +287,12 @@ export class Host {
       const answer = this.#answers.get(route);
       if (answer) request.send(answer);
     });
+
+  /** Every request stays open for good, as those of an app that was killed. */
+  drop(): void {
+    const drop = (request: Request) => request.drop();
+    for (const sent of this.all) drop(sent.request);
+  }
 
   of(route: string): Request[] {
     return this.all.filter((sent) => sent.route === route).map((sent) => sent.request);

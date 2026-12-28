@@ -8,10 +8,10 @@
 
 import cases from './cases.json' with { type: 'json' };
 import { serveScripted } from './server.ts';
-import { type Case, faultsOf, type Played, playOnWeb } from './web-client.ts';
+import { type Case, faultsOf, type PlayedOnWeb, playOnWeb } from './web-client.ts';
 
 const { url, close } = serveScripted();
-const web: Record<string, Played> = {};
+const web: Record<string, PlayedOnWeb> = {};
 const faults: string[] = [];
 for (const test of cases as Case[]) {
   try {

@@ -110,3 +110,19 @@ export function warnPageToolMismatch(
     );
   }
 }
+
+/** `warnPageToolMismatch` for a client that asks again and again: it warns once for each set of names. */
+export function pageToolWarner(): (
+  declared: readonly string[] | undefined,
+  handlers: object | undefined,
+) => void {
+  let warned: string | undefined;
+  return (declared, handlers) => {
+    if (declared === undefined) return;
+    const handled = Object.keys(handlers ?? {}).sort();
+    const key = JSON.stringify([declared, handled]);
+    if (key === warned) return;
+    warned = key;
+    warnPageToolMismatch(declared, handled);
+  };
+}

@@ -5,7 +5,7 @@ import { createHttpTransport } from '../../web/src/client/transport.ts';
 import { createMemoryConversationStore, createTheoremHandler } from '../../web/src/server/mod.ts';
 import { CHAT_MEDIA_LIMITS } from '../fixtures/models.ts';
 import { registerFixtureProviders } from '../fixtures/provider-scope.ts';
-import { installDom, loadReact } from '../fixtures/react-page.ts';
+import { installChatDom, loadReact } from '../fixtures/react-page.ts';
 import { fixtureHostOptions } from '../fixtures/registered-runner.ts';
 import { TEST_OPERATION_RETENTION_MS } from '../fixtures/retention.ts';
 
@@ -46,21 +46,7 @@ const transport = createHttpTransport({
 });
 const iface = await transport.describe();
 
-installDom();
-for (const key of [
-  'HTMLDivElement',
-  'Text',
-  'Range',
-  'Selection',
-  'NodeFilter',
-  'DocumentFragment',
-  'Event',
-  'KeyboardEvent',
-  'InputEvent',
-]) {
-  const value = (globalThis.window as unknown as Record<string, unknown>)[key];
-  Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
-}
+installChatDom();
 
 const { React, createRoot, source } = await loadReact();
 const { useTheoremChat } = await source('hooks/use-theorem-chat.ts');

@@ -1,7 +1,8 @@
 /** @module `Headers` and `Response`, as the Fetch standard has them. No `clone` and no `formData`. */
 
 import { Blob } from './blob.ts';
-import { type Bytes, decodeUtf8, encodeUtf8, joined, viewOf } from './bytes.ts';
+import { type Bytes, decodeUtf8, encodeUtf8, viewOf } from './bytes.ts';
+import { joined } from './joined.ts';
 import { ReadableStream } from './streams.ts';
 import { URLSearchParams } from './url.ts';
 

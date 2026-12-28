@@ -6,11 +6,12 @@ import {
   WIRE_VERSION,
   WIRE_VERSION_HEADER,
 } from '../../web/src/client/wire-version.ts';
+import { browserOf } from '../fixtures/browser.ts';
 import { breaking } from './changes.ts';
 import { messages, refusals } from './freeze.ts';
 import { keptVersions, type OldApp, oldApp } from './old-app.ts';
 import { placed } from './places.ts';
-import { browserOf, type Handler, SERVERS } from './servers.ts';
+import { type Handler, SERVERS } from './servers.ts';
 
 const SHOWN = 20;
 

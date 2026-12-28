@@ -19,7 +19,7 @@ import { onWords } from '../words.ts';
 import { App, type AppFunctions, type Bridged, type Has } from './app.ts';
 import { Emitter } from './emitter.ts';
 
-export type Asked =
+export type LiveAsked =
   | 'connection'
   | 'hangUpReason'
   | 'onSnapshot'
@@ -66,17 +66,20 @@ function ending(end: LiveCallEnd): LiveCallEnding {
   return end.cause === 'failed' ? { cause: 'failed', failure: clientFailure(end.error) } : end;
 }
 
-export function live(settings: LiveCallSettings & Has<Asked>, functions: AppFunctions): Bridged {
+export function live(
+  settings: LiveCallSettings & Has<LiveAsked>,
+  functions: AppFunctions,
+): Bridged {
   const app = new App(functions);
   const { theoremHost } = globalThis as unknown as { theoremHost: TheoremHost };
   let draftVersion = 0;
   let handle = '';
   const transcript = new Transcript({});
 
-  const input = (given: LiveCallSettings & Has<Asked>): LiveCallInput => {
+  const input = (given: LiveCallSettings & Has<LiveAsked>): LiveCallInput => {
     const { audio, connection, video, pageTools, answers, ...rest } = given;
     handle = given.iface.identity.handle;
-    const heard = <Value>(name: Asked) => app.listener<Value>(answers, name);
+    const heard = <Value>(name: LiveAsked) => app.listener<Value>(answers, name);
     const onSnapshot = heard<unknown>('onSnapshot');
     const onFrame = heard<unknown>('onFrame');
     const onCallEnded = heard<LiveCallEnding>('onCallEnded');
@@ -157,7 +160,7 @@ export function live(settings: LiveCallSettings & Has<Asked>, functions: AppFunc
   return {
     methods: {
       ...own,
-      update(next: LiveCallSettings & Has<Asked>) {
+      update(next: LiveCallSettings & Has<LiveAsked>) {
         controller.update(input(next));
         emitter.changed();
       },

@@ -24,7 +24,7 @@ import {
 import { Arrive, Stream } from './arrive.tsx';
 import { CardWall } from './CardWall.tsx';
 import { Icons } from './icons.ts';
-import { resultMeta } from './labels.ts';
+import { resultMetaLine } from './labels.ts';
 import { useLabels } from './labels-provider.tsx';
 import { useMediaViewer, ViewerCard } from './media-viewer.tsx';
 import { ChartCard, TRACE_RADIUS, traceFill } from './trace-patterns.tsx';
@@ -488,7 +488,7 @@ export function ResultStack({
         {children}
         <Arrive>
           <Text type="supporting" color="secondary" hasTabularNumbers>
-            {resultMeta(t, n.usd, { model, usage, elapsedMs, tokens })}
+            {resultMetaLine(t, n.usd, { model, usage, elapsedMs, tokens })}
           </Text>
         </Arrive>
       </VStack>

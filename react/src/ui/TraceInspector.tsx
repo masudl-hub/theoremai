@@ -16,7 +16,7 @@ import { VStack } from '@astryxdesign/core/VStack';
 import type { TraceRecord } from '@theoremjs/agents';
 import type { TraceFeed } from '@theoremjs/web/client';
 import { type ReactNode, useMemo, useState } from 'react';
-import { conversationTotals, toolCount, traceFile } from '../client/trace-detail.ts';
+import { conversationTotals, toolCount, traceDownload } from '../client/trace-detail.ts';
 import {
   isCallTrace,
   type TraceTurn,
@@ -425,7 +425,7 @@ function TraceDownload({ records }: { records: readonly TraceRecord[] }) {
       tooltip={label}
       icon={<Icon icon={Icons.download} />}
       onClick={() => {
-        const { name, text } = traceFile(records, new Date());
+        const { name, text } = traceDownload(records, new Date());
         const file = new Blob([text], { type: 'application/json' });
         const url = URL.createObjectURL(file);
         const link = document.createElement('a');

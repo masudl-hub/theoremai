@@ -5,9 +5,9 @@
  * @module
  */
 
-import type { StepTrace } from './format.ts';
-import type { Fields } from './match.ts';
-import type { Host, Request } from './world.ts';
+import type { Answer, StepTrace } from './format.ts';
+import { type Fields, isFields } from './match.ts';
+import type { Host, Request, World } from './world.ts';
 
 export type Played = { failures: string[]; trace: StepTrace[] };
 
@@ -18,6 +18,63 @@ export interface Player<Step> {
   changes(): StepTrace;
 }
 
+/** What a play has so far. */
+export type Playing<Trace> = { failures: string[]; trace: Trace[] };
+
+/**
+ * Plays `steps` in order, up to one that throws, and adds how each went to `playing`. It waits for
+ * nothing but the steps: one more promise between two steps would let the client go on.
+ */
+export async function playInto<Step, Trace>(
+  steps: readonly Step[],
+  play: (step: Step) => Promise<string[]>,
+  changes: (step: Step) => Trace,
+  { failures, trace }: Playing<Trace>,
+): Promise<void> {
+  for (const [at, step] of steps.entries()) {
+    try {
+      failures.push(...(await play(step)).map((failure) => `step ${at}: ${failure}`));
+    } catch (err) {
+      failures.push(`step ${at}: ${err instanceof Error ? err.message : String(err)}`);
+      return;
+    }
+    trace.push(changes(step));
+  }
+}
+
+export type WorldStep<Act, Hosted> =
+  | { clock: number }
+  | { do: string }
+  | { together: Act[] }
+  | { answers: Record<string, Answer | null> }
+  | Hosted;
+
+/** Plays a step that is no `expect`: time, what a person does, and what the host says. */
+export function playInWorld<Act, Hosted extends { host: string; nth?: number }>(
+  step: WorldStep<Act, Hosted>,
+  world: World,
+  host: Host,
+  { act, answerOf }: { act: (act: Act) => void; answerOf: (step: Hosted) => Answer },
+): Promise<void> {
+  if ('clock' in step) return world.advance(step.clock);
+  if ('do' in step) act(step as Act);
+  else if ('together' in step) for (const one of step.together) act(one);
+  else if ('answers' in step) host.answer(step.answers);
+  else host.at(step.host, step.nth).send(answerOf(step));
+  return world.settle();
+}
+
+/** `value` as JSON has it, with each value in it as `plain` gives it, and no stacks: they differ by engine. */
+export function plainParts(value: unknown, plain: (part: unknown) => unknown): unknown {
+  if (Array.isArray(value)) return value.map((item) => plain(item) ?? null);
+  if (!isFields(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key, item]) => key !== 'errorStack' && item !== undefined)
+      .map(([key, item]) => [key, plain(item)]),
+  );
+}
+
 /** Plays `steps` in order, up to one that throws. */
 export async function playSteps<Step extends object>(
   player: Player<Step>,
@@ -25,16 +82,9 @@ export async function playSteps<Step extends object>(
 ): Promise<Played> {
   const failures: string[] = [];
   const trace: StepTrace[] = [player.changes()];
-  for (const [at, step] of steps.entries()) {
-    try {
-      failures.push(...(await player.play(step)).map((failure) => `step ${at}: ${failure}`));
-    } catch (err) {
-      failures.push(`step ${at}: ${err instanceof Error ? err.message : String(err)}`);
-      break;
-    }
-    // why: An `expect` changes nothing; its place keeps the trace in line with the steps.
-    trace.push('expect' in step ? {} : player.changes());
-  }
+  // why: An `expect` changes nothing; its place keeps the trace in line with the steps.
+  const changes = (step: Step) => ('expect' in step ? {} : player.changes());
+  await playInto(steps, (step) => player.play(step), changes, { failures, trace });
   return { failures: [...failures, ...player.journal.unexpected], trace };
 }
 
@@ -60,6 +110,13 @@ export class Journal {
 
   constructor(host: Host) {
     this.#host = host;
+  }
+
+  /** A listener of its own for each `subscribe`: the client calls one it holds twice only once. */
+  listener(): () => void {
+    return () => {
+      this.heard += 1;
+    };
   }
 
   /** Keeps what the call `name` gives under `as`, as `plain` writes it. */

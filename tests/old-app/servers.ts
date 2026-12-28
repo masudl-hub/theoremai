@@ -164,15 +164,3 @@ const host = (): Handler =>
 
 /** A new host of each type, with nothing kept in it. */
 export const SERVERS: Record<Host, () => Handler> = { theorem: chat, host, decision, embedding };
-
-/** A `fetch` that keeps the session's cookie, as the phone does. */
-export function browserOf(handler: Handler): typeof fetch {
-  let cookie = '';
-  return async (url, init) => {
-    const headers = new Headers(init?.headers);
-    if (cookie) headers.set('cookie', cookie);
-    const response = await handler(new Request(url, { ...init, headers }));
-    cookie = response.headers.get('set-cookie')?.split(';')[0] ?? cookie;
-    return response;
-  };
-}

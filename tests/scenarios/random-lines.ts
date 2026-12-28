@@ -78,6 +78,12 @@ const errorLine = (pick: Pick): Json => ({
 const TOKENS = { input: 3, output: 5, total: 8 };
 
 /** One turn of a chat, up to its `done`; `call` numbers its tool calls. */
+/** What may come anywhere: an error, and a kind of line the client does not know. */
+const oddLines = (pick: Pick): [number, () => Json[]][] => [
+  [1, () => [errorLine(pick)]],
+  [1, () => [{ type: 'hologram', beam: pick.junk() }]],
+];
+
 export function turnLines(pick: Pick, call: number): Json[] {
   const lines: Json[] = [];
   if (pick.chance(0.4)) {
@@ -163,8 +169,7 @@ export function turnLines(pick: Pick, call: number): Json[] {
             },
           ],
         ],
-        [1, () => [errorLine(pick)]],
-        [1, () => [{ type: 'hologram', beam: pick.junk() }]],
+        ...oddLines(pick),
         [1, () => [{ type: 'custom', kind: 'note', data: pick.junk() }]],
       ]),
     );
@@ -221,8 +226,7 @@ export function liveEvents(pick: Pick, call: number): Json[] {
             { type: 'provider_warning', warning: { code: 'provider_state_rebuilt', reason: 'r' } },
           ],
         ],
-        [1, () => [errorLine(pick)]],
-        [1, () => [{ type: 'hologram', beam: pick.junk() }]],
+        ...oddLines(pick),
         [
           1,
           (): Json[] => [

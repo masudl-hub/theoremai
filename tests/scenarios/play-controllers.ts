@@ -12,7 +12,7 @@ import type {
   FunctionCall,
   StepTrace,
 } from './format.ts';
-import { Journal, type Played, playSteps, requestFields } from './journal.ts';
+import { Journal, type Played, playInWorld, playSteps, requestFields } from './journal.ts';
 import { type Fields, isFields, mismatches, valueAt } from './match.ts';
 import type { Interfaces } from './play-chat.ts';
 import { EXPORTS, plain, Values } from './values.ts';
@@ -87,15 +87,10 @@ class ControllerPlayer {
       const root = this.#root();
       return mismatches(step.expect, root, root);
     }
-    if ('clock' in step) {
-      await this.#world.advance(step.clock);
-      return [];
-    }
-    if ('do' in step) this.#act(step);
-    else if ('together' in step) for (const act of step.together) this.#act(act);
-    else if ('answers' in step) this.#host.answer(step.answers);
-    else this.#host.at(step.host, step.nth).send(step as Answer);
-    await this.#world.settle();
+    await playInWorld(step, this.#world, this.#host, {
+      act: (act: Act) => this.#act(act),
+      answerOf: (hosted) => hosted as Answer,
+    });
     return [];
   }
 
@@ -108,11 +103,7 @@ class ControllerPlayer {
     try {
       const target = on === undefined ? this.#target() : this.#made[on];
       if (name === 'subscribe') {
-        this.#leave.push(
-          (target as Followed).subscribe(() => {
-            this.journal.heard += 1;
-          }),
-        );
+        this.#leave.push((target as Followed).subscribe(this.journal.listener()));
         return Promise.resolve();
       }
       if (name === 'unsubscribe') return Promise.resolve(this.#leave.shift()?.());

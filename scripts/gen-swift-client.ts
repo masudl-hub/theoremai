@@ -148,6 +148,7 @@ export const BY_HAND: Record<string, string> = {
   streamInterfaceTurn: 'ChatController.submit',
   CHAT_LINES: 'Wire.ChatLine',
   TheoremStreamError: 'ClientFailure',
+  resultMetaLine: 'Client.resultMeta',
   createTraceFeed: 'TraceFeed',
   recordedFeed: 'TraceFeed',
   assistantTurnTiming: 'the rows of ChatController say it',

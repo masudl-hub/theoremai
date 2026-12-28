@@ -59,8 +59,8 @@ function holdStill({ row, top }: Anchor): void {
 /**
  * Loads the page before the transcript's blocks once its first message comes within `within` view
  * heights of the top, and keeps that message where it was when the page lands above it, or when
- * the loading line comes or goes. `top` names what the transcript starts with: its first block's
- * key and whether older blocks are loading.
+ * the line above it comes, goes or changes. `top` names what the transcript starts with: its first
+ * block's key, and whether older blocks are loading or did not load.
  */
 export function useEarlierPages(
   list: RefObject<HTMLElement | null>,
@@ -74,9 +74,9 @@ export function useEarlierPages(
   const asks = useRef({ earlier, onLoadEarlier });
   const pages = earlier !== 'none' && onLoadEarlier !== undefined;
 
-  // why: One watcher serves a first row through its loads. A page that failed leaves the row where
-  // it was, and a new watcher would see it in reach at once and ask again, page after page; this
-  // one asks again only once the person scrolls back to it.
+  // why: One watcher serves a first row through its loads, and asks only while `earlier` is `more`.
+  // A page that failed waits for the person to ask again: the row is still in reach, so asking here
+  // would repeat a request that fails each time they scroll.
   useEffect(() => {
     const row = first;
     if (!pages || !row) return;

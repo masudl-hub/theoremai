@@ -444,6 +444,15 @@ export const THEOREM_UI_CATALOG = {
     defaultMessage: 'Loading earlier messages…',
     description: "At the transcript's top while its older messages load.",
   },
+  '@theorem.transcript.earlier_failed': {
+    defaultMessage: "Couldn't load earlier messages.",
+    description:
+      "At the transcript's top when its older messages did not load. Try again follows it.",
+  },
+  '@theorem.transcript.load_earlier_again': {
+    defaultMessage: 'Try again',
+    description: "At the transcript's top: loads the older messages that did not load.",
+  },
   '@theorem.transcript.copied': {
     defaultMessage: 'Copied',
     description: 'Right after copying a message.',

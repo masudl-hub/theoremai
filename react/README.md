@@ -1075,6 +1075,7 @@ Set `loadEarlierWithin` to load a page before the person reaches the top: the di
 ```
 
 - While a page loads, the top shows "Loading earlier messages…" (`@theorem.transcript.loading_earlier`). Pass `slots.loadingEarlier` to draw your own line there, or return `null` from it to show nothing.
+- When a page does not load, the top shows "Couldn't load earlier messages." (`@theorem.transcript.earlier_failed`) and a "Try again" link (`@theorem.transcript.load_earlier_again`). The messages already loaded stay where they are. The transcript does not ask for the page again until the person does. To draw your own line, pass `slots.earlierFailed`. It gets `retry`, which asks for the page again.
 - `ChatTranscript` takes `earlier` and `onLoadEarlier`. Pass it `useTheoremChat().earlier` and `useTheoremChat().handleLoadEarlier`.
 
 ### Draw what a tool makes

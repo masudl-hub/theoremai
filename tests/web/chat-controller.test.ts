@@ -588,7 +588,7 @@ Deno.test('a chat loads older pages in front of the newest, then knows the start
   assertEquals(asked.length, 2, 'a chat at the start asked for more');
 });
 
-Deno.test('a page that fails leaves the older blocks to load again, with no error', async () => {
+Deno.test('a page that fails says so apart from the turn, and loads once asked again', async () => {
   const host = heldHost();
   let fail = true;
   const transport: TheoremTransport = {
@@ -605,12 +605,71 @@ Deno.test('a page that fails leaves the older blocks to load again, with no erro
     conversationView: { transcript: hostReplies(1, 2), earlier: 'text-0' },
   });
   await chat.loadEarlier();
-  assertEquals(chat.getState().earlier, 'more');
+  assertEquals(chat.getState().earlier, 'failed');
   assertEquals(chat.getState().failure, null);
+  assertEquals(chat.getState().blocks.length, 2, 'the blocks already loaded went');
   fail = false;
-  await chat.loadEarlier();
+  const again = chat.loadEarlier();
+  assertEquals(chat.getState().earlier, 'loading');
+  await again;
   assertEquals(chat.getState().earlier, 'none');
   assertEquals(chat.getState().blocks.length, 4);
+});
+
+Deno.test('a page that fails as the chat starts over from another one is not called failed, then or later', async () => {
+  const host = heldHost();
+  let view: ConversationView = { transcript: hostReplies(2, 4), earlier: 'text-1' };
+  let fail: () => void = () => {};
+  let stuck = true;
+  const transport: TheoremTransport = {
+    ...host.transport,
+    earlier: () =>
+      stuck
+        ? new Promise((_, reject) => {
+            fail = () => reject(new Error('offline'));
+          })
+        : Promise.resolve({ transcript: hostReplies(2, 8), earlier: 'text-1' }),
+    conversation: () => Promise.resolve(view),
+  };
+  const chat = createChatController({
+    transport,
+    iface: hostedInterface(),
+    conversation: 'ref-1',
+    conversationView: view,
+  });
+  const page = chat.loadEarlier();
+  // why: No block of this page is one the chat holds, so the chat starts over from it.
+  view = { transcript: hostReplies(8, 9), earlier: 'text-7' };
+  await chat.refresh();
+  fail();
+  await page;
+  assertEquals(chat.getState().earlier, 'more');
+  stuck = false;
+  await chat.loadEarlier();
+  // Back at the page that failed, which nobody has asked for since.
+  assertEquals(chat.getState().earlier, 'more');
+});
+
+Deno.test('a page that failed is forgotten once the chat starts over from another one', async () => {
+  const host = heldHost();
+  let view: ConversationView = { transcript: hostReplies(2, 4), earlier: 'text-1' };
+  const transport: TheoremTransport = {
+    ...host.transport,
+    earlier: () => Promise.reject(new Error('offline')),
+    conversation: () => Promise.resolve(view),
+  };
+  const chat = createChatController({
+    transport,
+    iface: hostedInterface(),
+    conversation: 'ref-1',
+    conversationView: view,
+  });
+  await chat.loadEarlier();
+  await chat.refresh();
+  assertEquals(chat.getState().earlier, 'failed', 'a read of the same page forgot the failure');
+  view = { transcript: hostReplies(8, 9), earlier: 'text-7' };
+  await chat.refresh();
+  assertEquals(chat.getState().earlier, 'more');
 });
 
 Deno.test('a newer page drawn over loaded older ones keeps them and their ids', async () => {

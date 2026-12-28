@@ -1,0 +1,98 @@
+[
+  {
+    "name": "a call with its end is no longer a background job",
+    "calls": [
+      {
+        "call": "backgroundJobs",
+        "args": [
+          [
+            {
+              "id": "user-1",
+              "kind": "user-text",
+              "text": "make a plan"
+            },
+            {
+              "id": "tool-1",
+              "kind": "tool",
+              "tool": {
+                "name": "plan",
+                "callId": "c1",
+                "operationId": "op_1",
+                "arguments": {},
+                "state": {
+                  "name": "plan",
+                  "callId": "c1",
+                  "phase": "background",
+                  "at": 5,
+                  "readBack": "running"
+                }
+              }
+            }
+          ]
+        ]
+      },
+      {
+        "call": "backgroundJobs",
+        "args": [
+          [
+            {
+              "id": "user-1",
+              "kind": "user-text",
+              "text": "make a plan"
+            },
+            {
+              "id": "tool-1",
+              "kind": "tool",
+              "tool": {
+                "name": "plan",
+                "callId": "c1",
+                "operationId": "op_1",
+                "arguments": {},
+                "state": {
+                  "name": "plan",
+                  "callId": "c1",
+                  "phase": "background",
+                  "at": 5,
+                  "readBack": "running"
+                }
+              }
+            },
+            {
+              "id": "end-op_1",
+              "kind": "tool-end",
+              "tool": {
+                "name": "plan",
+                "callId": "c1",
+                "operationId": "op_1",
+                "arguments": {}
+              }
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a background call says whether its words are its tool name",
+    "calls": [
+      {
+        "call": "backgroundJobs",
+        "args": [
+          [
+            {
+              "id": "a",
+              "kind": "tool",
+              "tool": {
+                "callId": "a",
+                "name": "render_page",
+                "state": {
+                  "phase": "background"
+                }
+              }
+            }
+          ]
+        ]
+      }
+    ]
+  }
+]

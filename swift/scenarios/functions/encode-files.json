@@ -1,0 +1,118 @@
+[
+  {
+    "name": "pendingAttachmentsToFiles restores bytes and name/mime",
+    "calls": [
+      {
+        "call": "pendingAttachmentsToFiles",
+        "args": [
+          [
+            {
+              "name": "probe.bin",
+              "mimeType": "application/octet-stream",
+              "sizeBytes": 5,
+              "data": "AQIDBPo="
+            },
+            {
+              "name": "skip.txt",
+              "mimeType": "text/plain",
+              "sizeBytes": 0
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "files become base64 with a type, whatever their bytes and names",
+    "calls": [
+      {
+        "call": "encodeFiles",
+        "args": [[]]
+      },
+      {
+        "call": "encodeFiles",
+        "args": [
+          [
+            {
+              "$file": {
+                "name": "a.txt",
+                "type": "text/plain",
+                "text": "hi"
+              }
+            },
+            {
+              "$file": {
+                "name": "no-type",
+                "type": "",
+                "text": ""
+              }
+            },
+            {
+              "$file": {
+                "name": "é 👩‍👩‍👧.txt",
+                "type": "text/plain",
+                "text": "ñ👋"
+              }
+            },
+            {
+              "$file": {
+                "name": "b.bin",
+                "type": "application/octet-stream",
+                "bytes": "AP/+gAA="
+              }
+            }
+          ]
+        ]
+      },
+      {
+        "call": "filesToPending",
+        "args": [
+          [
+            {
+              "$file": {
+                "name": "a.txt",
+                "type": "text/plain",
+                "text": "hi"
+              }
+            },
+            {
+              "$file": {
+                "name": "",
+                "type": "",
+                "text": ""
+              }
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "kept files open again as they were",
+    "calls": [
+      {
+        "call": "filesToPending",
+        "args": [
+          [
+            {
+              "$file": {
+                "name": "a.txt",
+                "type": "text/plain",
+                "text": "hi"
+              }
+            }
+          ]
+        ],
+        "as": "kept"
+      },
+      {
+        "call": "pendingAttachmentsToFiles",
+        "args": [
+          {
+            "$kept": "kept"
+          }
+        ]
+      }
+    ]
+  }
+]

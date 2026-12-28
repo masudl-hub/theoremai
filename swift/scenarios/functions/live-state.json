@@ -1,0 +1,1447 @@
+[
+  {
+    "name": "one state for each status, phase, tool and mute",
+    "calls": [
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "disconnected",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "disconnected",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "disconnected",
+            "connectPhase": null,
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "disconnected",
+            "connectPhase": null,
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "disconnected",
+            "connectPhase": "socket",
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "disconnected",
+            "connectPhase": "socket",
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "disconnected",
+            "connectPhase": "socket",
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "disconnected",
+            "connectPhase": "socket",
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "disconnected",
+            "connectPhase": "microphone",
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "disconnected",
+            "connectPhase": "microphone",
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "disconnected",
+            "connectPhase": "microphone",
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "disconnected",
+            "connectPhase": "microphone",
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "connecting",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "connecting",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "connecting",
+            "connectPhase": null,
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "connecting",
+            "connectPhase": null,
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "connecting",
+            "connectPhase": "socket",
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "connecting",
+            "connectPhase": "socket",
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "connecting",
+            "connectPhase": "socket",
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "connecting",
+            "connectPhase": "socket",
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "connecting",
+            "connectPhase": "microphone",
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "connecting",
+            "connectPhase": "microphone",
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "connecting",
+            "connectPhase": "microphone",
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "connecting",
+            "connectPhase": "microphone",
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "reconnecting",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "reconnecting",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "reconnecting",
+            "connectPhase": null,
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "reconnecting",
+            "connectPhase": null,
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "reconnecting",
+            "connectPhase": "socket",
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "reconnecting",
+            "connectPhase": "socket",
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "reconnecting",
+            "connectPhase": "socket",
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "reconnecting",
+            "connectPhase": "socket",
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "reconnecting",
+            "connectPhase": "microphone",
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "reconnecting",
+            "connectPhase": "microphone",
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "reconnecting",
+            "connectPhase": "microphone",
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "reconnecting",
+            "connectPhase": "microphone",
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "ready",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "ready",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "ready",
+            "connectPhase": null,
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "ready",
+            "connectPhase": null,
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "ready",
+            "connectPhase": "socket",
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "ready",
+            "connectPhase": "socket",
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "ready",
+            "connectPhase": "socket",
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "ready",
+            "connectPhase": "socket",
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "ready",
+            "connectPhase": "microphone",
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "ready",
+            "connectPhase": "microphone",
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "ready",
+            "connectPhase": "microphone",
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "ready",
+            "connectPhase": "microphone",
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "listening",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "listening",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "listening",
+            "connectPhase": null,
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "listening",
+            "connectPhase": null,
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "listening",
+            "connectPhase": "socket",
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "listening",
+            "connectPhase": "socket",
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "listening",
+            "connectPhase": "socket",
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "listening",
+            "connectPhase": "socket",
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "listening",
+            "connectPhase": "microphone",
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "listening",
+            "connectPhase": "microphone",
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "listening",
+            "connectPhase": "microphone",
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "listening",
+            "connectPhase": "microphone",
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "speaking",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "speaking",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "speaking",
+            "connectPhase": null,
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "speaking",
+            "connectPhase": null,
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "speaking",
+            "connectPhase": "socket",
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "speaking",
+            "connectPhase": "socket",
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "speaking",
+            "connectPhase": "socket",
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "speaking",
+            "connectPhase": "socket",
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "speaking",
+            "connectPhase": "microphone",
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "speaking",
+            "connectPhase": "microphone",
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "speaking",
+            "connectPhase": "microphone",
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "speaking",
+            "connectPhase": "microphone",
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "working",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "working",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "working",
+            "connectPhase": null,
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "working",
+            "connectPhase": null,
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "working",
+            "connectPhase": "socket",
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "working",
+            "connectPhase": "socket",
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "working",
+            "connectPhase": "socket",
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "working",
+            "connectPhase": "socket",
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "working",
+            "connectPhase": "microphone",
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "working",
+            "connectPhase": "microphone",
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "working",
+            "connectPhase": "microphone",
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "working",
+            "connectPhase": "microphone",
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "error",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "error",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "error",
+            "connectPhase": null,
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "error",
+            "connectPhase": null,
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "error",
+            "connectPhase": "socket",
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "error",
+            "connectPhase": "socket",
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "error",
+            "connectPhase": "socket",
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "error",
+            "connectPhase": "socket",
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "error",
+            "connectPhase": "microphone",
+            "toolName": null,
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "error",
+            "connectPhase": "microphone",
+            "toolName": null,
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "error",
+            "connectPhase": "microphone",
+            "toolName": "lookup",
+            "isMuted": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "error",
+            "connectPhase": "microphone",
+            "toolName": "lookup",
+            "isMuted": true
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "ready",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": false,
+            "voiceEnabled": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "ready",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": true,
+            "voiceEnabled": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "listening",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": false,
+            "voiceEnabled": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "listening",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": true,
+            "voiceEnabled": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "speaking",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": false,
+            "voiceEnabled": false
+          }
+        ]
+      },
+      {
+        "call": "liveState",
+        "args": [
+          {
+            "status": "speaking",
+            "connectPhase": null,
+            "toolName": null,
+            "isMuted": true,
+            "voiceEnabled": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a page tool nobody answers, and an answer nobody asks for, are warned of",
+    "calls": [
+      {
+        "call": "warnPageToolMismatch",
+        "args": [["a", "b"], ["b", "c"]]
+      },
+      {
+        "call": "warnPageToolMismatch",
+        "args": [[], []]
+      },
+      {
+        "call": "pageToolMismatch",
+        "args": [["a", "a"], ["a"]]
+      }
+    ]
+  },
+  {
+    "name": "captions show the turns and the words still coming",
+    "calls": [
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "turns": [],
+            "interimUser": "",
+            "interimAgent": "",
+            "working": false,
+            "lastFinished": null,
+            "openLines": {
+              "user": {
+                "kind": "unnamed"
+              },
+              "agent": {
+                "kind": "unnamed"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "turns": [],
+            "interimUser": "wait",
+            "interimAgent": "",
+            "working": false,
+            "lastFinished": null,
+            "openLines": {
+              "user": {
+                "kind": "unnamed"
+              },
+              "agent": {
+                "kind": "unnamed"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "turns": [],
+            "interimUser": "",
+            "interimAgent": "I am",
+            "working": false,
+            "lastFinished": null,
+            "openLines": {
+              "user": {
+                "kind": "unnamed"
+              },
+              "agent": {
+                "kind": "unnamed"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "turns": [],
+            "interimUser": "a",
+            "interimAgent": "b",
+            "working": false,
+            "lastFinished": null,
+            "openLines": {
+              "user": {
+                "kind": "unnamed"
+              },
+              "agent": {
+                "kind": "unnamed"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "turns": [],
+            "interimUser": " ",
+            "interimAgent": " ",
+            "working": false,
+            "lastFinished": null,
+            "openLines": {
+              "user": {
+                "kind": "unnamed"
+              },
+              "agent": {
+                "kind": "unnamed"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "turns": [
+              {
+                "id": "1",
+                "line": {
+                  "kind": "unnamed"
+                },
+                "role": "user",
+                "text": "hi"
+              },
+              {
+                "id": "2",
+                "line": {
+                  "kind": "named",
+                  "id": "x"
+                },
+                "role": "agent",
+                "text": "hello"
+              }
+            ],
+            "interimUser": "",
+            "interimAgent": "",
+            "working": false,
+            "lastFinished": null,
+            "openLines": {
+              "user": {
+                "kind": "unnamed"
+              },
+              "agent": {
+                "kind": "unnamed"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "turns": [
+              {
+                "id": "1",
+                "line": {
+                  "kind": "unnamed"
+                },
+                "role": "user",
+                "text": "hi"
+              },
+              {
+                "id": "2",
+                "line": {
+                  "kind": "named",
+                  "id": "x"
+                },
+                "role": "agent",
+                "text": "hello"
+              }
+            ],
+            "interimUser": "wait",
+            "interimAgent": "",
+            "working": false,
+            "lastFinished": null,
+            "openLines": {
+              "user": {
+                "kind": "unnamed"
+              },
+              "agent": {
+                "kind": "unnamed"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "turns": [
+              {
+                "id": "1",
+                "line": {
+                  "kind": "unnamed"
+                },
+                "role": "user",
+                "text": "hi"
+              },
+              {
+                "id": "2",
+                "line": {
+                  "kind": "named",
+                  "id": "x"
+                },
+                "role": "agent",
+                "text": "hello"
+              }
+            ],
+            "interimUser": "",
+            "interimAgent": "I am",
+            "working": false,
+            "lastFinished": null,
+            "openLines": {
+              "user": {
+                "kind": "unnamed"
+              },
+              "agent": {
+                "kind": "unnamed"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "turns": [
+              {
+                "id": "1",
+                "line": {
+                  "kind": "unnamed"
+                },
+                "role": "user",
+                "text": "hi"
+              },
+              {
+                "id": "2",
+                "line": {
+                  "kind": "named",
+                  "id": "x"
+                },
+                "role": "agent",
+                "text": "hello"
+              }
+            ],
+            "interimUser": "a",
+            "interimAgent": "b",
+            "working": false,
+            "lastFinished": null,
+            "openLines": {
+              "user": {
+                "kind": "unnamed"
+              },
+              "agent": {
+                "kind": "unnamed"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "turns": [
+              {
+                "id": "1",
+                "line": {
+                  "kind": "unnamed"
+                },
+                "role": "user",
+                "text": "hi"
+              },
+              {
+                "id": "2",
+                "line": {
+                  "kind": "named",
+                  "id": "x"
+                },
+                "role": "agent",
+                "text": "hello"
+              }
+            ],
+            "interimUser": " ",
+            "interimAgent": " ",
+            "working": false,
+            "lastFinished": null,
+            "openLines": {
+              "user": {
+                "kind": "unnamed"
+              },
+              "agent": {
+                "kind": "unnamed"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

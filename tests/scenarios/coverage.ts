@@ -11,7 +11,7 @@ import type { TranscriptBlock } from '../../src/interface/mod.ts';
 import type { SessionEvent, ToolCallPhase } from '../../src/kernel/turn-events.ts';
 import { TOOL_GATE_KINDS, TURN_STOP_KINDS } from '../../src/kernel/vocabulary.ts';
 import { CHAT_LINES } from '../../web/src/client/transport.ts';
-import type { ChatScenario, LiveScenario } from './format.ts';
+import type { ChatScenario, FunctionScenario, LiveScenario } from './format.ts';
 
 type Fields = Record<string, unknown>;
 const isFields = (value: unknown): value is Fields =>
@@ -144,4 +144,26 @@ export function uncovered(
       .map((member) => `${type}.${member}`)
       .filter((name) => !Object.hasOwn(NOT_NAMED, name));
   });
+}
+
+/** Functions no function scenario calls, and what stands for each. */
+export const NOT_CALLED: Record<string, string> = {
+  createChatController: 'Every chat scenario runs on the controller it makes.',
+  LiveSessionClient: 'Every live scenario runs on one.',
+  CHAT_LINES: 'The `$lines` mark hands it to each function that reads a stream.',
+  TheoremStreamError: '`hostError` makes each one a scenario holds.',
+};
+
+/** Each of `names` that `exported` holds as a function or a constant and no scenario calls. */
+export function uncalled(
+  names: readonly string[],
+  exported: Record<string, unknown>,
+  scenarios: readonly FunctionScenario[],
+): string[] {
+  const called = new Set(
+    scenarios.flatMap(({ calls }) => calls.filter(({ on }) => !on).map(({ call }) => call)),
+  );
+  return names.filter(
+    (name) => exported[name] !== undefined && !called.has(name) && !Object.hasOwn(NOT_CALLED, name),
+  );
 }

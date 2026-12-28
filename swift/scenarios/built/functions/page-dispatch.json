@@ -1,0 +1,7 @@
+{
+"a page’s answer goes back, and a tool the page lacks is said to be unanswered": [
+{"returns":{}},
+{"returns":{}},
+{"told":[{"line":{"type":"text","text":"Hello"}},{"line":{"type":"done","stop":{"kind":"completed"}}}],"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":{"text":"a"}}}]}
+]
+}

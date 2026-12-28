@@ -1,0 +1,9 @@
+{
+"a call with its end is no longer a background job": [
+{"returns":[{"callId":"c1","label":"Plan","tool":"plan","unlabelledTool":"plan"}]},
+{"returns":[]}
+],
+"a background call says whether its words are its tool name": [
+{"returns":[{"callId":"a","label":"Render page","tool":"render_page","unlabelledTool":"render_page"}]}
+]
+}

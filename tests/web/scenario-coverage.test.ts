@@ -1,14 +1,16 @@
 import { assert, assertEquals } from '@std/assert';
 import { readParity } from '../../scripts/swift-parity.ts';
-import { NOT_NAMED, uncovered } from '../scenarios/coverage.ts';
+import { NOT_CALLED, NOT_NAMED, uncalled, uncovered } from '../scenarios/coverage.ts';
 import {
   readChatScenarios,
+  readFunctionScenarios,
   readLiveScenarios,
   type ScenarioFile,
   traceFile,
 } from '../scenarios/files.ts';
+import { EXPORTS } from '../scenarios/play-functions.ts';
 
-const { members } = await readParity();
+const { members, names } = await readParity();
 
 async function played<Scenario>(folder: 'chat' | 'live', files: ScenarioFile<Scenario>[]) {
   return {
@@ -44,4 +46,19 @@ Deno.test('a new action, and an action whose scenarios are gone, are named', () 
   assert(
     uncovered(members, { ...chat, scenarios: without }, live).includes('ChatController.branch'),
   );
+});
+
+const shared = [...new Set(Object.values(names).flatMap(({ core }) => core ?? []))];
+const calls = (await readFunctionScenarios()).flatMap((file) => file.scenarios);
+
+Deno.test('a scenario calls each function and constant the Swift package has from the core', () => {
+  assertEquals(uncalled(shared, EXPORTS, calls), []);
+});
+
+Deno.test('a function no scenario calls says what stands for it; a new one is named', () => {
+  for (const [name, why] of Object.entries(NOT_CALLED)) {
+    assert(shared.includes(name) && EXPORTS[name] !== undefined, name);
+    assert(why.length > 20, name);
+  }
+  assertEquals(uncalled([...shared, 'novel'], { ...EXPORTS, novel: () => 1 }, calls), ['novel']);
 });

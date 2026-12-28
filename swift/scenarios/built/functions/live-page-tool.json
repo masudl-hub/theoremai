@@ -1,0 +1,6 @@
+{
+"pageToolMismatch names a page tool with no handler, and a handler for no page tool": [
+{"returns":{"unanswered":["scroll"],"unused":["lookup"]}},
+{"returns":{"unanswered":[],"unused":[]}}
+]
+}

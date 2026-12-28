@@ -1,0 +1,852 @@
+[
+  {
+    "name": "the embedding request is held to the profile as the kernel holds it",
+    "calls": [
+      {
+        "call": "checkEmbeddingInputs",
+        "args": [
+          "[\"a\", \"b\"]",
+          {
+            "text": true
+          }
+        ]
+      },
+      {
+        "call": "checkEmbeddingInputs",
+        "args": [
+          "[\"a\",",
+          {
+            "text": true
+          }
+        ]
+      },
+      {
+        "call": "checkEmbeddingInputs",
+        "args": [
+          "{\"input\": \"a\"}",
+          {
+            "text": true
+          }
+        ]
+      },
+      {
+        "call": "checkEmbeddingInputs",
+        "args": [
+          "[]",
+          {
+            "text": true
+          }
+        ]
+      },
+      {
+        "call": "checkEmbeddingInputs",
+        "args": [
+          "[\"a\", \"  \"]",
+          {
+            "text": true
+          }
+        ]
+      },
+      {
+        "call": "checkEmbeddingInputs",
+        "args": [
+          "[{\"parts\": []}]",
+          {
+            "text": true
+          }
+        ]
+      },
+      {
+        "call": "checkEmbeddingInputs",
+        "args": [
+          "[\"a\"]",
+          {
+            "text": false,
+            "attachments": {
+              "accept": ["image/*"]
+            },
+            "maxFiles": 1,
+            "maxBytes": 4,
+            "maxTurnBytes": 4
+          }
+        ]
+      },
+      {
+        "call": "checkEmbeddingInputs",
+        "args": [
+          "[{\"parts\":[{\"type\":\"media\",\"mimeType\":\"image/png\",\"data\":\"AAA=\"}]}]",
+          {
+            "text": true
+          }
+        ]
+      },
+      {
+        "call": "checkEmbeddingInputs",
+        "args": [
+          "[{\"parts\":[{\"type\":\"media\",\"mimeType\":\"image/png\",\"data\":\"AAA=\"}]}]",
+          {
+            "text": true,
+            "attachments": {
+              "accept": ["image/*"]
+            },
+            "maxFiles": 1,
+            "maxBytes": 4,
+            "maxTurnBytes": 4
+          }
+        ]
+      },
+      {
+        "call": "checkEmbeddingInputs",
+        "args": [
+          "[{\"parts\":[{\"type\":\"media\",\"mimeType\":\"image/png\",\"data\":\"AAA=\"},{\"type\":\"media\",\"mimeType\":\"image/png\",\"data\":\"AAA=\"}]}]",
+          {
+            "text": true,
+            "attachments": {
+              "accept": ["image/*"]
+            },
+            "maxFiles": 1,
+            "maxBytes": 4,
+            "maxTurnBytes": 4
+          }
+        ]
+      },
+      {
+        "call": "checkEmbeddingInputs",
+        "args": [
+          "[{\"parts\":[{\"type\":\"media\",\"mimeType\":\"image/png\",\"data\":\"AAAAAAAA\"}]}]",
+          {
+            "text": true,
+            "attachments": {
+              "accept": ["image/*"]
+            },
+            "maxFiles": 1,
+            "maxBytes": 4,
+            "maxTurnBytes": 4
+          }
+        ]
+      },
+      {
+        "call": "checkEmbeddingInputs",
+        "args": [
+          "[{\"parts\":[{\"type\":\"media\",\"mimeType\":\"text/plain\",\"data\":\"AAA=\"}]}]",
+          {
+            "text": true,
+            "attachments": {
+              "accept": ["image/*"]
+            },
+            "maxFiles": 1,
+            "maxBytes": 4,
+            "maxTurnBytes": 4
+          }
+        ]
+      },
+      {
+        "call": "checkEmbeddingInputs",
+        "args": [
+          "[{\"parts\":[{\"type\":\"media\",\"mimeType\":\"image/png\",\"data\":\"not base64!\"}]}]",
+          {
+            "text": true,
+            "attachments": {
+              "accept": ["image/*"]
+            },
+            "maxFiles": 1,
+            "maxBytes": 4,
+            "maxTurnBytes": 4
+          }
+        ]
+      },
+      {
+        "call": "checkEmbeddingInputs",
+        "args": [
+          "[\"a\", \"\"]",
+          {
+            "text": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fields round-trip an input, and refuse one with two text parts",
+    "calls": [
+      {
+        "call": "inputFields",
+        "args": [
+          "plain",
+          0,
+          [
+            "plain",
+            {
+              "parts": [
+                {
+                  "type": "text",
+                  "text": "with"
+                },
+                {
+                  "type": "media",
+                  "mimeType": "image/png",
+                  "data": "AAA="
+                }
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "call": "inputFields",
+        "args": [
+          {
+            "parts": [
+              {
+                "type": "text",
+                "text": "with"
+              },
+              {
+                "type": "media",
+                "mimeType": "image/png",
+                "data": "AAA="
+              }
+            ]
+          },
+          1,
+          [
+            "plain",
+            {
+              "parts": [
+                {
+                  "type": "text",
+                  "text": "with"
+                },
+                {
+                  "type": "media",
+                  "mimeType": "image/png",
+                  "data": "AAA="
+                }
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "call": "fieldsInput",
+        "args": [
+          {
+            "text": "plain",
+            "media": []
+          }
+        ]
+      },
+      {
+        "call": "fieldsInput",
+        "args": [
+          {
+            "text": "with",
+            "media": [
+              {
+                "type": "media",
+                "mimeType": "image/png",
+                "data": "AAA="
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "fieldsInput",
+        "args": [
+          {
+            "text": "",
+            "media": [
+              {
+                "type": "media",
+                "mimeType": "image/png",
+                "data": "AAA="
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "inputFields",
+        "args": [
+          {
+            "parts": [
+              {
+                "type": "text",
+                "text": "a"
+              },
+              {
+                "type": "text",
+                "text": "b"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "text splits into trimmed documents at the chosen separator",
+    "calls": [
+      {
+        "call": "splitText",
+        "args": [" one, two\nthree\n  \nfour ", "whole"]
+      },
+      {
+        "call": "splitText",
+        "args": [" one, two\nthree\n  \nfour ", "lines"]
+      },
+      {
+        "call": "splitText",
+        "args": [" one, two\nthree\n  \nfour ", "paragraphs"]
+      },
+      {
+        "call": "splitText",
+        "args": ["a\r\n\r\nb", "paragraphs"]
+      },
+      {
+        "call": "splitText",
+        "args": [" one, two\nthree\n  \nfour ", "commas"]
+      },
+      {
+        "call": "splitText",
+        "args": [
+          "a;;b;;",
+          {
+            "separator": ";;"
+          }
+        ]
+      },
+      {
+        "call": "splitText",
+        "args": [
+          " a ",
+          {
+            "separator": ""
+          }
+        ]
+      },
+      {
+        "call": "splitText",
+        "args": ["  \n ", "lines"]
+      }
+    ]
+  },
+  {
+    "name": "text files are read as words; other files are media",
+    "calls": [
+      {
+        "call": "readsAsText",
+        "args": [
+          {
+            "name": "notes.md",
+            "type": ""
+          }
+        ]
+      },
+      {
+        "call": "readsAsText",
+        "args": [
+          {
+            "name": "a",
+            "type": "text/csv"
+          }
+        ]
+      },
+      {
+        "call": "readsAsText",
+        "args": [
+          {
+            "name": "a",
+            "type": "application/json"
+          }
+        ]
+      },
+      {
+        "call": "readsAsText",
+        "args": [
+          {
+            "name": "photo.png",
+            "type": "image/png"
+          }
+        ]
+      },
+      {
+        "call": "readsAsText",
+        "args": [
+          {
+            "name": "deck.pdf",
+            "type": "application/pdf"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "documents batch as the fewest requests the profile allows",
+    "calls": [
+      {
+        "call": "embeddingBatches",
+        "args": [
+          ["a", "b", "c"],
+          {
+            "text": true
+          }
+        ]
+      },
+      {
+        "call": "embeddingBatches",
+        "args": [
+          ["a", "b", "c"],
+          {
+            "text": true
+          },
+          2
+        ]
+      },
+      {
+        "call": "embeddingBatches",
+        "args": [
+          [
+            "a",
+            {
+              "parts": [
+                {
+                  "type": "media",
+                  "mimeType": "image/png",
+                  "data": "AAAA"
+                }
+              ]
+            },
+            "b",
+            {
+              "parts": [
+                {
+                  "type": "media",
+                  "mimeType": "image/png",
+                  "data": "AA=="
+                }
+              ]
+            },
+            {
+              "parts": [
+                {
+                  "type": "media",
+                  "mimeType": "image/png",
+                  "data": "AA=="
+                }
+              ]
+            }
+          ],
+          {
+            "text": true,
+            "attachments": {
+              "accept": ["image/*"]
+            },
+            "maxFiles": 1,
+            "maxBytes": 4,
+            "maxTurnBytes": 4
+          }
+        ]
+      },
+      {
+        "call": "embeddingBatches",
+        "args": [
+          ["a", "b", "c"],
+          {
+            "text": true,
+            "maxInputs": 2
+          }
+        ]
+      },
+      {
+        "call": "embeddingBatches",
+        "args": [
+          [
+            "a",
+            {
+              "parts": [
+                {
+                  "type": "media",
+                  "mimeType": "image/png",
+                  "data": "AAAAAAAA"
+                }
+              ]
+            },
+            "b"
+          ],
+          {
+            "text": true,
+            "attachments": {
+              "accept": ["image/*"]
+            },
+            "maxFiles": 1,
+            "maxBytes": 4,
+            "maxTurnBytes": 4
+          }
+        ]
+      },
+      {
+        "call": "embeddingBatches",
+        "args": [
+          [],
+          {
+            "text": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "usage adds across requests",
+    "calls": [
+      {
+        "call": "addUsage",
+        "args": [
+          {
+            "$undefined": true
+          },
+          {
+            "inputTokens": 3
+          }
+        ]
+      },
+      {
+        "call": "addUsage",
+        "args": [
+          {
+            "inputTokens": 3,
+            "costUsd": 0.5
+          },
+          {
+            "inputTokens": 4,
+            "estimated": true
+          }
+        ]
+      },
+      {
+        "call": "addUsage"
+      }
+    ]
+  },
+  {
+    "name": "vectors compare by cosine, and matches rank only at the query width",
+    "calls": [
+      {
+        "call": "cosineSimilarity",
+        "args": [[1, 0], [1, 0]]
+      },
+      {
+        "call": "cosineSimilarity",
+        "args": [[1, 0], [-1, 0]]
+      },
+      {
+        "call": "cosineSimilarity",
+        "args": [[0, 0], [1, 0]]
+      },
+      {
+        "call": "rankMatches",
+        "args": [[1, 0], [[0, 1], [1, 0.1], [1, 0, 0], [-1, 0]]]
+      }
+    ]
+  },
+  {
+    "name": "the interface holds the profile's inputs to its default model's limits",
+    "calls": [
+      {
+        "call": "checkInputs",
+        "args": [
+          [
+            {
+              "parts": [
+                {
+                  "type": "media",
+                  "mimeType": "image/png",
+                  "data": "AA=="
+                },
+                {
+                  "type": "media",
+                  "mimeType": "image/png",
+                  "data": "AA=="
+                },
+                {
+                  "type": "media",
+                  "mimeType": "image/png",
+                  "data": "AA=="
+                },
+                {
+                  "type": "media",
+                  "mimeType": "image/png",
+                  "data": "AA=="
+                },
+                {
+                  "type": "media",
+                  "mimeType": "image/png",
+                  "data": "AA=="
+                },
+                {
+                  "type": "media",
+                  "mimeType": "image/png",
+                  "data": "AA=="
+                },
+                {
+                  "type": "media",
+                  "mimeType": "image/png",
+                  "data": "AA=="
+                }
+              ]
+            }
+          ],
+          {
+            "text": true,
+            "attachments": {
+              "accept": ["image/png", "image/jpeg"]
+            },
+            "maxFiles": 10,
+            "maxBytes": 100,
+            "maxTurnBytes": 1000,
+            "maxInputs": 100,
+            "perInput": [
+              {
+                "accept": ["image/png", "image/jpeg"],
+                "max": 6
+              },
+              {
+                "accept": ["application/pdf"],
+                "max": 1
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "text is read as inputs only when it is a list of them",
+    "calls": [
+      {
+        "call": "readEmbeddingInput",
+        "args": [""]
+      },
+      {
+        "call": "readEmbeddingInput",
+        "args": ["hello"]
+      },
+      {
+        "call": "readEmbeddingInput",
+        "args": ["\"hello\""]
+      },
+      {
+        "call": "readEmbeddingInput",
+        "args": ["[\"a\",\"b\"]"]
+      },
+      {
+        "call": "readEmbeddingInput",
+        "args": ["[]"]
+      },
+      {
+        "call": "readEmbeddingInput",
+        "args": ["[1]"]
+      },
+      {
+        "call": "readEmbeddingInput",
+        "args": ["{"]
+      },
+      {
+        "call": "readEmbeddingInput",
+        "args": ["null"]
+      },
+      {
+        "call": "readEmbeddingInput",
+        "args": ["{\"parts\":[{\"type\":\"text\",\"text\":\"a\"}]}"]
+      },
+      {
+        "call": "readEmbeddingInput",
+        "args": ["[{\"parts\":[{\"type\":\"text\",\"text\":\"a\"}]},\"b\"]"]
+      },
+      {
+        "call": "readEmbeddingInput",
+        "args": ["[{\"type\":\"text\",\"text\":\"a\"}]"]
+      },
+      {
+        "call": "readEmbeddingInputs",
+        "args": [""]
+      },
+      {
+        "call": "readEmbeddingInputs",
+        "args": ["hello"]
+      },
+      {
+        "call": "readEmbeddingInputs",
+        "args": ["\"hello\""]
+      },
+      {
+        "call": "readEmbeddingInputs",
+        "args": ["[\"a\",\"b\"]"]
+      },
+      {
+        "call": "readEmbeddingInputs",
+        "args": ["[]"]
+      },
+      {
+        "call": "readEmbeddingInputs",
+        "args": ["[1]"]
+      },
+      {
+        "call": "readEmbeddingInputs",
+        "args": ["{"]
+      },
+      {
+        "call": "readEmbeddingInputs",
+        "args": ["null"]
+      },
+      {
+        "call": "readEmbeddingInputs",
+        "args": ["{\"parts\":[{\"type\":\"text\",\"text\":\"a\"}]}"]
+      },
+      {
+        "call": "readEmbeddingInputs",
+        "args": ["[{\"parts\":[{\"type\":\"text\",\"text\":\"a\"}]},\"b\"]"]
+      },
+      {
+        "call": "readEmbeddingInputs",
+        "args": ["[{\"type\":\"text\",\"text\":\"a\"}]"]
+      }
+    ]
+  },
+  {
+    "name": "an input reads as fields and back",
+    "calls": [
+      {
+        "call": "inputFields",
+        "args": ["a"]
+      },
+      {
+        "call": "inputFields",
+        "args": [""]
+      },
+      {
+        "call": "inputFields",
+        "args": [
+          {
+            "parts": []
+          }
+        ]
+      },
+      {
+        "call": "inputFields",
+        "args": [
+          {
+            "parts": [
+              {
+                "type": "text",
+                "text": "a"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "inputFields",
+        "args": [
+          {
+            "parts": [
+              {
+                "type": "text",
+                "text": "a"
+              },
+              {
+                "type": "text",
+                "text": "b"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "inputFields",
+        "args": [
+          {
+            "parts": [
+              {
+                "type": "media",
+                "mimeType": "image/png",
+                "data": "aGk="
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "fieldsInput",
+        "args": [
+          {
+            "text": "",
+            "media": []
+          }
+        ]
+      },
+      {
+        "call": "fieldsInput",
+        "args": [
+          {
+            "text": "a",
+            "media": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "usage adds up, and an estimate stays one",
+    "calls": [
+      {
+        "call": "addUsage",
+        "args": [
+          {
+            "$undefined": true
+          },
+          {
+            "$undefined": true
+          }
+        ]
+      },
+      {
+        "call": "addUsage",
+        "args": [
+          {
+            "inputTokens": 1
+          },
+          {
+            "$undefined": true
+          }
+        ]
+      },
+      {
+        "call": "addUsage",
+        "args": [
+          {
+            "$undefined": true
+          },
+          {
+            "costUsd": 0.1
+          }
+        ]
+      },
+      {
+        "call": "addUsage",
+        "args": [
+          {
+            "inputTokens": 1,
+            "costUsd": 0.1
+          },
+          {
+            "inputTokens": 2,
+            "costUsd": 0.2,
+            "estimated": true
+          }
+        ]
+      }
+    ]
+  }
+]

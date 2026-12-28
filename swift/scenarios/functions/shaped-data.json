@@ -1,0 +1,1430 @@
+[
+  {
+    "name": "json writes what JSON.stringify cannot: cycles, bigints, throwing reads, toJSON",
+    "calls": [
+      {
+        "call": "json"
+      },
+      {
+        "call": "json",
+        "args": [
+          {
+            "a": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "unpacked parses JSON held in a string and leaves the rest",
+    "calls": [
+      {
+        "call": "unpacked",
+        "args": [" {\"a\":1} "]
+      },
+      {
+        "call": "unpacked",
+        "args": ["[1]"]
+      },
+      {
+        "call": "unpacked",
+        "args": ["{nope"]
+      },
+      {
+        "call": "unpacked",
+        "args": ["text"]
+      },
+      {
+        "call": "unpacked",
+        "args": [3]
+      }
+    ]
+  },
+  {
+    "name": "fields read as words, with units from a units object or a key suffix",
+    "calls": [
+      {
+        "call": "humanize",
+        "args": ["countryCode"]
+      },
+      {
+        "call": "humanize",
+        "args": ["country_code"]
+      },
+      {
+        "call": "fieldLabel",
+        "args": [
+          "temperature_2m",
+          {
+            "temperature_2m": "°C"
+          }
+        ]
+      },
+      {
+        "call": "fieldLabel",
+        "args": [
+          "time",
+          {
+            "time": "iso8601"
+          }
+        ]
+      },
+      {
+        "call": "fieldLabel",
+        "args": [
+          "code",
+          {
+            "code": "wmo code"
+          }
+        ]
+      },
+      {
+        "call": "fieldLabel",
+        "args": ["distance_m"]
+      },
+      {
+        "call": "fieldLabel",
+        "args": ["share_pct"]
+      },
+      {
+        "call": "fieldLabel",
+        "args": ["country_code"]
+      },
+      {
+        "call": "fieldLabel",
+        "args": ["name"]
+      },
+      {
+        "call": "fieldReading",
+        "args": ["distance_m", 12]
+      },
+      {
+        "call": "fieldReading",
+        "args": ["distance_m", "far"]
+      }
+    ]
+  },
+  {
+    "name": "plain values read as none, yes/no, numbers, links, dates, or text",
+    "calls": [
+      {
+        "call": "plainReading",
+        "args": [null]
+      },
+      {
+        "call": "plainReading"
+      },
+      {
+        "call": "plainReading",
+        "args": [true]
+      },
+      {
+        "call": "plainReading",
+        "args": [3]
+      },
+      {
+        "call": "plainReading",
+        "args": [3, "m"]
+      },
+      {
+        "call": "plainReading",
+        "args": ["https://a.b/c"]
+      },
+      {
+        "call": "plainReading",
+        "args": ["2026-09-26"]
+      },
+      {
+        "call": "plainReading",
+        "args": ["2026-09-26T10:00Z"]
+      },
+      {
+        "call": "plainReading",
+        "args": ["2026-13-45"]
+      },
+      {
+        "call": "plainReading",
+        "args": ["hello"]
+      },
+      {
+        "call": "withUnit",
+        "args": ["21", "°C"]
+      },
+      {
+        "call": "withUnit",
+        "args": ["35", "%"]
+      },
+      {
+        "call": "withUnit",
+        "args": ["320", "m"]
+      },
+      {
+        "call": "withUnit",
+        "args": ["4"]
+      }
+    ]
+  },
+  {
+    "name": "a collapsible row is headed by its title and tags, or left to its place",
+    "calls": [
+      {
+        "call": "rowHeading",
+        "args": [
+          {
+            "name": "Paris",
+            "country": "France",
+            "pop": 2
+          }
+        ]
+      },
+      {
+        "call": "rowHeading",
+        "args": [
+          {
+            "type": "city",
+            "pop": 2
+          }
+        ]
+      },
+      {
+        "call": "rowHeading",
+        "args": [5]
+      }
+    ]
+  },
+  {
+    "name": "values take the shape their structure asks for",
+    "calls": [
+      {
+        "call": "shapeOf",
+        "args": [
+          {
+            "a": 1
+          },
+          9
+        ]
+      },
+      {
+        "call": "shapeOf",
+        "args": [[], 0]
+      },
+      {
+        "call": "shapeOf",
+        "args": [{}, 0]
+      },
+      {
+        "call": "shapeOf",
+        "args": ["x", 0]
+      },
+      {
+        "call": "shapeOf",
+        "args": [[1, "a", null], 0]
+      },
+      {
+        "call": "shapeOf",
+        "args": [
+          [
+            {
+              "title": "T",
+              "snippet": "S",
+              "url": "https://x.y",
+              "category": "news",
+              "rank": 1
+            }
+          ],
+          0
+        ]
+      },
+      {
+        "call": "shapeOf",
+        "args": [
+          [
+            {
+              "a": 1
+            },
+            {
+              "b": 2
+            }
+          ],
+          0
+        ]
+      },
+      {
+        "call": "shapeOf",
+        "args": [
+          [
+            {
+              "a": {
+                "b": 1
+              }
+            }
+          ],
+          0
+        ]
+      },
+      {
+        "call": "shapeOf",
+        "args": [
+          {
+            "time": ["t1", "t2"],
+            "temp": [1, 2],
+            "time_units": {
+              "temp": "°C"
+            }
+          },
+          0
+        ]
+      },
+      {
+        "call": "shapeOf",
+        "args": [
+          {
+            "a": [1],
+            "b": [1, 2]
+          },
+          0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fields split into the plain list and named sections through wrappers",
+    "calls": [
+      {
+        "call": "splitFields",
+        "args": [
+          {
+            "lat": 1,
+            "tags": ["a", "b"],
+            "data": {
+              "hourly": {
+                "t": [1, 2]
+              },
+              "hourly_units": {
+                "t": "°C"
+              }
+            },
+            "empty": []
+          }
+        ]
+      },
+      {
+        "call": "splitFields",
+        "args": [
+          {
+            "wrap": {
+              "only": "plain"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a list of parts the kernel declares is drawn as parts, and anything else is not",
+    "calls": [
+      {
+        "call": "shapeOf",
+        "args": [
+          [
+            {
+              "type": "text",
+              "text": "1. A sofa by a window."
+            },
+            {
+              "type": "image",
+              "mimeType": "image/jpeg",
+              "data": "/9j/AAAA"
+            },
+            {
+              "type": "audio",
+              "mimeType": "audio/mpeg",
+              "uri": "https://example.com/a.mp3"
+            }
+          ],
+          1
+        ]
+      },
+      {
+        "call": "shapeOf",
+        "args": [
+          [
+            {
+              "type": "image",
+              "mimeType": "image/png"
+            }
+          ],
+          1
+        ]
+      },
+      {
+        "call": "shapeOf",
+        "args": [
+          [
+            {
+              "type": "sticker",
+              "mimeType": "image/png",
+              "data": "x"
+            }
+          ],
+          1
+        ]
+      }
+    ]
+  },
+  {
+    "name": "what counts as a row, a plain value, prose and a part",
+    "calls": [
+      {
+        "call": "isRow",
+        "args": [null]
+      },
+      {
+        "call": "isRow",
+        "args": [true]
+      },
+      {
+        "call": "isRow",
+        "args": [0]
+      },
+      {
+        "call": "isRow",
+        "args": [""]
+      },
+      {
+        "call": "isRow",
+        "args": [" "]
+      },
+      {
+        "call": "isRow",
+        "args": ["a"]
+      },
+      {
+        "call": "isRow",
+        "args": [[]]
+      },
+      {
+        "call": "isRow",
+        "args": [{}]
+      },
+      {
+        "call": "isRow",
+        "args": [[1]]
+      },
+      {
+        "call": "isRow",
+        "args": [
+          {
+            "a": 1
+          }
+        ]
+      },
+      {
+        "call": "isRow",
+        "args": [
+          [
+            {
+              "a": 1
+            }
+          ]
+        ]
+      },
+      {
+        "call": "isRow",
+        "args": ["2026-01-01"]
+      },
+      {
+        "call": "isRow",
+        "args": ["https://a.example"]
+      },
+      {
+        "call": "isRow",
+        "args": ["👩‍👩‍👧 é"]
+      },
+      {
+        "call": "isRow",
+        "args": ["{\"a\":1}"]
+      },
+      {
+        "call": "isRow",
+        "args": ["[1,2"]
+      },
+      {
+        "call": "isRow",
+        "args": [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ]
+      },
+      {
+        "call": "isPlain",
+        "args": [null]
+      },
+      {
+        "call": "isPlain",
+        "args": [true]
+      },
+      {
+        "call": "isPlain",
+        "args": [0]
+      },
+      {
+        "call": "isPlain",
+        "args": [""]
+      },
+      {
+        "call": "isPlain",
+        "args": [" "]
+      },
+      {
+        "call": "isPlain",
+        "args": ["a"]
+      },
+      {
+        "call": "isPlain",
+        "args": [[]]
+      },
+      {
+        "call": "isPlain",
+        "args": [{}]
+      },
+      {
+        "call": "isPlain",
+        "args": [[1]]
+      },
+      {
+        "call": "isPlain",
+        "args": [
+          {
+            "a": 1
+          }
+        ]
+      },
+      {
+        "call": "isPlain",
+        "args": [
+          [
+            {
+              "a": 1
+            }
+          ]
+        ]
+      },
+      {
+        "call": "isPlain",
+        "args": ["2026-01-01"]
+      },
+      {
+        "call": "isPlain",
+        "args": ["https://a.example"]
+      },
+      {
+        "call": "isPlain",
+        "args": ["👩‍👩‍👧 é"]
+      },
+      {
+        "call": "isPlain",
+        "args": ["{\"a\":1}"]
+      },
+      {
+        "call": "isPlain",
+        "args": ["[1,2"]
+      },
+      {
+        "call": "isPlain",
+        "args": [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ]
+      },
+      {
+        "call": "isProse",
+        "args": [null]
+      },
+      {
+        "call": "isProse",
+        "args": [true]
+      },
+      {
+        "call": "isProse",
+        "args": [0]
+      },
+      {
+        "call": "isProse",
+        "args": [""]
+      },
+      {
+        "call": "isProse",
+        "args": [" "]
+      },
+      {
+        "call": "isProse",
+        "args": ["a"]
+      },
+      {
+        "call": "isProse",
+        "args": [[]]
+      },
+      {
+        "call": "isProse",
+        "args": [{}]
+      },
+      {
+        "call": "isProse",
+        "args": [[1]]
+      },
+      {
+        "call": "isProse",
+        "args": [
+          {
+            "a": 1
+          }
+        ]
+      },
+      {
+        "call": "isProse",
+        "args": [
+          [
+            {
+              "a": 1
+            }
+          ]
+        ]
+      },
+      {
+        "call": "isProse",
+        "args": ["2026-01-01"]
+      },
+      {
+        "call": "isProse",
+        "args": ["https://a.example"]
+      },
+      {
+        "call": "isProse",
+        "args": ["👩‍👩‍👧 é"]
+      },
+      {
+        "call": "isProse",
+        "args": ["{\"a\":1}"]
+      },
+      {
+        "call": "isProse",
+        "args": ["[1,2"]
+      },
+      {
+        "call": "isProse",
+        "args": [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ]
+      },
+      {
+        "call": "isPart",
+        "args": [null]
+      },
+      {
+        "call": "isPart",
+        "args": [true]
+      },
+      {
+        "call": "isPart",
+        "args": [0]
+      },
+      {
+        "call": "isPart",
+        "args": [""]
+      },
+      {
+        "call": "isPart",
+        "args": [" "]
+      },
+      {
+        "call": "isPart",
+        "args": ["a"]
+      },
+      {
+        "call": "isPart",
+        "args": [[]]
+      },
+      {
+        "call": "isPart",
+        "args": [{}]
+      },
+      {
+        "call": "isPart",
+        "args": [[1]]
+      },
+      {
+        "call": "isPart",
+        "args": [
+          {
+            "a": 1
+          }
+        ]
+      },
+      {
+        "call": "isPart",
+        "args": [
+          [
+            {
+              "a": 1
+            }
+          ]
+        ]
+      },
+      {
+        "call": "isPart",
+        "args": ["2026-01-01"]
+      },
+      {
+        "call": "isPart",
+        "args": ["https://a.example"]
+      },
+      {
+        "call": "isPart",
+        "args": ["👩‍👩‍👧 é"]
+      },
+      {
+        "call": "isPart",
+        "args": ["{\"a\":1}"]
+      },
+      {
+        "call": "isPart",
+        "args": ["[1,2"]
+      },
+      {
+        "call": "isPart",
+        "args": [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ]
+      },
+      {
+        "call": "isPart",
+        "args": [
+          {
+            "type": "text",
+            "text": "a"
+          }
+        ]
+      },
+      {
+        "call": "isPart",
+        "args": [
+          {
+            "type": "text"
+          }
+        ]
+      },
+      {
+        "call": "isPart",
+        "args": [
+          {
+            "type": "image",
+            "data": "aGk=",
+            "mimeType": "image/png"
+          }
+        ]
+      },
+      {
+        "call": "isPart",
+        "args": [
+          {
+            "type": "nope"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the size of any value counts every key and character",
+    "calls": [
+      {
+        "call": "layoutChars",
+        "args": [null]
+      },
+      {
+        "call": "layoutChars",
+        "args": [true]
+      },
+      {
+        "call": "layoutChars",
+        "args": [0]
+      },
+      {
+        "call": "layoutChars",
+        "args": [""]
+      },
+      {
+        "call": "layoutChars",
+        "args": [" "]
+      },
+      {
+        "call": "layoutChars",
+        "args": ["a"]
+      },
+      {
+        "call": "layoutChars",
+        "args": [[]]
+      },
+      {
+        "call": "layoutChars",
+        "args": [{}]
+      },
+      {
+        "call": "layoutChars",
+        "args": [[1]]
+      },
+      {
+        "call": "layoutChars",
+        "args": [
+          {
+            "a": 1
+          }
+        ]
+      },
+      {
+        "call": "layoutChars",
+        "args": [
+          [
+            {
+              "a": 1
+            }
+          ]
+        ]
+      },
+      {
+        "call": "layoutChars",
+        "args": ["2026-01-01"]
+      },
+      {
+        "call": "layoutChars",
+        "args": ["https://a.example"]
+      },
+      {
+        "call": "layoutChars",
+        "args": ["👩‍👩‍👧 é"]
+      },
+      {
+        "call": "layoutChars",
+        "args": ["{\"a\":1}"]
+      },
+      {
+        "call": "layoutChars",
+        "args": ["[1,2"]
+      },
+      {
+        "call": "layoutChars",
+        "args": [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "words are made from any key",
+    "calls": [
+      {
+        "call": "humanize",
+        "args": [""]
+      },
+      {
+        "call": "humanize",
+        "args": ["a"]
+      },
+      {
+        "call": "humanize",
+        "args": ["snake_case_key"]
+      },
+      {
+        "call": "humanize",
+        "args": ["camelCaseKey"]
+      },
+      {
+        "call": "humanize",
+        "args": ["HTTPServerURL"]
+      },
+      {
+        "call": "humanize",
+        "args": ["kebab-key"]
+      },
+      {
+        "call": "humanize",
+        "args": ["already words"]
+      },
+      {
+        "call": "humanize",
+        "args": ["x2_y3"]
+      },
+      {
+        "call": "humanize",
+        "args": ["ÉtéChaud"]
+      },
+      {
+        "call": "humanize",
+        "args": ["__"]
+      },
+      {
+        "call": "humanize",
+        "args": ["user.name"]
+      },
+      {
+        "call": "humanize",
+        "args": ["日本語"]
+      }
+    ]
+  },
+  {
+    "name": "any value has a shape and a reading, at each depth",
+    "calls": [
+      {
+        "call": "shapeOf",
+        "args": [null, 0]
+      },
+      {
+        "call": "shapeOf",
+        "args": [null, 3]
+      },
+      {
+        "call": "shapeOf",
+        "args": [true, 0]
+      },
+      {
+        "call": "shapeOf",
+        "args": [true, 3]
+      },
+      {
+        "call": "shapeOf",
+        "args": [0, 0]
+      },
+      {
+        "call": "shapeOf",
+        "args": [0, 3]
+      },
+      {
+        "call": "shapeOf",
+        "args": ["", 0]
+      },
+      {
+        "call": "shapeOf",
+        "args": ["", 3]
+      },
+      {
+        "call": "shapeOf",
+        "args": [" ", 0]
+      },
+      {
+        "call": "shapeOf",
+        "args": [" ", 3]
+      },
+      {
+        "call": "shapeOf",
+        "args": ["a", 0]
+      },
+      {
+        "call": "shapeOf",
+        "args": ["a", 3]
+      },
+      {
+        "call": "shapeOf",
+        "args": [[], 0]
+      },
+      {
+        "call": "shapeOf",
+        "args": [[], 3]
+      },
+      {
+        "call": "shapeOf",
+        "args": [{}, 0]
+      },
+      {
+        "call": "shapeOf",
+        "args": [{}, 3]
+      },
+      {
+        "call": "shapeOf",
+        "args": [[1], 0]
+      },
+      {
+        "call": "shapeOf",
+        "args": [[1], 3]
+      },
+      {
+        "call": "shapeOf",
+        "args": [
+          {
+            "a": 1
+          },
+          0
+        ]
+      },
+      {
+        "call": "shapeOf",
+        "args": [
+          {
+            "a": 1
+          },
+          3
+        ]
+      },
+      {
+        "call": "shapeOf",
+        "args": [
+          [
+            {
+              "a": 1
+            }
+          ],
+          0
+        ]
+      },
+      {
+        "call": "shapeOf",
+        "args": [
+          [
+            {
+              "a": 1
+            }
+          ],
+          3
+        ]
+      },
+      {
+        "call": "shapeOf",
+        "args": ["2026-01-01", 0]
+      },
+      {
+        "call": "shapeOf",
+        "args": ["2026-01-01", 3]
+      },
+      {
+        "call": "shapeOf",
+        "args": ["https://a.example", 0]
+      },
+      {
+        "call": "shapeOf",
+        "args": ["https://a.example", 3]
+      },
+      {
+        "call": "shapeOf",
+        "args": ["👩‍👩‍👧 é", 0]
+      },
+      {
+        "call": "shapeOf",
+        "args": ["👩‍👩‍👧 é", 3]
+      },
+      {
+        "call": "shapeOf",
+        "args": ["{\"a\":1}", 0]
+      },
+      {
+        "call": "shapeOf",
+        "args": ["{\"a\":1}", 3]
+      },
+      {
+        "call": "shapeOf",
+        "args": ["[1,2", 0]
+      },
+      {
+        "call": "shapeOf",
+        "args": ["[1,2", 3]
+      },
+      {
+        "call": "shapeOf",
+        "args": [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          0
+        ]
+      },
+      {
+        "call": "shapeOf",
+        "args": [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          3
+        ]
+      },
+      {
+        "call": "plainReading",
+        "args": [null]
+      },
+      {
+        "call": "plainReading",
+        "args": [true]
+      },
+      {
+        "call": "plainReading",
+        "args": [0]
+      },
+      {
+        "call": "plainReading",
+        "args": [""]
+      },
+      {
+        "call": "plainReading",
+        "args": [" "]
+      },
+      {
+        "call": "plainReading",
+        "args": ["a"]
+      },
+      {
+        "call": "plainReading",
+        "args": [[]]
+      },
+      {
+        "call": "plainReading",
+        "args": [{}]
+      },
+      {
+        "call": "plainReading",
+        "args": [[1]]
+      },
+      {
+        "call": "plainReading",
+        "args": [
+          {
+            "a": 1
+          }
+        ]
+      },
+      {
+        "call": "plainReading",
+        "args": [
+          [
+            {
+              "a": 1
+            }
+          ]
+        ]
+      },
+      {
+        "call": "plainReading",
+        "args": ["2026-01-01"]
+      },
+      {
+        "call": "plainReading",
+        "args": ["https://a.example"]
+      },
+      {
+        "call": "plainReading",
+        "args": ["👩‍👩‍👧 é"]
+      },
+      {
+        "call": "plainReading",
+        "args": ["{\"a\":1}"]
+      },
+      {
+        "call": "plainReading",
+        "args": ["[1,2"]
+      },
+      {
+        "call": "plainReading",
+        "args": [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ]
+      },
+      {
+        "call": "plainReading",
+        "args": [
+          {
+            "$number": "NaN"
+          }
+        ]
+      },
+      {
+        "call": "plainReading",
+        "args": [
+          {
+            "$number": "Infinity"
+          }
+        ]
+      },
+      {
+        "call": "plainReading",
+        "args": [
+          {
+            "$number": "-0"
+          }
+        ]
+      },
+      {
+        "call": "plainReading",
+        "args": [1e21]
+      },
+      {
+        "call": "plainReading",
+        "args": [0.1]
+      },
+      {
+        "call": "plainReading",
+        "args": [1234567.891, "ms"]
+      }
+    ]
+  },
+  {
+    "name": "JSON in text is unpacked, and broken JSON is left as text",
+    "calls": [
+      {
+        "call": "unpacked",
+        "args": [null]
+      },
+      {
+        "call": "unpacked",
+        "args": [true]
+      },
+      {
+        "call": "unpacked",
+        "args": [0]
+      },
+      {
+        "call": "unpacked",
+        "args": [""]
+      },
+      {
+        "call": "unpacked",
+        "args": [" "]
+      },
+      {
+        "call": "unpacked",
+        "args": ["a"]
+      },
+      {
+        "call": "unpacked",
+        "args": [[]]
+      },
+      {
+        "call": "unpacked",
+        "args": [{}]
+      },
+      {
+        "call": "unpacked",
+        "args": [[1]]
+      },
+      {
+        "call": "unpacked",
+        "args": [
+          {
+            "a": 1
+          }
+        ]
+      },
+      {
+        "call": "unpacked",
+        "args": [
+          [
+            {
+              "a": 1
+            }
+          ]
+        ]
+      },
+      {
+        "call": "unpacked",
+        "args": ["2026-01-01"]
+      },
+      {
+        "call": "unpacked",
+        "args": ["https://a.example"]
+      },
+      {
+        "call": "unpacked",
+        "args": ["👩‍👩‍👧 é"]
+      },
+      {
+        "call": "unpacked",
+        "args": ["{\"a\":1}"]
+      },
+      {
+        "call": "unpacked",
+        "args": ["[1,2"]
+      },
+      {
+        "call": "unpacked",
+        "args": [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ]
+      },
+      {
+        "call": "unpacked",
+        "args": ["{\"a\":{\"b\":\"[1]\"}}"]
+      },
+      {
+        "call": "unpacked",
+        "args": ["null"]
+      },
+      {
+        "call": "unpacked",
+        "args": ["\"q\""]
+      },
+      {
+        "call": "unpacked",
+        "args": [" {\"a\":1} "]
+      },
+      {
+        "call": "unpacked",
+        "args": ["{\"__proto__\":1}"]
+      }
+    ]
+  },
+  {
+    "name": "any value splits and has a heading",
+    "calls": [
+      {
+        "call": "rowHeading",
+        "args": [null]
+      },
+      {
+        "call": "rowHeading",
+        "args": [true]
+      },
+      {
+        "call": "rowHeading",
+        "args": [0]
+      },
+      {
+        "call": "rowHeading",
+        "args": [""]
+      },
+      {
+        "call": "rowHeading",
+        "args": [" "]
+      },
+      {
+        "call": "rowHeading",
+        "args": ["a"]
+      },
+      {
+        "call": "rowHeading",
+        "args": [[]]
+      },
+      {
+        "call": "rowHeading",
+        "args": [{}]
+      },
+      {
+        "call": "rowHeading",
+        "args": [[1]]
+      },
+      {
+        "call": "rowHeading",
+        "args": [
+          {
+            "a": 1
+          }
+        ]
+      },
+      {
+        "call": "rowHeading",
+        "args": [
+          [
+            {
+              "a": 1
+            }
+          ]
+        ]
+      },
+      {
+        "call": "rowHeading",
+        "args": ["2026-01-01"]
+      },
+      {
+        "call": "rowHeading",
+        "args": ["https://a.example"]
+      },
+      {
+        "call": "rowHeading",
+        "args": ["👩‍👩‍👧 é"]
+      },
+      {
+        "call": "rowHeading",
+        "args": ["{\"a\":1}"]
+      },
+      {
+        "call": "rowHeading",
+        "args": ["[1,2"]
+      },
+      {
+        "call": "rowHeading",
+        "args": [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ]
+      },
+      {
+        "call": "json",
+        "args": [null]
+      },
+      {
+        "call": "json",
+        "args": [true]
+      },
+      {
+        "call": "json",
+        "args": [0]
+      },
+      {
+        "call": "json",
+        "args": [""]
+      },
+      {
+        "call": "json",
+        "args": [" "]
+      },
+      {
+        "call": "json",
+        "args": ["a"]
+      },
+      {
+        "call": "json",
+        "args": [[]]
+      },
+      {
+        "call": "json",
+        "args": [{}]
+      },
+      {
+        "call": "json",
+        "args": [[1]]
+      },
+      {
+        "call": "json",
+        "args": [
+          {
+            "a": 1
+          }
+        ]
+      },
+      {
+        "call": "json",
+        "args": [
+          [
+            {
+              "a": 1
+            }
+          ]
+        ]
+      },
+      {
+        "call": "json",
+        "args": ["2026-01-01"]
+      },
+      {
+        "call": "json",
+        "args": ["https://a.example"]
+      },
+      {
+        "call": "json",
+        "args": ["👩‍👩‍👧 é"]
+      },
+      {
+        "call": "json",
+        "args": ["{\"a\":1}"]
+      },
+      {
+        "call": "json",
+        "args": ["[1,2"]
+      },
+      {
+        "call": "json",
+        "args": [
+          "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ]
+      }
+    ]
+  }
+]

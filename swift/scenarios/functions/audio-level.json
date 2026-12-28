@@ -1,0 +1,63 @@
+[
+  {
+    "name": "audio-level calculates RMS and scales levels within bounds",
+    "calls": [
+      {
+        "call": "float32Rms",
+        "args": [
+          {
+            "$float32": []
+          }
+        ]
+      },
+      {
+        "call": "timeDomainBytesToLevel",
+        "args": [
+          {
+            "$bytes": ""
+          }
+        ]
+      },
+      {
+        "call": "float32Rms",
+        "args": [
+          {
+            "$float32": [0, 0, 0, 0]
+          }
+        ]
+      },
+      {
+        "call": "float32RmsToLevel",
+        "args": [
+          {
+            "$float32": [0, 0, 0, 0]
+          }
+        ]
+      },
+      {
+        "call": "float32Rms",
+        "args": [
+          {
+            "$float32": [0.5, -0.5, 0.5, -0.5]
+          }
+        ]
+      },
+      {
+        "call": "float32RmsToLevel",
+        "args": [
+          {
+            "$float32": [0.5, -0.5, 0.5, -0.5]
+          }
+        ]
+      },
+      {
+        "call": "timeDomainBytesToLevel",
+        "args": [
+          {
+            "$bytes": "gICAgA=="
+          }
+        ]
+      }
+    ]
+  }
+]

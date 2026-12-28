@@ -1,0 +1,44 @@
+{
+"a draft walks the card: leave it to the agent, go on, then send": [
+{"returns":{"step":0,"answers":{},"files":[]}},
+{"returns":{"id":"when","kind":"select","label":"When?","options":[{"id":"spring","label":"Spring"},{"id":"fall","label":"Fall"}]}},
+{"returns":"agent_decides"},
+{"returns":{"step":0,"answers":{"when":{"questionId":"when","kind":"select","mode":"answered","value":["fall"]}},"files":[]}},
+{"returns":"next"},
+{"returns":{"step":1,"answers":{"when":{"questionId":"when","kind":"select","mode":"answered","value":["fall"]}},"files":[]}},
+{"returns":{"id":"who","kind":"textarea","label":"Who comes?"}},
+{"returns":[{"questionId":"who","code":"missing"}]},
+{"returns":{"step":1,"answers":{"when":{"questionId":"when","kind":"select","mode":"answered","value":["fall"]},"who":{"questionId":"who","kind":"textarea","mode":"agent_decides"}},"files":[]}},
+{"returns":"submit"},
+{"returns":[]},
+{"returns":{"response":{"callId":"call-1","status":"answered","answers":[{"questionId":"when","kind":"select","mode":"answered","value":["fall"]},{"questionId":"who","kind":"textarea","mode":"agent_decides"}]},"files":[]}},
+{"returns":{"step":1,"answers":{"when":{"questionId":"when","kind":"select","mode":"answered","value":["fall"]}},"files":[]}},
+{"returns":{"response":{"callId":"call-1","status":"skipped"},"files":[]}}
+],
+"a draft keeps only the photos an answer names, each numbered by its place": [
+{"returns":{"step":0,"answers":{"pots":{"questionId":"pots","kind":"media_upload","mode":"answered","value":[{"attachment":0},{"attachment":1},{"attachment":2}]}},"files":[{"name":"a.png","type":"image/png","size":1},{"name":"b.png","type":"image/png","size":1},{"name":"c.png","type":"image/png","size":1}]}},
+{"returns":{"step":0,"answers":{"pots":{"questionId":"pots","kind":"media_upload","mode":"answered","value":[{"attachment":0}]}},"files":[{"name":"c.png","type":"image/png","size":1}]}},
+{"returns":{"step":0,"answers":{"pots":{"questionId":"pots","kind":"media_upload","mode":"answered","value":[{"attachment":0},{"attachment":1}]}},"files":[{"name":"c.png","type":"image/png","size":1},{"name":"a.png","type":"image/png","size":1}]}},
+{"returns":{"step":0,"answers":{},"files":[]}}
+],
+"without \"You decide\", the main button goes on or sends, and the issues say why not": [
+{"returns":"next"},
+{"returns":[{"questionId":"when","code":"missing"}]},
+{"returns":{"step":0,"answers":{"when":{"questionId":"when","kind":"select","mode":"answered","value":["winter"]}},"files":[]}},
+{"returns":[{"questionId":"when","code":"unknown_option"}]},
+{"returns":{"step":0,"answers":{},"files":[]}}
+],
+"the person's own words go beside a pick, stand alone without one, and go when blanked": [
+{"returns":{"questionId":"when","kind":"select","mode":"answered","value":["fall"],"somethingElse":"Late fall"}},
+{"returns":"Late fall"},
+{"returns":{"questionId":"when","kind":"select","mode":"answered","value":["fall"]}},
+{"returns":{"questionId":"when","kind":"select","mode":"something_else","text":"Winter"}},
+{"returns":"Winter"},
+{"returns":null},
+{"returns":null},
+{"returns":""},
+{"returns":""},
+{"returns":{"questionId":"who","kind":"textarea","mode":"answered","value":"Two of us"}},
+{"returns":null}
+]
+}

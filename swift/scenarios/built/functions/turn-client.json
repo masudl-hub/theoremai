@@ -1,0 +1,93 @@
+{
+"a result that settles while a reply waits on an approval is read once, by the reply that goes on": [
+{"returns":"8ce3ce04-cb12-41a9-bf46-96bf72031b83"}
+],
+"a wake that stops on an approval goes on once approved, and the result is told once": [
+{"returns":"579a2310-ba24-4fa0-b682-97cd7974ae4d"}
+],
+"a wake that stops on an approval and is denied keeps the result, told once": [
+{"returns":"d3f5d58a-d073-47a3-9142-79bab32d12e9"}
+],
+"a message over a wake waiting on an approval keeps the result, told once": [
+{"returns":"a901f64b-a2d0-4cd3-a384-dc3c9bf7d113"}
+],
+"an approval in the middle of a reply keeps what the reply read": [
+{"returns":"ce762800-3b10-475a-8ee2-89f3eb2ec241"}
+],
+"a late result passed once stays through an approval and on later turns": [
+{"returns":"c94fd128-b4a8-4ba4-b4fd-51f3c1fb3980"}
+],
+"a late result that lands mid-reply before an approval keeps what the reply read": [
+{"returns":"57eb26ea-f2a8-4c14-8b39-d8bf747bcab3"}
+],
+"a write held after a remote read asks the person over the wire, and their approval sends it": [
+{"returns":"cec135c9-7794-4662-9a76-e39eb02f516b"}
+],
+"a gated call pauses, and runs only once the user approves it": [
+{"returns":"00958c3a-a4f3-4cbb-aa2d-9dcacbe95882"}
+],
+"a host context that settles later reaches the tool, on a call and on an approved one": [
+{"returns":"2317a414-548e-4267-926d-0960dbb0c22d"}
+],
+"what a turn sends": [
+{"returns":{"effort":"normal","input":{"text":"hi"},"replay":{"sessionPermissions":[]}}},
+{"returns":{"conversation":"r","turnId":"t","id":"m","effort":"normal","input":{"text":"hi"},"abandon":[{"callId":"c1","operationId":"op1"}],"replay":{"sessionPermissions":[]}}},
+{"returns":{"model":"nope","input":{"text":"hi"},"replay":{"sessionPermissions":["lookup"]}}},
+{"returns":{"conversation":"r","turnId":"t","id":"m","model":"nope","input":{"text":"hi"},"abandon":[{"callId":"c1","operationId":"op1"}],"replay":{"sessionPermissions":["lookup"]}}},
+{"returns":{"effort":"normal","input":{"text":"hi"},"replay":{"sessionPermissions":[]}}},
+{"returns":{"conversation":"r","turnId":"t","id":"m","effort":"normal","input":{"text":"hi"},"abandon":[{"callId":"c1","operationId":"op1"}],"replay":{"sessionPermissions":[]}}},
+{"returns":{"effort":"normal","input":{"text":"hi"},"replay":{"sessionPermissions":[]}}},
+{"returns":{"conversation":"r","turnId":"t","id":"m","effort":"normal","input":{"text":"hi"},"abandon":[{"callId":"c1","operationId":"op1"}],"replay":{"sessionPermissions":[]}}},
+{"returns":{"model":"nope","input":{"text":"hi"},"replay":{"sessionPermissions":["lookup"]}}},
+{"returns":{"conversation":"r","turnId":"t","id":"m","model":"nope","input":{"text":"hi"},"abandon":[{"callId":"c1","operationId":"op1"}],"replay":{"sessionPermissions":["lookup"]}}},
+{"returns":{"effort":"normal","input":{"text":"hi"},"replay":{"sessionPermissions":[]}}},
+{"returns":{"conversation":"r","turnId":"t","id":"m","effort":"normal","input":{"text":"hi"},"abandon":[{"callId":"c1","operationId":"op1"}],"replay":{"sessionPermissions":[]}}},
+{"returns":{"effort":"normal","input":{"text":"hi"},"replay":{"sessionPermissions":[]}}},
+{"returns":{"conversation":"r","turnId":"t","id":"m","effort":"normal","input":{"text":"hi"},"abandon":[{"callId":"c1","operationId":"op1"}],"replay":{"sessionPermissions":[]}}},
+{"returns":{"model":"nope","input":{"text":"hi"},"replay":{"sessionPermissions":["lookup"]}}},
+{"returns":{"conversation":"r","turnId":"t","id":"m","model":"nope","input":{"text":"hi"},"abandon":[{"callId":"c1","operationId":"op1"}],"replay":{"sessionPermissions":["lookup"]}}},
+{"returns":{"effort":"normal","input":{"text":"hi"},"replay":{"sessionPermissions":[]}}},
+{"returns":{"conversation":"r","turnId":"t","id":"m","effort":"normal","input":{"text":"hi"},"abandon":[{"callId":"c1","operationId":"op1"}],"replay":{"sessionPermissions":[]}}}
+],
+"what a gate’s answer sends": [
+{"returns":{"gateId":"g","operationId":"o","decision":"approve","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"conversation":"r","gateId":"g","operationId":"o","decision":"approve","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"gateId":"g","operationId":"o","decision":"approve","secret":"k","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"conversation":"r","gateId":"g","operationId":"o","decision":"approve","secret":"k","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"gateId":"g","operationId":"o","decision":"approve","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":["lookup"],"effort":"normal"}}},
+{"returns":{"conversation":"r","gateId":"g","operationId":"o","decision":"approve","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":["lookup"],"effort":"normal"}}},
+{"returns":{"gateId":"g","operationId":"o","decision":"approve","page":{"output":null},"replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"conversation":"r","gateId":"g","operationId":"o","decision":"approve","page":{"output":null},"replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"gateId":"g","operationId":"o","decision":"deny","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"conversation":"r","gateId":"g","operationId":"o","decision":"deny","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"gateId":"g","operationId":"o","decision":"deny","secret":"k","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"conversation":"r","gateId":"g","operationId":"o","decision":"deny","secret":"k","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"gateId":"g","operationId":"o","decision":"deny","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":["lookup"],"effort":"normal"}}},
+{"returns":{"conversation":"r","gateId":"g","operationId":"o","decision":"deny","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":["lookup"],"effort":"normal"}}},
+{"returns":{"gateId":"g","operationId":"o","decision":"deny","page":{"output":null},"replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"conversation":"r","gateId":"g","operationId":"o","decision":"deny","page":{"output":null},"replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"gateId":"g","operationId":"o","decision":"approve","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"conversation":"r","gateId":"g","operationId":"o","decision":"approve","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"gateId":"g","operationId":"o","decision":"approve","secret":"k","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"conversation":"r","gateId":"g","operationId":"o","decision":"approve","secret":"k","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"gateId":"g","operationId":"o","decision":"approve","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":["lookup"],"effort":"normal"}}},
+{"returns":{"conversation":"r","gateId":"g","operationId":"o","decision":"approve","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":["lookup"],"effort":"normal"}}},
+{"returns":{"gateId":"g","operationId":"o","decision":"approve","page":{"output":null},"replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"conversation":"r","gateId":"g","operationId":"o","decision":"approve","page":{"output":null},"replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"gateId":"g","operationId":"o","decision":"deny","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"conversation":"r","gateId":"g","operationId":"o","decision":"deny","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"gateId":"g","operationId":"o","decision":"deny","secret":"k","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"conversation":"r","gateId":"g","operationId":"o","decision":"deny","secret":"k","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"gateId":"g","operationId":"o","decision":"deny","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":["lookup"],"effort":"normal"}}},
+{"returns":{"conversation":"r","gateId":"g","operationId":"o","decision":"deny","replay":{"name":"lookup","input":{"q":1},"sessionPermissions":["lookup"],"effort":"normal"}}},
+{"returns":{"gateId":"g","operationId":"o","decision":"deny","page":{"output":null},"replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}},
+{"returns":{"conversation":"r","gateId":"g","operationId":"o","decision":"deny","page":{"output":null},"replay":{"name":"lookup","input":{"q":1},"sessionPermissions":[],"effort":"normal"}}}
+],
+"a reply’s events become its blocks": [
+{"returns":[]},
+{"returns":[{"id":"turn-1","kind":"text","text":"Hello"}]},
+{"returns":[{"id":"turn-1","kind":"text","text":"HelloHello"},{"id":"turn-2","kind":"turn-done","stop":{"kind":"completed"},"compaction":false}]},
+{"returns":[{"id":"tool-op1","kind":"tool","tool":{"name":"lookup","callId":"c1","operationId":"op1","arguments":{"q":1},"stepId":"step-1","state":{"name":"lookup","callId":"c1","operationId":"op1","at":0,"phase":"gate","gate":{"kind":"permission","tool":"lookup","permission":"always_confirm"}},"endedAt":0}},{"id":"turn-1","kind":"turn-done","stop":{"kind":"gate"},"compaction":false}]},
+{"returns":[{"id":"turn-1","kind":"text","text":"Hello"},{"id":"turn-2","kind":"turn-done","stop":{"kind":"cancelled"},"compaction":false}]}
+]
+}

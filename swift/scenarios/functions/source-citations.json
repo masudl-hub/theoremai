@@ -1,0 +1,144 @@
+[
+  {
+    "name": "a source links only to the web, and is titled when it has no title",
+    "calls": [
+      {
+        "call": "citationsFromBlock",
+        "args": [
+          {
+            "id": "b1",
+            "kind": "citation",
+            "sources": [
+              {
+                "type": "url",
+                "uri": "https://www.example.com/a?b=1#c",
+                "title": "A page"
+              },
+              {
+                "type": "url",
+                "uri": "http://example.com",
+                "title": ""
+              },
+              {
+                "type": "url",
+                "uri": "https://www.example.com/x",
+                "title": "  "
+              },
+              {
+                "type": "url",
+                "uri": "javascript:alert(1)",
+                "title": "Click"
+              },
+              {
+                "type": "url",
+                "uri": "data:text/html,hi",
+                "title": ""
+              },
+              {
+                "type": "url",
+                "uri": "JaVaScRiPt:alert(1)",
+                "title": ""
+              },
+              {
+                "type": "url",
+                "uri": " javascript:alert(1)",
+                "title": "x"
+              },
+              {
+                "type": "url",
+                "uri": "file:///etc/passwd",
+                "title": "pw"
+              },
+              {
+                "type": "url",
+                "uri": "not a url",
+                "title": ""
+              },
+              {
+                "type": "url",
+                "uri": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+                "title": ""
+              },
+              {
+                "type": "url",
+                "uri": "",
+                "title": ""
+              },
+              {
+                "type": "url",
+                "uri": "https://例え.jp/道",
+                "title": ""
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a grounding link names the site its title gives, when that is a site",
+    "calls": [
+      {
+        "call": "citationsFromBlock",
+        "args": [
+          {
+            "id": "b1",
+            "kind": "citation",
+            "sources": [
+              {
+                "type": "url",
+                "uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc",
+                "title": "example.com"
+              },
+              {
+                "type": "url",
+                "uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc",
+                "title": " Example.COM "
+              },
+              {
+                "type": "url",
+                "uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc",
+                "title": "A page about cats"
+              },
+              {
+                "type": "url",
+                "uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc",
+                "title": "example.com/path"
+              },
+              {
+                "type": "url",
+                "uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc",
+                "title": "user@example.com"
+              },
+              {
+                "type": "url",
+                "uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc",
+                "title": "1.2"
+              },
+              {
+                "type": "url",
+                "uri": "https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc",
+                "title": "a.b c"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "no sources is no citations",
+    "calls": [
+      {
+        "call": "citationsFromBlock",
+        "args": [
+          {
+            "id": "b1",
+            "kind": "citation",
+            "sources": []
+          }
+        ]
+      }
+    ]
+  }
+]

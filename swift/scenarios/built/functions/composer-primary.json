@@ -1,0 +1,10 @@
+{
+"the empty-state action stands in for send only while there is nothing to send": [
+{"returns":true},
+{"returns":false},
+{"returns":false},
+{"returns":false},
+{"returns":{"primary":"none","menuActions":[],"primaryDisabled":true,"hasPayload":false}},
+{"returns":{"primary":"send","menuActions":["stash"],"primaryDisabled":false,"hasPayload":true}}
+]
+}

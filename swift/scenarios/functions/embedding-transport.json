@@ -1,0 +1,533 @@
+[
+  {
+    "name": "the interface holds the profile's inputs to its default model's limits",
+    "calls": [
+      {
+        "call": "embeddingInterface",
+        "args": [
+          {
+            "identity": {
+              "handle": "Search"
+            },
+            "defaultModel": "gemini",
+            "models": {
+              "gemini": {
+                "protocol": "geminiEmbeddings",
+                "provider": "gemini",
+                "apiId": "gemini-embedding-2-preview"
+              }
+            },
+            "inputs": {
+              "text": true,
+              "attachments": {
+                "accept": ["image/*", "text/plain"]
+              },
+              "maxFiles": 10,
+              "maxBytes": 100,
+              "maxTurnBytes": 1000
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "embedding wire replies preserve vectors and reject malformed dimensions",
+    "calls": [
+      {
+        "call": "readEmbeddingReply",
+        "args": [
+          {
+            "result": {
+              "model": "gemini-embedding-2-preview",
+              "embeddings": [
+                {
+                  "index": 0,
+                  "values": [0.25, -0.5],
+                  "dimensions": 2
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "readEmbeddingReply",
+        "args": [
+          {
+            "result": {
+              "model": "gemini-embedding-2-preview",
+              "embeddings": [
+                {
+                  "index": 0,
+                  "values": [0.25, -0.5],
+                  "dimensions": 0
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "readEmbeddingReply",
+        "args": [
+          {
+            "result": {
+              "model": "gemini-embedding-2-preview",
+              "embeddings": [
+                {
+                  "index": 0,
+                  "values": [0.25, -0.5],
+                  "dimensions": 3
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "createEmbeddingTransport: describes the profile: good",
+    "endpoint": "/api/embedding",
+    "answers": {
+      "describe": {
+        "json": {
+          "interface": {
+            "type": "embedding",
+            "identity": {
+              "handle": "emb"
+            },
+            "inputs": {
+              "text": true
+            }
+          }
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createEmbeddingTransport: describes the profile: an extra field",
+    "endpoint": "/api/embedding",
+    "answers": {
+      "describe": {
+        "json": {
+          "interface": {
+            "type": "embedding",
+            "identity": {
+              "handle": "emb"
+            },
+            "inputs": {
+              "text": true
+            }
+          },
+          "later": 1
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createEmbeddingTransport: describes the profile: nothing",
+    "endpoint": "/api/embedding",
+    "answers": {
+      "describe": {
+        "text": "",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createEmbeddingTransport: describes the profile: not JSON",
+    "endpoint": "/api/embedding",
+    "answers": {
+      "describe": {
+        "text": "<html>502</html>",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createEmbeddingTransport: describes the profile: the wrong shape",
+    "endpoint": "/api/embedding",
+    "answers": {
+      "describe": {
+        "json": {
+          "x": 1
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createEmbeddingTransport: describes the profile: null",
+    "endpoint": "/api/embedding",
+    "answers": {
+      "describe": {
+        "json": null
+      }
+    },
+    "calls": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createEmbeddingTransport: describes the profile: a refusal",
+    "endpoint": "/api/embedding",
+    "answers": {
+      "describe": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createEmbeddingTransport: describes the profile: a refusal with traces that are not",
+    "endpoint": "/api/embedding",
+    "answers": {
+      "describe": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable",
+          "traces": [1]
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createEmbeddingTransport: describes the profile: a refusal in HTML",
+    "endpoint": "/api/embedding",
+    "answers": {
+      "describe": {
+        "status": 502,
+        "text": "<html>",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createEmbeddingTransport: describes the profile: no connection",
+    "endpoint": "/api/embedding",
+    "answers": {
+      "describe": {
+        "fail": "Failed to fetch"
+      }
+    },
+    "calls": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createEmbeddingTransport: describes the profile: a connection lost inside",
+    "endpoint": "/api/embedding",
+    "answers": {
+      "describe": {
+        "text": "{\"a",
+        "fail": "network lost"
+      }
+    },
+    "calls": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "an embedding sends its input and its options",
+    "endpoint": "/api/embedding",
+    "answers": {
+      "embed": {
+        "json": {
+          "result": {
+            "model": "m",
+            "embeddings": [
+              {
+                "index": 0,
+                "values": [1, 0],
+                "dimensions": 2
+              }
+            ],
+            "usage": {
+              "inputTokens": 3,
+              "costUsd": 0.001
+            }
+          }
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "embed",
+        "on": "t",
+        "args": ["a"]
+      },
+      {
+        "call": "embed",
+        "on": "t",
+        "args": [
+          ["a", "b"],
+          {
+            "task": "query",
+            "model": "m"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a vector whose length is not what it says is refused",
+    "calls": [
+      {
+        "call": "readEmbeddingReply",
+        "args": [
+          {
+            "result": {
+              "model": "m",
+              "embeddings": [
+                {
+                  "index": 0,
+                  "values": [1, 2],
+                  "dimensions": 2
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "readEmbeddingReply",
+        "args": [
+          {
+            "result": {
+              "model": "m",
+              "embeddings": [
+                {
+                  "index": 0,
+                  "values": [1],
+                  "dimensions": 2
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "readEmbeddingReply",
+        "args": [
+          {
+            "result": {
+              "model": "m",
+              "embeddings": [
+                {
+                  "index": 0,
+                  "values": [],
+                  "dimensions": 0
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,288 @@
+{
+"fetchConversation: good": [
+{"returns":{"transcript":[]},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchConversation: an extra field": [
+{"returns":{"transcript":[]},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchConversation: nothing": [
+{"throws":{"name":"TheoremError","message":"a line is not JSON","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchConversation: not JSON": [
+{"throws":{"name":"TheoremError","message":"a line is not JSON","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchConversation: the wrong shape": [
+{"throws":{"name":"TheoremError","message":"the conversation failed its wire check: transcript invalid_type","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchConversation: null": [
+{"throws":{"name":"TheoremError","message":"the conversation failed its wire check: (root) invalid_type","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchConversation: a refusal": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 503","kind":"unavailable","publicMessage":"The host is down"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchConversation: a refusal with traces that are not": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 503","kind":"unavailable","publicMessage":"The host is down"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchConversation: a refusal in HTML": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 502","kind":"unavailable"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchConversation: no connection": [
+{"throws":{"name":"TheoremError","message":"Failed to fetch","kind":"network"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchConversation: a connection lost inside": [
+{"throws":{"name":"TheoremError","message":"network lost","kind":"network"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchEarlierPage: good": [
+{"returns":{"transcript":[]},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchEarlierPage: an extra field": [
+{"returns":{"transcript":[]},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchEarlierPage: nothing": [
+{"throws":{"name":"TheoremError","message":"a line is not JSON","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchEarlierPage: not JSON": [
+{"throws":{"name":"TheoremError","message":"a line is not JSON","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchEarlierPage: the wrong shape": [
+{"throws":{"name":"TheoremError","message":"the earlier page failed its wire check: transcript invalid_type","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchEarlierPage: null": [
+{"throws":{"name":"TheoremError","message":"the earlier page failed its wire check: (root) invalid_type","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchEarlierPage: a refusal": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 503","kind":"unavailable","publicMessage":"The host is down"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchEarlierPage: a refusal with traces that are not": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 503","kind":"unavailable","publicMessage":"The host is down"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchEarlierPage: a refusal in HTML": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 502","kind":"unavailable"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchEarlierPage: no connection": [
+{"throws":{"name":"TheoremError","message":"Failed to fetch","kind":"network"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchEarlierPage: a connection lost inside": [
+{"throws":{"name":"TheoremError","message":"network lost","kind":"network"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchRewound: good": [
+{"returns":{"conversation":"ref-2","view":{"transcript":[]}},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchRewound: an extra field": [
+{"returns":{"conversation":"ref-2","view":{"transcript":[]}},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchRewound: nothing": [
+{"throws":{"name":"TheoremError","message":"a line is not JSON","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchRewound: not JSON": [
+{"throws":{"name":"TheoremError","message":"a line is not JSON","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchRewound: the wrong shape": [
+{"throws":{"name":"TheoremError","message":"the rewound conversation failed its wire check: conversation invalid_type; view invalid_type","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchRewound: null": [
+{"throws":{"name":"TheoremError","message":"the rewound conversation failed its wire check: (root) invalid_type","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchRewound: a refusal": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 503","kind":"unavailable","publicMessage":"The host is down"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchRewound: a refusal with traces that are not": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 503","kind":"unavailable","publicMessage":"The host is down"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchRewound: a refusal in HTML": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 502","kind":"unavailable"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchRewound: no connection": [
+{"throws":{"name":"TheoremError","message":"Failed to fetch","kind":"network"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchRewound: a connection lost inside": [
+{"throws":{"name":"TheoremError","message":"network lost","kind":"network"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchStarted: good": [
+{"returns":{"conversation":"ref-2","view":{"transcript":[]}},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchStarted: an extra field": [
+{"returns":{"conversation":"ref-2","view":{"transcript":[]}},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchStarted: nothing": [
+{"throws":{"name":"TheoremError","message":"a line is not JSON","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchStarted: not JSON": [
+{"throws":{"name":"TheoremError","message":"a line is not JSON","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchStarted: the wrong shape": [
+{"throws":{"name":"TheoremError","message":"the started conversation failed its wire check: conversation invalid_type; view invalid_type","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchStarted: null": [
+{"throws":{"name":"TheoremError","message":"the started conversation failed its wire check: (root) invalid_type","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchStarted: a refusal": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 503","kind":"unavailable","publicMessage":"The host is down"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchStarted: a refusal with traces that are not": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 503","kind":"unavailable","publicMessage":"The host is down"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchStarted: a refusal in HTML": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 502","kind":"unavailable"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchStarted: no connection": [
+{"throws":{"name":"TheoremError","message":"Failed to fetch","kind":"network"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"fetchStarted: a connection lost inside": [
+{"throws":{"name":"TheoremError","message":"network lost","kind":"network"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postJson: good": [
+{"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postJson: an extra field": [
+{"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postJson: nothing": [
+{"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postJson: not JSON": [
+{"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postJson: the wrong shape": [
+{"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postJson: null": [
+{"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postJson: a refusal": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 503","kind":"unavailable","publicMessage":"The host is down"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postJson: a refusal with traces that are not": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 503","kind":"unavailable","publicMessage":"The host is down"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postJson: a refusal in HTML": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 502","kind":"unavailable"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postJson: no connection": [
+{"throws":{"name":"TheoremError","message":"Failed to fetch","kind":"network"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postJson: a connection lost inside": [
+{"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postDecision: good": [
+{"returns":{"result":{"model":"span","answers":{"q":{"type":"choice","choice":"yes","confidence":0.9,"probabilities":{"yes":0.9,"no":0.1}},"n":{"type":"noul","noul":0.5}},"usage":{"inputTokens":1,"outputTokens":2}}},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postDecision: an extra field": [
+{"returns":{"result":{"model":"span","answers":{"q":{"type":"choice","choice":"yes","confidence":0.9,"probabilities":{"yes":0.9,"no":0.1}},"n":{"type":"noul","noul":0.5}},"usage":{"inputTokens":1,"outputTokens":2}}},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postDecision: nothing": [
+{"throws":{"name":"TheoremError","message":"a line is not JSON","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postDecision: not JSON": [
+{"throws":{"name":"TheoremError","message":"a line is not JSON","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postDecision: the wrong shape": [
+{"throws":{"name":"TheoremError","message":"the decision failed its wire check: result invalid_type","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postDecision: null": [
+{"throws":{"name":"TheoremError","message":"the decision failed its wire check: (root) invalid_type","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postDecision: a refusal": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 503","kind":"unavailable","publicMessage":"The host is down"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postDecision: a refusal with traces that are not": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 503","kind":"unavailable","publicMessage":"The host is down"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postDecision: a refusal in HTML": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 502","kind":"unavailable"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postDecision: no connection": [
+{"throws":{"name":"TheoremError","message":"Failed to fetch","kind":"network"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postDecision: a connection lost inside": [
+{"throws":{"name":"TheoremError","message":"network lost","kind":"network"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postEmbedding: good": [
+{"returns":{"result":{"model":"m","embeddings":[{"index":0,"values":[1,0],"dimensions":2}],"usage":{"inputTokens":3,"costUsd":0.001}}},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postEmbedding: an extra field": [
+{"returns":{"result":{"model":"m","embeddings":[{"index":0,"values":[1,0],"dimensions":2}],"usage":{"inputTokens":3,"costUsd":0.001}}},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postEmbedding: nothing": [
+{"throws":{"name":"TheoremError","message":"a line is not JSON","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postEmbedding: not JSON": [
+{"throws":{"name":"TheoremError","message":"a line is not JSON","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postEmbedding: the wrong shape": [
+{"throws":{"name":"TheoremError","message":"the embedding failed its wire check: result invalid_type","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postEmbedding: null": [
+{"throws":{"name":"TheoremError","message":"the embedding failed its wire check: (root) invalid_type","kind":"bad_response"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postEmbedding: a refusal": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 503","kind":"unavailable","publicMessage":"The host is down"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postEmbedding: a refusal with traces that are not": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 503","kind":"unavailable","publicMessage":"The host is down"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postEmbedding: a refusal in HTML": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 502","kind":"unavailable"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postEmbedding: no connection": [
+{"throws":{"name":"TheoremError","message":"Failed to fetch","kind":"network"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postEmbedding: a connection lost inside": [
+{"throws":{"name":"TheoremError","message":"network lost","kind":"network"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postNdjson of a turn: lines": [
+{"told":[{"line":{"type":"text","text":"a"}},{"line":{"type":"done","stop":{"kind":"completed"}}}],"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postNdjson of a turn: an unknown line, a broken line and a blank line": [
+{"told":[{"line":{"type":"unsupported","received":"novel","raw":{"type":"novel","x":1}}},{"line":{"type":"malformed","error":{"$error":{"name":"TheoremError","message":"a 'text' line failed its wire check: text invalid_type","kind":"bad_response","copy":{"key":"session.part_skipped"}}}}},{"line":{"type":"malformed","error":{"$error":{"name":"TheoremError","message":"a line is not JSON","kind":"bad_response","copy":{"key":"session.part_skipped"}}}}},{"line":{"type":"text","text":"ok"}}],"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postNdjson of a turn: a last line with no line end": [
+{"told":[{"line":{"type":"text","text":"end"}}],"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postNdjson of a turn: line separators inside words": [
+{"told":[{"line":{"type":"text","text":"a b cd"}}],"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postNdjson of a turn: an error line ends it": [
+{"throws":{"name":"TheoremStreamError","message":"Busy","kind":"busy","publicMessage":"Busy"},"told":[{"line":{"type":"text","text":"a"}}],"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postNdjson of a turn: nothing at all": [
+{"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postNdjson of a turn: refused": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 503","kind":"unavailable","publicMessage":"The host is down"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postNdjson of a turn: lost inside": [
+{"throws":{"name":"TheoremError","message":"network lost","kind":"network"},"told":[{"line":{"type":"text","text":"a"}}],"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postNdjson of a chat: lines": [
+{"told":[{"line":{"type":"text","text":"a"}},{"line":{"type":"done","stop":{"kind":"completed"}}}],"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postNdjson of a chat: an unknown line, a broken line and a blank line": [
+{"told":[{"line":{"type":"unsupported","received":"novel","raw":{"type":"novel","x":1}}},{"line":{"type":"malformed","error":{"$error":{"name":"TheoremError","message":"a 'text' line failed its wire check: text invalid_type","kind":"bad_response","copy":{"key":"session.part_skipped"}}}}},{"line":{"type":"malformed","error":{"$error":{"name":"TheoremError","message":"a line is not JSON","kind":"bad_response","copy":{"key":"session.part_skipped"}}}}},{"line":{"type":"text","text":"ok"}}],"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postNdjson of a chat: a last line with no line end": [
+{"told":[{"line":{"type":"text","text":"end"}}],"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postNdjson of a chat: line separators inside words": [
+{"told":[{"line":{"type":"text","text":"a b cd"}}],"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postNdjson of a chat: an error line ends it": [
+{"throws":{"name":"TheoremStreamError","message":"Busy","kind":"busy","publicMessage":"Busy"},"told":[{"line":{"type":"text","text":"a"}}],"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postNdjson of a chat: nothing at all": [
+{"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postNdjson of a chat: refused": [
+{"throws":{"name":"TheoremStreamError","message":"HTTP 503","kind":"unavailable","publicMessage":"The host is down"},"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"postNdjson of a chat: lost inside": [
+{"throws":{"name":"TheoremError","message":"network lost","kind":"network"},"told":[{"line":{"type":"text","text":"a"}}],"sent":[{"route":"x","method":"POST","path":"/api/theorem/x","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"a":1}}]}
+],
+"readNdjsonStream reads a reply already open": [
+{"told":[{"line":{"type":"text","text":"a"}},{"line":{"type":"done","stop":{"kind":"completed"}}}]},
+{}
+],
+"a request that was stopped before it left sends nothing": [
+{"throws":{"name":"AbortError"}}
+]
+}

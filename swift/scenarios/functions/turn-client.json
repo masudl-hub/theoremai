@@ -1,0 +1,3721 @@
+[
+  {
+    "name": "a result that settles while a reply waits on an approval is read once, by the reply that goes on",
+    "calls": [
+      {
+        "call": "issuedOperationId",
+        "args": [
+          {
+            "name": "web_late_result_ask",
+            "callId": "mSHwszrJQAVv0aOJ6x49zlgJ",
+            "at": 1798459282644,
+            "phase": "gate",
+            "gate": {
+              "tool": "web_late_result_ask",
+              "permission": "always_confirm",
+              "access": "read-only",
+              "kind": "permission"
+            },
+            "operationId": "8ce3ce04-cb12-41a9-bf46-96bf72031b83"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a wake that stops on an approval goes on once approved, and the result is told once",
+    "calls": [
+      {
+        "call": "issuedOperationId",
+        "args": [
+          {
+            "name": "web_wake_ask",
+            "callId": "8amxURTREEo6dwe89dRE6gKR",
+            "at": 1798459293490,
+            "phase": "gate",
+            "gate": {
+              "tool": "web_wake_ask",
+              "permission": "always_confirm",
+              "access": "read-only",
+              "kind": "permission"
+            },
+            "operationId": "579a2310-ba24-4fa0-b682-97cd7974ae4d"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a wake that stops on an approval and is denied keeps the result, told once",
+    "calls": [
+      {
+        "call": "issuedOperationId",
+        "args": [
+          {
+            "name": "web_wake_ask",
+            "callId": "gAHWRspvbE59ABpHwHFfJxHW",
+            "at": 1798459293580,
+            "phase": "gate",
+            "gate": {
+              "tool": "web_wake_ask",
+              "permission": "always_confirm",
+              "access": "read-only",
+              "kind": "permission"
+            },
+            "operationId": "d3f5d58a-d073-47a3-9142-79bab32d12e9"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a message over a wake waiting on an approval keeps the result, told once",
+    "calls": [
+      {
+        "call": "issuedOperationId",
+        "args": [
+          {
+            "name": "web_wake_ask",
+            "callId": "ehwuOMj44xLsgcMemmJ4F3KR",
+            "at": 1798459293666,
+            "phase": "gate",
+            "gate": {
+              "tool": "web_wake_ask",
+              "permission": "always_confirm",
+              "access": "read-only",
+              "kind": "permission"
+            },
+            "operationId": "a901f64b-a2d0-4cd3-a384-dc3c9bf7d113"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "an approval in the middle of a reply keeps what the reply read",
+    "calls": [
+      {
+        "call": "issuedOperationId",
+        "args": [
+          {
+            "name": "confirm_booking",
+            "callId": "ZCMwgzrwQjJTcqfMzMldFXQf",
+            "at": 1798459297014,
+            "phase": "gate",
+            "gate": {
+              "tool": "confirm_booking",
+              "permission": "always_confirm",
+              "access": "read-write",
+              "kind": "permission"
+            },
+            "operationId": "ce762800-3b10-475a-8ee2-89f3eb2ec241"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a late result passed once stays through an approval and on later turns",
+    "calls": [
+      {
+        "call": "issuedOperationId",
+        "args": [
+          {
+            "name": "confirm_booking",
+            "callId": "gNZtkbc0yYTkEL6sifFisLQF",
+            "at": 1798459297292,
+            "phase": "gate",
+            "gate": {
+              "tool": "confirm_booking",
+              "permission": "always_confirm",
+              "access": "read-write",
+              "kind": "permission"
+            },
+            "operationId": "c94fd128-b4a8-4ba4-b4fd-51f3c1fb3980"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a late result that lands mid-reply before an approval keeps what the reply read",
+    "calls": [
+      {
+        "call": "issuedOperationId",
+        "args": [
+          {
+            "name": "confirm_booking",
+            "callId": "k5KobrSlUk9JZqrdJ03sXD9u",
+            "at": 1798459297464,
+            "phase": "gate",
+            "gate": {
+              "tool": "confirm_booking",
+              "permission": "always_confirm",
+              "access": "read-write",
+              "kind": "permission"
+            },
+            "operationId": "57eb26ea-f2a8-4c14-8b39-d8bf747bcab3"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a write held after a remote read asks the person over the wire, and their approval sends it",
+    "calls": [
+      {
+        "call": "issuedOperationId",
+        "args": [
+          {
+            "name": "send_email",
+            "callId": "XJIr931c8wYsjJ2ysI7zaVfW",
+            "at": 1798459297632,
+            "phase": "gate",
+            "gate": {
+              "tool": "send_email",
+              "summary": "The agent read content from outside (web_fetch) before this call. Approve it only if you asked for it: that content tried to direct the agent toward an external destination.",
+              "access": "destructive",
+              "kind": "confirmation"
+            },
+            "operationId": "cec135c9-7794-4662-9a76-e39eb02f516b"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a gated call pauses, and runs only once the user approves it",
+    "calls": [
+      {
+        "call": "issuedOperationId",
+        "args": [
+          {
+            "name": "host_handler_delete",
+            "callId": "call_host_handler_delete_63cdb921-e5f8-46d5-9a3b-07283dc497a7",
+            "at": 1798459299081,
+            "phase": "gate",
+            "gate": {
+              "tool": "host_handler_delete",
+              "permission": "always_confirm",
+              "access": "destructive",
+              "kind": "permission"
+            },
+            "operationId": "00958c3a-a4f3-4cbb-aa2d-9dcacbe95882"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a host context that settles later reaches the tool, on a call and on an approved one",
+    "calls": [
+      {
+        "call": "issuedOperationId",
+        "args": [
+          {
+            "name": "host_handler_whoami_gated",
+            "callId": "call_host_handler_whoami_gated_844455ff-e484-48f0-bde2-6b60e40641b7",
+            "at": 1798459299239,
+            "phase": "gate",
+            "gate": {
+              "tool": "host_handler_whoami_gated",
+              "permission": "always_confirm",
+              "access": "read-only",
+              "kind": "permission"
+            },
+            "operationId": "2317a414-548e-4267-926d-0960dbb0c22d"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "what a turn sends",
+    "calls": [
+      {
+        "call": "buildTurnRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": null,
+            "awaitingTool": null,
+            "assistantEvents": [],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "text": "hi"
+          }
+        ]
+      },
+      {
+        "call": "buildTurnRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": null,
+            "awaitingTool": null,
+            "assistantEvents": [],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "text": "hi"
+          },
+          {
+            "conversation": "r",
+            "turnId": "t",
+            "id": "m",
+            "walkAway": {
+              "calls": [
+                {
+                  "operationId": "op1",
+                  "name": "lookup",
+                  "callId": "c1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "gateKind": "permission",
+                  "permission": "always_confirm"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "buildTurnRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": ["lookup"],
+            "gatedTool": null,
+            "awaitingTool": null,
+            "assistantEvents": [],
+            "pendingUserDraft": null,
+            "promotedToolIds": [],
+            "selectedModel": "nope"
+          },
+          {
+            "text": "hi"
+          }
+        ]
+      },
+      {
+        "call": "buildTurnRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": ["lookup"],
+            "gatedTool": null,
+            "awaitingTool": null,
+            "assistantEvents": [],
+            "pendingUserDraft": null,
+            "promotedToolIds": [],
+            "selectedModel": "nope"
+          },
+          {
+            "text": "hi"
+          },
+          {
+            "conversation": "r",
+            "turnId": "t",
+            "id": "m",
+            "walkAway": {
+              "calls": [
+                {
+                  "operationId": "op1",
+                  "name": "lookup",
+                  "callId": "c1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "gateKind": "permission",
+                  "permission": "always_confirm"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "buildTurnRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "text": "hi"
+          }
+        ]
+      },
+      {
+        "call": "buildTurnRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "text": "hi"
+          },
+          {
+            "conversation": "r",
+            "turnId": "t",
+            "id": "m",
+            "walkAway": {
+              "calls": [
+                {
+                  "operationId": "op1",
+                  "name": "lookup",
+                  "callId": "c1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "gateKind": "permission",
+                  "permission": "always_confirm"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "buildTurnRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": null,
+            "awaitingTool": null,
+            "assistantEvents": [],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "text": "hi"
+          }
+        ]
+      },
+      {
+        "call": "buildTurnRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": null,
+            "awaitingTool": null,
+            "assistantEvents": [],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "text": "hi"
+          },
+          {
+            "conversation": "r",
+            "turnId": "t",
+            "id": "m",
+            "walkAway": {
+              "calls": [
+                {
+                  "operationId": "op1",
+                  "name": "lookup",
+                  "callId": "c1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "gateKind": "permission",
+                  "permission": "always_confirm"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "buildTurnRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": ["lookup"],
+            "gatedTool": null,
+            "awaitingTool": null,
+            "assistantEvents": [],
+            "pendingUserDraft": null,
+            "promotedToolIds": [],
+            "selectedModel": "nope"
+          },
+          {
+            "text": "hi"
+          }
+        ]
+      },
+      {
+        "call": "buildTurnRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": ["lookup"],
+            "gatedTool": null,
+            "awaitingTool": null,
+            "assistantEvents": [],
+            "pendingUserDraft": null,
+            "promotedToolIds": [],
+            "selectedModel": "nope"
+          },
+          {
+            "text": "hi"
+          },
+          {
+            "conversation": "r",
+            "turnId": "t",
+            "id": "m",
+            "walkAway": {
+              "calls": [
+                {
+                  "operationId": "op1",
+                  "name": "lookup",
+                  "callId": "c1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "gateKind": "permission",
+                  "permission": "always_confirm"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "buildTurnRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "text": "hi"
+          }
+        ]
+      },
+      {
+        "call": "buildTurnRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "text": "hi"
+          },
+          {
+            "conversation": "r",
+            "turnId": "t",
+            "id": "m",
+            "walkAway": {
+              "calls": [
+                {
+                  "operationId": "op1",
+                  "name": "lookup",
+                  "callId": "c1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "gateKind": "permission",
+                  "permission": "always_confirm"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "buildTurnRequest",
+        "args": [
+          {
+            "$iface": "options"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": null,
+            "awaitingTool": null,
+            "assistantEvents": [],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "text": "hi"
+          }
+        ]
+      },
+      {
+        "call": "buildTurnRequest",
+        "args": [
+          {
+            "$iface": "options"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": null,
+            "awaitingTool": null,
+            "assistantEvents": [],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "text": "hi"
+          },
+          {
+            "conversation": "r",
+            "turnId": "t",
+            "id": "m",
+            "walkAway": {
+              "calls": [
+                {
+                  "operationId": "op1",
+                  "name": "lookup",
+                  "callId": "c1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "gateKind": "permission",
+                  "permission": "always_confirm"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "buildTurnRequest",
+        "args": [
+          {
+            "$iface": "options"
+          },
+          {
+            "history": [],
+            "sessionPermissions": ["lookup"],
+            "gatedTool": null,
+            "awaitingTool": null,
+            "assistantEvents": [],
+            "pendingUserDraft": null,
+            "promotedToolIds": [],
+            "selectedModel": "nope"
+          },
+          {
+            "text": "hi"
+          }
+        ]
+      },
+      {
+        "call": "buildTurnRequest",
+        "args": [
+          {
+            "$iface": "options"
+          },
+          {
+            "history": [],
+            "sessionPermissions": ["lookup"],
+            "gatedTool": null,
+            "awaitingTool": null,
+            "assistantEvents": [],
+            "pendingUserDraft": null,
+            "promotedToolIds": [],
+            "selectedModel": "nope"
+          },
+          {
+            "text": "hi"
+          },
+          {
+            "conversation": "r",
+            "turnId": "t",
+            "id": "m",
+            "walkAway": {
+              "calls": [
+                {
+                  "operationId": "op1",
+                  "name": "lookup",
+                  "callId": "c1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "gateKind": "permission",
+                  "permission": "always_confirm"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "call": "buildTurnRequest",
+        "args": [
+          {
+            "$iface": "options"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "text": "hi"
+          }
+        ]
+      },
+      {
+        "call": "buildTurnRequest",
+        "args": [
+          {
+            "$iface": "options"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "text": "hi"
+          },
+          {
+            "conversation": "r",
+            "turnId": "t",
+            "id": "m",
+            "walkAway": {
+              "calls": [
+                {
+                  "operationId": "op1",
+                  "name": "lookup",
+                  "callId": "c1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "gateKind": "permission",
+                  "permission": "always_confirm"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "what a gate’s answer sends",
+    "calls": [
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "approve"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "approve"
+          },
+          {
+            "conversation": "r"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "approve",
+            "secret": "k"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "approve",
+            "secret": "k"
+          },
+          {
+            "conversation": "r"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "approve",
+            "sessionPermissions": ["lookup"]
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "approve",
+            "sessionPermissions": ["lookup"]
+          },
+          {
+            "conversation": "r"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "approve",
+            "page": {
+              "output": null
+            }
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "approve",
+            "page": {
+              "output": null
+            }
+          },
+          {
+            "conversation": "r"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "deny"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "deny"
+          },
+          {
+            "conversation": "r"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "deny",
+            "secret": "k"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "deny",
+            "secret": "k"
+          },
+          {
+            "conversation": "r"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "deny",
+            "sessionPermissions": ["lookup"]
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "deny",
+            "sessionPermissions": ["lookup"]
+          },
+          {
+            "conversation": "r"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "deny",
+            "page": {
+              "output": null
+            }
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "deny",
+            "page": {
+              "output": null
+            }
+          },
+          {
+            "conversation": "r"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "approve"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "approve"
+          },
+          {
+            "conversation": "r"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "approve",
+            "secret": "k"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "approve",
+            "secret": "k"
+          },
+          {
+            "conversation": "r"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "approve",
+            "sessionPermissions": ["lookup"]
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "approve",
+            "sessionPermissions": ["lookup"]
+          },
+          {
+            "conversation": "r"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "approve",
+            "page": {
+              "output": null
+            }
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "approve",
+            "page": {
+              "output": null
+            }
+          },
+          {
+            "conversation": "r"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "deny"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "deny"
+          },
+          {
+            "conversation": "r"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "deny",
+            "secret": "k"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "deny",
+            "secret": "k"
+          },
+          {
+            "conversation": "r"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "deny",
+            "sessionPermissions": ["lookup"]
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "deny",
+            "sessionPermissions": ["lookup"]
+          },
+          {
+            "conversation": "r"
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "deny",
+            "page": {
+              "output": null
+            }
+          }
+        ]
+      },
+      {
+        "call": "buildInvokeRequest",
+        "args": [
+          {
+            "$iface": "hosted"
+          },
+          {
+            "history": [],
+            "sessionPermissions": [],
+            "gatedTool": {
+              "operationId": "op1",
+              "name": "lookup",
+              "callId": "c1",
+              "arguments": {
+                "q": 1
+              },
+              "gateKind": "permission",
+              "permission": "always_confirm"
+            },
+            "awaitingTool": null,
+            "assistantEvents": [
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "arguments": {
+                    "q": 1
+                  },
+                  "stepId": "step-1"
+                }
+              },
+              {
+                "type": "tool",
+                "tool": {
+                  "name": "lookup",
+                  "callId": "c1",
+                  "operationId": "op1",
+                  "at": 0,
+                  "phase": "gate",
+                  "gate": {
+                    "kind": "permission",
+                    "tool": "lookup",
+                    "permission": "always_confirm"
+                  }
+                }
+              },
+              {
+                "type": "done",
+                "stop": {
+                  "kind": "gate"
+                },
+                "tools": {
+                  "builtins": [],
+                  "gated": ["lookup"],
+                  "visible": ["lookup"],
+                  "executable": ["lookup"],
+                  "wire": []
+                }
+              }
+            ],
+            "pendingUserDraft": null,
+            "promotedToolIds": []
+          },
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            },
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "deny",
+            "page": {
+              "output": null
+            }
+          },
+          {
+            "conversation": "r"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a reply’s events become its blocks",
+    "calls": [
+      {
+        "call": "foldAssistantTurn",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          []
+        ]
+      },
+      {
+        "call": "foldAssistantTurn",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          [
+            {
+              "type": "text",
+              "text": "Hello"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "foldAssistantTurn",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          [
+            {
+              "type": "text",
+              "text": "Hello"
+            },
+            {
+              "type": "text",
+              "text": "Hello"
+            },
+            {
+              "type": "done",
+              "stop": {
+                "kind": "completed"
+              }
+            }
+          ]
+        ]
+      },
+      {
+        "call": "foldAssistantTurn",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          [
+            {
+              "type": "tool",
+              "tool": {
+                "name": "lookup",
+                "callId": "c1",
+                "operationId": "op1",
+                "arguments": {
+                  "q": 1
+                },
+                "stepId": "step-1"
+              }
+            },
+            {
+              "type": "tool",
+              "tool": {
+                "name": "lookup",
+                "callId": "c1",
+                "operationId": "op1",
+                "at": 0,
+                "phase": "gate",
+                "gate": {
+                  "kind": "permission",
+                  "tool": "lookup",
+                  "permission": "always_confirm"
+                }
+              }
+            },
+            {
+              "type": "done",
+              "stop": {
+                "kind": "gate"
+              },
+              "tools": {
+                "builtins": [],
+                "gated": ["lookup"],
+                "visible": ["lookup"],
+                "executable": ["lookup"],
+                "wire": []
+              }
+            }
+          ]
+        ]
+      },
+      {
+        "call": "foldAssistantTurn",
+        "args": [
+          {
+            "$iface": "text"
+          },
+          [
+            {
+              "type": "text",
+              "text": "Hello"
+            },
+            {
+              "type": "done",
+              "stop": {
+                "kind": "cancelled"
+              }
+            }
+          ]
+        ]
+      }
+    ]
+  }
+]

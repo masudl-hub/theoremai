@@ -1,0 +1,2811 @@
+[
+  {
+    "name": "fetchConversation: good",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "json": {
+          "transcript": []
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchConversation",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchConversation: an extra field",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "json": {
+          "transcript": [],
+          "later": 1
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchConversation",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchConversation: nothing",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "text": "",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchConversation",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchConversation: not JSON",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "text": "<html>502</html>",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchConversation",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchConversation: the wrong shape",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "json": {
+          "x": 1
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchConversation",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchConversation: null",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "json": null
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchConversation",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchConversation: a refusal",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchConversation",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchConversation: a refusal with traces that are not",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable",
+          "traces": [1]
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchConversation",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchConversation: a refusal in HTML",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "status": 502,
+        "text": "<html>",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchConversation",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchConversation: no connection",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "fail": "Failed to fetch"
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchConversation",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchConversation: a connection lost inside",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "text": "{\"a",
+        "fail": "network lost"
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchConversation",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchEarlierPage: good",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "json": {
+          "transcript": []
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchEarlierPage",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchEarlierPage: an extra field",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "json": {
+          "transcript": [],
+          "later": 1
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchEarlierPage",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchEarlierPage: nothing",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "text": "",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchEarlierPage",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchEarlierPage: not JSON",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "text": "<html>502</html>",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchEarlierPage",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchEarlierPage: the wrong shape",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "json": {
+          "x": 1
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchEarlierPage",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchEarlierPage: null",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "json": null
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchEarlierPage",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchEarlierPage: a refusal",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchEarlierPage",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchEarlierPage: a refusal with traces that are not",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable",
+          "traces": [1]
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchEarlierPage",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchEarlierPage: a refusal in HTML",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "status": 502,
+        "text": "<html>",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchEarlierPage",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchEarlierPage: no connection",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "fail": "Failed to fetch"
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchEarlierPage",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchEarlierPage: a connection lost inside",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "text": "{\"a",
+        "fail": "network lost"
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchEarlierPage",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchRewound: good",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "json": {
+          "conversation": "ref-2",
+          "view": {
+            "transcript": []
+          }
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchRewound",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchRewound: an extra field",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "json": {
+          "conversation": "ref-2",
+          "view": {
+            "transcript": []
+          },
+          "later": 1
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchRewound",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchRewound: nothing",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "text": "",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchRewound",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchRewound: not JSON",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "text": "<html>502</html>",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchRewound",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchRewound: the wrong shape",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "json": {
+          "x": 1
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchRewound",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchRewound: null",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "json": null
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchRewound",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchRewound: a refusal",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchRewound",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchRewound: a refusal with traces that are not",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable",
+          "traces": [1]
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchRewound",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchRewound: a refusal in HTML",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "status": 502,
+        "text": "<html>",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchRewound",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchRewound: no connection",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "fail": "Failed to fetch"
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchRewound",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchRewound: a connection lost inside",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "text": "{\"a",
+        "fail": "network lost"
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchRewound",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchStarted: good",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "json": {
+          "conversation": "ref-2",
+          "view": {
+            "transcript": []
+          }
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchStarted",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchStarted: an extra field",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "json": {
+          "conversation": "ref-2",
+          "view": {
+            "transcript": []
+          },
+          "later": 1
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchStarted",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchStarted: nothing",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "text": "",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchStarted",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchStarted: not JSON",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "text": "<html>502</html>",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchStarted",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchStarted: the wrong shape",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "json": {
+          "x": 1
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchStarted",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchStarted: null",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "json": null
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchStarted",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchStarted: a refusal",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchStarted",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchStarted: a refusal with traces that are not",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable",
+          "traces": [1]
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchStarted",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchStarted: a refusal in HTML",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "status": 502,
+        "text": "<html>",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchStarted",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchStarted: no connection",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "fail": "Failed to fetch"
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchStarted",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "fetchStarted: a connection lost inside",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "text": "{\"a",
+        "fail": "network lost"
+      }
+    },
+    "calls": [
+      {
+        "call": "fetchStarted",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postJson: good",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "json": {
+          "ok": true
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "postJson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postJson: an extra field",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "json": {
+          "ok": true,
+          "later": 1
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "postJson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postJson: nothing",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "text": "",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "postJson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postJson: not JSON",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "text": "<html>502</html>",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "postJson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postJson: the wrong shape",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "json": {
+          "x": 1
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "postJson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postJson: null",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "json": null
+      }
+    },
+    "calls": [
+      {
+        "call": "postJson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postJson: a refusal",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "postJson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postJson: a refusal with traces that are not",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable",
+          "traces": [1]
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "postJson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postJson: a refusal in HTML",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "status": 502,
+        "text": "<html>",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "postJson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postJson: no connection",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "fail": "Failed to fetch"
+      }
+    },
+    "calls": [
+      {
+        "call": "postJson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postJson: a connection lost inside",
+    "endpoint": "/api/theorem",
+    "answers": {
+      "x": {
+        "text": "{\"a",
+        "fail": "network lost"
+      }
+    },
+    "calls": [
+      {
+        "call": "postJson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postDecision: good",
+    "answers": {
+      "x": {
+        "json": {
+          "result": {
+            "model": "span",
+            "answers": {
+              "q": {
+                "type": "choice",
+                "choice": "yes",
+                "confidence": 0.9,
+                "probabilities": {
+                  "yes": 0.9,
+                  "no": 0.1
+                }
+              },
+              "n": {
+                "type": "noul",
+                "noul": 0.5
+              }
+            },
+            "usage": {
+              "inputTokens": 1,
+              "outputTokens": 2
+            }
+          }
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "postDecision",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postDecision: an extra field",
+    "answers": {
+      "x": {
+        "json": {
+          "result": {
+            "model": "span",
+            "answers": {
+              "q": {
+                "type": "choice",
+                "choice": "yes",
+                "confidence": 0.9,
+                "probabilities": {
+                  "yes": 0.9,
+                  "no": 0.1
+                }
+              },
+              "n": {
+                "type": "noul",
+                "noul": 0.5
+              }
+            },
+            "usage": {
+              "inputTokens": 1,
+              "outputTokens": 2
+            }
+          },
+          "later": 1
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "postDecision",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postDecision: nothing",
+    "answers": {
+      "x": {
+        "text": "",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "postDecision",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postDecision: not JSON",
+    "answers": {
+      "x": {
+        "text": "<html>502</html>",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "postDecision",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postDecision: the wrong shape",
+    "answers": {
+      "x": {
+        "json": {
+          "x": 1
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "postDecision",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postDecision: null",
+    "answers": {
+      "x": {
+        "json": null
+      }
+    },
+    "calls": [
+      {
+        "call": "postDecision",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postDecision: a refusal",
+    "answers": {
+      "x": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "postDecision",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postDecision: a refusal with traces that are not",
+    "answers": {
+      "x": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable",
+          "traces": [1]
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "postDecision",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postDecision: a refusal in HTML",
+    "answers": {
+      "x": {
+        "status": 502,
+        "text": "<html>",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "postDecision",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postDecision: no connection",
+    "answers": {
+      "x": {
+        "fail": "Failed to fetch"
+      }
+    },
+    "calls": [
+      {
+        "call": "postDecision",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postDecision: a connection lost inside",
+    "answers": {
+      "x": {
+        "text": "{\"a",
+        "fail": "network lost"
+      }
+    },
+    "calls": [
+      {
+        "call": "postDecision",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postEmbedding: good",
+    "answers": {
+      "x": {
+        "json": {
+          "result": {
+            "model": "m",
+            "embeddings": [
+              {
+                "index": 0,
+                "values": [1, 0],
+                "dimensions": 2
+              }
+            ],
+            "usage": {
+              "inputTokens": 3,
+              "costUsd": 0.001
+            }
+          }
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "postEmbedding",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postEmbedding: an extra field",
+    "answers": {
+      "x": {
+        "json": {
+          "result": {
+            "model": "m",
+            "embeddings": [
+              {
+                "index": 0,
+                "values": [1, 0],
+                "dimensions": 2
+              }
+            ],
+            "usage": {
+              "inputTokens": 3,
+              "costUsd": 0.001
+            }
+          },
+          "later": 1
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "postEmbedding",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postEmbedding: nothing",
+    "answers": {
+      "x": {
+        "text": "",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "postEmbedding",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postEmbedding: not JSON",
+    "answers": {
+      "x": {
+        "text": "<html>502</html>",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "postEmbedding",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postEmbedding: the wrong shape",
+    "answers": {
+      "x": {
+        "json": {
+          "x": 1
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "postEmbedding",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postEmbedding: null",
+    "answers": {
+      "x": {
+        "json": null
+      }
+    },
+    "calls": [
+      {
+        "call": "postEmbedding",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postEmbedding: a refusal",
+    "answers": {
+      "x": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "postEmbedding",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postEmbedding: a refusal with traces that are not",
+    "answers": {
+      "x": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable",
+          "traces": [1]
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "postEmbedding",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postEmbedding: a refusal in HTML",
+    "answers": {
+      "x": {
+        "status": 502,
+        "text": "<html>",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "postEmbedding",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postEmbedding: no connection",
+    "answers": {
+      "x": {
+        "fail": "Failed to fetch"
+      }
+    },
+    "calls": [
+      {
+        "call": "postEmbedding",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postEmbedding: a connection lost inside",
+    "answers": {
+      "x": {
+        "text": "{\"a",
+        "fail": "network lost"
+      }
+    },
+    "calls": [
+      {
+        "call": "postEmbedding",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postNdjson of a turn: lines",
+    "answers": {
+      "x": {
+        "lines": [
+          {
+            "type": "text",
+            "text": "a"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "postNdjson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$lines": "turn"
+          },
+          {
+            "$told": "line"
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postNdjson of a turn: an unknown line, a broken line and a blank line",
+    "answers": {
+      "x": {
+        "text": "{\"type\":\"novel\",\"x\":1}\n\n{\"type\":\"text\"}\n{oops\n{\"type\":\"text\",\"text\":\"ok\"}\n",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "postNdjson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$lines": "turn"
+          },
+          {
+            "$told": "line"
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postNdjson of a turn: a last line with no line end",
+    "answers": {
+      "x": {
+        "text": "{\"type\":\"text\",\"text\":\"end\"}",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "postNdjson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$lines": "turn"
+          },
+          {
+            "$told": "line"
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postNdjson of a turn: line separators inside words",
+    "answers": {
+      "x": {
+        "text": "{\"type\": \"text\", \"text\": \"a b cd\"}\n",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "postNdjson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$lines": "turn"
+          },
+          {
+            "$told": "line"
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postNdjson of a turn: an error line ends it",
+    "answers": {
+      "x": {
+        "lines": [
+          {
+            "type": "text",
+            "text": "a"
+          },
+          {
+            "type": "error",
+            "error": "Busy",
+            "errorKind": "busy"
+          },
+          {
+            "type": "text",
+            "text": "never"
+          }
+        ],
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "postNdjson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$lines": "turn"
+          },
+          {
+            "$told": "line"
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postNdjson of a turn: nothing at all",
+    "answers": {
+      "x": {
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "postNdjson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$lines": "turn"
+          },
+          {
+            "$told": "line"
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postNdjson of a turn: refused",
+    "answers": {
+      "x": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "postNdjson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$lines": "turn"
+          },
+          {
+            "$told": "line"
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postNdjson of a turn: lost inside",
+    "answers": {
+      "x": {
+        "lines": [
+          {
+            "type": "text",
+            "text": "a"
+          }
+        ],
+        "fail": "network lost"
+      }
+    },
+    "calls": [
+      {
+        "call": "postNdjson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$lines": "turn"
+          },
+          {
+            "$told": "line"
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postNdjson of a chat: lines",
+    "answers": {
+      "x": {
+        "lines": [
+          {
+            "type": "text",
+            "text": "a"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "postNdjson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$lines": "chat"
+          },
+          {
+            "$told": "line"
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postNdjson of a chat: an unknown line, a broken line and a blank line",
+    "answers": {
+      "x": {
+        "text": "{\"type\":\"novel\",\"x\":1}\n\n{\"type\":\"text\"}\n{oops\n{\"type\":\"text\",\"text\":\"ok\"}\n",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "postNdjson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$lines": "chat"
+          },
+          {
+            "$told": "line"
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postNdjson of a chat: a last line with no line end",
+    "answers": {
+      "x": {
+        "text": "{\"type\":\"text\",\"text\":\"end\"}",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "postNdjson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$lines": "chat"
+          },
+          {
+            "$told": "line"
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postNdjson of a chat: line separators inside words",
+    "answers": {
+      "x": {
+        "text": "{\"type\": \"text\", \"text\": \"a b cd\"}\n",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "postNdjson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$lines": "chat"
+          },
+          {
+            "$told": "line"
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postNdjson of a chat: an error line ends it",
+    "answers": {
+      "x": {
+        "lines": [
+          {
+            "type": "text",
+            "text": "a"
+          },
+          {
+            "type": "error",
+            "error": "Busy",
+            "errorKind": "busy"
+          },
+          {
+            "type": "text",
+            "text": "never"
+          }
+        ],
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "postNdjson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$lines": "chat"
+          },
+          {
+            "$told": "line"
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postNdjson of a chat: nothing at all",
+    "answers": {
+      "x": {
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "postNdjson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$lines": "chat"
+          },
+          {
+            "$told": "line"
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postNdjson of a chat: refused",
+    "answers": {
+      "x": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "postNdjson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$lines": "chat"
+          },
+          {
+            "$told": "line"
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "postNdjson of a chat: lost inside",
+    "answers": {
+      "x": {
+        "lines": [
+          {
+            "type": "text",
+            "text": "a"
+          }
+        ],
+        "fail": "network lost"
+      }
+    },
+    "calls": [
+      {
+        "call": "postNdjson",
+        "args": [
+          "/api/theorem/x",
+          {
+            "a": 1
+          },
+          {
+            "$lines": "chat"
+          },
+          {
+            "$told": "line"
+          },
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "readNdjsonStream reads a reply already open",
+    "calls": [
+      {
+        "call": "readNdjsonStream",
+        "args": [
+          {
+            "$response": "{\"type\":\"text\",\"text\":\"a\"}\r\n{\"type\":\"done\",\"stop\":{\"kind\":\"completed\"}}\n"
+          },
+          {
+            "$lines": "turn"
+          },
+          {
+            "$told": "line"
+          }
+        ]
+      },
+      {
+        "call": "readNdjsonStream",
+        "args": [
+          {
+            "$response": ""
+          },
+          {
+            "$lines": "turn"
+          },
+          {
+            "$told": "line"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a request that was stopped before it left sends nothing",
+    "calls": [
+      {
+        "call": "postJson",
+        "args": [
+          "/api/theorem/x",
+          {},
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "signal": {
+              "$aborted": true
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,1541 @@
+[
+  {
+    "name": "schemaControl picks the input each field type asks for",
+    "calls": [
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": "string",
+            "enum": ["c", "f"]
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": "string",
+            "enum": ["a", "b", "c", "d", "e", "f"]
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": "boolean"
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": "string",
+            "format": "date"
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": "string",
+            "maxLength": 2000
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["x", "y"]
+            }
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [{}]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": ["number", "null"]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "schemaFields labels by title, else the key in words, and marks required",
+    "calls": [
+      {
+        "call": "schemaFields",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "country_code": {
+                "type": "string",
+                "description": "ISO code"
+              },
+              "q": {
+                "type": "string",
+                "title": "Query"
+              }
+            },
+            "required": ["q"]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "sampleFromSchema fills required fields, preferring declared examples",
+    "calls": [
+      {
+        "call": "sampleFromSchema",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "city": {
+                "type": "string",
+                "examples": ["Paris"]
+              },
+              "days": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "required": ["city", "days"]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "withField drops an emptied optional field; missingFields names required gaps by path",
+    "calls": [
+      {
+        "call": "withField",
+        "args": [
+          {
+            "a": 1,
+            "b": "x"
+          },
+          "b",
+          ""
+        ]
+      },
+      {
+        "call": "missingFields",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "city": {
+                "type": "string"
+              },
+              "where": {
+                "type": "object",
+                "properties": {
+                  "lat": {
+                    "type": "number"
+                  }
+                },
+                "required": ["lat"]
+              }
+            },
+            "required": ["city", "where"]
+          },
+          {
+            "city": "",
+            "where": {}
+          }
+        ]
+      },
+      {
+        "call": "missingFields",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "city": {
+                "type": "string"
+              },
+              "where": {
+                "type": "object",
+                "properties": {
+                  "lat": {
+                    "type": "number"
+                  }
+                },
+                "required": ["lat"]
+              }
+            },
+            "required": ["city", "where"]
+          },
+          {
+            "city": "Paris",
+            "where": {
+              "lat": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "sampleFromSchema fills an optional field only when the schema gives an example",
+    "calls": [
+      {
+        "call": "sampleFromSchema",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "q": {
+                "type": "string",
+                "examples": ["Paris"]
+              },
+              "limit": {
+                "type": "number",
+                "examples": [5]
+              },
+              "lang": {
+                "type": "string"
+              }
+            },
+            "required": ["q"]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a field of several shapes picks one, labelled by its title or its one key",
+    "calls": [
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "create": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["title"]
+                  }
+                },
+                "required": ["create"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "delete": {
+                    "type": "string"
+                  }
+                },
+                "required": ["delete"],
+                "title": "Remove"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "chosenBranch",
+        "args": [
+          [
+            {
+              "label": "Create",
+              "key": "create",
+              "body": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": ["title"]
+              }
+            },
+            {
+              "label": "Remove",
+              "key": "delete",
+              "body": {
+                "type": "string"
+              }
+            }
+          ],
+          {
+            "delete": "x"
+          }
+        ]
+      },
+      {
+        "call": "chosenBranch",
+        "args": [
+          [
+            {
+              "label": "Create",
+              "key": "create",
+              "body": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": ["title"]
+              }
+            },
+            {
+              "label": "Remove",
+              "key": "delete",
+              "body": {
+                "type": "string"
+              }
+            }
+          ],
+          {
+            "other": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "shapes told apart by a constant are picked by it, and the constant is not a field",
+    "calls": [
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "k": {
+                    "const": "pin"
+                  },
+                  "at": {
+                    "type": "string"
+                  }
+                },
+                "required": ["k", "at"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "k": {
+                    "const": "drop"
+                  }
+                },
+                "required": ["k"]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "branchValue",
+        "args": [
+          {
+            "label": "Pin",
+            "key": "k",
+            "is": "pin",
+            "body": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string"
+                }
+              },
+              "required": ["at"]
+            }
+          },
+          {
+            "k": "pin",
+            "at": "noon"
+          }
+        ]
+      },
+      {
+        "call": "inBranch",
+        "args": [
+          {
+            "label": "Pin",
+            "key": "k",
+            "is": "pin",
+            "body": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string"
+                }
+              },
+              "required": ["at"]
+            }
+          },
+          {
+            "at": "noon"
+          }
+        ]
+      },
+      {
+        "call": "branchSample",
+        "args": [
+          {
+            "label": "Pin",
+            "key": "k",
+            "is": "pin",
+            "body": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string"
+                }
+              },
+              "required": ["at"]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a request of several shapes starts at the first one, and what it lacks follows the one picked",
+    "calls": [
+      {
+        "call": "sampleFromSchema",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "create": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["title"]
+                      }
+                    },
+                    "required": ["create"]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "delete": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["delete"],
+                    "title": "Remove"
+                  }
+                ]
+              }
+            },
+            "required": ["action"]
+          }
+        ]
+      },
+      {
+        "call": "missingFields",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "create": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["title"]
+                      }
+                    },
+                    "required": ["create"]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "delete": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["delete"],
+                    "title": "Remove"
+                  }
+                ]
+              }
+            },
+            "required": ["action"]
+          },
+          {
+            "action": {
+              "create": {}
+            }
+          }
+        ]
+      },
+      {
+        "call": "missingFields",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "create": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["title"]
+                      }
+                    },
+                    "required": ["create"]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "delete": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["delete"],
+                    "title": "Remove"
+                  }
+                ]
+              }
+            },
+            "required": ["action"]
+          },
+          {
+            "action": {
+              "delete": ""
+            }
+          }
+        ]
+      },
+      {
+        "call": "missingFields",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "create": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["title"]
+                      }
+                    },
+                    "required": ["create"]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "delete": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["delete"],
+                    "title": "Remove"
+                  }
+                ]
+              }
+            },
+            "required": ["action"]
+          },
+          {
+            "action": {
+              "delete": "x"
+            }
+          }
+        ]
+      },
+      {
+        "call": "missingFields",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "create": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "required": ["title"]
+                      }
+                    },
+                    "required": ["create"]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "delete": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["delete"],
+                    "title": "Remove"
+                  }
+                ]
+              }
+            },
+            "required": ["action"]
+          },
+          {
+            "action": {
+              "other": 1
+            }
+          }
+        ]
+      },
+      {
+        "call": "sampleFromSchema",
+        "args": [
+          {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "create": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["title"]
+                  }
+                },
+                "required": ["create"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "delete": {
+                    "type": "string"
+                  }
+                },
+                "required": ["delete"],
+                "title": "Remove"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "missingFields",
+        "args": [
+          {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "create": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["title"]
+                  }
+                },
+                "required": ["create"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "delete": {
+                    "type": "string"
+                  }
+                },
+                "required": ["delete"],
+                "title": "Remove"
+              }
+            ]
+          },
+          {
+            "create": {}
+          }
+        ]
+      },
+      {
+        "call": "missingFields",
+        "args": [
+          {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "create": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["title"]
+                  }
+                },
+                "required": ["create"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "delete": {
+                    "type": "string"
+                  }
+                },
+                "required": ["delete"],
+                "title": "Remove"
+              }
+            ]
+          },
+          {
+            "delete": ""
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a field that takes null reads as its other shape, and null is a value, not a gap",
+    "calls": [
+      {
+        "call": "schemaFields",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "schedule": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["at"]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When it runs"
+              }
+            },
+            "required": ["schedule"]
+          }
+        ]
+      },
+      {
+        "call": "missingFields",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "schedule": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["at"]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When it runs"
+              }
+            },
+            "required": ["schedule"]
+          },
+          {
+            "schedule": null
+          }
+        ]
+      },
+      {
+        "call": "missingFields",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "schedule": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["at"]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When it runs"
+              }
+            },
+            "required": ["schedule"]
+          },
+          {}
+        ]
+      },
+      {
+        "call": "missingFields",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "schedule": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["at"]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When it runs"
+              }
+            },
+            "required": ["schedule"]
+          },
+          {
+            "schedule": {}
+          }
+        ]
+      },
+      {
+        "call": "sampleFromSchema",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "schedule": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["at"]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When it runs"
+              }
+            },
+            "required": ["schedule"]
+          }
+        ]
+      },
+      {
+        "call": "withField",
+        "args": [{}, "schedule", null]
+      },
+      {
+        "call": "withField",
+        "args": [
+          {
+            "schedule": null
+          },
+          "schedule"
+        ]
+      },
+      {
+        "call": "schemaFields",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "n": {
+                "type": ["number", "null"]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "schemaFields",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "n": {
+                "type": "number"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a required field of no known shape starts empty, so the form says it is missing",
+    "calls": [
+      {
+        "call": "sampleFromSchema",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "blob": {}
+            },
+            "required": ["blob"]
+          }
+        ]
+      },
+      {
+        "call": "missingFields",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "blob": {}
+            },
+            "required": ["blob"]
+          },
+          {}
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a blank row and a branch as a field",
+    "calls": [
+      {
+        "call": "blankRow",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              },
+              "n": {
+                "type": "number"
+              },
+              "o": {
+                "type": "boolean"
+              }
+            },
+            "required": ["a", "n", "o"]
+          }
+        ]
+      },
+      {
+        "call": "blankRow",
+        "args": [{}]
+      },
+      {
+        "call": "blankRow",
+        "args": [
+          {
+            "type": "string"
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "a"
+                  },
+                  "n": {
+                    "type": "number"
+                  }
+                },
+                "required": ["kind", "n"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "b"
+                  },
+                  "t": {
+                    "type": "string"
+                  }
+                },
+                "required": ["kind", "t"]
+              }
+            ]
+          }
+        ],
+        "as": "u"
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "a"
+                  },
+                  "n": {
+                    "type": "number"
+                  }
+                },
+                "required": ["kind", "n"]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "b"
+                  },
+                  "t": {
+                    "type": "string"
+                  }
+                },
+                "required": ["kind", "t"]
+              }
+            ]
+          },
+          {
+            "$names": {
+              "kind": "Sort"
+            }
+          }
+        ]
+      },
+      {
+        "call": "branchField",
+        "args": [
+          {
+            "$kept": "u.branches.0"
+          }
+        ]
+      },
+      {
+        "call": "branchField",
+        "args": [
+          {
+            "$kept": "u.branches.0"
+          },
+          {
+            "$names": {
+              "n": "Count"
+            }
+          }
+        ]
+      },
+      {
+        "call": "branchSample",
+        "args": [
+          {
+            "$kept": "u.branches.1"
+          }
+        ]
+      },
+      {
+        "call": "chosenBranch",
+        "args": [
+          {
+            "$kept": "u.branches"
+          },
+          {
+            "kind": "b"
+          }
+        ]
+      },
+      {
+        "call": "chosenBranch",
+        "args": [
+          {
+            "$kept": "u.branches"
+          },
+          {
+            "kind": "zzz"
+          }
+        ]
+      },
+      {
+        "call": "chosenBranch",
+        "args": [
+          {
+            "$kept": "u.branches"
+          },
+          null
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a schema that is odd still makes a form",
+    "calls": [
+      {
+        "call": "schemaFields",
+        "args": [{}]
+      },
+      {
+        "call": "schemaFields",
+        "args": [
+          {
+            "type": "object"
+          }
+        ]
+      },
+      {
+        "call": "schemaFields",
+        "args": [
+          {
+            "type": "object",
+            "properties": {}
+          }
+        ]
+      },
+      {
+        "call": "schemaFields",
+        "args": [
+          {
+            "type": ["string", "null"]
+          }
+        ]
+      },
+      {
+        "call": "schemaFields",
+        "args": [
+          {
+            "enum": []
+          }
+        ]
+      },
+      {
+        "call": "schemaFields",
+        "args": [
+          {
+            "enum": ["a", 1, null]
+          }
+        ]
+      },
+      {
+        "call": "schemaFields",
+        "args": [
+          {
+            "type": "array"
+          }
+        ]
+      },
+      {
+        "call": "schemaFields",
+        "args": [
+          {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "schemaFields",
+        "args": [
+          {
+            "type": "nope"
+          }
+        ]
+      },
+      {
+        "call": "schemaFields",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "a": true
+            }
+          }
+        ]
+      },
+      {
+        "call": "schemaFields",
+        "args": [
+          {
+            "$ref": "#/x"
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [{}]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": "object"
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": "object",
+            "properties": {}
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": ["string", "null"]
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "enum": []
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "enum": ["a", 1, null]
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": "array"
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": "nope"
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "a": true
+            }
+          }
+        ]
+      },
+      {
+        "call": "schemaControl",
+        "args": [
+          {
+            "$ref": "#/x"
+          }
+        ]
+      },
+      {
+        "call": "sampleFromSchema",
+        "args": [{}]
+      },
+      {
+        "call": "sampleFromSchema",
+        "args": [
+          {
+            "type": "object"
+          }
+        ]
+      },
+      {
+        "call": "sampleFromSchema",
+        "args": [
+          {
+            "type": "object",
+            "properties": {}
+          }
+        ]
+      },
+      {
+        "call": "sampleFromSchema",
+        "args": [
+          {
+            "type": ["string", "null"]
+          }
+        ]
+      },
+      {
+        "call": "sampleFromSchema",
+        "args": [
+          {
+            "enum": []
+          }
+        ]
+      },
+      {
+        "call": "sampleFromSchema",
+        "args": [
+          {
+            "enum": ["a", 1, null]
+          }
+        ]
+      },
+      {
+        "call": "sampleFromSchema",
+        "args": [
+          {
+            "type": "array"
+          }
+        ]
+      },
+      {
+        "call": "sampleFromSchema",
+        "args": [
+          {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "sampleFromSchema",
+        "args": [
+          {
+            "type": "nope"
+          }
+        ]
+      },
+      {
+        "call": "sampleFromSchema",
+        "args": [
+          {
+            "type": "object",
+            "properties": {
+              "a": true
+            }
+          }
+        ]
+      },
+      {
+        "call": "sampleFromSchema",
+        "args": [
+          {
+            "$ref": "#/x"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a field set to nothing leaves the row",
+    "calls": [
+      {
+        "call": "withField",
+        "args": [
+          {
+            "a": 1
+          },
+          "a",
+          {
+            "$undefined": true
+          }
+        ]
+      },
+      {
+        "call": "withField",
+        "args": [
+          {
+            "a": 1
+          },
+          "b",
+          null
+        ]
+      },
+      {
+        "call": "withField",
+        "args": [
+          {
+            "a": 1
+          },
+          "__proto__x",
+          2
+        ]
+      }
+    ]
+  }
+]

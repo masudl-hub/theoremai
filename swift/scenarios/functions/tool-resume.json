@@ -1,0 +1,661 @@
+[
+  {
+    "name": "what each answer sends, and the permission it leaves",
+    "calls": [
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {},
+            "sessionPermissions": [],
+            "resolution": {
+              "action": "allow"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {},
+            "sessionPermissions": [],
+            "resolution": {
+              "action": "allow_always"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {},
+            "sessionPermissions": [],
+            "resolution": {
+              "action": "deny"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {},
+            "sessionPermissions": [],
+            "resolution": {
+              "action": "auth",
+              "secret": ""
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {},
+            "sessionPermissions": [],
+            "resolution": {
+              "action": "auth"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {},
+            "sessionPermissions": ["lookup"],
+            "resolution": {
+              "action": "allow"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {},
+            "sessionPermissions": ["lookup"],
+            "resolution": {
+              "action": "allow_always"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {},
+            "sessionPermissions": ["lookup"],
+            "resolution": {
+              "action": "deny"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {},
+            "sessionPermissions": ["lookup"],
+            "resolution": {
+              "action": "auth",
+              "secret": ""
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {},
+            "sessionPermissions": ["lookup"],
+            "resolution": {
+              "action": "auth"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {},
+            "sessionPermissions": ["other"],
+            "resolution": {
+              "action": "allow"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {},
+            "sessionPermissions": ["other"],
+            "resolution": {
+              "action": "allow_always"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {},
+            "sessionPermissions": ["other"],
+            "resolution": {
+              "action": "deny"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {},
+            "sessionPermissions": ["other"],
+            "resolution": {
+              "action": "auth",
+              "secret": ""
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {},
+            "sessionPermissions": ["other"],
+            "resolution": {
+              "action": "auth"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "always_confirm"
+            },
+            "sessionPermissions": [],
+            "resolution": {
+              "action": "allow"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "always_confirm"
+            },
+            "sessionPermissions": [],
+            "resolution": {
+              "action": "allow_always"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "always_confirm"
+            },
+            "sessionPermissions": [],
+            "resolution": {
+              "action": "deny"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "always_confirm"
+            },
+            "sessionPermissions": [],
+            "resolution": {
+              "action": "auth",
+              "secret": ""
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "always_confirm"
+            },
+            "sessionPermissions": [],
+            "resolution": {
+              "action": "auth"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "always_confirm"
+            },
+            "sessionPermissions": ["lookup"],
+            "resolution": {
+              "action": "allow"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "always_confirm"
+            },
+            "sessionPermissions": ["lookup"],
+            "resolution": {
+              "action": "allow_always"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "always_confirm"
+            },
+            "sessionPermissions": ["lookup"],
+            "resolution": {
+              "action": "deny"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "always_confirm"
+            },
+            "sessionPermissions": ["lookup"],
+            "resolution": {
+              "action": "auth",
+              "secret": ""
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "always_confirm"
+            },
+            "sessionPermissions": ["lookup"],
+            "resolution": {
+              "action": "auth"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "always_confirm"
+            },
+            "sessionPermissions": ["other"],
+            "resolution": {
+              "action": "allow"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "always_confirm"
+            },
+            "sessionPermissions": ["other"],
+            "resolution": {
+              "action": "allow_always"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "always_confirm"
+            },
+            "sessionPermissions": ["other"],
+            "resolution": {
+              "action": "deny"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "always_confirm"
+            },
+            "sessionPermissions": ["other"],
+            "resolution": {
+              "action": "auth",
+              "secret": ""
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "always_confirm"
+            },
+            "sessionPermissions": ["other"],
+            "resolution": {
+              "action": "auth"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "session_consent"
+            },
+            "sessionPermissions": [],
+            "resolution": {
+              "action": "allow"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "session_consent"
+            },
+            "sessionPermissions": [],
+            "resolution": {
+              "action": "allow_always"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "session_consent"
+            },
+            "sessionPermissions": [],
+            "resolution": {
+              "action": "deny"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "session_consent"
+            },
+            "sessionPermissions": [],
+            "resolution": {
+              "action": "auth",
+              "secret": ""
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "session_consent"
+            },
+            "sessionPermissions": [],
+            "resolution": {
+              "action": "auth"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "session_consent"
+            },
+            "sessionPermissions": ["lookup"],
+            "resolution": {
+              "action": "allow"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "session_consent"
+            },
+            "sessionPermissions": ["lookup"],
+            "resolution": {
+              "action": "allow_always"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "session_consent"
+            },
+            "sessionPermissions": ["lookup"],
+            "resolution": {
+              "action": "deny"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "session_consent"
+            },
+            "sessionPermissions": ["lookup"],
+            "resolution": {
+              "action": "auth",
+              "secret": ""
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "session_consent"
+            },
+            "sessionPermissions": ["lookup"],
+            "resolution": {
+              "action": "auth"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "session_consent"
+            },
+            "sessionPermissions": ["other"],
+            "resolution": {
+              "action": "allow"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "session_consent"
+            },
+            "sessionPermissions": ["other"],
+            "resolution": {
+              "action": "allow_always"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "session_consent"
+            },
+            "sessionPermissions": ["other"],
+            "resolution": {
+              "action": "deny"
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "session_consent"
+            },
+            "sessionPermissions": ["other"],
+            "resolution": {
+              "action": "auth",
+              "secret": ""
+            }
+          }
+        ]
+      },
+      {
+        "call": "continueGatedToolInvocation",
+        "args": [
+          {
+            "toolName": "lookup",
+            "gate": {
+              "permission": "session_consent"
+            },
+            "sessionPermissions": ["other"],
+            "resolution": {
+              "action": "auth"
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

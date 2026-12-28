@@ -1,0 +1,58 @@
+[
+  {
+    "name": "a page’s answer goes back, and a tool the page lacks is said to be unanswered",
+    "answers": {
+      "turn": {
+        "lines": [
+          {
+            "type": "text",
+            "text": "Hello"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "withPageToolDispatch",
+        "args": [
+          {
+            "$kept": "t"
+          }
+        ],
+        "as": "p"
+      },
+      {
+        "call": "turn",
+        "on": "p",
+        "args": [
+          {
+            "input": {
+              "text": "a"
+            }
+          },
+          {
+            "$told": "line"
+          }
+        ]
+      }
+    ]
+  }
+]

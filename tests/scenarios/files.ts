@@ -8,6 +8,9 @@ import { z } from 'zod';
 import {
   type ChatScenario,
   chatScenarios,
+  type FunctionScenario,
+  type FunctionTrace,
+  functionScenarios,
   type LiveScenario,
   type LiveStepTrace,
   liveScenarios,
@@ -47,16 +50,21 @@ export const readChatScenarios = (): Promise<ScenarioFile<ChatScenario>[]> =>
 export const readLiveScenarios = (): Promise<ScenarioFile<LiveScenario>[]> =>
   readFolder('live', liveScenarios);
 
+export const readFunctionScenarios = (): Promise<ScenarioFile<FunctionScenario>[]> =>
+  readFolder('functions', functionScenarios);
+
 export async function readInterfaces(): Promise<Interfaces> {
   return JSON.parse(await Deno.readTextFile(INTERFACES));
 }
 
 /** Where the traces of a file's scenarios are kept: each scenario's name with its steps. */
-export const traceFile = (folder: 'chat' | 'live', name: string) =>
+export const traceFile = (folder: 'chat' | 'live' | 'functions', name: string) =>
   new URL(`built/${folder}/${name}.json`, SCENARIOS);
 
 /** One step a line, so a change reads as the steps it changed. */
-export function traceText(traces: Record<string, (StepTrace | LiveStepTrace)[]>): string {
+export function traceText(
+  traces: Record<string, (StepTrace | LiveStepTrace | FunctionTrace)[]>,
+): string {
   const scenarios = Object.entries(traces).map(
     ([name, steps]) =>
       `${JSON.stringify(name)}: [\n${steps.map((step) => JSON.stringify(step)).join(',\n')}\n]`,

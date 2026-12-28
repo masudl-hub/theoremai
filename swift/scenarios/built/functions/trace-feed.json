@@ -1,0 +1,17 @@
+{
+"records come in order, each listener hears each one, and one that left hears none": [
+{"returns":{}},
+{"returns":[]},
+{},
+{"told":[{"one":null}]},
+{},
+{"told":[{"one":null},{"two":null}]},
+{"returns":[{"id":"t1"},{"id":"t2"}]}
+],
+"a recording opens with its records": [
+{"returns":{}},
+{"returns":[{"id":"t1"},{"id":"t1"}]},
+{"returns":{}},
+{"returns":[]}
+]
+}

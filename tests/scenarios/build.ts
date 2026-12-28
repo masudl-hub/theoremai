@@ -9,29 +9,31 @@
 import {
   INTERFACES,
   readChatScenarios,
+  readFunctionScenarios,
   readLiveScenarios,
   SCENARIOS,
   type ScenarioFile,
   traceFile,
   traceText,
 } from './files.ts';
-import type { LiveStepTrace, StepTrace } from './format.ts';
+import type { FunctionTrace, LiveStepTrace, StepTrace } from './format.ts';
 import { scenarioInterfaces } from './interfaces.ts';
 import { playChat } from './play-chat.ts';
+import { playFunctions } from './play-functions.ts';
 import { playLive } from './play-live.ts';
 
 let failed = 0;
 
 async function build<Scenario extends { name: string }>(
-  folder: 'chat' | 'live',
+  folder: 'chat' | 'live' | 'functions',
   files: ScenarioFile<Scenario>[],
   play: (
     scenario: Scenario,
-  ) => Promise<{ failures: string[]; trace: (StepTrace | LiveStepTrace)[] }>,
+  ) => Promise<{ failures: string[]; trace: (StepTrace | LiveStepTrace | FunctionTrace)[] }>,
 ): Promise<void> {
   await Deno.mkdir(new URL(`built/${folder}/`, SCENARIOS), { recursive: true });
   for (const { name, scenarios } of files) {
-    const traces: Record<string, (StepTrace | LiveStepTrace)[]> = {};
+    const traces: Record<string, (StepTrace | LiveStepTrace | FunctionTrace)[]> = {};
     for (const scenario of scenarios) {
       const { failures, trace } = await play(scenario);
       traces[scenario.name] = trace;
@@ -46,4 +48,8 @@ const interfaces = JSON.parse(JSON.stringify(scenarioInterfaces()));
 await Deno.writeTextFile(INTERFACES, `${JSON.stringify(interfaces, null, 2)}\n`);
 await build('chat', await readChatScenarios(), (scenario) => playChat(scenario, interfaces));
 await build('live', await readLiveScenarios(), playLive);
+await build('functions', await readFunctionScenarios(), async (scenario) => ({
+  failures: [],
+  trace: await playFunctions(scenario, interfaces),
+}));
 if (failed > 0) Deno.exit(1);

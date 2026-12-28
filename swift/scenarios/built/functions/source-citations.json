@@ -1,0 +1,11 @@
+{
+"a source links only to the web, and is titled when it has no title": [
+{"returns":[{"key":"b1-c-0","title":"A page","href":"https://www.example.com/a?b=1#c","site":"www.example.com"},{"key":"b1-c-1","title":"example.com","href":"http://example.com/","site":"example.com"},{"key":"b1-c-2","title":"example.com","href":"https://www.example.com/x","site":"www.example.com"},{"key":"b1-c-3","title":"Click"},{"key":"b1-c-4","title":"url"},{"key":"b1-c-5","title":"url"},{"key":"b1-c-6","title":"x"},{"key":"b1-c-7","title":"pw"},{"key":"b1-c-8","title":"not a url"},{"key":"b1-c-9","title":"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn…"},{"key":"b1-c-10","title":"url"},{"key":"b1-c-11","title":"xn--r8jz45g.jp","href":"https://xn--r8jz45g.jp/%E9%81%93","site":"xn--r8jz45g.jp"}]}
+],
+"a grounding link names the site its title gives, when that is a site": [
+{"returns":[{"key":"b1-c-0","title":"example.com","href":"https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc","site":"example.com"},{"key":"b1-c-1","title":"Example.COM","href":"https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc","site":"example.com"},{"key":"b1-c-2","title":"A page about cats","href":"https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc"},{"key":"b1-c-3","title":"example.com/path","href":"https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc"},{"key":"b1-c-4","title":"user@example.com","href":"https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc"},{"key":"b1-c-5","title":"1.2","href":"https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc"},{"key":"b1-c-6","title":"a.b c","href":"https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc"}]}
+],
+"no sources is no citations": [
+{"returns":[]}
+]
+}

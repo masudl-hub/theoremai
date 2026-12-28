@@ -1,0 +1,1798 @@
+[
+  {
+    "name": "each key press asks for its action, and only with its keys",
+    "calls": [
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "Enter",
+            "key": "Enter",
+            "metaKey": true,
+            "ctrlKey": false,
+            "shiftKey": false,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "Enter",
+            "key": "Enter",
+            "metaKey": true,
+            "ctrlKey": false,
+            "shiftKey": false,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "Enter",
+            "key": "Enter",
+            "metaKey": true,
+            "ctrlKey": false,
+            "shiftKey": true,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "Enter",
+            "key": "Enter",
+            "metaKey": true,
+            "ctrlKey": false,
+            "shiftKey": true,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "Enter",
+            "key": "Enter",
+            "metaKey": false,
+            "ctrlKey": true,
+            "shiftKey": false,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "Enter",
+            "key": "Enter",
+            "metaKey": false,
+            "ctrlKey": true,
+            "shiftKey": false,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "Enter",
+            "key": "Enter",
+            "metaKey": false,
+            "ctrlKey": true,
+            "shiftKey": true,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "Enter",
+            "key": "Enter",
+            "metaKey": false,
+            "ctrlKey": true,
+            "shiftKey": true,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "Enter",
+            "key": "Enter",
+            "metaKey": false,
+            "ctrlKey": false,
+            "shiftKey": false,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "Enter",
+            "key": "Enter",
+            "metaKey": false,
+            "ctrlKey": false,
+            "shiftKey": false,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "Enter",
+            "key": "Enter",
+            "metaKey": false,
+            "ctrlKey": false,
+            "shiftKey": true,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "Enter",
+            "key": "Enter",
+            "metaKey": false,
+            "ctrlKey": false,
+            "shiftKey": true,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "S",
+            "metaKey": true,
+            "ctrlKey": false,
+            "shiftKey": false,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "S",
+            "metaKey": true,
+            "ctrlKey": false,
+            "shiftKey": false,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "S",
+            "metaKey": true,
+            "ctrlKey": false,
+            "shiftKey": true,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "S",
+            "metaKey": true,
+            "ctrlKey": false,
+            "shiftKey": true,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "S",
+            "metaKey": false,
+            "ctrlKey": true,
+            "shiftKey": false,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "S",
+            "metaKey": false,
+            "ctrlKey": true,
+            "shiftKey": false,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "S",
+            "metaKey": false,
+            "ctrlKey": true,
+            "shiftKey": true,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "S",
+            "metaKey": false,
+            "ctrlKey": true,
+            "shiftKey": true,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "S",
+            "metaKey": false,
+            "ctrlKey": false,
+            "shiftKey": false,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "S",
+            "metaKey": false,
+            "ctrlKey": false,
+            "shiftKey": false,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "S",
+            "metaKey": false,
+            "ctrlKey": false,
+            "shiftKey": true,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "S",
+            "metaKey": false,
+            "ctrlKey": false,
+            "shiftKey": true,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "ß",
+            "metaKey": true,
+            "ctrlKey": false,
+            "shiftKey": false,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "ß",
+            "metaKey": true,
+            "ctrlKey": false,
+            "shiftKey": false,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "ß",
+            "metaKey": true,
+            "ctrlKey": false,
+            "shiftKey": true,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "ß",
+            "metaKey": true,
+            "ctrlKey": false,
+            "shiftKey": true,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "ß",
+            "metaKey": false,
+            "ctrlKey": true,
+            "shiftKey": false,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "ß",
+            "metaKey": false,
+            "ctrlKey": true,
+            "shiftKey": false,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "ß",
+            "metaKey": false,
+            "ctrlKey": true,
+            "shiftKey": true,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "ß",
+            "metaKey": false,
+            "ctrlKey": true,
+            "shiftKey": true,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "ß",
+            "metaKey": false,
+            "ctrlKey": false,
+            "shiftKey": false,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "ß",
+            "metaKey": false,
+            "ctrlKey": false,
+            "shiftKey": false,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "ß",
+            "metaKey": false,
+            "ctrlKey": false,
+            "shiftKey": true,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyS",
+            "key": "ß",
+            "metaKey": false,
+            "ctrlKey": false,
+            "shiftKey": true,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyA",
+            "key": "a",
+            "metaKey": true,
+            "ctrlKey": false,
+            "shiftKey": false,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyA",
+            "key": "a",
+            "metaKey": true,
+            "ctrlKey": false,
+            "shiftKey": false,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyA",
+            "key": "a",
+            "metaKey": true,
+            "ctrlKey": false,
+            "shiftKey": true,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyA",
+            "key": "a",
+            "metaKey": true,
+            "ctrlKey": false,
+            "shiftKey": true,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyA",
+            "key": "a",
+            "metaKey": false,
+            "ctrlKey": true,
+            "shiftKey": false,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyA",
+            "key": "a",
+            "metaKey": false,
+            "ctrlKey": true,
+            "shiftKey": false,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyA",
+            "key": "a",
+            "metaKey": false,
+            "ctrlKey": true,
+            "shiftKey": true,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyA",
+            "key": "a",
+            "metaKey": false,
+            "ctrlKey": true,
+            "shiftKey": true,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyA",
+            "key": "a",
+            "metaKey": false,
+            "ctrlKey": false,
+            "shiftKey": false,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyA",
+            "key": "a",
+            "metaKey": false,
+            "ctrlKey": false,
+            "shiftKey": false,
+            "altKey": true
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyA",
+            "key": "a",
+            "metaKey": false,
+            "ctrlKey": false,
+            "shiftKey": true,
+            "altKey": false
+          }
+        ]
+      },
+      {
+        "call": "composerShortcut",
+        "args": [
+          {
+            "code": "KeyA",
+            "key": "a",
+            "metaKey": false,
+            "ctrlKey": false,
+            "shiftKey": true,
+            "altKey": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the stash hint shows only while the whole draft is selected",
+    "calls": [
+      {
+        "call": "resolveComposerHint",
+        "args": [
+          {
+            "draftText": "hello",
+            "selectedText": "hello",
+            "canStash": true
+          }
+        ]
+      },
+      {
+        "call": "resolveComposerHint",
+        "args": [
+          {
+            "draftText": "hello",
+            "selectedText": "hello",
+            "canStash": false
+          }
+        ]
+      },
+      {
+        "call": "resolveComposerHint",
+        "args": [
+          {
+            "draftText": "hello",
+            "selectedText": "hell",
+            "canStash": true
+          }
+        ]
+      },
+      {
+        "call": "resolveComposerHint",
+        "args": [
+          {
+            "draftText": " hello \n",
+            "selectedText": "hello",
+            "canStash": true
+          }
+        ]
+      },
+      {
+        "call": "resolveComposerHint",
+        "args": [
+          {
+            "draftText": "",
+            "selectedText": "",
+            "canStash": true
+          }
+        ]
+      },
+      {
+        "call": "resolveComposerHint",
+        "args": [
+          {
+            "draftText": "  ",
+            "selectedText": " ",
+            "canStash": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the drawer counts what waits, in one order, and is absent when nothing does",
+    "calls": [
+      {
+        "call": "composerDrawerSummary",
+        "args": [
+          {
+            "pendingMessages": [],
+            "attachmentCount": 0
+          }
+        ]
+      },
+      {
+        "call": "composerDrawerSummary",
+        "args": [
+          {
+            "pendingMessages": [],
+            "attachmentCount": 2
+          }
+        ]
+      },
+      {
+        "call": "composerDrawerSummary",
+        "args": [
+          {
+            "pendingMessages": [
+              {
+                "kind": "stash"
+              },
+              {
+                "kind": "queue"
+              },
+              {
+                "kind": "steer"
+              },
+              {
+                "kind": "queue"
+              }
+            ],
+            "attachmentCount": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a draft holds something to send with words, a file or a voice note, not with blanks",
+    "calls": [
+      {
+        "call": "composerHasPayload",
+        "args": ["", [], []]
+      },
+      {
+        "call": "composerHasPayload",
+        "args": [" \n\t", [], []]
+      },
+      {
+        "call": "composerHasPayload",
+        "args": [" ​", [], []]
+      },
+      {
+        "call": "composerHasPayload",
+        "args": ["a", [], []]
+      },
+      {
+        "call": "composerHasPayload",
+        "args": [
+          "",
+          [
+            {
+              "$file": {
+                "name": "a.txt",
+                "type": "text/plain",
+                "text": "hi"
+              }
+            }
+          ],
+          []
+        ]
+      },
+      {
+        "call": "composerHasPayload",
+        "args": [
+          "",
+          [],
+          [
+            {
+              "$file": {
+                "name": "v.m4a",
+                "type": "audio/mp4",
+                "text": "hi"
+              }
+            }
+          ]
+        ]
+      },
+      {
+        "call": "composerHasPayload",
+        "args": [
+          "",
+          [
+            {
+              "$file": {
+                "name": "empty",
+                "type": "",
+                "text": ""
+              }
+            }
+          ],
+          []
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the main button and the menu in each phase of a reply",
+    "calls": [
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "idle",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "idle",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": true,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "idle",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": true
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "idle",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "idle",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": true,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "idle",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": true
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "running",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "running",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": true,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "running",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": true
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "running",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "running",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": true,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "running",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": true
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "streaming",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "streaming",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": true,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "streaming",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": true
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "streaming",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "streaming",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": true,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "streaming",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": true
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "waiting_gate",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "waiting_gate",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": true,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "waiting_gate",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": true
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "waiting_gate",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "waiting_gate",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": true,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "waiting_gate",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": true
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "stopping",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "stopping",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": true,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "stopping",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": true
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "stopping",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "stopping",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": true,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "phase": "stopping",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": true
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "idle",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "idle",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": true,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "idle",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": true
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "idle",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "idle",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": true,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "idle",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": true
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "running",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "running",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": true,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "running",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": true
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "running",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "running",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": true,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "running",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": true
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "streaming",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "streaming",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": true,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "streaming",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": true
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "streaming",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "streaming",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": true,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "streaming",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": true
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "waiting_gate",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "waiting_gate",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": true,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "waiting_gate",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": true
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "waiting_gate",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "waiting_gate",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": true,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "waiting_gate",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": true
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "stopping",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "stopping",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": true,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "stopping",
+            "draftText": "",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": true
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "stopping",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "stopping",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": true,
+            "held": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "phase": "stopping",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false,
+            "held": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the keys and limits the app shows",
+    "calls": [
+      {
+        "call": "COMPOSER_SHORTCUTS"
+      },
+      {
+        "call": "HOST_TOOL_KINDS"
+      },
+      {
+        "call": "MAX_BATCH_INPUTS"
+      },
+      {
+        "call": "MAX_ROWS"
+      },
+      {
+        "call": "INPUT_LEVEL_GAIN"
+      },
+      {
+        "call": "IPHONE_BARGE_IN_RMS"
+      }
+    ]
+  }
+]

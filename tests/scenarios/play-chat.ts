@@ -408,7 +408,7 @@ class ChatPlayer {
   }
 }
 
-function requestFields(request: Request): Fields {
+export function requestFields(request: Request): Fields {
   const { method, path, headers, credentials, body } = request;
   return { method, path, headers, credentials, ...(body === undefined ? {} : { body }) };
 }

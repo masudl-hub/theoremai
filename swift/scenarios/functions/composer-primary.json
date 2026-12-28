@@ -1,0 +1,77 @@
+[
+  {
+    "name": "the empty-state action stands in for send only while there is nothing to send",
+    "calls": [
+      {
+        "call": "composerShowsEmptyAction",
+        "args": [
+          {
+            "hasPayload": false,
+            "primary": "send",
+            "opensMenu": false
+          }
+        ]
+      },
+      {
+        "call": "composerShowsEmptyAction",
+        "args": [
+          {
+            "hasPayload": true,
+            "primary": "send",
+            "opensMenu": false
+          }
+        ]
+      },
+      {
+        "call": "composerShowsEmptyAction",
+        "args": [
+          {
+            "hasPayload": false,
+            "primary": "stop",
+            "opensMenu": false
+          }
+        ]
+      },
+      {
+        "call": "composerShowsEmptyAction",
+        "args": [
+          {
+            "hasPayload": false,
+            "primary": "send",
+            "opensMenu": true
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "allowSteering": false
+            },
+            "phase": "idle",
+            "draftText": "   ",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false
+          }
+        ]
+      },
+      {
+        "call": "composerActionState",
+        "args": [
+          {
+            "iface": {
+              "allowSteering": false
+            },
+            "phase": "idle",
+            "draftText": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "recording": false
+          }
+        ]
+      }
+    ]
+  }
+]

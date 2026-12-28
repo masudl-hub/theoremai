@@ -271,3 +271,38 @@ export type StepTrace = {
   again?: string[];
   heard?: number;
 };
+
+const functionCall = z.strictObject({
+  /** What the client exports by this name (a constant is read), or a method of the value kept as `on`. */
+  call: z.string(),
+  on: z.string().optional(),
+  /**
+   * Values, with these read as such: `$file`, `$float32`, `$bytes` (base64), `$number` (`NaN`),
+   * `$undefined`, `$iface`, `$kept` (the result of a call with an `as`), `$error`, `$aborted` (a
+   * signal), `$fetch` (the scenario's host), `$response`, `$lines` (`turn` or `chat`: the lines a
+   * stream may hold), `$told` (a callback) and `$names`.
+   */
+  args: z.array(json).optional(),
+  as: z.string().optional(),
+});
+export type FunctionCall = z.infer<typeof functionCall>;
+
+const functionScenario = z.strictObject({
+  name: z.string().min(1),
+  why: z.string().optional(),
+  /** Where the host is, for `answers`. Default `/api/theorem`. */
+  endpoint: z.string().optional(),
+  answers: z.record(z.string(), answer).optional(),
+  calls: z.array(functionCall).min(1),
+});
+export type FunctionScenario = z.infer<typeof functionScenario>;
+
+/** What one call did. `{}` is a call that returned nothing. */
+export type FunctionTrace = {
+  returns?: unknown;
+  throws?: unknown;
+  told?: Record<string, unknown>[];
+  sent?: Record<string, unknown>[];
+};
+
+export const functionScenarios = z.array(functionScenario);

@@ -1,0 +1,42 @@
+{
+"layoutResult leads a forecast with its current reading, not the echoed request": [
+{"returns":{"figures":[{"key":"temperature","value":18.2,"label":"Temperature","unit":"°C"},{"key":"windspeed","value":11.5,"label":"Windspeed","unit":"km/h"}],"charts":[{"kind":"time","key":"daily:temperature_2m_max+temperature_2m_min","title":"Temperature 2m","x":"time","series":[{"key":"temperature_2m_max","label":"Max","unit":"°C"},{"key":"temperature_2m_min","label":"Min","unit":"°C"}],"rows":[{"time":"2026-09-29","temperature_2m_max":19,"temperature_2m_min":11,"precipitation_probability_max":10},{"time":"2026-09-30","temperature_2m_max":21,"temperature_2m_min":12,"precipitation_probability_max":40},{"time":"2026-10-01","temperature_2m_max":17,"temperature_2m_min":9,"precipitation_probability_max":80}]},{"kind":"time","key":"daily:precipitation_probability_max","title":"Precipitation probability max","x":"time","series":[{"key":"precipitation_probability_max","label":"Precipitation probability max","unit":"%"}],"rows":[{"time":"2026-09-29","temperature_2m_max":19,"temperature_2m_min":11,"precipitation_probability_max":10},{"time":"2026-09-30","temperature_2m_max":21,"temperature_2m_min":12,"precipitation_probability_max":40},{"time":"2026-10-01","temperature_2m_max":17,"temperature_2m_min":9,"precipitation_probability_max":80}]}]}}
+],
+"layoutResult ranks named rows by the number that varies most": [
+{"returns":{"figures":[],"charts":[{"kind":"category","key":"results:population","title":"Results · Population","series":{"key":"population","label":"Population"},"rows":[{"label":"Paris","value":2100000},{"label":"Lyon","value":520000},{"label":"Nice","value":340000}]}]}}
+],
+"layoutResult reads an object of numbers as figures when short, bars when long": [
+{"returns":{"figures":[{"key":"USD","value":1.08,"label":"USD"}],"charts":[]}},
+{"returns":{"figures":[{"key":"USD","value":1.08,"label":"USD"},{"key":"GBP","value":0.85,"label":"GBP"},{"key":"JPY","value":160,"label":"JPY"}],"charts":[{"kind":"category","key":"rates","title":"Rates","series":{"key":"value","label":"Rates"},"rows":[{"label":"JPY","value":160},{"label":"USD","value":1.08},{"label":"GBP","value":0.85}]}]}}
+],
+"layoutResult makes no images of the links in a value": [
+{"returns":{"figures":[],"charts":[]}}
+],
+"layoutResult leaves plain text and short lists to the data view": [
+{"returns":{"figures":[],"charts":[]}},
+{"returns":{"figures":[],"charts":[]}}
+],
+"layoutResult titles series by the words they share": [
+{"returns":{"figures":[],"charts":[{"kind":"time","key":"daily:temperature_2m_max+temperature_2m_min","title":"Temperature 2m","x":"time","series":[{"key":"temperature_2m_max","label":"Max","unit":"°C"},{"key":"temperature_2m_min","label":"Min","unit":"°C"}],"rows":[{"time":"2026-09-29","temperature_2m_max":21,"temperature_2m_min":12},{"time":"2026-09-30","temperature_2m_max":24,"temperature_2m_min":14},{"time":"2026-10-01","temperature_2m_max":19,"temperature_2m_min":11}]}]}}
+],
+"layoutResult labels bars by the field that tells rows apart": [
+{"returns":{"figures":[],"charts":[{"kind":"category","key":":importance","title":"Importance","series":{"key":"importance","label":"Importance"},"rows":[{"label":"city","value":0.9},{"label":"town","value":0.53},{"label":"village","value":0.46}]}]}}
+],
+"returned media: image parts, audio keeps its type, bare parts drop, links are not media": [
+{"returns":{"figures":[],"charts":[]}},
+{"returns":{"images":[{"src":"data:image/png;base64,AAAA","alt":"Returned image"}],"audio":[{"src":"data:audio/wav;base64,BBBB","mimeType":"audio/wav"}]}},
+{"returns":true},
+{"returns":{"images":[],"audio":[]}},
+{"returns":false}
+],
+"time formats: hours within a day, dates past it, bare dates read in UTC": [
+{"returns":{"tick":{"hour":"numeric"},"when":{"dateStyle":"medium","timeStyle":"short"}}},
+{"returns":{"tick":{"month":"short","day":"numeric"},"when":{"dateStyle":"medium","timeStyle":"short"}}},
+{"returns":{"tick":{"weekday":"short","timeZone":"UTC"},"when":{"dateStyle":"medium","timeZone":"UTC"}}},
+{"returns":{"tick":{"month":"short","day":"numeric","timeZone":"UTC"},"when":{"dateStyle":"medium","timeZone":"UTC"}}}
+],
+"a direct run shows bytes as media and keeps references for the resolver": [
+{"returns":{"images":[{"src":"data:image/png;base64,abc","alt":"image"}],"audio":[]}},
+{"returns":[{"type":"document","mimeType":"application/pdf","uri":"gs://bucket/a.pdf","metadata":{"caption":"Your card"}}]}
+]
+}

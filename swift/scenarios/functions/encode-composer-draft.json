@@ -1,0 +1,33 @@
+[
+  {
+    "name": "encodeComposerDraft → composerFieldsFromDraft restores text, files, voice",
+    "calls": [
+      {
+        "call": "encodeComposerDraft",
+        "args": [
+          {
+            "text": "  hello stash  ",
+            "pendingFiles": [
+              {
+                "$file": {
+                  "name": "note.txt",
+                  "type": "text/plain",
+                  "text": "xxx"
+                }
+              }
+            ],
+            "pendingVoice": [
+              {
+                "$file": {
+                  "name": "voice.webm",
+                  "type": "audio/webm",
+                  "text": "xx"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,15 @@
+[
+  {
+    "name": "pageToolMismatch names a page tool with no handler, and a handler for no page tool",
+    "calls": [
+      {
+        "call": "pageToolMismatch",
+        "args": [["highlight", "scroll"], ["highlight", "lookup"]]
+      },
+      {
+        "call": "pageToolMismatch",
+        "args": [[], []]
+      }
+    ]
+  }
+]

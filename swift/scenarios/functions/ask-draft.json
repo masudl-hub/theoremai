@@ -1,0 +1,1186 @@
+[
+  {
+    "name": "a draft walks the card: leave it to the agent, go on, then send",
+    "calls": [
+      {
+        "call": "askDraftStart"
+      },
+      {
+        "call": "askDraftQuestion",
+        "args": [
+          {
+            "callId": "call-1",
+            "card": {
+              "title": "Your trip",
+              "questions": [
+                {
+                  "id": "when",
+                  "kind": "select",
+                  "label": "When?",
+                  "options": [
+                    {
+                      "id": "spring",
+                      "label": "Spring"
+                    },
+                    {
+                      "id": "fall",
+                      "label": "Fall"
+                    }
+                  ]
+                },
+                {
+                  "id": "who",
+                  "kind": "textarea",
+                  "label": "Who comes?"
+                }
+              ]
+            },
+            "allows": {
+              "agentDecides": true,
+              "somethingElse": false,
+              "skip": false
+            }
+          },
+          {
+            "step": 0,
+            "answers": {},
+            "files": []
+          }
+        ]
+      },
+      {
+        "call": "askDraftAction",
+        "args": [
+          {
+            "callId": "call-1",
+            "card": {
+              "title": "Your trip",
+              "questions": [
+                {
+                  "id": "when",
+                  "kind": "select",
+                  "label": "When?",
+                  "options": [
+                    {
+                      "id": "spring",
+                      "label": "Spring"
+                    },
+                    {
+                      "id": "fall",
+                      "label": "Fall"
+                    }
+                  ]
+                },
+                {
+                  "id": "who",
+                  "kind": "textarea",
+                  "label": "Who comes?"
+                }
+              ]
+            },
+            "allows": {
+              "agentDecides": true,
+              "somethingElse": false,
+              "skip": false
+            }
+          },
+          {
+            "step": 0,
+            "answers": {},
+            "files": []
+          }
+        ]
+      },
+      {
+        "call": "askDraftAnswer",
+        "args": [
+          {
+            "step": 0,
+            "answers": {},
+            "files": []
+          },
+          {
+            "questionId": "when",
+            "kind": "select",
+            "mode": "answered",
+            "value": ["fall"]
+          }
+        ]
+      },
+      {
+        "call": "askDraftAction",
+        "args": [
+          {
+            "callId": "call-1",
+            "card": {
+              "title": "Your trip",
+              "questions": [
+                {
+                  "id": "when",
+                  "kind": "select",
+                  "label": "When?",
+                  "options": [
+                    {
+                      "id": "spring",
+                      "label": "Spring"
+                    },
+                    {
+                      "id": "fall",
+                      "label": "Fall"
+                    }
+                  ]
+                },
+                {
+                  "id": "who",
+                  "kind": "textarea",
+                  "label": "Who comes?"
+                }
+              ]
+            },
+            "allows": {
+              "agentDecides": true,
+              "somethingElse": false,
+              "skip": false
+            }
+          },
+          {
+            "step": 0,
+            "answers": {
+              "when": {
+                "questionId": "when",
+                "kind": "select",
+                "mode": "answered",
+                "value": ["fall"]
+              }
+            },
+            "files": []
+          }
+        ]
+      },
+      {
+        "call": "askDraftGo",
+        "args": [
+          {
+            "callId": "call-1",
+            "card": {
+              "title": "Your trip",
+              "questions": [
+                {
+                  "id": "when",
+                  "kind": "select",
+                  "label": "When?",
+                  "options": [
+                    {
+                      "id": "spring",
+                      "label": "Spring"
+                    },
+                    {
+                      "id": "fall",
+                      "label": "Fall"
+                    }
+                  ]
+                },
+                {
+                  "id": "who",
+                  "kind": "textarea",
+                  "label": "Who comes?"
+                }
+              ]
+            },
+            "allows": {
+              "agentDecides": true,
+              "somethingElse": false,
+              "skip": false
+            }
+          },
+          {
+            "step": 0,
+            "answers": {
+              "when": {
+                "questionId": "when",
+                "kind": "select",
+                "mode": "answered",
+                "value": ["fall"]
+              }
+            },
+            "files": []
+          },
+          9
+        ]
+      },
+      {
+        "call": "askDraftQuestion",
+        "args": [
+          {
+            "callId": "call-1",
+            "card": {
+              "title": "Your trip",
+              "questions": [
+                {
+                  "id": "when",
+                  "kind": "select",
+                  "label": "When?",
+                  "options": [
+                    {
+                      "id": "spring",
+                      "label": "Spring"
+                    },
+                    {
+                      "id": "fall",
+                      "label": "Fall"
+                    }
+                  ]
+                },
+                {
+                  "id": "who",
+                  "kind": "textarea",
+                  "label": "Who comes?"
+                }
+              ]
+            },
+            "allows": {
+              "agentDecides": true,
+              "somethingElse": false,
+              "skip": false
+            }
+          },
+          {
+            "step": 1,
+            "answers": {
+              "when": {
+                "questionId": "when",
+                "kind": "select",
+                "mode": "answered",
+                "value": ["fall"]
+              }
+            },
+            "files": []
+          }
+        ]
+      },
+      {
+        "call": "askDraftIssues",
+        "args": [
+          {
+            "callId": "call-1",
+            "card": {
+              "title": "Your trip",
+              "questions": [
+                {
+                  "id": "when",
+                  "kind": "select",
+                  "label": "When?",
+                  "options": [
+                    {
+                      "id": "spring",
+                      "label": "Spring"
+                    },
+                    {
+                      "id": "fall",
+                      "label": "Fall"
+                    }
+                  ]
+                },
+                {
+                  "id": "who",
+                  "kind": "textarea",
+                  "label": "Who comes?"
+                }
+              ]
+            },
+            "allows": {
+              "agentDecides": true,
+              "somethingElse": false,
+              "skip": false
+            }
+          },
+          {
+            "step": 1,
+            "answers": {
+              "when": {
+                "questionId": "when",
+                "kind": "select",
+                "mode": "answered",
+                "value": ["fall"]
+              }
+            },
+            "files": []
+          },
+          "who"
+        ]
+      },
+      {
+        "call": "askDraftDecide",
+        "args": [
+          {
+            "callId": "call-1",
+            "card": {
+              "title": "Your trip",
+              "questions": [
+                {
+                  "id": "when",
+                  "kind": "select",
+                  "label": "When?",
+                  "options": [
+                    {
+                      "id": "spring",
+                      "label": "Spring"
+                    },
+                    {
+                      "id": "fall",
+                      "label": "Fall"
+                    }
+                  ]
+                },
+                {
+                  "id": "who",
+                  "kind": "textarea",
+                  "label": "Who comes?"
+                }
+              ]
+            },
+            "allows": {
+              "agentDecides": true,
+              "somethingElse": false,
+              "skip": false
+            }
+          },
+          {
+            "step": 1,
+            "answers": {
+              "when": {
+                "questionId": "when",
+                "kind": "select",
+                "mode": "answered",
+                "value": ["fall"]
+              }
+            },
+            "files": []
+          }
+        ]
+      },
+      {
+        "call": "askDraftAction",
+        "args": [
+          {
+            "callId": "call-1",
+            "card": {
+              "title": "Your trip",
+              "questions": [
+                {
+                  "id": "when",
+                  "kind": "select",
+                  "label": "When?",
+                  "options": [
+                    {
+                      "id": "spring",
+                      "label": "Spring"
+                    },
+                    {
+                      "id": "fall",
+                      "label": "Fall"
+                    }
+                  ]
+                },
+                {
+                  "id": "who",
+                  "kind": "textarea",
+                  "label": "Who comes?"
+                }
+              ]
+            },
+            "allows": {
+              "agentDecides": true,
+              "somethingElse": false,
+              "skip": false
+            }
+          },
+          {
+            "step": 1,
+            "answers": {
+              "when": {
+                "questionId": "when",
+                "kind": "select",
+                "mode": "answered",
+                "value": ["fall"]
+              },
+              "who": {
+                "questionId": "who",
+                "kind": "textarea",
+                "mode": "agent_decides"
+              }
+            },
+            "files": []
+          }
+        ]
+      },
+      {
+        "call": "askDraftIssues",
+        "args": [
+          {
+            "callId": "call-1",
+            "card": {
+              "title": "Your trip",
+              "questions": [
+                {
+                  "id": "when",
+                  "kind": "select",
+                  "label": "When?",
+                  "options": [
+                    {
+                      "id": "spring",
+                      "label": "Spring"
+                    },
+                    {
+                      "id": "fall",
+                      "label": "Fall"
+                    }
+                  ]
+                },
+                {
+                  "id": "who",
+                  "kind": "textarea",
+                  "label": "Who comes?"
+                }
+              ]
+            },
+            "allows": {
+              "agentDecides": true,
+              "somethingElse": false,
+              "skip": false
+            }
+          },
+          {
+            "step": 1,
+            "answers": {
+              "when": {
+                "questionId": "when",
+                "kind": "select",
+                "mode": "answered",
+                "value": ["fall"]
+              },
+              "who": {
+                "questionId": "who",
+                "kind": "textarea",
+                "mode": "agent_decides"
+              }
+            },
+            "files": []
+          }
+        ]
+      },
+      {
+        "call": "askDraftSend",
+        "args": [
+          {
+            "callId": "call-1",
+            "card": {
+              "title": "Your trip",
+              "questions": [
+                {
+                  "id": "when",
+                  "kind": "select",
+                  "label": "When?",
+                  "options": [
+                    {
+                      "id": "spring",
+                      "label": "Spring"
+                    },
+                    {
+                      "id": "fall",
+                      "label": "Fall"
+                    }
+                  ]
+                },
+                {
+                  "id": "who",
+                  "kind": "textarea",
+                  "label": "Who comes?"
+                }
+              ]
+            },
+            "allows": {
+              "agentDecides": true,
+              "somethingElse": false,
+              "skip": false
+            }
+          },
+          {
+            "step": 1,
+            "answers": {
+              "when": {
+                "questionId": "when",
+                "kind": "select",
+                "mode": "answered",
+                "value": ["fall"]
+              },
+              "who": {
+                "questionId": "who",
+                "kind": "textarea",
+                "mode": "agent_decides"
+              }
+            },
+            "files": []
+          }
+        ]
+      },
+      {
+        "call": "askDraftClear",
+        "args": [
+          {
+            "step": 1,
+            "answers": {
+              "when": {
+                "questionId": "when",
+                "kind": "select",
+                "mode": "answered",
+                "value": ["fall"]
+              },
+              "who": {
+                "questionId": "who",
+                "kind": "textarea",
+                "mode": "agent_decides"
+              }
+            },
+            "files": []
+          },
+          "who"
+        ]
+      },
+      {
+        "call": "askSkipped",
+        "args": [
+          {
+            "callId": "call-1",
+            "card": {
+              "title": "Your trip",
+              "questions": [
+                {
+                  "id": "when",
+                  "kind": "select",
+                  "label": "When?",
+                  "options": [
+                    {
+                      "id": "spring",
+                      "label": "Spring"
+                    },
+                    {
+                      "id": "fall",
+                      "label": "Fall"
+                    }
+                  ]
+                },
+                {
+                  "id": "who",
+                  "kind": "textarea",
+                  "label": "Who comes?"
+                }
+              ]
+            },
+            "allows": {
+              "agentDecides": true,
+              "somethingElse": false,
+              "skip": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a draft keeps only the photos an answer names, each numbered by its place",
+    "calls": [
+      {
+        "call": "askDraftUpload",
+        "args": [
+          {
+            "step": 0,
+            "answers": {},
+            "files": []
+          },
+          {
+            "id": "pots",
+            "kind": "media_upload",
+            "label": "Show each pot",
+            "min": 1,
+            "max": 4
+          },
+          [
+            {
+              "$file": {
+                "name": "a.png",
+                "type": "image/png",
+                "text": "x"
+              }
+            },
+            {
+              "$file": {
+                "name": "b.png",
+                "type": "image/png",
+                "text": "x"
+              }
+            },
+            {
+              "$file": {
+                "name": "c.png",
+                "type": "image/png",
+                "text": "x"
+              }
+            }
+          ]
+        ]
+      },
+      {
+        "call": "askDraftAnswer",
+        "args": [
+          {
+            "step": 0,
+            "answers": {
+              "pots": {
+                "questionId": "pots",
+                "kind": "media_upload",
+                "mode": "answered",
+                "value": [
+                  {
+                    "attachment": 0
+                  },
+                  {
+                    "attachment": 1
+                  },
+                  {
+                    "attachment": 2
+                  }
+                ]
+              }
+            },
+            "files": [
+              {
+                "$file": {
+                  "name": "a.png",
+                  "type": "image/png",
+                  "text": "x"
+                }
+              },
+              {
+                "$file": {
+                  "name": "b.png",
+                  "type": "image/png",
+                  "text": "x"
+                }
+              },
+              {
+                "$file": {
+                  "name": "c.png",
+                  "type": "image/png",
+                  "text": "x"
+                }
+              }
+            ]
+          },
+          {
+            "questionId": "pots",
+            "kind": "media_upload",
+            "mode": "answered",
+            "value": [
+              {
+                "attachment": 2
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "askDraftUpload",
+        "args": [
+          {
+            "step": 0,
+            "answers": {
+              "pots": {
+                "questionId": "pots",
+                "kind": "media_upload",
+                "mode": "answered",
+                "value": [
+                  {
+                    "attachment": 0
+                  }
+                ]
+              }
+            },
+            "files": [
+              {
+                "$file": {
+                  "name": "c.png",
+                  "type": "image/png",
+                  "text": "x"
+                }
+              }
+            ]
+          },
+          {
+            "id": "pots",
+            "kind": "media_upload",
+            "label": "Show each pot",
+            "min": 1,
+            "max": 4
+          },
+          [
+            {
+              "$file": {
+                "name": "a.png",
+                "type": "image/png",
+                "text": "x"
+              }
+            }
+          ]
+        ]
+      },
+      {
+        "call": "askDraftClear",
+        "args": [
+          {
+            "step": 0,
+            "answers": {
+              "pots": {
+                "questionId": "pots",
+                "kind": "media_upload",
+                "mode": "answered",
+                "value": [
+                  {
+                    "attachment": 0
+                  },
+                  {
+                    "attachment": 1
+                  }
+                ]
+              }
+            },
+            "files": [
+              {
+                "$file": {
+                  "name": "c.png",
+                  "type": "image/png",
+                  "text": "x"
+                }
+              },
+              {
+                "$file": {
+                  "name": "a.png",
+                  "type": "image/png",
+                  "text": "x"
+                }
+              }
+            ]
+          },
+          "pots"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "without \"You decide\", the main button goes on or sends, and the issues say why not",
+    "calls": [
+      {
+        "call": "askDraftAction",
+        "args": [
+          {
+            "callId": "call-1",
+            "card": {
+              "title": "Your trip",
+              "questions": [
+                {
+                  "id": "when",
+                  "kind": "select",
+                  "label": "When?",
+                  "options": [
+                    {
+                      "id": "spring",
+                      "label": "Spring"
+                    },
+                    {
+                      "id": "fall",
+                      "label": "Fall"
+                    }
+                  ]
+                },
+                {
+                  "id": "who",
+                  "kind": "textarea",
+                  "label": "Who comes?"
+                }
+              ]
+            },
+            "allows": {
+              "agentDecides": false,
+              "somethingElse": false,
+              "skip": false
+            }
+          },
+          {
+            "step": 0,
+            "answers": {},
+            "files": []
+          }
+        ]
+      },
+      {
+        "call": "askDraftIssues",
+        "args": [
+          {
+            "callId": "call-1",
+            "card": {
+              "title": "Your trip",
+              "questions": [
+                {
+                  "id": "when",
+                  "kind": "select",
+                  "label": "When?",
+                  "options": [
+                    {
+                      "id": "spring",
+                      "label": "Spring"
+                    },
+                    {
+                      "id": "fall",
+                      "label": "Fall"
+                    }
+                  ]
+                },
+                {
+                  "id": "who",
+                  "kind": "textarea",
+                  "label": "Who comes?"
+                }
+              ]
+            },
+            "allows": {
+              "agentDecides": false,
+              "somethingElse": false,
+              "skip": false
+            }
+          },
+          {
+            "step": 0,
+            "answers": {},
+            "files": []
+          },
+          "when"
+        ]
+      },
+      {
+        "call": "askDraftAnswer",
+        "args": [
+          {
+            "step": 0,
+            "answers": {},
+            "files": []
+          },
+          {
+            "questionId": "when",
+            "kind": "select",
+            "mode": "answered",
+            "value": ["winter"]
+          }
+        ]
+      },
+      {
+        "call": "askDraftIssues",
+        "args": [
+          {
+            "callId": "call-1",
+            "card": {
+              "title": "Your trip",
+              "questions": [
+                {
+                  "id": "when",
+                  "kind": "select",
+                  "label": "When?",
+                  "options": [
+                    {
+                      "id": "spring",
+                      "label": "Spring"
+                    },
+                    {
+                      "id": "fall",
+                      "label": "Fall"
+                    }
+                  ]
+                },
+                {
+                  "id": "who",
+                  "kind": "textarea",
+                  "label": "Who comes?"
+                }
+              ]
+            },
+            "allows": {
+              "agentDecides": false,
+              "somethingElse": false,
+              "skip": false
+            }
+          },
+          {
+            "step": 0,
+            "answers": {
+              "when": {
+                "questionId": "when",
+                "kind": "select",
+                "mode": "answered",
+                "value": ["winter"]
+              }
+            },
+            "files": []
+          },
+          "when"
+        ]
+      },
+      {
+        "call": "askDraftGo",
+        "args": [
+          {
+            "callId": "call-1",
+            "card": {
+              "title": "Your trip",
+              "questions": [
+                {
+                  "id": "when",
+                  "kind": "select",
+                  "label": "When?",
+                  "options": [
+                    {
+                      "id": "spring",
+                      "label": "Spring"
+                    },
+                    {
+                      "id": "fall",
+                      "label": "Fall"
+                    }
+                  ]
+                },
+                {
+                  "id": "who",
+                  "kind": "textarea",
+                  "label": "Who comes?"
+                }
+              ]
+            },
+            "allows": {
+              "agentDecides": false,
+              "somethingElse": false,
+              "skip": false
+            }
+          },
+          {
+            "step": 0,
+            "answers": {},
+            "files": []
+          },
+          -3
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the person's own words go beside a pick, stand alone without one, and go when blanked",
+    "calls": [
+      {
+        "call": "askWithOwnWords",
+        "args": [
+          {
+            "id": "when",
+            "kind": "select",
+            "label": "When?",
+            "options": [
+              {
+                "id": "spring",
+                "label": "Spring"
+              },
+              {
+                "id": "fall",
+                "label": "Fall"
+              }
+            ]
+          },
+          {
+            "questionId": "when",
+            "kind": "select",
+            "mode": "answered",
+            "value": ["fall"]
+          },
+          "Late fall"
+        ]
+      },
+      {
+        "call": "askOwnWords",
+        "args": [
+          {
+            "questionId": "when",
+            "kind": "select",
+            "mode": "answered",
+            "value": ["fall"],
+            "somethingElse": "Late fall"
+          }
+        ]
+      },
+      {
+        "call": "askWithOwnWords",
+        "args": [
+          {
+            "id": "when",
+            "kind": "select",
+            "label": "When?",
+            "options": [
+              {
+                "id": "spring",
+                "label": "Spring"
+              },
+              {
+                "id": "fall",
+                "label": "Fall"
+              }
+            ]
+          },
+          {
+            "questionId": "when",
+            "kind": "select",
+            "mode": "answered",
+            "value": ["fall"],
+            "somethingElse": "Late fall"
+          },
+          "  "
+        ]
+      },
+      {
+        "call": "askWithOwnWords",
+        "args": [
+          {
+            "id": "when",
+            "kind": "select",
+            "label": "When?",
+            "options": [
+              {
+                "id": "spring",
+                "label": "Spring"
+              },
+              {
+                "id": "fall",
+                "label": "Fall"
+              }
+            ]
+          },
+          {
+            "$undefined": true
+          },
+          "Winter"
+        ]
+      },
+      {
+        "call": "askOwnWords",
+        "args": [
+          {
+            "questionId": "when",
+            "kind": "select",
+            "mode": "something_else",
+            "text": "Winter"
+          }
+        ]
+      },
+      {
+        "call": "askWithOwnWords",
+        "args": [
+          {
+            "id": "when",
+            "kind": "select",
+            "label": "When?",
+            "options": [
+              {
+                "id": "spring",
+                "label": "Spring"
+              },
+              {
+                "id": "fall",
+                "label": "Fall"
+              }
+            ]
+          },
+          {
+            "questionId": "when",
+            "kind": "select",
+            "mode": "something_else",
+            "text": "Winter"
+          },
+          ""
+        ]
+      },
+      {
+        "call": "askWithOwnWords",
+        "args": [
+          {
+            "id": "when",
+            "kind": "select",
+            "label": "When?",
+            "options": [
+              {
+                "id": "spring",
+                "label": "Spring"
+              },
+              {
+                "id": "fall",
+                "label": "Fall"
+              }
+            ]
+          },
+          {
+            "questionId": "when",
+            "kind": "select",
+            "mode": "agent_decides"
+          },
+          ""
+        ]
+      },
+      {
+        "call": "askOwnWords",
+        "args": [
+          {
+            "questionId": "when",
+            "kind": "select",
+            "mode": "agent_decides"
+          }
+        ]
+      },
+      {
+        "call": "askOwnWords"
+      },
+      {
+        "call": "askWithOwnWords",
+        "args": [
+          {
+            "id": "who",
+            "kind": "textarea",
+            "label": "Who comes?"
+          },
+          {
+            "questionId": "who",
+            "kind": "textarea",
+            "mode": "answered",
+            "value": "Two of us"
+          },
+          "ignored"
+        ]
+      },
+      {
+        "call": "askWithOwnWords",
+        "args": [
+          {
+            "id": "who",
+            "kind": "textarea",
+            "label": "Who comes?"
+          },
+          {
+            "$undefined": true
+          },
+          "ignored"
+        ]
+      }
+    ]
+  }
+]

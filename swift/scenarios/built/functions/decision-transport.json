@@ -1,0 +1,81 @@
+{
+"a box question shows the page its image and nothing of its instructions": [
+{"returns":{"type":"decision","identity":{"handle":"jev"},"contract":"pantry.v1","questions":[{"id":"Ginger","type":"box","labels":[]},{"id":"Photo","type":"box","labels":[],"image":"photo"},{"id":"Strip","type":"box","labels":[],"image":"<chart>"},{"id":"Bread","type":"noul","labels":[]}]}}
+],
+"decision wire replies reject a shape the page cannot draw: out-of-range numbers and invalid usage": [
+{"throws":{"name":"TheoremError","message":"the decision failed its wire check: result.answers.q.noul too_big","kind":"bad_response"}},
+{"throws":{"name":"TheoremError","message":"the decision failed its wire check: result.model too_small","kind":"bad_response"}},
+{"throws":{"name":"TheoremError","message":"the decision failed its wire check: result.usage.inputTokens too_small","kind":"bad_response"}},
+{"throws":{"name":"TheoremError","message":"the decision failed its wire check: result.usage.inputTokens invalid_type","kind":"bad_response"}},
+{"throws":{"name":"TheoremError","message":"the decision failed its wire check: result.answers.q.confidence too_big","kind":"bad_response"}},
+{"returns":{"result":{"model":"span","answers":{"q":{"type":"noul","noul":0.5}}}}}
+],
+"createDecisionTransport: describes the profile: good": [
+{"returns":{}},
+{"returns":{"type":"decision","identity":{"handle":"judge"},"contract":"c1","questions":[{"id":"q","type":"choice","labels":["yes","no"]}]},"sent":[{"route":"describe","method":"GET","path":"/api/decision","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"createDecisionTransport: describes the profile: an extra field": [
+{"returns":{}},
+{"returns":{"type":"decision","identity":{"handle":"judge"},"contract":"c1","questions":[{"id":"q","type":"choice","labels":["yes","no"]}]},"sent":[{"route":"describe","method":"GET","path":"/api/decision","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"createDecisionTransport: describes the profile: nothing": [
+{"returns":{}},
+{"throws":{"name":"TheoremError","message":"a line is not JSON","kind":"bad_response"},"sent":[{"route":"describe","method":"GET","path":"/api/decision","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"createDecisionTransport: describes the profile: not JSON": [
+{"returns":{}},
+{"throws":{"name":"TheoremError","message":"a line is not JSON","kind":"bad_response"},"sent":[{"route":"describe","method":"GET","path":"/api/decision","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"createDecisionTransport: describes the profile: the wrong shape": [
+{"returns":{}},
+{"throws":{"name":"TheoremError","message":"the decision description failed its wire check: interface invalid_type","kind":"bad_response"},"sent":[{"route":"describe","method":"GET","path":"/api/decision","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"createDecisionTransport: describes the profile: null": [
+{"returns":{}},
+{"throws":{"name":"TheoremError","message":"the decision description failed its wire check: (root) invalid_type","kind":"bad_response"},"sent":[{"route":"describe","method":"GET","path":"/api/decision","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"createDecisionTransport: describes the profile: a refusal": [
+{"returns":{}},
+{"throws":{"name":"TheoremStreamError","message":"HTTP 503","kind":"unavailable","publicMessage":"The host is down"},"sent":[{"route":"describe","method":"GET","path":"/api/decision","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"createDecisionTransport: describes the profile: a refusal with traces that are not": [
+{"returns":{}},
+{"throws":{"name":"TheoremStreamError","message":"HTTP 503","kind":"unavailable","publicMessage":"The host is down"},"sent":[{"route":"describe","method":"GET","path":"/api/decision","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"createDecisionTransport: describes the profile: a refusal in HTML": [
+{"returns":{}},
+{"throws":{"name":"TheoremStreamError","message":"HTTP 502","kind":"unavailable"},"sent":[{"route":"describe","method":"GET","path":"/api/decision","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"createDecisionTransport: describes the profile: no connection": [
+{"returns":{}},
+{"throws":{"name":"TheoremError","message":"Failed to fetch","kind":"network"},"sent":[{"route":"describe","method":"GET","path":"/api/decision","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"createDecisionTransport: describes the profile: a connection lost inside": [
+{"returns":{}},
+{"throws":{"name":"TheoremError","message":"network lost","kind":"network"},"sent":[{"route":"describe","method":"GET","path":"/api/decision","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"a decision sends its state, its images and its input": [
+{"returns":{}},
+{"returns":{"result":{"model":"span","answers":{"q":{"type":"choice","choice":"yes","confidence":0.9,"probabilities":{"yes":0.9,"no":0.1}},"n":{"type":"noul","noul":0.5}},"usage":{"inputTokens":1,"outputTokens":2}}},"sent":[{"route":"decide","method":"POST","path":"/api/decision/decide","headers":{"content-type":"application/json","x-app":"1"},"credentials":"same-origin","body":{"state":"state"}}]},
+{"returns":{"result":{"model":"span","answers":{"q":{"type":"choice","choice":"yes","confidence":0.9,"probabilities":{"yes":0.9,"no":0.1}},"n":{"type":"noul","noul":0.5}},"usage":{"inputTokens":1,"outputTokens":2}}},"sent":[{"route":"decide","method":"POST","path":"/api/decision/decide","headers":{"content-type":"application/json","x-app":"1"},"credentials":"same-origin","body":{"state":{"a":[1]},"assets":{"pic":{"mimeType":"image/png","data":"aGk="}},"input":{"n":1}}}]}
+],
+"the host’s image keeps its name": [
+{"throws":{"name":"TheoremError","message":"the image a is the host's, so the page's needs another name","kind":"request"}},
+{"returns":{"a":1,"b":2}},
+{},
+{},
+{"returns":{"0":"[","1":"o","2":"b","3":"j","4":"e","5":"c","6":"t","7":" ","8":"U","9":"n","10":"d","11":"e","12":"f","13":"i","14":"n","15":"e","16":"d","17":"]"}}
+],
+"questions are shown without their instructions": [
+{"returns":[{"id":"q","type":"choice","labels":["yes","no"]},{"id":"s","type":"score","labels":["low","mid","high","3",""]},{"id":"b","type":"box","labels":[],"image":"pic"},{"id":"c","type":"box","labels":[]}]},
+{"returns":[]}
+],
+"a failure keeps the trace records it left": [
+{"returns":{"$error":{"name":"TheoremError","message":"x","kind":"busy"}}},
+{"returns":[{"id":"t1"}]},
+{"returns":[]},
+{"returns":[]},
+{"returns":[]},
+{"returns":"text"}
+]
+}

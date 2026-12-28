@@ -1,0 +1,2286 @@
+[
+  {
+    "name": "a pick follows a default that moved, and is kept when it was a choice",
+    "calls": [
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          },
+          {},
+          {
+            "$undefined": true
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          },
+          {
+            "model": "a"
+          },
+          {
+            "$undefined": true
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          },
+          {
+            "model": "a",
+            "effort": "low"
+          },
+          {
+            "$undefined": true
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          },
+          {
+            "model": "a",
+            "effort": "high"
+          },
+          {
+            "$undefined": true
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          },
+          {
+            "model": "b",
+            "effort": "low"
+          },
+          {
+            "$undefined": true
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          },
+          {
+            "model": "gone",
+            "effort": "low"
+          },
+          {
+            "$undefined": true
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          },
+          {
+            "model": "toString",
+            "effort": "constructor"
+          },
+          {
+            "$undefined": true
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "b"
+          },
+          {},
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "b"
+          },
+          {
+            "model": "a"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "b"
+          },
+          {
+            "model": "a",
+            "effort": "low"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "b"
+          },
+          {
+            "model": "a",
+            "effort": "high"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "b"
+          },
+          {
+            "model": "b",
+            "effort": "low"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "b"
+          },
+          {
+            "model": "gone",
+            "effort": "low"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "b"
+          },
+          {
+            "model": "toString",
+            "effort": "constructor"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          },
+          {},
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "b"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          },
+          {
+            "model": "a"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "b"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          },
+          {
+            "model": "a",
+            "effort": "low"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "b"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          },
+          {
+            "model": "a",
+            "effort": "high"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "b"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          },
+          {
+            "model": "b",
+            "effort": "low"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "b"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          },
+          {
+            "model": "gone",
+            "effort": "low"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "b"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          },
+          {
+            "model": "toString",
+            "effort": "constructor"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "b"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "c": {
+                "label": "M",
+                "efforts": {}
+              }
+            }
+          },
+          {},
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "c": {
+                "label": "M",
+                "efforts": {}
+              }
+            }
+          },
+          {
+            "model": "a"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "c": {
+                "label": "M",
+                "efforts": {}
+              }
+            }
+          },
+          {
+            "model": "a",
+            "effort": "low"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "c": {
+                "label": "M",
+                "efforts": {}
+              }
+            }
+          },
+          {
+            "model": "a",
+            "effort": "high"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "c": {
+                "label": "M",
+                "efforts": {}
+              }
+            }
+          },
+          {
+            "model": "b",
+            "effort": "low"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "c": {
+                "label": "M",
+                "efforts": {}
+              }
+            }
+          },
+          {
+            "model": "gone",
+            "effort": "low"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "c": {
+                "label": "M",
+                "efforts": {}
+              }
+            }
+          },
+          {
+            "model": "toString",
+            "effort": "constructor"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {}
+          },
+          {},
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {}
+          },
+          {
+            "model": "a"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {}
+          },
+          {
+            "model": "a",
+            "effort": "low"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {}
+          },
+          {
+            "model": "a",
+            "effort": "high"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {}
+          },
+          {
+            "model": "b",
+            "effort": "low"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {}
+          },
+          {
+            "model": "gone",
+            "effort": "low"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {}
+          },
+          {
+            "model": "toString",
+            "effort": "constructor"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          },
+          {},
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          },
+          {
+            "model": "a"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          },
+          {
+            "model": "a",
+            "effort": "low"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          },
+          {
+            "model": "a",
+            "effort": "high"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          },
+          {
+            "model": "b",
+            "effort": "low"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          },
+          {
+            "model": "gone",
+            "effort": "low"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      },
+      {
+        "call": "followGenerationDefaults",
+        "args": [
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          },
+          {
+            "model": "toString",
+            "effort": "constructor"
+          },
+          {
+            "models": {
+              "a": {
+                "label": "M",
+                "efforts": {
+                  "low": {
+                    "label": "low"
+                  },
+                  "high": {
+                    "label": "high"
+                  }
+                },
+                "defaultEffort": "low"
+              },
+              "b": {
+                "label": "M",
+                "efforts": {
+                  "high": {
+                    "label": "high"
+                  },
+                  "low": {
+                    "label": "low"
+                  }
+                },
+                "defaultEffort": "high"
+              }
+            },
+            "defaultModel": "a"
+          }
+        ]
+      }
+    ]
+  }
+]

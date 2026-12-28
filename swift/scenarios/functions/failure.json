@@ -1,0 +1,760 @@
+[
+  {
+    "name": "clientFailure words a failure of each kind for the person",
+    "calls": [
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "config",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "request",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "conflict",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "not_found",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "input",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "action",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "auth",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "rate_limit",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "busy",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "unsupported",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "unavailable",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "bad_response",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "network",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "timeout",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "safety",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "blocked",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "declined",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "failed",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "internal",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "cancelled",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "from": "host",
+              "kind": "auth",
+              "publicMessage": "The host says so"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "from": "host",
+              "kind": "busy",
+              "publicMessage": "The host says so"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "from": "host",
+              "kind": "internal",
+              "publicMessage": "The host says so"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "name": "TypeError",
+              "message": "Failed to fetch"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "name": "TypeError",
+              "message": "x is not a function"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "name": "AbortError",
+              "message": "stopped"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$error": {
+              "name": "TimeoutError",
+              "message": "slow"
+            }
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": ["just text"]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "$undefined": true
+          }
+        ]
+      },
+      {
+        "call": "clientFailure",
+        "args": [null]
+      },
+      {
+        "call": "clientFailure",
+        "args": [
+          {
+            "kind": "auth"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "turnFailure words a failure of each kind for the person",
+    "calls": [
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "config",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "request",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "conflict",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "not_found",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "input",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "action",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "auth",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "rate_limit",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "busy",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "unsupported",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "unavailable",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "bad_response",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "network",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "timeout",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "safety",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "blocked",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "declined",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "failed",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "internal",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "kind": "cancelled",
+              "message": "raw detail"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "from": "host",
+              "kind": "auth",
+              "publicMessage": "The host says so"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "from": "host",
+              "kind": "busy",
+              "publicMessage": "The host says so"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "from": "host",
+              "kind": "internal",
+              "publicMessage": "The host says so"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "name": "TypeError",
+              "message": "Failed to fetch"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "name": "TypeError",
+              "message": "x is not a function"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "name": "AbortError",
+              "message": "stopped"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "name": "TimeoutError",
+              "message": "slow"
+            }
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": ["just text"]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$undefined": true
+          }
+        ]
+      },
+      {
+        "call": "turnFailure",
+        "args": [null]
+      },
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "kind": "auth"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a turn the person stopped is not a failure to show",
+    "calls": [
+      {
+        "call": "turnFailure",
+        "args": [
+          {
+            "$error": {
+              "name": "Error",
+              "message": "x"
+            }
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "$aborted": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a host failure is told apart",
+    "calls": [
+      {
+        "call": "isTheoremStreamError",
+        "args": [
+          {
+            "$error": {
+              "from": "host",
+              "kind": "auth",
+              "publicMessage": "a"
+            }
+          }
+        ]
+      },
+      {
+        "call": "isTheoremStreamError",
+        "args": [
+          {
+            "$error": {
+              "kind": "auth",
+              "message": "a"
+            }
+          }
+        ]
+      },
+      {
+        "call": "isTheoremStreamError",
+        "args": [null]
+      },
+      {
+        "call": "hostError",
+        "args": [{}, "unavailable"]
+      },
+      {
+        "call": "hostError",
+        "args": [
+          {
+            "error": "  "
+          },
+          "unavailable"
+        ]
+      },
+      {
+        "call": "hostError",
+        "args": [
+          {
+            "error": "Down",
+            "errorKind": "busy"
+          },
+          "unavailable"
+        ]
+      },
+      {
+        "call": "hostError",
+        "args": [
+          {
+            "error": "Down",
+            "errorInternal": "Down"
+          },
+          "unavailable"
+        ]
+      },
+      {
+        "call": "hostError",
+        "args": [
+          {
+            "error": "Down",
+            "errorInternal": "pg: refused",
+            "errorCopy": {
+              "key": "session.turn_ended"
+            }
+          },
+          "unavailable"
+        ]
+      }
+    ]
+  }
+]

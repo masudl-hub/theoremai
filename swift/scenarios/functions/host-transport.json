@@ -1,0 +1,1126 @@
+[
+  {
+    "name": "a page sees the tools a host allows and has, of the kinds a page can call",
+    "calls": [
+      {
+        "call": "hostInterface",
+        "args": [
+          {
+            "id": "h",
+            "tools": {
+              "allow": ["look_up", "gone", "odd"]
+            }
+          },
+          {
+            "$tools": {
+              "look_up": {
+                "type": "function",
+                "name": "look_up",
+                "description": "Looks up",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    },
+                    "after": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["q"]
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              },
+              "odd": {
+                "type": "builtin",
+                "name": "look_up",
+                "description": "Looks up",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    },
+                    "after": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["q"]
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "hostInterface",
+        "args": [
+          {
+            "id": "h",
+            "tools": {
+              "allow": ["look_up", "gone", "odd"]
+            }
+          },
+          {
+            "$tools": {
+              "look_up": {
+                "type": "function",
+                "name": "look_up",
+                "description": "Looks up",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    },
+                    "after": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["q"]
+                },
+                "outputSchema": {
+                  "type": "object"
+                },
+                "after": true
+              },
+              "odd": {
+                "type": "builtin",
+                "name": "look_up",
+                "description": "Looks up",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    },
+                    "after": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["q"]
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "hostInterface",
+        "args": [
+          {
+            "id": "h",
+            "tools": {
+              "allow": ["look_up", "gone", "odd"]
+            }
+          },
+          {
+            "$tools": {
+              "look_up": {
+                "type": "http",
+                "name": "look_up",
+                "description": "Looks up",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    },
+                    "after": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["q"]
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              },
+              "odd": {
+                "type": "builtin",
+                "name": "look_up",
+                "description": "Looks up",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    },
+                    "after": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["q"]
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "hostInterface",
+        "args": [
+          {
+            "id": "h",
+            "tools": {
+              "allow": ["look_up", "gone", "odd"]
+            }
+          },
+          {
+            "$tools": {
+              "look_up": {
+                "type": "mcp",
+                "name": "look_up",
+                "description": "Looks up",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    },
+                    "after": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["q"]
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              },
+              "odd": {
+                "type": "builtin",
+                "name": "look_up",
+                "description": "Looks up",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    },
+                    "after": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["q"]
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "hostInterface",
+        "args": [
+          {
+            "id": "h",
+            "tools": {
+              "allow": ["look_up", "gone", "odd"]
+            }
+          },
+          {
+            "$tools": {
+              "look_up": {
+                "type": "function",
+                "name": "look_up",
+                "description": "Looks up",
+                "access": "read-write",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    },
+                    "after": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["q"]
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              },
+              "odd": {
+                "type": "builtin",
+                "name": "look_up",
+                "description": "Looks up",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    },
+                    "after": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["q"]
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "hostInterface",
+        "args": [
+          {
+            "id": "h",
+            "tools": {
+              "allow": ["look_up", "gone", "odd"]
+            },
+            "observability": {
+              "record": true
+            }
+          },
+          {
+            "$tools": {
+              "look_up": {
+                "type": "function",
+                "name": "look_up",
+                "description": "Looks up",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    },
+                    "after": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["q"]
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              },
+              "odd": {
+                "type": "builtin",
+                "name": "look_up",
+                "description": "Looks up",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    },
+                    "after": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["q"]
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "hostInterface",
+        "args": [
+          {
+            "id": "h",
+            "tools": {
+              "allow": ["look_up", "gone", "odd"]
+            },
+            "observability": {
+              "record": true
+            }
+          },
+          {
+            "$tools": {
+              "look_up": {
+                "type": "function",
+                "name": "look_up",
+                "description": "Looks up",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    },
+                    "after": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["q"]
+                },
+                "outputSchema": {
+                  "type": "object"
+                },
+                "after": true
+              },
+              "odd": {
+                "type": "builtin",
+                "name": "look_up",
+                "description": "Looks up",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    },
+                    "after": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["q"]
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "hostInterface",
+        "args": [
+          {
+            "id": "h",
+            "tools": {
+              "allow": ["look_up", "gone", "odd"]
+            },
+            "observability": {
+              "record": true
+            }
+          },
+          {
+            "$tools": {
+              "look_up": {
+                "type": "http",
+                "name": "look_up",
+                "description": "Looks up",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    },
+                    "after": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["q"]
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              },
+              "odd": {
+                "type": "builtin",
+                "name": "look_up",
+                "description": "Looks up",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    },
+                    "after": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["q"]
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "hostInterface",
+        "args": [
+          {
+            "id": "h",
+            "tools": {
+              "allow": ["look_up", "gone", "odd"]
+            },
+            "observability": {
+              "record": true
+            }
+          },
+          {
+            "$tools": {
+              "look_up": {
+                "type": "mcp",
+                "name": "look_up",
+                "description": "Looks up",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    },
+                    "after": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["q"]
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              },
+              "odd": {
+                "type": "builtin",
+                "name": "look_up",
+                "description": "Looks up",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    },
+                    "after": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["q"]
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "hostInterface",
+        "args": [
+          {
+            "id": "h",
+            "tools": {
+              "allow": ["look_up", "gone", "odd"]
+            },
+            "observability": {
+              "record": true
+            }
+          },
+          {
+            "$tools": {
+              "look_up": {
+                "type": "function",
+                "name": "look_up",
+                "description": "Looks up",
+                "access": "read-write",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    },
+                    "after": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["q"]
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              },
+              "odd": {
+                "type": "builtin",
+                "name": "look_up",
+                "description": "Looks up",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "q": {
+                      "type": "string"
+                    },
+                    "after": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["q"]
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "createHostTransport: describes the profile: good",
+    "endpoint": "/api/host",
+    "answers": {
+      "describe": {
+        "json": {
+          "interface": {
+            "type": "host",
+            "id": "tools",
+            "tools": [
+              {
+                "name": "lookup",
+                "description": "Looks up",
+                "kind": "function",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object"
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createHostTransport: describes the profile: an extra field",
+    "endpoint": "/api/host",
+    "answers": {
+      "describe": {
+        "json": {
+          "interface": {
+            "type": "host",
+            "id": "tools",
+            "tools": [
+              {
+                "name": "lookup",
+                "description": "Looks up",
+                "kind": "function",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object"
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              }
+            ]
+          },
+          "later": 1
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createHostTransport: describes the profile: nothing",
+    "endpoint": "/api/host",
+    "answers": {
+      "describe": {
+        "text": "",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createHostTransport: describes the profile: not JSON",
+    "endpoint": "/api/host",
+    "answers": {
+      "describe": {
+        "text": "<html>502</html>",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createHostTransport: describes the profile: the wrong shape",
+    "endpoint": "/api/host",
+    "answers": {
+      "describe": {
+        "json": {
+          "x": 1
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createHostTransport: describes the profile: null",
+    "endpoint": "/api/host",
+    "answers": {
+      "describe": {
+        "json": null
+      }
+    },
+    "calls": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createHostTransport: describes the profile: a refusal",
+    "endpoint": "/api/host",
+    "answers": {
+      "describe": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createHostTransport: describes the profile: a refusal with traces that are not",
+    "endpoint": "/api/host",
+    "answers": {
+      "describe": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable",
+          "traces": [1]
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createHostTransport: describes the profile: a refusal in HTML",
+    "endpoint": "/api/host",
+    "answers": {
+      "describe": {
+        "status": 502,
+        "text": "<html>",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createHostTransport: describes the profile: no connection",
+    "endpoint": "/api/host",
+    "answers": {
+      "describe": {
+        "fail": "Failed to fetch"
+      }
+    },
+    "calls": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createHostTransport: describes the profile: a connection lost inside",
+    "endpoint": "/api/host",
+    "answers": {
+      "describe": {
+        "text": "{\"a",
+        "fail": "network lost"
+      }
+    },
+    "calls": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "a call streams, a gate is answered without its replay, and a page answers",
+    "endpoint": "/api/host",
+    "answers": {
+      "call": {
+        "lines": [
+          {
+            "type": "text",
+            "text": "a"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      "invoke": {
+        "lines": [
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      "page-result": {
+        "json": {
+          "ok": true
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "call",
+        "on": "t",
+        "args": [
+          {
+            "name": "lookup",
+            "input": {
+              "q": 1
+            }
+          },
+          {
+            "$told": "line"
+          }
+        ]
+      },
+      {
+        "call": "invoke",
+        "on": "t",
+        "args": [
+          {
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "approve",
+            "replay": {
+              "name": "lookup",
+              "input": {
+                "secret": 1
+              }
+            }
+          },
+          {
+            "$told": "line"
+          }
+        ]
+      },
+      {
+        "call": "pageResult",
+        "on": "t",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "o",
+            "output": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a call that is refused, and one that is cut",
+    "endpoint": "/api/host",
+    "answers": {
+      "call": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      "invoke": {
+        "lines": [
+          {
+            "type": "text",
+            "text": "a"
+          }
+        ],
+        "fail": "lost"
+      }
+    },
+    "calls": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "call",
+        "on": "t",
+        "args": [
+          {
+            "name": "x",
+            "input": 1
+          },
+          {
+            "$told": "line"
+          }
+        ]
+      },
+      {
+        "call": "invoke",
+        "on": "t",
+        "args": [
+          {
+            "gateId": "g",
+            "operationId": "o",
+            "decision": "deny"
+          },
+          {
+            "$told": "line"
+          }
+        ]
+      }
+    ]
+  }
+]

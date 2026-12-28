@@ -1,0 +1,14 @@
+{
+"pendingAttachmentsToFiles restores bytes and name/mime": [
+{"returns":[{"name":"probe.bin","type":"application/octet-stream","size":5}]}
+],
+"files become base64 with a type, whatever their bytes and names": [
+{"returns":[]},
+{"returns":[{"name":"a.txt","mimeType":"text/plain","data":"aGk="},{"name":"no-type","mimeType":"application/octet-stream","data":""},{"name":"é 👩‍👩‍👧.txt","mimeType":"text/plain","data":"w7Hwn5GL"},{"name":"b.bin","mimeType":"application/octet-stream","data":"AP/+gAA="}]},
+{"returns":[{"name":"a.txt","mimeType":"text/plain","sizeBytes":2},{"name":"","mimeType":"application/octet-stream","sizeBytes":0}]}
+],
+"kept files open again as they were": [
+{"returns":[{"name":"a.txt","mimeType":"text/plain","sizeBytes":2}]},
+{"returns":[]}
+]
+}

@@ -1,0 +1,5 @@
+{
+"encodeComposerDraft → composerFieldsFromDraft restores text, files, voice": [
+{"returns":{"text":"hello stash","files":[{"name":"note.txt","type":"text/plain","size":3}],"voice":[{"name":"voice.webm","type":"audio/webm","size":2}]}}
+]
+}

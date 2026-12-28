@@ -1,0 +1,87 @@
+[
+  {
+    "name": "records come in order, each listener hears each one, and one that left hears none",
+    "calls": [
+      {
+        "call": "createTraceFeed",
+        "as": "feed"
+      },
+      {
+        "call": "records",
+        "on": "feed"
+      },
+      {
+        "call": "subscribe",
+        "on": "feed",
+        "args": [
+          {
+            "$told": "one"
+          }
+        ]
+      },
+      {
+        "call": "push",
+        "on": "feed",
+        "args": [
+          {
+            "id": "t1"
+          }
+        ]
+      },
+      {
+        "call": "subscribe",
+        "on": "feed",
+        "args": [
+          {
+            "$told": "two"
+          }
+        ]
+      },
+      {
+        "call": "push",
+        "on": "feed",
+        "args": [
+          {
+            "id": "t2"
+          }
+        ]
+      },
+      {
+        "call": "records",
+        "on": "feed"
+      }
+    ]
+  },
+  {
+    "name": "a recording opens with its records",
+    "calls": [
+      {
+        "call": "recordedFeed",
+        "args": [
+          [
+            {
+              "id": "t1"
+            },
+            {
+              "id": "t1"
+            }
+          ]
+        ],
+        "as": "feed"
+      },
+      {
+        "call": "records",
+        "on": "feed"
+      },
+      {
+        "call": "recordedFeed",
+        "args": [[]],
+        "as": "none"
+      },
+      {
+        "call": "records",
+        "on": "none"
+      }
+    ]
+  }
+]

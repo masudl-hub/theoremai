@@ -1,0 +1,738 @@
+[
+  {
+    "name": "a box question shows the page its image and nothing of its instructions",
+    "calls": [
+      {
+        "call": "decisionInterface",
+        "args": [
+          {
+            "identity": {
+              "handle": "jev"
+            },
+            "decision": {
+              "contract": "pantry.v1"
+            },
+            "inputs": {
+              "state": "json"
+            }
+          },
+          {
+            "Ginger": {
+              "type": "box",
+              "instructions": "Where is <ginger> in `photo`?"
+            },
+            "Photo": {
+              "type": "box",
+              "instructions": "Where is the ginger?",
+              "image": "photo"
+            },
+            "Strip": {
+              "type": "box",
+              "instructions": "Where is the apple?",
+              "image": "<chart>"
+            },
+            "Bread": {
+              "type": "noul",
+              "instructions": "Is there bread in `photo`?"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "decision wire replies reject a shape the page cannot draw: out-of-range numbers and invalid usage",
+    "calls": [
+      {
+        "call": "readDecisionReply",
+        "args": [
+          {
+            "result": {
+              "model": "span",
+              "answers": {
+                "q": {
+                  "type": "noul",
+                  "noul": 2
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "readDecisionReply",
+        "args": [
+          {
+            "result": {
+              "model": "",
+              "answers": {
+                "q": {
+                  "type": "noul",
+                  "noul": 0.5
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "readDecisionReply",
+        "args": [
+          {
+            "result": {
+              "model": "span",
+              "answers": {
+                "q": {
+                  "type": "noul",
+                  "noul": 0.5
+                }
+              },
+              "usage": {
+                "inputTokens": -1,
+                "outputTokens": 2
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "readDecisionReply",
+        "args": [
+          {
+            "result": {
+              "model": "span",
+              "answers": {
+                "q": {
+                  "type": "noul",
+                  "noul": 0.5
+                }
+              },
+              "usage": {
+                "inputTokens": 1.5,
+                "outputTokens": 2
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "readDecisionReply",
+        "args": [
+          {
+            "result": {
+              "model": "span",
+              "answers": {
+                "q": {
+                  "type": "choice",
+                  "choice": "yes",
+                  "confidence": 1.2,
+                  "probabilities": {
+                    "yes": 1
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "readDecisionReply",
+        "args": [
+          {
+            "result": {
+              "model": "span",
+              "answers": {
+                "q": {
+                  "type": "noul",
+                  "noul": 0.5
+                }
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "createDecisionTransport: describes the profile: good",
+    "endpoint": "/api/decision",
+    "answers": {
+      "describe": {
+        "json": {
+          "interface": {
+            "type": "decision",
+            "identity": {
+              "handle": "judge"
+            },
+            "contract": "c1",
+            "questions": [
+              {
+                "id": "q",
+                "type": "choice",
+                "labels": ["yes", "no"]
+              }
+            ]
+          }
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createDecisionTransport: describes the profile: an extra field",
+    "endpoint": "/api/decision",
+    "answers": {
+      "describe": {
+        "json": {
+          "interface": {
+            "type": "decision",
+            "identity": {
+              "handle": "judge"
+            },
+            "contract": "c1",
+            "questions": [
+              {
+                "id": "q",
+                "type": "choice",
+                "labels": ["yes", "no"]
+              }
+            ]
+          },
+          "later": 1
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createDecisionTransport: describes the profile: nothing",
+    "endpoint": "/api/decision",
+    "answers": {
+      "describe": {
+        "text": "",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createDecisionTransport: describes the profile: not JSON",
+    "endpoint": "/api/decision",
+    "answers": {
+      "describe": {
+        "text": "<html>502</html>",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createDecisionTransport: describes the profile: the wrong shape",
+    "endpoint": "/api/decision",
+    "answers": {
+      "describe": {
+        "json": {
+          "x": 1
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createDecisionTransport: describes the profile: null",
+    "endpoint": "/api/decision",
+    "answers": {
+      "describe": {
+        "json": null
+      }
+    },
+    "calls": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createDecisionTransport: describes the profile: a refusal",
+    "endpoint": "/api/decision",
+    "answers": {
+      "describe": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createDecisionTransport: describes the profile: a refusal with traces that are not",
+    "endpoint": "/api/decision",
+    "answers": {
+      "describe": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable",
+          "traces": [1]
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createDecisionTransport: describes the profile: a refusal in HTML",
+    "endpoint": "/api/decision",
+    "answers": {
+      "describe": {
+        "status": 502,
+        "text": "<html>",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createDecisionTransport: describes the profile: no connection",
+    "endpoint": "/api/decision",
+    "answers": {
+      "describe": {
+        "fail": "Failed to fetch"
+      }
+    },
+    "calls": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "createDecisionTransport: describes the profile: a connection lost inside",
+    "endpoint": "/api/decision",
+    "answers": {
+      "describe": {
+        "text": "{\"a",
+        "fail": "network lost"
+      }
+    },
+    "calls": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "describe",
+        "on": "t"
+      }
+    ]
+  },
+  {
+    "name": "a decision sends its state, its images and its input",
+    "endpoint": "/api/decision",
+    "answers": {
+      "decide": {
+        "json": {
+          "result": {
+            "model": "span",
+            "answers": {
+              "q": {
+                "type": "choice",
+                "choice": "yes",
+                "confidence": 0.9,
+                "probabilities": {
+                  "yes": 0.9,
+                  "no": 0.1
+                }
+              },
+              "n": {
+                "type": "noul",
+                "noul": 0.5
+              }
+            },
+            "usage": {
+              "inputTokens": 1,
+              "outputTokens": 2
+            }
+          }
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision/",
+            "headers": {
+              "x-app": "1"
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "decide",
+        "on": "t",
+        "args": ["state"]
+      },
+      {
+        "call": "decide",
+        "on": "t",
+        "args": [
+          {
+            "a": [1]
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "pic": {
+              "mimeType": "image/png",
+              "data": "aGk="
+            }
+          },
+          {
+            "n": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the host’s image keeps its name",
+    "calls": [
+      {
+        "call": "decisionAssets",
+        "args": [
+          {
+            "a": {
+              "mimeType": "image/png",
+              "data": "x"
+            }
+          },
+          {
+            "a": {
+              "mimeType": "image/png",
+              "data": "y"
+            }
+          }
+        ]
+      },
+      {
+        "call": "decisionAssets",
+        "args": [
+          {
+            "a": 1
+          },
+          {
+            "b": 2
+          }
+        ]
+      },
+      {
+        "call": "decisionAssets",
+        "args": [
+          {
+            "$undefined": true
+          },
+          {
+            "$undefined": true
+          }
+        ]
+      },
+      {
+        "call": "decisionAssets",
+        "args": [{}, {}]
+      },
+      {
+        "call": "decisionAssets",
+        "args": [
+          {},
+          {
+            "toString": 1
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "questions are shown without their instructions",
+    "calls": [
+      {
+        "call": "questionViews",
+        "args": [
+          {
+            "q": {
+              "type": "choice",
+              "instructions": "secret",
+              "criteria": {
+                "yes": "If so",
+                "no": "If not"
+              }
+            },
+            "s": {
+              "type": "score",
+              "instructions": "secret",
+              "criteria": [
+                "low",
+                ["mid", "x"],
+                {
+                  "high": 1
+                },
+                [],
+                ""
+              ]
+            },
+            "b": {
+              "type": "box",
+              "instructions": "secret",
+              "image": "pic"
+            },
+            "c": {
+              "type": "box",
+              "instructions": "secret"
+            }
+          }
+        ]
+      },
+      {
+        "call": "questionViews",
+        "args": [{}]
+      }
+    ]
+  },
+  {
+    "name": "a failure keeps the trace records it left",
+    "calls": [
+      {
+        "call": "withFailedTraces",
+        "args": [
+          {
+            "$error": {
+              "kind": "busy",
+              "message": "x"
+            }
+          },
+          [
+            {
+              "id": "t1"
+            }
+          ]
+        ],
+        "as": "err"
+      },
+      {
+        "call": "failedTraces",
+        "args": [
+          {
+            "$kept": "err"
+          }
+        ]
+      },
+      {
+        "call": "failedTraces",
+        "args": [
+          {
+            "$error": {
+              "kind": "busy",
+              "message": "x"
+            }
+          }
+        ]
+      },
+      {
+        "call": "failedTraces",
+        "args": [null]
+      },
+      {
+        "call": "failedTraces",
+        "args": ["text"]
+      },
+      {
+        "call": "withFailedTraces",
+        "args": [
+          "text",
+          [
+            {
+              "id": "t"
+            }
+          ]
+        ]
+      }
+    ]
+  }
+]

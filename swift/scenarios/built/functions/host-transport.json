@@ -1,0 +1,69 @@
+{
+"a page sees the tools a host allows and has, of the kinds a page can call": [
+{"returns":{"type":"host","id":"h","tools":[{"name":"look_up","description":"Looks up","kind":"function","access":"read-only","permission":"auto","inputSchema":{"type":"object","properties":{"q":{"type":"string"},"after":{"type":"string"}},"required":["q"]},"outputSchema":{"type":"object"}}]}},
+{"returns":{"type":"host","id":"h","tools":[{"name":"look_up","description":"Looks up","kind":"function","access":"read-only","permission":"auto","inputSchema":{"type":"object","properties":{"q":{"type":"string"}},"required":["q"]},"outputSchema":{"type":"object"}}]}},
+{"returns":{"type":"host","id":"h","tools":[{"name":"look_up","description":"Looks up","kind":"http","access":"read-only","permission":"auto","inputSchema":{"type":"object","properties":{"q":{"type":"string"},"after":{"type":"string"}},"required":["q"]},"outputSchema":{"type":"object"}}]}},
+{"returns":{"type":"host","id":"h","tools":[{"name":"look_up","description":"Looks up","kind":"mcp","access":"read-only","permission":"auto","inputSchema":{"type":"object","properties":{"q":{"type":"string"},"after":{"type":"string"}},"required":["q"]},"outputSchema":{"type":"object"}}]}},
+{"returns":{"type":"host","id":"h","tools":[{"name":"look_up","description":"Looks up","kind":"function","access":"read-write","permission":"auto","inputSchema":{"type":"object","properties":{"q":{"type":"string"},"after":{"type":"string"}},"required":["q"]},"outputSchema":{"type":"object"}}]}},
+{"returns":{"type":"host","id":"h","tools":[{"name":"look_up","description":"Looks up","kind":"function","access":"read-only","permission":"auto","inputSchema":{"type":"object","properties":{"q":{"type":"string"},"after":{"type":"string"}},"required":["q"]},"outputSchema":{"type":"object"}}],"observability":{"record":false}}},
+{"returns":{"type":"host","id":"h","tools":[{"name":"look_up","description":"Looks up","kind":"function","access":"read-only","permission":"auto","inputSchema":{"type":"object","properties":{"q":{"type":"string"}},"required":["q"]},"outputSchema":{"type":"object"}}],"observability":{"record":false}}},
+{"returns":{"type":"host","id":"h","tools":[{"name":"look_up","description":"Looks up","kind":"http","access":"read-only","permission":"auto","inputSchema":{"type":"object","properties":{"q":{"type":"string"},"after":{"type":"string"}},"required":["q"]},"outputSchema":{"type":"object"}}],"observability":{"record":false}}},
+{"returns":{"type":"host","id":"h","tools":[{"name":"look_up","description":"Looks up","kind":"mcp","access":"read-only","permission":"auto","inputSchema":{"type":"object","properties":{"q":{"type":"string"},"after":{"type":"string"}},"required":["q"]},"outputSchema":{"type":"object"}}],"observability":{"record":false}}},
+{"returns":{"type":"host","id":"h","tools":[{"name":"look_up","description":"Looks up","kind":"function","access":"read-write","permission":"auto","inputSchema":{"type":"object","properties":{"q":{"type":"string"},"after":{"type":"string"}},"required":["q"]},"outputSchema":{"type":"object"}}],"observability":{"record":false}}}
+],
+"createHostTransport: describes the profile: good": [
+{"returns":{}},
+{"returns":{"type":"host","id":"tools","tools":[{"name":"lookup","description":"Looks up","kind":"function","access":"read-only","permission":"auto","inputSchema":{"type":"object"},"outputSchema":{"type":"object"}}]},"sent":[{"route":"describe","method":"GET","path":"/api/host","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"createHostTransport: describes the profile: an extra field": [
+{"returns":{}},
+{"returns":{"type":"host","id":"tools","tools":[{"name":"lookup","description":"Looks up","kind":"function","access":"read-only","permission":"auto","inputSchema":{"type":"object"},"outputSchema":{"type":"object"}}]},"sent":[{"route":"describe","method":"GET","path":"/api/host","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"createHostTransport: describes the profile: nothing": [
+{"returns":{}},
+{"throws":{"name":"TheoremError","message":"a line is not JSON","kind":"bad_response"},"sent":[{"route":"describe","method":"GET","path":"/api/host","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"createHostTransport: describes the profile: not JSON": [
+{"returns":{}},
+{"throws":{"name":"TheoremError","message":"a line is not JSON","kind":"bad_response"},"sent":[{"route":"describe","method":"GET","path":"/api/host","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"createHostTransport: describes the profile: the wrong shape": [
+{"returns":{}},
+{"throws":{"name":"TheoremError","message":"the host description failed its wire check: interface invalid_type","kind":"bad_response"},"sent":[{"route":"describe","method":"GET","path":"/api/host","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"createHostTransport: describes the profile: null": [
+{"returns":{}},
+{"throws":{"name":"TheoremError","message":"the host description failed its wire check: (root) invalid_type","kind":"bad_response"},"sent":[{"route":"describe","method":"GET","path":"/api/host","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"createHostTransport: describes the profile: a refusal": [
+{"returns":{}},
+{"throws":{"name":"TheoremStreamError","message":"HTTP 503","kind":"unavailable","publicMessage":"The host is down"},"sent":[{"route":"describe","method":"GET","path":"/api/host","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"createHostTransport: describes the profile: a refusal with traces that are not": [
+{"returns":{}},
+{"throws":{"name":"TheoremStreamError","message":"HTTP 503","kind":"unavailable","publicMessage":"The host is down"},"sent":[{"route":"describe","method":"GET","path":"/api/host","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"createHostTransport: describes the profile: a refusal in HTML": [
+{"returns":{}},
+{"throws":{"name":"TheoremStreamError","message":"HTTP 502","kind":"unavailable"},"sent":[{"route":"describe","method":"GET","path":"/api/host","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"createHostTransport: describes the profile: no connection": [
+{"returns":{}},
+{"throws":{"name":"TheoremError","message":"Failed to fetch","kind":"network"},"sent":[{"route":"describe","method":"GET","path":"/api/host","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"createHostTransport: describes the profile: a connection lost inside": [
+{"returns":{}},
+{"throws":{"name":"TheoremError","message":"network lost","kind":"network"},"sent":[{"route":"describe","method":"GET","path":"/api/host","headers":{"content-type":"application/json"},"credentials":"same-origin"}]}
+],
+"a call streams, a gate is answered without its replay, and a page answers": [
+{"returns":{}},
+{"told":[{"line":{"type":"text","text":"a"}},{"line":{"type":"done","stop":{"kind":"completed"}}}],"sent":[{"route":"call","method":"POST","path":"/api/host/call","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"name":"lookup","input":{"q":1}}}]},
+{"told":[{"line":{"type":"done","stop":{"kind":"completed"}}}],"sent":[{"route":"invoke","method":"POST","path":"/api/host/invoke","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"gateId":"g","operationId":"o","decision":"approve"}}]},
+{"sent":[{"route":"page-result","method":"POST","path":"/api/host/page-result","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"callId":"c","operationId":"o","output":1}}]}
+],
+"a call that is refused, and one that is cut": [
+{"returns":{}},
+{"throws":{"name":"TheoremStreamError","message":"HTTP 503","kind":"unavailable","publicMessage":"The host is down"},"sent":[{"route":"call","method":"POST","path":"/api/host/call","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"name":"x","input":1}}]},
+{"throws":{"name":"TheoremError","message":"lost","kind":"network"},"told":[{"line":{"type":"text","text":"a"}}],"sent":[{"route":"invoke","method":"POST","path":"/api/host/invoke","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"gateId":"g","operationId":"o","decision":"deny"}}]}
+]
+}

@@ -1,0 +1,31 @@
+[
+  {
+    "name": "encodeComposerDraft → composerFieldsFromDraft restores text, files, voice",
+    "calls": [
+      {
+        "call": "composerFieldsFromDraft",
+        "args": [
+          {
+            "text": "hello stash",
+            "attachments": [
+              {
+                "name": "note.txt",
+                "mimeType": "text/plain",
+                "sizeBytes": 3,
+                "data": "CQgH"
+              }
+            ],
+            "voice": [
+              {
+                "name": "voice.webm",
+                "mimeType": "audio/webm",
+                "sizeBytes": 2,
+                "data": "BAU="
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

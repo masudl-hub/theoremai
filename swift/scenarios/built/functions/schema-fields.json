@@ -1,0 +1,121 @@
+{
+"schemaControl picks the input each field type asks for": [
+{"returns":{"kind":"choice","options":["c","f"],"isMenu":false}},
+{"returns":{"kind":"choice","options":["a","b","c","d","e","f"],"isMenu":true}},
+{"returns":{"kind":"range","min":1,"max":10}},
+{"returns":{"kind":"number","isInteger":false,"min":-90,"max":90}},
+{"returns":{"kind":"switch"}},
+{"returns":{"kind":"date"}},
+{"returns":{"kind":"text","isLong":true,"type":"text"}},
+{"returns":{"kind":"choices","options":["x","y"]}},
+{"returns":{"kind":"words"}},
+{"returns":{"kind":"rows","item":{"type":"object","properties":{}}}},
+{"returns":{"kind":"group","schema":{"type":"object","properties":{"a":{"type":"string"}}}}},
+{"returns":{"kind":"json"}},
+{"returns":{"kind":"number","isInteger":false}}
+],
+"schemaFields labels by title, else the key in words, and marks required": [
+{"returns":[{"key":"country_code","label":"Country code","description":"ISO code","isRequired":false,"control":{"kind":"text","isLong":false,"type":"text"}},{"key":"q","label":"Query","isRequired":true,"control":{"kind":"text","isLong":false,"type":"text"}}]}
+],
+"sampleFromSchema fills required fields, preferring declared examples": [
+{"returns":{"city":"Paris","days":1}}
+],
+"withField drops an emptied optional field; missingFields names required gaps by path": [
+{"returns":{"a":1}},
+{"returns":["City","Where › Lat"]},
+{"returns":[]}
+],
+"sampleFromSchema fills an optional field only when the schema gives an example": [
+{"returns":{"q":"Paris","limit":5}}
+],
+"a field of several shapes picks one, labelled by its title or its one key": [
+{"returns":{"kind":"branches","branches":[{"label":"Create","key":"create","body":{"type":"object","properties":{"title":{"type":"string"}},"required":["title"]}},{"label":"Remove","key":"delete","body":{"type":"string"}}],"isMenu":false}},
+{"returns":{"label":"Remove","key":"delete","body":{"type":"string"}}},
+{}
+],
+"shapes told apart by a constant are picked by it, and the constant is not a field": [
+{"returns":{"kind":"branches","branches":[{"label":"Pin","key":"k","is":"pin","body":{"type":"object","properties":{"at":{"type":"string"}},"required":["at"]}},{"label":"Drop","key":"k","is":"drop","body":{"type":"object","properties":{},"required":[]}}],"isMenu":false}},
+{"returns":{"at":"noon"}},
+{"returns":{"at":"noon","k":"pin"}},
+{"returns":{"at":"example","k":"pin"}}
+],
+"a request of several shapes starts at the first one, and what it lacks follows the one picked": [
+{"returns":{"action":{"create":{"title":"example"}}}},
+{"returns":["Action › Title"]},
+{"returns":["Action"]},
+{"returns":[]},
+{"returns":["Action"]},
+{"returns":{"create":{"title":"example"}}},
+{"returns":["Create › Title"]},
+{"returns":["Remove"]}
+],
+"a field that takes null reads as its other shape, and null is a value, not a gap": [
+{"returns":[{"key":"schedule","label":"Schedule","description":"When it runs","isRequired":true,"isNullable":true,"control":{"kind":"group","schema":{"type":"object","properties":{"at":{"type":"string"}},"required":["at"],"description":"When it runs"}}}]},
+{"returns":[]},
+{"returns":["Schedule"]},
+{"returns":["Schedule › At"]},
+{"returns":{"schedule":{"at":"example"}}},
+{"returns":{"schedule":null}},
+{"returns":{}},
+{"returns":[{"key":"n","label":"N","isRequired":false,"isNullable":true,"control":{"kind":"number","isInteger":false}}]},
+{"returns":[{"key":"n","label":"N","isRequired":false,"control":{"kind":"number","isInteger":false}}]}
+],
+"a required field of no known shape starts empty, so the form says it is missing": [
+{"returns":{}},
+{"returns":["Blob"]},
+{"returns":{"kind":"json"}}
+],
+"a blank row and a branch as a field": [
+{"returns":{"a":"example","n":1,"o":true}},
+{"returns":{}},
+{"returns":{}},
+{"returns":{"kind":"branches","branches":[{"label":"A","key":"kind","is":"a","body":{"type":"object","properties":{"n":{"type":"number"}},"required":["n"]}},{"label":"B","key":"kind","is":"b","body":{"type":"object","properties":{"t":{"type":"string"}},"required":["t"]}}],"isMenu":false}},
+{"returns":{"kind":"branches","branches":[{"label":"A","key":"kind","is":"a","body":{"type":"object","properties":{"n":{"type":"number"}},"required":["n"]}},{"label":"B","key":"kind","is":"b","body":{"type":"object","properties":{"t":{"type":"string"}},"required":["t"]}}],"isMenu":false}},
+{"returns":{"key":"kind","label":"A","isRequired":true,"control":{"kind":"group","schema":{"type":"object","properties":{"n":{"type":"number"}},"required":["n"]}}}},
+{"returns":{"key":"kind","label":"A","isRequired":true,"control":{"kind":"group","schema":{"type":"object","properties":{"n":{"type":"number"}},"required":["n"]}}}},
+{"returns":{"t":"example","kind":"b"}},
+{"returns":{"label":"B","key":"kind","is":"b","body":{"type":"object","properties":{"t":{"type":"string"}},"required":["t"]}}},
+{},
+{}
+],
+"a schema that is odd still makes a form": [
+{"returns":[]},
+{"returns":[]},
+{"returns":[]},
+{"returns":[]},
+{"returns":[]},
+{"returns":[]},
+{"returns":[]},
+{"returns":[]},
+{"returns":[]},
+{"returns":[]},
+{"returns":[]},
+{"returns":{"kind":"json"}},
+{"returns":{"kind":"json"}},
+{"returns":{"kind":"group","schema":{"type":"object","properties":{}}}},
+{"returns":{"kind":"text","isLong":false,"type":"text"}},
+{"returns":{"kind":"text","isLong":false,"type":"text"}},
+{"returns":{"kind":"text","isLong":false,"type":"text"}},
+{"returns":{"kind":"json"}},
+{"returns":{"kind":"json"}},
+{"returns":{"kind":"json"}},
+{"returns":{"kind":"group","schema":{"type":"object","properties":{"a":true}}}},
+{"returns":{"kind":"json"}},
+{"returns":{}},
+{"returns":{}},
+{"returns":{}},
+{"returns":{}},
+{"returns":{}},
+{"returns":{}},
+{"returns":{}},
+{"returns":{}},
+{"returns":{}},
+{"returns":{}},
+{"returns":{}}
+],
+"a field set to nothing leaves the row": [
+{"returns":{}},
+{"returns":{"a":1,"b":null}},
+{"returns":{"a":1,"__proto__x":2}}
+]
+}

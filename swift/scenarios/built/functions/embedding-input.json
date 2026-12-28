@@ -1,0 +1,105 @@
+{
+"the embedding request is held to the profile as the kernel holds it": [
+{"returns":{"ok":true,"inputs":["a","b"]}},
+{"returns":{"ok":false,"reason":"invalid_json"}},
+{"returns":{"ok":false,"reason":"invalid_json"}},
+{"returns":{"ok":false,"reason":"no_inputs"}},
+{"returns":{"ok":false,"reason":"empty_input","index":1,"inputs":["a","  "]}},
+{"returns":{"ok":false,"reason":"empty_input","index":0,"inputs":[{"parts":[]}]}},
+{"returns":{"ok":false,"reason":"text_off","index":0,"inputs":["a"]}},
+{"returns":{"ok":false,"reason":"attachments","issues":[{"code":"attachments_not_accepted","params":{"channel":"attachment"}}],"inputs":[{"parts":[{"type":"media","mimeType":"image/png","data":"AAA="}]}]}},
+{"returns":{"ok":true,"inputs":[{"parts":[{"type":"media","mimeType":"image/png","data":"AAA="}]}]}},
+{"returns":{"ok":false,"reason":"attachments","issues":[{"code":"too_many_files","params":{"maxFiles":1}}],"inputs":[{"parts":[{"type":"media","mimeType":"image/png","data":"AAA="},{"type":"media","mimeType":"image/png","data":"AAA="}]}]}},
+{"returns":{"ok":false,"reason":"attachments","issues":[{"code":"file_too_large","params":{"maxBytes":4}},{"code":"turn_too_large","params":{"maxTurnBytes":4}}],"inputs":[{"parts":[{"type":"media","mimeType":"image/png","data":"AAAAAAAA"}]}]}},
+{"returns":{"ok":false,"reason":"attachments","issues":[{"code":"mime_not_allowed","params":{"mimeType":"text/plain","channel":"attachment"}}],"inputs":[{"parts":[{"type":"media","mimeType":"text/plain","data":"AAA="}]}]}},
+{"returns":{"ok":false,"reason":"invalid_json"}},
+{"returns":{"ok":false,"reason":"empty_input","index":1,"inputs":["a",""]}}
+],
+"fields round-trip an input, and refuse one with two text parts": [
+{"returns":{"text":"plain","media":[]}},
+{"returns":{"text":"with","media":[{"type":"media","mimeType":"image/png","data":"AAA="}]}},
+{"returns":"plain"},
+{"returns":{"parts":[{"type":"text","text":"with"},{"type":"media","mimeType":"image/png","data":"AAA="}]}},
+{"returns":{"parts":[{"type":"media","mimeType":"image/png","data":"AAA="}]}},
+{"returns":null}
+],
+"text splits into trimmed documents at the chosen separator": [
+{"returns":["one, two\nthree\n  \nfour"]},
+{"returns":["one, two","three","four"]},
+{"returns":["one, two\nthree","four"]},
+{"returns":["a","b"]},
+{"returns":["one","two\nthree\n  \nfour"]},
+{"returns":["a","b"]},
+{"returns":["a"]},
+{"returns":[]}
+],
+"text files are read as words; other files are media": [
+{"returns":true},
+{"returns":true},
+{"returns":true},
+{"returns":false},
+{"returns":false}
+],
+"documents batch as the fewest requests the profile allows": [
+{"returns":[["a","b","c"]]},
+{"returns":[["a","b"],["c"]]},
+{"returns":[["a",{"parts":[{"type":"media","mimeType":"image/png","data":"AAAA"}]},"b",{"parts":[{"type":"media","mimeType":"image/png","data":"AA=="}]}],[{"parts":[{"type":"media","mimeType":"image/png","data":"AA=="}]}]]},
+{"returns":[["a","b"],["c"]]},
+{"returns":[["a"],[{"parts":[{"type":"media","mimeType":"image/png","data":"AAAAAAAA"}]}],["b"]]},
+{"returns":[]}
+],
+"usage adds across requests": [
+{"returns":{"inputTokens":3}},
+{"returns":{"inputTokens":7,"costUsd":0.5,"estimated":true}},
+{}
+],
+"vectors compare by cosine, and matches rank only at the query width": [
+{"returns":1},
+{"returns":-1},
+{"returns":0},
+{"returns":[{"index":1,"score":0.9950371902099893},{"index":0,"score":0},{"index":3,"score":-1}]}
+],
+"the interface holds the profile's inputs to its default model's limits": [
+{"returns":{"ok":false,"reason":"attachments","issues":[{"code":"too_many_of_kind","params":{"maxFiles":6,"kind":"image"}}],"inputs":[{"parts":[{"type":"media","mimeType":"image/png","data":"AA=="},{"type":"media","mimeType":"image/png","data":"AA=="},{"type":"media","mimeType":"image/png","data":"AA=="},{"type":"media","mimeType":"image/png","data":"AA=="},{"type":"media","mimeType":"image/png","data":"AA=="},{"type":"media","mimeType":"image/png","data":"AA=="},{"type":"media","mimeType":"image/png","data":"AA=="}]}]}}
+],
+"text is read as inputs only when it is a list of them": [
+{},
+{},
+{"returns":"hello"},
+{},
+{},
+{},
+{},
+{},
+{"returns":{"parts":[{"type":"text","text":"a"}]}},
+{},
+{},
+{},
+{},
+{},
+{"returns":["a","b"]},
+{"returns":[]},
+{},
+{},
+{},
+{},
+{"returns":[{"parts":[{"type":"text","text":"a"}]},"b"]},
+{}
+],
+"an input reads as fields and back": [
+{"returns":{"text":"a","media":[]}},
+{"returns":{"text":"","media":[]}},
+{"returns":{"text":"","media":[]}},
+{"returns":{"text":"a","media":[]}},
+{"returns":null},
+{"returns":{"text":"","media":[{"type":"media","mimeType":"image/png","data":"aGk="}]}},
+{"returns":""},
+{"returns":"a"}
+],
+"usage adds up, and an estimate stays one": [
+{},
+{"returns":{"inputTokens":1}},
+{"returns":{"costUsd":0.1}},
+{"returns":{"inputTokens":3,"costUsd":0.30000000000000004,"estimated":true}}
+]
+}

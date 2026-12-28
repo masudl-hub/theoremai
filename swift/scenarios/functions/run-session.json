@@ -1,0 +1,3385 @@
+[
+  {
+    "name": "whether the host keeps the conversation",
+    "calls": [
+      {
+        "call": "keepsConversation",
+        "args": [
+          {
+            "$iface": "text"
+          }
+        ]
+      },
+      {
+        "call": "keepsConversation",
+        "args": [
+          {
+            "$iface": "hosted"
+          }
+        ]
+      },
+      {
+        "call": "keepsConversation",
+        "args": [
+          {
+            "$iface": "limited"
+          }
+        ]
+      },
+      {
+        "call": "keepsConversation",
+        "args": [
+          {
+            "$iface": "redacting25"
+          }
+        ]
+      },
+      {
+        "call": "keepsConversation",
+        "args": [
+          {
+            "$iface": "voice"
+          }
+        ]
+      },
+      {
+        "call": "keepsConversation",
+        "args": [
+          {
+            "$iface": "asking"
+          }
+        ]
+      },
+      {
+        "call": "keepsConversation",
+        "args": [
+          {
+            "$iface": "askingHosted"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a message sent alone: it is answered (text)",
+    "answers": {
+      "turn": {
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "text",
+            "text": "Hello"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "streamInterfaceTurn",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": null,
+              "awaitingTool": null,
+              "assistantEvents": [],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            },
+            "onUserBlocks": {
+              "$told": "posted"
+            },
+            "text": "hi",
+            "pendingFiles": [],
+            "pendingVoice": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a message sent alone: the host never says it has it (text)",
+    "answers": {
+      "turn": {
+        "lines": [
+          {
+            "type": "text",
+            "text": "Hello"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "streamInterfaceTurn",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": null,
+              "awaitingTool": null,
+              "assistantEvents": [],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            },
+            "onUserBlocks": {
+              "$told": "posted"
+            },
+            "text": "hi",
+            "pendingFiles": [],
+            "pendingVoice": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a message sent alone: it is cut inside (text)",
+    "answers": {
+      "turn": {
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "text",
+            "text": "Hello"
+          }
+        ],
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "streamInterfaceTurn",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": null,
+              "awaitingTool": null,
+              "assistantEvents": [],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            },
+            "onUserBlocks": {
+              "$told": "posted"
+            },
+            "text": "hi",
+            "pendingFiles": [],
+            "pendingVoice": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a message sent alone: refused (text)",
+    "answers": {
+      "turn": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "streamInterfaceTurn",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": null,
+              "awaitingTool": null,
+              "assistantEvents": [],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            },
+            "onUserBlocks": {
+              "$told": "posted"
+            },
+            "text": "hi",
+            "pendingFiles": [],
+            "pendingVoice": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a message sent alone: a broken line is left out (text)",
+    "answers": {
+      "turn": {
+        "text": "{\"type\": \"conversation\", \"ref\": \"ref-1\", \"posted\": true}\n{\"type\":\"text\"}\n{\"type\": \"text\", \"text\": \"Hello\"}\n{\"type\": \"done\", \"stop\": {\"kind\": \"completed\"}}\n",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "streamInterfaceTurn",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": null,
+              "awaitingTool": null,
+              "assistantEvents": [],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            },
+            "onUserBlocks": {
+              "$told": "posted"
+            },
+            "text": "hi",
+            "pendingFiles": [],
+            "pendingVoice": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a message sent alone: it is answered (hosted)",
+    "answers": {
+      "turn": {
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "text",
+            "text": "Hello"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "streamInterfaceTurn",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": null,
+              "awaitingTool": null,
+              "assistantEvents": [],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            },
+            "onUserBlocks": {
+              "$told": "posted"
+            },
+            "text": "hi",
+            "pendingFiles": [],
+            "pendingVoice": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a message sent alone: the host never says it has it (hosted)",
+    "answers": {
+      "turn": {
+        "lines": [
+          {
+            "type": "text",
+            "text": "Hello"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "streamInterfaceTurn",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": null,
+              "awaitingTool": null,
+              "assistantEvents": [],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            },
+            "onUserBlocks": {
+              "$told": "posted"
+            },
+            "text": "hi",
+            "pendingFiles": [],
+            "pendingVoice": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a message sent alone: it is cut inside (hosted)",
+    "answers": {
+      "turn": {
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "text",
+            "text": "Hello"
+          }
+        ],
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "streamInterfaceTurn",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": null,
+              "awaitingTool": null,
+              "assistantEvents": [],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            },
+            "onUserBlocks": {
+              "$told": "posted"
+            },
+            "text": "hi",
+            "pendingFiles": [],
+            "pendingVoice": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a message sent alone: refused (hosted)",
+    "answers": {
+      "turn": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "streamInterfaceTurn",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": null,
+              "awaitingTool": null,
+              "assistantEvents": [],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            },
+            "onUserBlocks": {
+              "$told": "posted"
+            },
+            "text": "hi",
+            "pendingFiles": [],
+            "pendingVoice": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a message sent alone: a broken line is left out (hosted)",
+    "answers": {
+      "turn": {
+        "text": "{\"type\": \"conversation\", \"ref\": \"ref-1\", \"posted\": true}\n{\"type\":\"text\"}\n{\"type\": \"text\", \"text\": \"Hello\"}\n{\"type\": \"done\", \"stop\": {\"kind\": \"completed\"}}\n",
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "streamInterfaceTurn",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": null,
+              "awaitingTool": null,
+              "assistantEvents": [],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            },
+            "onUserBlocks": {
+              "$told": "posted"
+            },
+            "text": "hi",
+            "pendingFiles": [],
+            "pendingVoice": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "files and voice notes go with it, and what the profile refuses does not leave",
+    "answers": {
+      "turn": {
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "text",
+            "text": "Hello"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "streamInterfaceTurn",
+        "args": [
+          {
+            "iface": {
+              "$iface": "photos"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": null,
+              "awaitingTool": null,
+              "assistantEvents": [],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            },
+            "onUserBlocks": {
+              "$told": "posted"
+            },
+            "text": "look",
+            "pendingFiles": [
+              {
+                "$file": {
+                  "name": "a.png",
+                  "type": "image/png",
+                  "text": "hi"
+                }
+              }
+            ],
+            "pendingVoice": []
+          }
+        ]
+      },
+      {
+        "call": "streamInterfaceTurn",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": null,
+              "awaitingTool": null,
+              "assistantEvents": [],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            },
+            "onUserBlocks": {
+              "$told": "posted"
+            },
+            "text": "look",
+            "pendingFiles": [
+              {
+                "$file": {
+                  "name": "a.exe",
+                  "type": "application/x-msdownload",
+                  "text": "hi"
+                }
+              }
+            ],
+            "pendingVoice": []
+          }
+        ]
+      },
+      {
+        "call": "streamInterfaceTurn",
+        "args": [
+          {
+            "iface": {
+              "$iface": "voice"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": null,
+              "awaitingTool": null,
+              "assistantEvents": [],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            },
+            "onUserBlocks": {
+              "$told": "posted"
+            },
+            "text": "",
+            "pendingFiles": [],
+            "pendingVoice": [
+              {
+                "$file": {
+                  "name": "v.m4a",
+                  "type": "audio/mp4",
+                  "text": "hi"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "call": "streamInterfaceTurn",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": null,
+              "awaitingTool": null,
+              "assistantEvents": [],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            },
+            "onUserBlocks": {
+              "$told": "posted"
+            },
+            "text": "  ",
+            "pendingFiles": [],
+            "pendingVoice": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a conversation the host lost is sent again with the page’s own",
+    "answers": {
+      "turn": {
+        "status": 404,
+        "json": {
+          "error": "Gone",
+          "errorKind": "not_found",
+          "errorCopy": {
+            "key": "session.conversation_unknown"
+          }
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "streamInterfaceTurn",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": null,
+              "awaitingTool": null,
+              "assistantEvents": [],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            },
+            "onUserBlocks": {
+              "$told": "posted"
+            },
+            "text": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "transcript": [
+              {
+                "id": "u",
+                "kind": "user-text",
+                "text": "before"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a message while a call waits is refused, or walks away from it",
+    "answers": {
+      "turn": {
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "text",
+            "text": "Hello"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "streamInterfaceTurn",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            },
+            "onUserBlocks": {
+              "$told": "posted"
+            },
+            "text": "hi",
+            "pendingFiles": [],
+            "pendingVoice": []
+          }
+        ]
+      },
+      {
+        "call": "streamInterfaceTurn",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            },
+            "onUserBlocks": {
+              "$told": "posted"
+            },
+            "text": "hi",
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "walkAway": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a kept draft is sent as it was",
+    "answers": {
+      "turn": {
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          },
+          {
+            "type": "text",
+            "text": "Hello"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "streamInterfaceDraftTurn",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": null,
+              "awaitingTool": null,
+              "assistantEvents": [],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            },
+            "onUserBlocks": {
+              "$told": "posted"
+            },
+            "draft": {
+              "text": "kept"
+            }
+          }
+        ]
+      },
+      {
+        "call": "streamInterfaceDraftTurn",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": null,
+              "awaitingTool": null,
+              "assistantEvents": [],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            },
+            "onUserBlocks": {
+              "$told": "posted"
+            },
+            "draft": {}
+          }
+        ]
+      },
+      {
+        "call": "streamInterfaceDraftTurn",
+        "args": [
+          {
+            "iface": {
+              "$iface": "photos"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": null,
+              "awaitingTool": null,
+              "assistantEvents": [],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            },
+            "onUserBlocks": {
+              "$told": "posted"
+            },
+            "draft": {
+              "text": "pic",
+              "attachments": [
+                {
+                  "name": "a.png",
+                  "mimeType": "image/png",
+                  "sizeBytes": 2,
+                  "data": "aGk="
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a gate is answered: it goes on",
+    "answers": {
+      "invoke": {
+        "lines": [
+          {
+            "type": "text",
+            "text": "Hello"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      }
+    },
+    "calls": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "resolution": {
+              "action": "allow"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "resolution": {
+              "action": "allow_always"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "resolution": {
+              "action": "deny"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "resolution": {
+              "action": "auth",
+              "secret": "k"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "resolution": {
+              "action": "auth"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "resolution": {
+              "action": "page",
+              "page": {
+                "output": 1
+              }
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "resolution": {
+              "action": "page",
+              "page": {
+                "unanswered": true
+              }
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a gate is answered: refused",
+    "answers": {
+      "invoke": {
+        "status": 503,
+        "json": {
+          "error": "The host is down",
+          "errorKind": "unavailable"
+        }
+      }
+    },
+    "calls": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "resolution": {
+              "action": "allow"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "resolution": {
+              "action": "allow_always"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "resolution": {
+              "action": "deny"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "resolution": {
+              "action": "auth",
+              "secret": "k"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "resolution": {
+              "action": "auth"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "resolution": {
+              "action": "page",
+              "page": {
+                "output": 1
+              }
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "resolution": {
+              "action": "page",
+              "page": {
+                "unanswered": true
+              }
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a gate is answered: cut",
+    "answers": {
+      "invoke": {
+        "lines": [
+          {
+            "type": "text",
+            "text": "Hello"
+          }
+        ],
+        "fail": "lost"
+      }
+    },
+    "calls": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "resolution": {
+              "action": "allow"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "resolution": {
+              "action": "allow_always"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "resolution": {
+              "action": "deny"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "resolution": {
+              "action": "auth",
+              "secret": "k"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "resolution": {
+              "action": "auth"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "resolution": {
+              "action": "page",
+              "page": {
+                "output": 1
+              }
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": {
+                "operationId": "op1",
+                "name": "lookup",
+                "callId": "c1",
+                "arguments": {
+                  "q": 1
+                },
+                "gateKind": "permission",
+                "permission": "always_confirm"
+              },
+              "awaitingTool": null,
+              "assistantEvents": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "arguments": {
+                      "q": 1
+                    },
+                    "stepId": "step-1"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "name": "lookup",
+                    "callId": "c1",
+                    "operationId": "op1",
+                    "at": 0,
+                    "phase": "gate",
+                    "gate": {
+                      "kind": "permission",
+                      "tool": "lookup",
+                      "permission": "always_confirm"
+                    }
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "gate"
+                  },
+                  "tools": {
+                    "builtins": [],
+                    "gated": ["lookup"],
+                    "visible": ["lookup"],
+                    "executable": ["lookup"],
+                    "wire": []
+                  }
+                }
+              ],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {
+              "conversation": "ref-1"
+            },
+            "resolution": {
+              "action": "page",
+              "page": {
+                "unanswered": true
+              }
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "no gate waits, so nothing is sent",
+    "calls": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "resumeInterfaceTool",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "session": {
+              "history": [],
+              "sessionPermissions": [],
+              "gatedTool": null,
+              "awaitingTool": null,
+              "assistantEvents": [],
+              "pendingUserDraft": null,
+              "promotedToolIds": []
+            },
+            "scope": {},
+            "resolution": {
+              "action": "allow"
+            },
+            "view": {
+              "blocks": {
+                "$told": "blocks"
+              },
+              "skipped": {
+                "$told": "skipped"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

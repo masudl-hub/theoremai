@@ -1,0 +1,11 @@
+{
+"audio-level calculates RMS and scales levels within bounds": [
+{"returns":0},
+{"returns":0},
+{"returns":0},
+{"returns":0},
+{"returns":0.5},
+{"returns":1},
+{"returns":0}
+]
+}

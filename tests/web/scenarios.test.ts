@@ -1,6 +1,7 @@
 import { assertEquals } from '@std/assert';
 import {
   readChatScenarios,
+  readFunctionScenarios,
   readInterfaces,
   readLiveScenarios,
   type ScenarioFile,
@@ -8,6 +9,7 @@ import {
 } from '../scenarios/files.ts';
 import { scenarioInterfaces } from '../scenarios/interfaces.ts';
 import { playChat } from '../scenarios/play-chat.ts';
+import { playFunctions } from '../scenarios/play-functions.ts';
 import { playLive } from '../scenarios/play-live.ts';
 
 const interfaces = await readInterfaces();
@@ -17,7 +19,7 @@ Deno.test('swift/scenarios/interfaces.json is what the profiles make (`deno task
 });
 
 async function testAll<Scenario extends { name: string }>(
-  folder: 'chat' | 'live',
+  folder: 'chat' | 'live' | 'functions',
   files: ScenarioFile<Scenario>[],
   play: (scenario: Scenario) => Promise<{ failures: string[]; trace: unknown[] }>,
 ): Promise<void> {
@@ -41,3 +43,7 @@ async function testAll<Scenario extends { name: string }>(
 
 await testAll('chat', await readChatScenarios(), (scenario) => playChat(scenario, interfaces));
 await testAll('live', await readLiveScenarios(), playLive);
+await testAll('functions', await readFunctionScenarios(), async (scenario) => ({
+  failures: [],
+  trace: await playFunctions(scenario, interfaces),
+}));

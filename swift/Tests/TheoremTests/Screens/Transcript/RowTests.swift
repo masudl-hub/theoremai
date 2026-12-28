@@ -181,6 +181,44 @@ private let prose =
     try draw("body-large", [Rows.reply(body: "[\(body)]")], growth: 1.9)
   }
 
+  /// What a picture is called: `more` is what its block says of it.
+  @Test(arguments: [
+    (more: "", large: false, name: LabelKey.transcriptGeneratedImage),
+    (more: "", large: true, name: .transcriptGeneratedImage),
+    (more: #","fromTool":true"#, large: false, name: .transcriptImage),
+    (more: #","sent":true"#, large: true, name: .transcriptImage),
+    (more: #","description":"  ""#, large: true, name: .transcriptGeneratedImage),
+  ]) func aPictureIsCalledByWhereItComesFrom(_ more: String, _ large: Bool, _ name: LabelKey) throws
+  {
+    #expect(try pictureNames(more, large: large).contains(words(name)))
+  }
+
+  @Test(arguments: [false, true]) func aPictureIsCalledByWhatItShows(_ large: Bool) throws {
+    for more in ["", #","fromTool":true"#] {
+      let names = try pictureNames(
+        more + #","description":" A fern at the window ""#, large: large)
+      #expect(names.contains("A fern at the window"))
+      #expect(!names.contains(words(.transcriptOpenGeneratedImage)))
+      #expect(!names.contains(words(.transcriptGeneratedImage)))
+    }
+  }
+
+  private func pictureNames(_ more: String, large: Bool) throws -> [String] {
+    let part = Rows.part(
+      "gallery", key: "g",
+      #""blocks":[{"kind":"media","id":"4","mimeType":"image/png","data":"\#(picture)"\#(more)}]"#)
+    var look = ChatTranscriptLook()
+    look.showsLargePictures = large
+    let kit = TranscriptCalls().kit(
+      actions: ChatTranscriptActions(), slots: ChatTranscriptSlots(), look: look, agent: nil,
+      blocks: [])
+    let stage = Stage(width: 390, height: 700) {
+      TranscriptRows(rows: [Rows.reply(body: "[\(part)]")], kit: kit)
+    }
+    stage.settle(0.4)
+    return stage.elements.map(\.label)
+  }
+
   @Test func failedTurnsSayWhy() throws {
     try draw(
       "failed",

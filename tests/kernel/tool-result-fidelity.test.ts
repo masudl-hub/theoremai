@@ -63,7 +63,7 @@ Deno.test('tool-result fidelity round-trip: project → adapters keep media part
   ]);
 });
 
-Deno.test('projectForModel: the model reads bytes without the sent mark or metadata, and no reference', () => {
+Deno.test('projectForModel: the model reads bytes without the sent mark, description or metadata, and no reference', () => {
   const uri = 'gs://bucket/card.pdf';
   const projected = projectForModel(visible, {
     finding: 'card',
@@ -75,7 +75,13 @@ Deno.test('projectForModel: the model reads bytes without the sent mark or metad
         sent: true,
         metadata: { alt: 'Card art' },
       },
-      { type: 'document', mimeType: 'application/pdf', uri, metadata: { caption: 'Your card' } },
+      {
+        type: 'document',
+        mimeType: 'application/pdf',
+        uri,
+        description: 'A library card',
+        metadata: { caption: 'Your card' },
+      },
     ],
   });
   assertEquals(projected.parts, [{ type: 'image', mimeType: 'image/png', data: 'abc' }]);
@@ -87,7 +93,13 @@ Deno.test('projectForModel: the model reads bytes without the sent mark or metad
       sent: true,
       metadata: { alt: 'Card art' },
     },
-    { type: 'document', mimeType: 'application/pdf', uri, metadata: { caption: 'Your card' } },
+    {
+      type: 'document',
+      mimeType: 'application/pdf',
+      uri,
+      description: 'A library card',
+      metadata: { caption: 'Your card' },
+    },
   ]);
   assertEquals(formatToolResult(projected).includes(uri), false);
   const historyMsg = {
@@ -105,6 +117,7 @@ Deno.test('projectForModel: the model reads bytes without the sent mark or metad
     assertEquals(wire.includes(uri), false);
     assertEquals(wire.includes('"sent"'), false);
     assertEquals(wire.includes('Your card'), false);
+    assertEquals(wire.includes('A library card'), false);
     assertEquals(wire.includes('Card art'), false);
   }
 });

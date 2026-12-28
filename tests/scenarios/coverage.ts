@@ -225,10 +225,15 @@ export const NOT_CALLED: Record<string, string> = {
   LiveSessionClient: 'Every live scenario runs on one.',
   createLiveCallController: 'Every live scenario of a whole call runs on the controller it makes.',
   CHAT_LINES: 'The `$lines` mark hands it to each function that reads a stream.',
-  TurnClockKeeper: 'Every chat-view scenario reads the times it keeps.',
   startLiveVideoCapture:
     'It draws pictures from a browser’s camera, which Swift takes from the phone’s own; the camera scenarios hold what a call does with them.',
   TheoremStreamError: '`hostError` makes each one a scenario holds.',
+  WIRE_VERSION:
+    '`WireTypes.swift` is written from it, and `gen-swift-wire.test.ts` fails when the two differ.',
+  OLDEST_WIRE_VERSION:
+    '`WireTypes.swift` is written from it, and `gen-swift-wire.test.ts` fails when the two differ.',
+  WIRE_VERSION_HEADER:
+    '`WireTypes.swift` is written from it, and `gen-swift-wire.test.ts` fails when the two differ.',
 };
 
 /** Each of `names` that `exported` holds as a function or a constant and no scenario calls. */

@@ -1,4 +1,4 @@
-import { assertEquals, equal } from '@std/assert';
+import { assert, assertEquals, equal } from '@std/assert';
 import {
   defaultKernelScope,
   type InteractionPart,
@@ -9,6 +9,7 @@ import {
 } from '../../mod.ts';
 import { createMemoryInbox } from '../../src/conversation/mod.ts';
 import type { DetectSpec } from '../../src/guardrails/detectors.ts';
+import { buildUserTurnBlocks } from '../../src/interface/mod.ts';
 import {
   type ConversationCore,
   type CoreContext,
@@ -134,6 +135,42 @@ Deno.test('a blocked file takes its whole message out of what the model reads', 
   assertEquals(blocked.blocked, true);
   await send(core, { ref: blocked.ref, input: { text: 'two' } });
   assertEquals(seen, [['user: two']]);
+});
+
+Deno.test('a rewind keeps a message the server never answered when the file after it is blocked', async () => {
+  const conversationStore = createMemoryConversationStore();
+  // What the store holds when the server stops after it saved a message, before any reply.
+  const saved = await conversationStore.write('person-1', null, null, {
+    version: 3,
+    id: 'unanswered',
+    transcript: buildUserTurnBlocks({ text: 'my flight is on Friday' }),
+    history: [{ role: 'user', content: 'my flight is on Friday' }],
+  });
+  assert(saved.written);
+  const { core, seen } = harness(
+    'refused-file-rewind',
+    { injection: { at: { attachment: 'block' } } },
+    { conversationStore },
+  );
+  const blocked = await send(core, {
+    ref: saved.ref,
+    input: { attachments: [INJECTION_FILE] },
+  });
+  assertEquals(blocked.blocked, true);
+  const second = await send(core, { ref: blocked.ref, input: { text: 'two' } });
+  const { transcript } = await core.read(at(), { ref: second.ref });
+  const third = await send(core, { ref: second.ref, input: { text: 'three' } });
+  const rewound = await core.rewind(at(), {
+    ref: third.ref,
+    after: transcript.at(-1)?.id ?? null,
+  });
+  await send(core, { ref: rewound.conversation, input: { text: 'four' } });
+  assertEquals(seen.at(-1), [
+    'user: my flight is on Friday',
+    'user: two',
+    'assistant: Done.',
+    'user: four',
+  ]);
 });
 
 Deno.test('a rewind leaves a blocked message out of the history it builds again', async () => {

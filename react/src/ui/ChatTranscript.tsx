@@ -89,6 +89,7 @@ import type {
   ChatAskAnswers,
   ChatAskAnswersSlot,
   ChatAskDateSlot,
+  ChatEarlierFailure,
   ChatMessageDetails,
   ChatReply,
   ChatSignIn,
@@ -103,6 +104,7 @@ import { ApprovalCard, SignedInLine, SignInAsk, type ToolDecision } from './Tool
 import {
   MediaFileToken,
   type MediaReference,
+  modelGenerated,
   useResolvedMedia,
   useToolMedia,
 } from './tool-media.tsx';
@@ -227,7 +229,8 @@ export type ChatTranscriptProps<Host extends JsonObject = JsonObject> = {
    * Whether the chat holds blocks older than `blocks` (`useTheoremChat().earlier`). `more`: the
    * transcript loads them with `onLoadEarlier` as the person nears its top, and keeps what they
    * read still while each page lands above it. `loading`: a page is on its way, and the top shows
-   * `slots.loadingEarlier`. Default `none`: `blocks` start the conversation.
+   * `slots.loadingEarlier`. `failed`: that page did not load, and the top shows
+   * `slots.earlierFailed`, which asks for it again. Default `none`: `blocks` start the conversation.
    */
   earlier?: ChatState['earlier'];
   /** Loads the page before `blocks` (`useTheoremChat().handleLoadEarlier`). */
@@ -282,6 +285,7 @@ const AppSlots = createContext<
     | 'markdown'
     | 'status'
     | 'loadingEarlier'
+    | 'earlierFailed'
     | 'signIn'
     | 'askAnswers'
     | 'askDate'
@@ -698,7 +702,11 @@ function UserAfterPart(props: { block: TranscriptBlock; message: readonly Transc
 }
 
 /** How a gallery shows one file, and what stands in its place (`named`) until it can be shown. */
-type GalleryFace = Pick<MediaViewerItem, 'type' | 'alt' | 'caption'> & { named: ReactNode };
+type GalleryFace = Pick<MediaViewerItem, 'type' | 'alt' | 'caption'> & {
+  named: ReactNode;
+  /** What the button of a large image is called; its `alt` without one. */
+  openLabel?: string;
+};
 
 /** One file of a gallery: `src` is `undefined` while it is found, `null` when there is none. */
 type GalleryFile = GalleryFace & { src: string | null | undefined; saved: boolean };
@@ -787,18 +795,31 @@ function UserFileView({ block, src }: { block: UserFileBlock; src: string | unde
 
 type MediaTranscriptBlock = Extract<TranscriptBlock, { kind: 'media' }>;
 
-/** The reply's pictures and videos as a gallery: a saved one goes by its file name until it shows. */
+/** What a reply's picture or video is called without a description: by its kind, and whether a model generated it. */
+function replyFileLabel(file: ChatFile, isImage: boolean) {
+  if (modelGenerated(file)) {
+    return isImage ? '@theorem.transcript.generated_image' : '@theorem.transcript.generated_video';
+  }
+  return isImage ? '@theorem.transcript.image' : '@theorem.transcript.video';
+}
+
+/**
+ * The reply's pictures and videos as a gallery, each named by its description, or by its kind
+ * without one. A saved one goes by its file name until it shows.
+ */
 function useReplyGallery(files: readonly ChatFile[]) {
   const t = useLabels();
   return useFileGallery(files, (file, reference) => {
     const isImage = file.mimeType.startsWith('image/');
-    const alt = t(
-      isImage ? '@theorem.transcript.generated_image' : '@theorem.transcript.generated_video',
-    );
+    const kindName = t(replyFileLabel(file, isImage));
+    const description = file.description?.trim();
     return {
       type: isImage ? 'image' : 'video',
-      alt,
-      named: reference ? <MediaFileToken reference={reference} /> : <Token label={alt} />,
+      alt: description || kindName,
+      ...(isImage && !description && modelGenerated(file)
+        ? { openLabel: t('@theorem.transcript.open_generated_image') }
+        : {}),
+      named: reference ? <MediaFileToken reference={reference} /> : <Token label={kindName} />,
     };
   });
 }
@@ -806,7 +827,8 @@ function useReplyGallery(files: readonly ChatFile[]) {
 /** A video as a small square that opens it; its name until it can be shown. */
 function GalleryVideo({ file, onOpen }: { file: GalleryFile; onOpen: () => void }) {
   if (!file.src) return file.named;
-  return <Thumbnail alt={file.alt} label={file.alt} onClick={onOpen} />;
+  // why: Astryx reads `label` and `alt` one after the other, so both would say the name twice.
+  return <Thumbnail label={file.alt} onClick={onOpen} />;
 }
 
 /**
@@ -844,13 +866,12 @@ export function MediaGallery({ files }: { files: readonly ChatFile[] }) {
  * ratio, or a saved image's file name.
  */
 function GeneratedImage(props: { file: GalleryFile; ratio?: number; onOpen: () => void }) {
-  const t = useLabels();
-  const { src, alt, named, saved } = props.file;
+  const { src, alt, named, saved, openLabel } = props.file;
   return (
     <ChatPicture
       src={src}
       alt={alt}
-      label={t('@theorem.transcript.open_generated_image')}
+      label={openLabel ?? alt}
       width="100%"
       maxWidth={GENERATED_IMAGE_MAX_WIDTH}
       reading={
@@ -1656,6 +1677,9 @@ function ChatTranscriptBody(props: Omit<ChatTranscriptProps, 'slots'>) {
   return (
     <NotSentActions.Provider value={notSentActions}>
       {props.earlier === 'loading' ? <LoadingEarlier /> : null}
+      {props.earlier === 'failed' && props.onLoadEarlier ? (
+        <EarlierFailed retry={props.onLoadEarlier} />
+      ) : null}
       <ChatMessageList
         ref={listRef}
         isStreaming={props.streaming ?? false}
@@ -1746,4 +1770,21 @@ function LoadingEarlier() {
   const { loadingEarlier } = useContext(AppSlots);
   if (loadingEarlier) return loadingEarlier();
   return <ChatSystemMessage>{t('@theorem.transcript.loading_earlier')}</ChatSystemMessage>;
+}
+
+/** The line at the transcript's top when older messages did not load: the app's, or Theorem's. */
+function EarlierFailed({ retry }: ChatEarlierFailure) {
+  const t = useLabels();
+  const { earlierFailed } = useContext(AppSlots);
+  if (earlierFailed) return earlierFailed({ retry });
+  return (
+    <ChatSystemMessage>
+      <HStack gap={2} vAlign="center" role="alert">
+        <span>{t('@theorem.transcript.earlier_failed')}</span>
+        <Link type="supporting" onClick={retry}>
+          {t('@theorem.transcript.load_earlier_again')}
+        </Link>
+      </HStack>
+    </ChatSystemMessage>
+  );
 }

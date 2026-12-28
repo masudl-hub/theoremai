@@ -263,9 +263,10 @@ export type ChatState = {
   blocks: TranscriptBlock[];
   /**
    * The blocks before `blocks`: `none` when `blocks` starts the conversation, `more` while the host
-   * holds older ones (`loadEarlier`), `loading` while a page of them is on its way.
+   * holds older ones (`loadEarlier`), `loading` while a page of them is on its way, `failed` when
+   * that page did not load (`loadEarlier` asks for it again).
    */
-  earlier: 'none' | 'more' | 'loading';
+  earlier: 'none' | 'more' | 'loading' | 'failed';
   /** The reply as it streams, or the reply that waits on a gate. */
   streamBlocks: TranscriptBlock[];
   chatStarted: boolean;
@@ -400,7 +401,7 @@ export type ChatController = {
   branch(index: number): Promise<void>;
   /**
    * Loads the page of the transcript before `blocks` and puts it in front of them. Does nothing
-   * unless `earlier` is `more`. A page that fails leaves `earlier` at `more`, to load again.
+   * when `earlier` is `none`. A page that fails leaves `earlier` at `failed`; call it again to retry.
    */
   loadEarlier(): Promise<void>;
   /** The model, and its effort (its default when left out), for the next turn. */
@@ -741,6 +742,8 @@ class Chat implements ChatController {
   #loadingEarlier: Promise<void> | null = null;
   /** The failure shown for a run whose connection this page lost, and where that run started. */
   #lost: { failure: ClientFailure; start: RunStart } | null = null;
+  /** The page of older blocks that did not load, by the conversation and cursor it was asked with. */
+  #failedEarlier: { ref: string; before: string } | null = null;
   /** Reads the conversation again once the hold of the reply that runs elsewhere lapses. */
   #holdTimer: ReturnType<typeof setTimeout> | null = null;
   /** The `heldUntil` of the last read made when a hold lapsed. */
@@ -1352,6 +1355,7 @@ class Chat implements ChatController {
     const before = this.#earlierCursor;
     const { earlier } = this.#options.transport;
     if (ref === undefined || before === undefined || !earlier) return Promise.resolve();
+    this.#failedEarlier = null;
     this.#set({ earlier: 'loading' });
     this.#loadingEarlier = earlier({ conversation: ref, before })
       .then(
@@ -1363,7 +1367,9 @@ class Chat implements ChatController {
           this.#set({ blocks: [...page.transcript, ...this.#state.blocks] });
         },
         () => {
-          // why: Nobody waits on an older page; the next scroll back asks again.
+          // why: As above: the page the chat now starts from has not failed.
+          if (this.#earlierCursor !== before || this.#conversation !== ref) return;
+          this.#failedEarlier = { ref, before };
         },
       )
       .finally(() => {
@@ -1376,7 +1382,12 @@ class Chat implements ChatController {
   /** What `state.earlier` says of the blocks before `#hosted`. */
   #earlierState(): ChatState['earlier'] {
     if (this.#loadingEarlier) return 'loading';
-    return this.#earlierCursor === undefined ? 'none' : 'more';
+    if (this.#earlierCursor === undefined) return 'none';
+    const failed = this.#failedEarlier;
+    // why: A draw since that page failed may start over from another one, which has not failed.
+    return failed?.before === this.#earlierCursor && failed.ref === this.#conversation
+      ? 'failed'
+      : 'more';
   }
 
   /** Takes `view`'s newest page into `#hosted`, keeping the older pages it starts on. */

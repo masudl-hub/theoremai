@@ -52,7 +52,8 @@ Deno.test('a new action, and an action whose scenarios are gone, are named', () 
   );
 });
 
-const shared = [...new Set(Object.values(names).flatMap(({ core }) => core ?? []))];
+const client = names['web/client'];
+const shared = [...Object.keys(client?.swift ?? {}), ...(client?.core ?? [])];
 const calls = [
   ...(await readFunctionScenarios()).flatMap((file) => file.scenarios),
   ...controllers,

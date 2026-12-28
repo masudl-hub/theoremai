@@ -201,6 +201,29 @@ An app can replace each line of text, for each language. A line that you leave o
 }
 ```
 
+## Draw a part of the transcript your own way
+
+`ChatTranscriptSlots` has a slot for each part that your app can draw. A slot that you leave out keeps Theorem's view. This example replaces the line that shows when older messages do not load:
+
+```swift
+struct OwnFailureChat: View {
+  let chat: ChatController
+  private var slots: ChatTranscriptSlots {
+    var slots = ChatTranscriptSlots()
+    slots.earlierFailed = { failure in
+      AnyView(Button("Load the older messages again", action: failure.retry))
+    }
+    return slots
+  }
+
+  var body: some View { TheoremChat(chat, slots: slots) }
+}
+```
+
+To put a view of your own under each reply, set `reply`.
+
+A picture or video from a tool can have a `description`, which the tool gives on the server. VoiceOver reads it as the name of the file. Without one, the name is "Image" or "Video".
+
 ## Build your own interface
 
 Use the controllers when you draw everything in the app. `state` changes on the main thread, and SwiftUI follows it.

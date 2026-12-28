@@ -115,6 +115,19 @@ struct ThemedChat: View {
   var body: some View { TheoremChat(chat).theoremTheme(theme) }
 }
 
+struct OwnFailureChat: View {
+  let chat: ChatController
+  private var slots: ChatTranscriptSlots {
+    var slots = ChatTranscriptSlots()
+    slots.earlierFailed = { failure in
+      AnyView(Button("Load the older messages again", action: failure.retry))
+    }
+    return slots
+  }
+
+  var body: some View { TheoremChat(chat, slots: slots) }
+}
+
 @MainActor func useOwnWords() throws {
   try TheoremLabels.shared.use(["en": [.chatGreeting: "How are your plants?"]])
 }

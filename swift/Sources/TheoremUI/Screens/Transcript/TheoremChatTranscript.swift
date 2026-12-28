@@ -94,8 +94,9 @@ struct EarlierPager {
   private var asked: String?
   var isWaiting: Bool { asked != nil }
 
-  /// Whether to load now. A page that failed leaves the first row in reach, and asking again at
-  /// once would never end, so it waits until the person scrolls away and back.
+  /// Whether to load now. A page that brings no rows leaves the first one in reach, and asking again
+  /// at once would never end, so it waits until the person scrolls away and back. A page that failed
+  /// waits until the person asks for it.
   mutating func shouldLoad(before first: String?, isNear: Bool, earlier: Client.ChatEarlier)
     -> Bool
   {
@@ -124,7 +125,7 @@ struct ScrollingTranscript: View {
   let rows: [Client.ChatRow]
   let earlier: Client.ChatEarlier
   let kit: TranscriptKit
-  let loadEarlier: () -> Void
+  let loadEarlier: @MainActor () -> Void
   @State private var track = ScrollTrack()
   @State private var isAway = false
   @State private var held: String?
@@ -136,6 +137,7 @@ struct ScrollingTranscript: View {
 
   var body: some View {
     let _ = track.top = (rows.first?.key, earlier)
+    let _ = kit.calls.loadEarlier = loadEarlier
     if isStill {
       content(isLazy: false)
     } else {
@@ -154,7 +156,10 @@ struct ScrollingTranscript: View {
           .scrollPosition(id: place, anchor: .top)
           .modifier(OpensAtEnd())
           .coordinateSpace(name: Self.space)
-          .onChange(of: earlier) { checkTop() }
+          .onChange(of: earlier) {
+            checkTop()
+            sayFailure()
+          }
           .overlay(alignment: .bottom) {
             if isAway { jump(reader) }
           }
@@ -168,14 +173,15 @@ struct ScrollingTranscript: View {
     Binding(
       get: { isAway ? held : nil },
       set: { key in
-        // why: The loading line goes as its page lands, so a list that held it would lose its place.
-        if let key, key != TranscriptRows.loadingKey { held = key }
+        // why: The line for earlier messages goes as its page lands, so a list that held it would
+        // lose its place.
+        if let key, !EarlierLine.holds(key) { held = key }
       })
   }
 
   private func content(isLazy: Bool) -> some View {
     TranscriptRows(
-      rows: rows, kit: kit, isLazy: isLazy, isLoadingEarlier: earlier == .loading
+      rows: rows, kit: kit, isLazy: isLazy, earlier: EarlierLine(earlier)
     )
     .equatable()
     .padding(.vertical, theme.space(4))
@@ -185,6 +191,12 @@ struct ScrollingTranscript: View {
 
   /// Older messages load once the first is this near to the top, in heights of the window.
   private static let reach: CGFloat = 1
+
+  // why: The line can be above what is on screen, and one drawn again would say it again.
+  private func sayFailure() {
+    guard earlier == .failed, kit.slots.earlierFailed == nil else { return }
+    AccessibilityNotification.Announcement(words(.transcriptEarlierFailed)).post()
+  }
 
   private func checkTop() {
     guard !track.isChecking else { return }
@@ -268,5 +280,33 @@ struct LoadingEarlier: View {
       .padding(.vertical, theme.space(2))
       .accessibilityElement(children: .combine)
     }
+  }
+}
+
+/// The line at the top when earlier messages did not load, with a way to ask for them again.
+struct EarlierFailed: View {
+  let slot: (@MainActor (ChatEarlierFailure) -> AnyView)?
+  let retry: @MainActor @Sendable () -> Void
+  @Environment(\.theoremTheme) private var theme
+
+  var body: some View {
+    if let slot {
+      slot(ChatEarlierFailure(retry: retry))
+    } else {
+      // why: Large text leaves no room for both on one line.
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: theme.space(2)) { line }
+        VStack(spacing: theme.space(1)) { line }
+      }
+      .typeStyle(theme.type.supporting)
+      .frame(maxWidth: .infinity)
+      .padding(.vertical, theme.space(2))
+    }
+  }
+
+  @ViewBuilder private var line: some View {
+    Text(verbatim: words(.transcriptEarlierFailed)).foregroundStyle(theme.colors.textSecondary)
+      .multilineTextAlignment(.center)
+    TranscriptLink(.transcriptLoadEarlierAgain, action: retry)
   }
 }

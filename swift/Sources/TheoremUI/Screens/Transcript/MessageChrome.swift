@@ -112,10 +112,10 @@ struct NotSentLine: View {
         .foregroundStyle(theme.colors.error)
         .frame(minHeight: 24)
         if transcript.canRetry {
-          link(.transcriptRetry) { transcript.calls.actions.retry?(notice.id) }
+          TranscriptLink(.transcriptRetry) { transcript.calls.actions.retry?(notice.id) }
         }
         if notice.isEditable, transcript.canEdit {
-          link(.transcriptEdit) { transcript.calls.actions.edit?(notice.id) }
+          TranscriptLink(.transcriptEdit) { transcript.calls.actions.edit?(notice.id) }
         }
       }
       if !notice.reason.isEmpty {
@@ -126,8 +126,20 @@ struct NotSentLine: View {
     }
     .typeStyle(theme.type.supporting)
   }
+}
 
-  private func link(_ key: LabelKey, _ action: @escaping () -> Void) -> some View {
+/// An action in words, as a link among them.
+struct TranscriptLink: View {
+  let key: LabelKey
+  let action: () -> Void
+  @Environment(\.theoremTheme) private var theme
+
+  init(_ key: LabelKey, action: @escaping () -> Void) {
+    self.key = key
+    self.action = action
+  }
+
+  var body: some View {
     Button(action: action) {
       Text(verbatim: words(key)).underline().foregroundStyle(theme.colors.text)
         .frame(minHeight: 24)

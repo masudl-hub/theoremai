@@ -238,6 +238,7 @@ Deno.test("a tool's parts are checked: a bad part fails the call as invalid_outp
     ['a field the part does not name', [{ ...image, caption: 'x' }], 'parts.0'],
     ['a sent mark on a reference', [{ ...ref, sent: true }], 'parts.0'],
     ['metadata that is not a record', [{ ...ref, metadata: 'x' }], 'parts.0.metadata'],
+    ['a description that is not text', [{ ...ref, description: 5 }], 'parts.0.description'],
   ];
   for (const [label, parts, at] of cases) {
     const tool = makeTool({ output: z.unknown(), handler: () => ({ finding: 'ok', parts }) });
@@ -256,7 +257,7 @@ Deno.test("a tool's parts are checked: a bad part fails the call as invalid_outp
   }
 });
 
-Deno.test("a tool's well-formed parts pass whole, metadata included", async () => {
+Deno.test("a tool's well-formed parts pass whole, description and metadata included", async () => {
   const parts = [
     { type: 'text', text: 'one' },
     {
@@ -270,6 +271,7 @@ Deno.test("a tool's well-formed parts pass whole, metadata included", async () =
       type: 'document',
       mimeType: 'application/pdf',
       uri: 'gs://bucket/card.pdf',
+      description: 'A library card',
       metadata: { caption: 'Your card', nested: { kept: [1, 2] } },
     },
     ...['image', 'video', 'document'].map((type) => ({ type, mimeType: 'x/y', data: 'd' })),
@@ -839,6 +841,7 @@ Deno.test("the guard reads a tool's text parts where the model reads them, and e
           type: 'document',
           mimeType: 'application/pdf',
           uri: 'gs://bucket/card.pdf',
+          description: `a card with ${TEST_OPENAI_KEY}`,
           metadata: { caption: `shown ${TEST_OPENAI_KEY}` },
         },
       ],

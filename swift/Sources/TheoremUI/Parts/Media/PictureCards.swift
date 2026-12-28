@@ -225,7 +225,7 @@ struct PictureTile: View {
     }
     .buttonStyle(PressableRowStyle())
     .accessibilityLabel(item.name.isEmpty ? item.label : item.name)
-    .accessibilityHint(item.name.isEmpty ? "" : item.label)
+    .accessibilityHint(item.name.isEmpty || item.name == item.label ? "" : item.label)
     .accessibilityAddTraits(.isImage)
   }
 

@@ -119,6 +119,12 @@ public struct ChatWorkStatus: Sendable {
   public let isStreaming: Bool
 }
 
+/// Earlier messages that did not load.
+public struct ChatEarlierFailure: Sendable {
+  /// Asks for them again.
+  public let retry: @MainActor @Sendable () -> Void
+}
+
 /// What an app draws of its own in a transcript.
 ///
 /// A slot that is not set draws Theorem's view. A slot that also gets a view gets Theorem's, to
@@ -158,6 +164,8 @@ public struct ChatTranscriptSlots: Sendable {
   public var status: (@MainActor (ChatWorkStatus) -> AnyView)?
   /// In place of the line at the top while earlier messages load.
   public var loadingEarlier: (@MainActor () -> AnyView)?
+  /// In place of the line at the top when earlier messages did not load.
+  public var earlierFailed: (@MainActor (ChatEarlierFailure) -> AnyView)?
   /// The words of the chip for something that the person pointed at in a message. Without it, the
   /// message shows as it was typed.
   public var ref: (@MainActor (Wire.PartRef) -> String)?
@@ -167,7 +175,7 @@ public struct ChatTranscriptSlots: Sendable {
     reply == nil && details == nil && afterPart == nil && name == nil && toolCalls == nil
       && clientRenderable == nil && signIn == nil && askAnswers == nil && askDate == nil
       && sources == nil && voice == nil && markdown == nil && status == nil
-      && loadingEarlier == nil && ref == nil
+      && loadingEarlier == nil && earlierFailed == nil && ref == nil
   }
 }
 
@@ -175,6 +183,7 @@ public struct ChatTranscriptSlots: Sendable {
 /// object, so new closures draw no row again.
 @MainActor final class TranscriptCalls {
   var actions = ChatTranscriptActions()
+  var loadEarlier: @MainActor () -> Void = {}
   private var blocks: [Wire.TranscriptBlock] = []
   private var places: [String: Int]?
 

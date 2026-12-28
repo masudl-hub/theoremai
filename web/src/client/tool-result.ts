@@ -59,6 +59,7 @@ export type ResultMedia = {
   mimeType?: string;
   data?: string;
   uri?: string;
+  description?: string;
   metadata?: Record<string, unknown>;
 };
 
@@ -367,6 +368,7 @@ export function referencesIn(parts: readonly ResultMedia[]): ToolOutputRefPart[]
             type: part.type,
             mimeType: part.mimeType,
             uri: part.uri,
+            ...(part.description === undefined ? {} : { description: part.description }),
             ...(part.metadata ? { metadata: part.metadata } : {}),
           },
         ]

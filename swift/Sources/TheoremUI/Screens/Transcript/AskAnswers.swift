@@ -156,10 +156,11 @@ extension Client.ToolOutputRefPart {
   /// The reference a saved file is found by. `other` names its kind when the file does not.
   static func saved(
     _ type: Wire.UserFileType?, or other: Wire.UserFileType, _ mimeType: String, _ uri: String,
-    _ metadata: JSONObject?
+    _ metadata: JSONObject?, description: String? = nil
   ) -> Client.ToolOutputRefPart {
     Client.ToolOutputRefPart(
-      metadata: metadata, type: type ?? other, mimeType: mimeType, uri: uri)
+      description: description, metadata: metadata, type: type ?? other, mimeType: mimeType,
+      uri: uri)
   }
 }
 

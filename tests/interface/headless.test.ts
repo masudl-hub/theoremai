@@ -41,7 +41,11 @@ import {
   toolSnapshotFromEvents,
   validateProfileInputs,
 } from '../../src/interface/mod.ts';
-import type { ProfileGuardrailsView } from '../../src/interface/types.ts';
+import type {
+  ProfileGuardrailsView,
+  TranscriptBlock,
+  UserTurnDraft,
+} from '../../src/interface/types.ts';
 import { projectProfile, registerProfile, registerTools } from '../../src/kernel/default-scope.ts';
 import type { ProviderWarning } from '../../src/kernel/mod.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
@@ -351,9 +355,15 @@ Deno.test('buildUserTurnBlocks maps text, attachments, and voice', () => {
     voice: [{ name: 'clip.webm', mimeType: 'audio/webm', sizeBytes: 20 }],
   });
   assertEquals(blocks.length, 3);
-  assertEquals(blocks[0], { id: blocks[0]?.id, kind: 'user-text', text: 'hello' });
+  assertEquals(blocks[0], {
+    id: blocks[0]?.id,
+    messageId: blocks[0]?.id,
+    kind: 'user-text',
+    text: 'hello',
+  });
   assertEquals(blocks[1], {
     id: blocks[1]?.id,
+    messageId: blocks[0]?.id,
     kind: 'user-attachment',
     name: 'a.png',
     mimeType: 'image/png',
@@ -362,6 +372,7 @@ Deno.test('buildUserTurnBlocks maps text, attachments, and voice', () => {
   });
   assertEquals(blocks[2], {
     id: blocks[2]?.id,
+    messageId: blocks[0]?.id,
     kind: 'user-voice',
     name: 'clip.webm',
     mimeType: 'audio/webm',
@@ -462,7 +473,7 @@ Deno.test('foldTurnEvents makes no media of the addresses in a tool output', () 
     ['tool', 'text'],
   );
 });
-Deno.test('foldTurnEvents keeps what a tool sent apart from what only the model read, with its metadata', () => {
+Deno.test('foldTurnEvents keeps what a tool sent apart from what only the model read, with its description and metadata', () => {
   resetBlockIds();
   const blocks = foldTurnEvents(
     callEvents(
@@ -485,6 +496,7 @@ Deno.test('foldTurnEvents keeps what a tool sent apart from what only the model 
             type: 'video',
             mimeType: 'video/mp4',
             uri: 'files/clip-1',
+            description: 'A fern unrolls',
             metadata: { caption: 'Clip', durationMs: 4000 },
           },
         ],
@@ -512,6 +524,7 @@ Deno.test('foldTurnEvents keeps what a tool sent apart from what only the model 
         uri: 'files/clip-1',
         type: 'video',
         sent: true,
+        description: 'A fern unrolls',
         metadata: { caption: 'Clip', durationMs: 4000 },
       },
     ],
@@ -1200,6 +1213,55 @@ Deno.test('modelSelectEnabled is false with a single model', () => {
     }),
     [],
   );
+});
+Deno.test('a refused message of files alone leaves the message before it in the history', () => {
+  const refused = foldTurnEvents([
+    {
+      type: 'guardrail',
+      guardrail: {
+        stage: 'input',
+        boundary: 'attachment',
+        trust: 'untrusted',
+        action: 'block',
+        hits: [],
+      },
+    },
+  ]);
+  const file = { name: 'a.txt', mimeType: 'text/plain', sizeBytes: 1 };
+  const read = (...messages: UserTurnDraft[]) =>
+    historyFromTranscriptBlocks([
+      ...messages.flatMap((draft) => buildUserTurnBlocks(draft)),
+      ...refused,
+    ]).map((message) => message.content);
+  assertEquals(read({ text: 'Kept' }, { attachments: [file] }), ['Kept']);
+  assertEquals(read({ text: 'Kept' }, { voice: [file] }), ['Kept']);
+  assertEquals(read({ text: 'Kept' }, { text: 'Refused', attachments: [file, file] }), ['Kept']);
+  assertEquals(read({ text: 'Refused', attachments: [file], voice: [file] }), []);
+});
+Deno.test('each block of one message the person sent names that message, sent or injected', () => {
+  const file = { name: 'a.txt', mimeType: 'text/plain', sizeBytes: 1 };
+  const messages = (blocks: readonly TranscriptBlock[]) =>
+    blocks.map((block) => ('messageId' in block ? block.messageId : undefined));
+  const sent = buildUserTurnBlocks({ text: 'Hi', attachments: [file], voice: [file] });
+  assertEquals(messages(sent), [sent[0]?.id, sent[0]?.id, sent[0]?.id]);
+  const image = { type: 'image' as const, mimeType: 'image/png', data: 'AAAA' };
+  const injected = foldTurnEvents([
+    {
+      type: 'stage',
+      stage: 'post_step',
+      injected: [
+        {
+          id: 'm1',
+          messages: [
+            { role: 'user', parts: [{ type: 'text', text: 'Hi' }, image] },
+            { role: 'user', parts: [image] },
+          ],
+        },
+      ],
+    },
+  ]);
+  const [first, , second] = injected;
+  assertEquals(messages(injected), [first?.id, first?.id, second?.id]);
 });
 Deno.test('historyFromTranscriptBlocks round-trips user and assistant text', () => {
   const history = historyFromTranscriptBlocks([

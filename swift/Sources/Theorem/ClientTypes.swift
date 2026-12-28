@@ -1551,6 +1551,7 @@ extension Client {
     case none_
     case more
     case loading
+    case failed
     /// One this app does not know, from a newer host.
     case unknown(String)
 
@@ -1559,6 +1560,7 @@ extension Client {
       case "none": self = .none_
       case "more": self = .more
       case "loading": self = .loading
+      case "failed": self = .failed
       default: self = .unknown(rawValue)
       }
     }
@@ -1568,6 +1570,7 @@ extension Client {
       case .none_: "none"
       case .more: "more"
       case .loading: "loading"
+      case .failed: "failed"
       case .unknown(let value): value
       }
     }
@@ -6951,6 +6954,7 @@ extension Client {
     public var type: Wire.UserFileType?
     public var fromTool: Bool?
     public var sent: Bool?
+    public var description: String?
     public var metadata: JSONObject?
     public var id: String
     public var host: JSONValue?
@@ -6963,6 +6967,7 @@ extension Client {
       type: Wire.UserFileType? = nil,
       fromTool: Bool? = nil,
       sent: Bool? = nil,
+      description: String? = nil,
       metadata: JSONObject? = nil,
       id: String,
       host: JSONValue? = nil
@@ -6974,13 +6979,14 @@ extension Client {
       self.type = type
       self.fromTool = fromTool
       self.sent = sent
+      self.description = description
       self.metadata = metadata
       self.id = id
       self.host = host
     }
 
     private enum CodingKeys: String, CodingKey {
-      case kind, mimeType, data, uri, type, fromTool, sent, metadata, id, host
+      case kind, mimeType, data, uri, type, fromTool, sent, description, metadata, id, host
     }
 
     public init(from decoder: any Decoder) throws {
@@ -6992,6 +6998,7 @@ extension Client {
       self.type = try values.decodeIfPresent(Wire.UserFileType.self, forKey: .type)
       self.fromTool = try values.decodeIfPresent(Bool.self, forKey: .fromTool)
       self.sent = try values.decodeIfPresent(Bool.self, forKey: .sent)
+      self.description = try values.decodeIfPresent(String.self, forKey: .description)
       self.metadata = try values.decodeIfPresent(JSONObject.self, forKey: .metadata)
       self.id = try values.decode(String.self, forKey: .id)
       self.host = values.contains(.host) ? try values.decode(JSONValue.self, forKey: .host) : nil
@@ -7006,6 +7013,7 @@ extension Client {
       try values.encodeIfPresent(type, forKey: .type)
       try values.encodeIfPresent(fromTool, forKey: .fromTool)
       try values.encodeIfPresent(sent, forKey: .sent)
+      try values.encodeIfPresent(description, forKey: .description)
       try values.encodeIfPresent(metadata, forKey: .metadata)
       try values.encode(id, forKey: .id)
       try values.encodeIfPresent(host, forKey: .host)
@@ -8074,6 +8082,7 @@ extension Client {
     public var mimeType: String?
     public var data: String?
     public var uri: String?
+    public var description: String?
     public var metadata: JSONObject?
 
     public init(
@@ -8081,12 +8090,14 @@ extension Client {
       mimeType: String? = nil,
       data: String? = nil,
       uri: String? = nil,
+      description: String? = nil,
       metadata: JSONObject? = nil
     ) {
       self.type = type
       self.mimeType = mimeType
       self.data = data
       self.uri = uri
+      self.description = description
       self.metadata = metadata
     }
   }
@@ -10384,6 +10395,7 @@ extension Client {
     public var type: Wire.UserFileType
     public var mimeType: String
     public var data: String?
+    public var description: String?
     public var uri: String?
 
     public init(
@@ -10392,6 +10404,7 @@ extension Client {
       type: Wire.UserFileType,
       mimeType: String,
       data: String? = nil,
+      description: String? = nil,
       uri: String? = nil
     ) {
       self.sent = sent
@@ -10399,22 +10412,26 @@ extension Client {
       self.type = type
       self.mimeType = mimeType
       self.data = data
+      self.description = description
       self.uri = uri
     }
   }
 
   public struct ToolOutputRefPart: Codable, Hashable, Sendable {
+    public var description: String?
     public var metadata: JSONObject?
     public var type: Wire.UserFileType
     public var mimeType: String
     public var uri: String
 
     public init(
+      description: String? = nil,
       metadata: JSONObject? = nil,
       type: Wire.UserFileType,
       mimeType: String,
       uri: String
     ) {
+      self.description = description
       self.metadata = metadata
       self.type = type
       self.mimeType = mimeType
@@ -13172,6 +13189,7 @@ extension Client {
     public var uri: String?
     public var type: Wire.UserFileType?
     public var metadata: JSONObject?
+    public var messageId: String?
     public var id: String
     public var host: JSONValue?
 
@@ -13184,6 +13202,7 @@ extension Client {
       uri: String? = nil,
       type: Wire.UserFileType? = nil,
       metadata: JSONObject? = nil,
+      messageId: String? = nil,
       id: String,
       host: JSONValue? = nil
     ) {
@@ -13195,12 +13214,13 @@ extension Client {
       self.uri = uri
       self.type = type
       self.metadata = metadata
+      self.messageId = messageId
       self.id = id
       self.host = host
     }
 
     private enum CodingKeys: String, CodingKey {
-      case kind, name, mimeType, sizeBytes, data, uri, type, metadata, id, host
+      case kind, name, mimeType, sizeBytes, data, uri, type, metadata, messageId, id, host
     }
 
     public init(from decoder: any Decoder) throws {
@@ -13213,6 +13233,7 @@ extension Client {
       self.uri = try values.decodeIfPresent(String.self, forKey: .uri)
       self.type = try values.decodeIfPresent(Wire.UserFileType.self, forKey: .type)
       self.metadata = try values.decodeIfPresent(JSONObject.self, forKey: .metadata)
+      self.messageId = try values.decodeIfPresent(String.self, forKey: .messageId)
       self.id = try values.decode(String.self, forKey: .id)
       self.host = values.contains(.host) ? try values.decode(JSONValue.self, forKey: .host) : nil
     }
@@ -13227,6 +13248,7 @@ extension Client {
       try values.encodeIfPresent(uri, forKey: .uri)
       try values.encodeIfPresent(type, forKey: .type)
       try values.encodeIfPresent(metadata, forKey: .metadata)
+      try values.encodeIfPresent(messageId, forKey: .messageId)
       try values.encode(id, forKey: .id)
       try values.encodeIfPresent(host, forKey: .host)
     }
@@ -13361,7 +13383,8 @@ extension Client {
     /// The transcript, as far back as the chat has loaded it.
     public internal(set) var blocks: [Wire.TranscriptBlock] = []
     /// The blocks before `blocks`: `none` when `blocks` starts the conversation, `more` while the host
-    /// holds older ones (`loadEarlier`), `loading` while a page of them is on its way.
+    /// holds older ones (`loadEarlier`), `loading` while a page of them is on its way, `failed` when
+    /// that page did not load (`loadEarlier` asks for it again).
     public internal(set) var earlier: ChatEarlier = StoreStart.read(#""none""#)
     /// The reply as it streams, or the reply that waits on a gate.
     public internal(set) var streamBlocks: [Wire.TranscriptBlock] = []
@@ -14471,6 +14494,12 @@ extension Client {
   /// The labels of required fields the request is still missing, nested ones by their path.
   @MainActor public static func missingFields(_ schema: JSONValue, value: JSONValue, prefix: String? = nil) throws -> [String] {
     try Helpers.call("missingFields", .value(schema), .value(value), .optional(prefix), .filled("keyName"))
+  }
+
+  /// Whether a model generated the reply's file, rather than a tool returning it. A saved file may
+  /// keep only `sent`, which is a tool's mark too.
+  @MainActor public static func modelGenerated(fromTool: Bool? = nil, sent: Bool? = nil) throws -> Bool {
+    try Helpers.call("modelGenerated", .fields(["fromTool": .optional(fromTool), "sent": .optional(sent)]))
   }
 
   /// The held images the state still names, the only ones a decision sends.

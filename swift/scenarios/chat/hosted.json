@@ -372,7 +372,7 @@
     ]
   },
   {
-    "name": "an older page that fails leaves the older blocks to load again, with no error",
+    "name": "an older page that fails says so and can load again, with no error of the chat",
     "chat": {
       "iface": "hosted",
       "conversation": "ref-1",
@@ -403,7 +403,7 @@
       {
         "expect": {
           "state": {
-            "earlier": "more",
+            "earlier": "failed",
             "failure": null
           }
         }

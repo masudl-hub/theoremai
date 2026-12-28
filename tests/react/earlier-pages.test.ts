@@ -83,10 +83,11 @@ Object.assign(globalThis, { React: React.default ?? React });
 const ROW = 100;
 const LINE = 30;
 const LOADING = 'Loading earlier messages…';
+const FAILED = "Couldn't load earlier messages.";
 
 /**
  * A page with no layout of its own, laid out here: in the view that scrolls the transcript, each
- * message is `ROW` tall and the loading line `LINE`, top to bottom in the order they are drawn.
+ * message is `ROW` tall and the line above them `LINE`, top to bottom in the order they are drawn.
  */
 function laidOut(scroller: HTMLElement) {
   let scrollTop = 0;
@@ -103,11 +104,12 @@ function laidOut(scroller: HTMLElement) {
     );
   };
   const loadingShown = () => scroller.textContent?.includes(LOADING) === true;
+  const failedShown = () => scroller.textContent?.includes(FAILED) === true;
   const original = HTMLElement.prototype.getBoundingClientRect;
   HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
     const at = rowsOf().indexOf(this);
     if (at < 0) return original.call(this);
-    const top = (loadingShown() ? LINE : 0) + at * ROW - scrollTop;
+    const top = (loadingShown() || failedShown() ? LINE : 0) + at * ROW - scrollTop;
     return {
       top,
       bottom: top + ROW,
@@ -131,6 +133,7 @@ function laidOut(scroller: HTMLElement) {
       scroller.dispatchEvent(new Event('scroll'));
     },
     loadingShown,
+    failedShown,
     restore: () => {
       HTMLElement.prototype.getBoundingClientRect = original;
     },
@@ -183,8 +186,8 @@ Deno.test('a transcript with older messages loads them once its first message co
   await unmount();
 });
 
-Deno.test('a page that fails asks again only once the person scrolls back to the first message', async () => {
-  const { draw, unmount } = mounted();
+Deno.test('a page that fails says so above the messages, and asks again only when the person does', async () => {
+  const { scroller, layout, draw, unmount } = mounted();
   let asked = 0;
   const onLoadEarlier = () => {
     asked += 1;
@@ -195,13 +198,18 @@ Deno.test('a page that fails asks again only once the person scrolls back to the
   await draw({ blocks: replies(3, 5), earlier: 'loading', onLoadEarlier });
   watcher?.fire(true);
   assertEquals(asked, 1, 'a page on its way was asked for again');
-  await draw({ blocks: replies(3, 5), earlier: 'more', onLoadEarlier });
-  // A new watcher would see the row in reach at once and ask again, page after page.
-  assertEquals(watchers.length, 1);
-  assertEquals(watcher?.open, true);
-  assertEquals(asked, 1);
+  const read = layout.topOf('message 3');
+  await draw({ blocks: replies(3, 5), earlier: 'failed', onLoadEarlier });
+  assertEquals(layout.loadingShown(), false);
+  assertEquals(layout.failedShown(), true);
+  assertEquals(layout.topOf('message 3'), read, 'the failed line moved the messages');
   watcher?.fire(false);
   watcher?.fire(true);
+  assertEquals(asked, 1, 'a page that failed was asked for with no press');
+  const press = [...scroller.querySelectorAll('button, a')].find(
+    (one) => one.textContent === 'Try again',
+  );
+  await act(() => (press as HTMLElement).click());
   assertEquals(asked, 2);
   await unmount();
 });
@@ -252,4 +260,21 @@ Deno.test("the loading line is Theorem's, or the app's, or nothing", async () =>
     assertEquals(line, shown);
     await unmount();
   }
+});
+
+Deno.test("the failed line is the app's when it draws one, and asks again from it", async () => {
+  const { scroller, draw, unmount } = mounted();
+  let asked = 0;
+  const onLoadEarlier = () => {
+    asked += 1;
+  };
+  const slots = {
+    earlierFailed: ({ retry }: { retry: () => void }) => h('button', { onClick: retry }, 'Again'),
+  };
+  await draw({ blocks: replies(3, 4), earlier: 'failed', onLoadEarlier, slots });
+  assertEquals(scroller.textContent?.includes(FAILED), false);
+  const press = [...scroller.querySelectorAll('button')].find((one) => one.textContent === 'Again');
+  await act(() => press?.click());
+  assertEquals(asked, 1);
+  await unmount();
 });

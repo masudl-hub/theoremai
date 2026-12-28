@@ -28,6 +28,7 @@ export const toolOutputRefPartSchema = z.strictObject({
   type: z.enum(MEDIA_INPUT_KIND_VALUES),
   mimeType,
   uri: z.string().min(1),
+  description: z.string().optional(),
   metadata,
 });
 const toolOutputPartInput = z.union([textPart, mediaPart, toolOutputRefPartSchema]);

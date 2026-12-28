@@ -351,7 +351,7 @@ The methods for the composer depend on the phase:
 | `stop()` | Stops the streaming reply with `transport.stop`. What the reply said before the stop stays in the transcript and the history, closed as cancelled. A queued message stays queued. When the host refuses the stop, the controller drops the stream instead, and a host that keeps the conversation keeps the stopped reply where the page can't read it. |
 | `decide(action)`, `authenticate(secret?)` | Answer the gate that the reply waits on. |
 | `branch(index)` | Cuts the conversation after transcript block `index`. |
-| `loadEarlier()` | Loads the page of the transcript before `blocks`, and puts it in front of them. `state.earlier` is `'more'` while the host holds older blocks, `'loading'` while a page loads, and `'none'` when `blocks` starts the conversation. A page that fails leaves it at `'more'`, to load again. Calls made while a page loads share it. |
+| `loadEarlier()` | Loads the page of the transcript before `blocks`, and puts it in front of them. `state.earlier` is `'more'` while the host holds older blocks, `'loading'` while a page loads, `'failed'` when that page did not load, and `'none'` when `blocks` starts the conversation. After `'failed'`, call `loadEarlier()` to ask for the page again. Calls made while a page loads share it. |
 | `sendText(text, options?)` | Sends a message from your code. `options` can add `files`, `voice`, a `model` and its `effort`. The model becomes the chat's pick, as if chosen in the composer. An `effort` without a `model` applies to the chat's current model. A model the profile does not have is refused by the turn, not replaced by the default. It resolves with the blocks the turn added, or `null` when the chat cannot take a message now. |
 
 ### Name your app's objects in a message
@@ -521,7 +521,7 @@ Pass the ref as `conversation` and the view as `conversationView`. The chat draw
 The conversation store keeps the transcript, the history that the model reads, the provider's native state, and a reply that waits for a gate.
 The session store keeps gates, permissions, and operations. The two stores are separate.
 
-**A message that a guardrail stops.** The message stays in the transcript with its error. The history does not keep it, so the model never reads it, and the next message starts from the history before it. This applies when a detector set to `block` matches the message's text, a file, or its voice. A rewind follows the same rule.
+**A message that a guardrail stops.** The message stays in the transcript with its error. The history does not keep it, so the model never reads it, and the next message starts from the history before it. This applies when a detector set to `block` matches the message's text, a file, or its voice. A rewind follows the same rule. It finds the blocks of the stopped message by `messageId`, which every block of one message shares. If your app makes a person's blocks itself, give the words and the files of one message the same `messageId`. A file block without it belongs to the message before it.
 
 | Store | Where the conversation is kept |
 | --- | --- |

@@ -203,6 +203,7 @@ Deno.test('a direct run shows bytes as media and keeps references for the resolv
       type: 'document',
       mimeType: 'application/pdf',
       uri: 'gs://bucket/a.pdf',
+      description: 'A library card',
       metadata: { caption: 'Your card' },
     },
     { type: 'bogus', mimeType: 'x/y', uri: 'gs://bucket/b' },
@@ -214,6 +215,7 @@ Deno.test('a direct run shows bytes as media and keeps references for the resolv
       type: 'document',
       mimeType: 'application/pdf',
       uri: 'gs://bucket/a.pdf',
+      description: 'A library card',
       metadata: { caption: 'Your card' },
     },
   ]);

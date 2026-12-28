@@ -20,7 +20,7 @@
 {"state":{"streamBlocks":[{"id":"u1","kind":"user-text","text":"ask"},{"id":"turn-1","kind":"text","text":"Done"}]},"heard":1},
 {},
 {"state":{"streaming":false},"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}],"heard":1},
-{"state":{"blocks":[{"id":"t1","kind":"text","text":"Done"}],"streamBlocks":[],"pendingMessages":[],"outgoing":[{"id":"q","draft":{"text":"Next"},"at":1767225600016,"blocks":[{"id":"user-00000000-0000-4000-8000-000000000002","kind":"user-text","text":"Next"}],"status":"sending"}],"runningElsewhere":null},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000001","id":"q","effort":"normal","input":{"text":"Next"}}}],"heard":2},
+{"state":{"blocks":[{"id":"t1","kind":"text","text":"Done"}],"streamBlocks":[],"pendingMessages":[],"outgoing":[{"id":"q","draft":{"text":"Next"},"at":1767225600016,"blocks":[{"id":"user-00000000-0000-4000-8000-000000000002","kind":"user-text","text":"Next","messageId":"user-00000000-0000-4000-8000-000000000002"}],"status":"sending"}],"runningElsewhere":null},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000001","id":"q","effort":"normal","input":{"text":"Next"}}}],"heard":2},
 {}
 ],
 "a followed reply is stopped by the conversation": [
@@ -86,7 +86,7 @@
 {"state":{"draftText":"","pendingMessages":[{"id":"00000000-0000-4000-8000-000000000002","kind":"queue","draft":{"text":"third"},"createdAt":1767225600000,"updatedAt":1767225600000}]},"heard":3},
 {},
 {"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
-{"state":{"blocks":[{"id":"t1","kind":"text","text":"Done"}],"streamBlocks":[],"pendingMessages":[],"outgoing":[{"id":"00000000-0000-4000-8000-000000000002","draft":{"text":"third"},"at":1767225600000,"blocks":[{"id":"user-00000000-0000-4000-8000-000000000004","kind":"user-text","text":"third"}],"status":"sending"}],"runningElsewhere":null},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000003","id":"00000000-0000-4000-8000-000000000002","effort":"normal","input":{"text":"third"}}}],"heard":2},
+{"state":{"blocks":[{"id":"t1","kind":"text","text":"Done"}],"streamBlocks":[],"pendingMessages":[],"outgoing":[{"id":"00000000-0000-4000-8000-000000000002","draft":{"text":"third"},"at":1767225600000,"blocks":[{"id":"user-00000000-0000-4000-8000-000000000004","kind":"user-text","text":"third","messageId":"user-00000000-0000-4000-8000-000000000004"}],"status":"sending"}],"runningElsewhere":null},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000003","id":"00000000-0000-4000-8000-000000000002","effort":"normal","input":{"text":"third"}}}],"heard":2},
 {}
 ],
 "a queue waits after the person stops the reply elsewhere": [
@@ -116,7 +116,7 @@
 {"heard":1},
 {},
 {"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
-{"state":{"blocks":[{"id":"t1","kind":"text","text":"Done"}],"streamBlocks":[],"pendingMessages":[],"outgoing":[{"id":"00000000-0000-4000-8000-000000000002","draft":{"text":"later"},"at":1767225600000,"blocks":[{"id":"user-00000000-0000-4000-8000-000000000004","kind":"user-text","text":"later"}],"status":"sending"}],"failure":null,"runningElsewhere":null},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000003","id":"00000000-0000-4000-8000-000000000002","effort":"normal","input":{"text":"later"}}}],"heard":2},
+{"state":{"blocks":[{"id":"t1","kind":"text","text":"Done"}],"streamBlocks":[],"pendingMessages":[],"outgoing":[{"id":"00000000-0000-4000-8000-000000000002","draft":{"text":"later"},"at":1767225600000,"blocks":[{"id":"user-00000000-0000-4000-8000-000000000004","kind":"user-text","text":"later","messageId":"user-00000000-0000-4000-8000-000000000004"}],"status":"sending"}],"failure":null,"runningElsewhere":null},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000003","id":"00000000-0000-4000-8000-000000000002","effort":"normal","input":{"text":"later"}}}],"heard":2},
 {}
 ],
 "a stop of a reply elsewhere that has ended is no failure": [
@@ -173,7 +173,7 @@
 {"sent":[{"route":"stop","method":"POST","path":"/api/theorem/stop","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
 {},
 {"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}]},
-{"state":{"draftText":"","outgoing":[{"id":"00000000-0000-4000-8000-000000000002","draft":{"text":"instead"},"at":1767225600000,"blocks":[{"id":"user-00000000-0000-4000-8000-000000000004","kind":"user-text","text":"instead"}],"status":"sending"}]},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000003","id":"00000000-0000-4000-8000-000000000002","effort":"normal","input":{"text":"instead"}}}],"heard":5},
+{"state":{"draftText":"","outgoing":[{"id":"00000000-0000-4000-8000-000000000002","draft":{"text":"instead"},"at":1767225600000,"blocks":[{"id":"user-00000000-0000-4000-8000-000000000004","kind":"user-text","text":"instead","messageId":"user-00000000-0000-4000-8000-000000000004"}],"status":"sending"}]},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000003","id":"00000000-0000-4000-8000-000000000002","effort":"normal","input":{"text":"instead"}}}],"heard":5},
 {}
 ]
 }

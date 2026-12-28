@@ -35,20 +35,38 @@ struct GalleryFile: Identifiable, Hashable {
   let mimeType: String
   var url: URL?
   var reference: Client.ToolOutputRefPart?
-  /// What the picture is called. A reply's picture takes the words for one.
+  /// What bytes at hand show. A saved file says it in `reference`.
+  var shows: String?
+  /// The name of a file that the person sent.
   var name: String?
+  /// Whether a model made it, rather than a tool or the person.
+  var isGenerated = false
 
   var isImage: Bool { mimeType.hasPrefix("image/") }
 
   @MainActor func item(at addresses: ToolMediaAddresses?) -> MediaItem {
-    let said = name ?? words(isImage ? .transcriptGeneratedImage : .transcriptGeneratedVideo)
+    let said = name ?? description ?? kindName
     let saved = reference.map { file in
       shared(file.uri) { try Client.mediaFileName(file.uri) }
     }
     return MediaItem(
       id: id, kind: isImage ? .image : .video,
       url: url ?? reference.flatMap { addresses?.address(of: $0).url }, mimeType: mimeType,
-      name: said, label: said, fallback: name ?? saved ?? said, caption: name)
+      name: said, label: said, fallback: name ?? saved ?? kindName, caption: name)
+  }
+
+  /// What the reply says that the file shows.
+  var description: String? {
+    guard let said = reference?.description ?? shows else { return nil }
+    let trimmed = said.trimmingCharacters(in: .whitespacesAndNewlines)
+    return trimmed.isEmpty ? nil : trimmed
+  }
+
+  @MainActor private var kindName: String {
+    if isGenerated {
+      return words(isImage ? .transcriptGeneratedImage : .transcriptGeneratedVideo)
+    }
+    return words(isImage ? .transcriptImage : .transcriptVideo)
   }
 }
 

@@ -93,7 +93,7 @@
 {"sent":[{"route":"conversation","method":"POST","path":"/api/theorem/conversation","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1"}}],"heard":1},
 {"state":{"failure":{"error":"Down.","errorKind":"unavailable","errorInternal":"HTTP 503"}},"heard":2},
 {},
-{"state":{"outgoing":[{"id":"00000000-0000-4000-8000-000000000002","draft":{"text":"Still there?"},"at":1767225600000,"blocks":[{"id":"user-00000000-0000-4000-8000-000000000004","kind":"user-text","text":"Still there?"}],"status":"sending"}],"failure":null,"phase":"streaming"},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000003","id":"00000000-0000-4000-8000-000000000002","effort":"normal","input":{"text":"Still there?"}}}],"heard":2},
+{"state":{"outgoing":[{"id":"00000000-0000-4000-8000-000000000002","draft":{"text":"Still there?"},"at":1767225600000,"blocks":[{"id":"user-00000000-0000-4000-8000-000000000004","kind":"user-text","text":"Still there?","messageId":"user-00000000-0000-4000-8000-000000000004"}],"status":"sending"}],"failure":null,"phase":"streaming"},"sent":[{"route":"turn","method":"POST","path":"/api/theorem/turn","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"conversation":"ref-1","turnId":"00000000-0000-4000-8000-000000000003","id":"00000000-0000-4000-8000-000000000002","effort":"normal","input":{"text":"Still there?"}}}],"heard":2},
 {}
 ],
 "a host that always says results wait is woken ever less often": [

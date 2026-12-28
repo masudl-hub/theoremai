@@ -173,7 +173,9 @@ private struct MediaPart: View {
   var body: some View {
     if let uri = media.uri {
       ReferencedMedia(
-        file: .saved(media.type, or: .document, media.mimeType, uri, media.metadata))
+        file: .saved(
+          media.type, or: .document, media.mimeType, uri, media.metadata,
+          description: media.description))
     } else if media.mimeType.hasPrefix("audio/") {
       VoicePart(
         url: MediaSource.url(mimeType: media.mimeType, data: media.data, uri: nil),
@@ -193,8 +195,9 @@ extension GalleryFile {
       url: file.uri == nil
         ? MediaSource.url(mimeType: file.mimeType, data: file.data, uri: nil) : nil,
       reference: file.uri.map {
-        .saved(file.type, or: .document, file.mimeType, $0, file.metadata)
-      })
+        .saved(
+          file.type, or: .document, file.mimeType, $0, file.metadata, description: file.description)
+      }, shows: file.description, isGenerated: file.fromTool != true && file.sent != true)
   }
 }
 
@@ -210,7 +213,9 @@ private struct GeneratedGallery: View {
   var body: some View {
     let items = files.map { file in
       var item = file.item(at: addresses)
-      if file.isImage { item.label = words(.transcriptOpenGeneratedImage) }
+      if file.isImage, file.isGenerated, file.description == nil {
+        item.label = words(.transcriptOpenGeneratedImage)
+      }
       return item
     }
     let shown = items.filter { $0.url != nil }

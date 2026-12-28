@@ -4,7 +4,7 @@ import { createContext, type ReactNode, use, useEffect, useMemo, useRef, useStat
 import type { MediaViewer } from './media-viewer.tsx';
 import { mediaFileName, type ToolMediaShown } from './tool-media-shown.ts';
 
-export type { ToolMediaShown } from './tool-media-shown.ts';
+export { modelGenerated, type ToolMediaShown } from './tool-media-shown.ts';
 
 /** A reference a tool returned, with the tool's own `metadata`: the person is shown it, the model never read it. */
 export type MediaReference = ToolOutputRefPart;

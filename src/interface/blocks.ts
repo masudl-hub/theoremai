@@ -16,6 +16,8 @@ import type {
   StructuredBlock,
   ToolBlock,
   TranscriptBlock,
+  UserAttachmentBlock,
+  UserTextBlock,
   UserTurnDraft,
 } from './types.ts';
 
@@ -179,13 +181,19 @@ function foldCitation(
   });
 }
 
+/** The blocks of one message the person sent, each naming that message by its first block's id. */
+function ofOneMessage(blocks: readonly (UserTextBlock | UserAttachmentBlock)[]): TranscriptBlock[] {
+  const messageId = blocks[0]?.id;
+  return blocks.map((block) => ({ ...block, messageId }));
+}
+
 /** The `user-text` block of one injected message; none when it has no words and no refs. */
 function userTextBlocks(
   text: string,
   said: Pick<InjectedMessages, 'userParts' | 'answers'>,
   idPrefix: string,
   host: { host?: InjectedMessages['host'] },
-): TranscriptBlock[] {
+): UserTextBlock[] {
   const { userParts: parts, answers } = said;
   if (!text && !parts) return [];
   return [
@@ -223,9 +231,9 @@ function injectedBlocks(inject: InjectedMessages, idPrefix: string): TranscriptB
     const text = [message.content ?? '', ...parts.map((part) => ('text' in part ? part.text : ''))]
       .join('')
       .trim();
-    return [
+    return ofOneMessage([
       ...userTextBlocks(text, takeSaid(), idPrefix, host),
-      ...parts.flatMap((part): TranscriptBlock[] =>
+      ...parts.flatMap((part): UserAttachmentBlock[] =>
         'text' in part
           ? []
           : [
@@ -241,13 +249,13 @@ function injectedBlocks(inject: InjectedMessages, idPrefix: string): TranscriptB
               },
             ],
       ),
-    ];
+    ]);
   });
 }
 
 /** Turns a user draft into transcript blocks: a `user-text` block for the trimmed text, then one block per attachment and per voice clip. */
 function buildUserTurnBlocks(draft: UserTurnDraft, idPrefix = 'user'): TranscriptBlock[] {
-  const blocks: TranscriptBlock[] = [];
+  const blocks: (UserTextBlock | UserAttachmentBlock)[] = [];
   const text = draft.text?.trim() ?? '';
   const parts = messageParts(draft.parts);
   if (text || parts) {
@@ -279,7 +287,7 @@ function buildUserTurnBlocks(draft: UserTurnDraft, idPrefix = 'user'): Transcrip
       ...(file.data !== undefined ? { data: file.data } : {}),
     });
   }
-  return blocks;
+  return ofOneMessage(blocks);
 }
 
 /** The block an event adds on its own, beside the blocks before it; `undefined` for one that adds none. */
@@ -341,7 +349,12 @@ function appendToolParts(blocks: TranscriptBlock[], tool: ToolCallEvent, idPrefi
       fromTool: true,
       ...('data' in part
         ? { data: part.data, ...(part.sent ? { sent: true as const } : {}) }
-        : { uri: part.uri, type: part.type, sent: true as const }),
+        : {
+            uri: part.uri,
+            type: part.type,
+            sent: true as const,
+            ...(part.description === undefined ? {} : { description: part.description }),
+          }),
       ...(part.metadata ? { metadata: part.metadata } : {}),
     });
   }

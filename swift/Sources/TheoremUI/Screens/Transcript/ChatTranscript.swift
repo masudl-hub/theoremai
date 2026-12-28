@@ -62,12 +62,12 @@ struct TranscriptRows: View, Equatable {
   let rows: [Client.ChatRow]
   let kit: TranscriptKit
   var isLazy = false
-  var isLoadingEarlier = false
-  nonisolated static let loadingKey = "loading earlier"
+  /// What the first line says of the messages before `rows`, while they load or once they did not.
+  var earlier: EarlierLine?
   @Environment(\.theoremTheme) private var theme
 
   nonisolated static func == (one: Self, other: Self) -> Bool {
-    one.isLazy == other.isLazy && one.isLoadingEarlier == other.isLoadingEarlier
+    one.isLazy == other.isLazy && one.earlier == other.earlier
       && one.kit == other.kit && one.rows == other.rows
   }
 
@@ -86,14 +86,37 @@ struct TranscriptRows: View, Equatable {
   // why: As one of the rows, the line comes and goes without moving what is on screen. Beside the
   // rows, a page that lands as the line goes would send the list to its first row.
   private var entries: [TranscriptEntry] {
-    (isLoadingEarlier ? [TranscriptEntry(row: nil)] : []) + rows.map(TranscriptEntry.init)
+    (earlier.map { [.earlier($0)] } ?? []) + rows.map(TranscriptEntry.row)
   }
 }
 
-/// A row of the list, or without one, the line for earlier messages that load.
-private struct TranscriptEntry: Identifiable, Equatable {
-  let row: Client.ChatRow?
-  var id: String { row.map(\.placeKey) ?? TranscriptRows.loadingKey }
+/// The line at the top of a transcript about the messages before its first row.
+enum EarlierLine: String, CaseIterable {
+  case loading = "loading earlier"
+  case failed = "earlier failed"
+
+  init?(_ earlier: Client.ChatEarlier) {
+    switch earlier {
+    case .loading: self = .loading
+    case .failed: self = .failed
+    case .none_, .more, .unknown: return nil
+    }
+  }
+
+  static func holds(_ key: String) -> Bool { EarlierLine(rawValue: key) != nil }
+}
+
+/// A row of the list, or the line for earlier messages.
+private enum TranscriptEntry: Identifiable, Equatable {
+  case row(Client.ChatRow)
+  case earlier(EarlierLine)
+
+  var id: String {
+    switch self {
+    case .row(let row): row.placeKey
+    case .earlier(let line): line.rawValue
+    }
+  }
 }
 
 // why: One view for each entry. A choice made in the ForEach has the list visit every row.
@@ -106,10 +129,11 @@ private struct TranscriptEntryView: View, Equatable {
   }
 
   var body: some View {
-    if let row = entry.row {
-      TranscriptRow(row: row, kit: kit)
-    } else {
-      LoadingEarlier(slot: kit.slots.loadingEarlier)
+    switch entry {
+    case .row(let row): TranscriptRow(row: row, kit: kit)
+    case .earlier(.loading): LoadingEarlier(slot: kit.slots.loadingEarlier)
+    case .earlier(.failed):
+      EarlierFailed(slot: kit.slots.earlierFailed) { [calls = kit.calls] in calls.loadEarlier() }
     }
   }
 }

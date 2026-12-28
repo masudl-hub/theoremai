@@ -144,16 +144,19 @@ private struct BookView: View {
     #expect(stage.element(jump) != nil)
   }
 
-  @Test(arguments: [1, 1.9]) func theLoadingLineShows(_ growth: CGFloat) throws {
+  @Test(arguments: EarlierLine.allCases, [1, 1.9])
+  func theLineForEarlierMessagesShows(_ line: EarlierLine, _ growth: CGFloat) throws {
     let shot = try Snapshot.draw(
-      "rows-loading\(growth > 1 ? "-large" : "")", width: 390, growth: growth, theme: .phone
+      "\(line == .loading ? "rows-loading" : "earlier-failed")\(growth > 1 ? "-large" : "")",
+      width: 390,
+      growth: growth, theme: .phone
     ) {
       TranscriptRows(
         rows: said(0..<2),
         kit: TranscriptCalls().kit(
           actions: ChatTranscriptActions(), slots: ChatTranscriptSlots(),
           look: ChatTranscriptLook(), agent: nil, blocks: []),
-        isLoadingEarlier: true
+        earlier: line
       ).padding(12)
     }
     #expect(shot.hasInk)
@@ -197,7 +200,48 @@ private struct BookView: View {
     #expect(book.loads == 1)
   }
 
-  @Test func aFailedPageIsAskedForAgainOnlyOnComingBack() async throws {
+  @Test func aFailedPageWaitsForThePersonToAsk() async throws {
+    let book = Book(said(0..<2))
+    book.earlier = .more
+    book.onLoad = { [weak book] in book?.earlier = .loading }
+    let stage = Stage(width: 390, height: 700) { BookView(book: book) }
+    #expect(await reaches(stage) { book.loads == 1 })
+    book.earlier = .failed
+    let failed = words(.transcriptEarlierFailed)
+    #expect(await reaches(stage) { stage.elements.contains { $0.label.contains(failed) } })
+    await rest(stage, 0.3)
+    #expect(book.loads == 1)
+    let again = words(.transcriptLoadEarlierAgain)
+    #expect(stage.press(again))
+    #expect(await reaches(stage) { book.loads == 2 })
+    await rest(stage, 0.1)
+    #expect(stage.element(again) == nil)
+    book.rows = said(-20..<2)
+    book.earlier = .none_
+    await rest(stage, 0.3)
+    #expect(!stage.elements.contains { $0.label.contains(failed) })
+    #expect(book.loads == 2)
+  }
+
+  @Test func anAppDrawsItsOwnLineForAFailedPage() async throws {
+    var slots = ChatTranscriptSlots()
+    slots.earlierFailed = { failure in AnyView(Button("Ask the shed again", action: failure.retry))
+    }
+    let calls = TranscriptCalls()
+    var asked = 0
+    let kit = calls.kit(
+      actions: ChatTranscriptActions(), slots: slots, look: ChatTranscriptLook(), agent: nil,
+      blocks: [])
+    let stage = Stage(width: 390, height: 700) {
+      ScrollingTranscript(rows: said(0..<2), earlier: .failed, kit: kit) { asked += 1 }
+    }
+    await rest(stage, 0.1)
+    #expect(stage.element(words(.transcriptLoadEarlierAgain)) == nil)
+    #expect(stage.press("Ask the shed again"))
+    #expect(asked == 1)
+  }
+
+  @Test func aPageWithNoRowsIsAskedForAgainOnlyOnComingBack() async throws {
     let book = Book(said(40..<80))
     book.earlier = .more
     book.onLoad = { [weak book] in book?.earlier = .loading }

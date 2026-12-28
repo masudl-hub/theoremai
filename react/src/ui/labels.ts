@@ -397,6 +397,15 @@ export const THEOREM_UI_CATALOG = {
     defaultMessage: 'Loading earlier messages…',
     description: "At the transcript's top while its older messages load.",
   },
+  '@theorem.transcript.earlier_failed': {
+    defaultMessage: "Couldn't load earlier messages.",
+    description:
+      "At the transcript's top when its older messages did not load. Try again follows it.",
+  },
+  '@theorem.transcript.load_earlier_again': {
+    defaultMessage: 'Try again',
+    description: "At the transcript's top: loads the older messages that did not load.",
+  },
   '@theorem.transcript.copied': {
     defaultMessage: 'Copied',
     description: 'Right after copying a message.',
@@ -422,17 +431,25 @@ export const THEOREM_UI_CATALOG = {
     defaultMessage: 'Edit',
     description: 'Moves a Not sent message back into the composer, out of the transcript.',
   },
+  '@theorem.transcript.image': {
+    defaultMessage: 'Image',
+    description: 'Alt text for an image from a tool that has no description.',
+  },
+  '@theorem.transcript.video': {
+    defaultMessage: 'Video',
+    description: 'Alt text for a video from a tool that has no description.',
+  },
   '@theorem.transcript.generated_image': {
     defaultMessage: 'Generated image',
-    description: 'Alt text for a generated image.',
+    description: 'Alt text for an image a model generated.',
   },
   '@theorem.transcript.generated_video': {
     defaultMessage: 'Generated video',
-    description: 'Alt text for a generated video.',
+    description: 'Alt text for a video a model generated.',
   },
   '@theorem.transcript.open_generated_image': {
     defaultMessage: 'Open generated image',
-    description: 'Opens the image full size.',
+    description: 'Opens an image a model generated full size.',
   },
   '@theorem.transcript.generating_image': {
     defaultMessage: 'Generating image',

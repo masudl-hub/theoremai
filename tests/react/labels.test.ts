@@ -48,7 +48,7 @@ Deno.test('assertLabelOverrides accepts valid Theorem and Astryx lines', () => {
       en: { '@theorem.chat.greeting': 'What shall we do?', '@astryx.chatSendButton.send': 'Go' },
       'en-GB': { '@theorem.composer.placeholder': 'Write to @{handle}' },
       de: {
-        '@theorem.composer.drawer.queue.count': '{n, plural, one {# wartet} other {# warten}}',
+        '@theorem.embedding.more': '{count, plural, one {# weiteres} other {# weitere}}',
       },
     },
     true,

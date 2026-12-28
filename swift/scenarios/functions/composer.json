@@ -694,51 +694,6 @@
     ]
   },
   {
-    "name": "the drawer counts what waits, in one order, and is absent when nothing does",
-    "calls": [
-      {
-        "call": "composerDrawerSummary",
-        "args": [
-          {
-            "pendingMessages": [],
-            "attachmentCount": 0
-          }
-        ]
-      },
-      {
-        "call": "composerDrawerSummary",
-        "args": [
-          {
-            "pendingMessages": [],
-            "attachmentCount": 2
-          }
-        ]
-      },
-      {
-        "call": "composerDrawerSummary",
-        "args": [
-          {
-            "pendingMessages": [
-              {
-                "kind": "stash"
-              },
-              {
-                "kind": "queue"
-              },
-              {
-                "kind": "steer"
-              },
-              {
-                "kind": "queue"
-              }
-            ],
-            "attachmentCount": 1
-          }
-        ]
-      }
-    ]
-  },
-  {
     "name": "a draft holds something to send with words, a file or a voice note, not with blanks",
     "calls": [
       {

@@ -13,7 +13,6 @@ import {
 import { resolveScrollToBottomScrollTop } from '../../react/src/client/transcript-scroll.ts';
 import { voiceFormatFromMime } from '../../react/src/client/voice-label.ts';
 import {
-  composerDrawerLabel,
   liveStateLabel,
   liveStepLabel,
   toolLabelText,
@@ -31,7 +30,6 @@ import type { ProviderEvidence, Source } from '../../src/kernel/turn-events.ts';
 import type { TurnEvent } from '../../src/kernel/types.ts';
 import { malformedToolCall } from '../../src/providers/shared/tool-args.ts';
 import { GOOGLE_BUILTIN_TOOLS } from '../../studio/cookbooks/providers.ts';
-import { composerDrawerSummary } from '../../web/src/client/composer-drawer.ts';
 import { composerShortcut, resolveComposerHint } from '../../web/src/client/composer-hints.ts';
 import { composerActionState } from '../../web/src/client/composer-primary.ts';
 import {
@@ -821,28 +819,6 @@ Deno.test('shouldForwardMicFrame, liveTranscriptFromEvidence, applyLiveToolTurnE
   }
   // The session answered the malformed call; only the usable one runs.
   assertEquals(accum.toolCalls, [{ id: 't1', name: 'search', arguments: { q: 'hi' } }]);
-});
-
-Deno.test('composer drawer summary names what is waiting, by kind', () => {
-  const kinds = (...list: ('steer' | 'queue' | 'stash')[]) => list.map((kind) => ({ kind }));
-  assertEquals(composerDrawerSummary({ pendingMessages: [], attachmentCount: 0 }), null);
-  const queued = composerDrawerSummary({
-    pendingMessages: kinds('queue', 'queue'),
-    attachmentCount: 0,
-  });
-  assertEquals(queued, { count: 2, parts: [{ kind: 'queue', n: 2 }] });
-  assertEquals(queued && composerDrawerLabel(t, queued), 'queued');
-  const attached = composerDrawerSummary({ pendingMessages: [], attachmentCount: 1 });
-  assertEquals(attached && composerDrawerLabel(t, attached), 'attached');
-  const mixed = composerDrawerSummary({
-    pendingMessages: kinds('stash', 'queue', 'queue', 'steer'),
-    attachmentCount: 1,
-  });
-  assertEquals(mixed?.count, 5);
-  assertEquals(
-    mixed && composerDrawerLabel(t, mixed),
-    '1 steering · 2 queued · 1 stashed · 1 attached',
-  );
 });
 
 Deno.test('composer hint suggests stashing only when the whole draft is selected', () => {

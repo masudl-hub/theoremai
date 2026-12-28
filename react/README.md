@@ -184,7 +184,6 @@ To draw your own figures like the trace panel does, `@theoremjs/react/ui` also e
 | `renderComposerStatus` | Draws the composer's status: a send that failed (`type: 'error'`), the chat's hold or your `composerNotice`, or files or a voice note it could not take (`type: 'warning'`), with its `message`. The second argument, `dismiss`, clears the files or the voice note the composer could not take; the same problem shows again when it happens again. It is `undefined` for every other status: a failure, a hold, your `composerNotice`, and what a send refused (`issues`, which you clear with `setIssues`). To let the person hide the hold's words, keep the `held` object they hid, and give it to `TheoremChatComposer` or `ChatComposerBar` as `hiddenHold`. Give what you draw its own `role`: `alert` for an error, `status` for a warning. `TheoremChatComposer` and `ChatComposerBar` take it as `renderStatus`. Default: in `'row'`, Theorem's card over the surface (see [The row composer's look](#the-row-composers-look)); in `'stacked'`, Astryx's status, in the status colour. |
 | `renderComposerPillWords` | Draws the words of the working pill and of each background call's pill in the `'row'` composer, from `{ pill, words }`. `pill` is `'working'` or `'background'`. A background pill also gets `tool`, the name of the tool its call runs, so you can draw each tool's pill its own way. The pill keeps its words for screen readers. `TheoremChatComposer` and `ChatComposerBar` take it as `renderPillWords`. Default: Theorem's words. |
 | `renderComposerVoice` | Draws the composer's voice note, in both layouts. While the person records, it gets `{ state: 'recording', since, levelsRef, onStop }`: when the recording started, the microphone's level in `levelsRef.current.input` (read it each frame), and what ends the recording. What you draw takes the composer's place: the whole surface in `'row'`, the field and the record button in `'stacked'`. Theorem draws no other stop control, so yours must call `onStop`. The focus moves to your first button. The composer eases into what you draw and back, and stretches it to the surface while the height changes, so give it a ground that fills its box. What you drew stays on the page, inert, until it has eased away. A note that waits to send gets `{ state: 'waiting', src, mimeType, onRemove }`, in the tray. A card of questions that the model asks during a recording opens when the recording ends. `TheoremChatComposer` and `ChatComposerBar` take it as `renderVoice`. Default: the record button turns to stop, and a small waveform waits. |
-| `composerTrayChevron` | How the chevron of the `'row'` composer's tray shows that the tray is open. `'swap'` changes the `trayClosed` icon to the `trayOpen` icon immediately. `'turn'` turns the `trayClosed` icon half round while the tray folds or opens, with the same `--duration-medium` and `--ease-standard` as the fold. A theme that changes these two tokens on `.theorem-composer-tray` changes the fold and the turn together. `TheoremChatComposer` and `ChatComposerBar` take it as `trayChevron`. Default: `'swap'`. |
 | `composerFootnote` | A line under the composer that your app fills, such as the `@theorem.composer.ai_notice` label in small secondary text, a count, or both. The line is centred and always one line high (`--theorem-composer-footnote-height`, default `var(--spacing-5)`), so what it holds never moves the composer. Give text `maxLines={1}` so a narrow composer cuts it. `--theorem-composer-footnote-gap` sets the room above it. `TheoremChatComposer` and `ChatComposerBar` take it as `footnote`, for a live call's composer too. Default: no line. |
 | `composerNotice` | Your own status for the composer, `{ type: 'warning' \| 'error', message }`, such as a limit the person is close to. It shows where a failure shows and holds nothing: the person still sends. A failed send and the chat's `held` show ahead of it. Files or a voice note the composer refused wait behind it, so clear it once it no longer applies. An `error` is drawn as an alert. `TheoremChatComposer` and `ChatComposerBar` take it as `notice`. A live call's composer has no status line, so it takes no notice. Default: none. |
 | `media` | Which media from tools the chat shows. `'sent'` shows only what a tool sent to the person. `'all'` also shows what only the model read, for an evaluation view. Default: `'sent'`. See [Tool media](#tool-media). |
@@ -232,15 +231,13 @@ Each part of the look is a CSS custom property. Set it on any element above the 
 | `--theorem-composer-fill` | The fill of the surface and the tray. | `var(--color-background-popover)` |
 | `--theorem-composer-shadow` | The shadow of the surface and the tray. | `var(--shadow-low)` |
 | `--theorem-composer-padding` | The space inside the surface. | `var(--spacing-3)` |
-| `--theorem-composer-tray-content-gap` | The space between the open tray's header and its content. | `var(--spacing-3)` |
 | `--theorem-composer-gap` | The space between the pill row, the tray, the problem and the surface. | `var(--spacing-2)` |
-| `--theorem-composer-morph-duration`, `--theorem-composer-morph-easing` | How the composer eases into the card of questions and into your recorder (`renderVoice`), and back. In `'row'`, the tray opens and folds with it. | `var(--duration-medium)`, `var(--ease-standard)` |
+| `--theorem-composer-morph-duration`, `--theorem-composer-morph-easing` | How the composer eases into the card of questions and into your recorder (`renderVoice`), and back. In `'row'`, the tray comes and goes with it. | `var(--duration-medium)`, `var(--ease-standard)` |
 | `--theorem-composer-inset` | How far the pill row, the tray and the problem sit in from the surface's sides. | `0px` |
-| `--theorem-composer-tray-radius` | The open tray's corner radius. | the surface's radius |
-| `--theorem-composer-tray-folded-radius` | The folded tray's corner radius. | half the folded tray's height, so its ends are round |
+| `--theorem-composer-tray-radius` | The tray's corner radius. | the surface's radius |
 | `--theorem-composer-tray-padding` | The space inside the tray. | `var(--spacing-3)` |
 | `--theorem-composer-status-fill` | The fill of the problem's card. Set it to give problems a colour of their own. | the surface's fill |
-| `--theorem-composer-status-radius` | The problem card's corner radius. | the open tray's radius |
+| `--theorem-composer-status-radius` | The problem card's corner radius. | the tray's radius |
 | `--theorem-composer-status-padding` | The space inside the problem's card. | the tray's padding |
 | `--theorem-composer-pill-height` | The height of each pill. | `var(--size-element-lg)` |
 | `--theorem-composer-pill-radius` | The corner radius of each pill and of the stop button. | `var(--radius-full)` |
@@ -266,7 +263,7 @@ Each part of the look is a CSS custom property. Set it on any element above the 
 }
 ```
 
-The words are labels: `@theorem.composer.pill.working_for`, `@theorem.composer.pill.working` (before the start is known), `@theorem.composer.pill.stop`, `@theorem.composer.pill.background`, `@theorem.composer.tray.expand` and `@theorem.composer.tray.collapse`. See [Wording](#wording). For a rule that no property covers, each part has a class: `theorem-composer-row`, `theorem-composer-pills`, `theorem-composer-pill` (with `data-pill="working"`, `"background"` or `"app"`), `theorem-composer-tray` (with `data-open`), `theorem-composer-tray-chevron` (the turning chevron), `theorem-composer-surface` and `theorem-composer-attach` (the attach button, inside the surface).
+The words are labels: `@theorem.composer.pill.working_for`, `@theorem.composer.pill.working` (before the start is known), `@theorem.composer.pill.stop` and `@theorem.composer.pill.background`. See [Wording](#wording). For a rule that no property covers, each part has a class: `theorem-composer-row`, `theorem-composer-pills`, `theorem-composer-pill` (with `data-pill="working"`, `"background"` or `"app"`), `theorem-composer-tray`, `theorem-composer-surface` and `theorem-composer-attach` (the attach button, inside the surface).
 
 ### Refs and your own input
 
@@ -864,7 +861,7 @@ function Dock({ chat, iface }) {
 }
 ```
 
-`TheoremChatComposer` takes `ask`, `layout`, `icons`, `pills`, `anotherDevice`, `trayChevron`, `placeholder`, `inputRef`, `inputComponent`, `triggers`, `refText`, `renderRef`, `emptyAction`, `renderStatus`, `renderPillWords`, `renderVoice`, `footnote`, `notice`, and `hiddenHold`. Pass it the `refText` you gave `useTheoremChat`.
+`TheoremChatComposer` takes `ask`, `layout`, `icons`, `pills`, `anotherDevice`, `placeholder`, `inputRef`, `inputComponent`, `triggers`, `refText`, `renderRef`, `emptyAction`, `renderStatus`, `renderPillWords`, `renderVoice`, `footnote`, `notice`, and `hiddenHold`. Pass it the `refText` you gave `useTheoremChat`.
 
 Use `hiddenHold` when the person can hide the words of the chat's hold. Give it the `chat.held` object that they hid. The hold stays on and sends nothing, but its words no longer show. The next problem shows in their place: your `notice`, or a file or a voice note the composer could not take, with its `dismiss`. Each send the hold keeps back makes `chat.held` a new object, so its words show again. `ChatComposerBar` takes `hiddenHold` too.
 
@@ -916,7 +913,7 @@ The hooks and the client write no English text. They return kinds, codes, and st
 - A failure is a `ClientFailure`: `{ error, errorKind, errorInternal? }`. Show `error` to the user. It is the wording of the profile. `errorKind` and `errorInternal` are for your code.
 - An attachment problem is an `AttachmentValidationIssue`. Use `attachmentIssueText(issue, iface.labels)` from `@theoremjs/agents` to get its text.
 - A provider can end a live call after it gives a warning. This is not a failure. `LiveSessionClient` calls `onSessionEnded(session)`. `session.message` is the wording of the profile (`live.session_ended`). `session.ended` has the close code and the timing.
-- The state of the UI is given as values, such as `liveState`, the work status, the drawer parts, and the hint ids. You choose the words for them.
+- The state of the UI is given as values, such as `liveState`, the work status, and the hint ids. You choose the words for them.
 
 ### Which messages draw again
 

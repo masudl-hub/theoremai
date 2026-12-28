@@ -1,7 +1,5 @@
-import { Badge } from '@astryxdesign/core/Badge';
 import { Card } from '@astryxdesign/core/Card';
 import type { ChatComposerStatus } from '@astryxdesign/core/Chat';
-import { useCollapsible } from '@astryxdesign/core/Collapsible';
 import { HStack } from '@astryxdesign/core/HStack';
 import { Icon } from '@astryxdesign/core/Icon';
 import { IconButton } from '@astryxdesign/core/IconButton';
@@ -14,7 +12,6 @@ import {
   type CSSProperties,
   type ReactNode,
   type RefObject,
-  useId,
   useLayoutEffect,
   useState,
 } from 'react';
@@ -64,15 +61,6 @@ export type ComposerPill = {
   onSelect?: () => void;
 };
 
-/** What waits to send: the count and label for the tray's header, and the content it folds. */
-export type ComposerTray = { count: number; label: string; content: ReactNode };
-
-/**
- * How the tray's chevron shows it open. `swap`: the `trayClosed` icon gives way to `trayOpen` at
- * once. `turn`: the `trayClosed` icon turns half round as the tray folds, on the fold's timing.
- */
-export type ComposerTrayChevron = 'swap' | 'turn';
-
 /** What the row composer draws; the bar works each piece out, so both layouts share it. */
 export type ComposerRowParts = {
   /** The pill row: the working pill while a reply runs, then the background jobs, then `pills`. */
@@ -88,9 +76,7 @@ export type ComposerRowParts = {
   /** Contextual hint, at the end of the pill row. */
   hint?: ReactNode;
   /** What waits to send, in the tray above the surface. */
-  tray?: ComposerTray;
-  /** How the tray's chevron shows it open; see `ChatComposerBarProps.trayChevron`. */
-  trayChevron?: ComposerTrayChevron;
+  tray?: ReactNode;
   attach?: ReactNode;
   /** The text field; `false` when the profile takes no text. */
   input: ReactNode;
@@ -153,12 +139,6 @@ const TRAY_PADDING = knob('tray-padding', 'var(--spacing-3)');
 const STATUS_FILL = knob('status-fill', FILL);
 const STATUS_RADIUS = knob('status-radius', TRAY_RADIUS);
 const STATUS_PADDING = knob('status-padding', TRAY_PADDING);
-const TRAY_HEADER_HEIGHT = 'var(--size-element-sm)';
-/** why: Half the folded height, so the folded tray is round at both ends. */
-const TRAY_FOLDED_RADIUS = knob(
-  'tray-folded-radius',
-  `calc(${TRAY_PADDING} + ${TRAY_HEADER_HEIGHT} / 2)`,
-);
 const PILL_HEIGHT = knob('pill-height', 'var(--size-element-lg)');
 const PILL_RADIUS = knob('pill-radius', 'var(--radius-full)');
 const PILL_FILL = knob('pill-fill', FILL);
@@ -207,35 +187,13 @@ const PILLS: CSSProperties = {
   maskImage: 'linear-gradient(to right, black calc(100% - var(--spacing-6)), transparent)',
 };
 /** The tray: a card of its own over the surface, a gap between them. */
-/** why: The radius moves with the height, so the tray's ends stay round as it folds. */
-const trayStyle = (open: boolean): CSSProperties => ({
+const TRAY: CSSProperties = {
   marginInline: INSET,
   border: 'none',
-  borderRadius: open ? TRAY_RADIUS : TRAY_FOLDED_RADIUS,
+  borderRadius: TRAY_RADIUS,
   background: FILL,
   boxShadow: SHADOW,
   padding: TRAY_PADDING,
-  transition: 'border-radius var(--duration-medium) var(--ease-standard)',
-});
-const TRAY_HEADER: CSSProperties = { cursor: 'pointer', minHeight: TRAY_HEADER_HEIGHT };
-/** why: Folding animates the row's height to zero, so the tray closes in place. */
-const trayBody = (open: boolean): CSSProperties => ({
-  display: 'grid',
-  gridTemplateRows: open ? '1fr' : '0fr',
-  transition: 'grid-template-rows var(--duration-medium) var(--ease-standard)',
-});
-/**
- * why: The chevron turns on the fold's duration and ease, so a page that retimes the fold retimes
- * the turn with it.
- */
-const trayChevronTurn = (open: boolean): CSSProperties => ({
-  display: 'inline-flex',
-  transform: open ? 'rotate(180deg)' : 'none',
-  transition: 'transform var(--duration-medium) var(--ease-standard)',
-});
-const TRAY_BODY_INNER: CSSProperties = { overflow: 'hidden', minHeight: 0 };
-const TRAY_CONTENT: CSSProperties = {
-  paddingBlockStart: knob('tray-content-gap', 'var(--spacing-3)'),
 };
 
 /**
@@ -361,72 +319,6 @@ function PillRow(
       </StackItem>
       {props.hint}
     </HStack>
-  );
-}
-
-/**
- * What waits to send, on a card of its own above the surface: a header with the count, then the
- * content, which folds away under the header.
- */
-function RowTray({ tray, chevron }: { tray: ComposerTray; chevron: ComposerTrayChevron }) {
-  const t = useLabels();
-  const { isOpen, toggle } = useCollapsible({ isCollapsible: true });
-  const contentId = useId();
-  return (
-    <Card
-      elevation="none"
-      className="theorem-composer-tray"
-      data-open={isOpen}
-      style={trayStyle(isOpen)}
-    >
-      <HStack
-        gap={2}
-        vAlign="center"
-        role="button"
-        tabIndex={0}
-        aria-expanded={isOpen}
-        aria-controls={contentId}
-        aria-label={t(
-          isOpen ? '@theorem.composer.tray.collapse' : '@theorem.composer.tray.expand',
-          {
-            label: tray.label,
-          },
-        )}
-        style={TRAY_HEADER}
-        onClick={toggle}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' && event.key !== ' ') return;
-          event.preventDefault();
-          toggle();
-        }}
-      >
-        <Badge variant="neutral" label={tray.count} />
-        <StackItem size="fill">
-          <Text size="sm" color="secondary">
-            {tray.label}
-          </Text>
-        </StackItem>
-        <TrayChevron isOpen={isOpen} chevron={chevron} />
-      </HStack>
-      <div id={contentId} style={trayBody(isOpen)} inert={!isOpen}>
-        <div style={TRAY_BODY_INNER}>
-          <div style={TRAY_CONTENT}>{tray.content}</div>
-        </div>
-      </div>
-    </Card>
-  );
-}
-
-/** The tray header's chevron: up while folded, down while open. */
-function TrayChevron({ isOpen, chevron }: { isOpen: boolean; chevron: ComposerTrayChevron }) {
-  if (chevron === 'swap') {
-    const Chevron = isOpen ? Icons.trayOpen : Icons.trayClosed;
-    return <Chevron size={16} aria-hidden />;
-  }
-  return (
-    <span className="theorem-composer-tray-chevron" style={trayChevronTurn(isOpen)} aria-hidden>
-      <Icons.trayClosed size={16} aria-hidden />
-    </span>
   );
 }
 
@@ -601,7 +493,11 @@ export function ChatComposerRow(props: ComposerRowParts) {
         hint={props.hint}
       />
       <ComposerFold item={props.tray} gap={GAP} radius={TRAY_RADIUS}>
-        {(tray) => <RowTray tray={tray} chevron={props.trayChevron ?? 'swap'} />}
+        {(tray) => (
+          <Card elevation="none" className="theorem-composer-tray" style={TRAY}>
+            {tray}
+          </Card>
+        )}
       </ComposerFold>
       <RowStatus
         status={props.status}

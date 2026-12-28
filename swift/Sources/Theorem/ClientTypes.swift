@@ -2086,58 +2086,6 @@ extension Client {
     }
   }
 
-  public enum ComposerDrawerKind: RawRepresentable, Codable, Hashable, Sendable {
-    case steer
-    case queue
-    case stash
-    case attached
-    /// One this app does not know, from a newer host.
-    case unknown(String)
-
-    public init(rawValue: String) {
-      switch rawValue {
-      case "steer": self = .steer
-      case "queue": self = .queue
-      case "stash": self = .stash
-      case "attached": self = .attached
-      default: self = .unknown(rawValue)
-      }
-    }
-
-    public var rawValue: String {
-      switch self {
-      case .steer: "steer"
-      case .queue: "queue"
-      case .stash: "stash"
-      case .attached: "attached"
-      case .unknown(let value): value
-      }
-    }
-  }
-
-  public struct ComposerDrawerSummary: Codable, Hashable, Sendable {
-    public var count: Int
-    public var parts: [Part]
-
-    public init(
-      count: Int,
-      parts: [Part]
-    ) {
-      self.count = count
-      self.parts = parts
-    }
-  }
-
-  public struct ComposerDrawerSummaryPendingMessages: Codable, Hashable, Sendable {
-    public var kind: ComposerPendingMessageKind
-
-    public init(
-      kind: ComposerPendingMessageKind
-    ) {
-      self.kind = kind
-    }
-  }
-
   public struct ComposerHint: Codable, Hashable, Sendable {
     public var id: String
     public var shortcut: String
@@ -7299,19 +7247,6 @@ extension Client {
     ) {
       self.unanswered = unanswered
       self.unused = unused
-    }
-  }
-
-  public struct Part: Codable, Hashable, Sendable {
-    public var kind: ComposerDrawerKind
-    public var n: Double
-
-    public init(
-      kind: ComposerDrawerKind,
-      n: Double
-    ) {
-      self.kind = kind
-      self.n = n
     }
   }
 
@@ -12748,17 +12683,6 @@ extension Client {
   /// The composer's primary button and send menu for the current draft and run phase.
   @MainActor public static func composerActionState(iface: Wire.ProfileInterface, phase: ComposerRunPhase, draftText: String, pendingFiles: [ClientFile], pendingVoice: [ClientFile], recording: Bool, held: Bool? = nil) throws -> ComposerActionState {
     try Helpers.call("composerActionState", .fields(["iface": .value(iface), "phase": .value(phase), "draftText": .value(draftText), "pendingFiles": .value(pendingFiles), "pendingVoice": .value(pendingVoice), "recording": .value(recording), "held": .optional(held)]))
-  }
-
-  /// A single kind is just its word ("queued"); a mix spells out each count ("2 queued · 1 attached").
-  @MainActor public static func composerDrawerLabel(_ summary: ComposerDrawerSummary) throws -> String {
-    try Helpers.call("composerDrawerLabel", .filled("words"), .value(summary))
-  }
-
-  /// What's waiting in the composer, by kind: steering, queued, stashed, attached
-  /// (files and voice notes). Null when nothing waits.
-  @MainActor public static func composerDrawerSummary(pendingMessages: [ComposerDrawerSummaryPendingMessages], attachmentCount: Double) throws -> ComposerDrawerSummary? {
-    try Helpers.call("composerDrawerSummary", .fields(["pendingMessages": .value(pendingMessages), "attachmentCount": .value(attachmentCount)]))
   }
 
   /// Map an encoded pending draft back into live composer file fields.

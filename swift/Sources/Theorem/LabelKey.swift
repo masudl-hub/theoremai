@@ -1561,10 +1561,6 @@ public enum LabelKey: String, CaseIterable, Hashable, Sendable {
   case composerPillWorking = "@theorem.composer.pill.working"
   /// "Working for {duration}" Takes `duration`.
   case composerPillWorkingFor = "@theorem.composer.pill.working_for"
-  /// "Expand {label}" Takes `label`.
-  case composerTrayExpand = "@theorem.composer.tray.expand"
-  /// "Collapse {label}" Takes `label`.
-  case composerTrayCollapse = "@theorem.composer.tray.collapse"
   /// "Stop"
   case composerPillStop = "@theorem.composer.pill.stop"
   /// "Running in the background"
@@ -1573,24 +1569,6 @@ public enum LabelKey: String, CaseIterable, Hashable, Sendable {
   case composerHintStashSelectedDraftMessage = "@theorem.composer.hint.stash-selected-draft.message"
   /// "Stash it"
   case composerHintStashSelectedDraftAction = "@theorem.composer.hint.stash-selected-draft.action"
-  /// "steering"
-  case composerDrawerSteer = "@theorem.composer.drawer.steer"
-  /// "queued"
-  case composerDrawerQueue = "@theorem.composer.drawer.queue"
-  /// "stashed"
-  case composerDrawerStash = "@theorem.composer.drawer.stash"
-  /// "attached"
-  case composerDrawerAttached = "@theorem.composer.drawer.attached"
-  /// "{n} steering" Takes `n`.
-  case composerDrawerSteerCount = "@theorem.composer.drawer.steer.count"
-  /// "{n} queued" Takes `n`.
-  case composerDrawerQueueCount = "@theorem.composer.drawer.queue.count"
-  /// "{n} stashed" Takes `n`.
-  case composerDrawerStashCount = "@theorem.composer.drawer.stash.count"
-  /// "{n} attached" Takes `n`.
-  case composerDrawerAttachedCount = "@theorem.composer.drawer.attached.count"
-  /// " · "
-  case composerDrawerSeparator = "@theorem.composer.drawer.separator"
   /// "Steering"
   case composerPendingSteer = "@theorem.composer.pending.steer"
   /// "Steering: the agent reads it at its next step."

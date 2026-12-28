@@ -423,7 +423,6 @@ The controller writes no English text. The helpers below give the composer's con
 | Helper | What it gives |
 | --- | --- |
 | `composerActionState(args)` | The primary button (`send`, `queue`, `stop`, or `none`), the send menu, and whether the button is off. |
-| `composerDrawerSummary(args)` | The count of waiting messages by kind, for a collapsed drawer. |
 | `resolveComposerHint(args)` | The stash hint, when the whole draft is selected. |
 | `composerShortcut(event)` | The send-menu action a key press asks for: ⌘↵ steers, ⌘⇧↵ sends now, ⌘⇧S stashes; `null` otherwise. `COMPOSER_SHORTCUTS` has each action's key for `Kbd`. |
 

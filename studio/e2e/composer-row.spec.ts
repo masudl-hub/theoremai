@@ -155,13 +155,10 @@ test('the working pill and the reply status count from the same start', async ({
   await expect(page.getByText('Fake reply on full to "first [hold rowclock]"')).toBeVisible();
 });
 
-test('the page sets the tray radius, open and folded, through its CSS properties', async ({
-  page,
-}) => {
+test('the page sets the tray radius through its CSS property', async ({ page }) => {
   await openRow(page);
   await page.addStyleTag({
-    content:
-      ':root { --theorem-composer-tray-radius: 7px; --theorem-composer-tray-folded-radius: 3px; }',
+    content: ':root { --theorem-composer-tray-radius: 7px; }',
   });
   await page
     .locator('input[type=file]')
@@ -169,9 +166,5 @@ test('the page sets the tray radius, open and folded, through its CSS properties
     .setInputFiles({ name: 'pixel.png', mimeType: 'image/png', buffer: PIXEL });
   const tray = page.locator('.theorem-composer-tray').locator('visible=true').last();
   const radius = () => tray.evaluate((element) => getComputedStyle(element).borderTopLeftRadius);
-  await expect.poll(radius).toBe('7px');
-  await page.getByRole('button', { name: 'Collapse attached' }).click();
-  await expect.poll(radius).toBe('3px');
-  await page.getByRole('button', { name: 'Expand attached' }).click();
   await expect.poll(radius).toBe('7px');
 });

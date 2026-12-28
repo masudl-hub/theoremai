@@ -76,7 +76,7 @@ export {
   generationOptions,
   type LiveComposerBarProps,
 } from './ChatComposerBar.tsx';
-export type { ComposerPill, ComposerPillWords, ComposerTrayChevron } from './ChatComposerRow.tsx';
+export type { ComposerPill, ComposerPillWords } from './ChatComposerRow.tsx';
 export {
   ChatTranscript,
   type ChatTranscriptProps,
@@ -108,7 +108,6 @@ export {
 } from './icons.ts';
 export { LiveCaptionsPanel, type LiveCaptionsPanelProps } from './LiveCaptionsPanel.tsx';
 export {
-  composerDrawerLabel,
   type LabelText,
   liveDuration,
   liveStateLabel,

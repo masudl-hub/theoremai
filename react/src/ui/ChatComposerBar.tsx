@@ -45,7 +45,6 @@ import {
   COMPOSER_SHORTCUTS,
   type ComposerHint as ComposerHintData,
   composerActionState,
-  composerDrawerSummary,
   composerHasPayload,
   composerShortcut,
   composerShowsEmptyAction,
@@ -78,8 +77,6 @@ import {
   ChatComposerRow,
   type ComposerPill,
   type ComposerPillWords,
-  type ComposerTray,
-  type ComposerTrayChevron,
   FOOTNOTE_LINE,
   FOOTNOTE_STACK,
 } from './ChatComposerRow.tsx';
@@ -87,7 +84,7 @@ import { ComposerControls, ComposerSelector } from './ComposerControls.tsx';
 import { ComposerMorph } from './ComposerMorph.tsx';
 import { useEditorRefs } from './composer-refs.tsx';
 import { Icons, type TheoremIconGlyph } from './icons.ts';
-import { composerDrawerLabel, type LabelText, type ToolLabelCase } from './labels.ts';
+import type { ToolLabelCase } from './labels.ts';
 import { TheoremLabelsProvider, useLabels } from './labels-provider.tsx';
 import { VoiceNote } from './VoiceNote.tsx';
 import { videoPoster } from './video-poster.ts';
@@ -166,12 +163,6 @@ export type ChatComposerBarProps = {
    * each shot is staged as a picked file.
    */
   anotherDevice?: AnotherDeviceCaptureOptions;
-  /**
-   * How the `row` layout's tray chevron shows the tray open: `swap` (default) trades the
-   * `trayClosed` icon for `trayOpen` at once; `turn` turns `trayClosed` half round as the tray
-   * folds, on the fold's `--duration-medium` and `--ease-standard`.
-   */
-  trayChevron?: ComposerTrayChevron;
   /** When the reply in progress started, its approval waits skipped; the `row` layout's working pill counts from it. */
   workingSince?: number;
   draftText: string;
@@ -1048,19 +1039,15 @@ function useHostRecorder(
 
 /** The tray of messages and files waiting to send; absent while nothing waits. */
 function composerTray(
-  t: LabelText,
   props: ChatComposerBarProps,
   stagedFiles: ReturnType<typeof useStagedFiles>,
   onVoiceRemove: () => void,
-): ComposerTray | undefined {
+): ReactNode {
   // why: A card's answers on their way show under the call that asked, not with the messages.
   const pendingMessages = props.pendingMessages.filter(isEditable);
-  const summary = composerDrawerSummary({
-    pendingMessages,
-    attachmentCount: props.pendingFiles.length + props.pendingVoice.length,
-  });
-  if (!summary) return undefined;
-  const content = (
+  const waits = pendingMessages.length + props.pendingFiles.length + props.pendingVoice.length;
+  if (waits === 0) return undefined;
+  return (
     <PendingDrawerContent
       messages={pendingMessages}
       {...stagedFiles}
@@ -1077,7 +1064,6 @@ function composerTray(
       renderVoice={props.renderVoice}
     />
   );
-  return { count: summary.count, label: composerDrawerLabel(t, summary), content };
 }
 
 /**
@@ -1290,7 +1276,6 @@ function useComposerPlaceholder(props: ChatComposerBarProps, recording: boolean)
 
 /** Everything both layouts draw, worked out once so the two cannot drift. */
 function useComposerParts(props: ChatComposerBarProps) {
-  const t = useLabels();
   const { iface, phase } = props;
   const inputs = iface.inputs;
   const pendingFiles = useMemo(() => [...props.pendingFiles], [props.pendingFiles]);
@@ -1400,7 +1385,7 @@ function useComposerParts(props: ChatComposerBarProps) {
           }
         />,
       ),
-    tray: composerTray(t, props, stagedFiles, () => voice.discardRecordingOrVoice()),
+    tray: composerTray(props, stagedFiles, () => voice.discardRecordingOrVoice()),
     attach: inputs.attachments ? (
       <>
         <AttachFilesButton
@@ -1504,7 +1489,6 @@ function RowComposerBar({
       onStop={props.onStop}
       hint={card ? undefined : parts.hintNode}
       tray={parts.tray}
-      trayChevron={props.trayChevron}
       attach={parts.attach}
       input={card ? card.body : parts.input}
       card={card && { back: card.back, primary: card.primary, step: card.step }}
@@ -1570,13 +1554,7 @@ function StackedComposerBar({
       isStopShown={!card && isStopShown}
       placeholder={parts.placeholder}
       input={stackedContent(parts, card)}
-      drawer={
-        parts.tray && (
-          <ChatComposerDrawer count={parts.tray.count} label={parts.tray.label}>
-            {parts.tray.content}
-          </ChatComposerDrawer>
-        )
-      }
+      drawer={parts.tray && <ChatComposerDrawer>{parts.tray}</ChatComposerDrawer>}
       headerActions={card ? undefined : parts.attach}
       headerContext={card ? undefined : parts.hintNode}
       footerActions={card ? card.back : parts.controls}

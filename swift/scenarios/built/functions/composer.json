@@ -57,11 +57,6 @@
 {"returns":null},
 {"returns":null}
 ],
-"the drawer counts what waits, in one order, and is absent when nothing does": [
-{"returns":null},
-{"returns":{"count":2,"parts":[{"kind":"attached","n":2}]}},
-{"returns":{"count":5,"parts":[{"kind":"steer","n":1},{"kind":"queue","n":2},{"kind":"stash","n":1},{"kind":"attached","n":1}]}}
-],
 "a draft holds something to send with words, a file or a voice note, not with blanks": [
 {"returns":false},
 {"returns":false},

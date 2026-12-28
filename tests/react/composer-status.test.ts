@@ -481,36 +481,20 @@ Deno.test("a background call's pill names its tool, to the host's words and on t
   await drawn.close();
 });
 
-/** The row composer with a file waiting, so its tray is drawn, and the tray's header and chevron. */
-async function withTray(extra: Record<string, unknown>) {
-  const file = new File(['x'], 'leaf.png', { type: 'image/png' });
-  const drawn = await row({ pendingFiles: [file], ...extra });
-  const header = drawn.host.querySelector<HTMLElement>('.theorem-composer-tray [aria-expanded]');
-  assert(header);
-  const turning = () => drawn.host.querySelector<HTMLElement>('.theorem-composer-tray-chevron');
-  return { ...drawn, header, turning };
+for (const layout of ['row', 'stacked'] as const) {
+  Deno.test(`the ${layout} composer shows what waits with no row above it to fold it`, async () => {
+    const file = new File(['x'], 'leaf.png', { type: 'image/png' });
+    const pendingMessages = [{ id: 'm1', kind: 'queue', draft: { text: 'And the roots?' } }];
+    const drawn = await row({ layout, pendingFiles: [file], pendingMessages });
+    const tray = drawn.host.querySelector<HTMLElement>(
+      layout === 'row' ? '.theorem-composer-tray' : '.astryx-chat-composer-drawer',
+    );
+    assert(tray?.textContent?.includes('And the roots?'));
+    assert(tray.querySelector('img'));
+    assertEquals(tray.querySelector('[aria-expanded]:not([aria-haspopup])'), null);
+    await drawn.close();
+  });
 }
-
-Deno.test("the tray's chevron swaps icons by default, as it always has", async () => {
-  const drawn = await withTray({});
-  assertEquals(drawn.turning(), null);
-  await drawn.close();
-});
-
-Deno.test("a host's turning chevron turns half round as the tray folds and opens, on the fold's timing", async () => {
-  const drawn = await withTray({ trayChevron: 'turn' });
-  const chevron = drawn.turning();
-  assert(chevron);
-  assertEquals(drawn.header.getAttribute('aria-expanded'), 'true');
-  assertEquals(chevron.style.transform, 'rotate(180deg)');
-  assertEquals(chevron.style.transition, 'transform var(--duration-medium) var(--ease-standard)');
-  await act(() => drawn.header.click());
-  assertEquals(drawn.header.getAttribute('aria-expanded'), 'false');
-  assertEquals(drawn.turning()?.style.transform, 'none');
-  await act(() => drawn.header.click());
-  assertEquals(drawn.turning()?.style.transform, 'rotate(180deg)');
-  await drawn.close();
-});
 
 /** The line under the composer, and the box the composer and it share. */
 function footnoteOf(host: HTMLElement) {

@@ -51,11 +51,6 @@ export {
   createChatView,
 } from './chat-view.ts';
 export {
-  type ComposerDrawerKind,
-  type ComposerDrawerSummary,
-  composerDrawerSummary,
-} from './composer-drawer.ts';
-export {
   COMPOSER_SHORTCUTS,
   type ComposerHint,
   composerShortcut,

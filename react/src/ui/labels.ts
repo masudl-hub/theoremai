@@ -14,7 +14,7 @@ import type {
   TurnUsage,
   WorkStatus,
 } from '@theoremjs/web/client';
-import { type ComposerDrawerSummary, humanize, type LiveState } from '@theoremjs/web/client';
+import { humanize, type LiveState } from '@theoremjs/web/client';
 import { IntlMessageFormat } from 'intl-messageformat';
 
 type LabelEntry = { defaultMessage: string; description: string; params?: readonly string[] };
@@ -318,16 +318,6 @@ export const THEOREM_UI_CATALOG = {
     description: "The row composer's pill while the agent replies, with how long it has run.",
     params: ['duration'],
   },
-  '@theorem.composer.tray.expand': {
-    defaultMessage: 'Expand {label}',
-    description: "Names the row composer's tray toggle while the tray is folded.",
-    params: ['label'],
-  },
-  '@theorem.composer.tray.collapse': {
-    defaultMessage: 'Collapse {label}',
-    description: "Names the row composer's tray toggle while the tray is open.",
-    params: ['label'],
-  },
   '@theorem.composer.pill.stop': {
     defaultMessage: 'Stop',
     description: 'The stop button on the working pill.',
@@ -343,46 +333,6 @@ export const THEOREM_UI_CATALOG = {
   '@theorem.composer.hint.stash-selected-draft.action': {
     defaultMessage: 'Stash it',
     description: "The hint's button.",
-  },
-  '@theorem.composer.drawer.steer': {
-    defaultMessage: 'steering',
-    description: 'Drawer header when only steering messages wait.',
-  },
-  '@theorem.composer.drawer.queue': {
-    defaultMessage: 'queued',
-    description: 'Drawer header when only queued messages wait.',
-  },
-  '@theorem.composer.drawer.stash': {
-    defaultMessage: 'stashed',
-    description: 'Drawer header when only stashed messages wait.',
-  },
-  '@theorem.composer.drawer.attached': {
-    defaultMessage: 'attached',
-    description: 'Drawer header when only files wait.',
-  },
-  '@theorem.composer.drawer.steer.count': {
-    defaultMessage: '{n} steering',
-    description: 'One part of a mixed drawer header.',
-    params: ['n'],
-  },
-  '@theorem.composer.drawer.queue.count': {
-    defaultMessage: '{n} queued',
-    description: 'One part of a mixed drawer header.',
-    params: ['n'],
-  },
-  '@theorem.composer.drawer.stash.count': {
-    defaultMessage: '{n} stashed',
-    description: 'One part of a mixed drawer header.',
-    params: ['n'],
-  },
-  '@theorem.composer.drawer.attached.count': {
-    defaultMessage: '{n} attached',
-    description: 'One part of a mixed drawer header.',
-    params: ['n'],
-  },
-  '@theorem.composer.drawer.separator': {
-    defaultMessage: ' · ',
-    description: 'Between the parts of a mixed drawer header.',
   },
   '@theorem.composer.pending.steer': {
     defaultMessage: 'Steering',
@@ -1907,15 +1857,6 @@ export function keyNamer(t: LabelText): (key: string, words: string) => string {
 /** A data key as a field's name: `@theorem.data.field`, else `words`. */
 export function fieldNameLabel(t: LabelText, field: string, words = humanize(field)): string {
   return t('@theorem.data.field', { field: selectorOf(field), words });
-}
-
-/** A single kind is just its word ("queued"); a mix spells out each count ("2 queued · 1 attached"). */
-export function composerDrawerLabel(t: LabelText, summary: ComposerDrawerSummary): string {
-  const [only] = summary.parts;
-  if (summary.parts.length === 1 && only) return t(`@theorem.composer.drawer.${only.kind}`);
-  return summary.parts
-    .map((part) => t(`@theorem.composer.drawer.${part.kind}.count`, { n: part.n }))
-    .join(t('@theorem.composer.drawer.separator'));
 }
 
 /** What a reply or a called agent used: its tokens, then its cost when the provider gave one. */

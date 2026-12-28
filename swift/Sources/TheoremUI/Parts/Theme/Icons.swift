@@ -15,7 +15,7 @@ public enum TheoremIcon: String, Sendable, CaseIterable, Hashable {
   case splitCommas, splitCustom, splitLines, splitParagraphs, splitWhole
   case startCall, stash, steer
   case toolAgent, toolFunction, toolHttp, toolMcp
-  case trace, trayClosed, trayOpen
+  case trace
   case videoOff, videoOn, viewCode, viewRendered, zoomOut
   // Drawn by the parts themselves.
   case chevronForward, chevronDown, check, externalLink, sidePanel, play, pause, volume
@@ -88,8 +88,8 @@ public struct TheoremIcons: Sendable {
     .splitCustom: "scissors", .splitLines: "list.dash", .splitParagraphs: "text.alignleft",
     .splitWhole: "doc.text", .startCall: "phone.fill", .stash: "archivebox",
     .steer: "arrow.turn.down.right", .toolAgent: "person.crop.square", .toolFunction: "function",
-    .toolHttp: "globe", .trace: "waveform.path.ecg", .trayClosed: "chevron.up",
-    .trayOpen: "chevron.down", .videoOff: "video.slash.fill", .videoOn: "video.fill",
+    .toolHttp: "globe", .trace: "waveform.path.ecg",
+    .videoOff: "video.slash.fill", .videoOn: "video.fill",
     .viewCode: "chevron.left.forwardslash.chevron.right", .viewRendered: "eye",
     .zoomOut: "minus.magnifyingglass", .chevronForward: "chevron.forward",
     .chevronDown: "chevron.down", .check: "checkmark", .externalLink: "arrow.up.forward.square",

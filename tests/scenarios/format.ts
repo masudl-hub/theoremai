@@ -101,15 +101,20 @@ const act = z.strictObject({
 });
 export type Act = z.infer<typeof act>;
 
-const step = z.union([
-  act,
-  /** Calls made one after another, with nothing let run between them. */
-  z.strictObject({ together: z.array(act) }),
+/** What the host and the clock do, in a chat and in a controller scenario. */
+const worldSteps = [
   /** The host sends on the last open request of a route, or on the `nth` of all of them. */
   answer.extend({ host: z.string(), nth: z.number().int().optional() }),
   /** Changes how the host answers each later request of a route; `null` leaves them open. */
   z.strictObject({ answers: z.record(z.string(), answer.nullable()) }),
   z.strictObject({ clock: z.number().int().positive() }),
+] as const;
+
+const step = z.union([
+  act,
+  /** Calls made one after another, with nothing let run between them. */
+  z.strictObject({ together: z.array(act) }),
+  ...worldSteps,
   /** The app is killed and opened again with what it kept, and these options changed. */
   z.strictObject({ reload: chatSetup.partial() }),
   z.strictObject({ expect: expected }),
@@ -388,9 +393,7 @@ const controllerStep = z.union([
    */
   controllerAct,
   z.strictObject({ together: z.array(controllerAct) }),
-  answer.extend({ host: z.string(), nth: z.number().int().optional() }),
-  z.strictObject({ answers: z.record(z.string(), answer.nullable()) }),
-  z.strictObject({ clock: z.number().int().positive() }),
+  ...worldSteps,
   z.strictObject({
     expect: expected.pick({ state: true, sent: true, told: true, results: true, heard: true }),
   }),

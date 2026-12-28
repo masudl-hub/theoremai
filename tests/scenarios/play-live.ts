@@ -29,9 +29,10 @@ import type {
   LiveStepTrace,
   RelayStep,
 } from './format.ts';
+import { errorFields } from './journal.ts';
 import { Camera, Socket, Sound, Waits } from './live-world.ts';
 import { type Fields, isFields, mismatches } from './match.ts';
-import { errorFields, type Interfaces } from './play-chat.ts';
+import type { Interfaces } from './play-chat.ts';
 import { World } from './world.ts';
 
 export type PlayedLive = { failures: string[]; trace: LiveStepTrace[] };

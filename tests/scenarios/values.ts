@@ -13,8 +13,9 @@ import {
 } from '../../src/guardrails/theorem-error.ts';
 import { base64ToBytes, TURN_EVENT_SCHEMAS } from '../../src/kernel/mod.ts';
 import * as client from '../../web/src/client/index.ts';
+import { errorFields } from './journal.ts';
 import { type Fields, isFields, valueAt } from './match.ts';
-import { errorFields, type Interfaces, pageToolsOf } from './play-chat.ts';
+import { type Interfaces, pageToolsOf } from './play-chat.ts';
 import { MemoryFile } from './world.ts';
 
 /** The kinds of line a stream may hold, by the name a scenario gives. */

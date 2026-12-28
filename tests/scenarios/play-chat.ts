@@ -18,8 +18,9 @@ import {
 import '../../web/src/client/prepare-turn.ts';
 import { createHttpTransport, type TheoremTransport } from '../../web/src/client/transport.ts';
 import type { Act, Answer, ChatScenario, ChatSetup, Expected, Step, StepTrace } from './format.ts';
+import { Journal, type Played, playSteps, requestFields } from './journal.ts';
 import { type Fields, isFields, mismatches, valueAt } from './match.ts';
-import { Host, MemoryFile, type Request, World } from './world.ts';
+import { Host, MemoryFile, World } from './world.ts';
 
 /** What a page tool gives back. */
 type PageAnswer = Awaited<ReturnType<NonNullable<ChatOptions['pageTools']>[string]>>;
@@ -27,39 +28,21 @@ type PageAnswer = Awaited<ReturnType<NonNullable<ChatOptions['pageTools']>[strin
 /** The profiles' interfaces by name, as `interfaces.json` holds them. */
 export type Interfaces = Record<string, ComposerProfileInterface>;
 
-export type Played = { failures: string[]; trace: StepTrace[] };
-
 /** Plays `scenario`; `failures` says each way it did not go as written, and `trace` all it did. */
 export async function playChat(scenario: ChatScenario, interfaces: Interfaces): Promise<Played> {
   const world = new World();
   const restore = world.install();
   const player = new ChatPlayer(scenario, interfaces, world);
-  const failures: string[] = [];
-  const trace: StepTrace[] = [];
   try {
     await world.settle();
-    trace.push(player.changes());
-    for (const [at, step] of scenario.steps.entries()) {
-      try {
-        failures.push(...(await player.play(step)).map((failure) => `step ${at}: ${failure}`));
-      } catch (err) {
-        failures.push(`step ${at}: ${err instanceof Error ? err.message : String(err)}`);
-        break;
-      }
-      // why: An `expect` changes nothing; its place keeps the trace in line with the steps.
-      trace.push('expect' in step ? {} : player.changes());
-    }
-    failures.push(...player.unexpected);
+    return await playSteps(player, scenario.steps);
   } finally {
     player.close();
     restore();
   }
-  return { failures, trace };
 }
 
 class ChatPlayer {
-  /** Failures of calls no step keeps the result of. */
-  readonly unexpected: string[] = [];
   #names = new Map<ComposerProfileInterface, string>();
   #interfaces: Interfaces;
   #world: World;
@@ -71,26 +54,16 @@ class ChatPlayer {
   #chat: ChatController;
   #unsubscribe: (() => void) | undefined;
   #conversation: string | undefined;
-  #told: Fields[] = [];
-  #results: Fields = {};
-  #heard = 0;
+  readonly journal: Journal;
   /** `held` and `failure` as the state had them before the last step. */
   #before: Pick<ChatState, 'held' | 'failure'> = { held: null, failure: null };
-  /** What the last trace saw. */
-  #seen = {
-    state: {} as Fields,
-    sent: 0,
-    told: 0,
-    heard: 0,
-    results: new Set<string>(),
-    aborted: new Set<Request>(),
-  };
 
   constructor(scenario: ChatScenario, interfaces: Interfaces, world: World) {
     this.#interfaces = interfaces;
     this.#world = world;
     const endpoint = scenario.http?.endpoint ?? '/api/theorem';
     this.#host = new Host(endpoint, scenario.answers);
+    this.journal = new Journal(this.#host);
     this.#transport = createHttpTransport({
       ...scenario.http,
       endpoint,
@@ -129,20 +102,9 @@ class ChatPlayer {
     return [];
   }
 
-  #act({ do: name, args = [], as }: Act): void {
-    const values = args.map((arg) => this.#value(arg));
-    const settled = this.#call(name, values);
-    if (as) this.#results[as] = undefined;
-    settled.then(
-      (value) => {
-        if (as) this.#results[as] = { value: value === undefined ? null : this.#plain(value) };
-      },
-      (err) => {
-        const said = this.#plain(errorFields(err));
-        if (as) this.#results[as] = { failed: said };
-        else this.unexpected.push(`${name} failed: ${JSON.stringify(said)}`);
-      },
-    );
+  #act(act: Act): void {
+    const values = (act.args ?? []).map((arg) => this.#value(arg));
+    this.journal.keep(act, this.#call(act.do, values), (value) => this.#plain(value));
   }
 
   /** Calls the chat at once, as an app does, so what it throws or returns is told by the promise. */
@@ -150,7 +112,7 @@ class ChatPlayer {
     const chat = this.#chat;
     if (name === 'subscribe') {
       this.#unsubscribe = chat.subscribe(() => {
-        this.#heard += 1;
+        this.journal.heard += 1;
       });
       return Promise.resolve();
     }
@@ -225,7 +187,7 @@ class ChatPlayer {
     const named = iface === null ? null : this.#interfaces[iface];
     if (named === undefined) throw new Error(`interfaces.json has no ${iface}`);
     const told = (name: string, value: unknown) =>
-      void this.#told.push({ [name]: value === undefined ? null : this.#plain(value) });
+      void this.journal.told.push({ [name]: value === undefined ? null : this.#plain(value) });
     return {
       ...(data as Partial<ChatOptions>),
       transport: this.#transport,
@@ -280,20 +242,12 @@ class ChatPlayer {
 
   /** All a scenario can name: the state, the requests, what the app was told, the results. */
   #root() {
-    const sent: Record<string, unknown[]> = {};
-    for (const { route, request } of this.#host.all) {
-      sent[route] = [...(sent[route] ?? []), requestFields(request)];
-    }
-    const told: Record<string, unknown[]> = {};
-    for (const [name, value] of this.#told.flatMap((one) => Object.entries(one))) {
-      told[name] = [...(told[name] ?? []), value];
-    }
     return {
       state: this.#state(),
-      sent,
-      told,
-      results: this.#results,
-      heard: this.#heard,
+      sent: this.journal.sentByRoute(requestFields),
+      told: this.journal.toldByName(),
+      results: this.journal.results,
+      heard: this.journal.heard,
       again: this.#again(),
     };
   }
@@ -343,43 +297,8 @@ class ChatPlayer {
     );
   }
 
-  /** What changed since the last call. */
   changes(): StepTrace {
-    const seen = this.#seen;
-    const state = this.#state();
-    const changed = Object.entries(state).filter(
-      ([key, value]) => JSON.stringify(value) !== JSON.stringify(seen.state[key]),
-    );
-    const gone = Object.keys(seen.state).filter((key) => !(key in state));
-    const sent = this.#host.all.slice(seen.sent).map(({ route, request }) => ({
-      route,
-      ...requestFields(request),
-    }));
-    const aborted = this.#host.all.filter((s) => s.request.aborted && !seen.aborted.has(s.request));
-    const told = this.#told.slice(seen.told);
-    const results = Object.entries(this.#results).filter(
-      ([key, value]) => value !== undefined && !seen.results.has(key),
-    );
-    const heard = this.#heard - seen.heard;
-    const again = this.#again();
-    this.#seen = {
-      state,
-      sent: this.#host.all.length,
-      told: this.#told.length,
-      heard: this.#heard,
-      results: new Set([...seen.results, ...results.map(([key]) => key)]),
-      aborted: new Set([...seen.aborted, ...aborted.map((s) => s.request)]),
-    };
-    return structuredClone({
-      ...(changed.length ? { state: Object.fromEntries(changed) } : {}),
-      ...(gone.length ? { gone } : {}),
-      ...(sent.length ? { sent } : {}),
-      ...(aborted.length ? { aborted: aborted.map((s) => `${s.route}.${s.nth}`) } : {}),
-      ...(told.length ? { told } : {}),
-      ...(results.length ? { results: Object.fromEntries(results) } : {}),
-      ...(again.length ? { again } : {}),
-      ...(heard ? { heard } : {}),
-    });
+    return this.journal.changes(this.#state(), this.#again());
   }
 }
 
@@ -407,18 +326,6 @@ export function pageToolsOf(
       },
     ]),
   );
-}
-
-export function requestFields(request: Request): Fields {
-  const { method, path, headers, credentials, body } = request;
-  return { method, path, headers, credentials, ...(body === undefined ? {} : { body }) };
-}
-
-/** What a thrown error says of itself, whichever engine made it. */
-export function errorFields(err: unknown): Fields {
-  if (!(err instanceof Error)) return { thrown: String(err) };
-  const { kind, publicMessage, copy } = err as Error & Fields;
-  return { name: err.name, message: err.message, kind, publicMessage, copy };
 }
 
 function saidIn(state: Fields): unknown[] {

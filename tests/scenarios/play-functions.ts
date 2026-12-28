@@ -6,8 +6,9 @@
  */
 
 import type { FunctionCall, FunctionScenario, FunctionTrace } from './format.ts';
+import { requestFields } from './journal.ts';
 import { type Fields, valueAt } from './match.ts';
-import { type Interfaces, requestFields } from './play-chat.ts';
+import type { Interfaces } from './play-chat.ts';
 import { EXPORTS, plain, saidOf, Values } from './values.ts';
 import { Host, World } from './world.ts';
 

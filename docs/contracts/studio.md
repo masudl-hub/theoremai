@@ -34,6 +34,8 @@ Scripted live guardrail probes supply fixture credentials only for the selected 
 Registered adapters can use object methods or class prototype methods. The kernel retains their method receivers for the run.
 Replacing a scope registration affects later runs. It does not replace an active run's captured adapter contract.
 
+A Studio chat compacts as an app's chat does. After a reply, `compactHistory` gets what that turn ran with (`compactedTurn`), so a compaction with `writer: 'provider'` can keep the model's thinking.
+
 While a project's edits are unsaved, the saved agent and the edited agent run side by side under one composer. The composer takes its controls from the edited agent, and only enters what is typed: each side does with it what its own composer would. An idle side sends, a busy side queues, and a steer goes to each side whose running turn takes one. The composer's model control lists each side's own models and efforts in two columns, and a pick stays on that side, so the two can run different models. A side offers only what its profile offers, and a side that cannot take a file refuses that turn in its own pane. With no pick, each side runs its own default.
 
 Exported agent handoffs ask the builder to supply shared atomic session storage when deployment uses several server instances.
@@ -98,6 +100,8 @@ demo product out of the `@theoremjs/agents` package.
 `scripts/verify-publish-bundle.ts` checks that `studio/` stays out of the
 kernel's npm and JSR packages, and that no public entrypoint re-exports a test hook. `scripts/build-npm-studio.ts` builds the npm package
 `@theoremjs/studio` (`npm run build:npm:studio`), and copies `studio/README.md` into it.
+The package's `dependencies` are those of `studio/package.json`, unchanged. TypeScript is one of them: the server
+reads and changes the project's files with it.
 
 The studio's server, its runs and its exported handlers use `@theoremjs/web`, which has no React. Its peers are `zod`, `@theoremjs/agents` and `@theoremjs/web`, and `@theoremjs/react` as an optional exact peer. React, React DOM and the design packages are not peers, so `npx theorem-studio` installs beside any React, or none: npm refuses an install when a peer, even an optional one, is present at a version outside its range. The command runs the built page and checks only those packages (`studio/installed.mjs`). A host that shows the screen in its app installs `@theoremjs/react` and its peers.
 

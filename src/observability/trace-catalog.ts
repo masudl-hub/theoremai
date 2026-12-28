@@ -17,6 +17,7 @@ import type {
   CompactionMeter,
   CompactionOutcome,
   CompactionTiming,
+  CompactionWriter,
   ToolGateKind,
   ToolPermission,
   TurnStage,
@@ -602,6 +603,11 @@ const COMPACTION_TIMING_OPTIONS: Readonly<Record<CompactionTiming, TraceOptionMe
 const COMPACTION_METER_OPTIONS: Readonly<Record<CompactionMeter, TraceOptionMeta>> = listed(
   OPTION_DOCS.COMPACTION_METERS,
   { history: 'History', input: 'Whole input' } satisfies Record<CompactionMeter, string>,
+);
+
+const COMPACTION_WRITER_OPTIONS: Readonly<Record<CompactionWriter, TraceOptionMeta>> = listed(
+  OPTION_DOCS.COMPACTION_WRITERS,
+  { compactor: 'Compactor', provider: 'Provider' } satisfies Record<CompactionWriter, string>,
 );
 
 const COMPACTION_OUTCOME_OPTIONS: Readonly<Record<CompactionOutcome, TraceOptionMeta>> = listed(
@@ -1592,6 +1598,13 @@ const TRACE_EVENTS: Readonly<Record<string, TraceEventMeta>> = {
         'What the threshold counts.',
         COMPACTION_METER_OPTIONS,
       ),
+      writer: attr(
+        'agent',
+        'Written by',
+        'text',
+        'Who the profile has write the summary.',
+        COMPACTION_WRITER_OPTIONS,
+      ),
       budget: attr('usage', 'Budget', 'tokens', 'The token budget the threshold is a share of.'),
       threshold: attr('usage', 'Threshold', 'number', 'The share of the budget that triggers it.'),
       trigger: attr('agent', 'Trigger', 'text', 'custom when the host decides instead.'),
@@ -1649,6 +1662,44 @@ const TRACE_EVENTS: Readonly<Record<string, TraceEventMeta>> = {
         'Nothing to read',
         'boolean',
         'Everything to compact was media the compactor does not take, so it did not run.',
+      ),
+      provider_failure_stop: attr(
+        'agent',
+        'Provider summary stop',
+        'text',
+        "How the provider's own summary stopped, when the compactor ran in its place.",
+        STOP_KINDS,
+      ),
+      provider_failure_error: attr(
+        'agent',
+        'Provider summary error',
+        'text',
+        "The error the provider's own summary failed with.",
+        ERROR_KIND_OPTIONS,
+      ),
+      provider_failure_reason: attr(
+        'agent',
+        'Provider summary reason',
+        'content',
+        "Why the provider's own summary failed.",
+      ),
+      provider_failure_empty: attr(
+        'agent',
+        'Empty provider summary',
+        'boolean',
+        "The provider's own summary came back with nothing in it.",
+      ),
+      provider_failure_not_asked: attr(
+        'agent',
+        'Provider not asked',
+        'boolean',
+        'The conversation had no saved state or no reply to keep, so the provider was not asked.',
+      ),
+      provider_state_rebuilt: attr(
+        'agent',
+        'Thinking left out',
+        'text',
+        "Why the messages after the provider's summary lost some or all of the model's thinking.",
       ),
       summary: attr('messages', 'Summary', 'content', 'The summary that replaced them.'),
     },

@@ -26,6 +26,7 @@ deno install
 | `deno publish --dry-run` | The JSR package. |
 | `npm run build:npm` | Builds the npm package into `npm/`. Run `cd npm && npm pack` to see the tarball. |
 | `deno task verify:provider-smoke` | One real OpenRouter turn. It reads `OPENROUTER_API_KEY` from the shell, or from the file that `THEOREM_ENV_FILE` names. |
+| `deno task verify:anthropic` | A short Claude chat on Haiku with a tool call, a summary, and a changed system text. It costs less than one cent. It reads `ANTHROPIC_API_KEY` in the same way. |
 
 Never suppress a check. `npm run lint:docs` fails on a `biome-ignore`, `fallow-ignore`, `deno-lint-ignore`, `eslint-disable`, or `@ts-expect-error` comment. Fix the cause. Every comment in `src/`, `web/src/` and `react/src/` opens with `why:`, `invariant:`, `probed <date>:`, or `license:`. The rules are in [`docs/writing/maintenance.md`](docs/writing/maintenance.md#comments-in-code).
 
@@ -54,10 +55,23 @@ snyk code test --severity-threshold=medium
 npx stryker run stryker.guardrails.config.json --mutate src/guardrails/canary.ts --concurrency 4
 ```
 
-The full guardrails mutation sweep has about 4,600 mutants. It takes more than an hour on one machine. Mutate only the files that you changed before you push. A merge to `main` mutates the files that it changes. The full sweep runs every week, or on demand:
+Mutate only the files that you changed before you push. The `Mutation testing` workflow covers the rest in two ways. No release or preview waits for it.
+
+- **On a push to `0.3.3`**, it mutates the lines that the push added or edited.
+- **Every Sunday**, it mutates one sixth of the source files. Each file has a fixed week, so six weeks cover them all.
+
+[`scripts/mutation-plan.mjs`](scripts/mutation-plan.mjs) splits each run into jobs of up to about four hours. Two kinds of code get less:
+
+- A mutation runs only if all the code that it replaces is in the lines of one job. If you edit one line of a long expression, the run does not mutate the whole expression until its week. A function too long for one job is cut between its statements, so no run removes its whole body.
+- `egress-automata.ts` and `injection-reversed.ts` in `src/guardrails/` are not mutated. A guardrails test compares them with what their generator writes, so it fails on any change to them.
+
+The `auth`, `guardrails`, `registry` and `tools` configs set a lowest passing score, and it applies to each job. A job with few mutants can fail on one survivor, so read its report before you change a test.
+
+To run either part on demand, name a commit to compare with, or a week from 1 to 6:
 
 ```bash
-gh workflow run mutation.yml --ref main
+gh workflow run mutation.yml --ref main -f base=<commit>
+gh workflow run mutation.yml --ref main -f week=3
 ```
 
 ## Write documentation
@@ -100,7 +114,7 @@ The rule is: **the host decides, Theorem runs.** The [Package Boundary](README.m
 
 Only a maintainer publishes. JSR and npm publish from separate commands, and the `npm/` folder is the only folder that goes to npm. A new README appears on npmjs.com only after a new release.
 
-A release is a version bump merged to `main`. The `Publish npm` workflow then publishes all four packages under `latest` and creates the GitHub release `v<version>` from its notes. Write the notes in the release pull request, in `docs/releases/v<version>.md`, as [`docs/releases/README.md`](docs/releases/README.md) describes. `npm run lint:docs` fails until they are there.
+A release is a version bump merged to `main`. The `Publish npm` workflow then publishes all four packages under `latest` and creates the GitHub release `v<version>` from its notes. Write the notes in the release pull request, in `docs/releases/v<version>.md`, as [`docs/releases/README.md`](docs/releases/README.md) describes. `npm run lint:docs` fails until they are there. The GitHub release has the Summary, Breaking Changes, and Notes sections, and links to the rest.
 
 A preview needs no bump. Name a branch for the version it leads to (`0.3.4`). Each push to it that passes CI publishes all four packages under the `next` tag, as `<version>-next.<run>.g<commit>`. The version is the branch's own while it is unpublished, else the patch after it. A run publishes nothing when the branch has moved past its commit, and `next` moves only after all four packages are published. An app takes the newest preview with:
 

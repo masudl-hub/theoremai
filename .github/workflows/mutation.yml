@@ -1,214 +1,87 @@
 name: Mutation
 
 # Stryker's command runner reruns a Deno test command once per mutant and stops at the
-# first failure, so the guardrails config (~4.6k mutants) still needs several jobs.
+# first failure, so all the code takes several hundred machine-hours.
+# scripts/mutation-plan.mjs splits each run into jobs of up to about four hours: a push to
+# 0.3.3 mutates the lines it changed, and each Sunday mutates one of six shares of the code.
+# No release waits for it.
 # Two mutants at a time with two Deno jobs each fill the runner's four cores.
-# Mutate locally before pushing. A merge to main mutates only the changed files
-# each config covers; the weekly (or on-demand) sweep shards the full run across
-# parallel jobs. Every stryker.<name>.config.json except the legacy stryker.config.json
-# and guardrails-targeted is a matrix entry in both jobs; keep their globs in step.
 
 on:
   push:
-    branches: [main]
+    # why: not main. A release merge is too big for its result to arrive before the release ships.
+    branches: ['0.3.3']
     paths:
       - 'src/**'
       - 'react/src/**'
       - 'web/src/**'
       - 'studio/**'
       - 'stryker.*.json'
+      - 'scripts/mutation-plan.mjs'
       - '.github/workflows/mutation.yml'
   schedule:
     - cron: '41 5 * * 0'
   workflow_dispatch:
+    inputs:
+      base:
+        description: 'Mutate the lines changed since this commit. Leave empty for a weekly share.'
+        type: string
+      week:
+        description: "The weekly share to run, 1 to 6. Leave empty for this week's."
+        type: string
 
 permissions:
   contents: read
 
-concurrency:
-  group: mutation-${{ github.ref }}
-  cancel-in-progress: true
-
+# why: no concurrency group. A run covers only its own push or week, so a newer run that cancelled
+# it would leave that code untested.
 jobs:
-  changed:
-    if: github.event_name == 'push'
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - config: guardrails
-            # Mirrors the mutate globs in stryker.guardrails.config.json.
-            files: '^src/guardrails/.*\.ts$'
-            exclude: '^src/guardrails/(corpus/|testing\.ts$|mod\.ts$)'
-          - config: tools
-            files: '^(src/kernel/tools/(execute|resolve)\.ts|src/providers/google/interactions/stream\.ts)$'
-            exclude: '^$'
-          - config: engine
-            files: '^src/kernel/engine/.*\.ts$'
-            exclude: '^$'
-          - config: registry
-            files: '^src/kernel/registry/.*\.ts$'
-            exclude: '^$'
-          - config: auth
-            files: '^src/kernel/auth/.*\.ts$'
-            exclude: '^$'
-          - config: kernel-core
-            files: '^src/kernel/([^/]*|util/.*)\.ts$'
-            exclude: '^$'
-          - config: kernel-tools
-            files: '^src/kernel/tools/.*\.ts$'
-            exclude: '^src/kernel/tools/(execute|resolve)\.ts$'
-          - config: providers
-            files: '^src/providers/.*\.ts$'
-            exclude: '^src/providers/google/interactions/stream\.ts$'
-          - config: cli
-            files: '^src/cli/.*\.ts$'
-            exclude: '^$'
-          - config: evals
-            files: '^src/evals/.*\.ts$'
-            exclude: '^$'
-          - config: interface
-            files: '^src/interface/.*\.ts$'
-            exclude: '^$'
-          - config: observability
-            files: '^src/observability/.*\.ts$'
-            exclude: '^$'
-          - config: studio
-            files: '^studio/.*\.ts$'
-            exclude: '^$'
-          - config: react
-            files: '^(react|web)/src/.*\.tsx?$'
-            exclude: '^$'
-          - config: surface-host-presets
-            files: '^src/(surface|host|presets)/.*\.ts$'
-            exclude: '^$'
+    timeout-minutes: 15
+    outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
 
-      - name: Pick files to mutate
-        id: scope
-        env:
-          BASE: ${{ github.event.before }}
-          FILES: ${{ matrix.files }}
-          EXCLUDE: ${{ matrix.exclude }}
-        run: |
-          changed=$(git diff --name-only --diff-filter=AMR "$BASE" HEAD \
-            | grep -E "$FILES" | grep -Ev "$EXCLUDE" | paste -sd, - || true)
-          if [ -z "$changed" ]; then
-            echo "::notice::No ${{ matrix.config }} source files changed; mutation run skipped."
-          else
-            echo "Mutating: $changed"
-          fi
-          echo "mutate=$changed" >> "$GITHUB_OUTPUT"
-
-      - name: Setup Deno
-        if: steps.scope.outputs.mutate != ''
-        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
-        with:
-          deno-version: v2.x
-
       - name: Setup Node
-        if: steps.scope.outputs.mutate != ''
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
           cache: npm
 
       - name: Install
-        if: steps.scope.outputs.mutate != ''
-        run: |
-          npm ci
-          npm --prefix web ci
-          npm --prefix react ci
-          npm --prefix studio ci
+        run: npm ci
 
-      - name: Stryker (changed files)
-        if: steps.scope.outputs.mutate != ''
+      - name: Plan the jobs
+        id: plan
         env:
-          MUTATE: ${{ steps.scope.outputs.mutate }}
-          DENO_JOBS: 2
+          BASE: ${{ github.event.before || inputs.base }}
+          WEEK: ${{ inputs.week }}
         run: |
-          npx stryker run stryker.${{ matrix.config }}.config.json \
-            --mutate "$MUTATE" --concurrency 2 --force \
-            --reporters clear-text,progress,html
+          if [ -n "$BASE" ]; then
+            jobs=$(node scripts/mutation-plan.mjs changed "$BASE")
+          else
+            jobs=$(node scripts/mutation-plan.mjs week ${WEEK:+"$WEEK"})
+          fi
+          echo "$jobs" | jq -r '.[] | "\(.name): \(.mutate)"'
+          echo "jobs=$jobs" >> "$GITHUB_OUTPUT"
 
-      - name: Upload report
-        if: always() && steps.scope.outputs.mutate != ''
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: mutation-report-${{ matrix.config }}
-          path: reports/mutation/
-          if-no-files-found: ignore
-          retention-days: 14
-
-  sweep:
-    if: github.event_name != 'push'
+  mutate:
+    name: ${{ matrix.job.name }}
+    needs: plan
+    if: needs.plan.outputs.jobs != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     strategy:
       fail-fast: false
+      # why: GitHub runs 20 jobs at once for this account; the other 10 stay free for CI.
+      max-parallel: 10
       matrix:
-        include:
-          - shard: guardrails-inbound
-            config: guardrails
-            mutate: 'src/guardrails/injection.ts,src/guardrails/tool-result.ts,src/guardrails/types.ts,src/guardrails/tool-directives.ts,src/guardrails/normalize.ts'
-          - shard: guardrails-outbound
-            config: guardrails
-            mutate: 'src/guardrails/live-outbound-gate.ts,src/guardrails/sanitize.ts,src/guardrails/network.ts,src/guardrails/error.ts,src/guardrails/progressive-yield.ts'
-          # Everything else the config covers, so new guardrails files land here.
-          - shard: guardrails-rest
-            config: guardrails
-            mutate: 'src/guardrails/**/*.ts,!src/guardrails/corpus/**,!src/guardrails/testing.ts,!src/guardrails/mod.ts,!src/guardrails/injection.ts,!src/guardrails/tool-result.ts,!src/guardrails/types.ts,!src/guardrails/tool-directives.ts,!src/guardrails/normalize.ts,!src/guardrails/live-outbound-gate.ts,!src/guardrails/sanitize.ts,!src/guardrails/network.ts,!src/guardrails/error.ts,!src/guardrails/progressive-yield.ts'
-          - shard: tools
-            config: tools
-            mutate: ''
-          - shard: engine
-            config: engine
-            mutate: ''
-          - shard: registry
-            config: registry
-            mutate: ''
-          - shard: auth
-            config: auth
-            mutate: ''
-          - shard: kernel-core
-            config: kernel-core
-            mutate: ''
-          - shard: kernel-tools
-            config: kernel-tools
-            mutate: ''
-          - shard: providers-google
-            config: providers
-            mutate: 'src/providers/google/**/*.ts,!src/providers/google/interactions/stream.ts'
-          - shard: providers-rest
-            config: providers
-            mutate: 'src/providers/**/*.ts,!src/providers/google/**,!src/providers/mod.ts,!src/providers/probe.ts'
-          - shard: cli
-            config: cli
-            mutate: ''
-          - shard: evals
-            config: evals
-            mutate: ''
-          - shard: interface
-            config: interface
-            mutate: ''
-          - shard: observability
-            config: observability
-            mutate: ''
-          - shard: studio
-            config: studio
-            mutate: ''
-          - shard: react
-            config: react
-            mutate: ''
-          - shard: surface-host-presets
-            config: surface-host-presets
-            mutate: ''
+        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -231,20 +104,21 @@ jobs:
           npm --prefix react ci
           npm --prefix studio ci
 
-      - name: Stryker (${{ matrix.shard }})
+      - name: Stryker
         env:
-          MUTATE: ${{ matrix.mutate }}
+          CONFIG: ${{ matrix.job.config }}
+          MUTATE: ${{ matrix.job.mutate }}
           DENO_JOBS: 2
         run: |
-          npx stryker run stryker.${{ matrix.config }}.config.json \
-            ${MUTATE:+--mutate "$MUTATE"} --concurrency 2 --force \
+          npx stryker run "stryker.$CONFIG.config.json" \
+            --mutate "$MUTATE" --concurrency 2 --force \
             --reporters clear-text,progress,html
 
       - name: Upload report
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: mutation-report-${{ matrix.shard }}
+          name: mutation-report-${{ matrix.job.name }}
           path: reports/mutation/
           if-no-files-found: ignore
           retention-days: 30

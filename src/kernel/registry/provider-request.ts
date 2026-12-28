@@ -47,6 +47,7 @@ function providerCompleteRequest(
     image: generation.image,
     speech: generation.speech,
     live: generation.live,
+    ...(generation.summarize ? { summarize: generation.summarize } : {}),
   };
 }
 

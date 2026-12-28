@@ -158,6 +158,44 @@ Deno.test("the host's hold is the status, and its draft can't be sent", async ()
   await drawn.close();
 });
 
+Deno.test('a send tried while held is told to the host once, in both layouts, and the button stays disabled', async () => {
+  for (const layout of ['row', 'stacked']) {
+    const heard: string[] = [];
+    const held = {
+      layout,
+      held: { message: 'No messages left today.' },
+      phase: 'idle',
+      onSubmit: () => heard.push('sent'),
+      onHeldSubmit: () => heard.push('held'),
+    };
+    const drawn = await row({ ...held, draftText: 'One more question' });
+    const send = drawn.host.querySelector<HTMLButtonElement>('button[aria-label="Send"]');
+    const field = drawn.host.querySelector<HTMLElement>('[contenteditable="true"]');
+    assert(send && field);
+    const enter = (on: HTMLElement) =>
+      act(() => {
+        on.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+        );
+      });
+    await act(() => send.click());
+    assertEquals(heard, ['held']);
+    await enter(send);
+    assertEquals(heard, ['held', 'held']);
+    await enter(field);
+    assertEquals(heard, ['held', 'held', 'held']);
+    assertEquals(send.getAttribute('aria-disabled'), 'true');
+    await drawn.close();
+
+    const empty = await row(held);
+    const emptyField = empty.host.querySelector<HTMLElement>('[contenteditable="true"]');
+    assert(emptyField);
+    await enter(emptyField);
+    assertEquals(heard.length, 3, 'nothing to send');
+    await empty.close();
+  }
+});
+
 Deno.test('a failure shows ahead of the hold', async () => {
   const drawn = await row({ held: { message: 'Held.' }, failure: { error: 'No.' } });
   assertEquals(drawn.status()?.textContent, 'No.');
@@ -231,6 +269,125 @@ Deno.test("the host's notice reaches its own status in both layouts", async () =
     assertEquals(drawnStatus.at(-1), notice);
     await drawn.close();
   }
+});
+
+const TAKES_FILES = {
+  ...iface,
+  inputs: {
+    text: true,
+    maxFiles: 1,
+    attachments: { accept: ['image/*'], acceptAttr: 'image/*', anotherDevice: false },
+    voice: { accept: ['audio/webm'] },
+  },
+};
+
+/** The composer under a status of the host's own, which holds a button while it can be dismissed. */
+async function dismissible(extra: Record<string, unknown>) {
+  const renderStatus = (status: { message?: string }, dismiss?: () => void) =>
+    h(
+      'p',
+      { 'data-host-status': '' },
+      status.message,
+      dismiss && h('button', { type: 'button', 'data-dismiss': '', onClick: dismiss }),
+    );
+  const drawn = await row({ iface: TAKES_FILES, renderStatus, ...extra });
+  const shown = () => drawn.host.querySelector('[data-host-status]')?.textContent ?? null;
+  const button = () => drawn.host.querySelector<HTMLButtonElement>('[data-dismiss]');
+  return {
+    shown,
+    button,
+    dismiss: async () => {
+      const x = button();
+      assert(x);
+      await act(() => x.click());
+    },
+    attach: async (file: File) => {
+      const input = drawn.host.querySelector<HTMLInputElement>('input[type="file"]');
+      assert(input);
+      Object.defineProperty(input, 'files', { value: [file], configurable: true });
+      await act(() => {
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    },
+    record: async () => {
+      const mic = drawn.host.querySelector<HTMLButtonElement>('button[aria-label="Record voice"]');
+      assert(mic);
+      await act(() => mic.click());
+    },
+    close: drawn.close,
+  };
+}
+
+const NOT_TAKEN = new File(['x'], 'notes.txt', { type: 'text/plain' });
+const LEAF = new File(['x'], 'leaf.png', { type: 'image/png' });
+
+Deno.test('dismiss clears a refused file in both layouts, and the same file refused again shows again', async () => {
+  for (const layout of ['row', 'stacked']) {
+    const drawn = await dismissible({ layout });
+    await drawn.attach(NOT_TAKEN);
+    const words = drawn.shown();
+    assert(words);
+    await drawn.dismiss();
+    assertEquals(drawn.shown(), null);
+    await drawn.attach(NOT_TAKEN);
+    assertEquals(drawn.shown(), words);
+    assert(drawn.button());
+    await drawn.close();
+  }
+});
+
+Deno.test('dismiss clears a voice note that failed, and the same failure shows again', async () => {
+  const drawn = await dismissible({ pendingFiles: [LEAF] });
+  await drawn.record();
+  const words = drawn.shown();
+  assert(words);
+  await drawn.dismiss();
+  assertEquals(drawn.shown(), null);
+  await drawn.record();
+  assertEquals(drawn.shown(), words);
+  await drawn.close();
+});
+
+Deno.test('dismiss clears a refused file and a failed voice note together', async () => {
+  const drawn = await dismissible({ pendingFiles: [LEAF] });
+  await drawn.attach(NOT_TAKEN);
+  const file = drawn.shown();
+  await drawn.record();
+  assert(file && drawn.shown() !== file);
+  await drawn.dismiss();
+  assertEquals(drawn.shown(), null);
+  await drawn.close();
+});
+
+Deno.test("a failure, a hold, the host's notice and what a send refused have no dismiss", async () => {
+  const others = [
+    { failure: { error: 'No.' } },
+    { held: { message: 'Held.' } },
+    { notice: { type: 'warning', message: 'Notice.' } },
+  ];
+  for (const other of others) {
+    // why: A refused file waits behind each, and its dismiss must not reach the one in front.
+    const drawn = await dismissible(other);
+    await drawn.attach(NOT_TAKEN);
+    assert(drawn.shown());
+    assertEquals(drawn.button(), null);
+    await drawn.close();
+  }
+  const sent = await dismissible({ issues: [ISSUE] });
+  assert(sent.shown());
+  assertEquals(sent.button(), null);
+  await sent.close();
+});
+
+Deno.test("dismiss leaves what a send refused, which is the host's to clear", async () => {
+  const drawn = await dismissible({ issues: [ISSUE] });
+  const words = drawn.shown();
+  await drawn.attach(NOT_TAKEN);
+  assert(drawn.shown() !== words);
+  await drawn.dismiss();
+  assertEquals(drawn.shown(), words);
+  assertEquals(drawn.button(), null);
+  await drawn.close();
 });
 
 Deno.test('no problem draws no card', async () => {

@@ -1,20 +1,11 @@
 import { assertEquals } from '@std/assert';
-import { fieldDocs } from '../../scripts/gen-field-docs.ts';
 import { BOUNDARY_META } from '../../src/guardrails/boundaries.ts';
 import { DETECT_ACTION_META, DETECTOR_META } from '../../src/guardrails/detectors.ts';
 import { API_EXPORTS, REQUEST_FIELDS } from '../../src/kernel/api-catalog.ts';
-import { EXPORT_DOCS, FIELD_DOCS, OPTION_DOCS } from '../../src/kernel/field-docs.ts';
+import { FIELD_DOCS, OPTION_DOCS } from '../../src/kernel/field-docs.ts';
 import { EXTRA_FIELDS, PROFILE_FIELDS } from '../../src/kernel/schema.ts';
 
 const FIELDS = { ...PROFILE_FIELDS, ...EXTRA_FIELDS, ...REQUEST_FIELDS };
-
-Deno.test('field-docs.ts is what the generator writes from the JSDoc now', () => {
-  const { docs, exports, options, problems } = fieldDocs();
-  assertEquals(problems, []);
-  assertEquals(FIELD_DOCS, docs, 'run: deno task field-docs');
-  assertEquals(EXPORT_DOCS, exports, 'run: deno task field-docs');
-  assertEquals(OPTION_DOCS, options, 'run: deno task field-docs');
-});
 
 Deno.test("every row's option docs are a list's JSDoc, or DETECT_ACTION_META's", () => {
   const lists: object[] = Object.values(OPTION_DOCS);

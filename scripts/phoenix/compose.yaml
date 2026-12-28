@@ -3,13 +3,15 @@
 # Collector takes JSON on 4318 and forwards protobuf to Phoenix on 4317.
 #   deno task phoenix:up    UI on http://localhost:6006, Jev priced (up.ts)
 #   deno task phoenix:down
+# Neither asks for a sign-in, so each port answers this machine only: a bare "6006:6006" would
+# open the traces to everyone on the same network.
 services:
   phoenix:
     image: arizephoenix/phoenix:version-20.16.0
-    ports: ["6006:6006", "4317:4317"]
+    ports: ["127.0.0.1:6006:6006", "127.0.0.1:4317:4317"]
   collector:
     image: otel/opentelemetry-collector-contrib:0.161.0
     command: ["--config=/etc/otelcol/config.yaml"]
     volumes: ["./collector.yaml:/etc/otelcol/config.yaml:ro"]
-    ports: ["4318:4318"]
+    ports: ["127.0.0.1:4318:4318"]
     depends_on: [phoenix]

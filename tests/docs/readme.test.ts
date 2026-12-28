@@ -44,6 +44,7 @@ const ticked = (text: string) =>
 
 function firstParty(): RegisteredProvider[] {
   const registry = createProviderRegistry();
+  registry.register(providers.anthropicProvider);
   registry.register(providers.geminiProvider);
   registry.register(providers.openRouterProvider);
   registry.register(providers.typesafeProvider);

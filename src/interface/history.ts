@@ -1,12 +1,15 @@
 // invariant: A settled tool call replays its `readBack`, the text the model read, so provider continuation
 // matches `runTurn` / `invokeTool`.
 
+import type { Boundary } from '../guardrails/boundaries.ts';
 import { TheoremError } from '../guardrails/error.ts';
+import type { GuardrailEvent } from '../guardrails/event-schemas.ts';
 import { type LabelOverrides, labelText } from '../guardrails/labels.ts';
 import { lateResultsMessage } from '../guardrails/tool-fence.ts';
 import { stepReplyMessages } from '../kernel/interaction-parts.ts';
 import { mediaKindForMime } from '../kernel/registry/catalog.ts';
 import { formatToolFailureForModel, formatToolResult } from '../kernel/tools/model-text.ts';
+import { readParts } from '../kernel/tools/output-parts.ts';
 import { keptReply, type ToolCallRequest } from '../kernel/turn-events.ts';
 import type { InteractionPart, TurnBlob, TurnEvent, TurnHistoryMessage } from '../kernel/types.ts';
 import { applyToolEvent, toolCallRanWith } from './tool-calls.ts';
@@ -95,19 +98,30 @@ function appendUserDraftToHistory(
   return [...history, { role: 'user', parts }];
 }
 
-function toolResultMessage(tool: ToolCallRequest, content: string): TurnHistoryMessage {
-  return { role: 'tool', tool_call_id: tool.callId, name: tool.name, content };
+function toolResultMessage(tool: ToolCallRequest, result: ToolResult): TurnHistoryMessage {
+  return { role: 'tool', tool_call_id: tool.callId, name: tool.name, ...result };
+}
+
+/** What the model read of a settled call: its text, and the parts beside it. */
+type ToolResult = Pick<TurnHistoryMessage, 'parts'> & { content: string };
+
+function toolResult(call: ToolCall, content: string): ToolResult {
+  const { state } = call;
+  // why: A call that went on in the background left the model its text alone.
+  if (call.detached || state?.phase !== 'complete' || 'setBy' in state) return { content };
+  const parts = readParts((state.modelRead ?? []).flatMap((at) => state.parts?.[at] ?? []));
+  return { content, ...(parts.length ? { parts } : {}) };
 }
 
 function appendToolCallPair(
   history: TurnHistoryMessage[],
   tool: ToolCallRequest,
-  content: string,
+  result: ToolResult,
 ): TurnHistoryMessage[] {
   return [
     ...history,
     ...stepReplyMessages({ text: '', calls: [tool] }),
-    toolResultMessage(tool, content),
+    toolResultMessage(tool, result),
   ];
 }
 
@@ -116,7 +130,7 @@ function appendToolExchangeToHistory(
   history: TurnHistoryMessage[],
   call: ToolCall,
 ): TurnHistoryMessage[] {
-  return appendToolCallPair(history, historyToolCall(call), toolReadBack(call));
+  return appendToolCallPair(history, historyToolCall(call), toolResult(call, toolReadBack(call)));
 }
 
 function historyToolCall(call: ToolCall): ToolCallRequest {
@@ -141,7 +155,9 @@ function appendToolDenialToHistory(
     code: 'denied',
     message: labelText('session.tool_denied', { tool: tool.name }, labels),
   };
-  return appendToolCallPair(history, tool, formatToolResult(formatToolFailureForModel(failure)));
+  return appendToolCallPair(history, tool, {
+    content: formatToolResult(formatToolFailureForModel(failure)),
+  });
 }
 
 /**
@@ -170,9 +186,10 @@ function appendToolStepToHistory(
   gated: GatedCalls = 'omit',
 ): TurnHistoryMessage[] {
   const { text, calls } = step;
-  const entries = calls.flatMap((call): { tool: ToolCallRequest; content?: string }[] => {
+  const entries = calls.flatMap((call): { tool: ToolCallRequest; result?: ToolResult }[] => {
     const content = settledToolContent(call);
-    if (content !== undefined) return [{ tool: historyToolCall(call), content }];
+    if (content !== undefined)
+      return [{ tool: historyToolCall(call), result: toolResult(call, content) }];
     return gated === 'open' && call.state?.phase === 'gate'
       ? [{ tool: historyToolCall(call) }]
       : [];
@@ -180,8 +197,8 @@ function appendToolStepToHistory(
   return [
     ...history,
     ...stepReplyMessages({ text, calls: entries.map(({ tool }) => tool) }),
-    ...entries.flatMap(({ tool, content }) =>
-      content === undefined ? [] : [toolResultMessage(tool, content)],
+    ...entries.flatMap(({ tool, result }) =>
+      result === undefined ? [] : [toolResultMessage(tool, result)],
     ),
   ];
 }
@@ -284,9 +301,26 @@ function foldAssistantEvents(
   return next;
 }
 
-/** Attachment and voice blocks are omitted: their preview `data` is UI-only. */
+/** Where a guardrail reads what the person sent. */
+const MESSAGE_BOUNDARIES: readonly Boundary[] = ['user', 'attachment', 'voice'];
+
+/**
+ * Whether this decision refused the turn for the person's own message: its text, a file or its
+ * voice. The model never read that message, so no history holds it.
+ */
+function userMessageRefused(guardrail: GuardrailEvent): boolean {
+  const { action, boundary } = guardrail;
+  return action === 'block' && boundary !== undefined && MESSAGE_BOUNDARIES.includes(boundary);
+}
+
+/**
+ * The history a transcript's blocks give. Attachment and voice blocks are omitted: their preview
+ * `data` is UI-only. A message a guardrail refused (`userMessageRefused`) is left out.
+ */
 function historyFromTranscriptBlocks(blocks: readonly TranscriptBlock[]): TurnHistoryMessage[] {
   let history: TurnHistoryMessage[] = [];
+  /** The history before the person's latest message, while no reply to it has begun. */
+  let beforeMessage: TurnHistoryMessage[] | undefined;
   let text = '';
   let step: { text: string; calls: ToolCall[] } = { text: '', calls: [] };
   const flushText = () => {
@@ -316,9 +350,16 @@ function historyFromTranscriptBlocks(blocks: readonly TranscriptBlock[]): TurnHi
     flushStep();
     flushText();
     if (block.kind === 'user-text') {
+      beforeMessage = history;
       history = appendUserDraftToHistory(history, { text: block.text });
       continue;
     }
+    if (block.kind === 'user-attachment' || block.kind === 'user-voice') continue;
+    if (block.kind === 'guardrail') {
+      if (beforeMessage && userMessageRefused(block.guardrail)) history = beforeMessage;
+      continue;
+    }
+    beforeMessage = undefined;
     if (block.kind === 'text') {
       text = block.text;
       continue;
@@ -412,4 +453,5 @@ export {
   historyFromTranscriptBlocks,
   toolReadBack,
   userDraftToSteerInject,
+  userMessageRefused,
 };

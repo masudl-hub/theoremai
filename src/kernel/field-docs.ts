@@ -400,6 +400,8 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
     'The text profile that writes the summary; register it before this one. Leave it out and a text agent summarises its own history, with its own instructions and model and no tools. Its registered model binding selects the provider independently of the calling agent.',
   'models.*.compaction.timing':
     'Whether the kernel compacts before the turn or tells the host to compact after it.',
+  'models.*.compaction.writer':
+    'Who writes the summary. provider needs a model whose provider can write one.',
   'models.*.compaction.trigger':
     'Your function that decides when to compact, in place of compactAt and maxTokens. A throw is reported as hook_failed, and compactAt and maxTokens decide.',
   'models.*.defaultEffort': "The effort a turn gets when it doesn't pick one.",
@@ -569,7 +571,7 @@ export const FIELD_DOCS: Readonly<Record<string, string>> = {
     "The Zod schema for the tool's arguments, sent to the model and checked on every call.",
   'registerTool.inputSchema': "The tool's arguments as a JSON Schema, sent to the model.",
   'registerTool.keepsMedia':
-    "false: the pictures, sounds and files this tool returns as bytes reach the model and the person on this call only. The call's saved outcome keeps, in place of each, the tool.media_not_kept line, so a call read again from it tells the model to call the tool again. A tool that sets it cannot set background, whose reply is read from the saved outcome.",
+    "false: the pictures, sounds and files this tool returns as bytes reach the model and the person on this call only. The call's saved outcome keeps, in place of each, the tool.media_not_kept line, so a call read again from it tells the model to call the tool again. Later turns do not send the files again. A tool that sets it cannot set background, whose reply is read from the saved outcome.",
   'registerTool.labels':
     "Transcript text for a call. {path} reads a value from the call. {results.0.name} reads a list item. {path|text} shows the text when the value is unusable. {count hit|hits} shows a number with the word for one or for any other number: '1 hit', '3 hits'. With no fallback, the label is dropped. A label is one line, or a list read top to bottom: the first line that fits is shown. A line fits when each {path} has a value and its condition holds, as in 'when status is archived: archiving {title}'. Neighbouring lines that open with '+ ' show together, joined in words. The last line of a list must always fit.",
   'registerTool.labels.activity':
@@ -800,6 +802,7 @@ export const OPTION_DOCS: Readonly<
     | 'AUTH_UNAUTHENTICATED_POLICIES'
     | 'BLOCKED_REPLY_ON_BLOCK'
     | 'COMPACTION_METERS'
+    | 'COMPACTION_WRITERS'
     | 'COMPACTION_OUTCOMES'
     | 'COMPACTION_TIMINGS'
     | 'CONTEXT_SENDERS'
@@ -866,6 +869,11 @@ export const OPTION_DOCS: Readonly<
     history: 'Tokens in the earlier conversation.',
     input:
       'The prompt tokens the provider reported for the last call, or the count the host passes in.',
+  },
+  COMPACTION_WRITERS: {
+    compactor: 'A turn of the compaction profile, or of the agent itself with no tools.',
+    provider:
+      "The model's provider, behind the agent's own instructions and tools, so the kept messages keep the model's thinking. The compactor writes it when the provider gives none.",
   },
   COMPACTION_OUTCOMES: {
     compacted: 'A summary replaced the compacted messages.',

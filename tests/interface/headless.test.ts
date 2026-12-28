@@ -1,9 +1,10 @@
 import { assertEquals, assertFalse, assertThrows } from '@std/assert';
 import { z } from 'zod';
+import type { Boundary } from '../../src/guardrails/boundaries.ts';
 import { DETECT_DEFAULTS, resolveDetect } from '../../src/guardrails/detectors.ts';
 import { compileDetect } from '../../src/guardrails/egress-compiler.ts';
 import { TheoremError } from '../../src/guardrails/error.ts';
-import type { ProfileGuardrailsSpec } from '../../src/guardrails/types.ts';
+import type { GuardrailAction, ProfileGuardrailsSpec } from '../../src/guardrails/types.ts';
 import {
   answerOpenToolCalls,
   appendAssistantEventsToHistory,
@@ -42,6 +43,7 @@ import {
 } from '../../src/interface/mod.ts';
 import type { ProfileGuardrailsView } from '../../src/interface/types.ts';
 import { projectProfile, registerProfile, registerTools } from '../../src/kernel/default-scope.ts';
+import type { ProviderWarning } from '../../src/kernel/mod.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import { defaultKernelScope } from '../../src/kernel/scope.ts';
 import { toolCallRequestEvent, toolEvent } from '../../src/kernel/tools/events.ts';
@@ -1059,6 +1061,40 @@ Deno.test('applyTurnEventsToSession stores tool snapshot and promoted ids', () =
   assertEquals(session.toolSnapshot?.visible, ['record_lookup']);
   assertEquals(session.gatedTool, null);
 });
+Deno.test('applyTurnEventsToSession takes the checkpoint a compaction left', () => {
+  const compaction: TurnEvent = {
+    type: 'compaction',
+    timing: 'before',
+    meter: 'history',
+    tokensBefore: 600,
+    unknownMedia: 0,
+    messagesBefore: 4,
+    messagesAfter: 1,
+    outcome: 'compacted',
+    history: [],
+    droppedMedia: 0,
+  };
+  const before = {
+    ...emptyInterfaceTurnSession(),
+    providerState: { ...checkpointFixture, version: 9 },
+  };
+  assertEquals(
+    applyTurnEventsToSession(before, [{ ...compaction, providerState: checkpointFixture }])
+      .providerState,
+    checkpointFixture,
+  );
+  assertEquals(applyTurnEventsToSession(before, [compaction]).providerState?.version, 9);
+});
+Deno.test('applyTurnEventsToSession keeps a checkpoint that still fits behind a new prompt', () => {
+  const before = { ...emptyInterfaceTurnSession(), providerState: checkpointFixture };
+  const after = (reason: ProviderWarning['reason']) =>
+    applyTurnEventsToSession(before, [
+      { type: 'provider_warning', warning: { code: 'provider_state_rebuilt', reason } },
+      { type: 'error', errorKind: 'unavailable', error: 'x' },
+    ]).providerState;
+  assertEquals(after('prompt_changed'), checkpointFixture);
+  assertEquals(after('history_changed'), undefined);
+});
 Deno.test('applyTurnEventsToSession captures checkpoints and input tokens', () => {
   const session = applyTurnEventsToSession(emptyInterfaceTurnSession(), [
     { type: 'tokens', tokens: { input: 42, output: 1, total: 43 }, interactionId: 'ix_1' },
@@ -1174,6 +1210,34 @@ Deno.test('historyFromTranscriptBlocks round-trips user and assistant text', () 
     { role: 'user', content: 'Hi' },
     { role: 'assistant', content: 'Hey' },
   ]);
+});
+Deno.test('historyFromTranscriptBlocks leaves out a message a guardrail refused, and nothing before it', () => {
+  const decision = (boundary: Boundary, action: GuardrailAction): TurnEvent => ({
+    type: 'guardrail',
+    guardrail: { stage: 'input', boundary, trust: 'untrusted', action, hits: [] },
+  });
+  const historyAfter = (...events: TurnEvent[]) =>
+    historyFromTranscriptBlocks([
+      { id: 'u1', kind: 'user-text', text: 'Unanswered' },
+      { id: 'u2', kind: 'user-text', text: 'Hi' },
+      { id: 'u3', kind: 'user-attachment', name: 'a.txt', mimeType: 'text/plain', sizeBytes: 1 },
+      ...foldTurnEvents(events),
+      { id: 'e1', kind: 'error', message: 'Blocked' },
+      { id: 'u4', kind: 'user-text', text: 'Next' },
+    ]).map((message) => message.content);
+  for (const boundary of ['user', 'attachment', 'voice'] as const) {
+    assertEquals(historyAfter(decision(boundary, 'block')), ['Unanswered', 'Next']);
+    assertEquals(historyAfter(decision(boundary, 'flag')), ['Unanswered', 'Hi', 'Next']);
+  }
+  // A flag beside the block, in the order the turn reports them.
+  assertEquals(historyAfter(decision('user', 'flag'), decision('attachment', 'block')), [
+    'Unanswered',
+    'Next',
+  ]);
+  // The message is not at fault: older history, or what the host sent beside it, is.
+  for (const boundary of ['history', 'context', 'system'] as const) {
+    assertEquals(historyAfter(decision(boundary, 'block')), ['Unanswered', 'Hi', 'Next']);
+  }
 });
 Deno.test('a transcript reads back as the same history as the events it came from', () => {
   const events: TurnEvent[] = [

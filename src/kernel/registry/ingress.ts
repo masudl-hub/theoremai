@@ -16,9 +16,10 @@ import type {
   TurnRequest,
   TurnSpeech,
 } from '../types.ts';
+import { sentMimeType } from '../util/mime.ts';
 import { CONTEXT_SENDERS } from '../vocabulary.ts';
 import { isTurnMediaRef } from './attachments.ts';
-import { mediaKindForMime, mimeEssence, profileInputs } from './catalog.ts';
+import { mediaKindForMime, profileInputs } from './catalog.ts';
 
 type PrimaryOutputMode = 'structured' | 'image' | 'speech';
 
@@ -131,8 +132,7 @@ function assertMediaMime(mime: string): MediaInputKind {
 function mediaParts(blobs: Array<TurnBlob | TurnMediaRef>): InteractionPart[] {
   return blobs.map((blob) => {
     const kind = assertMediaMime(blob.mimeType);
-    const essence = mimeEssence(blob.mimeType);
-    const mimeType = essence === 'image/jpg' ? 'image/jpeg' : essence;
+    const mimeType = sentMimeType(blob.mimeType);
     if (isTurnMediaRef(blob)) {
       return { type: kind, mimeType, uri: blob.uri };
     }

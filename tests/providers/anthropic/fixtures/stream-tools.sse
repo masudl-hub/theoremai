@@ -1,0 +1,99 @@
+event: message_start
+data: {"type":"message_start","message":{"model":"claude-sonnet-5-6","id":"msg_011CiQf13YbFP8PBSnnrHrGy","type":"message","role":"assistant","content":[],"container":null,"stop_reason":null,"stop_sequence":null,"stop_details":null,"usage":{"input_tokens":464,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":3,"service_tier":"standard","inference_geo":"global","speed":"standard"},"diagnostics":null}     }
+
+event: content_block_start
+data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}      }
+
+event: ping
+data: {"type": "ping"}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":""}     }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"I"} }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"'m counting the"}               }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":" letters in each city name"}   }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":": Lisbon has"} }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":" 6, Paris "}           }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"5, Rome 4,"}         }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":" Reykjavik 9"}   }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":", Bratislava 10"}   }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":", and Copenhagen"} }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":" 10. Bratislava"}        }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":" and Copenhagen t"}   }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"ie at"}      }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":" 10, and"}       }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":" since"}          }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":" Copenhagen s"}     }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"its further north, it wins the"}            }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":" ti"}              }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"ebreak."}       }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"\n\n"}              }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"CAQS1wYKEAgkGAI4AUIIdGhpbmtpbmcSDE+SvPz7deyN5Is4lxoMsmIUTFNqBXx648OnIjD5hp3yGp2bW7upqi2qUluzarEnkNyScUfsacK2sKYOojHAo9vIGQ9U6E5ZXtSSHTYq9AVm7xgH+3UFof8b7Eb2QXLwj7lZA3aSUNtWwjSERMGO1Q2hehy16YFp+1WQgjIbnBz2ASit1o1k8w5Hiq1KfAkPf9zhbvU4pk9b69Ac7ISZSWzCRoSYXsSpTUnU+usi+s1NsuhD/VcgNufvsRC9Q6Q0z+D49gZxaLzYBiK7EdBNY9ChVrPteRJjqBJpy/eWOzRbrgMgSz3HJYYWuUY9ERpl4SPXUEvtnAlA00oZMJ2ogXr4vwfc+wZE+ofrM7/xIOuIXY16US1GRMPTntIbIhpnjr7m21piYkcYMGBcwDp9GoJQBNF1mVv5mE70Y3y4/fFnYkYwzIk7LmKNDLMkR86pMIhiyloOzFDb+1UbGlaCoo6iFj7Vmsx82G4bteWSIc4VBQ5OHYrbekMluTUda4Rk8gjKB1KBkHixDzgNeieVE34eDzdu03dxvBc+gIIqrnEAB8HlS+8WjSP/3XR/OeW6+K+ruVPhAo5JUOL+O+tdzX+gu1zdPnFffvlD4Xg1fxyzbWDmb/kR+iZ3SELzpjwhvIc3t01HVZOyBhXdtZ7cH9wgyaZBnsHs7ocu/uWzBdEdRWkXyuVY5nKXmcpXvQTeSsVai89i59W9aAdJ/qb3IXZeajeRqMPkQ7YG52iL5n+E/rqeIwPn5YvDzt0GivlCy77lu9tQGlIDzNNeoAwQRsT+XtEKJXsLOaj8TIfS8wCWw5fM4H/8QdXLv+6S88u4Sdxcl8ninmATxYalttS4CuoaC/uDhOoU8TcqfiJsg3TUTRTu+WsUYge5VE2rcKbdUN0RpPl8kXEBZj2MDl21zWO+7PwcN6nwiiVp0tSQJNi3ztrLgqur0hN+jfjR/ykuQ2G6bdFVFZroegpCQw0/itPitPlsPV3jsPL7KxR8mc7CCLXFmJf59Hy8dM3+ZMWkS6ffb9nGWqGICzBYPRDaSLx5AHaCkL5niAPq1TeM8xqPK5zPdAYT/3hBiQ+SkDZ8eVvg6A/xuXwDer9/12Afiuhh8DkYAQ=="}           }
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":0    }
+
+event: content_block_start
+data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"toolu_01SvSV4QiFtnoMgVrVu5TvyJ","name":"weather","input":{},"caller":{"type":"direct"}}              }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":""}             }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"city\": \"Copenh"}          }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"agen"}              }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"\"}"}    }
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":1              }
+
+event: message_delta
+data: {"type":"message_delta","delta":{"stop_reason":"tool_use","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":464,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":201,"output_tokens_details":{"thinking_tokens":149}}   }
+
+event: message_stop
+data: {"type":"message_stop"    }
+

@@ -1,5 +1,6 @@
+import { ClickableCard, type ClickableCardProps } from '@astryxdesign/core/ClickableCard';
 import { Lightbox } from '@astryxdesign/core/Lightbox';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type MouseEvent, type ReactNode, useMemo, useState } from 'react';
 import { useStable } from './stable.ts';
 import { type MediaReference, useToolMedia } from './tool-media.tsx';
 
@@ -49,6 +50,27 @@ export function AstryxMediaViewer({
       index={index}
       onIndexChange={onIndexChange}
       hasZoom
+    />
+  );
+}
+
+/** A card that opens the viewer. The viewer gives focus back to it as it closes. */
+export function ViewerCard({
+  onClick,
+  ...card
+}: ClickableCardProps & { onClick: (event: MouseEvent<HTMLElement>) => void }) {
+  return (
+    <ClickableCard
+      {...card}
+      padding={0}
+      onClick={(event) => {
+        // why: A press on the card leaves focus on what is around it, such as the messages, since
+        // the card's button is hidden beside what is pressed. The viewer gives focus back to
+        // whatever held it as the viewer opened.
+        const pressed = event.currentTarget;
+        (pressed.querySelector('button') ?? pressed).focus({ preventScroll: true });
+        onClick(event);
+      }}
     />
   );
 }

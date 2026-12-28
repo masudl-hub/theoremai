@@ -12,7 +12,7 @@ import { recordTaint } from '../../../guardrails/tool-result.ts';
 import type { TraceAttributes } from '../../../observability/trace-span.ts';
 import { waitDefault } from '../../../providers/shared/retry.ts';
 import { ANSWER_TOOL, answersByTool, withAnswerTool } from '../../answer-tool.ts';
-import { stepReplyMessages } from '../../interaction-parts.ts';
+import { sentInput, stepReplyMessages } from '../../interaction-parts.ts';
 import { profileTurnOutputs } from '../../registry/profile-outputs.ts';
 import { providerCompleteRequest } from '../../registry/provider-request.ts';
 import { injectWouldExceedMaxSteps, type StageHandler } from '../../stages.ts';
@@ -90,10 +90,15 @@ function generationForProviderStep(
   return { ...forStep, builtins: [], tools: { ...generation.tools, wire: [] } };
 }
 
-/** True on the last step `maxSteps` allows, for a profile whose `atStepLimit` is `'answer'`. */
+/**
+ * True on the last step `maxSteps` allows, for a profile whose `atStepLimit` is `'answer'` and a
+ * turn that has tools to take away. A request for the provider's own summary keeps its tools.
+ */
 function isAnswerOnlyStep(profile: Profile, generation: ResolvedGeneration, step: number): boolean {
   return (
     profile.type === 'text' &&
+    !generation.summarize &&
+    generation.tools.wire.length + generation.builtins.length > 0 &&
     profile.turnBehaviour?.atStepLimit === 'answer' &&
     isStepLimitReached(step, generation.maxSteps ?? 0)
   );
@@ -126,14 +131,20 @@ function startProviderCall(
   answerOnly: boolean,
   labels: Profile['labels'],
 ) {
+  const lastStepNote = answerOnly ? labelText('turn.last_step', {}, labels) : undefined;
   const usage = startCallUsage(system.text, {
     history: modelHistory(state),
-    input: generation.input,
+    input: sentInput({ input: generation.input, lastStepNote }),
   });
   state.lastCall = usage;
   const genForStep = generationForProviderStep(generation, state, answerOnly);
+  const withdrawn = answerOnly ? generation.tools.wire : [];
   const request = withAnswerTool(
-    providerCompleteRequest(state.tools, genForStep, system.text),
+    {
+      ...providerCompleteRequest(state.tools, genForStep, system.text),
+      ...(withdrawn.length > 0 ? { withdrawnTools: withdrawn } : {}),
+      ...(lastStepNote ? { lastStepNote } : {}),
+    },
     generation,
     labels,
   );
@@ -400,6 +411,28 @@ function keepStreamCarry(state: StepExecutionState, control: OutboundStreamContr
   }
 }
 
+/** Ends a call that threw or was stopped, with the tokens its provider had reported by then. */
+async function* endThrownCall(
+  err: unknown,
+  call: ReturnType<typeof startProviderCall>['call'],
+  tally: CallTally,
+  spent: {
+    usage: ReturnType<typeof startProviderCall>['usage'];
+    generation: ResolvedGeneration;
+    state: StepExecutionState;
+  },
+): AsyncGenerator<TurnEvent> {
+  // why: the provider bills what it read for a call that was cut off, so what it reported still counts.
+  const tokens = spent.usage.reported && (await callTokensEvent(spent.usage, spent.generation));
+  call.end({
+    ...(tokens ? { tokens: tokens.tokens } : {}),
+    ...(isAbortError(err) ? { stop: { kind: 'cancelled' } } : { stop: tally.stop, thrown: err }),
+  });
+  if (!tokens) return;
+  recordStepEvent(tokens, spent.state);
+  yield tokens;
+}
+
 async function* executeAutonomousStep(
   args: {
     profile: Profile;
@@ -483,9 +516,7 @@ async function* executeAutonomousStep(
       yield* shown.show(next);
     }
   } catch (err) {
-    call.end(
-      isAbortError(err) ? { stop: { kind: 'cancelled' } } : { stop: tally.stop, thrown: err },
-    );
+    yield* endThrownCall(err, call, tally, { usage, generation, state });
     throw err;
   }
 
@@ -588,7 +619,7 @@ function settleFailedCall(
  * kept or taken back as `partialReply` says (`settleFailedCall`), and a `resend` event tells the
  * host. The turn's step count and what it has read stay as they were.
  * A call the provider refused while it carried files goes again without the files of each type
- * the provider named, once per type; when it names none, once a turn without every file, and
+ * the provider named; when it names none, once a turn without every file, and
  * those files are reported as refused only if that call is accepted.
  */
 async function* executeResumedStep(
@@ -663,7 +694,8 @@ function settleMediaTry(state: StepExecutionState): void {
     restoreMedia(state, tried);
     return;
   }
-  state.mediaRefused = refusedReport(tried);
+  const before = state.mediaBefore?.dropped.length ? [state.mediaBefore] : [];
+  state.mediaRefused = refusedReport([...before, tried]);
 }
 
 function toolResultMessage(call: ModelCall, result: ModelToolResult): TurnHistoryMessage {
@@ -737,11 +769,14 @@ async function* runPostStep(args: {
   });
 }
 
+/** What a settled call leaves the step to do. */
+type SettledCall = 'continue' | 'stop_cancelled' | 'gated' | 'ended';
+
 function* applyToolSettlement(
   settlement: ToolExecuteSettlement,
   state: StepExecutionState,
   call: ModelCall,
-): Generator<TurnEvent, 'continue' | 'stop_cancelled' | 'gated' | 'ended'> {
+): Generator<TurnEvent, SettledCall> {
   if (settlement.aborted) {
     state.lastStop = stageAbortStop(settlement.aborted);
     return 'stop_cancelled';
@@ -800,6 +835,53 @@ function stepCallRequest(
 ): TurnEventOf<'tool'> {
   const facts = callFacts(tools.get(call.name), call.shown, labelName);
   return toolCallRequestEvent(call, call.shown, { ...step, ...facts });
+}
+
+/** Why no model step follows a step's calls. */
+type StepStop = 'cancelled' | 'gated' | 'ended';
+
+/** Records each call's settlement in the order the model made them. A cancel counts before a gate, and a gate before an end. */
+async function* settleStepCalls(
+  state: StepExecutionState,
+  calls: readonly ModelCall[],
+  settlements: readonly (ToolExecuteSettlement | undefined)[],
+): AsyncGenerator<TurnEvent, StepStop | undefined> {
+  const outcomes = new Set<SettledCall>();
+  for (const [index, call] of calls.entries()) {
+    const settlement = settlements[index];
+    if (settlement) outcomes.add(yield* applyToolSettlement(settlement, state, call));
+  }
+  if (outcomes.has('stop_cancelled')) return 'cancelled';
+  if (outcomes.has('gated')) return 'gated';
+  return outcomes.has('ended') ? 'ended' : undefined;
+}
+
+/** Leaves the turn's stop as a stopped step gives it; false, since no model step follows. */
+function endStoppedStep(state: StepExecutionState, stop: StepStop): false {
+  if (stop === 'gated') state.lastStop = { kind: 'gate' };
+  if (stop === 'ended') {
+    state.lastStop = { kind: 'completed' };
+    state.endedByStage = true;
+  }
+  return false;
+}
+
+/** Lands the waiting steers, then the late results, between a step's calls and the next model step. */
+async function* landBetweenSteps(
+  state: StepExecutionState,
+  profile: Profile,
+  how: Omit<LateResultsAt, 'stage' | 'step'>,
+): AsyncGenerator<TurnEvent, void> {
+  // why: Steers land once a step, after every call's own post_tool inject, so calls side by side never land one twice; an ended turn reads nothing more, so its steers stay waiting.
+  const steers = yield* steersToLand(state, profile, 'post_tool', how.injectWouldExceedMaxSteps);
+  if (steers) {
+    yield* applyStageInjects(state, 'post_tool', steers.units);
+    state.steers?.joined(steers.waiting);
+  }
+  // why: Late results land once a step too, after its steers, so a step's results stay together.
+  const at: Pick<LateResultsAt, 'stage' | 'step'> = { stage: 'post_tool', step: state.stepCount };
+  const late = yield* unreadLateResultsAt(state, profile, { ...at, ...how });
+  yield* landLateResultsAt(state, profile, late, at);
 }
 
 /**
@@ -900,6 +982,9 @@ async function* handleModelCalls(
     taint: state.taint,
     destinations: state.destinations,
     visible: [...generation.tools.visible],
+    ...(isAnswerOnlyStep(profile, generation, state.stepCount)
+      ? { mustAnswer: true as const }
+      : {}),
     calls: state.calls,
   };
   const execute = (call: (typeof calls)[number]) =>
@@ -946,52 +1031,17 @@ async function* handleModelCalls(
     calls.map((call) => inStep(order, call.callId, () => execute(call))),
   );
 
-  let gated = false;
-  let cancelled = false;
-  let ended = false;
-  for (const [index, call] of calls.entries()) {
-    const settlement = settlements[index];
-    if (!settlement) continue;
-    const outcome = yield* applyToolSettlement(settlement, state, call);
-    if (outcome === 'stop_cancelled') cancelled = true;
-    if (outcome === 'gated') gated = true;
-    if (outcome === 'ended') ended = true;
-  }
-  // why: Steers land once a step, after every call's own post_tool inject, so calls side by side never land one twice; an ended turn reads nothing more, so its steers stay waiting.
-  if (!cancelled && !gated && !ended && calls.length > 0) {
-    // why: post_step reads the step once every call settled; a step stopped, gated or ended has no next step to read what it gives.
-    yield* runPostStep({ state, profile, generation, onStage, calls, settlements, signal });
-    const steers = yield* steersToLand(
-      state,
-      profile,
-      'post_tool',
-      stages.injectWouldExceedMaxSteps,
-    );
-    if (steers) {
-      yield* applyStageInjects(state, 'post_tool', steers.units);
-      state.steers?.joined(steers.waiting);
-    }
-    // why: Late results land once a step too, after its steers, so a step's results stay together.
-    const at: Pick<LateResultsAt, 'stage' | 'step'> = { stage: 'post_tool', step: state.stepCount };
-    const late = yield* unreadLateResultsAt(state, profile, {
-      ...at,
-      host: generation.host,
-      ...(signal ? { signal } : {}),
-      ...(stages.injectWouldExceedMaxSteps ? { injectWouldExceedMaxSteps: true } : {}),
-    });
-    yield* landLateResultsAt(state, profile, late, at);
-  }
-  if (cancelled) return false;
-  if (gated) {
-    state.lastStop = { kind: 'gate' };
-    return false;
-  }
-  if (ended) {
-    state.lastStop = { kind: 'completed' };
-    state.endedByStage = true;
-    return false;
-  }
-  return calls.length > 0;
+  const stop = yield* settleStepCalls(state, calls, settlements);
+  if (stop) return endStoppedStep(state, stop);
+  if (calls.length === 0) return false;
+  // why: post_step reads the step once every call settled; a step stopped, gated or ended has no next step to read what it gives.
+  yield* runPostStep({ state, profile, generation, onStage, calls, settlements, signal });
+  yield* landBetweenSteps(state, profile, {
+    host: generation.host,
+    ...(signal ? { signal } : {}),
+    ...(stages.injectWouldExceedMaxSteps ? { injectWouldExceedMaxSteps: true } : {}),
+  });
+  return true;
 }
 
 async function* executeAttempt(args: {

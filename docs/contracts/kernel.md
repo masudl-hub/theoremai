@@ -422,7 +422,7 @@ The protocol must have an endpoint for the profile type (`unsupported` otherwise
 Cache, storage, and persistence settings belong to protocol options.
 The registration owns credential defaults (`keySlot`, `fallbackKeySlot`), and a binding may override them.
 Provider vault lookup requires an own property for the selected slot. Inherited credentials and resolvers do not grant access.
-A provider may declare `check: { protocol, path }`, a GET on where it serves `protocol`, signed as a call is. `checkKey(provider, { vault, slot? })` reads the slot (the provider's, unless `slot` names a model's own) the way a call does and sends that GET once, with an 8-second limit. A 2xx is `accepted`; 400, 401 or 403 is `refused`; no answer or any other status is `unreachable`. An empty slot is `empty`, and a provider with no `check` is `unchecked`. `said` is the refusal body, with the key removed and cut to 300 characters.
+A provider may declare `check: { protocol, path }`, a GET on where it serves `protocol`, signed as a call is. `checkKey(provider, { vault, slot? })` reads the slot (the provider's, unless `slot` names a model's own) the way a call does and sends that GET once, with an 8-second limit. A 2xx is `accepted`; 400, 401 or 403 is `refused`; no answer or any other status is `unreachable`. It does not follow a redirect. An empty slot is `empty`, and a provider with no `check` is `unchecked`. `said` is the refusal body, with the key removed and cut to 300 characters.
 
 `registerProvider` returns a `RegisteredProvider` with typed `.model()` and `.decisionModel()` helpers.
 The helpers check `options` against the protocol when the binding is made.
@@ -442,7 +442,7 @@ The provider contract at
 by (distinct from `projectId` and native provider checkpoint data). The provider contract says
 which protocols send it.
 
-`TurnTokens` shares (`thinking`, `toolUse`, `cached`, `cacheWrite`) and `cost`
+`TurnTokens` shares (`thinking`, `toolUse`, `cached`, `cacheWrite`, `cacheWrite1h`) and `cost`
 appear only when the provider reports them — see [Token usage](#token-usage).
 
 THEOREM does not invent provider-API defaults for optional wire fields.
@@ -454,6 +454,8 @@ guardrails default on, and Interactions streaming defaults to SSE
 
 `projectProfile` / `resolveTurn` project a registered profile + `TurnRequest`
 into a `ProjectedProfile` / `ResolvedGeneration` the runner and providers consume.
+`resolveTurn` reads the request at its boundaries first, as `runTurn` does, so text the
+profile blocks is refused before a bad option or context is.
 
 
 ## Prompt lines
@@ -543,10 +545,13 @@ Live sessions emit the same stage names around utterance cycles and
    thinking, tools, structured schema, streaming mode (`outputs.streaming.mode`
    → SSE vs buffered), canary token (minted; the runner replaces it at step 4).
 2. **Sanitize** — `sanitizeTurnRequest` reads injection/sensitive spans and acts on
-   each per profile guardrails (unless disabled).
+   each per profile guardrails (unless disabled). The runner does this before step 1, once:
+   `resolveTurn` reads a host's request the same way, and throws the same refusal.
 3. **Compaction (before)** — when `timing: 'before'` and threshold fires, kernel
    runs the compaction profile turn synchronously, then continues with the
-   history it leaves (see [Compaction](#compaction)). The history meter counts text only;
+   history it leaves (see [Compaction](#compaction)). With `writer: 'provider'` the
+   profile's own provider writes the summary, and the turn goes on from the state that
+   summary left. The history meter counts text only;
    it reports each media part as `unknownMedia`.
 4. **Canary bind** — while the `canary_leak` detector is above `ignore` somewhere, the turn's canary is the
    profile's (`profileCanary`: a hash of the profile id and the resolved system
@@ -586,6 +591,10 @@ Live sessions emit the same stage names around utterance cycles and
    The kernel validates native state, and the model's protocol encodes the next request.
    Native continuation does not replace authoritative tool outcomes.
    Server-side `codeExecution` does not consume a runner step.
+   With `atStepLimit: 'answer'`, the last step's request ends with the label
+   `turn.last_step`, and a tool the model still calls fails with `not_offered`.
+   Files of a type that an earlier turn's checkpoint names in `refusedMedia` leave the
+   history before the first call.
 8. **`before_end`** — stage before egress/validation. `StageContext.reply` holds
    the answer the model wrote; no text in it means the turn would end with no
    answer. An inject goes into turn history after that answer, and re-enters the
@@ -614,7 +623,8 @@ Live sessions emit the same stage names around utterance cycles and
    ([observability.md](observability.md#trace-records)).
 12. **Terminal `done` then `post_turn`** — one `done` event with optional
     `stop`, optional `compaction` signal (`timing: 'after'`), then observe-only
-    `post_turn`. Each model call emits a `tokens` event.
+    `post_turn`. Each model call emits a `tokens` event. A call that threw or was
+    stopped emits one when its provider had reported tokens by then.
     The final `done.tokens` contains their aggregate usage (see [Token usage](#token-usage)).
 
 `continueFrom` on `TurnRequest` resumes a resumeable stop. On a text profile the
@@ -684,7 +694,7 @@ The kernel validates protocol events before it releases them or executes client 
 | `compaction` | `timing: 'before'` ran the compactor: `outcome`, the `history` the turn used, `summary` when compacted, `failure` when not, `droppedMedia`, the meter's count and message counts (see [Compaction](#compaction)) |
 | `done` | Terminal or live boundary: `stop` (`completed` / `interrupted` / `generation_complete` / …), `compaction`, `tokens` (the turn's usage), optional `providerState`; when `stop.kind` is `tool` or `gate`, required `tools` (`TurnToolSnapshot`) for host `invokeTool` resume, absent otherwise |
 | `provider_checkpoint` | Live native checkpoint in `providerState`, with the covered portable `history` |
-| `provider_warning` | Native state mismatch: `warning.code` is `provider_state_rebuilt`; `warning.reason` identifies the mismatch |
+| `provider_warning` | Saved provider state did not go back whole: `warning.code` is `provider_state_rebuilt`; `warning.reason` says why (see [Native state and portable history](#native-state-and-portable-history)) |
 | `error` | `errorKind` (builder), `errorInternal` (host logs only), and `error`, the user's wording for the kind (profile `labels` → `overrideLabels` → default) — see [Public errors](guardrails.md#public-errors) |
 | `hook_failed` | A host hook threw and the turn went on without its answer: `hook`, `stage` (for `onStage` and `lateResults`), `callId` (when the hook ran for a call), `errorKind`, and `errorInternal` (host logs only). See [Host hook crashes](#host-hook-crashes) |
 
@@ -736,9 +746,10 @@ Meanings follow the OpenTelemetry GenAI conventions on every provider:
 | `total` | `input + output` |
 | `thinking` | Reasoning share of `output`, counted even when thought text is not streamed |
 | `toolUse` | Provider tool-use share of `input` |
-| `cached` / `cacheWrite` | Cache-read / cache-write shares of `input` |
+| `cached` / `cacheWrite` | Cache-read / cache-write shares of `input`. A price table bills a write at `Rates.cacheWrite`, or at the input rate when it has none |
+| `cacheWrite1h` | Share of `cacheWrite` that the provider keeps for an hour, billed at `Rates.cacheWrite1h` |
 | `byModality` | Provider-reported shares by modality (`text`, `audio`, `image`, …): `input`, `output`, and `cached`, the share of `cached` by modality. A price table bills each share at its own rate, a cached share at its cached rate (`Rates.byModality.cachedInput`). Where the input or cached rate depends on the modality, a call whose shares do not account for every input or cached token leaves `cost` unset |
-| `cost` | Cost in US dollars (`usd`; OpenRouter also `upstreamUsd`; `partial` only on a `sumTokens` total). `estimated` is set when the provider stated no cost and its price table gave one |
+| `cost` | Cost in US dollars (`usd`; OpenRouter also `upstreamUsd`; `partial` when `usd` leaves something out: a side that the provider did not report, or on a `sumTokens` total a call with no cost). `estimated` is set when the provider stated no cost and its price table gave one |
 | `estimated` | Sides (`'input'` / `'output'`) the provider did not report; absent = both reported |
 | `unknownMedia` | Per side, media parts an estimated side leaves out (no verified rule) |
 
@@ -754,7 +765,8 @@ names and arguments; reasoning the provider does not stream cannot be counted.
 Media is counted by the model family's verified rule (see
 [History estimate](#history-estimate-meter-history)); output media is always
 unknown. A call that failed with no usage emits no `tokens` event — what was
-billed is unknown.
+billed is unknown. A call that broke off or was stopped after the provider reported
+usage does emit one, and a cancelled turn's `done` carries the total.
 
 **Agent tool calls.** An agent tool's call carries the called agent's usage
 as `tokens` on its `complete` or `error`, and `done.tokens` adds it in
@@ -764,7 +776,7 @@ as `tokens` on its `complete` or `error`, and `done.tokens` adds it in
 session, any range. Counts and shares add up; a side is `estimated` when any
 call estimated it (its shares then cover only what providers reported);
 `unknownMedia` adds up per side. `cost.usd` adds up over the calls that
-have a cost and carries `partial: true` when some do not; no call with a cost
+have a cost and carries `partial: true` when some do not, or when one is itself partial; no call with a cost
 means no `cost`. The total carries `estimated: true` when any summed cost is
 estimated. `upstreamUsd` adds up where reported (OpenRouter sends it only
 for BYOK). The trace record's `usage` and the CLI `test` total use it.
@@ -861,6 +873,10 @@ returns the tiered spec (`t1Policy`, `t2Loader`) for `text`, `image`, and `live`
 T2 loading see no tools on `speech` and `decision`, and `invokeTool` rejects
 `decision` explicitly.
 
+What the model sees of a tool's input schema, and the parameter names `tool_leak` looks for, are
+worked out once for each schema object. To change a registered tool's input, register the tool
+again with a new schema; do not change the schema it holds.
+
 The model's protocol writes each builtin the request asks for and owns how each is sent.
 A request asks for fewer than the binding lists when a tool is toggled off or a step must answer.
 The protocol reports what it wrote (`SendInit.wroteTools`). The kernel refuses an asked builtin the protocol did not write (`unsupported`).
@@ -878,6 +894,11 @@ and a live session sends Gemini the same text. Replaying a settled call without
 one throws. A host that formats a result without `modelText` through
 `formatToolResult` has no profile in hand. The matches of every detector are
 replaced, except those of `email`, `phone`, and `bank_account`.
+A `complete` event also carries `modelRead`: the places in `parts` of the media the model
+read. History replays those parts with the text, so the next turn's model reads the same
+files again, and they count as input again. It leaves out a reference, a part of a hidden
+tool, a part the guards changed for the person alone, and the bytes of a tool with
+`keepsMedia: false`.
 Its `output` (and an `error`'s message) is what the person is shown, read at
 `tool_shown_<kind>` apart from `readBack`; neither read changes the other.
 The text parts and text files the model reads are read at `tool_output_<kind>` with the result; a
@@ -933,7 +954,7 @@ A function tool that makes something the person should see names its fields in `
 3. **Settle.** When the call completes, one `client_renderable` carries every named field it has, read at `reply` before it is sent. The detectors read its names, strings and numbers, one to a line, not its JSON, so the field names of a card do not match `tool_leak`. A field that holds a language of the host's, such as markup, is read as it is written: a detector of the host's own says with `contentOf` which tools' content it reads, so syntax is not taken for a leak ([Content in a language of its own](./guardrails.md#content-in-a-language-of-its-own)). A failed or cancelled call sends none. A settled call's saved outcome keeps the `content`, so a replayed call shows it again.
 4. **Show.** `foldTurnEvents` builds one `client-renderable` block for each item, after the call that first drew it.
 
-**Drawing again.** An `input` tool gets a `replaces` field, first in its schema: `0` for a new item, or an item's number. Numbers start at 1 in each reply, in the order the calls came, and a call that failed keeps its number. The kernel takes `replaces` out before the handler runs, and records the item on the call as `renders` (`number`, and `replaces`, the callId of the call that first drew it). A number this tool did not draw in this reply fails the call as `unknown_item`. After each such call the model reads the item's number.
+**Drawing again.** An `input` tool gets a `replaces` field, first in its schema: `0` for a new item, or an item's number. Numbers start at 1 in each reply, in the order the calls came, and a call that failed keeps its number. The kernel takes `replaces` out before the handler runs, and records the item on the call as `renders` (`number`, and `replaces`, the callId of the call that first drew it). The handler reads the same as `ToolContext.renders`, so a tool that keeps what it draws changes what it kept instead of keeping a second. A number this tool did not draw in this reply fails the call as `unknown_item`. After each such call the model reads the item's number.
 
 **Last good state.** While an item is drawn again, its block holds the last `content` that passed and the new `draft`. If the new call fails, the `draft` goes and the `content` stands. When the reply stops, an item that never passed goes.
 
@@ -1804,7 +1825,7 @@ On a turn that answers by tool:
 - No provider holds the answer tool's input to the schema, so `outputs.validation` checks every value against it: a value of the wrong type, such as a list written as text, a value outside an enum, or a key the schema does not take, fails at its path (`field 'claims': …`) and is repaired like a failed field check.
 - A turn that ends without the call is repaired while `outputs.validation.maxRetries` has a retry left. The repair's rejection is the label `structured.answer_missing`. With no retry left, the turn fails with a `bad_response` error and the stop `answer_missing`. The provider answered, so the stop does not blame it.
 - A call the output limit cuts off is repaired as below. The repair carries the call's input as the model wrote it.
-- The tool's description is the label `structured.answer_tool`.
+- The tool's description is the label `structured.answer_tool`. It tells the model to end every reply with the call, also when the reply needed no other tool.
 - A profile with `outputs.structured` cannot offer a tool of its own named as `ANSWER_TOOL`. The turn throws a `config` error.
 
 A text or structured turn repairs a call cut at `length` only when the profile's `turnBehaviour.resumption.autoContinue` names `length`. It repairs up to `maxContinues` times (once when unset), and those repairs count against the same `maxContinues` as resent failed calls. Without `length` in `autoContinue`, nothing is sent again: a cut text reply stops at `length`, and a cut call or structured reply fails with `bad_response`. The repair sends back what the model wrote before the cut, with a rejection and guidance that depend on what was cut:
@@ -2007,7 +2028,7 @@ Profile `turnBehaviour` (top-level on chat/image/speech):
 | `resumption.partialReply` | **Text only.** What becomes of the words a failed call wrote when the turn sends it again: `'retract'` takes them back, with the sources they cited, and sends the call as it was; `'continue'` keeps them and their sources, and the model reads them with the `resume.partial_reply` note and goes on. A call that showed a structured reply or its draft, or a file, is taken back whole in either mode. Required when `autoContinue` names `provider_error` or `stream_incomplete` |
 | `resumption.maxContinues` | How many times one reply may be continued (enforced); omitted → no cap. Also how many failed model calls one text turn sends again itself; omitted → one |
 | `allowSteering` | **Text and live.** Gates **inject** via `profileAllowsInject` / stages. Stage events always emit. Image/speech must omit |
-| `atStepLimit` | **Text only.** What the last model call under `maxSteps` may do. Omitted or `'stop'`: it may call tools; if it does they run and the turn ends with stop `step_limit` and no answer (no `before_end`, no `done.tools`, no `providerState`). `'answer'`: that call is sent with no function tools and no builtins, so it writes the answer from the turn's history. Rejected with `maxSteps: 1` |
+| `atStepLimit` | **Text only.** What the last model call under `maxSteps` may do. Omitted or `'stop'`: it may call tools; if it does they run and the turn ends with stop `step_limit` and no answer (no `before_end`, no `done.tools`). Its `done` carries `providerState`, so the next turn goes on from the tool results. `'answer'`: that call is sent with no function tools and no builtins, so it writes the answer from the turn's history. The provider request still names the function tools in `withdrawnTools`, for a protocol whose saved reasoning is bound to them. Its input ends with the label `turn.last_step`, which tells the model to answer now; `lastStepNote` holds the same text. The history leaves it out. If the model still calls a tool, the call fails with `not_offered`, no tool runs, and the turn stops with `step_limit`. Rejected with `maxSteps: 1` |
 
 Stop / cancel is not a profile field: composer `ProfileInterface` always projects `canStop: true`
 (`TurnRequest.signal`). Text interfaces also project resolved `allowSteering`.
@@ -2154,6 +2175,25 @@ runs on the model being compacted for, with the agent's own instructions and no
 tools, so the agent writes the summary as itself. Only a text profile that
 takes text can compact itself, and that summary turn never compacts.
 
+### Who writes the summary
+
+| `writer` | Who writes it |
+| --- | --- |
+| `'compactor'` (default) | A turn of `profile`, or of the agent itself |
+| `'provider'` | The model's provider, so the kept turns keep the model's thinking |
+
+The provider's request keeps the agent's instructions and tools, because the
+model's saved thinking is bound to them. It ends with the label
+`compaction.provider_request`. The summary covers the messages before the last
+finished reply in `toCompact`. That reply moves to the front of `toRetain`. The
+result carries `providerState` for its `history`.
+
+The provider needs saved state, a turn to keep, and a history that starts with
+no `system` message. When it is not asked or gives no summary, the compactor
+writes it, and the result's `providerFailure` says why. Registration refuses
+`'provider'` for a model whose protocol cannot write a summary. See
+[Anthropic](providers.md#anthropic).
+
 Compaction applies to `runTurn` profiles (`text`, `image`, `speech`);
 `live` compacts with `live.contextCompression`.
 
@@ -2194,13 +2234,26 @@ never leaves a partial summary.
 `failure.errorInternal` holds why, for the builder only: `forClient` strips it
 for a visitor.
 
+`providerFailure` has the same fields for a summary that the provider's API did
+not give under `writer: 'provider'`, and `notAsked: true` when the kernel did
+not ask for it. It can stand beside any `outcome`, because the compactor then
+ran in its place. On `compacted`, it means that the kept turns lost their
+thinking.
+
+`providerWarning` is on the result when the provider wrote the summary, but the
+messages after it lost some or all of their thinking. Its `reason` is
+`prompt_changed`: the request had other system text or other tools than the turn.
+
 Errors only the host can fix are thrown, not failures: a compactor that throws
 or reports a `config`, `request`, `auth`, or `internal` error throws it from
 `runTurn` before the turn's model call, or from `compactHistory`. The host's
 abort is not a failure either: the turn ends `cancelled`, with no `compaction`
 event. The `theorem.compaction` trace event records `outcome`, the message
 counts, `dropped_media`, `failure_stop` / `failure_error` / `failure_reason` / `failure_empty` /
-`failure_unreadable` and the `summary`; `gen_ai.conversation.compacted` is set only on
+`failure_unreadable`, the same for the provider's own summary as
+`provider_failure_stop` / `provider_failure_error` / `provider_failure_reason` /
+`provider_failure_empty` / `provider_failure_not_asked`, the reason of a `providerWarning` as
+`provider_state_rebuilt`, and the `summary`; `gen_ai.conversation.compacted` is set only on
 `compacted`.
 
 ### After-turn signal
@@ -2211,17 +2264,34 @@ for await (const event of runTurn(req, hostOptions)) {
     const { history, tokens, unknownMedia, meter, promptTokens, promptTokensEstimated } =
       event.compaction;
     const result = await compactHistory(
-      { profile: req.profile, model, history, tokens },
+      {
+        ...compactedTurn(req), // the system text, tools and options of the turn
+        profile: req.profile,
+        history,
+        following, // this turn's user message and its reply
+        tokens,
+        providerState: event.providerState,
+      },
       hostOptions,
     );
-    if (result) persistHistory(result.history);
+    if (result) persist(result.history, result.providerState ?? event.providerState);
   }
 }
 ```
 
 `compactHistory` runs the compactor on the history `done.compaction` carried,
 with the same split, reading, outcomes, and trace event as `before`, in a trace
-of its own (`RunControls` join it to the turn's). `model` defaults to the profile's default model, which must have
+of its own (`RunControls` join it to the turn's). `history` is the history the turn was
+given. `following` holds the messages after it: they are never summarized, and they end
+`result.history` as they are.
+
+Spread `compactedTurn(req)` into the request. It returns a `CompactedTurn`: the fields of the
+turn's request that made its prompt and its tools, and those that its trace is filed under. A
+provider that writes the summary itself then reads the same system text and tools as the turn, and
+the thinking of the kept turns stays valid. If a hook such as `onStage` changed what a turn sent,
+the compaction does not repeat that change.
+
+Pass the turn's `providerState`, and save `result.providerState` with `result.history`. `model` defaults to the profile's default model, which must have
 `compaction`. It returns `CompactionResult` (`outcome`, `toCompact`,
 `history`, `summary` / `failure`, `droppedMedia`, the compactor's `tokens`),
 or `undefined` when the split leaves nothing to compact. The compactor resolves its registered binding.
@@ -2233,8 +2303,9 @@ No signal is attached when the turn has no history. `timing: 'before'` emits no
 
 | Export | Role |
 | --- | --- |
-| `CompactionSpec` / `CompactionMeter` / `CompactionTriggerContext` | Config types |
+| `CompactionSpec` / `CompactionMeter` / `CompactionWriter` / `CompactionTriggerContext` | Config types |
 | `CompactionSignal` | `done.compaction` payload |
+| `compactedTurn` / `CompactedTurn` | What a compaction takes from its turn's request |
 | `compactHistory` / `CompactHistoryRequest` / `CompactionResult` / `CompactionOutcome` / `CompactionFailure` | Run the compactor after the turn |
 | `CompactionSplit` / `CompactionTokens` | Split + resolved counts |
 | `compactionMeter` / `resolveHistoryTokens` / `resolveCompactionTokens` | Meter resolution |
@@ -2324,9 +2395,14 @@ type it refused (the `error` event's `refusedMedia`), the call goes without ever
 of that type, in this turn and in the conversation, and keeps every other file. A
 named `image/*`, `audio/*` or `video/*` is every file of that kind. The
 call is sent again once for each type named, so a provider that names one type per
-refusal costs one more call per type. When the protocol names no type, the call goes
+refusal costs one more call per type. A type named again, because a later tool returned
+another such file, is dropped again. The turn's checkpoint keeps the named types
+(`refusedMedia`), so the next turn on the same provider and model leaves the files of
+those types in the history out before its first call. A new file of such a type is sent,
+so the provider reads or refuses it. When the protocol names no type, the call goes
 without this turn's files, or without the conversation's when this turn has none, once
-a turn. A note takes each file's place: the labels `turn.media_refused_image`,
+a turn. A note stands for each file, in the file's place in a tool's result and after the
+rest of a user's message: the labels `turn.media_refused_image`,
 `turn.media_refused_video`, and `turn.media_refused_file`, or `turn.media_refused_tool`
 for a file a tool returned. If the call is accepted, the turn goes on, and
 `done.mediaRefused` names the files
@@ -2367,9 +2443,11 @@ carries the turn's public error text after the `tool.agent_failed` line.
 Save the provider checkpoint beside portable history. Pass both on the next turn or session request.
 `providerCheckpointSchema` identifies the protocol, provider, model, key slot, connection, and the protocol's continuation options (`compatibilityKey`), and state version.
 The kernel records the covered history prefix with its length and hash.
+The hash reads the history that the kernel sent and the history that a host keeps as the same. It ignores the `<user_data>` tags and `<turn_context>` blocks around a user's text, the order of text and files in a user message, and the space around a reply.
 
 On a mismatch, the kernel emits `provider_warning` (`provider_state_rebuilt`, with a reason) and rebuilds from portable history.
-The reasons are `provider_changed`, `model_changed`, `version_changed`, `connection_changed`, `key_changed`, and `history_changed`.
+The reasons are `provider_changed`, `model_changed`, `version_changed`, `connection_changed`, `key_changed`, `history_changed`, and `prompt_changed`.
+On `prompt_changed` the checkpoint still fits, so keep it. The system text or the tools changed, and the model's earlier thinking is valid only behind the old ones. The conversation went back without that thinking. This warning comes at the end of the turn, before `done`.
 `providerContinuation.history: 'provider'` resumes from the checkpoint alone; the covered-history check becomes "the request carries no history".
 `providerContinuation.history: 'stateless'` keeps no conversation: a turn or session request that carries history or a checkpoint is refused with a `request` error, and completion carries no `providerState` (live sessions emit no `provider_checkpoint`). Compatible checkpoints with malformed native data fail validation.
 Successful completion carries `providerState`. Live `provider_checkpoint` events also carry the covered portable history.
@@ -2698,14 +2776,16 @@ fails).
 | Inputs | `inputsFromSpec`, `attachmentAcceptAttr`, `validateProfileInputs`, `pickMediaRecorderMime` |
 | Draft | `sanitizeUserDraft`, `prepareUserTurn` (see [Typed message parts](#typed-message-parts)) |
 | Transcript | `buildUserTurnBlocks`, `foldTurnEvents`, `foldConversationTurn`, `streamThoughtsEnabled`, `applyToolEvent(call, event)` (the call with one of its events applied, as the transcript folds it: a call that ends after its turn settles its saved block through it), `argumentsSoFar(call)` (a call's arguments as far as the model has written them: the whole fields and the string still being written, to preview it live), `stopText(stop, blocks, labels)` (why a turn ended short, in its `stop.<kind>` label; nothing when it ended whole, when a Theorem guardrail stopped it, or when an error block says why), `WORDED_STOP_KINDS` |
-| History | `appendUserDraftToHistory`, `appendToolExchangeToHistory` (replays `readBack`; a step's words and settled calls go back as one assistant message, then each result), `toolReadBack`, `userDraftToSteerInject`, … |
+| History | `appendUserDraftToHistory`, `appendToolExchangeToHistory` (replays `readBack`; a step's words and settled calls go back as one assistant message, then each result), `toolReadBack`, `userDraftToSteerInject`, `userMessageRefused(guardrail)` (whether a guardrail stopped the turn for the person's own message: its text, a file or its voice), … |
 | Composer intents | `createComposerPendingMessage`, `orderComposerPendingMessages`, `consumeNextComposerSteer` / `Queue`, `convertSteersToFrontQueued`, `resolveComposerPrimary`, `resolveComposerMenuActions` |
 
 `foldTurnEvents` maps kernel `media` events (base64) to `media` blocks. It adds a `media` block
 for each media part of a completed tool call, where the call stands in the reply, with
 `fromTool: true`. Bytes keep `data` and `sent`. A reference keeps `uri` and `type` and is always
 `sent`. An address inside a tool's output never becomes a block. `historyFromTranscriptBlocks`
-ignores media blocks: the model reads a tool's media only in the turn that ran it.
+ignores media blocks: the tool's own block holds what the model read of its media (`modelRead`).
+It leaves out a user message when a `guardrail` block after it, before any block of the reply,
+passes `userMessageRefused`.
 
 Every block can carry `host`, a JSON object of the host's own values, such as the id of the
 record that holds the block. No fold reads it, and `historyFromTranscriptBlocks` ignores it. A
@@ -2782,7 +2862,7 @@ Live barrel: `src/kernel/mod.ts`. Type surface: `export type *` from
 
 | Group | Symbols |
 | --- | --- |
-| Compaction | `compactHistory`, `CompactionSplit`, `CompactionTokens`, `compactionMeter`, `compactionNeeded`, `resolveCompactionTokens`, `resolveHistoryTokens`, `shouldCompact`, `splitForCompaction` |
+| Compaction | `compactedTurn`, `compactHistory`, `CompactionSplit`, `CompactionTokens`, `compactionMeter`, `compactionNeeded`, `resolveCompactionTokens`, `resolveHistoryTokens`, `shouldCompact`, `splitForCompaction` |
 | Token estimate | `loadTokenEstimator`, `TOKEN_TEXT_ENCODING`, `TokenCount`, `TokenEstimator`, `sumTokens` |
 | Runner | `registerProvider`, `getProvider`, `listProviders`, `ProviderHostOptions`, `providerCheckpointSchema`, `runTurn`, `runSession`, `runDecision`, `runEmbedding`, `validateDecisionRequest`, `RunSessionOptions`, `SignInGatePolicy`, `LiveLines`, `LiveLine`, `LiveLineEnd`, `LiveLineEvent`, `LiveLineWork`, `LiveLineRole`, `RunDecisionOptions`, `RunEmbeddingOptions`, `DecisionError`, `prepareLiveInboundText`, `liveIngressEnabled`, `liveIngressEnabledFromSpec`, `liveIngressChannelDefault`, `hasAnyLiveIngress`, `assertLiveIngress`, `assertLiveIngressConfigured`, `LiveIngressChannel` |
 | Providers | `defineProvider`, `registerProvider`, `createProviderRegistry`, `getProvider`, `listProviders`, `listProtocols`, `Provider`, `ProviderDefinition`, `RegisteredProvider`, `Registration`, `ProviderRegistry`, `ProviderTransport`, `Serve`, `PriceTable`, `ModelPrice`, `Rates`, `costFromPrices` |
@@ -2795,7 +2875,7 @@ Live barrel: `src/kernel/mod.ts`. Type surface: `export type *` from
 | Provider output | `ProtocolEvent`, `ProtocolContentEvent`, `ProviderCheckpoint`, `ProviderStateRebuilt`, `ProviderWarning`, `ProviderEvidence`, `ProviderContinuationPolicy`, `providerCheckpointSchema`, `providerWarningSchema`, `providerContinuationSchema` |
 | Provider limits | `ProviderHostOptions`, `ProviderLimits`, `providerLimitsSchema` |
 | Catalog | `clampThinkingLevel`, `clampThinkingLevelForApiId`, `mediaChannelForMime`, `MediaInputChannel`, `mediaKindForMime`, `getTool`, `mimeAllowed`, `mimeEssence`, `modelEntryByApiId`, `registerTools`, `requireModelBinding`, `resetTools` |
-| Schema | `PROFILE_FIELDS`, `PROFILE_GRAPH`, `PROFILE_TYPES`, `PROFILE_ID_MAX_CHARS`, `PROFILE_HANDLE_MAX_CHARS`, `EXTRA_FIELDS`, `REQUEST_FIELDS`, `API_EXPORTS`, `ApiExportMeta`, `fieldMeta`, `catalogPathFor`, `DYNAMIC_FIELD_PARENTS`, `spineFacetsForProfileType`, `profileGraphFacet`, `ProfileGraphFacet`, `ProfileGraphFacetId`, `ProfileGraphEditor`, `ProfileGraphRole`, `THINKING_LEVELS`, `KEY_SLOT_NAME`, `isKeySlotName`, `MEDIA_INPUT_KINDS`, `MEDIA_INPUT_KIND_VALUES`, `MEDIA_WILDCARDS`, `ATTACHMENT_ACCEPT_MIMES`, `IMAGE_ATTACHMENT_ACCEPT_MIMES`, `VOICE_ACCEPT_MIMES`, `SUMMARY_MODES`, `STREAM_MODES`, `SPEECH_AUDIO_FORMATS`, `COMPACTION_METERS`, `COMPACTION_OUTCOMES`, `COMPACTION_TIMINGS`, `TURN_STOP_KINDS`, `CONTINUE_STOP_KINDS`, `PARTIAL_REPLY_MODES`, `PartialReplyMode`, `TURN_STAGES`, `TURN_INJECT_STAGES`, `TOOL_GATE_KINDS`, `AWAITING_USER_INPUT_KINDS`, `AWAITING_USER_INPUT_STATUS`, `TOOL_LOAD_TIERS`, `TOOL_ACCESS`, `TOOL_PERMISSION`, `TOOL_TYPES`, `AUTH_UNAUTHENTICATED_POLICIES`, `HTTP_METHODS`, `STUDIO_AUTH_TYPES`, `TOOL_AUTH_TYPES`, `AuthUnauthenticatedPolicy`, `CustomToolType`, `HttpMethod`, `StudioAuthType`, `ToolAccess`, `ToolAuthType`, `ToolPermission`, `ToolType`, `ToolGateKind`, `TurnStage`, `TurnInjectStage`, `AwaitingUserInputKind`, `BLOCKED_REPLY_ON_BLOCK`, `BlockedReplyOnBlock`, `ProfileType`, `ThinkingLevel`, `MediaInputKind`, `SummaryMode`, `StreamMode`, `SpeechAudioFormat`, `DEFAULT_RESUMED_AFTER_MS`, `CONTEXT_SENDERS`, `ContextSender`, `LIVE_ACTIVITY_HANDLINGS`, `LiveActivityHandling`, `LIVE_START_SENSITIVITIES`, `LiveStartSensitivity`, `LIVE_END_SENSITIVITIES`, `LiveEndSensitivity`, `CompactionMeter`, `CompactionTiming`, `CompactionOutcome`, `STEP_LIMIT_MODES`, `StepLimitMode`, `ITEM_FAIL_ACTIONS`, `TOOL_RESUME_CAUSES`, `ToolResumeCause`, `STAGE_APPLY_WARNING_CODES`, `ToolLoadTier`, `FieldMeta`, `FieldProblem`, `profileFieldProblems`, `toolFieldProblems` |
+| Schema | `PROFILE_FIELDS`, `PROFILE_GRAPH`, `PROFILE_TYPES`, `PROFILE_ID_MAX_CHARS`, `PROFILE_HANDLE_MAX_CHARS`, `EXTRA_FIELDS`, `REQUEST_FIELDS`, `API_EXPORTS`, `ApiExportMeta`, `fieldMeta`, `catalogPathFor`, `DYNAMIC_FIELD_PARENTS`, `spineFacetsForProfileType`, `profileGraphFacet`, `ProfileGraphFacet`, `ProfileGraphFacetId`, `ProfileGraphEditor`, `ProfileGraphRole`, `THINKING_LEVELS`, `KEY_SLOT_NAME`, `isKeySlotName`, `MEDIA_INPUT_KINDS`, `MEDIA_INPUT_KIND_VALUES`, `MEDIA_WILDCARDS`, `ATTACHMENT_ACCEPT_MIMES`, `IMAGE_ATTACHMENT_ACCEPT_MIMES`, `VOICE_ACCEPT_MIMES`, `SUMMARY_MODES`, `STREAM_MODES`, `SPEECH_AUDIO_FORMATS`, `COMPACTION_METERS`, `COMPACTION_OUTCOMES`, `COMPACTION_TIMINGS`, `COMPACTION_WRITERS`, `TURN_STOP_KINDS`, `CONTINUE_STOP_KINDS`, `PARTIAL_REPLY_MODES`, `PartialReplyMode`, `TURN_STAGES`, `TURN_INJECT_STAGES`, `TOOL_GATE_KINDS`, `AWAITING_USER_INPUT_KINDS`, `AWAITING_USER_INPUT_STATUS`, `TOOL_LOAD_TIERS`, `TOOL_ACCESS`, `TOOL_PERMISSION`, `TOOL_TYPES`, `AUTH_UNAUTHENTICATED_POLICIES`, `HTTP_METHODS`, `STUDIO_AUTH_TYPES`, `TOOL_AUTH_TYPES`, `AuthUnauthenticatedPolicy`, `CustomToolType`, `HttpMethod`, `StudioAuthType`, `ToolAccess`, `ToolAuthType`, `ToolPermission`, `ToolType`, `ToolGateKind`, `TurnStage`, `TurnInjectStage`, `AwaitingUserInputKind`, `BLOCKED_REPLY_ON_BLOCK`, `BlockedReplyOnBlock`, `ProfileType`, `ThinkingLevel`, `MediaInputKind`, `SummaryMode`, `StreamMode`, `SpeechAudioFormat`, `DEFAULT_RESUMED_AFTER_MS`, `CONTEXT_SENDERS`, `ContextSender`, `LIVE_ACTIVITY_HANDLINGS`, `LiveActivityHandling`, `LIVE_START_SENSITIVITIES`, `LiveStartSensitivity`, `LIVE_END_SENSITIVITIES`, `LiveEndSensitivity`, `CompactionMeter`, `CompactionTiming`, `CompactionWriter`, `CompactionOutcome`, `STEP_LIMIT_MODES`, `StepLimitMode`, `ITEM_FAIL_ACTIONS`, `TOOL_RESUME_CAUSES`, `ToolResumeCause`, `STAGE_APPLY_WARNING_CODES`, `ToolLoadTier`, `FieldMeta`, `FieldProblem`, `profileFieldProblems`, `toolFieldProblems` |
 | Utilities | `base64ToBytes`, `bytesToBase64`, `isRecord`, `Equals` (compile-time type equality, for exact-shape checks) |
 | Scope | `KernelScope`, `createKernelScope`, `defaultKernelScope`, `KernelRegistry`, `createKernelRegistry` |
 | Profile editing | `unsetValue` (what leaving a field out stands for), `outOfScopeFields`, `profileTypesForField`, `systemPromptProblem`, `activityLabelProblem`, `CONTINUE_INSTRUCTION_TYPES`, `jsonSchemaFromZod`, `declaredInputSchema` (a tool's input as the tool declared it), `agentToolInputFor`, `agentToolOutput`, `ToolAuthConfig`, `ToolAuthFor`, `toolAuthForCall`, `ToolAccessByInput`, `toolAccessForCall` (one call's access), `toolAccessCeiling` (a tool's strongest access), `decidedAccessForCall` (the access a decision on a call goes by), `ToolLabels`, `failedActivity` (a call's failed label, from its tool's labels and its input) |
@@ -2809,7 +2889,7 @@ Live barrel: `src/kernel/mod.ts`. Type surface: `export type *` from
 | Stages (target foundation) | `TURN_STAGES`, `TURN_INJECT_STAGES`, `STAGE_AFFORDANCES`, `STAGE_AFFORDANCE_MATRIX`, `TOOL_GATE_KINDS`, `AWAITING_USER_INPUT_KINDS`, `AWAITING_USER_INPUT_STATUS`, `applyStageResult`, `awaitingUserInputSchema`, `toolGateSchema`, `isTurnStage`, `isTurnInjectStage`, `isToolGateKind`, `isAwaitingUserInput`, `stageAllowsAffordance`, `stageEventFields`, `profileAllowsInject`, `StageAffordance`, `StageContext`, `StageResult`, `StageInject`, `StageMutate`, `StageMutateSubject`, `StageHandler`, `StageApplyInput`, `StageApplyOutput`, `StageApplyWarning`, `StageApplyWarningCode`, `StageEventExtra`, `PostToolReached`, `AwaitingUserInput`, `ToolGate` — see [`stages.md`](stages.md). Slices 1–3 landed on branch; publish when release cut matches docs. |
 | Message parts | `UserPart`, `UserRef`, `RefText`, `refIdText`, `textOfParts`, `messageParts`, `userPartSchema` |
 | Turn events | `TurnEvent`, `TurnEventOf`, `TurnEventType`, `CallDone`, `DoneFields`, `SessionEvent`, `SessionEventOf`, `TURN_EVENT_SCHEMAS` (each kind's schema, for a wire parser), `turnEventSchema`, `ToolOutputPart`, `ToolOutputMediaPart`, `ToolOutputRefPart`, `turnHistoryMessageSchema`, `ToolListChange`, `turnToolSnapshotSchema`, `reasoningPartSchema`, `historyHash`, `turnDoneOf`, `keptReply`, `AttemptReason`, `ResendReply`, `InvalidField`, `z` (the zod these schemas are built with; compose them with it, since two copies of zod do not mix) |
-| Interface (headless) | `interfaceFromProfile`, `clientProfileInterface`, `interfaceFromProjected`, `profileInterfaceSchema`, `inputsFromSpec`, `attachmentAcceptAttr`, `validateProfileInputs`, `pickMediaRecorderMime`, `sanitizeUserDraft`, `prepareUserTurn`, `buildUserTurnBlocks`, `foldTurnEvents`, `foldConversationTurn`, `resetBlockIds`, `stopText`, `WORDED_STOP_KINDS`, `WordedStopKind`, `streamThoughtsEnabled`, `defaultInterfaceEffort`, `effortSelectEnabled`, `generationSelectEnabled`, `interfaceEffortOptions`, `interfaceModelOptions`, `MODEL_SELECT_MIN_MODELS`, `modelSelectEnabled`, `refuseInterfacePick`, `appendAssistantEventsToHistory`, `appendToolDenialToHistory`, `appendToolExchangeToHistory`, `appendUserDraftToHistory`, `historyFromTranscriptBlocks`, `toolReadBack`, `applyTurnEventsToSession`, `branchInterfaceTurnSession`, `emptyInterfaceTurnSession`, `gatedToolFromEvents`, `awaitingFromEvents`, `awaitingOf`, `askedIn`, `askedCalls`, `withClientRenderables`, `withoutClientRenderables`, `RenderableTools`, `ClientRenderableBlock`, `answersDraft`, `AnswersDraftResult`, `promotedToolIdsFromEvents`, `toolSnapshotAfterEvents`, `replyCarriedFromEvents`, `ReplyCarried`, `toolSnapshotFromEvents`, `gatedToolsFromEvents`, `toolCallsOf`, `applyToolEvent`, `argumentsSoFar`, `settlesToolCall`, `toolCallRanWith`, `withCallStep`, `profileShowsToolData`, `interfaceShowsToolData`, `eventWithoutToolData`, `blockWithoutToolData`, `appendPausedTurnToHistory`, `answerOpenToolCalls`, `assertOpenToolCalls`, `removeLandedSteers`, `saveComposerPendingMessage`, `takeSavedComposerPending`, `SettledToolCallEvent`, `ToolGateAuth`, `COMPOSER_PENDING_KINDS`, `cloneUserTurnDraft`, `composerPendingMoves`, `composerPendingPreview`, `consumeNextComposerQueue`, `consumeNextComposerSteer`, `convertSteersToFrontQueued`, `createComposerPendingMessage`, `moveComposerPendingWithinKind`, `orderComposerPendingMessages`, `promoteComposerPendingKind`, `removeComposerPendingMessage`, `resolveComposerMenuActions`, `resolveComposerPrimary`, `updateComposerPendingDraft`, `userDraftHasPayload`, `userDraftToSteerInject`, `hasRef`, `messageParts`, `refIdText`, `textOfParts`, `userPartSchema`, `UserPart`, `UserRef`, `RefText`, `AttachmentValidationCode`, `AttachmentValidationIssue`, `AttachmentValidationParams`, `AttachmentValidationResult`, `AwaitingToolContext`, `ComposerActionContext`, `ComposerInterfaceFields`, `ComposerMenuAction`, `ComposerPendingKind`, `ComposerPendingMessage`, `ComposerPrimaryAction`, `ComposerProfileInterface`, `ComposerRunPhase`, `CreateComposerPendingMessageArgs`, `FoldTurnEventsOptions`, `GatedToolContext`, `ImageProfileInterface`, `InterfaceEffortOption`, `InterfaceModelOption`, `LiveProfileInterface`, `ModelBindingView`, `PendingAttachment`, `PrepareUserTurnResult`, `ProfileGuardrailsView`, `ProfileObservabilityView`, `ProfileInputsInterface`, `ProfileInterface`, `ProfileOutputsView`, `ProfileToolsView`, `SpeechProfileInterface`, `TranscriptionProfileInterface`, `TextProfileInterface`, `TranscriptBlock`, `TranscriptBlockKind`, `ToolBlock`, `ToolCall`, `ToolEndBlock`, `UserTurnDraft`, `UserTurnHistoryMedia`, `InterfaceTurnSession` |
+| Interface (headless) | `interfaceFromProfile`, `clientProfileInterface`, `interfaceFromProjected`, `profileInterfaceSchema`, `inputsFromSpec`, `attachmentAcceptAttr`, `validateProfileInputs`, `pickMediaRecorderMime`, `sanitizeUserDraft`, `prepareUserTurn`, `buildUserTurnBlocks`, `foldTurnEvents`, `foldConversationTurn`, `resetBlockIds`, `stopText`, `WORDED_STOP_KINDS`, `WordedStopKind`, `streamThoughtsEnabled`, `defaultInterfaceEffort`, `effortSelectEnabled`, `generationSelectEnabled`, `interfaceEffortOptions`, `interfaceModelOptions`, `MODEL_SELECT_MIN_MODELS`, `modelSelectEnabled`, `refuseInterfacePick`, `appendAssistantEventsToHistory`, `appendToolDenialToHistory`, `appendToolExchangeToHistory`, `appendUserDraftToHistory`, `historyFromTranscriptBlocks`, `toolReadBack`, `applyTurnEventsToSession`, `branchInterfaceTurnSession`, `emptyInterfaceTurnSession`, `gatedToolFromEvents`, `awaitingFromEvents`, `awaitingOf`, `askedIn`, `askedCalls`, `withClientRenderables`, `withoutClientRenderables`, `RenderableTools`, `ClientRenderableBlock`, `answersDraft`, `AnswersDraftResult`, `promotedToolIdsFromEvents`, `toolSnapshotAfterEvents`, `replyCarriedFromEvents`, `ReplyCarried`, `toolSnapshotFromEvents`, `gatedToolsFromEvents`, `toolCallsOf`, `applyToolEvent`, `argumentsSoFar`, `settlesToolCall`, `toolCallRanWith`, `withCallStep`, `profileShowsToolData`, `interfaceShowsToolData`, `eventWithoutToolData`, `blockWithoutToolData`, `appendPausedTurnToHistory`, `answerOpenToolCalls`, `assertOpenToolCalls`, `removeLandedSteers`, `saveComposerPendingMessage`, `takeSavedComposerPending`, `SettledToolCallEvent`, `ToolGateAuth`, `COMPOSER_PENDING_KINDS`, `cloneUserTurnDraft`, `composerPendingMoves`, `composerPendingPreview`, `consumeNextComposerQueue`, `consumeNextComposerSteer`, `convertSteersToFrontQueued`, `createComposerPendingMessage`, `moveComposerPendingWithinKind`, `orderComposerPendingMessages`, `promoteComposerPendingKind`, `removeComposerPendingMessage`, `resolveComposerMenuActions`, `resolveComposerPrimary`, `updateComposerPendingDraft`, `userDraftHasPayload`, `userDraftToSteerInject`, `userMessageRefused`, `hasRef`, `messageParts`, `refIdText`, `textOfParts`, `userPartSchema`, `UserPart`, `UserRef`, `RefText`, `AttachmentValidationCode`, `AttachmentValidationIssue`, `AttachmentValidationParams`, `AttachmentValidationResult`, `AwaitingToolContext`, `ComposerActionContext`, `ComposerInterfaceFields`, `ComposerMenuAction`, `ComposerPendingKind`, `ComposerPendingMessage`, `ComposerPrimaryAction`, `ComposerProfileInterface`, `ComposerRunPhase`, `CreateComposerPendingMessageArgs`, `FoldTurnEventsOptions`, `GatedToolContext`, `ImageProfileInterface`, `InterfaceEffortOption`, `InterfaceModelOption`, `LiveProfileInterface`, `ModelBindingView`, `PendingAttachment`, `PrepareUserTurnResult`, `ProfileGuardrailsView`, `ProfileObservabilityView`, `ProfileInputsInterface`, `ProfileInterface`, `ProfileOutputsView`, `ProfileToolsView`, `SpeechProfileInterface`, `TranscriptionProfileInterface`, `TextProfileInterface`, `TranscriptBlock`, `TranscriptBlockKind`, `ToolBlock`, `ToolCall`, `ToolEndBlock`, `UserTurnDraft`, `UserTurnHistoryMedia`, `InterfaceTurnSession` |
 | Attachments (kernel) | `attachmentIssues`, `attachmentIssueCopy`, `attachmentIssueText`, `attachmentsRefused`, `assertTurnAttachments`, `maxBytesForMime`, `requireMediaLimits`, `resolveMediaLimits`, `sanitizeCsvText`, `sanitizeTurnBlobs`, `AttachmentFacts`, `AttachmentRules` |
 
 ```theorem-evidence

@@ -80,6 +80,7 @@ import type {
   CompactionMeter,
   CompactionOutcome,
   CompactionTiming,
+  CompactionWriter,
   ContextSender,
   ContinueStopKind,
   KeySlot,
@@ -113,6 +114,7 @@ export type {
   CompactionResult,
   CompactionSignal,
   CompactionTiming,
+  CompactionWriter,
   ContinueStopKind,
   DoneFields,
   FieldMeta,
@@ -315,6 +317,14 @@ export interface CompactionSpec {
    */
   meter?: CompactionMeter;
   /**
+   * Who writes the summary. provider needs a model whose provider can write one.
+   *
+   * @remarks Defaults to `'compactor'`. With `'provider'`, a model whose protocol cannot write a
+   * summary is refused at registration, and the compactor writes the summary when the provider
+   * gives none; the result's `providerFailure` says why.
+   */
+  writer?: CompactionWriter;
+  /**
    * Your function that decides when to compact, in place of compactAt and maxTokens. A throw is
    * reported as hook_failed, and compactAt and maxTokens decide.
    *
@@ -381,13 +391,47 @@ export interface ModelChoice {
   effort?: string;
 }
 
+/**
+ * What a compaction takes from the turn it follows: what made its prompt and tools, and what its
+ * trace is filed under. `compactedTurn` reads it off the turn's request.
+ */
+export interface CompactedTurn
+  extends Pick<
+    TurnRequest,
+    | 'background'
+    | 'builtInArgs'
+    | 'conversationId'
+    | 'effort'
+    | 'execution'
+    | 'host'
+    | 'metadata'
+    | 'model'
+    | 'options'
+    | 'path'
+    | 'projectId'
+    | 'promoted'
+    | 'sessionPermissions'
+    | 'system'
+  > {
+  /** The options the person picked for the turn. */
+  input?: Pick<TurnInput, 'options'>;
+}
+
 /** `compactHistory` input, for `timing: 'after'`: the host passes back what `done.compaction` carried. */
-export interface CompactHistoryRequest extends RunControls {
+export interface CompactHistoryRequest
+  extends RunControls,
+    CompactedTurn,
+    Pick<TurnRequest, 'providerState'> {
   /** The profile whose model binding carries the `compaction` spec. */
   profile: ProfileId;
   /** That binding; defaults to the profile's `defaultModel`. */
   model?: ModelId;
   history: TurnHistoryMessage[];
+  /**
+   * The messages after `history`: the user's message and the reply that carried `done.compaction`.
+   * They are never summarized, and end the result's `history` as they are.
+   */
+  following?: TurnHistoryMessage[];
   /** `done.compaction.tokens`: a failed compactor drops `toCompact` only when this is over `maxTokens`. */
   tokens: number;
 }
@@ -1783,6 +1827,8 @@ export interface ResolvedGeneration extends ProviderGenerationConfig {
   resolvedSystem: readonly SystemPiece[];
   /** Which of the profile's prompt lines fit this turn, by number from 1. */
   systemLines: readonly number[];
+  /** Set on a compaction's own turn when the provider writes the summary. */
+  summarize?: ModelRequest['summarize'];
   /** `TurnRequest.host`, carried to tool contexts only. Never sent to providers or traces. */
   host?: unknown;
 }
@@ -1797,6 +1843,23 @@ export interface ModelRequest extends Omit<ProviderGenerationConfig, 'summaries'
   input: InteractionPart[];
   history?: TurnHistoryMessage[];
   wireTools?: WireFunctionTool[];
+  /**
+   * On a step that must answer, the tools the turn's earlier steps offered; `wireTools` leaves them
+   * out. For a protocol whose saved reasoning is bound to the tool list: it declares them again and
+   * forbids a call. Any other protocol ignores them.
+   */
+  withdrawnTools?: WireFunctionTool[];
+  /**
+   * On a step that must answer, the words that tell the model so (the label `turn.last_step`). The
+   * kernel sends them as the last text part of a protocol's `input`, on this call alone: no history
+   * holds them. A protocol whose saved reasoning is bound to what it read keeps them in its state.
+   */
+  lastStepNote?: string;
+  /**
+   * Asks for the provider's own summary of the first `messages` messages of `history`, in place of a
+   * reply. Sent only to a model whose `TurnModel.summarizes` is true.
+   */
+  summarize?: { messages: number; instructions: string };
   structured: ResolvedStructured | null;
   image: ImageResponseFormat | null;
   speech?: ProfileSpeechSpec;
@@ -1811,6 +1874,11 @@ export interface ModelRequest extends Omit<ProviderGenerationConfig, 'summaries'
 
 /** One model call, streamed as the model's events. */
 export interface TurnModel {
+  /**
+   * The model can write a summary that the state it was given goes on behind, so the messages after
+   * the summary keep their thinking.
+   */
+  summarizes?: boolean;
   complete: (req: ModelRequest) => AsyncIterable<ModelEvent>;
 }
 

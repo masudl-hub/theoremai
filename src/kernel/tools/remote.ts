@@ -10,9 +10,8 @@ import { tokenAudienceCovers } from '../auth/oauth.ts';
 import type { AuthScopeRefused } from '../auth/scope-refusal.ts';
 import { mapStrings } from '../engine/tree.ts';
 import { hookCrashFailure, hookFailed } from '../hook-failure.ts';
-import { isTextFile, modelTextFile } from '../registry/attachments.ts';
 import { mediaKindForMime } from '../registry/catalog.ts';
-import type { InteractionPart, ToolOutputPart, ToolWarning } from '../turn-events.ts';
+import type { ToolOutputPart, ToolWarning } from '../turn-events.ts';
 import type { TurnEvent } from '../types.ts';
 import type { AuthUnauthenticatedPolicy, ToolAccess } from '../vocabulary.ts';
 import { decidedAccess } from './access.ts';
@@ -48,6 +47,7 @@ import {
 } from './mcp-sessions.ts';
 import { outputForModel } from './model-view.ts';
 import type { ToolOperationClaim } from './operation.ts';
+import { readParts } from './output-parts.ts';
 import { checkPermission, gateDetails } from './permission.ts';
 import { assertFixedEndpointOrigin, type JsonSchema } from './schema.ts';
 import { issuePath, type SchemaIssue, schemaIssueDetails } from './schema-issues.ts';
@@ -400,16 +400,6 @@ export function withMedia(
   if (!media?.length) return result;
   const parts = readParts(media);
   return { ...result, media: [...media], ...(parts.length ? { parts } : {}) };
-}
-
-/** What the model reads of a tool's media: text and bytes, never a reference. */
-export function readParts(media: readonly ToolOutputPart[]): InteractionPart[] {
-  return media.flatMap((part): InteractionPart[] => {
-    if (part.type === 'text') return [part];
-    if (!('data' in part)) return [];
-    const file = isTextFile(part.mimeType) ? modelTextFile(part.mimeType, part.data) : part;
-    return [{ type: part.type, mimeType: file.mimeType, data: file.data }];
-  });
 }
 
 function failureOutcome(

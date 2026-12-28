@@ -34,6 +34,10 @@ const BYTES_KEY_BY_TYPE = new Map([
   ['thought', 'signature'],
   ['function_call', 'signature'],
   ['reasoning.encrypted', 'data'],
+  ['base64', 'data'],
+  ['thinking', 'signature'],
+  ['signature_delta', 'signature'],
+  ['redacted_thinking', 'data'],
 ]);
 
 export function inlineBytesKey(rec: Record<string, unknown>): string | undefined {

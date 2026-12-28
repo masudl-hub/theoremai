@@ -1,0 +1,36 @@
+event: message_start
+data: {"type":"message_start","message":{"model":"claude-sonnet-5-6","id":"msg_011CiQf1D4pwQiH5qSYceFZS","type":"message","role":"assistant","content":[],"container":null,"stop_reason":null,"stop_sequence":null,"stop_details":null,"usage":{"input_tokens":13,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":3,"service_tier":"standard","inference_geo":"global","speed":"standard"},"diagnostics":null}               }
+
+event: content_block_start
+data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}           }
+
+event: ping
+data: {"type": "ping"}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":""}              }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"CAQS/AQKEAgkGAI4AUIIdGhpbmtpbmcSDOTopSHgbMokr3X4RhoMmfPev8yn70tcUqZ+IjBmRn6RZPYedAoqmm1T8dGZg8960qpy7Sxiri/B7Cg+pqIlzlBWxFiauJZ1q757hlcqmQS+crqIADr7R4tlxXk22pSGVe7olYhJWs6uPS5KvF8AScLJbeXQX2TUU95HotdZ6JrbdUKG+TfECdA8H8M0J5kiIJH4U/8daxEaS6pGG9ddpmssJOpKDABz/4///mLe3ko/CAu4Ttw62IYG1rdcE92gYan1UGt6R0T1FNQUa3uVtU1AFQsGOqMhnyVwPtIjYbBdT/jF/G9lY9sbAvOnktMlzOPQ0YzW0JeRlXbc+sgCfnKr5f5V5OsOhqF8z0AHZ2QPrJYv9tApctcQcICMimV2NbXhQrQYMDAdMb9aUDk9qcYvO7Su2C1vl0x+CWy7gKSbv7MON4MsI2RFaI5P/HzO8wWcwQoXrgDIoZvH6h6+V6L6d8s8Jl893BkIHatgdqvahRCadG6XOAJBQXKPnMoIIQPrL2c/hUq4FXEIU9OR4ueJT4DEXuPKjVZfMpEZNxPO5iCpbbYsUCVZ15qFDAPOp1UJ4ymWMxj3KfDCRk73C/9PqiJ87yBhwGk+1bw6zSslRyveh3yer/Pb9WLeHIZTCRkHUSAGZvnGUPfGsJ6Z2w4DK1UScZp9CK3XHkymueQSX7KdAuhqBpnkpir/mdAHHaALRs/MguhHnIkA++5ODfnVi8CaiqKz1HFVJK/SvegQ7IKQ0ftPEFIWl9rA8DVgRQmLDJMkoBk5HnCxbkKca79CufcFt6E5lsbyoxi5AdyNhsdMCVq3eh8YAQ=="}            }
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":0             }
+
+event: content_block_start
+data: {"type":"content_block_start","index":1,"content_block":{"type":"text","text":""}             }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"Hi"}        }
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"! 👋"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":1    }
+
+event: message_delta
+data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":13,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":17,"output_tokens_details":{"thinking_tokens":8}}  }
+
+event: message_stop
+data: {"type":"message_stop"            }
+

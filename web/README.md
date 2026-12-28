@@ -332,6 +332,7 @@ await chat.submit();
 - Each method is bound to the controller. Pass it as a callback as it is.
 - `state.outgoing` holds each message sent that the host does not have yet, in the order it was sent. It shows in the transcript at once, with `status: 'sending'`. When the host has it, the host's copy joins `blocks` and the message leaves `outgoing`. When the host refuses it or the send fails (the network, a stream that ends unsaved, a file the host can't keep, a stop before the host has it), it stays with `status: 'not_sent'` and its `failure`, with its words and files in `draft`. The composer does not show that failure. `retry(id)` sends it again under its `id`, so a host that has it already keeps one copy; while a reply runs or waits on a gate, it waits in the queue instead. `edit(id)` puts it back in the composer and takes it out of `outgoing`; the draft that was there is stashed first. Answers to a card are not put back (`isEditable(message)` is `false`): the card opens again beside them, where they change, so they offer Retry only. The transcript draws each one where it was sent, by `at` among the messages' times; a retried message is sent now, so it moves to the end. To keep them across a reload, store `keptOutgoing(state)` and give it back as `initialNotSent`, and store `keptPending(state)` and give it back as `initialPending`: a queued message, or a steer the page closed on, comes back queued and sends once the chat has read the conversation and is idle; a stash comes back stashed. It keeps a message still on its way too, with no `failure`: once the next page has read the conversation, that message is Not sent (`session.send_interrupted`) unless the host has it. Give `sentIdOf` to read, from a block's `host`, the `id` your app saved the message under. Then a message in `outgoing` or `pendingMessages` leaves as soon as a block the host draws names its id: the host's copy wins, so a send or a steer whose answer was lost, or a reload mid-send, never shows twice and never sends again.
 - `state.delivery` says how far the latest message has got: `sending` while it posts, `sent` once the server has it, `delivered` once the model works on it, and `read` once the reply starts. The server's own events (`stage`, `guardrail`, `late_results`, `session`, `hook_failed`, `error`, `done`) leave it at `sent`, because they say nothing of the model. It is `null` before the first message and after its turn fails.
+- Give `held` in the options while your server takes no message from this person, for example at a plan's limit. The chat then sends nothing and keeps the draft, and `state.held` has your `message` to show. Each send the hold keeps back makes `state.held` a new object with the same words. If your page lets the person hide the words, keep the object they hid, and show the words when `state.held` is another one.
 
 `state.phase` is `'idle'`, `'streaming'`, or `'gated'`. At `'gated'`, the reply waits on a tool gate. `state.waitingGate` is that gate when the person must answer it: a confirmation, a permission or a sign-in. It is `null` at other times, and for a page gate, which the page answers.
 
@@ -519,6 +520,8 @@ Pass the ref as `conversation` and the view as `conversationView`. The chat draw
 
 The conversation store keeps the transcript, the history that the model reads, the provider's native state, and a reply that waits for a gate.
 The session store keeps gates, permissions, and operations. The two stores are separate.
+
+**A message that a guardrail stops.** The message stays in the transcript with its error. The history does not keep it, so the model never reads it, and the next message starts from the history before it. This applies when a detector set to `block` matches the message's text, a file, or its voice. A rewind follows the same rule.
 
 | Store | Where the conversation is kept |
 | --- | --- |
@@ -892,7 +895,7 @@ Your store marks the items in `told` in its `write`. If an item in `told` that t
 
 ### Steer and stop without your own inbox
 
-Use this when you set no `inbox`, and a person sends a message into a reply that is running, or stops it. Theorem keeps its own conversation inbox for the reply. A steer is a message in that inbox, beside the ended background calls. A reply that holds the conversation takes one message at each `pre_turn`, `post_tool` and `before_end`, and the `stage` event names it in `injected`. A save of the reply that took it tells it once. A stop reaches the reply that holds the conversation.
+Use this when you set no `inbox`, and a person sends a message into a reply that is running, or stops it. Theorem keeps its own conversation inbox for the reply. A steer is a message in that inbox, beside the ended background calls. A reply that holds the conversation takes one message at each `pre_turn`, `post_tool` and `before_end`, and the `stage` event names it in `injected`. A save of the reply that took it tells it once. If a guardrail stops a steer at the `injected` boundary, that reply fails, and the steer leaves the inbox. No later reply reads it. A stop reaches the reply that holds the conversation.
 
 The inbox is named as follows:
 
@@ -919,9 +922,9 @@ const stop: HoldStop = {
 
 - `ask` records a stop for the hold that has `conversation` now. Return `false` when no hold has it. `<base>/stop` and the core's `stop` call it, and `turnId` is not read. Read the hold and write the stop in one statement, or a stop can name a hold that no longer runs.
 - `stopped` settles `true` when a stop is asked for `hold`. It settles `false` when `over` aborts, which is the end of the model run. Each model run of a reply under a hold calls it.
-- `clear` removes a stop asked for `hold`. The core calls it as each model run ends.
+- `clear` removes a stop asked for `hold`. The core calls it as each model run ends. The reply's save runs at the same time, so `clear` must not change what `write` or `renew` checks.
 
-A stop is for the reply that holds the conversation when the stop arrives. The follow-up keeps the hold. Because the core clears the stop as the reply ends, a stop that came too late for the reply does not stop the follow-up.
+A stop is for the reply that holds the conversation when the stop arrives. The follow-up keeps the hold. The core lets the hold go, or starts the follow-up, only once `clear` settles. So a stop that came too late for the reply does not stop the follow-up.
 
 ### Show a reply that runs elsewhere
 
@@ -1038,7 +1041,7 @@ A reply to a message can lose its hold while it runs: a newer message took the c
 
 A lost reply to a message always ends with an `error` line, kind `conflict`, copy `session.reply_lost`, after any save. The page shows it as a failure. Theorem does not run the reply again. To keep the reply, save it in `beforeSave` with a store that keeps holds. To run it again, send the person's message again from your app.
 
-Set `compact` when your app compacts the history in its own run. After a reply's save, the core calls `compact(at, { history, tokens })` in place of its own compaction, and writes nothing more. When it throws, the core reports the error to `onError`.
+Set `compact` when your app compacts the history in its own run. After a reply's save, the core calls `compact(at, due)` in place of its own compaction, and writes nothing more. `due` is a `ReplyCompaction`: pass it to `compactHistory` with your profile's id. It already holds what the reply ran with, such as its system text and options. When it throws, the core reports the error to `onError`.
 
 A block's `host` goes to the page with the block: in the conversation that the page reads, and on the `stage` line of an inject. Put nothing in it that the person must not read.
 
@@ -1094,7 +1097,13 @@ You cannot pass `inbox` together with `lateResultsDecider`. The core fails at se
 The runner is how your server runs the model for a reply. This server answers a message for `support`, the profile from the [Quick start](#quick-start):
 
 ```ts
-import { compactHistory, defaultKernelScope, runTurn } from '@theoremjs/agents';
+import {
+  type CompactedTurn,
+  compactedTurn,
+  compactHistory,
+  defaultKernelScope,
+  runTurn,
+} from '@theoremjs/agents';
 import { interfaceFromProfile } from '@theoremjs/agents/interface';
 import {
   createMemoryConversationStore,
@@ -1112,12 +1121,15 @@ const conversations = createMemoryConversationStore();
 async function* send(sessionId: string, body: unknown, signal: AbortSignal) {
   const request = theoremTurnRequestSchema.parse(body);
   const host = readerConversationHost({ sessionId, store: conversations, profile: support, clientEvents: undefined });
+  let ran: CompactedTurn = {};
   const runner: ReplyRunner = {
-    run: (turn) => runTurn({ profile: support.id, ...turn, signal }, provider),
-    async compact(history, tokens, model) {
-      const compacted = await compactHistory({ profile: support.id, history, tokens, signal, ...(model ? { model } : {}) }, provider);
-      return compacted?.history;
+    run: (turn) => {
+      const request = { profile: support.id, ...turn, signal };
+      ran = compactedTurn(request);
+      return runTurn(request, provider);
     },
+    ran: () => ran,
+    compact: (due) => compactHistory({ ...due, profile: support.id, signal }, provider),
     signal,
   };
   const message = postedMessage(interfaceFromProfile(support, defaultKernelScope.tools), request.input);
@@ -1125,6 +1137,10 @@ async function* send(sessionId: string, body: unknown, signal: AbortSignal) {
   yield* messageReply({ host, opened, message, runner });
 }
 ```
+
+`ran` returns what the last run was sent, as `compactedTurn` reads it. The loop adds it to `due`, so the summary has the same system text and tools as the reply.
+
+`compact` gets the history to compact, the messages after it as `following`, and the saved `providerState`. Return the new `history`, and the `providerState` that `compactHistory` gave with it.
 
 Write each line as one JSON line of an `application/x-ndjson` response. The reply's events come first, then a `conversation` line with the ref the store issued. When the run fails, its error line comes last.
 

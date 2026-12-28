@@ -34,6 +34,7 @@ export {
   openConversation,
   type PostedMessage,
   postedMessage,
+  type ReplyCompaction,
   type ReplyLine,
   type ReplyRead,
   type ReplyRunner,

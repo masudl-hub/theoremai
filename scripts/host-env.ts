@@ -13,6 +13,7 @@ export function vaultEnv(slot: KeySlot): string {
 }
 
 export const OPENROUTER_ENV = 'OPENROUTER_API_KEY';
+export const ANTHROPIC_ENV = 'ANTHROPIC_API_KEY';
 
 function loadEnvFile(path: string): void {
   const text = Deno.readTextFileSync(path);
@@ -57,4 +58,8 @@ export function hostVault(): KeyVault {
 
 export function hostOpenRouterKey(): string | undefined {
   return Deno.env.get(OPENROUTER_ENV)?.trim() || undefined;
+}
+
+export function hostAnthropicKey(): string | undefined {
+  return Deno.env.get(ANTHROPIC_ENV)?.trim() || undefined;
 }

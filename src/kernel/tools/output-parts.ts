@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { TheoremError } from '../../guardrails/error.ts';
-import { isTextFile, isTextFileData } from '../registry/attachments.ts';
-import { type ToolOutputPart, toolOutputPartRecord } from '../turn-events.ts';
+import { isTextFile, isTextFileData, modelTextFile } from '../registry/attachments.ts';
+import { type InteractionPart, type ToolOutputPart, toolOutputPartRecord } from '../turn-events.ts';
 import type { Equals } from '../util/exact-type.ts';
 import { isRecord } from '../util/record.ts';
 import { MEDIA_INPUT_KIND_VALUES } from '../vocabulary.ts';
@@ -68,4 +68,31 @@ export function checkedToolOutputParts(output: unknown): ToolOutputPart[] | unde
     throw new TheoremError('internal', 'Tool parts were read before they were checked'); // labels-exempt: developer contract / internal diagnostic — not end-user or model copy (P2)
   }
   return parts.data.length > 0 ? parts.data : undefined;
+}
+
+/** What the model reads of a tool's media: text and bytes, never a reference. */
+export function readParts(media: readonly ToolOutputPart[]): InteractionPart[] {
+  return media.flatMap((part): InteractionPart[] => {
+    if (part.type === 'text') return [part];
+    if (!('data' in part)) return [];
+    const file = isTextFile(part.mimeType) ? modelTextFile(part.mimeType, part.data) : part;
+    return [{ type: part.type, mimeType: file.mimeType, data: file.data }];
+  });
+}
+
+/**
+ * The places in `shown`, the parts a call's event carries, of what the model read: each part of
+ * `read` that stands there as the model read it, in order.
+ */
+export function modelReadPlaces(
+  read: readonly InteractionPart[],
+  shown: readonly ToolOutputPart[],
+): number[] {
+  const seen = shown.map((part) => JSON.stringify(readParts([part])));
+  const places: number[] = [];
+  for (const part of read) {
+    const at = seen.indexOf(JSON.stringify([part]), (places.at(-1) ?? -1) + 1);
+    if (at !== -1) places.push(at);
+  }
+  return places;
 }

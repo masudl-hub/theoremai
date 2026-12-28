@@ -157,8 +157,8 @@ Deno.test('a wake that finds the conversation held runs nothing and says until w
     }),
   });
   const ref = refOf((await say(core, 'hello')).lines);
-  await inbox.open(PERSON, 'another-hold');
   const before = Date.now();
+  await inbox.open(PERSON, 'another-hold');
   const { lines, end } = await drain(await core.wake(at(), { ref }));
   assertEquals(lines, []);
   assert(end.outcome === 'held' && end.leasedUntil >= before + LEASE_MS);

@@ -3,7 +3,6 @@ import { detects } from '../../guardrails/detectors.ts';
 import { TheoremError } from '../../guardrails/error.ts';
 import { resolveGuardrailPolicy } from '../../guardrails/policy.ts';
 import { replyIsJudged } from '../../guardrails/progressive-yield.ts';
-import { sanitizeTurnRequest } from '../../guardrails/sanitize.ts';
 import { ANSWER_TOOL } from '../answer-tool.ts';
 import { DEFAULT_MAX_STEPS } from '../profile-presence.ts';
 import { operationNameOf } from '../protocols/binding.ts';
@@ -17,6 +16,7 @@ import type {
   ModelBinding,
   ModelId,
   ModelProfile,
+  NormalizedTurnRequest,
   Profile,
   ProfileLiveSpec,
   ProjectedProfile,
@@ -238,20 +238,23 @@ function resolveBuiltInArgs(
   return resolved;
 }
 
-/** `model` names the binding to resolve, past the profile's own selection rule. */
+/**
+ * `safe` is the request as `admitTurnRequest` read it: this does not read it again, so a raw host
+ * request must never come here. `model` names the binding to resolve, past the profile's own
+ * selection rule.
+ */
 function resolveTurnInRegistry(
   registry: KernelRegistry,
-  req: TurnRequest,
+  safe: NormalizedTurnRequest,
   model?: ModelId,
 ): {
   profile: ModelProfile;
   generation: ResolvedGeneration;
 } {
-  const profile = requireModelProfile(registry.profiles.get(req.profile), 'resolveTurn');
-  assertTurnOptions(profile, req);
-  assertTurnContext(profile, req);
-  const safe = sanitizeTurnRequest(req, profile);
-  const input = safe.input ?? {};
+  const profile = requireModelProfile(registry.profiles.get(safe.profile), 'resolveTurn');
+  assertTurnOptions(profile, safe);
+  assertTurnContext(profile, safe);
+  const { input } = safe;
   assertTurnResumption(profile, safe);
   const picked = model ?? pickModel(profile, safe.model);
   const binding = requireModelBinding(profile, picked);

@@ -50,6 +50,7 @@ export {
 } from './default-scope.ts';
 export type { CompactionSplit, CompactionTokens } from './engine/compaction.ts';
 export {
+  compactedTurn,
   compactionMeter,
   compactionNeeded,
   resolveCompactionTokens,
@@ -476,6 +477,7 @@ export {
   COMPACTION_METERS,
   COMPACTION_OUTCOMES,
   COMPACTION_TIMINGS,
+  COMPACTION_WRITERS,
   CONTINUE_STOP_KINDS,
   HTTP_METHODS,
   IMAGE_ATTACHMENT_ACCEPT_MIMES,

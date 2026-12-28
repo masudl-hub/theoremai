@@ -240,6 +240,11 @@ Deno.test('inlineBytesKey finds the bytes of each observed wire shape', () => {
   assertEquals(inlineBytesKey({ type: 'thought', signature: 'x' }), 'signature');
   assertEquals(inlineBytesKey({ type: 'function_call', signature: 'x' }), 'signature');
   assertEquals(inlineBytesKey({ type: 'reasoning.encrypted', data: 'x' }), 'data');
+  assertEquals(inlineBytesKey({ type: 'base64', media_type: 'image/png', data: 'x' }), 'data');
+  assertEquals(inlineBytesKey({ type: 'thinking', thinking: 'hm', signature: 'x' }), 'signature');
+  assertEquals(inlineBytesKey({ type: 'signature_delta', signature: 'x' }), 'signature');
+  assertEquals(inlineBytesKey({ type: 'redacted_thinking', data: 'x' }), 'data');
+  assertEquals(inlineBytesKey({ type: 'text', media_type: 'text/plain', data: 'x' }), undefined);
   assertEquals(inlineBytesKey({ type: 'function_call', signature: '' }), undefined);
   assertEquals(inlineBytesKey({ type: 'text', data: 'x' }), undefined);
   assertEquals(inlineBytesKey({ b64_json: 'x' }), undefined);

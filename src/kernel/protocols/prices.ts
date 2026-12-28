@@ -6,6 +6,13 @@ export interface Rates {
   output: number;
   cachedInput?: number;
   /**
+   * Tokens written into the provider's cache, where writing costs more than plain input. Unset, a
+   * written token is billed at `input`.
+   */
+  cacheWrite?: number;
+  /** The written tokens the provider keeps for an hour. Unset, they are billed at `cacheWrite`. */
+  cacheWrite1h?: number;
+  /**
    * Rates for one modality's share of a side, keyed as `TurnTokens.byModality` keys it (`audio`,
    * `image`, …). A share with no rate here is billed at the side's own rate. `cachedInput` prices
    * the cached share by modality, read from `TurnTokens.byModality.cached`. Where a side's rate
@@ -91,8 +98,28 @@ function typesKnown(count: number, shares: Record<string, number> | undefined): 
   return Object.values(shares ?? {}).reduce((sum, share) => sum + share, 0) === count;
 }
 
+/** Bills the tokens written into the cache, the hour-long ones at their own rate. */
+function writtenUsd(count: number, hourLong: number, rates: Rates): number {
+  const rate = rates.cacheWrite ?? rates.input;
+  const long = Math.min(hourLong, count);
+  return long * (rates.cacheWrite1h ?? rate) + (count - long) * rate;
+}
+
 function hasModalityRates(rates: Readonly<Record<string, number>> | undefined): boolean {
   return Object.keys(rates ?? {}).length > 0;
+}
+
+/**
+ * Whether the call holds a token whose rate depends on its modality, and whose modality the
+ * provider did not say. It gives none for a written token.
+ */
+function rateUnknown(rates: Rates, tokens: TurnTokens, cached: number, written: number): boolean {
+  const modalInput = hasModalityRates(rates.byModality?.input);
+  const modalCached = modalInput || hasModalityRates(rates.byModality?.cachedInput);
+  return (
+    (modalInput && (written > 0 || !typesKnown(tokens.input, tokens.byModality?.input))) ||
+    (modalCached && !typesKnown(cached, tokens.byModality?.cached))
+  );
 }
 
 /**
@@ -112,22 +139,19 @@ export function costFromPrices(
   // why: a price with no cached rate bills a cached token as any other input token.
   const cached = rates.cachedInput === undefined ? 0 : Math.min(tokens.cached ?? 0, tokens.input);
   const cachedShares = cached > 0 ? tokens.byModality?.cached : undefined;
-  const modalInput = hasModalityRates(rates.byModality?.input);
+  const written =
+    rates.cacheWrite === undefined ? 0 : Math.min(tokens.cacheWrite ?? 0, tokens.input - cached);
   // invariant: no guessed rate. A token whose modality is unknown, where the rate depends on it, leaves the call unpriced.
-  if (modalInput && !typesKnown(tokens.input, tokens.byModality?.input)) return undefined;
-  if (
-    (modalInput || hasModalityRates(rates.byModality?.cachedInput)) &&
-    !typesKnown(cached, cachedShares)
-  )
-    return undefined;
+  if (rateUnknown(rates, tokens, cached, written)) return undefined;
   const usd =
     (sideUsd(cached, rates.cachedInput ?? 0, rates.byModality?.cachedInput, cachedShares) +
       sideUsd(
-        tokens.input - cached,
+        tokens.input - cached - written,
         rates.input,
         rates.byModality?.input,
         uncachedShares(tokens.byModality?.input, cachedShares),
       ) +
+      writtenUsd(written, tokens.cacheWrite1h ?? 0, rates) +
       sideUsd(tokens.output, rates.output, rates.byModality?.output, tokens.byModality?.output)) /
     PER;
   return { usd, estimated: true };

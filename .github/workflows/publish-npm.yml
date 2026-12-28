@@ -95,12 +95,14 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
-      # The release on GitHub names the commit that went out, and its notes are the version's
-      # docs/releases file, which lint:docs requires before the bump can merge.
+      # The release on GitHub names the commit that went out. Its text comes from the version's
+      # docs/releases file, which lint:docs requires, and checks for length, before the bump can merge.
       - name: Create GitHub release
         run: |
-          TAG="v${{ needs.check-version.outputs.version }}"
-          NOTES="docs/releases/$TAG.md"
+          VERSION="${{ needs.check-version.outputs.version }}"
+          TAG="v$VERSION"
+          NOTES="$RUNNER_TEMP/release-body.md"
+          node scripts/docs-truth/release-notes.mjs body "$VERSION" > "$NOTES"
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release edit "$TAG" --title "$TAG" --notes-file "$NOTES"
           else

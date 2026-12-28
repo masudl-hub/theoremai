@@ -6,6 +6,7 @@ import type { CredentialSource } from '../auth/credential-source.ts';
 import type { OAuthEndpoints } from '../auth/types.ts';
 import type {
   RemovedItem,
+  RenderedItem,
   Source,
   ToolCallEdit,
   ToolCallEvent,
@@ -197,6 +198,8 @@ export interface ToolContext {
     taint?: TurnTaint;
     destinations?: TurnDestinations;
     visible?: readonly ToolId[];
+    /** The step was offered no tools: it is the turn's last and must answer. */
+    mustAnswer?: true;
     /** The model's calls this turn before this step, as the loop guard reads them (`tools.loopGuard`). */
     calls?: TurnCalls;
   };
@@ -215,6 +218,11 @@ export interface ToolContext {
   host?: unknown;
   /** The page's answer to this call, for a tool with `answeredBy: 'page'`. */
   page?: PageAnswer;
+  /**
+   * The item of the reply this call draws, for a tool whose arguments are the person's
+   * (`clientRenderable`): a handler that keeps what it draws knows a redraw by `replaces`.
+   */
+  renders?: RenderedItem;
   pageExecution?: PageToolExecution;
   /** W3C `traceparent` of this call's `execute_tool` span; parent a tool's own outbound spans on it. */
   traceparent?: string;
@@ -312,8 +320,9 @@ export interface ToolHostHooks<TIn = unknown> {
   /**
    * false: the pictures, sounds and files this tool returns as bytes reach the model and the person
    * on this call only. The call's saved outcome keeps, in place of each, the tool.media_not_kept
-   * line, so a call read again from it tells the model to call the tool again. A tool that sets it
-   * cannot set background, whose reply is read from the saved outcome.
+   * line, so a call read again from it tells the model to call the tool again. Later turns do not
+   * send the files again. A tool that sets it cannot set background, whose reply is read from the
+   * saved outcome.
    *
    * @remarks Unset: the saved outcome keeps the bytes.
    */

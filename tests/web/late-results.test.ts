@@ -393,6 +393,7 @@ Deno.test('a reply that goes on, compacts, and fails leaves no result it read in
       runner: {
         signal: new AbortController().signal,
         compact: () => Promise.resolve(undefined),
+        ran: () => ({}),
         run: () =>
           (async function* (): AsyncGenerator<TurnEvent> {
             yield {

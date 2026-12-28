@@ -1,6 +1,7 @@
 /** Deterministic: no waivers, no LLM. Ownership, evidence, and freshness only. */
 
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { access, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -460,6 +461,59 @@ export async function collectChangedSectionsByDoc(
   return changedSectionsByDoc;
 }
 
+/** Whether the lockfile installs a package for development only. */
+function isDevInstall(lock, name) {
+  const copies = Object.entries(lock.packages ?? {}).filter(
+    ([at]) => at.split('node_modules/').at(-1) === name,
+  );
+  return copies.length > 0 && copies.every(([, copy]) => copy.dev === true);
+}
+
+/** The overrides that change what a builder installs. A key is a package name, or name@range. */
+function builderOverrides(overrides, lock) {
+  return Object.entries(overrides).filter(
+    ([key]) => !isDevInstall(lock, key.replace(/(?<=.)@.*/, '')),
+  );
+}
+
+/**
+ * Whether two versions of a package differ only in what installs this repo for development.
+ * Each version is its package.json and its package-lock.json, as text.
+ */
+export function onlyDevInstallsDiffer(before, after) {
+  const published = ({ manifest, lock }) => {
+    const { devDependencies: _dev, overrides = {}, ...rest } = JSON.parse(manifest);
+    return JSON.stringify([rest, builderOverrides(overrides, JSON.parse(lock || '{}'))]);
+  };
+  return published(before) === published(after);
+}
+
+function readIfPresent(repoRoot, file) {
+  try {
+    return readFileSync(path.resolve(repoRoot, file), 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return '';
+    throw error;
+  }
+}
+
+// why: a builder never installs a package's devDependencies, so a security update of one has nothing
+// to say in a README. npm also ignores a package's overrides, so one that reaches a package the
+// builder does install is a thing to tell them: they have to add it themselves.
+function changesDocumentedFields(repoRoot, base, file) {
+  if (path.posix.basename(file) !== 'package.json') return true;
+  const forkPoint = readGit(repoRoot, ['merge-base', base, 'HEAD']).trim();
+  const lockFile = path.posix.join(path.posix.dirname(file), 'package-lock.json');
+  const committed = (name) => forkPoint && readGit(repoRoot, ['show', `${forkPoint}:${name}`]);
+  const before = { manifest: committed(file), lock: committed(lockFile) };
+  const after = {
+    manifest: readIfPresent(repoRoot, file),
+    lock: readIfPresent(repoRoot, lockFile),
+  };
+  if (!before.manifest || !after.manifest) return true;
+  return !onlyDevInstallsDiffer(before, after);
+}
+
 export function collectChangedFiles(
   repoRoot,
   { base = process.env.THEOREM_DOCS_BASE ?? 'origin/main' } = {},
@@ -479,7 +533,9 @@ export function collectChangedFiles(
   for (const line of run(['ls-files', '--others', '--exclude-standard']).split('\n')) {
     if (line.trim()) files.add(normalizePath(line.trim()));
   }
-  return [...files].sort((a, b) => a.localeCompare(b));
+  return [...files]
+    .filter((file) => changesDocumentedFields(repoRoot, base, file))
+    .sort((a, b) => a.localeCompare(b));
 }
 
 export async function lintDocsTruth({

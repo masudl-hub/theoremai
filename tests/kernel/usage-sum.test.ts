@@ -9,7 +9,7 @@ Deno.test('sumTokens adds counts and shares across calls', () => {
   assertEquals(
     sumTokens([
       { input: 100, output: 30, thinking: 20, cached: 40, total: 130 },
-      { input: 150, output: 10, toolUse: 5, cacheWrite: 60, total: 160 },
+      { input: 150, output: 10, toolUse: 5, cacheWrite: 60, cacheWrite1h: 25, total: 160 },
     ]),
     {
       input: 250,
@@ -18,6 +18,7 @@ Deno.test('sumTokens adds counts and shares across calls', () => {
       toolUse: 5,
       cached: 40,
       cacheWrite: 60,
+      cacheWrite1h: 25,
       total: 290,
     },
   );

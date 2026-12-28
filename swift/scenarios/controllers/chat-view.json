@@ -1,0 +1,1373 @@
+[
+  {
+    "name": "typing changes no part of the view, and tells no one",
+    "why": "A screen that redraws its transcript at each key is slow.",
+    "make": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createChatController",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "chat"
+      },
+      {
+        "call": "createChatView",
+        "args": [
+          {
+            "$kept": "chat"
+          }
+        ],
+        "as": "view"
+      }
+    ],
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "expect": {
+          "state": {
+            "shownBlocks": [],
+            "backgroundJobs": [],
+            "workingSince": {
+              "$absent": true
+            },
+            "draftText": {
+              "$absent": true
+            },
+            "draftParts": {
+              "$absent": true
+            }
+          }
+        }
+      },
+      {
+        "do": "setDraftText",
+        "args": ["Hel"],
+        "on": "chat"
+      },
+      {
+        "do": "setDraftText",
+        "args": ["Hello"],
+        "on": "chat"
+      },
+      {
+        "expect": {
+          "heard": 0,
+          "state": {
+            "draftText": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the reply streaming in shows after the lines before it, and says when it began",
+    "make": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createChatController",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "chat"
+      },
+      {
+        "call": "createChatView",
+        "args": [
+          {
+            "$kept": "chat"
+          }
+        ],
+        "as": "view"
+      }
+    ],
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "clock": 1000
+      },
+      {
+        "do": "sendText",
+        "args": ["Hi"],
+        "on": "chat"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Hel"
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "expect": {
+          "state": {
+            "shownBlocks": [
+              {
+                "kind": "user-text",
+                "text": "Hi"
+              },
+              {
+                "kind": "text",
+                "text": "Hel"
+              }
+            ],
+            "workingSince": 1767225601000,
+            "streaming": true
+          }
+        }
+      },
+      {
+        "clock": 5000
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "lo"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "shownBlocks": {
+              "$has": {
+                "kind": "text",
+                "text": "Hello"
+              }
+            },
+            "workingSince": {
+              "$absent": true
+            },
+            "streaming": false
+          }
+        }
+      },
+      {
+        "expect": {
+          "heard": {
+            "$any": true
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "each turn keeps the time it was first seen",
+    "make": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createChatController",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "chat"
+      },
+      {
+        "call": "createChatView",
+        "args": [
+          {
+            "$kept": "chat"
+          }
+        ],
+        "as": "view"
+      }
+    ],
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["One"],
+        "on": "chat"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "1"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "clock": 60000
+      },
+      {
+        "do": "sendText",
+        "args": ["Two"],
+        "on": "chat"
+      },
+      {
+        "expect": {
+          "state": {
+            "workingSince": 1767225660000
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "2"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "do": "turnClock.timeOf",
+        "args": [
+          {
+            "$kept": "state.blocks.0.id"
+          }
+        ],
+        "as": "one"
+      },
+      {
+        "do": "turnClock.timeOf",
+        "args": ["never seen"],
+        "as": "new"
+      },
+      {
+        "clock": 1000
+      },
+      {
+        "do": "turnClock.timeOf",
+        "args": ["never seen"],
+        "as": "kept"
+      },
+      {
+        "expect": {
+          "results": {
+            "one": {
+              "value": 1767225600000
+            },
+            "new": {
+              "value": 1767225660000
+            },
+            "kept": {
+              "value": 1767225660000
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the time an approval waited is not counted as work",
+    "make": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createChatController",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "chat"
+      },
+      {
+        "call": "createChatView",
+        "args": [
+          {
+            "$kept": "chat"
+          }
+        ],
+        "as": "view"
+      }
+    ],
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Look"],
+        "on": "chat"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "name": "lookup",
+              "callId": "g1",
+              "operationId": "g1",
+              "arguments": {},
+              "stepId": "step-1"
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "lookup",
+              "callId": "g1",
+              "operationId": "g1",
+              "at": 0,
+              "phase": "gate",
+              "gate": {
+                "kind": "permission",
+                "tool": "lookup",
+                "permission": "always_confirm"
+              }
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "gate"
+            },
+            "tools": {
+              "builtins": [],
+              "gated": ["lookup"],
+              "visible": ["lookup"],
+              "executable": ["lookup"],
+              "wire": []
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "streaming": false,
+            "workingSince": {
+              "$absent": true
+            }
+          }
+        }
+      },
+      {
+        "clock": 30000
+      },
+      {
+        "do": "decide",
+        "args": ["allow"],
+        "on": "chat"
+      },
+      {
+        "expect": {
+          "state": {
+            "streaming": true,
+            "workingSince": 1767225630000
+          }
+        }
+      },
+      {
+        "clock": 1000
+      },
+      {
+        "host": "invoke",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Fo"
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "expect": {
+          "state": {
+            "streaming": true,
+            "workingSince": 1767225630000
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a reply is dated from its prompt, not from its first words",
+    "make": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createChatController",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "chat"
+      },
+      {
+        "call": "createChatView",
+        "args": [
+          {
+            "$kept": "chat"
+          }
+        ],
+        "as": "view"
+      }
+    ],
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["One"],
+        "on": "chat"
+      },
+      {
+        "clock": 5000
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "1"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "do": "turnClock.timeOf",
+        "args": ["user-00000000-0000-4000-8000-000000000004:reply"],
+        "as": "reply"
+      },
+      {
+        "do": "turnClock.timeOf",
+        "args": [
+          {
+            "$kept": "state.blocks.1.id"
+          }
+        ],
+        "as": "words"
+      },
+      {
+        "expect": {
+          "results": {
+            "reply": {
+              "value": 1767225600000
+            },
+            "words": {
+              "value": 1767225605000
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a prompt that a divider splits still finds when its reply began",
+    "make": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createChatController",
+        "args": [
+          {
+            "iface": {
+              "$iface": "photos"
+            },
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "chat"
+      },
+      {
+        "call": "createChatView",
+        "args": [
+          {
+            "$kept": "chat"
+          }
+        ],
+        "as": "view"
+      }
+    ],
+    "steps": [
+      {
+        "do": "setPendingFiles",
+        "args": [
+          [
+            {
+              "$file": {
+                "name": "leaf.png",
+                "type": "image/png",
+                "bytes": "AQID"
+              }
+            }
+          ]
+        ],
+        "on": "chat"
+      },
+      {
+        "do": "setDraftText",
+        "args": ["One"],
+        "on": "chat"
+      },
+      {
+        "do": "submit",
+        "on": "chat"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          }
+        ]
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "1"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "clock": 5000
+      },
+      {
+        "do": "turnClock.replyStart",
+        "args": [
+          {
+            "kind": "user",
+            "key": {
+              "$kept": "state.blocks.1.id"
+            },
+            "blocks": [
+              {
+                "$kept": "state.blocks.1"
+              }
+            ]
+          }
+        ],
+        "as": "split"
+      },
+      {
+        "do": "turnClock.replyStart",
+        "args": [
+          {
+            "kind": "user",
+            "key": {
+              "$kept": "state.blocks.0.id"
+            },
+            "blocks": [
+              {
+                "$kept": "state.blocks.0"
+              }
+            ]
+          }
+        ],
+        "as": "whole"
+      },
+      {
+        "do": "turnClock.replyStart",
+        "args": [
+          {
+            "kind": "user",
+            "key": "gone",
+            "blocks": []
+          }
+        ],
+        "as": "gone"
+      },
+      {
+        "expect": {
+          "results": {
+            "split": {
+              "value": 1767225600000
+            },
+            "whole": {
+              "value": 1767225600000
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call that goes on in the background is listed until its result lands",
+    "make": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createChatController",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "chat"
+      },
+      {
+        "call": "createChatView",
+        "args": [
+          {
+            "$kept": "chat"
+          }
+        ],
+        "as": "view"
+      }
+    ],
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Plan"],
+        "on": "chat"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "name": "plan",
+              "callId": "b1",
+              "operationId": "b1",
+              "arguments": {},
+              "stepId": "s1"
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "plan",
+              "callId": "b1",
+              "operationId": "b1",
+              "at": 1,
+              "phase": "background",
+              "readBack": "Running."
+            }
+          },
+          {
+            "type": "text",
+            "text": "Started"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "backgroundJobs": [
+              {
+                "callId": "b1",
+                "tool": "plan"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the view opens with all the chat has, but for the draft",
+    "make": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createChatController",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "chat"
+      },
+      {
+        "call": "createChatView",
+        "args": [
+          {
+            "$kept": "chat"
+          }
+        ],
+        "as": "view"
+      }
+    ],
+    "steps": [
+      {
+        "expect": {
+          "state": {
+            "iface": {
+              "id": {
+                "$any": true
+              }
+            },
+            "blocks": [],
+            "streamBlocks": [],
+            "earlier": "none",
+            "chatStarted": false,
+            "held": null,
+            "pendingFiles": [],
+            "pendingVoice": [],
+            "pendingMessages": [],
+            "outgoing": [],
+            "issues": [],
+            "failure": null,
+            "answering": null,
+            "waitingGate": null,
+            "asked": null,
+            "phase": "idle",
+            "session": {
+              "$any": true
+            },
+            "delivery": null,
+            "streaming": false,
+            "runningElsewhere": null,
+            "options": {
+              "$absent": true
+            },
+            "draftText": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a message on its way, sent, answered and followed shows in the view as it does in the chat",
+    "make": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createChatController",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "chat"
+      },
+      {
+        "call": "createChatView",
+        "args": [
+          {
+            "$kept": "chat"
+          }
+        ],
+        "as": "view"
+      }
+    ],
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "do": "sendText",
+        "args": ["Hi"],
+        "on": "chat"
+      },
+      {
+        "expect": {
+          "state": {
+            "outgoing": [
+              {
+                "status": "sending"
+              }
+            ],
+            "phase": {
+              "$any": true
+            },
+            "delivery": null
+          },
+          "heard": {
+            "$any": true
+          }
+        }
+      },
+      {
+        "do": "setDraftText",
+        "args": ["Next"],
+        "on": "chat"
+      },
+      {
+        "do": "enqueue",
+        "args": ["queue"],
+        "on": "chat"
+      },
+      {
+        "expect": {
+          "state": {
+            "pendingMessages": [
+              {
+                "kind": "queue",
+                "draft": {
+                  "text": "Next"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "conversation",
+            "ref": "ref-1",
+            "posted": true
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "delivery": "sent",
+            "outgoing": [],
+            "blocks": [
+              {
+                "text": "Hi"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "text",
+            "text": "Hel"
+          }
+        ]
+      },
+      {
+        "clock": 16
+      },
+      {
+        "expect": {
+          "state": {
+            "streamBlocks": [
+              {
+                "text": "Hel"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a message not sent, and files held for the next, show in the view",
+    "make": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createChatController",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "chat"
+      },
+      {
+        "call": "createChatView",
+        "args": [
+          {
+            "$kept": "chat"
+          }
+        ],
+        "as": "view"
+      }
+    ],
+    "steps": [
+      {
+        "do": "setPendingFiles",
+        "args": [
+          [
+            {
+              "$file": {
+                "name": "leaf.png",
+                "type": "image/png",
+                "bytes": "AQID"
+              }
+            }
+          ]
+        ],
+        "on": "chat"
+      },
+      {
+        "expect": {
+          "state": {
+            "pendingFiles": [
+              {
+                "name": "leaf.png"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "setPendingFiles",
+        "args": [[]],
+        "on": "chat"
+      },
+      {
+        "do": "sendText",
+        "args": ["Hi"],
+        "on": "chat"
+      },
+      {
+        "host": "turn",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "outgoing": [
+              {
+                "status": "not_sent",
+                "failure": {
+                  "errorKind": "unavailable"
+                }
+              }
+            ],
+            "phase": "idle"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an approval shows in the view while it waits, and while it is answered",
+    "make": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createChatController",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "chat"
+      },
+      {
+        "call": "createChatView",
+        "args": [
+          {
+            "$kept": "chat"
+          }
+        ],
+        "as": "view"
+      }
+    ],
+    "steps": [
+      {
+        "do": "sendText",
+        "args": ["Look"],
+        "on": "chat"
+      },
+      {
+        "host": "turn",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "name": "lookup",
+              "callId": "g1",
+              "operationId": "g1",
+              "arguments": {},
+              "stepId": "step-1"
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "name": "lookup",
+              "callId": "g1",
+              "operationId": "g1",
+              "at": 0,
+              "phase": "gate",
+              "gate": {
+                "kind": "permission",
+                "tool": "lookup",
+                "permission": "always_confirm"
+              }
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "gate"
+            },
+            "tools": {
+              "builtins": [],
+              "gated": ["lookup"],
+              "visible": ["lookup"],
+              "executable": ["lookup"],
+              "wire": []
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "waitingGate": {
+              "callId": "g1"
+            },
+            "answering": null
+          }
+        }
+      },
+      {
+        "do": "decide",
+        "args": ["allow"],
+        "on": "chat"
+      },
+      {
+        "expect": {
+          "state": {
+            "answering": {
+              "callId": "g1"
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "no one is told once they leave",
+    "make": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createChatController",
+        "args": [
+          {
+            "iface": {
+              "$iface": "text"
+            },
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "chat"
+      },
+      {
+        "call": "createChatView",
+        "args": [
+          {
+            "$kept": "chat"
+          }
+        ],
+        "as": "view"
+      }
+    ],
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "do": "unsubscribe"
+      },
+      {
+        "do": "sendText",
+        "args": ["Hi"],
+        "on": "chat"
+      },
+      {
+        "expect": {
+          "heard": 0,
+          "state": {
+            "shownBlocks": {
+              "$size": 1
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a reply that runs on another device says when it began there",
+    "make": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createChatController",
+        "args": [
+          {
+            "iface": {
+              "$iface": "hosted"
+            },
+            "transport": {
+              "$kept": "t"
+            },
+            "conversation": "ref-1",
+            "conversationView": {
+              "transcript": [
+                {
+                  "id": "u1",
+                  "kind": "user-text",
+                  "text": "ask"
+                }
+              ],
+              "running": {
+                "since": 9000
+              }
+            }
+          }
+        ],
+        "as": "chat"
+      },
+      {
+        "call": "createChatView",
+        "args": [
+          {
+            "$kept": "chat"
+          }
+        ],
+        "as": "view"
+      }
+    ],
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "expect": {
+          "state": {
+            "workingSince": 9000,
+            "runningElsewhere": {
+              "since": 9000
+            }
+          }
+        }
+      }
+    ]
+  }
+]

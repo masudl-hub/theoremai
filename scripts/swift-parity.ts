@@ -29,7 +29,7 @@ export type Names = {
   swift: Record<string, string>;
   /** Not built yet, for the package's core: the client, its state and its calls. */
   core: string[];
-  /** Not built yet, for the package's SwiftUI views. */
+  /** Not built yet, for the package's SwiftUI views: React's hooks, whose logic the core has, too. */
   ui: string[];
   /** Swift needs nothing for it, and why. */
   webOnly: Record<string, string>;

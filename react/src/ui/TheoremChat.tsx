@@ -18,7 +18,14 @@ import {
   removeComposerPendingMessage,
 } from '@theoremjs/agents/interface';
 import type { JsonObject } from '@theoremjs/agents/kernel';
-import type { ChatController, NotSentMessage, PageTools, StatedTurn } from '@theoremjs/web/client';
+import type {
+  ChatController,
+  NotSentMessage,
+  PageTools,
+  SendTextOptions,
+  SentTurn,
+  StatedTurn,
+} from '@theoremjs/web/client';
 import {
   type ConversationView,
   createHttpTransport,
@@ -35,8 +42,6 @@ import {
 } from 'react';
 import { parseAspectRatio } from '../client/image-output.ts';
 import {
-  type SendTextOptions,
-  type SentTurn,
   type TheoremChatState,
   type UseTheoremChatOptions,
   useChatDraft,

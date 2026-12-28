@@ -1,0 +1,1633 @@
+[
+  {
+    "name": "an embedding: the host describes it once someone follows, and once only",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "expect": {
+          "state": {
+            "iface": null,
+            "describeFailure": null,
+            "status": "idle",
+            "result": null
+          }
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "describe": {
+              "$absent": true
+            }
+          }
+        }
+      },
+      {
+        "do": "subscribe"
+      },
+      {
+        "do": "subscribe"
+      },
+      {
+        "expect": {
+          "sent": {
+            "describe": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "host": "describe",
+        "json": {
+          "interface": {
+            "type": "embedding",
+            "identity": {
+              "handle": "emb"
+            },
+            "inputs": {
+              "text": true
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "iface": {
+              "type": "embedding",
+              "identity": {
+                "handle": "emb"
+              },
+              "inputs": {
+                "text": true
+              }
+            }
+          }
+        }
+      },
+      {
+        "do": "unsubscribe"
+      },
+      {
+        "do": "unsubscribe"
+      },
+      {
+        "do": "subscribe"
+      },
+      {
+        "expect": {
+          "sent": {
+            "describe": {
+              "$size": 1
+            }
+          },
+          "heard": 2
+        }
+      }
+    ]
+  },
+  {
+    "name": "an embedding: a host that cannot describe it says why, and is not asked again",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "describe",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "iface": null,
+            "describeFailure": {
+              "errorKind": "unavailable"
+            }
+          }
+        }
+      },
+      {
+        "do": "unsubscribe"
+      },
+      {
+        "do": "subscribe"
+      },
+      {
+        "expect": {
+          "sent": {
+            "describe": {
+              "$size": 1
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an embedding: a description no one waits for is dropped, and asked for again by the next one who follows",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "do": "unsubscribe"
+      },
+      {
+        "expect": {
+          "sent": {
+            "describe": [
+              {
+                "aborted": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "subscribe"
+      },
+      {
+        "expect": {
+          "sent": {
+            "describe": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "host": "describe",
+        "json": {
+          "interface": {
+            "type": "embedding",
+            "identity": {
+              "handle": "emb"
+            },
+            "inputs": {
+              "text": true
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "iface": {
+              "type": "embedding",
+              "identity": {
+                "handle": "emb"
+              },
+              "inputs": {
+                "text": true
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an embedding: another host is asked at once, and what the last one said stays until it answers",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "describe",
+        "json": {
+          "interface": {
+            "type": "embedding",
+            "identity": {
+              "handle": "emb"
+            },
+            "inputs": {
+              "text": true
+            }
+          }
+        }
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t2"
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "two": {
+              "$size": 1
+            }
+          },
+          "state": {
+            "iface": {
+              "type": "embedding",
+              "identity": {
+                "handle": "emb"
+              },
+              "inputs": {
+                "text": true
+              }
+            }
+          }
+        }
+      },
+      {
+        "host": "two",
+        "json": {
+          "interface": {
+            "type": "embedding",
+            "identity": {
+              "handle": "second"
+            },
+            "inputs": {
+              "text": true
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "iface": {
+              "type": "embedding",
+              "identity": {
+                "handle": "second"
+              },
+              "inputs": {
+                "text": true
+              }
+            }
+          }
+        }
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t2"
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "two": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "do": "embed",
+        "args": [["a"]]
+      },
+      {
+        "expect": {
+          "sent": {
+            "two/embed": {
+              "$size": 1
+            },
+            "embed": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an embedding: another host is not asked while no one follows",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "update",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t2"
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "two": {
+              "$absent": true
+            }
+          }
+        }
+      },
+      {
+        "do": "subscribe"
+      },
+      {
+        "expect": {
+          "sent": {
+            "two": {
+              "$size": 1
+            },
+            "describe": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an embedding: a late description of the last host is dropped",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t2"
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "describe": [
+              {
+                "aborted": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "two",
+        "json": {
+          "interface": {
+            "type": "embedding",
+            "identity": {
+              "handle": "second"
+            },
+            "inputs": {
+              "text": true
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "iface": {
+              "type": "embedding",
+              "identity": {
+                "handle": "second"
+              },
+              "inputs": {
+                "text": true
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an embedding: a call shows when it began, then its result and how long it took",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "embed",
+        "args": [["a"]],
+        "as": "a"
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "embedding",
+            "startedAt": 1767225600000,
+            "result": null,
+            "elapsedMs": null
+          }
+        }
+      },
+      {
+        "clock": 1200
+      },
+      {
+        "host": "embed",
+        "json": {
+          "result": {
+            "model": "m",
+            "embeddings": [
+              {
+                "index": 0,
+                "values": [1, 0],
+                "dimensions": 2
+              }
+            ],
+            "usage": {
+              "inputTokens": 3,
+              "costUsd": 0.5
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "done",
+            "startedAt": null,
+            "elapsedMs": 1200,
+            "result": {
+              "model": "m",
+              "embeddings": [
+                {
+                  "index": 0,
+                  "values": [1, 0],
+                  "dimensions": 2
+                }
+              ],
+              "usage": {
+                "inputTokens": 3,
+                "costUsd": 0.5
+              }
+            },
+            "failure": null
+          },
+          "results": {
+            "a": {
+              "$any": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an embedding: a new call stops the one still running, and only the new one lands",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "embed",
+        "args": [["a"]],
+        "as": "a"
+      },
+      {
+        "clock": 500
+      },
+      {
+        "do": "embed",
+        "args": [
+          ["b"],
+          {
+            "task": "query",
+            "model": "m"
+          }
+        ],
+        "as": "b"
+      },
+      {
+        "expect": {
+          "sent": {
+            "embed": [
+              {
+                "aborted": true
+              },
+              {
+                "aborted": false
+              }
+            ]
+          },
+          "state": {
+            "status": "embedding",
+            "startedAt": 1767225600500
+          },
+          "results": {
+            "a": {
+              "$any": true
+            },
+            "b": {
+              "$absent": true
+            }
+          }
+        }
+      },
+      {
+        "clock": 100
+      },
+      {
+        "host": "embed",
+        "json": {
+          "result": {
+            "model": "m",
+            "embeddings": [
+              {
+                "index": 0,
+                "values": [0, 1],
+                "dimensions": 2
+              }
+            ],
+            "usage": {
+              "inputTokens": 3,
+              "costUsd": 0.5
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "done",
+            "result": {
+              "model": "m",
+              "embeddings": [
+                {
+                  "index": 0,
+                  "values": [0, 1],
+                  "dimensions": 2
+                }
+              ],
+              "usage": {
+                "inputTokens": 3,
+                "costUsd": 0.5
+              }
+            },
+            "elapsedMs": 100
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an embedding: two calls in one press leave the last one running",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "together": [
+          {
+            "do": "embed",
+            "args": [["a"]]
+          },
+          {
+            "do": "embed",
+            "args": [
+              ["b"],
+              {
+                "task": "query",
+                "model": "m"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "embed": {
+              "$last": {
+                "aborted": false
+              }
+            }
+          }
+        }
+      },
+      {
+        "host": "embed",
+        "json": {
+          "result": {
+            "model": "m",
+            "embeddings": [
+              {
+                "index": 0,
+                "values": [0, 1],
+                "dimensions": 2
+              }
+            ],
+            "usage": {
+              "inputTokens": 3,
+              "costUsd": 0.5
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "done",
+            "result": {
+              "model": "m",
+              "embeddings": [
+                {
+                  "index": 0,
+                  "values": [0, 1],
+                  "dimensions": 2
+                }
+              ],
+              "usage": {
+                "inputTokens": 3,
+                "costUsd": 0.5
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an embedding: the newer of two calls can still be stopped once the older one has let go",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "embed",
+        "args": [["a"]]
+      },
+      {
+        "do": "embed",
+        "args": [
+          ["b"],
+          {
+            "task": "query",
+            "model": "m"
+          }
+        ]
+      },
+      {
+        "clock": 10
+      },
+      {
+        "do": "cancel"
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "idle"
+          },
+          "sent": {
+            "embed": [
+              {
+                "aborted": true
+              },
+              {
+                "aborted": true
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an embedding: the last result stays while the next one runs, and when it fails",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "embed",
+        "args": [["a"]]
+      },
+      {
+        "host": "embed",
+        "json": {
+          "result": {
+            "model": "m",
+            "embeddings": [
+              {
+                "index": 0,
+                "values": [1, 0],
+                "dimensions": 2
+              }
+            ],
+            "usage": {
+              "inputTokens": 3,
+              "costUsd": 0.5
+            }
+          }
+        }
+      },
+      {
+        "do": "embed",
+        "args": [
+          ["b"],
+          {
+            "task": "query",
+            "model": "m"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "embedding",
+            "result": {
+              "model": "m",
+              "embeddings": [
+                {
+                  "index": 0,
+                  "values": [1, 0],
+                  "dimensions": 2
+                }
+              ],
+              "usage": {
+                "inputTokens": 3,
+                "costUsd": 0.5
+              }
+            }
+          }
+        }
+      },
+      {
+        "host": "embed",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "error",
+            "result": {
+              "model": "m",
+              "embeddings": [
+                {
+                  "index": 0,
+                  "values": [1, 0],
+                  "dimensions": 2
+                }
+              ],
+              "usage": {
+                "inputTokens": 3,
+                "costUsd": 0.5
+              }
+            },
+            "startedAt": null,
+            "failure": {
+              "errorKind": "unavailable"
+            }
+          }
+        }
+      },
+      {
+        "do": "embed",
+        "args": [["a"]]
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "embedding",
+            "failure": null
+          }
+        }
+      },
+      {
+        "host": "embed",
+        "fail": "network lost"
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "error",
+            "failure": {
+              "errorKind": "network"
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an embedding: an answer this client cannot read is a failure",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "embed",
+        "args": [["a"]]
+      },
+      {
+        "host": "embed",
+        "json": {
+          "result": {
+            "model": 1
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "error",
+            "result": null,
+            "failure": {
+              "$any": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an embedding: a stopped call goes back to what was there before it",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "cancel"
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "idle"
+          }
+        }
+      },
+      {
+        "do": "embed",
+        "args": [["a"]],
+        "as": "a"
+      },
+      {
+        "do": "cancel"
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "idle",
+            "startedAt": null,
+            "failure": null
+          },
+          "sent": {
+            "embed": [
+              {
+                "aborted": true
+              }
+            ]
+          },
+          "results": {
+            "a": {
+              "$any": true
+            }
+          }
+        }
+      },
+      {
+        "do": "embed",
+        "args": [["a"]]
+      },
+      {
+        "host": "embed",
+        "json": {
+          "result": {
+            "model": "m",
+            "embeddings": [
+              {
+                "index": 0,
+                "values": [1, 0],
+                "dimensions": 2
+              }
+            ],
+            "usage": {
+              "inputTokens": 3,
+              "costUsd": 0.5
+            }
+          }
+        }
+      },
+      {
+        "do": "embed",
+        "args": [
+          ["b"],
+          {
+            "task": "query",
+            "model": "m"
+          }
+        ]
+      },
+      {
+        "do": "cancel"
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "done",
+            "result": {
+              "model": "m",
+              "embeddings": [
+                {
+                  "index": 0,
+                  "values": [1, 0],
+                  "dimensions": 2
+                }
+              ],
+              "usage": {
+                "inputTokens": 3,
+                "costUsd": 0.5
+              }
+            }
+          }
+        }
+      },
+      {
+        "do": "cancel"
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "done"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an embedding: a call runs on with no one following",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "do": "embed",
+        "args": [["a"]]
+      },
+      {
+        "do": "unsubscribe"
+      },
+      {
+        "host": "embed",
+        "json": {
+          "result": {
+            "model": "m",
+            "embeddings": [
+              {
+                "index": 0,
+                "values": [1, 0],
+                "dimensions": 2
+              }
+            ],
+            "usage": {
+              "inputTokens": 3,
+              "costUsd": 0.5
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "done",
+            "result": {
+              "model": "m",
+              "embeddings": [
+                {
+                  "index": 0,
+                  "values": [1, 0],
+                  "dimensions": 2
+                }
+              ],
+              "usage": {
+                "inputTokens": 3,
+                "costUsd": 0.5
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an embedding: a call already sent keeps the host it was sent to",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "embed",
+        "args": [["a"]]
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t2"
+            }
+          }
+        ]
+      },
+      {
+        "host": "embed",
+        "json": {
+          "result": {
+            "model": "m",
+            "embeddings": [
+              {
+                "index": 0,
+                "values": [1, 0],
+                "dimensions": 2
+              }
+            ],
+            "usage": {
+              "inputTokens": 3,
+              "costUsd": 0.5
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "done",
+            "result": {
+              "model": "m",
+              "embeddings": [
+                {
+                  "index": 0,
+                  "values": [1, 0],
+                  "dimensions": 2
+                }
+              ],
+              "usage": {
+                "inputTokens": 3,
+                "costUsd": 0.5
+              }
+            }
+          },
+          "sent": {
+            "two/embed": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  }
+]

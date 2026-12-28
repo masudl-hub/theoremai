@@ -1,0 +1,1971 @@
+[
+  {
+    "name": "past calls stand before this one, each with where it starts",
+    "calls": [
+      {
+        "call": "emptyLiveCaptionState",
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "One",
+          false
+        ],
+        "as": "s"
+      },
+      {
+        "call": "emptyLiveCaptionState",
+        "as": "n"
+      },
+      {
+        "call": "liveCaptionTranscript",
+        "args": [
+          [
+            {
+              "$kept": "s.turns"
+            },
+            []
+          ],
+          {
+            "$kept": "n"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionTranscript",
+        "args": [
+          [
+            {
+              "$kept": "s.turns"
+            },
+            {
+              "$kept": "s.turns"
+            }
+          ],
+          {
+            "$kept": "s"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "before anyone speaks there is nothing to show",
+    "calls": [
+      {
+        "call": "emptyLiveCaptionState",
+        "as": "s"
+      },
+      {
+        "call": "liveCaptionTranscript",
+        "args": [
+          [],
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionStreaming",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "latestLiveCaptionTurnId",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "words join as they came, also inside a word, and a change of side starts a line",
+    "calls": [
+      {
+        "call": "emptyLiveCaptionState",
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "Hel",
+          false
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "lo",
+          false
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          " there",
+          false
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "Hi",
+          true
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          " ",
+          true
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "👩",
+          true
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "‍🌾",
+          true
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "Yes",
+          false
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "",
+          false
+        ],
+        "as": "s"
+      },
+      {
+        "call": "liveCaptionTranscript",
+        "args": [
+          [],
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionStreaming",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "latestLiveCaptionTurnId",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "final words take the place of the interim ones, on their side only",
+    "calls": [
+      {
+        "call": "emptyLiveCaptionState",
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "I wan",
+          true,
+          true
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "I am he",
+          false,
+          true
+        ],
+        "as": "s"
+      },
+      {
+        "call": "liveCaptionTranscript",
+        "args": [
+          [],
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionStreaming",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "latestLiveCaptionTurnId",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "I want",
+          true
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "I am here",
+          false,
+          false
+        ],
+        "as": "s"
+      },
+      {
+        "call": "liveCaptionTranscript",
+        "args": [
+          [],
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionStreaming",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "latestLiveCaptionTurnId",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "words that were typed start a line of their own",
+    "calls": [
+      {
+        "call": "emptyLiveCaptionState",
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "one",
+          true
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "two",
+          true,
+          false,
+          {
+            "forceNew": true
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          " three",
+          true
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "line",
+            "line": {
+              "role": "user",
+              "id": "L1"
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "four",
+          true
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "five",
+          true,
+          {
+            "$undefined": true
+          },
+          {
+            "forceNew": true
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "liveCaptionTranscript",
+        "args": [
+          [],
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionStreaming",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "latestLiveCaptionTurnId",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a named line takes its words and its work wherever it stands",
+    "calls": [
+      {
+        "call": "emptyLiveCaptionState",
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "line",
+            "line": {
+              "role": "user",
+              "id": "U1"
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "What is this",
+          true
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "line",
+            "line": {
+              "role": "assistant",
+              "id": "A1"
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "thought",
+            "text": "Hm"
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "arguments": {}
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "A fern",
+          false
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "?",
+          true
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          ".",
+          false
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "complete",
+              "output": 1,
+              "activityPast": "Looked"
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "line",
+            "line": {
+              "role": "assistant",
+              "id": "A2"
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "And more",
+          false
+        ],
+        "as": "s"
+      },
+      {
+        "call": "liveCaptionTranscript",
+        "args": [
+          [],
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionStreaming",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "latestLiveCaptionTurnId",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a thought stands before the speech that follows, and a blank one makes no work",
+    "calls": [
+      {
+        "call": "emptyLiveCaptionState",
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "thought",
+            "text": " "
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "thought",
+            "text": "Hm"
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "thought",
+            "text": " "
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "So",
+          false
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "thought",
+            "text": "\n"
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "thought",
+            "text": "More"
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "liveCaptionTranscript",
+        "args": [
+          [],
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionStreaming",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "latestLiveCaptionTurnId",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a call’s later phases go to the work that made it, and those of a call no one made go nowhere",
+    "calls": [
+      {
+        "call": "emptyLiveCaptionState",
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "arguments": {}
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "One moment",
+          false
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "running",
+              "activity": "Looking"
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "complete",
+              "output": 1,
+              "activityPast": "Looked"
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "ghost",
+              "operationId": "op-ghost",
+              "name": "look_up",
+              "at": 1,
+              "phase": "complete",
+              "output": 1
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "liveCaptionTranscript",
+        "args": [
+          [],
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionStreaming",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "latestLiveCaptionTurnId",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "liveCaptionTranscript",
+        "args": [
+          [],
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionStreaming",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "latestLiveCaptionTurnId",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a call that waits for an answer is not asked for twice",
+    "calls": [
+      {
+        "call": "emptyLiveCaptionState",
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "arguments": {}
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "gate",
+              "gate": {
+                "kind": "confirmation",
+                "tool": "look_up",
+                "permission": "always_confirm"
+              }
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "liveCaptionTranscript",
+        "args": [
+          [],
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionStreaming",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "latestLiveCaptionTurnId",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "cancel"
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "liveCaptionTranscript",
+        "args": [
+          [],
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionStreaming",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "latestLiveCaptionTurnId",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the step that ended last, by when it ended",
+    "calls": [
+      {
+        "call": "emptyLiveCaptionState",
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "arguments": {}
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c2",
+              "operationId": "op-c2",
+              "name": "save_it",
+              "arguments": {}
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c2",
+              "operationId": "op-c2",
+              "name": "save_it",
+              "at": 1,
+              "phase": "complete",
+              "output": 1,
+              "activityPast": "Saved"
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "error",
+              "failure": {
+                "code": "x",
+                "kind": "network",
+                "message": "down",
+                "error": "Lost."
+              }
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "ghost",
+              "operationId": "op-ghost",
+              "name": "look_up",
+              "at": 1,
+              "phase": "cancel"
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "liveCaptionTranscript",
+        "args": [
+          [],
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionStreaming",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "latestLiveCaptionTurnId",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "what a call draws again takes the place of what it drew first, in an earlier line too",
+    "calls": [
+      {
+        "call": "emptyLiveCaptionState",
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "arguments": {}
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "complete",
+              "output": 1
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "client_renderable",
+            "callId": "c1",
+            "name": "look_up",
+            "content": {
+              "kind": "plan",
+              "value": "c1"
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "Here",
+          false
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c2",
+              "operationId": "op-c2",
+              "name": "look_up",
+              "arguments": {}
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "client_renderable",
+            "callId": "c2",
+            "name": "look_up",
+            "content": {
+              "kind": "plan",
+              "value": "c2"
+            },
+            "replaces": "c1"
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "client_renderable",
+            "callId": "c3",
+            "name": "look_up",
+            "content": {
+              "kind": "plan",
+              "value": "c3"
+            },
+            "replaces": "gone"
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "client_renderable",
+            "callId": "ghost",
+            "name": "look_up",
+            "content": {
+              "kind": "plan",
+              "value": "ghost"
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "liveCaptionTranscript",
+        "args": [
+          [],
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionStreaming",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "latestLiveCaptionTurnId",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "events that are no work change nothing",
+    "calls": [
+      {
+        "call": "emptyLiveCaptionState",
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "text",
+            "text": "x"
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "media",
+            "media": {
+              "data": "",
+              "mimeType": "audio/pcm"
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "session",
+            "session": {
+              "kind": "idle"
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "unsupported",
+            "received": "sparkle"
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "cancelled"
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "liveCaptionTranscript",
+        "args": [
+          [],
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionStreaming",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "latestLiveCaptionTurnId",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a source joins the work before it, or starts some",
+    "calls": [
+      {
+        "call": "emptyLiveCaptionState",
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "citation",
+            "sources": [
+              {
+                "title": "A",
+                "uri": "https://a.example/",
+                "type": "web"
+              }
+            ]
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "citation",
+            "sources": [
+              {
+                "title": "B",
+                "uri": "https://b.example/",
+                "type": "web"
+              }
+            ]
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "liveCaptionTranscript",
+        "args": [
+          [],
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionStreaming",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "latestLiveCaptionTurnId",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "speech begun again takes the place of what was broken off: it starts with the same words",
+    "calls": [
+      {
+        "call": "emptyLiveCaptionState",
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "Let me look that",
+          false
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "arguments": {}
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "Let me look that up for you.",
+          false
+        ],
+        "as": "s"
+      },
+      {
+        "call": "liveCaptionTranscript",
+        "args": [
+          [],
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionStreaming",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "latestLiveCaptionTurnId",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "speech begun again takes the place of what was broken off: a long line needs only its first words again",
+    "calls": [
+      {
+        "call": "emptyLiveCaptionState",
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "Your orchid needs more light than it gets",
+          false
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "arguments": {}
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "Your orchid needs more light, I think",
+          false
+        ],
+        "as": "s"
+      },
+      {
+        "call": "liveCaptionTranscript",
+        "args": [
+          [],
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionStreaming",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "latestLiveCaptionTurnId",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "speech begun again takes the place of what was broken off: it says something else",
+    "calls": [
+      {
+        "call": "emptyLiveCaptionState",
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "Let me look",
+          false
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTurnEvent",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "arguments": {}
+            }
+          }
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "It is a fern",
+          false
+        ],
+        "as": "s"
+      },
+      {
+        "call": "liveCaptionTranscript",
+        "args": [
+          [],
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionStreaming",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "latestLiveCaptionTurnId",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "speech begun again takes the place of what was broken off: the person spoke between",
+    "calls": [
+      {
+        "call": "emptyLiveCaptionState",
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "Yes",
+          false
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "And?",
+          true
+        ],
+        "as": "s"
+      },
+      {
+        "call": "applyLiveTranscript",
+        "args": [
+          {
+            "$kept": "s"
+          },
+          "Yes, really",
+          false
+        ],
+        "as": "s"
+      },
+      {
+        "call": "liveCaptionTranscript",
+        "args": [
+          [],
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionLines",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "liveCaptionStreaming",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      },
+      {
+        "call": "latestLiveCaptionTurnId",
+        "args": [
+          {
+            "$kept": "s"
+          }
+        ]
+      }
+    ]
+  }
+]

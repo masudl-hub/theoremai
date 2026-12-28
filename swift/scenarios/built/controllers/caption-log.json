@@ -1,0 +1,46 @@
+{
+"words from each side join their line, and words still being heard stand apart": [
+{"state":{"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"pastCalls":[]}},
+{},
+{},
+{"state":{"captions":{"turns":[],"interimUser":"Hel","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}}},"heard":1},
+{},
+{"state":{"captions":{"turns":[{"id":"1767225600000-0","line":{"kind":"unnamed"},"role":"user","text":"Hello"}],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}}},"heard":1},
+{"state":{"captions":{"turns":[{"id":"1767225600000-0","line":{"kind":"unnamed"},"role":"user","text":"Hello there"}],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}}},"heard":1},
+{"state":{"captions":{"turns":[{"id":"1767225600000-0","line":{"kind":"unnamed"},"role":"user","text":"Hello there"},{"id":"1767225600000-1","line":{"kind":"unnamed"},"role":"agent","text":"Hi"}],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}}},"heard":1},
+{}
+],
+"a typed message starts its own line": [
+{"state":{"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"pastCalls":[]}},
+{"state":{"captions":{"turns":[{"id":"1767225600000-0","line":{"kind":"unnamed"},"role":"user","text":"Hello"}],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}}}},
+{"state":{"captions":{"turns":[{"id":"1767225600000-0","line":{"kind":"unnamed"},"role":"user","text":"Hello"},{"id":"1767225600000-1","line":{"kind":"unnamed"},"role":"user","text":"typed"}],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}}}},
+{}
+],
+"a line the session names keeps its words, wherever they come": [
+{"state":{"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"pastCalls":[]}},
+{"state":{"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"named","id":"l1"},"agent":{"kind":"unnamed"}}}}},
+{"state":{"captions":{"turns":[{"id":"1767225600000-0","line":{"kind":"named","id":"l1"},"role":"user","text":"One"}],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"named","id":"l1"},"agent":{"kind":"unnamed"}}}}},
+{"state":{"captions":{"turns":[{"id":"1767225600000-0","line":{"kind":"named","id":"l1"},"role":"user","text":"One"}],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"named","id":"l1"},"agent":{"kind":"named","id":"l2"}}}}},
+{"state":{"captions":{"turns":[{"id":"1767225600000-0","line":{"kind":"named","id":"l1"},"role":"user","text":"One"},{"id":"1767225600000-1","line":{"kind":"named","id":"l2"},"role":"agent","text":"Two"}],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"named","id":"l1"},"agent":{"kind":"named","id":"l2"}}}}},
+{"state":{"captions":{"turns":[{"id":"1767225600000-0","line":{"kind":"named","id":"l1"},"role":"user","text":"One more"},{"id":"1767225600000-1","line":{"kind":"named","id":"l2"},"role":"agent","text":"Two"}],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"named","id":"l1"},"agent":{"kind":"named","id":"l2"}}}}},
+{}
+],
+"a call the agent makes is work until the reply ends, and is the last step once it ends": [
+{"state":{"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"pastCalls":[]}},
+{"state":{"captions":{"turns":[{"id":"1767225600000-0","line":{"kind":"unnamed"},"role":"work","events":[{"type":"tool","tool":{"callId":"c1","operationId":"op-c1","name":"lookup","arguments":{"q":1}}}]}],"interimUser":"","interimAgent":"","working":true,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}}}},
+{},
+{"state":{"captions":{"turns":[{"id":"1767225600000-0","line":{"kind":"unnamed"},"role":"work","events":[{"type":"tool","tool":{"callId":"c1","operationId":"op-c1","name":"lookup","arguments":{"q":1}}},{"type":"tool","tool":{"callId":"c1","operationId":"op-c1","name":"lookup","at":1,"phase":"complete","output":1,"activityPast":"Looked up"}}]}],"interimUser":"","interimAgent":"","working":true,"lastFinished":{"callId":"c1","name":"lookup","activityPast":"Looked up"},"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}}}},
+{"state":{"captions":{"turns":[{"id":"1767225600000-0","line":{"kind":"unnamed"},"role":"work","events":[{"type":"tool","tool":{"callId":"c1","operationId":"op-c1","name":"lookup","arguments":{"q":1}}},{"type":"tool","tool":{"callId":"c1","operationId":"op-c1","name":"lookup","at":1,"phase":"complete","output":1,"activityPast":"Looked up"}}]}],"interimUser":"","interimAgent":"","working":false,"lastFinished":{"callId":"c1","name":"lookup","activityPast":"Looked up"},"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}}}},
+{}
+],
+"the lines of a call stay above the next one’s, and an empty call leaves none": [
+{"state":{"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"pastCalls":[]}},
+{"state":{"captions":{"turns":[{"id":"1767225600000-0","line":{"kind":"unnamed"},"role":"user","text":"One"}],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}}}},
+{"state":{"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"pastCalls":[[{"id":"1767225600000-0","line":{"kind":"unnamed"},"role":"user","text":"One"}]]}},
+{},
+{"state":{"captions":{"turns":[{"id":"1767225600000-0","line":{"kind":"unnamed"},"role":"user","text":"Two"}],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}}}},
+{},
+{"state":{"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"pastCalls":[]}},
+{}
+]
+}

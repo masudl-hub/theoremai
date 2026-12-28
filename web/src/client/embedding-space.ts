@@ -121,9 +121,12 @@ function spreadsOf(
   });
 }
 
+// probed 2026-12-28: `Math.hypot` differs in the last digits between V8 and JavaScriptCore; this does not.
+const lengthOf = (p: readonly number[]) => Math.sqrt(p[0] ** 2 + p[1] ** 2 + p[2] ** 2);
+
 /** Coordinates in the axes, drawn into the ball: same direction, distance `r / (r + scale) / reach`. */
 function inBall(point: readonly number[], scale: number, reach: number): SpacePoint {
-  const length = Math.hypot(point[0], point[1], point[2]);
+  const length = lengthOf(point);
   if (length < 1e-9 || scale <= 0 || reach <= 0) return CENTRE;
   const radius = length / (length + scale) / reach / length;
   return [point[0] * radius, point[1] * radius, point[2] * radius];
@@ -415,7 +418,7 @@ function* layoutSteps(vectors: readonly (readonly number[])[]): Generator<void, 
   const kept = original.map((i) => vectors[i]);
   const spreads = spreadsOf(axes, mean, kept);
   const coordinates = kept.map((vector) => along(axes, mean, spreads, vector));
-  const lengths = Float64Array.from(coordinates, (p) => Math.hypot(p[0], p[1], p[2]));
+  const lengths = Float64Array.from(coordinates, lengthOf);
   // why: when more than half sit at the mean, the farthest sets the scale, so the rest still spread out.
   const median = n > 0 ? medianOf(lengths.slice()) : 0;
   const scale = median > 1e-9 ? median : lengths.reduce((most, v) => Math.max(most, v), 0);

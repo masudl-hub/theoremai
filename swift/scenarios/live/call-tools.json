@@ -1,0 +1,1476 @@
+[
+  {
+    "name": "the tool that runs is shown until it ends",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "arguments": {}
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "at": 1,
+                    "phase": "running",
+                    "activity": "Looking"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "activeTool": {
+              "name": "search",
+              "activity": "Looking"
+            },
+            "toolActive": true
+          }
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "at": 1,
+                    "phase": "progress",
+                    "data": 1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "activeTool": {
+              "activity": "Looking"
+            }
+          }
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "at": 1,
+                    "phase": "complete",
+                    "output": 1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "activeTool": null,
+            "toolActive": false,
+            "heldStep": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a tool that fails says why in the call, and a new call clears it",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "arguments": {}
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "at": 1,
+                    "phase": "error",
+                    "failure": {
+                      "code": "tool_failed",
+                      "kind": "unavailable",
+                      "message": "No answer."
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "failure": {
+              "errorKind": "unavailable"
+            },
+            "activeTool": null
+          }
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "t",
+                    "operationId": "op-t",
+                    "name": "search",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "failure": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a tool still running when the call ends is shown no more",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "arguments": {}
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "at": 1,
+                    "phase": "running",
+                    "activity": "Looking"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "do": "end"
+      },
+      {
+        "expect": {
+          "state": {
+            "activeTool": null,
+            "toolActive": false
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a step that ended stays for the time the app gives, then goes for good",
+    "call": {
+      "iface": "liveText",
+      "finishedStepHoldMs": 2000
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "arguments": {}
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "at": 1,
+                    "phase": "complete",
+                    "output": 1,
+                    "activityPast": "Looked"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "heldStep": {
+              "callId": "s",
+              "activityPast": "Looked"
+            }
+          }
+        }
+      },
+      {
+        "clock": 1999
+      },
+      {
+        "expect": {
+          "state": {
+            "heldStep": {
+              "$any": true
+            }
+          }
+        }
+      },
+      {
+        "clock": 1
+      },
+      {
+        "expect": {
+          "state": {
+            "heldStep": null
+          }
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "evidence",
+                  "text": "Hello",
+                  "evidence": {
+                    "provider": "google",
+                    "kind": "output_transcription"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "clock": 5000
+      },
+      {
+        "expect": {
+          "state": {
+            "heldStep": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a second step has its own time, and the first one’s end does not cut it",
+    "call": {
+      "iface": "liveText",
+      "finishedStepHoldMs": 2000
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "arguments": {}
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "at": 1,
+                    "phase": "complete",
+                    "output": 1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "clock": 1500
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "t",
+                    "operationId": "op-t",
+                    "name": "find",
+                    "arguments": {}
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "t",
+                    "operationId": "op-t",
+                    "name": "find",
+                    "at": 1,
+                    "phase": "complete",
+                    "output": 1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "heldStep": {
+              "callId": "t"
+            }
+          }
+        }
+      },
+      {
+        "clock": 600
+      },
+      {
+        "expect": {
+          "state": {
+            "heldStep": {
+              "callId": "t"
+            }
+          }
+        }
+      },
+      {
+        "clock": 1400
+      },
+      {
+        "expect": {
+          "state": {
+            "heldStep": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a new time for a held step starts from then",
+    "call": {
+      "iface": "liveText",
+      "finishedStepHoldMs": 2000
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "arguments": {}
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "at": 1,
+                    "phase": "complete",
+                    "output": 1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "clock": 1500
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "finishedStepHoldMs": 3000
+          }
+        ]
+      },
+      {
+        "clock": 2999
+      },
+      {
+        "expect": {
+          "state": {
+            "heldStep": {
+              "$any": true
+            }
+          }
+        }
+      },
+      {
+        "clock": 1
+      },
+      {
+        "expect": {
+          "state": {
+            "heldStep": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a held step goes when the call ends",
+    "call": {
+      "iface": "liveText",
+      "finishedStepHoldMs": 2000
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "arguments": {}
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "at": 1,
+                    "phase": "complete",
+                    "output": 1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "do": "end"
+      },
+      {
+        "expect": {
+          "state": {
+            "heldStep": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an app that gives no time holds no step",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "arguments": {}
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "at": 1,
+                    "phase": "complete",
+                    "output": 1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "heldStep": null,
+            "captions": {
+              "lastFinished": {
+                "callId": "s"
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a permission waits for the person, and an approval goes on",
+    "call": {
+      "iface": "liveText",
+      "pageTools": {
+        "show_page": {
+          "output": {
+            "ok": true
+          }
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "show_page",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "gated",
+              "gate": {
+                "kind": "permission",
+                "tool": "show_page",
+                "permission": "always_confirm"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "gatePrompt": {
+              "callId": "p",
+              "toolName": "show_page"
+            },
+            "toolActive": true
+          }
+        }
+      },
+      {
+        "do": "resolveGate",
+        "args": [
+          {
+            "action": "allow"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "gatePrompt": null
+          },
+          "sent": {
+            "$last": {
+              "type": "executeTool",
+              "callId": "p",
+              "operationId": "op-p",
+              "decision": "approve"
+            }
+          }
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "dispatched",
+              "grantId": "g1",
+              "arguments": {}
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "$last": {
+              "output": {
+                "ok": true
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a refusal goes to the relay",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "send",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "gated",
+              "gate": {
+                "kind": "permission",
+                "tool": "send",
+                "permission": "always_confirm"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "do": "resolveGate",
+        "args": [
+          {
+            "action": "deny"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "$last": {
+              "type": "executeTool",
+              "callId": "p",
+              "operationId": "op-p",
+              "decision": "deny"
+            }
+          },
+          "state": {
+            "gatePrompt": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a second answer to a permission does nothing",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "send",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "gated",
+              "gate": {
+                "kind": "permission",
+                "tool": "send",
+                "permission": "always_confirm"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "together": [
+          {
+            "do": "resolveGate",
+            "args": [
+              {
+                "action": "allow"
+              }
+            ]
+          },
+          {
+            "do": "resolveGate",
+            "args": [
+              {
+                "action": "deny"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": [
+            {},
+            {
+              "decision": "approve"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a permission the model takes back is shown no more, and nothing is sent",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "send",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "gated",
+              "gate": {
+                "kind": "permission",
+                "tool": "send",
+                "permission": "always_confirm"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "send",
+                    "at": 1,
+                    "phase": "cancel"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "gatePrompt": null,
+            "activeTool": null,
+            "toolActive": false
+          },
+          "sent": {
+            "$size": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a permission still open when the person hangs up is shown no more",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "send",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "gated",
+              "gate": {
+                "kind": "permission",
+                "tool": "send",
+                "permission": "always_confirm"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "do": "end"
+      },
+      {
+        "expect": {
+          "state": {
+            "gatePrompt": null,
+            "toolActive": false,
+            "failure": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a permission still open when the call drops for good is shown no more",
+    "why": "An answer to a call that is gone goes nowhere.",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "send",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "gated",
+              "gate": {
+                "kind": "permission",
+                "tool": "send",
+                "permission": "always_confirm"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1000,
+            "clean": true
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "gatePrompt": null,
+            "toolActive": false,
+            "sessionActive": false
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "one permission open keeps the tool shown while another ends",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "send",
+                    "arguments": {}
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "gated",
+              "gate": {
+                "kind": "permission",
+                "tool": "send",
+                "permission": "always_confirm"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "send",
+                    "at": 1,
+                    "phase": "running",
+                    "activity": "Sending"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "at": 1,
+                    "phase": "complete",
+                    "output": 1
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "activeTool": {
+              "name": "send"
+            },
+            "gatePrompt": {
+              "$any": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the page tools the host gave last answer",
+    "call": {
+      "iface": "liveText",
+      "pageTools": {
+        "show_page": {
+          "output": 1
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready",
+              "startsToolCalls": "relay"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "p",
+                    "operationId": "op-p",
+                    "name": "show_page",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "pageTools": {
+              "show_page": {
+                "output": 2
+              }
+            }
+          }
+        ]
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "executeToolResult",
+              "callId": "p",
+              "operationId": "op-p",
+              "status": "dispatched",
+              "grantId": "g1",
+              "arguments": {}
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "$last": {
+              "output": 2
+            }
+          }
+        }
+      }
+    ]
+  }
+]

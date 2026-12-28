@@ -1,12 +1,18 @@
 /**
- * Plays a live-call scenario against the web client: the real `LiveSessionClient`, with the relay,
- * the sound and the microphone the scenario drives. It uses nothing of Deno.
+ * Plays a live-call scenario against the web client: the real `LiveSessionClient`, or
+ * the real call controller over it, with the relay, the sound, the microphone and the camera the
+ * scenario drives. It uses nothing of Deno.
  *
  * @module
  */
 
 import type { PageTools } from '../../web/src/client/live/live-page-tool.ts';
 import type { LiveGateReply } from '../../web/src/client/live/live-tool.ts';
+import {
+  createLiveCallController,
+  type LiveCallController,
+  type LiveCallInput,
+} from '../../web/src/client/live-call-controller.ts';
 import {
   type LiveClientOptions,
   LiveSessionClient,
@@ -15,6 +21,7 @@ import {
 } from '../../web/src/client/live-client.ts';
 import type {
   Act,
+  CallSetup,
   LiveExpected,
   LiveScenario,
   LiveSetup,
@@ -22,16 +29,19 @@ import type {
   LiveStepTrace,
   RelayStep,
 } from './format.ts';
-import { Socket, Sound, Waits } from './live-world.ts';
+import { Camera, Socket, Sound, Waits } from './live-world.ts';
 import { type Fields, isFields, mismatches } from './match.ts';
-import { errorFields } from './play-chat.ts';
+import { errorFields, type Interfaces } from './play-chat.ts';
 import { World } from './world.ts';
 
 export type PlayedLive = { failures: string[]; trace: LiveStepTrace[] };
 
 /** Plays `scenario`; `failures` says each way it did not go as written, and `trace` all it did. */
-export async function playLive(scenario: LiveScenario): Promise<PlayedLive> {
-  const player = new LivePlayer(scenario);
+export async function playLive(
+  scenario: LiveScenario,
+  interfaces: Interfaces,
+): Promise<PlayedLive> {
+  const player = new LivePlayer(scenario, interfaces);
   const failures: string[] = [];
   const trace: LiveStepTrace[] = [];
   try {
@@ -71,19 +81,28 @@ class LivePlayer {
   #restore: () => void;
   #sockets: Socket[] = [];
   #scenario: LiveScenario;
+  #interfaces: Interfaces;
   #client: LiveSessionClient | undefined;
+  #setup: CallSetup | undefined;
+  #screen: LiveCallController | undefined;
+  #camera: Camera;
+  #heard = 0;
   #prepared: AudioContext | undefined;
   #results: Fields = {};
   #log: Fields[] = [];
-  #seen = { log: 0, results: new Set<string>() };
+  #seen = { log: 0, heard: 0, state: {} as Fields, results: new Set<string>() };
 
-  constructor(scenario: LiveScenario) {
+  constructor(scenario: LiveScenario, interfaces: Interfaces) {
     this.#scenario = scenario;
+    this.#interfaces = interfaces;
+    this.#setup = scenario.call;
     this.#sound = new Sound(scenario.device ?? {}, this.#waits, (entry) => this.#note(entry));
+    this.#camera = new Camera(scenario.device ?? {}, this.#waits, (entry) => this.#note(entry));
     const sockets = this.#sockets;
     const note = (entry: Fields) => this.#note(entry);
     this.#restore = this.#world.install({
       ...this.#sound.globals(),
+      console: { ...console, warn: (said: unknown) => this.#tell('warned', said) },
       WebSocket: class extends Socket {
         constructor(url: string) {
           super(url, sockets.length, undefined, note);
@@ -91,6 +110,14 @@ class LivePlayer {
         }
       },
     });
+    if (!this.#setup) return;
+    const screen = createLiveCallController(this.#input(this.#setup), {
+      startVideo: this.#camera.start,
+    });
+    screen.subscribe(() => {
+      this.#heard += 1;
+    });
+    this.#screen = screen;
   }
 
   #note(entry: Fields): void {
@@ -115,6 +142,7 @@ class LivePlayer {
     if ('together' in step) for (const one of step.together) this.#one(one);
     else if ('settle' in step) this.#waits.settle(step.settle, step);
     else if ('microphone' in step) this.#sound.speak(step.microphone);
+    else if ('camera' in step) this.#camera.sees(step.camera);
     else this.#one(step);
     await this.#world.settle();
     return [];
@@ -150,6 +178,7 @@ class LivePlayer {
         this.#prepared = prepareLiveAudio();
         return Promise.resolve();
       }
+      if (this.#screen) return Promise.resolve(this.#press(this.#screen, name, args));
       this.#client ??= new LiveSessionClient(this.#options());
       if (name === 'connect') {
         const audio = this.#prepared;
@@ -164,6 +193,87 @@ class LivePlayer {
     }
   }
 
+  /** One action of the call screen. */
+  #press(screen: LiveCallController, name: string, args: unknown[]): unknown {
+    if (name === 'update') {
+      this.#setup = { ...this.#setup, ...(args[0] as CallSetup) };
+      return screen.update(this.#input(this.#setup));
+    }
+    if (name === 'start') {
+      const audio = this.#prepared;
+      this.#prepared = undefined;
+      return screen.start({ ...(args[0] as { video: boolean }), ...(audio ? { audio } : {}) });
+    }
+    const method = Reflect.get(screen, name);
+    if (typeof method !== 'function') throw new Error(`a call has no ${name}`);
+    return method(...args);
+  }
+
+  #disconnect(): void {
+    this.#client?.disconnect();
+    this.#screen?.end();
+  }
+
+  #input(setup: CallSetup): LiveCallInput {
+    const { iface, connection = {}, video, onSnapshot, pageTools, onHostMessage, ...data } = setup;
+    const { waits, fails, ...opens } = connection;
+    const { hangUpReason, ...tuning } = data;
+    const tell = (name: string) => (value: unknown) => this.#tell(name, value);
+    const opened = { ...opens, createSocket: this.#createSocket } as Awaited<
+      ReturnType<LiveCallInput['connection']>
+    >;
+    return {
+      ...(tuning as Partial<LiveCallInput>),
+      iface: this.#interfaces[iface] as unknown as LiveCallInput['iface'],
+      connection: () => {
+        if (fails !== undefined) throw Object.assign(new Error('no connection'), { name: fails });
+        return waits ? this.#waits.wait('connection').then(() => opened) : opened;
+      },
+      ...(video
+        ? {
+            video: {
+              ...(video as NonNullable<LiveCallInput['video']>),
+              onFrame: ({ bytes, ...frame }) =>
+                this.#tell('onFrame', { ...frame, bytes: bytes.length }),
+            },
+          }
+        : {}),
+      ...(onSnapshot
+        ? {
+            onSnapshot: (frame) =>
+              this.#tell('onSnapshot', frame && { ...frame, bytes: frame.bytes.length }),
+          }
+        : {}),
+      ...(pageTools ? { pageTools: this.#pageTools(pageTools) } : {}),
+      ...this.#hostMessages(onHostMessage),
+      ...(hangUpReason === undefined ? {} : { hangUpReason: () => hangUpReason }),
+      onTurnEvent: tell('onTurnEvent'),
+      onSessionClosing: tell('onSessionClosing'),
+      onSessionReady: tell('onSessionReady'),
+      onCallEnded: tell('onCallEnded'),
+    };
+  }
+
+  #hostMessages(
+    onHostMessage: LiveSetup['onHostMessage'],
+  ): Pick<LiveClientOptions, 'onHostMessage'> {
+    if (onHostMessage === false) return {};
+    return {
+      onHostMessage: (message) => {
+        this.#tell('onHostMessage', message);
+        if (onHostMessage === 'disconnect' && isFields(message) && message.kind === 'hang_up')
+          this.#disconnect();
+      },
+    };
+  }
+
+  readonly #createSocket: NonNullable<LiveClientOptions['createSocket']> = (url, { reconnect }) => {
+    const open = () => this.#socket(url, reconnect) as unknown as LiveSocket;
+    if (this.#scenario.device?.socket !== 'waits') return open();
+    this.#note({ asked: 'socket', url, reconnect });
+    return this.#waits.wait('socket').then(open);
+  };
+
   #socket(url: string, reconnect?: boolean): Socket {
     const socket = new Socket(url, this.#sockets.length, reconnect, (entry) => this.#note(entry));
     this.#sockets.push(socket);
@@ -171,7 +281,7 @@ class LivePlayer {
   }
 
   #options(): LiveClientOptions {
-    const { pageTools, onGate, onHostMessage, hangUpReason, ...data } = this.#scenario.live;
+    const { pageTools, onGate, onHostMessage, hangUpReason, ...data } = this.#scenario.live ?? {};
     const { socket = 'given' } = this.#scenario.device ?? {};
     const tell =
       (name: string) =>
@@ -183,13 +293,7 @@ class LivePlayer {
       ...(socket === 'default'
         ? {}
         : {
-            createSocket: (url, { reconnect }) => {
-              if (socket === 'given') return this.#socket(url, reconnect) as unknown as LiveSocket;
-              this.#note({ asked: 'socket', url, reconnect });
-              return this.#waits
-                .wait('socket')
-                .then(() => this.#socket(url, reconnect) as unknown as LiveSocket);
-            },
+            createSocket: this.#createSocket,
           }),
       ...(pageTools ? { pageTools: this.#pageTools(pageTools) } : {}),
       ...(onGate === false
@@ -200,15 +304,7 @@ class LivePlayer {
               return this.#waits.wait('gate') as Promise<LiveGateReply>;
             },
           }),
-      ...(onHostMessage === false
-        ? {}
-        : {
-            onHostMessage: (message) => {
-              this.#tell('onHostMessage', message);
-              if (onHostMessage === 'disconnect' && isFields(message) && message.kind === 'hang_up')
-                this.#client?.disconnect();
-            },
-          }),
+      ...this.#hostMessages(onHostMessage),
       ...(hangUpReason === undefined ? {} : { hangUpReason: () => hangUpReason }),
       onStatusChange: tell('onStatusChange'),
       onConnectPhase: tell('onConnectPhase'),
@@ -234,7 +330,7 @@ class LivePlayer {
       what && {
         [name]: () => {
           this.#tell(name, null);
-          if (what === 'disconnect') this.#client?.disconnect();
+          if (what === 'disconnect') this.#disconnect();
           if (what === 'throws') throw new Error(`${name} threw`);
         },
       };
@@ -272,22 +368,39 @@ class LivePlayer {
       sent: this.#sockets.at(-1)?.sent,
       told,
       results: this.#results,
-      device: this.#log.filter((entry) => 'output' in entry || 'microphone' in entry),
+      device: this.#log.filter(
+        (entry) => 'output' in entry || 'microphone' in entry || 'camera' in entry,
+      ),
       playing: this.#sound.playing.size,
+      ...(this.#screen ? { state: this.#state(), levels: this.#screen.levels } : {}),
+      heard: this.#heard,
     };
     return mismatches(expected, root, root);
+  }
+
+  #state(): Fields {
+    return this.#screen ? (plain(this.#screen.getState()) as Fields) : {};
   }
 
   /** What was logged and settled since the last call. */
   changes(): LiveStepTrace {
     const log = this.#log.slice(this.#seen.log);
     const results = Object.entries(this.#results).filter(([key]) => !this.#seen.results.has(key));
+    const state = this.#state();
+    const changed = Object.entries(state).filter(
+      ([key, value]) => JSON.stringify(value) !== JSON.stringify(this.#seen.state[key]),
+    );
+    const heard = this.#heard - this.#seen.heard;
     this.#seen = {
       log: this.#log.length,
+      heard: this.#heard,
+      state,
       results: new Set([...this.#seen.results, ...results.map(([key]) => key)]),
     };
     return structuredClone({
       ...(log.length ? { log } : {}),
+      ...(changed.length ? { state: Object.fromEntries(changed) } : {}),
+      ...(heard ? { heard } : {}),
       ...(results.length ? { results: Object.fromEntries(results) } : {}),
     });
   }

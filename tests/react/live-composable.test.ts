@@ -1,11 +1,5 @@
 import { assertEquals, assertThrows } from '@std/assert';
 import { TheoremError } from '../../mod.ts';
-import {
-  liveVideoFrame,
-  resolveVideoOptions,
-  startLiveVideoCapture,
-} from '../../react/src/client/live/live-video.ts';
-import { liveFramePointInPreview } from '../../react/src/client/live/live-video-view.ts';
 import type { LiveCall } from '../../react/src/components/live/use-live-call.ts';
 import {
   liveControlIds,
@@ -17,6 +11,12 @@ import {
   composerShowsEmptyAction,
 } from '../../web/src/client/composer-primary.ts';
 import { resolveLiveTuning } from '../../web/src/client/live/live-options.ts';
+import {
+  liveVideoFrame,
+  resolveVideoOptions,
+  startLiveVideoCapture,
+} from '../../web/src/client/live/live-video.ts';
+import { liveFramePointInPreview } from '../../web/src/client/live/live-video-point.ts';
 
 Deno.test('live tuning left out keeps Theorem values; a value set wins', () => {
   assertEquals(resolveLiveTuning({}), {

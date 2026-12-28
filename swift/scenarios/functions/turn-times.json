@@ -1,0 +1,1463 @@
+[
+  {
+    "name": "a reply is keyed by its prompt, else by its first block, else by its place",
+    "calls": [
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "p1",
+              "kind": "user-text",
+              "text": "a"
+            },
+            {
+              "id": "r1",
+              "kind": "text",
+              "text": "b"
+            },
+            {
+              "id": "b150",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              },
+              "workedMs": 40,
+              "endedAt": 1000
+            },
+            {
+              "id": "p2",
+              "kind": "user-text",
+              "text": "c",
+              "host": {
+                "sent": {
+                  "at": 500
+                }
+              }
+            },
+            {
+              "id": "r2",
+              "kind": "text",
+              "text": "d"
+            }
+          ]
+        ],
+        "as": "g"
+      },
+      {
+        "call": "replyKey",
+        "args": [
+          {
+            "$kept": "g"
+          },
+          1
+        ]
+      },
+      {
+        "call": "replyKey",
+        "args": [
+          {
+            "$kept": "g"
+          },
+          3
+        ]
+      },
+      {
+        "call": "replyKey",
+        "args": [
+          {
+            "$kept": "g"
+          },
+          0
+        ]
+      },
+      {
+        "call": "replyKey",
+        "args": [
+          {
+            "$kept": "g"
+          },
+          9
+        ]
+      },
+      {
+        "call": "promptReplyKey",
+        "args": [
+          {
+            "$kept": "g.0"
+          }
+        ]
+      },
+      {
+        "call": "replyKey",
+        "args": [[], 0]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "r0",
+              "kind": "text",
+              "text": "a"
+            }
+          ]
+        ],
+        "as": "h"
+      },
+      {
+        "call": "replyKey",
+        "args": [
+          {
+            "$kept": "h"
+          },
+          0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a prompt whose reply stopped is dated from it, and any other when it was first shown",
+    "calls": [
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "p1",
+              "kind": "user-text",
+              "text": "a"
+            },
+            {
+              "id": "r1",
+              "kind": "text",
+              "text": "b"
+            },
+            {
+              "id": "b150",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              },
+              "workedMs": 40,
+              "endedAt": 1000
+            },
+            {
+              "id": "p2",
+              "kind": "user-text",
+              "text": "c",
+              "host": {
+                "sent": {
+                  "at": 500
+                }
+              }
+            },
+            {
+              "id": "r2",
+              "kind": "text",
+              "text": "d"
+            }
+          ]
+        ],
+        "as": "g"
+      },
+      {
+        "call": "promptTime",
+        "args": [
+          {
+            "$kept": "g"
+          },
+          0,
+          {
+            "$tools": {
+              "p1": 700,
+              "p2": 800,
+              "": 900
+            }
+          }
+        ]
+      },
+      {
+        "call": "promptTime",
+        "args": [
+          {
+            "$kept": "g"
+          },
+          2,
+          {
+            "$tools": {
+              "p1": 700,
+              "p2": 800,
+              "": 900
+            }
+          }
+        ]
+      },
+      {
+        "call": "promptTime",
+        "args": [
+          {
+            "$kept": "g"
+          },
+          7,
+          {
+            "$tools": {
+              "p1": 700,
+              "p2": 800,
+              "": 900
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a stopped reply reads its time from its blocks, and the live one counts from its start",
+    "calls": [
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "p1",
+              "kind": "user-text",
+              "text": "a"
+            },
+            {
+              "id": "r1",
+              "kind": "text",
+              "text": "b"
+            },
+            {
+              "id": "b150",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              },
+              "workedMs": 40,
+              "endedAt": 1000
+            },
+            {
+              "id": "p2",
+              "kind": "user-text",
+              "text": "c",
+              "host": {
+                "sent": {
+                  "at": 500
+                }
+              }
+            },
+            {
+              "id": "r2",
+              "kind": "text",
+              "text": "d"
+            }
+          ]
+        ],
+        "as": "g"
+      },
+      {
+        "call": "assistantTurnTiming",
+        "args": [
+          {
+            "groups": {
+              "$kept": "g"
+            },
+            "index": 1,
+            "streaming": true,
+            "replyStart": {
+              "$field": "host.0.sent.at"
+            }
+          }
+        ]
+      },
+      {
+        "call": "assistantTurnTiming",
+        "args": [
+          {
+            "groups": {
+              "$kept": "g"
+            },
+            "index": 1,
+            "streaming": true,
+            "replyStart": {
+              "$field": "host.0.sent.gone"
+            }
+          }
+        ]
+      },
+      {
+        "call": "assistantTurnTiming",
+        "args": [
+          {
+            "groups": {
+              "$kept": "g"
+            },
+            "index": 1,
+            "streaming": false,
+            "replyStart": {
+              "$field": "host.0.sent.at"
+            }
+          }
+        ]
+      },
+      {
+        "call": "assistantTurnTiming",
+        "args": [
+          {
+            "groups": {
+              "$kept": "g"
+            },
+            "index": 1,
+            "streaming": false,
+            "replyStart": {
+              "$field": "host.0.sent.gone"
+            }
+          }
+        ]
+      },
+      {
+        "call": "assistantTurnTiming",
+        "args": [
+          {
+            "groups": {
+              "$kept": "g"
+            },
+            "index": 3,
+            "streaming": true,
+            "replyStart": {
+              "$field": "host.0.sent.at"
+            }
+          }
+        ]
+      },
+      {
+        "call": "assistantTurnTiming",
+        "args": [
+          {
+            "groups": {
+              "$kept": "g"
+            },
+            "index": 3,
+            "streaming": true,
+            "replyStart": {
+              "$field": "host.0.sent.gone"
+            }
+          }
+        ]
+      },
+      {
+        "call": "assistantTurnTiming",
+        "args": [
+          {
+            "groups": {
+              "$kept": "g"
+            },
+            "index": 3,
+            "streaming": false,
+            "replyStart": {
+              "$field": "host.0.sent.at"
+            }
+          }
+        ]
+      },
+      {
+        "call": "assistantTurnTiming",
+        "args": [
+          {
+            "groups": {
+              "$kept": "g"
+            },
+            "index": 3,
+            "streaming": false,
+            "replyStart": {
+              "$field": "host.0.sent.gone"
+            }
+          }
+        ]
+      },
+      {
+        "call": "assistantTurnTiming",
+        "args": [
+          {
+            "groups": {
+              "$kept": "g"
+            },
+            "index": 0,
+            "streaming": true,
+            "replyStart": {
+              "$field": "host.0.sent.at"
+            }
+          }
+        ]
+      },
+      {
+        "call": "assistantTurnTiming",
+        "args": [
+          {
+            "groups": {
+              "$kept": "g"
+            },
+            "index": 0,
+            "streaming": true,
+            "replyStart": {
+              "$field": "host.0.sent.gone"
+            }
+          }
+        ]
+      },
+      {
+        "call": "assistantTurnTiming",
+        "args": [
+          {
+            "groups": {
+              "$kept": "g"
+            },
+            "index": 0,
+            "streaming": false,
+            "replyStart": {
+              "$field": "host.0.sent.at"
+            }
+          }
+        ]
+      },
+      {
+        "call": "assistantTurnTiming",
+        "args": [
+          {
+            "groups": {
+              "$kept": "g"
+            },
+            "index": 0,
+            "streaming": false,
+            "replyStart": {
+              "$field": "host.0.sent.gone"
+            }
+          }
+        ]
+      },
+      {
+        "call": "assistantTurnTiming",
+        "args": [
+          {
+            "groups": {
+              "$kept": "g"
+            },
+            "index": 8,
+            "streaming": true,
+            "replyStart": {
+              "$field": "host.0.sent.at"
+            }
+          }
+        ]
+      },
+      {
+        "call": "assistantTurnTiming",
+        "args": [
+          {
+            "groups": {
+              "$kept": "g"
+            },
+            "index": 8,
+            "streaming": true,
+            "replyStart": {
+              "$field": "host.0.sent.gone"
+            }
+          }
+        ]
+      },
+      {
+        "call": "assistantTurnTiming",
+        "args": [
+          {
+            "groups": {
+              "$kept": "g"
+            },
+            "index": 8,
+            "streaming": false,
+            "replyStart": {
+              "$field": "host.0.sent.at"
+            }
+          }
+        ]
+      },
+      {
+        "call": "assistantTurnTiming",
+        "args": [
+          {
+            "groups": {
+              "$kept": "g"
+            },
+            "index": 8,
+            "streaming": false,
+            "replyStart": {
+              "$field": "host.0.sent.gone"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the reply to a prompt that has not started streaming",
+    "calls": [
+      {
+        "call": "pendingPromptOf",
+        "args": [[]]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "p",
+              "kind": "user-text",
+              "text": "a"
+            }
+          ]
+        ],
+        "as": "w"
+      },
+      {
+        "call": "pendingPromptOf",
+        "args": [
+          {
+            "$kept": "w"
+          }
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "p1",
+              "kind": "user-text",
+              "text": "a"
+            },
+            {
+              "id": "r1",
+              "kind": "text",
+              "text": "b"
+            },
+            {
+              "id": "b150",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              },
+              "workedMs": 40,
+              "endedAt": 1000
+            },
+            {
+              "id": "p2",
+              "kind": "user-text",
+              "text": "c",
+              "host": {
+                "sent": {
+                  "at": 500
+                }
+              }
+            },
+            {
+              "id": "r2",
+              "kind": "text",
+              "text": "d"
+            }
+          ]
+        ],
+        "as": "g"
+      },
+      {
+        "call": "pendingPromptOf",
+        "args": [
+          {
+            "$kept": "g"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "when the reply in progress started",
+    "calls": [
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "p1",
+              "kind": "user-text",
+              "text": "a"
+            },
+            {
+              "id": "r1",
+              "kind": "text",
+              "text": "b"
+            },
+            {
+              "id": "b150",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              },
+              "workedMs": 40,
+              "endedAt": 1000
+            },
+            {
+              "id": "p2",
+              "kind": "user-text",
+              "text": "c",
+              "host": {
+                "sent": {
+                  "at": 500
+                }
+              }
+            },
+            {
+              "id": "r2",
+              "kind": "text",
+              "text": "d"
+            }
+          ]
+        ],
+        "as": "g"
+      },
+      {
+        "call": "liveTurnStart",
+        "args": [
+          {
+            "$kept": "g"
+          },
+          {
+            "replyStart": {
+              "$field": "host.0.sent.at"
+            }
+          },
+          true
+        ]
+      },
+      {
+        "call": "liveTurnStart",
+        "args": [
+          {
+            "$kept": "g"
+          },
+          {
+            "replyStart": {
+              "$field": "host.0.sent.at"
+            }
+          },
+          false
+        ]
+      },
+      {
+        "call": "liveTurnStart",
+        "args": [
+          [],
+          {
+            "replyStart": {
+              "$field": "host.0.sent.at"
+            }
+          },
+          true
+        ]
+      },
+      {
+        "call": "liveTurnStart",
+        "args": [
+          [],
+          {
+            "replyStart": {
+              "$field": "host.0.sent.at"
+            }
+          },
+          false
+        ]
+      }
+    ]
+  },
+  {
+    "name": "what the work status says",
+    "calls": [
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": true,
+            "shown": false
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": true,
+            "shown": false,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": true,
+            "shown": true,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": true,
+            "elapsedMs": 0
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": true,
+            "elapsedMs": 0,
+            "shown": false
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": true,
+            "elapsedMs": 0,
+            "shown": false,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": true,
+            "elapsedMs": 0,
+            "shown": true,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": true,
+            "elapsedMs": 1500
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": true,
+            "elapsedMs": 1500,
+            "shown": false
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": true,
+            "elapsedMs": 1500,
+            "shown": false,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": true,
+            "elapsedMs": 1500,
+            "shown": true,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": true,
+            "elapsedMs": -5
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": true,
+            "elapsedMs": -5,
+            "shown": false
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": true,
+            "elapsedMs": -5,
+            "shown": false,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": true,
+            "elapsedMs": -5,
+            "shown": true,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": false
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": false,
+            "shown": false
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": false,
+            "shown": false,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": false,
+            "shown": true,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": false,
+            "elapsedMs": 0
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": false,
+            "elapsedMs": 0,
+            "shown": false
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": false,
+            "elapsedMs": 0,
+            "shown": false,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": false,
+            "elapsedMs": 0,
+            "shown": true,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": false,
+            "elapsedMs": 1500
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": false,
+            "elapsedMs": 1500,
+            "shown": false
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": false,
+            "elapsedMs": 1500,
+            "shown": false,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": false,
+            "elapsedMs": 1500,
+            "shown": true,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": false,
+            "elapsedMs": -5
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": false,
+            "elapsedMs": -5,
+            "shown": false
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": false,
+            "elapsedMs": -5,
+            "shown": false,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": true,
+            "hasSteps": false,
+            "elapsedMs": -5,
+            "shown": true,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": true,
+            "shown": false
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": true,
+            "shown": false,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": true,
+            "shown": true,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": true,
+            "elapsedMs": 0
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": true,
+            "elapsedMs": 0,
+            "shown": false
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": true,
+            "elapsedMs": 0,
+            "shown": false,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": true,
+            "elapsedMs": 0,
+            "shown": true,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": true,
+            "elapsedMs": 1500
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": true,
+            "elapsedMs": 1500,
+            "shown": false
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": true,
+            "elapsedMs": 1500,
+            "shown": false,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": true,
+            "elapsedMs": 1500,
+            "shown": true,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": true,
+            "elapsedMs": -5
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": true,
+            "elapsedMs": -5,
+            "shown": false
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": true,
+            "elapsedMs": -5,
+            "shown": false,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": true,
+            "elapsedMs": -5,
+            "shown": true,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": false
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": false,
+            "shown": false
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": false,
+            "shown": false,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": false,
+            "shown": true,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": false,
+            "elapsedMs": 0
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": false,
+            "elapsedMs": 0,
+            "shown": false
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": false,
+            "elapsedMs": 0,
+            "shown": false,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": false,
+            "elapsedMs": 0,
+            "shown": true,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": false,
+            "elapsedMs": 1500
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": false,
+            "elapsedMs": 1500,
+            "shown": false
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": false,
+            "elapsedMs": 1500,
+            "shown": false,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": false,
+            "elapsedMs": 1500,
+            "shown": true,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": false,
+            "elapsedMs": -5
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": false,
+            "elapsedMs": -5,
+            "shown": false
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": false,
+            "elapsedMs": -5,
+            "shown": false,
+            "folds": true
+          }
+        ]
+      },
+      {
+        "call": "workStatus",
+        "args": [
+          {
+            "streaming": false,
+            "hasSteps": false,
+            "elapsedMs": -5,
+            "shown": true,
+            "folds": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a reply’s words to copy, with nothing of its steps",
+    "calls": [
+      {
+        "call": "assistantTurnCopyText",
+        "args": [[]]
+      },
+      {
+        "call": "assistantTurnCopyText",
+        "args": [
+          [
+            {
+              "id": "b155",
+              "kind": "thought",
+              "text": "Hm"
+            },
+            {
+              "id": "b156",
+              "kind": "text",
+              "text": "One"
+            },
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b157",
+              "kind": "text",
+              "text": ""
+            },
+            {
+              "id": "b158",
+              "kind": "text",
+              "text": "  "
+            },
+            {
+              "id": "b159",
+              "kind": "text",
+              "text": "Two\n"
+            },
+            {
+              "id": "b160",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ]
+            },
+            {
+              "id": "b161",
+              "kind": "error",
+              "message": "Lost."
+            }
+          ]
+        ]
+      }
+    ]
+  }
+]

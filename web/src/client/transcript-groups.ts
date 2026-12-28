@@ -12,7 +12,7 @@ import {
   WORDED_STOP_KINDS,
 } from '@theoremjs/agents/interface';
 import type { JsonObject } from '@theoremjs/agents/kernel';
-import { humanize } from '@theoremjs/web/client';
+import { humanize } from './shaped-data.ts';
 
 /** What a reply or a called agent used: its tokens, and its cost when the provider gave one. */
 export type TurnUsage = { total: number; cost?: { usd: number; partial?: true } };

@@ -184,7 +184,7 @@ await chat.submit({ text: 'Verify container MSKU9012345.' });
 
 ## Related Guides
 
-* **[Headless React Hooks](7-2-react-hooks.md)**: Consuming web transports in React via `useTheoremChat` and `useLiveSessionClient`.
+* **[Headless React Hooks](7-2-react-hooks.md)**: Consuming web transports in React via `useTheoremChat` and `useLiveCall`.
 * **[Profiles & Contract](2-1-profiles.md)**: Universal profile structure, inputs, and model bindings.
 * **[Provider Checkpoints & State](5-4-provider-checkpoints.md)**: Dual-layer history persistence and native checkpoints.
 * **[Tool Permissions & Gates](3-2-tool-gates.md)**: Lifecycle of paused tool calls and user approval workflows.

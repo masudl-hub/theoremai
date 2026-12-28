@@ -14,6 +14,14 @@
     "tests/interface/**/*.ts",
     "tests/react/**/*.ts",
     "tests/web/**/*.ts",
+    // `deno task scenarios` runs it.
+    "tests/scenarios/build.ts",
+    // `deno run -A tests/scenarios/random-cli.ts` runs it.
+    "tests/scenarios/random-cli.ts",
+    // `deno task swift:core` bundles these.
+    "swift/core/start.ts",
+    "swift/runner/play.ts",
+    "swift/runner/shims.ts",
     "tests/fixtures/**/*.ts",
     "tests/cassettes/**/*.ts",
     "tests/fixtures/**/*.js",
@@ -99,7 +107,20 @@
     // The guardrails bench sends each text to the kernel boundary the probe would, and scripts/ is ignored.
     { "file": "studio/guardrail-probe.ts", "exports": ["PROBE_READS"] },
     // The bench scores with the same test of a row the Health view reads rows by.
-    { "file": "studio/guardrail-bench.ts", "exports": ["holdsTarget", "isScoredFor"] }
+    { "file": "studio/guardrail-bench.ts", "exports": ["holdsTarget", "isScoredFor"] },
+    // scripts/gen-swift-wire.ts writes the Swift types from these, and scripts/ is ignored.
+    {
+      "file": "web/src/client/transport.ts",
+      "exports": [
+        "NOTIFY_LINES",
+        "conversationLineSchema",
+        "conversationViewSchema",
+        "theoremEarlierPageSchema",
+        "theoremRewoundSchema",
+        "theoremSteerReplySchema"
+      ]
+    },
+    { "file": "web/src/client/live-messages.ts", "exports": ["LIVE_SERVER_ENVELOPES"] }
   ],
   "ignorePatterns": [
     "node_modules/**",

@@ -1,0 +1,1706 @@
+[
+  {
+    "name": "what each event of a tool does to the call on show",
+    "calls": [
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "gate",
+              "gate": {
+                "kind": "confirmation",
+                "tool": "look_up",
+                "permission": "always_confirm"
+              }
+            }
+          },
+          {
+            "gateCallId": {
+              "$undefined": true
+            },
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "complete",
+              "output": 1
+            }
+          },
+          {
+            "gateCallId": {
+              "$undefined": true
+            },
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "error",
+              "failure": {
+                "code": "x",
+                "kind": "network",
+                "message": "down",
+                "error": "Lost."
+              }
+            }
+          },
+          {
+            "gateCallId": {
+              "$undefined": true
+            },
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "cancel"
+            }
+          },
+          {
+            "gateCallId": {
+              "$undefined": true
+            },
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "running"
+            }
+          },
+          {
+            "gateCallId": {
+              "$undefined": true
+            },
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "background",
+              "readBack": "Running."
+            }
+          },
+          {
+            "gateCallId": {
+              "$undefined": true
+            },
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c2",
+              "operationId": "op-c2",
+              "name": "look_up",
+              "at": 1,
+              "phase": "cancel"
+            }
+          },
+          {
+            "gateCallId": {
+              "$undefined": true
+            },
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "running",
+              "activity": "Looking"
+            }
+          },
+          {
+            "gateCallId": {
+              "$undefined": true
+            },
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "running",
+              "activity": ""
+            }
+          },
+          {
+            "gateCallId": {
+              "$undefined": true
+            },
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "error",
+              "failure": {
+                "code": "x",
+                "kind": "network",
+                "message": "secret detail"
+              }
+            }
+          },
+          {
+            "gateCallId": {
+              "$undefined": true
+            },
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "arguments": {}
+            }
+          },
+          {
+            "gateCallId": {
+              "$undefined": true
+            },
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          },
+          {
+            "gateCallId": {
+              "$undefined": true
+            },
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "text",
+            "text": "x"
+          },
+          {
+            "gateCallId": {
+              "$undefined": true
+            },
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "while a call waits for an answer, only its own end takes it away",
+    "why": "A question that closes by itself is answered by no one.",
+    "calls": [
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "gate",
+              "gate": {
+                "kind": "confirmation",
+                "tool": "look_up",
+                "permission": "always_confirm"
+              }
+            }
+          },
+          {
+            "gateCallId": "c1",
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "complete",
+              "output": 1
+            }
+          },
+          {
+            "gateCallId": "c1",
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "error",
+              "failure": {
+                "code": "x",
+                "kind": "network",
+                "message": "down",
+                "error": "Lost."
+              }
+            }
+          },
+          {
+            "gateCallId": "c1",
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "cancel"
+            }
+          },
+          {
+            "gateCallId": "c1",
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "running"
+            }
+          },
+          {
+            "gateCallId": "c1",
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "background",
+              "readBack": "Running."
+            }
+          },
+          {
+            "gateCallId": "c1",
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c2",
+              "operationId": "op-c2",
+              "name": "look_up",
+              "at": 1,
+              "phase": "cancel"
+            }
+          },
+          {
+            "gateCallId": "c1",
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "running",
+              "activity": "Looking"
+            }
+          },
+          {
+            "gateCallId": "c1",
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "running",
+              "activity": ""
+            }
+          },
+          {
+            "gateCallId": "c1",
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "at": 1,
+              "phase": "error",
+              "failure": {
+                "code": "x",
+                "kind": "network",
+                "message": "secret detail"
+              }
+            }
+          },
+          {
+            "gateCallId": "c1",
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "look_up",
+              "arguments": {}
+            }
+          },
+          {
+            "gateCallId": "c1",
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          },
+          {
+            "gateCallId": "c1",
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      },
+      {
+        "call": "applyLiveTurnToolEvent",
+        "args": [
+          {
+            "type": "text",
+            "text": "x"
+          },
+          {
+            "gateCallId": "c1",
+            "withdrawGate": {
+              "$told": "withdrawGate"
+            },
+            "clearInterim": {
+              "$told": "clearInterim"
+            },
+            "clearActiveTool": {
+              "$told": "clearActiveTool"
+            },
+            "reportFailure": {
+              "$told": "reportFailure"
+            },
+            "setActiveTool": {
+              "$told": "setActiveTool"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a tool keeps its words through its later phases, and another tool does not get them",
+    "calls": [
+      {
+        "call": "nextActiveTool",
+        "args": [
+          null,
+          {
+            "name": "a"
+          }
+        ]
+      },
+      {
+        "call": "nextActiveTool",
+        "args": [
+          null,
+          {
+            "name": "b"
+          }
+        ]
+      },
+      {
+        "call": "nextActiveTool",
+        "args": [
+          null,
+          {
+            "name": "a",
+            "activity": "New"
+          }
+        ]
+      },
+      {
+        "call": "nextActiveTool",
+        "args": [
+          null,
+          {
+            "name": "b",
+            "activity": ""
+          }
+        ]
+      },
+      {
+        "call": "nextActiveTool",
+        "args": [
+          {
+            "name": "a"
+          },
+          {
+            "name": "a"
+          }
+        ]
+      },
+      {
+        "call": "nextActiveTool",
+        "args": [
+          {
+            "name": "a"
+          },
+          {
+            "name": "b"
+          }
+        ]
+      },
+      {
+        "call": "nextActiveTool",
+        "args": [
+          {
+            "name": "a"
+          },
+          {
+            "name": "a",
+            "activity": "New"
+          }
+        ]
+      },
+      {
+        "call": "nextActiveTool",
+        "args": [
+          {
+            "name": "a"
+          },
+          {
+            "name": "b",
+            "activity": ""
+          }
+        ]
+      },
+      {
+        "call": "nextActiveTool",
+        "args": [
+          {
+            "name": "a",
+            "activity": "Looking"
+          },
+          {
+            "name": "a"
+          }
+        ]
+      },
+      {
+        "call": "nextActiveTool",
+        "args": [
+          {
+            "name": "a",
+            "activity": "Looking"
+          },
+          {
+            "name": "b"
+          }
+        ]
+      },
+      {
+        "call": "nextActiveTool",
+        "args": [
+          {
+            "name": "a",
+            "activity": "Looking"
+          },
+          {
+            "name": "a",
+            "activity": "New"
+          }
+        ]
+      },
+      {
+        "call": "nextActiveTool",
+        "args": [
+          {
+            "name": "a",
+            "activity": "Looking"
+          },
+          {
+            "name": "b",
+            "activity": ""
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "where a point of a frame shows in the preview",
+    "calls": [
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0,
+            "y": 0
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 900,
+            "aspectRatio": 1,
+            "fit": "cover",
+            "mirrored": false
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 1,
+            "y": 1
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 900,
+            "aspectRatio": 1,
+            "fit": "cover",
+            "mirrored": false
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0.5,
+            "y": 0.5
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 900,
+            "aspectRatio": 1,
+            "fit": "cover",
+            "mirrored": false
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0.25,
+            "y": 0.9
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 900,
+            "aspectRatio": 1,
+            "fit": "cover",
+            "mirrored": false
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0,
+            "y": 0
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 900,
+            "aspectRatio": 1,
+            "fit": "contain",
+            "mirrored": false
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 1,
+            "y": 1
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 900,
+            "aspectRatio": 1,
+            "fit": "contain",
+            "mirrored": false
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0.5,
+            "y": 0.5
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 900,
+            "aspectRatio": 1,
+            "fit": "contain",
+            "mirrored": false
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0.25,
+            "y": 0.9
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 900,
+            "aspectRatio": 1,
+            "fit": "contain",
+            "mirrored": false
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0,
+            "y": 0
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 900,
+            "aspectRatio": 1,
+            "fit": "cover",
+            "mirrored": true
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 1,
+            "y": 1
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 900,
+            "aspectRatio": 1,
+            "fit": "cover",
+            "mirrored": true
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0.5,
+            "y": 0.5
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 900,
+            "aspectRatio": 1,
+            "fit": "cover",
+            "mirrored": true
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0.25,
+            "y": 0.9
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 900,
+            "aspectRatio": 1,
+            "fit": "cover",
+            "mirrored": true
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0,
+            "y": 0
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 900,
+            "aspectRatio": 3,
+            "fit": "cover",
+            "mirrored": false
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 1,
+            "y": 1
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 900,
+            "aspectRatio": 3,
+            "fit": "cover",
+            "mirrored": false
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0.5,
+            "y": 0.5
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 900,
+            "aspectRatio": 3,
+            "fit": "cover",
+            "mirrored": false
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0.25,
+            "y": 0.9
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 900,
+            "aspectRatio": 3,
+            "fit": "cover",
+            "mirrored": false
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0,
+            "y": 0
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 900,
+            "aspectRatio": 3,
+            "fit": "contain",
+            "mirrored": true
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 1,
+            "y": 1
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 900,
+            "aspectRatio": 3,
+            "fit": "contain",
+            "mirrored": true
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0.5,
+            "y": 0.5
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 900,
+            "aspectRatio": 3,
+            "fit": "contain",
+            "mirrored": true
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0.25,
+            "y": 0.9
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 900,
+            "aspectRatio": 3,
+            "fit": "contain",
+            "mirrored": true
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0,
+            "y": 0
+          },
+          {
+            "frameWidth": 0,
+            "frameHeight": 900,
+            "aspectRatio": 1,
+            "fit": "cover",
+            "mirrored": false
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 1,
+            "y": 1
+          },
+          {
+            "frameWidth": 0,
+            "frameHeight": 900,
+            "aspectRatio": 1,
+            "fit": "cover",
+            "mirrored": false
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0.5,
+            "y": 0.5
+          },
+          {
+            "frameWidth": 0,
+            "frameHeight": 900,
+            "aspectRatio": 1,
+            "fit": "cover",
+            "mirrored": false
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0.25,
+            "y": 0.9
+          },
+          {
+            "frameWidth": 0,
+            "frameHeight": 900,
+            "aspectRatio": 1,
+            "fit": "cover",
+            "mirrored": false
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0,
+            "y": 0
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 0,
+            "aspectRatio": 1,
+            "fit": "cover",
+            "mirrored": false
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 1,
+            "y": 1
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 0,
+            "aspectRatio": 1,
+            "fit": "cover",
+            "mirrored": false
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0.5,
+            "y": 0.5
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 0,
+            "aspectRatio": 1,
+            "fit": "cover",
+            "mirrored": false
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0.25,
+            "y": 0.9
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": 0,
+            "aspectRatio": 1,
+            "fit": "cover",
+            "mirrored": false
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0,
+            "y": 0
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": -1,
+            "aspectRatio": 1,
+            "fit": "cover",
+            "mirrored": true
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 1,
+            "y": 1
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": -1,
+            "aspectRatio": 1,
+            "fit": "cover",
+            "mirrored": true
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0.5,
+            "y": 0.5
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": -1,
+            "aspectRatio": 1,
+            "fit": "cover",
+            "mirrored": true
+          }
+        ]
+      },
+      {
+        "call": "liveFramePointInPreview",
+        "args": [
+          {
+            "x": 0.25,
+            "y": 0.9
+          },
+          {
+            "frameWidth": 1600,
+            "frameHeight": -1,
+            "aspectRatio": 1,
+            "fit": "cover",
+            "mirrored": true
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a call that cannot run is refused before it starts",
+    "calls": [
+      {
+        "call": "checkLiveCallInput",
+        "args": [
+          {
+            "iface": {
+              "$iface": "liveVoice"
+            }
+          }
+        ]
+      },
+      {
+        "call": "checkLiveCallInput",
+        "args": [
+          {
+            "iface": {
+              "$iface": "liveVoice"
+            },
+            "video": {
+              "frameIntervalMs": 1000
+            }
+          }
+        ]
+      },
+      {
+        "call": "checkLiveCallInput",
+        "args": [
+          {
+            "iface": {
+              "$iface": "liveVoice"
+            },
+            "video": {
+              "frameIntervalMs": 0
+            }
+          }
+        ]
+      },
+      {
+        "call": "checkLiveCallInput",
+        "args": [
+          {
+            "iface": {
+              "$iface": "liveVoice"
+            },
+            "video": {
+              "frameIntervalMs": {
+                "$number": "NaN"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "checkLiveCallInput",
+        "args": [
+          {
+            "iface": {
+              "$iface": "liveVoice"
+            },
+            "video": {
+              "frameIntervalMs": 1000,
+              "quality": 2
+            }
+          }
+        ]
+      },
+      {
+        "call": "checkLiveCallInput",
+        "args": [
+          {
+            "iface": {
+              "$iface": "liveVideo"
+            }
+          }
+        ]
+      },
+      {
+        "call": "checkLiveCallInput",
+        "args": [
+          {
+            "iface": {
+              "$iface": "liveVideo"
+            },
+            "video": {
+              "frameIntervalMs": 1000
+            }
+          }
+        ]
+      },
+      {
+        "call": "checkLiveCallInput",
+        "args": [
+          {
+            "iface": {
+              "$iface": "liveVideo"
+            },
+            "video": {
+              "frameIntervalMs": 0
+            }
+          }
+        ]
+      },
+      {
+        "call": "checkLiveCallInput",
+        "args": [
+          {
+            "iface": {
+              "$iface": "liveVideo"
+            },
+            "video": {
+              "frameIntervalMs": {
+                "$number": "NaN"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "checkLiveCallInput",
+        "args": [
+          {
+            "iface": {
+              "$iface": "liveVideo"
+            },
+            "video": {
+              "frameIntervalMs": 1000,
+              "quality": 2
+            }
+          }
+        ]
+      }
+    ]
+  }
+]

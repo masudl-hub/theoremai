@@ -20,28 +20,26 @@ export type {
   PageToolResult,
   PageTools,
 } from '@theoremjs/web/client';
-export { prepareLiveAudio } from '@theoremjs/web/client';
 export {
+  type LiveCallInput,
   type LiveCaptionLine,
+  type LiveFacingMode,
   type LiveFinishedStep,
   type LiveLineRef,
-  liveCaptionLines,
-} from './client/live/live-captions.ts';
-export type {
-  LiveFacingMode,
-  LiveVideoFrame,
-  LiveVideoOptions,
-} from './client/live/live-video.ts';
-export {
+  type LiveStartOptions,
   type LiveVideoFit,
-  type LiveVideoOverlay,
-  type LiveVideoView,
+  type LiveVideoFrame,
+  type LiveVideoOptions,
+  liveCaptionLines,
   liveFramePointInPreview,
+  prepareLiveAudio,
+} from '@theoremjs/web/client';
+export type {
+  LiveVideoOverlay,
+  LiveVideoView,
 } from './client/live/live-video-view.ts';
 export {
   type LiveCall,
-  type LiveCallInput,
-  type LiveStartOptions,
   useLiveCall,
 } from './components/live/use-live-call.ts';
 export {

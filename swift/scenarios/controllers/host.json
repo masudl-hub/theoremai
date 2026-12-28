@@ -1,0 +1,2474 @@
+[
+  {
+    "name": "a host describes its tools once someone follows",
+    "endpoint": "/api/host",
+    "make": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createHostController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "expect": {
+          "sent": {
+            "describe": {
+              "$absent": true
+            }
+          },
+          "state": {
+            "calls": []
+          }
+        }
+      },
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "describe",
+        "json": {
+          "interface": {
+            "type": "host",
+            "id": "tools",
+            "tools": [
+              {
+                "name": "lookup",
+                "description": "Looks up",
+                "kind": "function",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object"
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "iface": {
+              "type": "host",
+              "id": "tools",
+              "tools": [
+                {
+                  "name": "lookup",
+                  "description": "Looks up",
+                  "kind": "function",
+                  "access": "read-only",
+                  "permission": "auto",
+                  "inputSchema": {
+                    "type": "object"
+                  },
+                  "outputSchema": {
+                    "type": "object"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a host that is down says why, and another is asked in its place",
+    "endpoint": "/api/host",
+    "make": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createHostController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "describe",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "describeFailure": {
+              "errorKind": "unavailable"
+            }
+          }
+        }
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t2"
+            }
+          }
+        ]
+      },
+      {
+        "host": "two",
+        "json": {
+          "interface": {
+            "type": "host",
+            "id": "second",
+            "tools": [
+              {
+                "name": "lookup",
+                "description": "Looks up",
+                "kind": "function",
+                "access": "read-only",
+                "permission": "auto",
+                "inputSchema": {
+                  "type": "object"
+                },
+                "outputSchema": {
+                  "type": "object"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "describeFailure": null,
+            "iface": {
+              "type": "host",
+              "id": "second",
+              "tools": [
+                {
+                  "name": "lookup",
+                  "description": "Looks up",
+                  "kind": "function",
+                  "access": "read-only",
+                  "permission": "auto",
+                  "inputSchema": {
+                    "type": "object"
+                  },
+                  "outputSchema": {
+                    "type": "object"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t2"
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "two": {
+              "$size": 1
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call shows each step it streams, its progress and its answer",
+    "endpoint": "/api/host",
+    "make": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createHostController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "run",
+        "args": [
+          "lookup",
+          {
+            "q": 1
+          }
+        ],
+        "as": "r"
+      },
+      {
+        "expect": {
+          "state": {
+            "calls": [
+              {
+                "id": {
+                  "$any": true
+                },
+                "name": "lookup",
+                "input": {
+                  "q": 1
+                },
+                "isRunning": true,
+                "events": [],
+                "call": null,
+                "failure": null,
+                "elapsedMs": null,
+                "startedAt": 1767225600000
+              }
+            ]
+          },
+          "results": {
+            "r": {
+              "value": {
+                "$from": "state.calls.0.id"
+              }
+            }
+          },
+          "sent": {
+            "call": [
+              {
+                "body": {
+                  "name": "lookup",
+                  "input": {
+                    "q": 1
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "call",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "arguments": {
+                "q": 1
+              }
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "at": 1,
+              "phase": "running"
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "calls": [
+              {
+                "call": {
+                  "state": {
+                    "phase": "running"
+                  }
+                },
+                "events": {
+                  "$size": 2
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "call",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "at": 1,
+              "phase": "progress",
+              "data": {
+                "n": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "calls": [
+              {
+                "progress": {
+                  "n": 1
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "clock": 70
+      },
+      {
+        "host": "call",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "at": 1,
+              "phase": "complete",
+              "output": {
+                "ok": true
+              }
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "calls": [
+              {
+                "isRunning": false,
+                "elapsedMs": 70,
+                "progress": {
+                  "n": 1
+                },
+                "call": {
+                  "state": {
+                    "phase": "complete",
+                    "output": {
+                      "ok": true
+                    }
+                  }
+                },
+                "failure": null
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "calls run side by side, the newest first, and each keeps its own events",
+    "endpoint": "/api/host",
+    "make": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createHostController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "run",
+        "args": ["lookup", 1]
+      },
+      {
+        "do": "run",
+        "args": ["lookup", 2]
+      },
+      {
+        "expect": {
+          "state": {
+            "calls": [
+              {
+                "input": 2
+              },
+              {
+                "input": 1
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "call",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "a",
+              "operationId": "op-a",
+              "name": "lookup",
+              "arguments": {
+                "q": 1
+              }
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true,
+        "nth": 0
+      },
+      {
+        "expect": {
+          "state": {
+            "calls": [
+              {
+                "isRunning": true,
+                "events": []
+              },
+              {
+                "isRunning": false,
+                "events": {
+                  "$size": 2
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "call",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "b",
+              "operationId": "op-b",
+              "name": "lookup",
+              "arguments": {
+                "q": 1
+              }
+            }
+          }
+        ],
+        "nth": 1
+      },
+      {
+        "expect": {
+          "state": {
+            "calls": [
+              {
+                "events": {
+                  "$size": 1
+                }
+              },
+              {
+                "events": {
+                  "$size": 2
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call the host refuses, or that is cut, fails with what it had",
+    "endpoint": "/api/host",
+    "make": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createHostController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "run",
+        "args": [
+          "lookup",
+          {
+            "q": 1
+          }
+        ],
+        "as": "r"
+      },
+      {
+        "host": "call",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "calls": [
+              {
+                "isRunning": false,
+                "failure": {
+                  "errorKind": "unavailable"
+                },
+                "events": [],
+                "elapsedMs": 0
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "run",
+        "args": [
+          "lookup",
+          {
+            "q": 1
+          }
+        ],
+        "as": "r"
+      },
+      {
+        "host": "call",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "arguments": {
+                "q": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "host": "call",
+        "fail": "network lost"
+      },
+      {
+        "expect": {
+          "state": {
+            "calls": [
+              {
+                "isRunning": false,
+                "failure": {
+                  "errorKind": "network"
+                },
+                "events": {
+                  "$size": 1
+                }
+              },
+              {}
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a step this client does not know, or cannot read, is left out of the call",
+    "endpoint": "/api/host",
+    "make": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createHostController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "run",
+        "args": [
+          "lookup",
+          {
+            "q": 1
+          }
+        ],
+        "as": "r"
+      },
+      {
+        "host": "call",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "arguments": {
+                "q": 1
+              }
+            }
+          },
+          {
+            "type": "novel",
+            "x": 1
+          },
+          {
+            "type": "tool",
+            "tool": 7
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "at": 1,
+              "phase": "complete",
+              "output": 1
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "calls": [
+              {
+                "events": {
+                  "$size": 3
+                },
+                "failure": null,
+                "call": {
+                  "state": {
+                    "phase": "complete"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a stopped call keeps what it streamed, and is no failure",
+    "endpoint": "/api/host",
+    "make": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createHostController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "run",
+        "args": [
+          "lookup",
+          {
+            "q": 1
+          }
+        ],
+        "as": "r"
+      },
+      {
+        "host": "call",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "arguments": {
+                "q": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "do": "cancel",
+        "args": [
+          {
+            "$kept": "state.calls.0.id"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "calls": [
+              {
+                "isRunning": false,
+                "failure": null,
+                "events": {
+                  "$size": 1
+                }
+              }
+            ]
+          },
+          "sent": {
+            "call": [
+              {
+                "aborted": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "cancel",
+        "args": [
+          {
+            "$kept": "state.calls.0.id"
+          }
+        ]
+      },
+      {
+        "do": "cancel",
+        "args": ["no-such-call"]
+      },
+      {
+        "expect": {
+          "state": {
+            "calls": [
+              {
+                "isRunning": false
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "every call stops at once",
+    "endpoint": "/api/host",
+    "make": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createHostController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "run",
+        "args": ["lookup", 1]
+      },
+      {
+        "do": "run",
+        "args": ["lookup", 2]
+      },
+      {
+        "do": "cancelAll"
+      },
+      {
+        "expect": {
+          "state": {
+            "calls": [
+              {
+                "isRunning": false
+              },
+              {
+                "isRunning": false
+              }
+            ]
+          },
+          "sent": {
+            "call": [
+              {
+                "aborted": true
+              },
+              {
+                "aborted": true
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an approval goes to the gate, and the call goes on",
+    "endpoint": "/api/host",
+    "make": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createHostController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "run",
+        "args": [
+          "lookup",
+          {
+            "q": 1
+          }
+        ],
+        "as": "r"
+      },
+      {
+        "host": "call",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "arguments": {
+                "q": 1
+              }
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "at": 1,
+              "phase": "gate",
+              "gate": {
+                "kind": "permission",
+                "tool": "lookup",
+                "permission": "always_confirm"
+              }
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "gate"
+            },
+            "tools": {
+              "builtins": [],
+              "gated": ["lookup"],
+              "visible": ["lookup"],
+              "executable": ["lookup"],
+              "wire": []
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "calls": [
+              {
+                "isRunning": false,
+                "call": {
+                  "state": {
+                    "phase": "gate"
+                  }
+                },
+                "answering": null
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "answer",
+        "args": [
+          {
+            "$kept": "state.calls.0.id"
+          },
+          {
+            "action": "allow"
+          }
+        ],
+        "as": "a"
+      },
+      {
+        "expect": {
+          "state": {
+            "calls": [
+              {
+                "answering": "allow",
+                "isRunning": true
+              }
+            ]
+          },
+          "sent": {
+            "invoke": [
+              {
+                "body": {
+                  "gateId": "c1",
+                  "operationId": "op-c1",
+                  "decision": "approve",
+                  "replay": {
+                    "$absent": true
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "clock": 30
+      },
+      {
+        "host": "invoke",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "at": 1,
+              "phase": "complete",
+              "output": 1
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "calls": [
+              {
+                "answering": null,
+                "isRunning": false,
+                "elapsedMs": 30,
+                "call": {
+                  "state": {
+                    "phase": "complete"
+                  }
+                }
+              }
+            ]
+          },
+          "results": {
+            "a": {
+              "$any": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a refusal goes to the gate with no secret",
+    "endpoint": "/api/host",
+    "make": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createHostController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "run",
+        "args": [
+          "lookup",
+          {
+            "q": 1
+          }
+        ],
+        "as": "r"
+      },
+      {
+        "host": "call",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "arguments": {
+                "q": 1
+              }
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "at": 1,
+              "phase": "gate",
+              "gate": {
+                "kind": "permission",
+                "tool": "lookup",
+                "permission": "always_confirm"
+              }
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "gate"
+            },
+            "tools": {
+              "builtins": [],
+              "gated": ["lookup"],
+              "visible": ["lookup"],
+              "executable": ["lookup"],
+              "wire": []
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "do": "answer",
+        "args": [
+          {
+            "$kept": "state.calls.0.id"
+          },
+          {
+            "action": "deny"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "invoke": [
+              {
+                "body": {
+                  "decision": "deny",
+                  "secret": {
+                    "$absent": true
+                  }
+                }
+              }
+            ]
+          },
+          "state": {
+            "calls": [
+              {
+                "answering": "deny"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a key a person types goes to the gate, and is not in the state",
+    "why": "A key in the state is a key on the screen and in each log of it.",
+    "endpoint": "/api/host",
+    "make": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createHostController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "run",
+        "args": [
+          "lookup",
+          {
+            "q": 1
+          }
+        ],
+        "as": "r"
+      },
+      {
+        "host": "call",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "arguments": {
+                "q": 1
+              }
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "at": 1,
+              "phase": "gate",
+              "gate": {
+                "kind": "permission",
+                "tool": "lookup",
+                "permission": "always_confirm"
+              }
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "gate"
+            },
+            "tools": {
+              "builtins": [],
+              "gated": ["lookup"],
+              "visible": ["lookup"],
+              "executable": ["lookup"],
+              "wire": []
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "do": "answer",
+        "args": [
+          {
+            "$kept": "state.calls.0.id"
+          },
+          {
+            "action": "auth",
+            "secret": "key-123"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "invoke": [
+              {
+                "body": {
+                  "decision": "approve",
+                  "secret": "key-123"
+                }
+              }
+            ]
+          },
+          "state": {
+            "calls": [
+              {
+                "answering": "auth"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a second press on a gate sends one answer",
+    "endpoint": "/api/host",
+    "make": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createHostController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "run",
+        "args": [
+          "lookup",
+          {
+            "q": 1
+          }
+        ],
+        "as": "r"
+      },
+      {
+        "host": "call",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "arguments": {
+                "q": 1
+              }
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "at": 1,
+              "phase": "gate",
+              "gate": {
+                "kind": "permission",
+                "tool": "lookup",
+                "permission": "always_confirm"
+              }
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "gate"
+            },
+            "tools": {
+              "builtins": [],
+              "gated": ["lookup"],
+              "visible": ["lookup"],
+              "executable": ["lookup"],
+              "wire": []
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "together": [
+          {
+            "do": "answer",
+            "args": [
+              {
+                "$kept": "state.calls.0.id"
+              },
+              {
+                "action": "allow"
+              }
+            ]
+          },
+          {
+            "do": "answer",
+            "args": [
+              {
+                "$kept": "state.calls.0.id"
+              },
+              {
+                "action": "deny"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "invoke": {
+              "$size": 1
+            }
+          },
+          "state": {
+            "calls": [
+              {
+                "answering": "allow"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an answer with no gate, or to no call, does nothing",
+    "endpoint": "/api/host",
+    "make": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createHostController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "run",
+        "args": [
+          "lookup",
+          {
+            "q": 1
+          }
+        ],
+        "as": "r"
+      },
+      {
+        "do": "answer",
+        "args": [
+          {
+            "$kept": "state.calls.0.id"
+          },
+          {
+            "action": "allow"
+          }
+        ],
+        "as": "a"
+      },
+      {
+        "host": "call",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "arguments": {
+                "q": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "do": "answer",
+        "args": [
+          {
+            "$kept": "state.calls.0.id"
+          },
+          {
+            "action": "allow"
+          }
+        ]
+      },
+      {
+        "host": "call",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "at": 1,
+              "phase": "complete",
+              "output": 1
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "do": "answer",
+        "args": [
+          {
+            "$kept": "state.calls.0.id"
+          },
+          {
+            "action": "allow"
+          }
+        ]
+      },
+      {
+        "do": "answer",
+        "args": [
+          "no-such-call",
+          {
+            "action": "allow"
+          }
+        ],
+        "as": "b"
+      },
+      {
+        "expect": {
+          "sent": {
+            "invoke": {
+              "$absent": true
+            }
+          },
+          "results": {
+            "a": {
+              "$any": true
+            },
+            "b": {
+              "$any": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an answer that fails leaves the gate open, to answer again",
+    "endpoint": "/api/host",
+    "make": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createHostController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "run",
+        "args": [
+          "lookup",
+          {
+            "q": 1
+          }
+        ],
+        "as": "r"
+      },
+      {
+        "host": "call",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "arguments": {
+                "q": 1
+              }
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "at": 1,
+              "phase": "gate",
+              "gate": {
+                "kind": "permission",
+                "tool": "lookup",
+                "permission": "always_confirm"
+              }
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "gate"
+            },
+            "tools": {
+              "builtins": [],
+              "gated": ["lookup"],
+              "visible": ["lookup"],
+              "executable": ["lookup"],
+              "wire": []
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "do": "answer",
+        "args": [
+          {
+            "$kept": "state.calls.0.id"
+          },
+          {
+            "action": "allow"
+          }
+        ]
+      },
+      {
+        "host": "invoke",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "calls": [
+              {
+                "answering": null,
+                "failure": {
+                  "errorKind": "unavailable"
+                },
+                "call": {
+                  "state": {
+                    "phase": "gate"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "answer",
+        "args": [
+          {
+            "$kept": "state.calls.0.id"
+          },
+          {
+            "action": "allow"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "invoke": {
+              "$size": 2
+            }
+          },
+          "state": {
+            "calls": [
+              {
+                "failure": null,
+                "answering": "allow"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an answer can be stopped, and the gate stays open",
+    "endpoint": "/api/host",
+    "make": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createHostController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "run",
+        "args": [
+          "lookup",
+          {
+            "q": 1
+          }
+        ],
+        "as": "r"
+      },
+      {
+        "host": "call",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "arguments": {
+                "q": 1
+              }
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "at": 1,
+              "phase": "gate",
+              "gate": {
+                "kind": "permission",
+                "tool": "lookup",
+                "permission": "always_confirm"
+              }
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "gate"
+            },
+            "tools": {
+              "builtins": [],
+              "gated": ["lookup"],
+              "visible": ["lookup"],
+              "executable": ["lookup"],
+              "wire": []
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "do": "answer",
+        "args": [
+          {
+            "$kept": "state.calls.0.id"
+          },
+          {
+            "action": "allow"
+          }
+        ]
+      },
+      {
+        "do": "cancel",
+        "args": [
+          {
+            "$kept": "state.calls.0.id"
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "calls": [
+              {
+                "answering": null,
+                "failure": null,
+                "isRunning": false,
+                "call": {
+                  "state": {
+                    "phase": "gate"
+                  }
+                }
+              }
+            ]
+          },
+          "sent": {
+            "invoke": [
+              {
+                "aborted": true
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a page tool of the host runs here, and its answer goes back",
+    "endpoint": "/api/host",
+    "make": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createHostController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            },
+            "pageTools": {
+              "$pageTools": {
+                "lookup": {
+                  "output": {
+                    "here": true
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "run",
+        "args": [
+          "lookup",
+          {
+            "q": 1
+          }
+        ],
+        "as": "r"
+      },
+      {
+        "host": "call",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "arguments": {
+                "q": 1
+              }
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "at": 1,
+              "phase": "dispatch",
+              "grantId": "g1",
+              "arguments": {
+                "q": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "told": {
+            "pageTool": [
+              {
+                "$any": true
+              }
+            ]
+          },
+          "sent": {
+            "page-result": [
+              {
+                "body": {
+                  "callId": "c1",
+                  "operationId": "op-c1",
+                  "grantId": "g1",
+                  "page": {
+                    "output": {
+                      "here": true
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "new page tools answer from the next call on",
+    "endpoint": "/api/host",
+    "make": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createHostController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "update",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            },
+            "pageTools": {
+              "$pageTools": {
+                "lookup": {
+                  "output": 1
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "do": "run",
+        "args": [
+          "lookup",
+          {
+            "q": 1
+          }
+        ],
+        "as": "r"
+      },
+      {
+        "host": "call",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "arguments": {
+                "q": 1
+              }
+            }
+          },
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "at": 1,
+              "phase": "dispatch",
+              "grantId": "g1",
+              "arguments": {
+                "q": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "page-result": [
+              {
+                "body": {
+                  "page": {
+                    "output": 1
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "calls stay when the host changes, and go on with the host they began on",
+    "endpoint": "/api/host",
+    "make": [
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHostTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/host/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createHostController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "run",
+        "args": [
+          "lookup",
+          {
+            "q": 1
+          }
+        ],
+        "as": "r"
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t2"
+            }
+          }
+        ]
+      },
+      {
+        "host": "call",
+        "lines": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "arguments": {
+                "q": 1
+              }
+            }
+          },
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ],
+        "end": true
+      },
+      {
+        "expect": {
+          "state": {
+            "calls": [
+              {
+                "isRunning": false,
+                "events": {
+                  "$size": 2
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "run",
+        "args": ["lookup", 2]
+      },
+      {
+        "expect": {
+          "sent": {
+            "two/call": {
+              "$size": 1
+            },
+            "call": {
+              "$size": 1
+            }
+          },
+          "state": {
+            "calls": {
+              "$size": 2
+            }
+          }
+        }
+      }
+    ]
+  }
+]

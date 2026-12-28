@@ -3,17 +3,17 @@
 import { assertEquals, assertInstanceOf, assertThrows } from '@std/assert';
 import { labelText, TheoremError, type ToolGate, type TurnEvent } from '../../mod.ts';
 import {
-  applyLiveTurnToolEvent,
-  type LiveActiveTool,
-  nextActiveTool,
-} from '../../react/src/client/live/apply-live-turn-tool-event.ts';
-import {
   float32Rms,
   float32RmsToLevel,
   INPUT_LEVEL_GAIN,
   timeDomainBytesToLevel,
 } from '../../web/src/client/audio-level.ts';
 import { clientFailure } from '../../web/src/client/failure.ts';
+import {
+  applyLiveTurnToolEvent,
+  type LiveActiveTool,
+  nextActiveTool,
+} from '../../web/src/client/live/apply-live-turn-tool-event.ts';
 import { pageToolMismatch } from '../../web/src/client/live/live-page-tool.ts';
 import { runLiveToolCall } from '../../web/src/client/live/run-live-tool-call.ts';
 import {

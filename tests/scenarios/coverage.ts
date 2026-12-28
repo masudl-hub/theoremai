@@ -11,7 +11,13 @@ import type { TranscriptBlock } from '../../src/interface/mod.ts';
 import type { SessionEvent, ToolCallPhase } from '../../src/kernel/turn-events.ts';
 import { TOOL_GATE_KINDS, TURN_STOP_KINDS } from '../../src/kernel/vocabulary.ts';
 import { CHAT_LINES } from '../../web/src/client/transport.ts';
-import type { ChatScenario, FunctionScenario, LiveScenario } from './format.ts';
+import type {
+  ChatScenario,
+  ControllerScenario,
+  FunctionCall,
+  FunctionScenario,
+  LiveScenario,
+} from './format.ts';
 
 type Fields = Record<string, unknown>;
 const isFields = (value: unknown): value is Fields =>
@@ -75,20 +81,71 @@ export const NOT_NAMED: Record<string, string> = {
   'ChatController.getState': 'Every `expect` and every trace reads the state through it.',
   'ChatOptions.transport': 'Every scenario runs on the real HTTP transport.',
   'TheoremTransport.traces': 'A trace feed is a developer tool on the host, not a chat request.',
+  'LiveCallController.getState':
+    'Every `expect` and every trace of a call reads the state through it.',
+  'LiveCallController.subscribe':
+    'Every scenario of a call listens, and `heard` counts what it hears.',
+  'LiveCallController.traces': 'It keeps what `onTrace` tells, which the client scenarios cover.',
+};
+
+/** What each function that makes a controller gives: its type, and the type of its state. */
+const MADE: Record<string, { controller?: string; state: string }> = {
+  createDecisionController: { controller: 'DecisionController', state: 'TheoremDecisionState' },
+  createEmbeddingController: { controller: 'EmbeddingController', state: 'TheoremEmbeddingState' },
+  createEmbeddingIndexController: {
+    controller: 'EmbeddingIndexController',
+    state: 'EmbeddingIndexState',
+  },
+  createHostController: { controller: 'HostController', state: 'TheoremHostState' },
+  createInterfaceController: { controller: 'InterfaceController', state: 'TheoremInterfaceState' },
+  createChatView: { state: 'ChatViewState' },
+  createLiveCaptionLog: { state: 'LiveCaptionLogState' },
 };
 
 const actionsOf = (steps: readonly unknown[]) => valuesOf('do', steps);
 const keysOf = (all: readonly unknown[]): Set<unknown> =>
   new Set(all.filter(isFields).flatMap((one) => Object.keys(one)));
 
+/** What the controller scenarios use of each controller, its state and its options. */
+function usedOfControllers(all: readonly ControllerScenario[]): Record<string, Set<unknown>> {
+  const used: Record<string, Set<unknown>> = {};
+  const add = (type: string, names: Iterable<unknown>) => {
+    used[type] = new Set([...(used[type] ?? []), ...names]);
+  };
+  for (const { make, steps } of all) {
+    const made = MADE[make.at(-1)?.call ?? ''];
+    if (!made) continue;
+    const states = steps.flatMap((step) => ('expect' in step ? [step.expect.state] : []));
+    const acts = [...actionsOf(steps)].map((name) => String(name).split('.')[0]);
+    add(made.state, [...keysOf(states), ...acts]);
+    if (made.controller)
+      add(made.controller, [...acts, ...(states.length > 0 ? ['getState'] : [])]);
+    if (made.controller !== 'HostController') continue;
+    const given = [...objectsIn(steps)].filter((step) => step.do === 'update');
+    add('HostControllerOptions', keysOf([...make, ...given].flatMap(({ args }) => args ?? [])));
+    add('HostCallState', keysOf(states.flatMap((state) => state?.calls ?? [])));
+  }
+  return used;
+}
+
 /** What of the client's surface no scenario uses, each as `Type.member`. */
 export function uncovered(
   members: Record<string, readonly string[]>,
   chat: { scenarios: readonly ChatScenario[]; traces: unknown },
   live: { scenarios: readonly LiveScenario[]; traces: unknown },
+  controllers: readonly ControllerScenario[],
 ): string[] {
   const chatSteps = chat.scenarios.flatMap(({ steps }) => steps);
-  const liveSteps = live.scenarios.flatMap(({ steps }) => steps);
+  const liveSteps = live.scenarios.flatMap((scenario) => (scenario.live ? scenario.steps : []));
+  const calls = live.scenarios.flatMap(({ call, steps }) => (call ? [{ call, steps }] : []));
+  const callSteps = calls.flatMap(({ steps }) => steps);
+  const callActs = [...objectsIn(callSteps)].filter((step) => typeof step.do === 'string');
+  const givenTo = (name: string) =>
+    callActs.filter((step) => step.do === name).flatMap((step) => step.args);
+  const callExpects = callSteps.flatMap((step) => ('expect' in step ? [step.expect] : []));
+  const callStates = callExpects.map(({ state }) => state);
+  const setups = [...calls.map(({ call }) => call), ...givenTo('update')].filter(isFields);
+  const toldOfCalls = keysOf(callExpects.map((expect) => expect.told));
   const told = keysOf([...valuesOf('told', chat.traces)].flat());
   const updates = [...objectsIn(chatSteps)].filter((step) => step.do === 'update');
   const expected = chatSteps.flatMap((step) => ('expect' in step ? [step.expect.state] : []));
@@ -116,6 +173,22 @@ export function uncovered(
         : []),
     ]),
     LiveSessionClient: actionsOf(liveSteps),
+    LiveCallController: new Set([
+      ...actionsOf(callSteps),
+      ...(keysOf(callExpects).has('levels') ? ['levels'] : []),
+    ]),
+    LiveCallState: keysOf(callStates),
+    LiveCaptionState: keysOf(callStates.map((state) => state?.captions)),
+    LiveCallInput: new Set([...keysOf(setups), ...toldOfCalls]),
+    LiveStartOptions: new Set([
+      ...keysOf(givenTo('start')),
+      ...(actionsOf(callSteps).has('prepareLiveAudio') ? ['audio'] : []),
+    ]),
+    LiveVideoOptions: new Set([
+      ...keysOf(setups.map(({ video }) => video)),
+      ...(toldOfCalls.has('onFrame') ? ['onFrame'] : []),
+    ]),
+    ...usedOfControllers(controllers),
     line: valuesOf('type', played),
     block: valuesOf('kind', chat.traces),
     session: valuesOf('kind', played),
@@ -150,7 +223,11 @@ export function uncovered(
 export const NOT_CALLED: Record<string, string> = {
   createChatController: 'Every chat scenario runs on the controller it makes.',
   LiveSessionClient: 'Every live scenario runs on one.',
+  createLiveCallController: 'Every live scenario of a whole call runs on the controller it makes.',
   CHAT_LINES: 'The `$lines` mark hands it to each function that reads a stream.',
+  TurnClockKeeper: 'Every chat-view scenario reads the times it keeps.',
+  startLiveVideoCapture:
+    'It draws pictures from a browser’s camera, which Swift takes from the phone’s own; the camera scenarios hold what a call does with them.',
   TheoremStreamError: '`hostError` makes each one a scenario holds.',
 };
 
@@ -158,10 +235,13 @@ export const NOT_CALLED: Record<string, string> = {
 export function uncalled(
   names: readonly string[],
   exported: Record<string, unknown>,
-  scenarios: readonly FunctionScenario[],
+  scenarios: readonly (FunctionScenario | ControllerScenario)[],
 ): string[] {
   const called = new Set(
-    scenarios.flatMap(({ calls }) => calls.filter(({ on }) => !on).map(({ call }) => call)),
+    scenarios
+      .flatMap((scenario): FunctionCall[] => ('calls' in scenario ? scenario.calls : scenario.make))
+      .filter(({ on }) => !on)
+      .map(({ call }) => call),
   );
   return names.filter(
     (name) => exported[name] !== undefined && !called.has(name) && !Object.hasOwn(NOT_CALLED, name),

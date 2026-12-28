@@ -8,11 +8,14 @@
  * @module
  */
 
+import type {
+  LiveActiveTool,
+  LiveFinishedStep,
+  TurnUsage,
+  WorkStatus,
+} from '@theoremjs/web/client';
 import { type ComposerDrawerSummary, humanize, type LiveState } from '@theoremjs/web/client';
 import { IntlMessageFormat } from 'intl-messageformat';
-import type { LiveActiveTool } from '../client/live/apply-live-turn-tool-event.ts';
-import type { LiveFinishedStep } from '../client/live/live-captions.ts';
-import type { TurnUsage, WorkStatus } from '../client/transcript-groups.ts';
 
 type LabelEntry = { defaultMessage: string; description: string; params?: readonly string[] };
 

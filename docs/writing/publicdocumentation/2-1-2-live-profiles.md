@@ -228,7 +228,7 @@ In production web applications, browsers cannot connect directly to Gemini Live 
 Theorem resolves this using a relay architecture:
 * **Backend Relay**: Your application server hosts a WebSocket relay endpoint (e.g. `/api/live/relay`) powered by `runSession()`.
 * **Browser Client (`@theoremai/web`)**: The client SDK connects to your relay, records 16-bit 16kHz PCM microphone audio, schedules gapless 24kHz speaker playback, flushes audio buffers instantly on barge-in, and suppresses speaker echo.
-* **React Hooks (`@theoremai/react`)**: The `useLiveSessionClient` hook binds the connection to reactive UI state for live captions, audio level meters, and microphone toggles.
+* **React Hooks (`@theoremjs/react/live`)**: The `useLiveCall` hook gives a page the call's reactive UI state for live captions, audio level meters, and microphone toggles.
 
 For browser setup and relay handlers, see [Headless Web & Transport](7-1-headless-web-and-transport.md) and [React Live Components](7-2-react-hooks.md).
 

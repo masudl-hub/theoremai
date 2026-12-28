@@ -1,6 +1,6 @@
 import { assertEquals } from '@std/assert';
-import { backgroundJobs, groupTranscriptBlocks } from '../../react/src/client/transcript-groups.ts';
 import type { TranscriptBlock } from '../../src/interface/mod.ts';
+import { backgroundJobs, groupTranscriptBlocks } from '../../web/src/client/transcript-groups.ts';
 import {
   type ToolEndBlocks,
   toolEndBlocks,

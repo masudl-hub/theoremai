@@ -16,11 +16,13 @@ import '@astryxdesign/core/astryx.css';
 import './built/theme.css';
 
 export type {
+  LiveCallInput,
   LiveCallOptions,
   PageTool,
   PageToolAnswer,
   PageToolResult,
   PageTools,
+  StepLayout,
 } from '@theoremjs/web/client';
 export type {
   AnotherDeviceCaptureHost,
@@ -35,17 +37,12 @@ export type {
 } from '../client/another-device-capture.ts';
 export type { InkWaveStatus } from '../client/ink-waveform.ts';
 export { useLiveCaptionLog } from '../client/live/use-live-caption-log.ts';
-export type { StepLayout } from '../client/transcript-groups.ts';
 export {
   InkWaveform,
   type InkWaveformProps,
   type InkWaveLevels,
 } from '../components/InkWaveform.tsx';
-export {
-  type LiveCall,
-  type LiveCallInput,
-  useLiveCall,
-} from '../components/live/use-live-call.ts';
+export { type LiveCall, useLiveCall } from '../components/live/use-live-call.ts';
 export type { AnotherDeviceCaptureOptions } from './AnotherDeviceCaptureDialog.tsx';
 export {
   AnotherDeviceCapturePage,

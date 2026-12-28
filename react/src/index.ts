@@ -9,30 +9,14 @@
  */
 
 export * from '@theoremjs/web/client';
-export { type BackgroundJob, backgroundJobs } from './client/transcript-groups.ts';
+export { useEmbeddingIndex } from './hooks/use-embedding-index.ts';
 export {
-  type EmbeddingIndex,
-  type IndexProgress,
-  useEmbeddingIndex,
-} from './hooks/use-embedding-index.ts';
-export {
-  type ChatDraft,
-  type SendTextOptions,
-  type SentTurn,
   type TheoremChatState,
   type UseTheoremChatOptions,
   useChatDraft,
   useTheoremChat,
 } from './hooks/use-theorem-chat.ts';
-export { type TheoremDecisionState, useTheoremDecision } from './hooks/use-theorem-decision.ts';
-export {
-  type TheoremEmbeddingState,
-  useTheoremEmbedding,
-} from './hooks/use-theorem-embedding.ts';
-export {
-  type TheoremHostCall,
-  type TheoremHostState,
-  useTheoremHost,
-} from './hooks/use-theorem-host.ts';
-export { type TheoremInterfaceState, useTheoremInterface } from './hooks/use-theorem-interface.ts';
-export type { TurnClock } from './hooks/use-turn-clock.ts';
+export { useTheoremDecision } from './hooks/use-theorem-decision.ts';
+export { useTheoremEmbedding } from './hooks/use-theorem-embedding.ts';
+export { useTheoremHost } from './hooks/use-theorem-host.ts';
+export { useTheoremInterface } from './hooks/use-theorem-interface.ts';

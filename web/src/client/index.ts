@@ -23,6 +23,11 @@ export {
   timeDomainBytesToLevel,
 } from './audio-level.ts';
 export {
+  createLiveCaptionLog,
+  type LiveCaptionLog,
+  type LiveCaptionLogState,
+} from './caption-log.ts';
+export {
   type ChatController,
   type ChatHold,
   type ChatOptionPicks,
@@ -39,6 +44,12 @@ export {
   type SendTextOptions,
   type SentTurn,
 } from './chat.ts';
+export {
+  type ChatDraft,
+  type ChatView,
+  type ChatViewState,
+  createChatView,
+} from './chat-view.ts';
 export {
   type ComposerDrawerKind,
   type ComposerDrawerSummary,
@@ -57,6 +68,11 @@ export {
   composerShowsEmptyAction,
 } from './composer-primary.ts';
 export {
+  createDecisionController,
+  type DecisionController,
+  type TheoremDecisionState,
+} from './decision-controller.ts';
+export {
   createDecisionTransport,
   type DecisionInterface,
   type DecisionQuestionView,
@@ -72,6 +88,17 @@ export {
   withFailedTraces,
 } from './decision-transport.ts';
 export { type ComposerDraftFields, composerFieldsFromDraft } from './decode-composer-draft.ts';
+export type { Description } from './described.ts';
+export {
+  createEmbeddingController,
+  createEmbeddingIndexController,
+  type EmbeddingController,
+  type EmbeddingIndex,
+  type EmbeddingIndexController,
+  type EmbeddingIndexState,
+  type IndexProgress,
+  type TheoremEmbeddingState,
+} from './embedding-controller.ts';
 export {
   addUsage,
   checkEmbeddingInputs,
@@ -118,6 +145,21 @@ export { encodeFiles, filesToPending, pendingAttachmentsToFiles } from './encode
 export { type ClientFailure, clientFailure, type TurnFailure, turnFailure } from './failure.ts';
 export { followGenerationDefaults } from './generation-selection.ts';
 export {
+  type HostCallState,
+  type HostCallStatus,
+  type HostConsoleView,
+  hostCallFailure,
+  hostCallStatus,
+  hostConsoleView,
+} from './host-call.ts';
+export {
+  createHostController,
+  type HostController,
+  type HostControllerOptions,
+  type TheoremHostCall,
+  type TheoremHostState,
+} from './host-controller.ts';
+export {
   createHostTransport,
   HOST_TOOL_KINDS,
   type HostInterface,
@@ -128,6 +170,32 @@ export {
   hostInterface,
   type TheoremHostCallRequest,
 } from './host-transport.ts';
+export {
+  createInterfaceController,
+  type InterfaceController,
+  type TheoremInterfaceState,
+} from './interface-controller.ts';
+export {
+  applyLiveTurnToolEvent,
+  type LiveActiveTool,
+  nextActiveTool,
+} from './live/apply-live-turn-tool-event.ts';
+export {
+  applyLiveTranscript,
+  applyLiveTurnEvent,
+  emptyLiveCaptionState,
+  type LiveCaptionLine,
+  type LiveCaptionState,
+  type LiveCaptionTranscript,
+  type LiveCaptionTurn,
+  type LiveFinishedStep,
+  type LiveLineRef,
+  type LiveWorkEvent,
+  latestLiveCaptionTurnId,
+  liveCaptionLines,
+  liveCaptionStreaming,
+  liveCaptionTranscript,
+} from './live/live-captions.ts';
 export {
   IPHONE_BARGE_IN_RMS,
   type LiveAudioOptions,
@@ -149,10 +217,28 @@ export {
   liveState,
 } from './live/live-state.ts';
 export type { LiveGateAnswer, LiveGateReply, LiveToolGatePrompt } from './live/live-tool.ts';
+export {
+  type LiveFacingMode,
+  type LiveVideoCapture,
+  type LiveVideoFrame,
+  type LiveVideoOptions,
+  startLiveVideoCapture,
+} from './live/live-video.ts';
+export { type LiveVideoFit, liveFramePointInPreview } from './live/live-video-point.ts';
+export {
+  checkLiveCallInput,
+  createLiveCallController,
+  type LiveCallController,
+  type LiveCallInput,
+  type LiveCallPlatform,
+  type LiveCallState,
+  type LiveStartOptions,
+} from './live-call-controller.ts';
 export type { LiveClientOptions, LiveConnection, LiveConnectOptions } from './live-client.ts';
 export { LiveSessionClient, prepareLiveAudio } from './live-client.ts';
 export type { ExecuteToolOnRelay, LiveSocket, LiveSocketOpen } from './live-messages.ts';
 export { isOAuthComplete, notifyOAuthComplete } from './oauth-popup.ts';
+export type { OneCallState } from './one-call.ts';
 export { type PageDispatchResult, withPageToolDispatch } from './page-dispatch.ts';
 export { sessionAfter, stampWorked } from './run-commit.ts';
 export {
@@ -238,6 +324,31 @@ export type {
 export { continueGatedToolInvocation, type PersonGateResolution } from './tool-resume.ts';
 export { createTraceFeed, recordedFeed, type TraceFeed } from './trace-feed.ts';
 export {
+  assistantTurnCopyText,
+  assistantTurnTiming,
+  type BackgroundJob,
+  backgroundJobs,
+  type ComposeAssistantTurnOptions,
+  composeAssistantTurn,
+  endedOperations,
+  groupTranscriptBlocks,
+  hostTimes,
+  pendingPromptOf,
+  promptReplyKey,
+  promptTime,
+  replyKey,
+  type StepLayout,
+  type TraceItem,
+  type TranscriptTurnGroup,
+  type TurnSpan,
+  type TurnUsage,
+  takenAnswers,
+  toolCallLabel,
+  type WorkStatus,
+  withOneCallPerItem,
+  workStatus,
+} from './transcript-groups.ts';
+export {
   CHAT_LINES,
   type ChatLine,
   type ChatLineSink,
@@ -290,4 +401,5 @@ export {
   type RunScope,
   type WalkAway,
 } from './turn-client.ts';
+export { liveTurnStart, type TurnClock, TurnClockKeeper } from './turn-clock.ts';
 export { OLDEST_WIRE_VERSION, WIRE_VERSION, WIRE_VERSION_HEADER } from './wire-version.ts';

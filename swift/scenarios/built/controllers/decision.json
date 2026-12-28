@@ -1,0 +1,150 @@
+{
+"a decision: the host describes it once someone follows, and once only": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{},
+{},
+{"sent":[{"route":"describe","method":"GET","path":"/api/decision","headers":{"content-type":"application/json"},"credentials":"same-origin"}]},
+{},
+{},
+{"state":{"iface":{"type":"decision","identity":{"handle":"judge"},"contract":"c1","questions":[{"id":"q","type":"choice","labels":["yes","no"]}]}},"heard":2},
+{},
+{},
+{},
+{},
+{}
+],
+"a decision: a host that cannot describe it says why, and is not asked again": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"sent":[{"route":"describe","method":"GET","path":"/api/decision","headers":{"content-type":"application/json"},"credentials":"same-origin"}]},
+{"state":{"describeFailure":{"error":"the host is down","errorKind":"unavailable","errorInternal":"HTTP 503"}},"heard":1},
+{},
+{},
+{},
+{}
+],
+"a decision: a description no one waits for is dropped, and asked for again by the next one who follows": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"sent":[{"route":"describe","method":"GET","path":"/api/decision","headers":{"content-type":"application/json"},"credentials":"same-origin"}]},
+{"aborted":["describe.0"]},
+{},
+{"sent":[{"route":"describe","method":"GET","path":"/api/decision","headers":{"content-type":"application/json"},"credentials":"same-origin"}]},
+{},
+{"state":{"iface":{"type":"decision","identity":{"handle":"judge"},"contract":"c1","questions":[{"id":"q","type":"choice","labels":["yes","no"]}]}},"heard":1},
+{}
+],
+"a decision: another host is asked at once, and what the last one said stays until it answers": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"sent":[{"route":"describe","method":"GET","path":"/api/decision","headers":{"content-type":"application/json"},"credentials":"same-origin"}]},
+{"state":{"iface":{"type":"decision","identity":{"handle":"judge"},"contract":"c1","questions":[{"id":"q","type":"choice","labels":["yes","no"]}]}},"heard":1},
+{"sent":[{"route":"two","method":"GET","path":"/api/decision/two","headers":{"content-type":"application/json"},"credentials":"same-origin"}]},
+{},
+{"state":{"iface":{"type":"decision","identity":{"handle":"second"},"contract":"c1","questions":[{"id":"q","type":"choice","labels":["yes","no"]}]}},"heard":1},
+{},
+{},
+{},
+{"state":{"status":"deciding","startedAt":1767225600000},"sent":[{"route":"two/decide","method":"POST","path":"/api/decision/two/decide","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"state":"a state"}}],"heard":1},
+{}
+],
+"a decision: another host is not asked while no one follows": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{},
+{},
+{"sent":[{"route":"two","method":"GET","path":"/api/decision/two","headers":{"content-type":"application/json"},"credentials":"same-origin"}]},
+{}
+],
+"a decision: a late description of the last host is dropped": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"sent":[{"route":"describe","method":"GET","path":"/api/decision","headers":{"content-type":"application/json"},"credentials":"same-origin"}]},
+{"sent":[{"route":"two","method":"GET","path":"/api/decision/two","headers":{"content-type":"application/json"},"credentials":"same-origin"}],"aborted":["describe.0"]},
+{},
+{"state":{"iface":{"type":"decision","identity":{"handle":"second"},"contract":"c1","questions":[{"id":"q","type":"choice","labels":["yes","no"]}]}},"heard":1},
+{}
+],
+"a decision: a call shows when it began, then its result and how long it took": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"state":{"status":"deciding","startedAt":1767225600000},"sent":[{"route":"decide","method":"POST","path":"/api/decision/decide","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"state":"a state"}}]},
+{},
+{},
+{"state":{"status":"done","result":{"model":"span","answers":{"q":{"type":"choice","choice":"yes","confidence":0.9,"probabilities":{"yes":0.9,"no":0.1}}},"usage":{"inputTokens":1,"outputTokens":2}},"elapsedMs":1200,"startedAt":null},"results":{"a":{"value":null}}},
+{}
+],
+"a decision: a new call stops the one still running, and only the new one lands": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"state":{"status":"deciding","startedAt":1767225600000},"sent":[{"route":"decide","method":"POST","path":"/api/decision/decide","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"state":"a state"}}]},
+{},
+{"state":{"startedAt":1767225600500},"sent":[{"route":"decide","method":"POST","path":"/api/decision/decide","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"state":{"n":2}}}],"aborted":["decide.0"],"results":{"a":{"value":null}}},
+{},
+{},
+{"state":{"status":"done","result":{"model":"span","answers":{"q":{"type":"choice","choice":"no","confidence":0.9,"probabilities":{"yes":0.9,"no":0.1}}},"usage":{"inputTokens":1,"outputTokens":2}},"elapsedMs":100,"startedAt":null},"results":{"b":{"value":null}}},
+{}
+],
+"a decision: two calls in one press leave the last one running": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"state":{"status":"deciding","startedAt":1767225600000},"sent":[{"route":"decide","method":"POST","path":"/api/decision/decide","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"state":{"n":2}}}]},
+{},
+{"state":{"status":"done","result":{"model":"span","answers":{"q":{"type":"choice","choice":"no","confidence":0.9,"probabilities":{"yes":0.9,"no":0.1}}},"usage":{"inputTokens":1,"outputTokens":2}},"elapsedMs":0,"startedAt":null}},
+{}
+],
+"a decision: the newer of two calls can still be stopped once the older one has let go": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"state":{"status":"deciding","startedAt":1767225600000},"sent":[{"route":"decide","method":"POST","path":"/api/decision/decide","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"state":"a state"}}]},
+{"sent":[{"route":"decide","method":"POST","path":"/api/decision/decide","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"state":{"n":2}}}],"aborted":["decide.0"]},
+{},
+{"state":{"status":"idle","startedAt":null},"aborted":["decide.1"]},
+{}
+],
+"a decision: the last result stays while the next one runs, and when it fails": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"state":{"status":"deciding","startedAt":1767225600000},"sent":[{"route":"decide","method":"POST","path":"/api/decision/decide","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"state":"a state"}}]},
+{"state":{"status":"done","result":{"model":"span","answers":{"q":{"type":"choice","choice":"yes","confidence":0.9,"probabilities":{"yes":0.9,"no":0.1}}},"usage":{"inputTokens":1,"outputTokens":2}},"elapsedMs":0,"startedAt":null}},
+{"state":{"status":"deciding","startedAt":1767225600000},"sent":[{"route":"decide","method":"POST","path":"/api/decision/decide","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"state":{"n":2}}}]},
+{},
+{"state":{"status":"error","startedAt":null,"failure":{"error":"the host is down","errorKind":"unavailable","errorInternal":"HTTP 503"}}},
+{},
+{"state":{"status":"deciding","startedAt":1767225600000,"failure":null},"sent":[{"route":"decide","method":"POST","path":"/api/decision/decide","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"state":"a state"}}]},
+{},
+{"state":{"status":"error","startedAt":null,"failure":{"error":"Sorry, the model couldn't be reached. Please try again.","errorKind":"network","errorInternal":"network lost"}}},
+{}
+],
+"a decision: an answer this client cannot read is a failure": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"state":{"status":"deciding","startedAt":1767225600000},"sent":[{"route":"decide","method":"POST","path":"/api/decision/decide","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"state":"a state"}}]},
+{"state":{"status":"error","startedAt":null,"failure":{"error":"Sorry, that reply didn't come through properly. Please try again.","errorKind":"bad_response","errorInternal":"the decision failed its wire check: result.model invalid_type; result.answers invalid_type"}}},
+{}
+],
+"a decision: a stopped call goes back to what was there before it": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{},
+{},
+{"state":{"status":"deciding","startedAt":1767225600000},"sent":[{"route":"decide","method":"POST","path":"/api/decision/decide","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"state":"a state"}}]},
+{"state":{"status":"idle","startedAt":null},"aborted":["decide.0"],"results":{"a":{"value":null}}},
+{},
+{"state":{"status":"deciding","startedAt":1767225600000},"sent":[{"route":"decide","method":"POST","path":"/api/decision/decide","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"state":"a state"}}]},
+{"state":{"status":"done","result":{"model":"span","answers":{"q":{"type":"choice","choice":"yes","confidence":0.9,"probabilities":{"yes":0.9,"no":0.1}}},"usage":{"inputTokens":1,"outputTokens":2}},"elapsedMs":0,"startedAt":null}},
+{"state":{"status":"deciding","startedAt":1767225600000},"sent":[{"route":"decide","method":"POST","path":"/api/decision/decide","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"state":{"n":2}}}]},
+{"state":{"status":"done","startedAt":null},"aborted":["decide.2"]},
+{},
+{},
+{}
+],
+"a decision: a call runs on with no one following": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"sent":[{"route":"describe","method":"GET","path":"/api/decision","headers":{"content-type":"application/json"},"credentials":"same-origin"}]},
+{"state":{"status":"deciding","startedAt":1767225600000},"sent":[{"route":"decide","method":"POST","path":"/api/decision/decide","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"state":"a state"}}],"heard":1},
+{"aborted":["describe.0"]},
+{"state":{"status":"done","result":{"model":"span","answers":{"q":{"type":"choice","choice":"yes","confidence":0.9,"probabilities":{"yes":0.9,"no":0.1}}},"usage":{"inputTokens":1,"outputTokens":2}},"elapsedMs":0,"startedAt":null}},
+{}
+],
+"a decision: a call already sent keeps the host it was sent to": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"state":{"status":"deciding","startedAt":1767225600000},"sent":[{"route":"decide","method":"POST","path":"/api/decision/decide","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"state":"a state"}}]},
+{},
+{"state":{"status":"done","result":{"model":"span","answers":{"q":{"type":"choice","choice":"yes","confidence":0.9,"probabilities":{"yes":0.9,"no":0.1}}},"usage":{"inputTokens":1,"outputTokens":2}},"elapsedMs":0,"startedAt":null}},
+{}
+],
+"a decision sends its state, its images and its input": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"state":{"status":"deciding","startedAt":1767225600000},"sent":[{"route":"decide","method":"POST","path":"/api/decision/decide","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"state":{"a":[1]},"assets":{"pic":{"mimeType":"image/png","data":"aGk="}},"input":{"n":1}}}]},
+{}
+]
+}

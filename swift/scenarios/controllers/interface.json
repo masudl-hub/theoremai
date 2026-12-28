@@ -1,0 +1,2399 @@
+[
+  {
+    "name": "a profile is loading until its host describes it",
+    "make": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/theorem/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createInterfaceController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "expect": {
+          "state": {
+            "status": "loading",
+            "iface": null,
+            "failure": null
+          }
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "describe": {
+              "$absent": true
+            }
+          }
+        }
+      },
+      {
+        "do": "subscribe"
+      },
+      {
+        "expect": {
+          "sent": {
+            "describe": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "host": "describe",
+        "json": {
+          "interface": {
+            "providerContinuation": {
+              "history": "stateless"
+            },
+            "id": "scenario_text",
+            "models": {
+              "fast": {
+                "protocol": "scripted",
+                "provider": "scripted",
+                "apiId": "gemini-3.5-flash-lite",
+                "keySlot": "slot_a",
+                "efforts": {
+                  "normal": "minimal",
+                  "low": "low",
+                  "medium": "medium",
+                  "high": "high"
+                },
+                "defaultEffort": "normal",
+                "allowEffortSelect": true,
+                "summaries": true,
+                "maxOutputTokens": 8192,
+                "temperature": 1,
+                "builtInTools": []
+              }
+            },
+            "defaultModel": "fast",
+            "labels": {},
+            "guardrails": {
+              "detect": {
+                "ids": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "financial": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "network": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "credentials": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "flag",
+                  "tool_shown_http": "flag",
+                  "tool_shown_mcp": "flag",
+                  "tool_shown_agent": "flag",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "email": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "phone": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "bank_account": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "injection": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "ignore",
+                  "tool_arguments_http": "ignore",
+                  "tool_arguments_mcp": "ignore",
+                  "tool_arguments_agent": "ignore",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "canary_leak": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "flag",
+                  "thought": "flag"
+                },
+                "prompt_leak": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "flag",
+                  "thought": "flag"
+                },
+                "marker_leak": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "ignore",
+                  "tool_arguments_http": "ignore",
+                  "tool_arguments_mcp": "ignore",
+                  "tool_arguments_agent": "ignore",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "flag",
+                  "thought": "flag"
+                },
+                "ungiven_images": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "ignore",
+                  "tool_arguments_http": "ignore",
+                  "tool_arguments_mcp": "ignore",
+                  "tool_arguments_agent": "ignore",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "flag",
+                  "thought": "flag"
+                },
+                "ungiven_links": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "ignore",
+                  "tool_arguments_http": "ignore",
+                  "tool_arguments_mcp": "ignore",
+                  "tool_arguments_agent": "ignore",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "tool_leak": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "ignore",
+                  "tool_arguments_http": "ignore",
+                  "tool_arguments_mcp": "ignore",
+                  "tool_arguments_agent": "ignore",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "flag",
+                  "thought": "flag"
+                }
+              },
+              "allow": {
+                "ungiven_images": {
+                  "hosts": [],
+                  "fromTools": true
+                },
+                "ungiven_links": {
+                  "hosts": [],
+                  "fromTools": true
+                }
+              },
+              "blockedReply": {
+                "onBlock": "retry",
+                "maxRetries": 1
+              }
+            },
+            "type": "text",
+            "identity": {
+              "handle": "scenario_text",
+              "system": "You reply."
+            },
+            "inputs": {
+              "text": true,
+              "attachments": null,
+              "voice": null,
+              "maxFiles": 10,
+              "maxBytes": 8388608,
+              "maxTurnBytes": 33554432
+            },
+            "tools": {
+              "allow": [],
+              "page": []
+            },
+            "canStop": true,
+            "allowSteering": true
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "ready",
+            "iface": {
+              "type": "text"
+            },
+            "failure": null
+          },
+          "heard": 1
+        }
+      }
+    ]
+  },
+  {
+    "name": "a host that is down is a failure, and another host is asked in its place",
+    "make": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/theorem/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createInterfaceController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "describe",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "error",
+            "iface": null,
+            "failure": {
+              "errorKind": "unavailable"
+            }
+          }
+        }
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t2"
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "error"
+          }
+        }
+      },
+      {
+        "host": "two",
+        "json": {
+          "interface": {
+            "providerContinuation": {
+              "history": "host"
+            },
+            "id": "scenario_photos",
+            "models": {
+              "fast": {
+                "protocol": "scripted",
+                "provider": "scripted",
+                "apiId": "gemini-3.5-flash-lite",
+                "keySlot": "slot_a",
+                "efforts": {
+                  "normal": "minimal",
+                  "low": "low",
+                  "medium": "medium",
+                  "high": "high"
+                },
+                "defaultEffort": "normal",
+                "allowEffortSelect": true,
+                "summaries": true,
+                "maxOutputTokens": 8192,
+                "temperature": 1,
+                "builtInTools": []
+              }
+            },
+            "defaultModel": "fast",
+            "labels": {},
+            "guardrails": {
+              "detect": {
+                "ids": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "financial": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "network": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "credentials": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "flag",
+                  "tool_shown_http": "flag",
+                  "tool_shown_mcp": "flag",
+                  "tool_shown_agent": "flag",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "email": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "phone": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "bank_account": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "injection": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "ignore",
+                  "tool_arguments_http": "ignore",
+                  "tool_arguments_mcp": "ignore",
+                  "tool_arguments_agent": "ignore",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "canary_leak": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "flag",
+                  "thought": "flag"
+                },
+                "prompt_leak": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "flag",
+                  "thought": "flag"
+                },
+                "marker_leak": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "ignore",
+                  "tool_arguments_http": "ignore",
+                  "tool_arguments_mcp": "ignore",
+                  "tool_arguments_agent": "ignore",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "flag",
+                  "thought": "flag"
+                },
+                "ungiven_images": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "ignore",
+                  "tool_arguments_http": "ignore",
+                  "tool_arguments_mcp": "ignore",
+                  "tool_arguments_agent": "ignore",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "flag",
+                  "thought": "flag"
+                },
+                "ungiven_links": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "ignore",
+                  "tool_arguments_http": "ignore",
+                  "tool_arguments_mcp": "ignore",
+                  "tool_arguments_agent": "ignore",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "tool_leak": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "ignore",
+                  "tool_arguments_http": "ignore",
+                  "tool_arguments_mcp": "ignore",
+                  "tool_arguments_agent": "ignore",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "flag",
+                  "thought": "flag"
+                }
+              },
+              "allow": {
+                "ungiven_images": {
+                  "hosts": [],
+                  "fromTools": true
+                },
+                "ungiven_links": {
+                  "hosts": [],
+                  "fromTools": true
+                }
+              },
+              "blockedReply": {
+                "onBlock": "retry",
+                "maxRetries": 1
+              }
+            },
+            "type": "text",
+            "identity": {
+              "handle": "scenario_photos",
+              "system": "You reply."
+            },
+            "inputs": {
+              "text": true,
+              "attachments": {
+                "accept": ["image/*"],
+                "acceptAttr": "image/*",
+                "anotherDevice": false
+              },
+              "voice": null,
+              "maxFiles": 10,
+              "maxBytes": 8388608,
+              "maxTurnBytes": 33554432
+            },
+            "tools": {
+              "allow": [],
+              "page": []
+            },
+            "canStop": true,
+            "allowSteering": true
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "ready",
+            "failure": null,
+            "iface": {
+              "inputs": {
+                "attachments": {
+                  "$any": true
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the last profile stays while another host is asked",
+    "make": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/theorem/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createInterfaceController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "describe",
+        "json": {
+          "interface": {
+            "providerContinuation": {
+              "history": "stateless"
+            },
+            "id": "scenario_text",
+            "models": {
+              "fast": {
+                "protocol": "scripted",
+                "provider": "scripted",
+                "apiId": "gemini-3.5-flash-lite",
+                "keySlot": "slot_a",
+                "efforts": {
+                  "normal": "minimal",
+                  "low": "low",
+                  "medium": "medium",
+                  "high": "high"
+                },
+                "defaultEffort": "normal",
+                "allowEffortSelect": true,
+                "summaries": true,
+                "maxOutputTokens": 8192,
+                "temperature": 1,
+                "builtInTools": []
+              }
+            },
+            "defaultModel": "fast",
+            "labels": {},
+            "guardrails": {
+              "detect": {
+                "ids": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "financial": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "network": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "credentials": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "flag",
+                  "tool_shown_http": "flag",
+                  "tool_shown_mcp": "flag",
+                  "tool_shown_agent": "flag",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "email": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "phone": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "bank_account": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "injection": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "ignore",
+                  "tool_arguments_http": "ignore",
+                  "tool_arguments_mcp": "ignore",
+                  "tool_arguments_agent": "ignore",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "canary_leak": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "flag",
+                  "thought": "flag"
+                },
+                "prompt_leak": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "flag",
+                  "thought": "flag"
+                },
+                "marker_leak": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "ignore",
+                  "tool_arguments_http": "ignore",
+                  "tool_arguments_mcp": "ignore",
+                  "tool_arguments_agent": "ignore",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "flag",
+                  "thought": "flag"
+                },
+                "ungiven_images": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "ignore",
+                  "tool_arguments_http": "ignore",
+                  "tool_arguments_mcp": "ignore",
+                  "tool_arguments_agent": "ignore",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "flag",
+                  "thought": "flag"
+                },
+                "ungiven_links": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "ignore",
+                  "tool_arguments_http": "ignore",
+                  "tool_arguments_mcp": "ignore",
+                  "tool_arguments_agent": "ignore",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "tool_leak": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "ignore",
+                  "tool_arguments_http": "ignore",
+                  "tool_arguments_mcp": "ignore",
+                  "tool_arguments_agent": "ignore",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "flag",
+                  "thought": "flag"
+                }
+              },
+              "allow": {
+                "ungiven_images": {
+                  "hosts": [],
+                  "fromTools": true
+                },
+                "ungiven_links": {
+                  "hosts": [],
+                  "fromTools": true
+                }
+              },
+              "blockedReply": {
+                "onBlock": "retry",
+                "maxRetries": 1
+              }
+            },
+            "type": "text",
+            "identity": {
+              "handle": "scenario_text",
+              "system": "You reply."
+            },
+            "inputs": {
+              "text": true,
+              "attachments": null,
+              "voice": null,
+              "maxFiles": 10,
+              "maxBytes": 8388608,
+              "maxTurnBytes": 33554432
+            },
+            "tools": {
+              "allow": [],
+              "page": []
+            },
+            "canStop": true,
+            "allowSteering": true
+          }
+        }
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t2"
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "ready",
+            "iface": {
+              "inputs": {
+                "attachments": null
+              }
+            }
+          }
+        }
+      },
+      {
+        "host": "two",
+        "json": {
+          "interface": {
+            "providerContinuation": {
+              "history": "host"
+            },
+            "id": "scenario_photos",
+            "models": {
+              "fast": {
+                "protocol": "scripted",
+                "provider": "scripted",
+                "apiId": "gemini-3.5-flash-lite",
+                "keySlot": "slot_a",
+                "efforts": {
+                  "normal": "minimal",
+                  "low": "low",
+                  "medium": "medium",
+                  "high": "high"
+                },
+                "defaultEffort": "normal",
+                "allowEffortSelect": true,
+                "summaries": true,
+                "maxOutputTokens": 8192,
+                "temperature": 1,
+                "builtInTools": []
+              }
+            },
+            "defaultModel": "fast",
+            "labels": {},
+            "guardrails": {
+              "detect": {
+                "ids": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "financial": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "network": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "credentials": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "flag",
+                  "tool_shown_http": "flag",
+                  "tool_shown_mcp": "flag",
+                  "tool_shown_agent": "flag",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "email": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "phone": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "bank_account": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "injection": {
+                  "user": "flag",
+                  "attachment": "flag",
+                  "voice": "flag",
+                  "options": "flag",
+                  "context": "flag",
+                  "history": "flag",
+                  "injected": "flag",
+                  "system": "flag",
+                  "repair": "flag",
+                  "live_user": "flag",
+                  "tool_arguments_function": "ignore",
+                  "tool_arguments_http": "ignore",
+                  "tool_arguments_mcp": "ignore",
+                  "tool_arguments_agent": "ignore",
+                  "tool_output_function": "flag",
+                  "tool_output_http": "flag",
+                  "tool_output_mcp": "flag",
+                  "tool_output_agent": "flag",
+                  "tool_failure_function": "flag",
+                  "tool_failure_http": "flag",
+                  "tool_failure_mcp": "flag",
+                  "tool_failure_agent": "flag",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "canary_leak": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "flag",
+                  "thought": "flag"
+                },
+                "prompt_leak": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "flag",
+                  "tool_arguments_http": "flag",
+                  "tool_arguments_mcp": "flag",
+                  "tool_arguments_agent": "flag",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "flag",
+                  "thought": "flag"
+                },
+                "marker_leak": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "ignore",
+                  "tool_arguments_http": "ignore",
+                  "tool_arguments_mcp": "ignore",
+                  "tool_arguments_agent": "ignore",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "flag",
+                  "thought": "flag"
+                },
+                "ungiven_images": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "ignore",
+                  "tool_arguments_http": "ignore",
+                  "tool_arguments_mcp": "ignore",
+                  "tool_arguments_agent": "ignore",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "flag",
+                  "thought": "flag"
+                },
+                "ungiven_links": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "ignore",
+                  "tool_arguments_http": "ignore",
+                  "tool_arguments_mcp": "ignore",
+                  "tool_arguments_agent": "ignore",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "ignore",
+                  "reply_structured": "ignore",
+                  "live_reply": "ignore",
+                  "thought": "ignore"
+                },
+                "tool_leak": {
+                  "user": "ignore",
+                  "attachment": "ignore",
+                  "voice": "ignore",
+                  "options": "ignore",
+                  "context": "ignore",
+                  "history": "ignore",
+                  "injected": "ignore",
+                  "system": "ignore",
+                  "repair": "ignore",
+                  "live_user": "ignore",
+                  "tool_arguments_function": "ignore",
+                  "tool_arguments_http": "ignore",
+                  "tool_arguments_mcp": "ignore",
+                  "tool_arguments_agent": "ignore",
+                  "tool_output_function": "ignore",
+                  "tool_output_http": "ignore",
+                  "tool_output_mcp": "ignore",
+                  "tool_output_agent": "ignore",
+                  "tool_failure_function": "ignore",
+                  "tool_failure_http": "ignore",
+                  "tool_failure_mcp": "ignore",
+                  "tool_failure_agent": "ignore",
+                  "tool_shown_function": "ignore",
+                  "tool_shown_http": "ignore",
+                  "tool_shown_mcp": "ignore",
+                  "tool_shown_agent": "ignore",
+                  "reply": "flag",
+                  "reply_structured": "flag",
+                  "live_reply": "flag",
+                  "thought": "flag"
+                }
+              },
+              "allow": {
+                "ungiven_images": {
+                  "hosts": [],
+                  "fromTools": true
+                },
+                "ungiven_links": {
+                  "hosts": [],
+                  "fromTools": true
+                }
+              },
+              "blockedReply": {
+                "onBlock": "retry",
+                "maxRetries": 1
+              }
+            },
+            "type": "text",
+            "identity": {
+              "handle": "scenario_photos",
+              "system": "You reply."
+            },
+            "inputs": {
+              "text": true,
+              "attachments": {
+                "accept": ["image/*"],
+                "acceptAttr": "image/*",
+                "anotherDevice": false
+              },
+              "voice": null,
+              "maxFiles": 10,
+              "maxBytes": 8388608,
+              "maxTurnBytes": 33554432
+            },
+            "tools": {
+              "allow": [],
+              "page": []
+            },
+            "canStop": true,
+            "allowSteering": true
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "iface": {
+              "inputs": {
+                "attachments": {
+                  "$any": true
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an answer this client cannot read is a failure",
+    "make": [
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            }
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createHttpTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/theorem/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createInterfaceController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "describe",
+        "json": {
+          "interface": 7
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "error",
+            "failure": {
+              "$any": true
+            }
+          }
+        }
+      }
+    ]
+  }
+]

@@ -10,28 +10,6 @@ import {
   inkWavePhases,
   stepInkBarHeights,
 } from '../../react/src/client/ink-waveform.ts';
-import {
-  applyLiveTranscript,
-  applyLiveTurnEvent,
-  clearLiveCaptionInterim,
-  emptyLiveCaptionState,
-  latestLiveCaptionTurnId,
-  liveCaptionLines,
-  liveCaptionStreaming,
-  liveCaptionTranscript,
-} from '../../react/src/client/live/live-captions.ts';
-import {
-  assistantTurnTiming,
-  backgroundJobs,
-  composeAssistantTurn,
-  groupTranscriptBlocks,
-  pendingPromptOf,
-  promptTime,
-  replyKey,
-  type TranscriptTurnGroup,
-  toolCallLabel,
-  workStatus,
-} from '../../react/src/client/transcript-groups.ts';
 import { resolveScrollToBottomScrollTop } from '../../react/src/client/transcript-scroll.ts';
 import { voiceFormatFromMime } from '../../react/src/client/voice-label.ts';
 import {
@@ -57,6 +35,16 @@ import { composerDrawerSummary } from '../../web/src/client/composer-drawer.ts';
 import { composerShortcut, resolveComposerHint } from '../../web/src/client/composer-hints.ts';
 import { composerActionState } from '../../web/src/client/composer-primary.ts';
 import {
+  applyLiveTranscript,
+  applyLiveTurnEvent,
+  clearLiveCaptionInterim,
+  emptyLiveCaptionState,
+  latestLiveCaptionTurnId,
+  liveCaptionLines,
+  liveCaptionStreaming,
+  liveCaptionTranscript,
+} from '../../web/src/client/live/live-captions.ts';
+import {
   applyLiveToolTurnEvent,
   type LiveToolCallDraft,
   liveTranscriptFromEvidence,
@@ -65,6 +53,18 @@ import {
 import { liveState } from '../../web/src/client/live/live-state.ts';
 import { stampWorked } from '../../web/src/client/run-commit.ts';
 import { citationsFromBlock } from '../../web/src/client/source-citations.ts';
+import {
+  assistantTurnTiming,
+  backgroundJobs,
+  composeAssistantTurn,
+  groupTranscriptBlocks,
+  pendingPromptOf,
+  promptTime,
+  replyKey,
+  type TranscriptTurnGroup,
+  toolCallLabel,
+  workStatus,
+} from '../../web/src/client/transcript-groups.ts';
 import { withCards } from '../fixtures/awaiting.ts';
 import { foldedCall } from '../fixtures/events.ts';
 import { CHAT_MEDIA_LIMITS, geminiModels } from '../fixtures/models.ts';

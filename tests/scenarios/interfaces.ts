@@ -5,7 +5,11 @@
  * @module
  */
 
-import { type ComposerProfileInterface, interfaceFromProfile } from '../../src/interface/mod.ts';
+import {
+  type ComposerProfileInterface,
+  clientProfileInterface,
+  interfaceFromProfile,
+} from '../../src/interface/mod.ts';
 import { registerTools } from '../../src/kernel/default-scope.ts';
 import { defineProfile } from '../../src/kernel/registry/profiles.ts';
 import { defaultKernelScope } from '../../src/kernel/scope.ts';
@@ -36,6 +40,35 @@ function textOf(
 }
 
 const hosted = (iface: Text): Text => ({ ...iface, providerContinuation: { history: 'host' } });
+
+/** A live profile's interface, on a stub model, for the ways a person may take part. */
+function liveOf(ingress: { text: boolean; audio: boolean; video: boolean }, page: string[] = []) {
+  const iface = clientProfileInterface(
+    {
+      type: 'live',
+      id: 'scenario_live',
+      identity: { handle: 'helper' },
+      models: { stub: { protocol: 'geminiLive', provider: 'gemini', apiId: 'stub' } },
+      defaultModel: 'stub',
+      live: { voice: 'Aoede', ingress },
+      tools: { allow: [] },
+    },
+    defaultKernelScope.tools,
+  );
+  return { ...iface, tools: { ...iface.tools, page } };
+}
+
+/** The interfaces of the live calls, by the name a scenario gives each. */
+export function scenarioLiveInterfaces(): Record<string, ReturnType<typeof liveOf>> {
+  return {
+    /** The person types; the call has no microphone and no camera. */
+    liveText: liveOf({ text: true, audio: false, video: false }, ['show_page']),
+    liveVoice: liveOf({ text: true, audio: true, video: false }),
+    liveVideo: liveOf({ text: true, audio: false, video: true }),
+    /** The person only speaks. */
+    liveSpoken: liveOf({ text: false, audio: true, video: false }),
+  };
+}
 
 /** Each interface by the name a scenario gives it, made from its profile as it stands now. */
 export function scenarioInterfaces(): Record<string, ComposerProfileInterface> {

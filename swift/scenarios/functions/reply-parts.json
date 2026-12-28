@@ -1,0 +1,1797 @@
+[
+  {
+    "name": "a plain reply is all answer",
+    "calls": [
+      {
+        "call": "composeAssistantTurn",
+        "args": [[]]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [],
+          {
+            "stepLayout": "inline"
+          }
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b162",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b162",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ],
+          {
+            "stepLayout": "inline"
+          }
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b163",
+              "kind": "thought",
+              "text": "Hm"
+            },
+            {
+              "id": "b164",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b163",
+              "kind": "thought",
+              "text": "Hm"
+            },
+            {
+              "id": "b164",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ],
+          {
+            "stepLayout": "inline"
+          }
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b165",
+              "kind": "thought",
+              "text": "  "
+            },
+            {
+              "id": "b166",
+              "kind": "text",
+              "text": ""
+            }
+          ]
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b165",
+              "kind": "thought",
+              "text": "  "
+            },
+            {
+              "id": "b166",
+              "kind": "text",
+              "text": ""
+            }
+          ],
+          {
+            "stepLayout": "inline"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "words before the last call are steps, and the words after it are the answer",
+    "calls": [
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b167",
+              "kind": "text",
+              "text": "Let me look"
+            },
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b168",
+              "kind": "text",
+              "text": "Again"
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "running",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1
+                }
+              }
+            },
+            {
+              "id": "b169",
+              "kind": "text",
+              "text": "It is"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b167",
+              "kind": "text",
+              "text": "Let me look"
+            },
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b168",
+              "kind": "text",
+              "text": "Again"
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "running",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1
+                }
+              }
+            },
+            {
+              "id": "b169",
+              "kind": "text",
+              "text": "It is"
+            }
+          ],
+          {
+            "stepLayout": "inline"
+          }
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b170",
+              "kind": "text",
+              "text": " "
+            },
+            {
+              "id": "b171",
+              "kind": "thought",
+              "text": ""
+            },
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "error",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "failure": {
+                    "code": "x",
+                    "kind": "network",
+                    "message": "down",
+                    "error": "Lost."
+                  }
+                }
+              }
+            },
+            {
+              "id": "b172",
+              "kind": "text",
+              "text": ""
+            }
+          ]
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b170",
+              "kind": "text",
+              "text": " "
+            },
+            {
+              "id": "b171",
+              "kind": "thought",
+              "text": ""
+            },
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "error",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "failure": {
+                    "code": "x",
+                    "kind": "network",
+                    "message": "down",
+                    "error": "Lost."
+                  }
+                }
+              }
+            },
+            {
+              "id": "b172",
+              "kind": "text",
+              "text": ""
+            }
+          ],
+          {
+            "stepLayout": "inline"
+          }
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "cancel",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1
+                }
+              }
+            }
+          ]
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "cancel",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1
+                }
+              }
+            }
+          ],
+          {
+            "stepLayout": "inline"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the first call that waits for an answer is a card, and later ones wait their turn",
+    "calls": [
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "gate",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "gate": {
+                    "kind": "confirmation",
+                    "tool": "look_up",
+                    "permission": "always_confirm"
+                  }
+                }
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "gate",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1,
+                  "gate": {
+                    "kind": "confirmation",
+                    "tool": "look_up",
+                    "permission": "always_confirm"
+                  }
+                }
+              }
+            },
+            {
+              "id": "b173",
+              "kind": "text",
+              "text": "after"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "gate",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "gate": {
+                    "kind": "confirmation",
+                    "tool": "look_up",
+                    "permission": "always_confirm"
+                  }
+                }
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "gate",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1,
+                  "gate": {
+                    "kind": "confirmation",
+                    "tool": "look_up",
+                    "permission": "always_confirm"
+                  }
+                }
+              }
+            },
+            {
+              "id": "b173",
+              "kind": "text",
+              "text": "after"
+            }
+          ],
+          {
+            "stepLayout": "inline"
+          }
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b174",
+              "kind": "text",
+              "text": "First"
+            },
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "gate",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1,
+                  "gate": {
+                    "kind": "confirmation",
+                    "tool": "look_up",
+                    "permission": "always_confirm"
+                  }
+                }
+              }
+            }
+          ]
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b174",
+              "kind": "text",
+              "text": "First"
+            },
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "gate",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1,
+                  "gate": {
+                    "kind": "confirmation",
+                    "tool": "look_up",
+                    "permission": "always_confirm"
+                  }
+                }
+              }
+            }
+          ],
+          {
+            "stepLayout": "inline"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a call that asked the person stays in the open, with the words around it",
+    "calls": [
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b-c0",
+              "kind": "tool",
+              "tool": {
+                "callId": "c0",
+                "operationId": "op-c0",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c0",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b175",
+              "kind": "text",
+              "text": "A question:"
+            },
+            {
+              "id": "b-a1",
+              "kind": "tool",
+              "tool": {
+                "callId": "a1",
+                "operationId": "op-a1",
+                "name": "ask_user_question",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "a1",
+                  "name": "ask_user_question",
+                  "at": 1,
+                  "output": {
+                    "status": "awaiting_user_input",
+                    "kind": "questions",
+                    "prompt": "Light",
+                    "card": {
+                      "title": "Light",
+                      "questions": [
+                        {
+                          "id": "q",
+                          "kind": "textarea",
+                          "label": "Where does the sun fall?"
+                        }
+                      ]
+                    },
+                    "allows": {
+                      "agentDecides": true,
+                      "somethingElse": true,
+                      "skip": true
+                    },
+                    "resolved": []
+                  }
+                }
+              }
+            },
+            {
+              "id": "b-a1-renderable",
+              "kind": "client-renderable",
+              "callId": "a1",
+              "name": "ask_user_question",
+              "content": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Light",
+                "card": {
+                  "title": "Light",
+                  "questions": [
+                    {
+                      "id": "q",
+                      "kind": "textarea",
+                      "label": "Where does the sun fall?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": true,
+                  "skip": true
+                }
+              }
+            },
+            {
+              "id": "b176",
+              "kind": "text",
+              "text": "Take your time"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b-c0",
+              "kind": "tool",
+              "tool": {
+                "callId": "c0",
+                "operationId": "op-c0",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c0",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b175",
+              "kind": "text",
+              "text": "A question:"
+            },
+            {
+              "id": "b-a1",
+              "kind": "tool",
+              "tool": {
+                "callId": "a1",
+                "operationId": "op-a1",
+                "name": "ask_user_question",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "a1",
+                  "name": "ask_user_question",
+                  "at": 1,
+                  "output": {
+                    "status": "awaiting_user_input",
+                    "kind": "questions",
+                    "prompt": "Light",
+                    "card": {
+                      "title": "Light",
+                      "questions": [
+                        {
+                          "id": "q",
+                          "kind": "textarea",
+                          "label": "Where does the sun fall?"
+                        }
+                      ]
+                    },
+                    "allows": {
+                      "agentDecides": true,
+                      "somethingElse": true,
+                      "skip": true
+                    },
+                    "resolved": []
+                  }
+                }
+              }
+            },
+            {
+              "id": "b-a1-renderable",
+              "kind": "client-renderable",
+              "callId": "a1",
+              "name": "ask_user_question",
+              "content": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Light",
+                "card": {
+                  "title": "Light",
+                  "questions": [
+                    {
+                      "id": "q",
+                      "kind": "textarea",
+                      "label": "Where does the sun fall?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": true,
+                  "skip": true
+                }
+              }
+            },
+            {
+              "id": "b176",
+              "kind": "text",
+              "text": "Take your time"
+            }
+          ],
+          {
+            "stepLayout": "inline"
+          }
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b-a1",
+              "kind": "tool",
+              "tool": {
+                "callId": "a1",
+                "operationId": "op-a1",
+                "name": "ask_user_question",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "a1",
+                  "name": "ask_user_question",
+                  "at": 1,
+                  "output": {
+                    "status": "awaiting_user_input",
+                    "kind": "questions",
+                    "prompt": "Light",
+                    "card": {
+                      "title": "Light",
+                      "questions": [
+                        {
+                          "id": "q",
+                          "kind": "textarea",
+                          "label": "Where does the sun fall?"
+                        }
+                      ]
+                    },
+                    "allows": {
+                      "agentDecides": true,
+                      "somethingElse": true,
+                      "skip": true
+                    },
+                    "resolved": []
+                  }
+                }
+              }
+            },
+            {
+              "id": "b-a1-renderable",
+              "kind": "client-renderable",
+              "callId": "a1",
+              "name": "ask_user_question",
+              "content": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Light",
+                "card": {
+                  "title": "Light",
+                  "questions": [
+                    {
+                      "id": "q",
+                      "kind": "textarea",
+                      "label": "Where does the sun fall?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": true,
+                  "skip": true
+                }
+              }
+            },
+            {
+              "id": "b177",
+              "kind": "user-text",
+              "text": "Red",
+              "answers": {
+                "callId": "a1",
+                "status": "answered",
+                "answers": [
+                  {
+                    "questionId": "q",
+                    "kind": "textarea",
+                    "mode": "answered",
+                    "value": "Red"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "b178",
+              "kind": "user-attachment",
+              "name": "a.png",
+              "mimeType": "image/png",
+              "sizeBytes": 2
+            },
+            {
+              "id": "b179",
+              "kind": "text",
+              "text": "Red it is"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b-a1",
+              "kind": "tool",
+              "tool": {
+                "callId": "a1",
+                "operationId": "op-a1",
+                "name": "ask_user_question",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "a1",
+                  "name": "ask_user_question",
+                  "at": 1,
+                  "output": {
+                    "status": "awaiting_user_input",
+                    "kind": "questions",
+                    "prompt": "Light",
+                    "card": {
+                      "title": "Light",
+                      "questions": [
+                        {
+                          "id": "q",
+                          "kind": "textarea",
+                          "label": "Where does the sun fall?"
+                        }
+                      ]
+                    },
+                    "allows": {
+                      "agentDecides": true,
+                      "somethingElse": true,
+                      "skip": true
+                    },
+                    "resolved": []
+                  }
+                }
+              }
+            },
+            {
+              "id": "b-a1-renderable",
+              "kind": "client-renderable",
+              "callId": "a1",
+              "name": "ask_user_question",
+              "content": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Light",
+                "card": {
+                  "title": "Light",
+                  "questions": [
+                    {
+                      "id": "q",
+                      "kind": "textarea",
+                      "label": "Where does the sun fall?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": true,
+                  "skip": true
+                }
+              }
+            },
+            {
+              "id": "b177",
+              "kind": "user-text",
+              "text": "Red",
+              "answers": {
+                "callId": "a1",
+                "status": "answered",
+                "answers": [
+                  {
+                    "questionId": "q",
+                    "kind": "textarea",
+                    "mode": "answered",
+                    "value": "Red"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "b178",
+              "kind": "user-attachment",
+              "name": "a.png",
+              "mimeType": "image/png",
+              "sizeBytes": 2
+            },
+            {
+              "id": "b179",
+              "kind": "text",
+              "text": "Red it is"
+            }
+          ],
+          {
+            "stepLayout": "inline"
+          }
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b-a1",
+              "kind": "tool",
+              "tool": {
+                "callId": "a1",
+                "operationId": "op-a1",
+                "name": "ask_user_question",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "a1",
+                  "name": "ask_user_question",
+                  "at": 1,
+                  "output": {
+                    "status": "awaiting_user_input",
+                    "kind": "questions",
+                    "prompt": "Light",
+                    "card": {
+                      "title": "Light",
+                      "questions": [
+                        {
+                          "id": "q",
+                          "kind": "textarea",
+                          "label": "Where does the sun fall?"
+                        }
+                      ]
+                    },
+                    "allows": {
+                      "agentDecides": true,
+                      "somethingElse": true,
+                      "skip": true
+                    },
+                    "resolved": []
+                  }
+                }
+              }
+            },
+            {
+              "id": "b-a1-renderable",
+              "kind": "client-renderable",
+              "callId": "a1",
+              "name": "ask_user_question",
+              "content": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Light",
+                "card": {
+                  "title": "Light",
+                  "questions": [
+                    {
+                      "id": "q",
+                      "kind": "textarea",
+                      "label": "Where does the sun fall?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": true,
+                  "skip": true
+                }
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b180",
+              "kind": "text",
+              "text": "ok"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b-a1",
+              "kind": "tool",
+              "tool": {
+                "callId": "a1",
+                "operationId": "op-a1",
+                "name": "ask_user_question",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "a1",
+                  "name": "ask_user_question",
+                  "at": 1,
+                  "output": {
+                    "status": "awaiting_user_input",
+                    "kind": "questions",
+                    "prompt": "Light",
+                    "card": {
+                      "title": "Light",
+                      "questions": [
+                        {
+                          "id": "q",
+                          "kind": "textarea",
+                          "label": "Where does the sun fall?"
+                        }
+                      ]
+                    },
+                    "allows": {
+                      "agentDecides": true,
+                      "somethingElse": true,
+                      "skip": true
+                    },
+                    "resolved": []
+                  }
+                }
+              }
+            },
+            {
+              "id": "b-a1-renderable",
+              "kind": "client-renderable",
+              "callId": "a1",
+              "name": "ask_user_question",
+              "content": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Light",
+                "card": {
+                  "title": "Light",
+                  "questions": [
+                    {
+                      "id": "q",
+                      "kind": "textarea",
+                      "label": "Where does the sun fall?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": true,
+                  "skip": true
+                }
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b180",
+              "kind": "text",
+              "text": "ok"
+            }
+          ],
+          {
+            "stepLayout": "inline"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "what a call made for the person, its end and an error stay in the open; the end of the turn is left out",
+    "calls": [
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b181",
+              "kind": "client-renderable",
+              "callId": "c1",
+              "name": "look_up",
+              "content": {
+                "kind": "plan",
+                "value": 1
+              }
+            },
+            {
+              "id": "b182",
+              "kind": "error",
+              "message": "Lost."
+            },
+            {
+              "id": "e-c1",
+              "kind": "tool-end",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b183",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              }
+            }
+          ]
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b181",
+              "kind": "client-renderable",
+              "callId": "c1",
+              "name": "look_up",
+              "content": {
+                "kind": "plan",
+                "value": 1
+              }
+            },
+            {
+              "id": "b182",
+              "kind": "error",
+              "message": "Lost."
+            },
+            {
+              "id": "e-c1",
+              "kind": "tool-end",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b183",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              }
+            }
+          ],
+          {
+            "stepLayout": "inline"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "sources go last, or where the app puts them",
+    "calls": [
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b184",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ]
+            },
+            {
+              "id": "b185",
+              "kind": "text",
+              "text": "a"
+            },
+            {
+              "id": "b186",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ]
+            },
+            {
+              "id": "b187",
+              "kind": "text",
+              "text": "b"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b184",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ]
+            },
+            {
+              "id": "b185",
+              "kind": "text",
+              "text": "a"
+            },
+            {
+              "id": "b186",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ]
+            },
+            {
+              "id": "b187",
+              "kind": "text",
+              "text": "b"
+            }
+          ],
+          {
+            "stepLayout": "inline"
+          }
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b188",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ]
+            },
+            {
+              "id": "b189",
+              "kind": "text",
+              "text": "a"
+            },
+            {
+              "id": "b190",
+              "kind": "thought",
+              "text": "Hm"
+            },
+            {
+              "id": "b191",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ]
+            },
+            {
+              "id": "e-c9",
+              "kind": "tool-end",
+              "tool": {
+                "callId": "c9",
+                "operationId": "op-c9",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c9",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b192",
+              "kind": "text",
+              "text": "b"
+            }
+          ],
+          {
+            "bodyKindPlacement": {}
+          }
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b193",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ]
+            },
+            {
+              "id": "b194",
+              "kind": "text",
+              "text": "a"
+            },
+            {
+              "id": "b195",
+              "kind": "thought",
+              "text": "Hm"
+            },
+            {
+              "id": "b196",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ]
+            },
+            {
+              "id": "e-c9",
+              "kind": "tool-end",
+              "tool": {
+                "callId": "c9",
+                "operationId": "op-c9",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c9",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b197",
+              "kind": "text",
+              "text": "b"
+            }
+          ],
+          {
+            "bodyKindPlacement": {
+              "citation": "first"
+            }
+          }
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b198",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ]
+            },
+            {
+              "id": "b199",
+              "kind": "text",
+              "text": "a"
+            },
+            {
+              "id": "b200",
+              "kind": "thought",
+              "text": "Hm"
+            },
+            {
+              "id": "b201",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ]
+            },
+            {
+              "id": "e-c9",
+              "kind": "tool-end",
+              "tool": {
+                "callId": "c9",
+                "operationId": "op-c9",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c9",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b202",
+              "kind": "text",
+              "text": "b"
+            }
+          ],
+          {
+            "bodyKindPlacement": {
+              "citation": null
+            }
+          }
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b203",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ]
+            },
+            {
+              "id": "b204",
+              "kind": "text",
+              "text": "a"
+            },
+            {
+              "id": "b205",
+              "kind": "thought",
+              "text": "Hm"
+            },
+            {
+              "id": "b206",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ]
+            },
+            {
+              "id": "e-c9",
+              "kind": "tool-end",
+              "tool": {
+                "callId": "c9",
+                "operationId": "op-c9",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c9",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b207",
+              "kind": "text",
+              "text": "b"
+            }
+          ],
+          {
+            "bodyKindPlacement": {
+              "text": "last",
+              "citation": "first"
+            }
+          }
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b208",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ]
+            },
+            {
+              "id": "b209",
+              "kind": "text",
+              "text": "a"
+            },
+            {
+              "id": "b210",
+              "kind": "thought",
+              "text": "Hm"
+            },
+            {
+              "id": "b211",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ]
+            },
+            {
+              "id": "e-c9",
+              "kind": "tool-end",
+              "tool": {
+                "callId": "c9",
+                "operationId": "op-c9",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c9",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b212",
+              "kind": "text",
+              "text": "b"
+            }
+          ],
+          {
+            "bodyKindPlacement": {
+              "tool-end": "first"
+            }
+          }
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b213",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ]
+            },
+            {
+              "id": "b214",
+              "kind": "text",
+              "text": "a"
+            },
+            {
+              "id": "b215",
+              "kind": "thought",
+              "text": "Hm"
+            }
+          ],
+          {
+            "stepLayout": "inline",
+            "bodyKindPlacement": {
+              "citation": "first"
+            }
+          }
+        ]
+      },
+      {
+        "call": "composeAssistantTurn",
+        "args": [
+          [
+            {
+              "id": "b216",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ]
+            },
+            {
+              "id": "b217",
+              "kind": "text",
+              "text": "a"
+            }
+          ],
+          {
+            "stepLayout": "trace"
+          }
+        ]
+      }
+    ]
+  }
+]

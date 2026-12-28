@@ -1,0 +1,324 @@
+[
+  {
+    "name": "words from each side join their line, and words still being heard stand apart",
+    "make": [
+      {
+        "call": "createLiveCaptionLog",
+        "as": "log"
+      }
+    ],
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "expect": {
+          "state": {
+            "captions": {
+              "turns": [],
+              "interimUser": ""
+            },
+            "pastCalls": []
+          }
+        }
+      },
+      {
+        "do": "applyTranscript",
+        "args": ["Hel", true, true]
+      },
+      {
+        "expect": {
+          "state": {
+            "captions": {
+              "interimUser": "Hel",
+              "turns": []
+            }
+          }
+        }
+      },
+      {
+        "do": "applyTranscript",
+        "args": ["Hello", true]
+      },
+      {
+        "do": "applyTranscript",
+        "args": [" there", true]
+      },
+      {
+        "do": "applyTranscript",
+        "args": ["Hi", false]
+      },
+      {
+        "expect": {
+          "state": {
+            "captions": {
+              "interimUser": "",
+              "turns": [
+                {
+                  "role": "user",
+                  "text": "Hello there"
+                },
+                {
+                  "role": "agent",
+                  "text": "Hi"
+                }
+              ]
+            }
+          },
+          "heard": 4
+        }
+      }
+    ]
+  },
+  {
+    "name": "a typed message starts its own line",
+    "make": [
+      {
+        "call": "createLiveCaptionLog",
+        "as": "log"
+      }
+    ],
+    "steps": [
+      {
+        "do": "applyTranscript",
+        "args": ["Hello", true]
+      },
+      {
+        "do": "noteSentText",
+        "args": ["typed"]
+      },
+      {
+        "expect": {
+          "state": {
+            "captions": {
+              "turns": [
+                {
+                  "text": "Hello"
+                },
+                {
+                  "text": "typed",
+                  "line": {
+                    "kind": "unnamed"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a line the session names keeps its words, wherever they come",
+    "make": [
+      {
+        "call": "createLiveCaptionLog",
+        "as": "log"
+      }
+    ],
+    "steps": [
+      {
+        "do": "applyTurnEvent",
+        "args": [
+          {
+            "type": "line",
+            "line": {
+              "id": "l1",
+              "role": "user"
+            }
+          }
+        ]
+      },
+      {
+        "do": "applyTranscript",
+        "args": ["One", true]
+      },
+      {
+        "do": "applyTurnEvent",
+        "args": [
+          {
+            "type": "line",
+            "line": {
+              "id": "l2",
+              "role": "assistant"
+            }
+          }
+        ]
+      },
+      {
+        "do": "applyTranscript",
+        "args": ["Two", false]
+      },
+      {
+        "do": "applyTranscript",
+        "args": [" more", true]
+      },
+      {
+        "expect": {
+          "state": {
+            "captions": {
+              "turns": [
+                {
+                  "text": "One more",
+                  "line": {
+                    "id": "l1"
+                  }
+                },
+                {
+                  "text": "Two",
+                  "line": {
+                    "id": "l2"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call the agent makes is work until the reply ends, and is the last step once it ends",
+    "make": [
+      {
+        "call": "createLiveCaptionLog",
+        "as": "log"
+      }
+    ],
+    "steps": [
+      {
+        "do": "applyTurnEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "arguments": {
+                "q": 1
+              }
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "captions": {
+              "working": true,
+              "lastFinished": null
+            }
+          }
+        }
+      },
+      {
+        "do": "applyTurnEvent",
+        "args": [
+          {
+            "type": "tool",
+            "tool": {
+              "callId": "c1",
+              "operationId": "op-c1",
+              "name": "lookup",
+              "at": 1,
+              "phase": "complete",
+              "output": 1,
+              "activityPast": "Looked up"
+            }
+          }
+        ]
+      },
+      {
+        "do": "applyTurnEvent",
+        "args": [
+          {
+            "type": "done",
+            "stop": {
+              "kind": "completed"
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "captions": {
+              "working": false,
+              "lastFinished": {
+                "callId": "c1",
+                "activityPast": "Looked up"
+              },
+              "turns": [
+                {
+                  "role": "work",
+                  "events": {
+                    "$size": 2
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the lines of a call stay above the next one’s, and an empty call leaves none",
+    "make": [
+      {
+        "call": "createLiveCaptionLog",
+        "as": "log"
+      }
+    ],
+    "steps": [
+      {
+        "do": "applyTranscript",
+        "args": ["One", true]
+      },
+      {
+        "do": "beginNextCall"
+      },
+      {
+        "do": "beginNextCall"
+      },
+      {
+        "do": "applyTranscript",
+        "args": ["Two", true]
+      },
+      {
+        "expect": {
+          "state": {
+            "pastCalls": [
+              [
+                {
+                  "text": "One"
+                }
+              ]
+            ],
+            "captions": {
+              "turns": [
+                {
+                  "text": "Two"
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "do": "clear"
+      },
+      {
+        "expect": {
+          "state": {
+            "pastCalls": [],
+            "captions": {
+              "turns": []
+            }
+          }
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,1001 @@
+[
+  {
+    "name": "an index tells those who listen, and says when it began",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingIndexController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "clock": 1000
+      },
+      {
+        "do": "index",
+        "args": [
+          ["a"],
+          {
+            "text": true,
+            "maxInputs": 2
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "startedAt": 1767225601000
+          },
+          "heard": {
+            "$any": true
+          }
+        }
+      },
+      {
+        "host": "embed",
+        "json": {
+          "result": {
+            "model": "m",
+            "embeddings": [
+              {
+                "index": 0,
+                "values": [1],
+                "dimensions": 1
+              }
+            ],
+            "usage": {
+              "inputTokens": 3,
+              "costUsd": 0.5
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "startedAt": null,
+            "status": "done"
+          }
+        }
+      },
+      {
+        "do": "unsubscribe"
+      },
+      {
+        "expect": {
+          "heard": {
+            "$any": true
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "documents go in as many requests as the limits need, one after another",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingIndexController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "expect": {
+          "state": {
+            "status": "idle",
+            "progress": null,
+            "result": null
+          }
+        }
+      },
+      {
+        "do": "index",
+        "args": [
+          ["a", "b", "c"],
+          {
+            "text": true,
+            "maxInputs": 2
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "indexing",
+            "progress": {
+              "done": 0,
+              "total": 2
+            }
+          },
+          "sent": {
+            "embed": [
+              {
+                "body": {
+                  "input": ["a", "b"],
+                  "task": "document"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "clock": 50
+      },
+      {
+        "host": "embed",
+        "json": {
+          "result": {
+            "model": "m",
+            "embeddings": [
+              {
+                "index": 0,
+                "values": [1, 0],
+                "dimensions": 2
+              },
+              {
+                "index": 1,
+                "values": [0, 1],
+                "dimensions": 2
+              }
+            ],
+            "usage": {
+              "inputTokens": 3,
+              "costUsd": 0.5
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "progress": {
+              "done": 1,
+              "total": 2
+            },
+            "result": null
+          },
+          "sent": {
+            "embed": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "clock": 50
+      },
+      {
+        "host": "embed",
+        "json": {
+          "result": {
+            "model": "m",
+            "embeddings": [
+              {
+                "index": 0,
+                "values": [1, 1],
+                "dimensions": 2
+              }
+            ],
+            "usage": {
+              "inputTokens": 3,
+              "costUsd": 0.5
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "done",
+            "progress": null,
+            "elapsedMs": 100,
+            "result": {
+              "inputs": ["a", "b", "c"],
+              "vectors": [[1, 0], [0, 1], [1, 1]],
+              "model": "m",
+              "requests": 2,
+              "usage": {
+                "inputTokens": 6,
+                "costUsd": 1
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "no documents make an empty index and no request",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingIndexController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "index",
+        "args": [
+          [],
+          {
+            "text": true,
+            "maxInputs": 2
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "done",
+            "result": {
+              "inputs": [],
+              "vectors": [],
+              "model": "",
+              "requests": 0
+            }
+          },
+          "sent": {
+            "embed": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a request that fails stops the index, and the last index stays",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingIndexController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "index",
+        "args": [
+          ["a"],
+          {
+            "text": true,
+            "maxInputs": 2
+          }
+        ]
+      },
+      {
+        "host": "embed",
+        "json": {
+          "result": {
+            "model": "m",
+            "embeddings": [
+              {
+                "index": 0,
+                "values": [1, 0],
+                "dimensions": 2
+              }
+            ],
+            "usage": {
+              "inputTokens": 3,
+              "costUsd": 0.5
+            }
+          }
+        }
+      },
+      {
+        "do": "index",
+        "args": [
+          ["b", "c", "d", "e"],
+          {
+            "text": true,
+            "maxInputs": 2
+          }
+        ]
+      },
+      {
+        "host": "embed",
+        "json": {
+          "result": {
+            "model": "m",
+            "embeddings": [
+              {
+                "index": 0,
+                "values": [1, 0],
+                "dimensions": 2
+              },
+              {
+                "index": 1,
+                "values": [0, 1],
+                "dimensions": 2
+              }
+            ],
+            "usage": {
+              "inputTokens": 3,
+              "costUsd": 0.5
+            }
+          }
+        }
+      },
+      {
+        "host": "embed",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "error",
+            "progress": null,
+            "failure": {
+              "errorKind": "unavailable"
+            },
+            "result": {
+              "inputs": ["a"]
+            }
+          },
+          "sent": {
+            "embed": {
+              "$size": 3
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a stopped index sends no more, and its progress goes",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingIndexController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "index",
+        "args": [
+          ["a", "b", "c"],
+          {
+            "text": true,
+            "maxInputs": 2
+          }
+        ],
+        "as": "i"
+      },
+      {
+        "do": "cancel"
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "idle",
+            "progress": null,
+            "result": null
+          },
+          "sent": {
+            "embed": [
+              {
+                "aborted": true
+              }
+            ]
+          },
+          "results": {
+            "i": {
+              "$any": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a new index takes the place of the one being made, with its own progress",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingIndexController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "index",
+        "args": [
+          ["a", "b", "c"],
+          {
+            "text": true,
+            "maxInputs": 2
+          }
+        ]
+      },
+      {
+        "host": "embed",
+        "json": {
+          "result": {
+            "model": "m",
+            "embeddings": [
+              {
+                "index": 0,
+                "values": [1, 0],
+                "dimensions": 2
+              },
+              {
+                "index": 1,
+                "values": [0, 1],
+                "dimensions": 2
+              }
+            ],
+            "usage": {
+              "inputTokens": 3,
+              "costUsd": 0.5
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "progress": {
+              "done": 1,
+              "total": 2
+            }
+          }
+        }
+      },
+      {
+        "do": "index",
+        "args": [
+          ["x", "y", "z", "w", "v"],
+          {
+            "text": true,
+            "maxInputs": 2
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "progress": {
+              "done": 0,
+              "total": 3
+            }
+          },
+          "sent": {
+            "embed": [
+              {},
+              {
+                "aborted": true
+              },
+              {
+                "aborted": false
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an index being made keeps its host; the next goes to the new one",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingIndexController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "index",
+        "args": [
+          ["a", "b", "c"],
+          {
+            "text": true,
+            "maxInputs": 2
+          }
+        ]
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t2"
+            }
+          }
+        ]
+      },
+      {
+        "host": "embed",
+        "json": {
+          "result": {
+            "model": "m",
+            "embeddings": [
+              {
+                "index": 0,
+                "values": [1, 0],
+                "dimensions": 2
+              },
+              {
+                "index": 1,
+                "values": [0, 1],
+                "dimensions": 2
+              }
+            ],
+            "usage": {
+              "inputTokens": 3,
+              "costUsd": 0.5
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "embed": {
+              "$size": 2
+            },
+            "two/embed": {
+              "$absent": true
+            }
+          }
+        }
+      },
+      {
+        "host": "embed",
+        "json": {
+          "result": {
+            "model": "m",
+            "embeddings": [
+              {
+                "index": 0,
+                "values": [1, 1],
+                "dimensions": 2
+              }
+            ],
+            "usage": {
+              "inputTokens": 3,
+              "costUsd": 0.5
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "done"
+          }
+        }
+      },
+      {
+        "do": "index",
+        "args": [
+          ["d"],
+          {
+            "text": true,
+            "maxInputs": 2
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "embed": {
+              "$size": 2
+            },
+            "two/embed": {
+              "$size": 1
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "one hundred documents are the most one request holds",
+    "endpoint": "/api/embedding",
+    "make": [
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createEmbeddingTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/embedding/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createEmbeddingIndexController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "index",
+        "args": [
+          [
+            "d0",
+            "d1",
+            "d2",
+            "d3",
+            "d4",
+            "d5",
+            "d6",
+            "d7",
+            "d8",
+            "d9",
+            "d10",
+            "d11",
+            "d12",
+            "d13",
+            "d14",
+            "d15",
+            "d16",
+            "d17",
+            "d18",
+            "d19",
+            "d20",
+            "d21",
+            "d22",
+            "d23",
+            "d24",
+            "d25",
+            "d26",
+            "d27",
+            "d28",
+            "d29",
+            "d30",
+            "d31",
+            "d32",
+            "d33",
+            "d34",
+            "d35",
+            "d36",
+            "d37",
+            "d38",
+            "d39",
+            "d40",
+            "d41",
+            "d42",
+            "d43",
+            "d44",
+            "d45",
+            "d46",
+            "d47",
+            "d48",
+            "d49",
+            "d50",
+            "d51",
+            "d52",
+            "d53",
+            "d54",
+            "d55",
+            "d56",
+            "d57",
+            "d58",
+            "d59",
+            "d60",
+            "d61",
+            "d62",
+            "d63",
+            "d64",
+            "d65",
+            "d66",
+            "d67",
+            "d68",
+            "d69",
+            "d70",
+            "d71",
+            "d72",
+            "d73",
+            "d74",
+            "d75",
+            "d76",
+            "d77",
+            "d78",
+            "d79",
+            "d80",
+            "d81",
+            "d82",
+            "d83",
+            "d84",
+            "d85",
+            "d86",
+            "d87",
+            "d88",
+            "d89",
+            "d90",
+            "d91",
+            "d92",
+            "d93",
+            "d94",
+            "d95",
+            "d96",
+            "d97",
+            "d98",
+            "d99",
+            "d100"
+          ],
+          {
+            "text": true
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "progress": {
+              "done": 0,
+              "total": 2
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "embed": [
+              {
+                "body": {
+                  "input": {
+                    "$size": 100
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+]

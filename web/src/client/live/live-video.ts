@@ -195,6 +195,11 @@ export function startLiveVideoCapture(
         if (stopped) return state.facing;
         const nextFacing: LiveFacingMode = state.facing === 'user' ? 'environment' : 'user';
         const nextStream = await openCamera(nextFacing, resolved.camera);
+        // why: The call may end while the other camera opens; a camera that opens after that is let go.
+        if (stopped) {
+          for (const track of nextStream.getTracks()) track.stop();
+          return state.facing;
+        }
         for (const track of state.stream.getTracks()) track.stop();
         state = { stream: nextStream, facing: nextFacing };
         video.srcObject = nextStream;

@@ -1,0 +1,145 @@
+{
+"an embedding: the host describes it once someone follows, and once only": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{},
+{},
+{"sent":[{"route":"describe","method":"GET","path":"/api/embedding","headers":{"content-type":"application/json"},"credentials":"same-origin"}]},
+{},
+{},
+{"state":{"iface":{"type":"embedding","identity":{"handle":"emb"},"inputs":{"text":true}}},"heard":2},
+{},
+{},
+{},
+{},
+{}
+],
+"an embedding: a host that cannot describe it says why, and is not asked again": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"sent":[{"route":"describe","method":"GET","path":"/api/embedding","headers":{"content-type":"application/json"},"credentials":"same-origin"}]},
+{"state":{"describeFailure":{"error":"the host is down","errorKind":"unavailable","errorInternal":"HTTP 503"}},"heard":1},
+{},
+{},
+{},
+{}
+],
+"an embedding: a description no one waits for is dropped, and asked for again by the next one who follows": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"sent":[{"route":"describe","method":"GET","path":"/api/embedding","headers":{"content-type":"application/json"},"credentials":"same-origin"}]},
+{"aborted":["describe.0"]},
+{},
+{"sent":[{"route":"describe","method":"GET","path":"/api/embedding","headers":{"content-type":"application/json"},"credentials":"same-origin"}]},
+{},
+{"state":{"iface":{"type":"embedding","identity":{"handle":"emb"},"inputs":{"text":true}}},"heard":1},
+{}
+],
+"an embedding: another host is asked at once, and what the last one said stays until it answers": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"sent":[{"route":"describe","method":"GET","path":"/api/embedding","headers":{"content-type":"application/json"},"credentials":"same-origin"}]},
+{"state":{"iface":{"type":"embedding","identity":{"handle":"emb"},"inputs":{"text":true}}},"heard":1},
+{"sent":[{"route":"two","method":"GET","path":"/api/embedding/two","headers":{"content-type":"application/json"},"credentials":"same-origin"}]},
+{},
+{"state":{"iface":{"type":"embedding","identity":{"handle":"second"},"inputs":{"text":true}}},"heard":1},
+{},
+{},
+{},
+{"state":{"status":"embedding","startedAt":1767225600000},"sent":[{"route":"two/embed","method":"POST","path":"/api/embedding/two/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["a"]}}],"heard":1},
+{}
+],
+"an embedding: another host is not asked while no one follows": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{},
+{},
+{"sent":[{"route":"two","method":"GET","path":"/api/embedding/two","headers":{"content-type":"application/json"},"credentials":"same-origin"}]},
+{}
+],
+"an embedding: a late description of the last host is dropped": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"sent":[{"route":"describe","method":"GET","path":"/api/embedding","headers":{"content-type":"application/json"},"credentials":"same-origin"}]},
+{"sent":[{"route":"two","method":"GET","path":"/api/embedding/two","headers":{"content-type":"application/json"},"credentials":"same-origin"}],"aborted":["describe.0"]},
+{},
+{"state":{"iface":{"type":"embedding","identity":{"handle":"second"},"inputs":{"text":true}}},"heard":1},
+{}
+],
+"an embedding: a call shows when it began, then its result and how long it took": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"state":{"status":"embedding","startedAt":1767225600000},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["a"]}}]},
+{},
+{},
+{"state":{"status":"done","result":{"model":"m","embeddings":[{"index":0,"values":[1,0],"dimensions":2}],"usage":{"inputTokens":3,"costUsd":0.5}},"elapsedMs":1200,"startedAt":null},"results":{"a":{"value":null}}},
+{}
+],
+"an embedding: a new call stops the one still running, and only the new one lands": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"state":{"status":"embedding","startedAt":1767225600000},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["a"]}}]},
+{},
+{"state":{"startedAt":1767225600500},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["b"],"task":"query","model":"m"}}],"aborted":["embed.0"],"results":{"a":{"value":null}}},
+{},
+{},
+{"state":{"status":"done","result":{"model":"m","embeddings":[{"index":0,"values":[0,1],"dimensions":2}],"usage":{"inputTokens":3,"costUsd":0.5}},"elapsedMs":100,"startedAt":null},"results":{"b":{"value":null}}},
+{}
+],
+"an embedding: two calls in one press leave the last one running": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"state":{"status":"embedding","startedAt":1767225600000},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["b"],"task":"query","model":"m"}}]},
+{},
+{"state":{"status":"done","result":{"model":"m","embeddings":[{"index":0,"values":[0,1],"dimensions":2}],"usage":{"inputTokens":3,"costUsd":0.5}},"elapsedMs":0,"startedAt":null}},
+{}
+],
+"an embedding: the newer of two calls can still be stopped once the older one has let go": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"state":{"status":"embedding","startedAt":1767225600000},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["a"]}}]},
+{"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["b"],"task":"query","model":"m"}}],"aborted":["embed.0"]},
+{},
+{"state":{"status":"idle","startedAt":null},"aborted":["embed.1"]},
+{}
+],
+"an embedding: the last result stays while the next one runs, and when it fails": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"state":{"status":"embedding","startedAt":1767225600000},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["a"]}}]},
+{"state":{"status":"done","result":{"model":"m","embeddings":[{"index":0,"values":[1,0],"dimensions":2}],"usage":{"inputTokens":3,"costUsd":0.5}},"elapsedMs":0,"startedAt":null}},
+{"state":{"status":"embedding","startedAt":1767225600000},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["b"],"task":"query","model":"m"}}]},
+{},
+{"state":{"status":"error","startedAt":null,"failure":{"error":"the host is down","errorKind":"unavailable","errorInternal":"HTTP 503"}}},
+{},
+{"state":{"status":"embedding","startedAt":1767225600000,"failure":null},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["a"]}}]},
+{},
+{"state":{"status":"error","startedAt":null,"failure":{"error":"Sorry, the model couldn't be reached. Please try again.","errorKind":"network","errorInternal":"network lost"}}},
+{}
+],
+"an embedding: an answer this client cannot read is a failure": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"state":{"status":"embedding","startedAt":1767225600000},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["a"]}}]},
+{"state":{"status":"error","startedAt":null,"failure":{"error":"Sorry, that reply didn't come through properly. Please try again.","errorKind":"bad_response","errorInternal":"the embedding failed its wire check: result.model invalid_type; result.embeddings invalid_type"}}},
+{}
+],
+"an embedding: a stopped call goes back to what was there before it": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{},
+{},
+{"state":{"status":"embedding","startedAt":1767225600000},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["a"]}}]},
+{"state":{"status":"idle","startedAt":null},"aborted":["embed.0"],"results":{"a":{"value":null}}},
+{},
+{"state":{"status":"embedding","startedAt":1767225600000},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["a"]}}]},
+{"state":{"status":"done","result":{"model":"m","embeddings":[{"index":0,"values":[1,0],"dimensions":2}],"usage":{"inputTokens":3,"costUsd":0.5}},"elapsedMs":0,"startedAt":null}},
+{"state":{"status":"embedding","startedAt":1767225600000},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["b"],"task":"query","model":"m"}}]},
+{"state":{"status":"done","startedAt":null},"aborted":["embed.2"]},
+{},
+{},
+{}
+],
+"an embedding: a call runs on with no one following": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"sent":[{"route":"describe","method":"GET","path":"/api/embedding","headers":{"content-type":"application/json"},"credentials":"same-origin"}]},
+{"state":{"status":"embedding","startedAt":1767225600000},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["a"]}}],"heard":1},
+{"aborted":["describe.0"]},
+{"state":{"status":"done","result":{"model":"m","embeddings":[{"index":0,"values":[1,0],"dimensions":2}],"usage":{"inputTokens":3,"costUsd":0.5}},"elapsedMs":0,"startedAt":null}},
+{}
+],
+"an embedding: a call already sent keeps the host it was sent to": [
+{"state":{"iface":null,"describeFailure":null,"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null}},
+{"state":{"status":"embedding","startedAt":1767225600000},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["a"]}}]},
+{},
+{"state":{"status":"done","result":{"model":"m","embeddings":[{"index":0,"values":[1,0],"dimensions":2}],"usage":{"inputTokens":3,"costUsd":0.5}},"elapsedMs":0,"startedAt":null}},
+{}
+]
+}

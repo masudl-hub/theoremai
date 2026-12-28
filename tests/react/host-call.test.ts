@@ -4,7 +4,7 @@ import {
   hostCallStatus,
   hostConsoleView,
   type ToolCall,
-} from '../../react/src/client/host-call.ts';
+} from '../../web/src/client/host-call.ts';
 
 const callIn = (state: unknown) => ({ state }) as unknown as ToolCall;
 const failed = { error: 'The tool is unavailable.', errorKind: 'network' } as never;

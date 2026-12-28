@@ -1,36 +1,30 @@
-import type { EmbeddingInput, EmbeddingResult } from '@theoremjs/agents';
 import type {
-  ClientFailure,
-  EmbeddingInterface,
+  EmbeddingController,
   EmbeddingTransport,
-  EmbedOptions,
+  TheoremEmbeddingState,
 } from '@theoremjs/web/client';
-import { useDescribed } from './use-described.ts';
-import { type OneCallState, useOneCall } from './use-one-call.ts';
+import { createEmbeddingController } from '@theoremjs/web/client';
+import { useCallback } from 'react';
+import { useController } from './use-controller.ts';
 
-export type TheoremEmbeddingState = {
-  /** The profile as the page sees it; null until the host describes it. */
-  iface: EmbeddingInterface | null;
-  /** Why the host could not describe the profile. */
-  describeFailure: ClientFailure | null;
-} & OneCallState<'embedding', EmbeddingResult>;
-
-const embedWith = (
-  transport: EmbeddingTransport,
-  signal: AbortSignal,
-  inputs: readonly EmbeddingInput[],
-  options?: EmbedOptions,
-) => transport.embed(inputs, options, signal);
+const stop = (controller: EmbeddingController) => controller.cancel();
 
 /**
  * One embedding profile: describe it once, then `embed(inputs)` as often as
- * needed. A new embedding aborts the one still running.
+ * needed. A new embedding aborts the one still running. A React binding of
+ * `createEmbeddingController` from `@theoremjs/web/client`.
  */
-export function useTheoremEmbedding(transport: EmbeddingTransport): TheoremEmbeddingState & {
-  embed: (inputs: readonly EmbeddingInput[], options?: EmbedOptions) => Promise<void>;
-  cancel: () => void;
-} {
-  const { iface, describeFailure } = useDescribed(transport);
-  const { call, ...run } = useOneCall(transport, 'embedding', embedWith);
-  return { iface, describeFailure, ...run, embed: call };
+export function useTheoremEmbedding(
+  transport: EmbeddingTransport,
+): TheoremEmbeddingState & Pick<EmbeddingController, 'embed' | 'cancel'> {
+  const [controller, state] = useController(createEmbeddingController, { transport }, stop);
+  const embed = useCallback<EmbeddingController['embed']>(
+    (...args) => {
+      // why: `embed` is of its render's transport, so an effect that lists it embeds again on a new one.
+      controller.update({ transport });
+      return controller.embed(...args);
+    },
+    [controller, transport],
+  );
+  return { ...state, embed, cancel: controller.cancel };
 }

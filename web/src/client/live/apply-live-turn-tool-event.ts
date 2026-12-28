@@ -1,5 +1,5 @@
 import type { ToolCallEvent, ToolFailure, TurnEvent } from '@theoremjs/agents';
-import { TheoremStreamError } from '@theoremjs/web/client';
+import { TheoremStreamError } from '../transport.ts';
 
 /** The tool a live call is running: its name, and its activity label once the call runs. */
 export type LiveActiveTool = { name: string; activity?: string };

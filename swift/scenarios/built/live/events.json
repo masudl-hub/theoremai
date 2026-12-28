@@ -26,8 +26,8 @@
 {"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
 {"log":[{"socket":0,"sent":{"type":"open"}}]},
 {"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"}]},
-{"log":[{"told":"onError","value":{"name":"TheoremStreamError","message":"The line is full.","kind":"rate_limit","publicMessage":"The line is full."}},{"told":"onStatusChange","value":"error"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"failed","error":{"name":"TheoremStreamError","message":"The line is full.","kind":"rate_limit","publicMessage":"The line is full."}}}]},
-{"log":[{"told":"onConnectPhase","value":null},{"socket":0,"closed":{}},{"told":"onStatusChange","value":"disconnected"}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":0,"closed":{}},{"told":"onError","value":{"name":"TheoremStreamError","message":"The line is full.","kind":"rate_limit","publicMessage":"The line is full."}},{"told":"onStatusChange","value":"error"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"failed","error":{"name":"TheoremStreamError","message":"The line is full.","kind":"rate_limit","publicMessage":"The line is full."}}}]},
+{},
 {}
 ],
 "messages wait for the microphone in the order they came": [

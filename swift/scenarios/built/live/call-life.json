@@ -1,0 +1,168 @@
+{
+"a call before it starts shows what the profile lets a person do": [
+{"state":{"callStarted":false,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"ended","activeTool":null,"heldStep":null,"status":"disconnected","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":true,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":true}}
+],
+"a call shows each stage from the press to its end": [
+{"log":[{"told":"warned","value":"Theorem: page tool 'show_page' has no handler in pageTools; the agent gets no answer."},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{},
+{"log":[{"told":"onSessionReady","value":{}}],"state":{"connectedAt":1767225600700,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{},
+{"log":[{"output":1,"opens":"running"}]},
+{"log":[{"socket":0,"closed":{"code":1000}},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"user"}}],"state":{"connectedAt":null,"sessionActive":false,"liveState":"ended","status":"disconnected","canRestart":true},"heard":2},
+{}
+],
+"a second press while a call opens, or is on, changes nothing": [
+{"log":[{"told":"warned","value":"Theorem: page tool 'show_page' has no handler in pageTools; the agent gets no answer."},{"output":0,"opens":"running"}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"ended","activeTool":null,"heldStep":null,"status":"disconnected","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":2},
+{},
+{"log":[{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"liveState":"connecting","status":"connecting"},"heard":1},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{"log":[{"told":"onTurnEvent","value":{"type":"evidence","evidence":{"provider":"google","kind":"output_transcription"},"text":"Hello"}}],"state":{"captions":{"turns":[{"id":"1767225600000-0","line":{"kind":"unnamed"},"role":"agent","text":"Hello"}],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}}},"heard":1},
+{},
+{}
+],
+"two presses at once open one call": [
+{"log":[{"told":"warned","value":"Theorem: page tool 'show_page' has no handler in pageTools; the agent gets no answer."},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{}
+],
+"sound a second press brings is let go, and the call keeps its own": [
+{"log":[{"output":0,"opens":"running"}],"state":{"callStarted":false,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"ended","activeTool":null,"heldStep":null,"status":"disconnected","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false}},
+{"log":[{"told":"warned","value":"Theorem: page tool 'show_page' has no handler in pageTools; the agent gets no answer."},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"liveState":"connecting","status":"connecting"},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{"log":[{"output":1,"opens":"running"}]},
+{"log":[{"output":1,"closes":true}]},
+{}
+],
+"sound opened in the press is the sound the call plays through": [
+{"log":[{"output":0,"opens":"running"}],"state":{"callStarted":false,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"ended","activeTool":null,"heldStep":null,"status":"disconnected","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false}},
+{},
+{},
+{"log":[{"told":"warned","value":"Theorem: page tool 'show_page' has no handler in pageTools; the agent gets no answer."}],"state":{"callStarted":true},"heard":2},
+{"log":[{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"liveState":"connecting","status":"connecting"},"heard":1},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{},
+{"log":[{"socket":0,"closed":{"code":1000}},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"user"}}],"state":{"connectedAt":null,"sessionActive":false,"liveState":"ended","status":"disconnected","canRestart":true},"heard":2},
+{}
+],
+"sound the app gives takes the place of the sound made ready, which is let go": [
+{"log":[{"output":0,"opens":"running"}],"state":{"callStarted":false,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"ended","activeTool":null,"heldStep":null,"status":"disconnected","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false}},
+{"log":[{"output":1,"opens":"running"}]},
+{"log":[{"told":"warned","value":"Theorem: page tool 'show_page' has no handler in pageTools; the agent gets no answer."},{"output":0,"closes":true},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"liveState":"connecting","status":"connecting"},"heard":3},
+{}
+],
+"a call ended while its connection is still being made never opens": [
+{"log":[{"told":"warned","value":"Theorem: page tool 'show_page' has no handler in pageTools; the agent gets no answer."},{"output":0,"opens":"running"}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"ended","activeTool":null,"heldStep":null,"status":"disconnected","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":2},
+{"log":[{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"cancelled"}}],"state":{"canRestart":true},"heard":1},
+{},
+{},
+{}
+],
+"a connection that fails says why, and the call can start again": [
+{"log":[{"told":"warned","value":"Theorem: page tool 'show_page' has no handler in pageTools; the agent gets no answer."},{"output":0,"opens":"running"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"failed","error":{"name":"TypeError","message":"no connection"}}}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":{"error":"Sorry, something went wrong.","errorKind":"internal","errorInternal":"no connection"},"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"ended","activeTool":null,"heldStep":null,"status":"disconnected","textDraft":"","toolActive":false,"canRestart":true,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{},
+{},
+{"log":[{"output":1,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"failure":null,"liveState":"connecting","status":"connecting","canRestart":false},"heard":2},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{}
+],
+"a connection that fails after a wait says why, once": [
+{"log":[{"told":"warned","value":"Theorem: page tool 'show_page' has no handler in pageTools; the agent gets no answer."},{"output":0,"opens":"running"}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"ended","activeTool":null,"heldStep":null,"status":"disconnected","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":2},
+{"log":[{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"failed","error":{"name":"NetworkError","message":"refused: NetworkError"}}}],"state":{"failure":{"error":"Sorry, something went wrong.","errorKind":"internal","errorInternal":"refused: NetworkError"},"canRestart":true},"heard":1},
+{}
+],
+"a new call keeps the lines of the last one above its own": [
+{"log":[{"told":"warned","value":"Theorem: page tool 'show_page' has no handler in pageTools; the agent gets no answer."},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onTurnEvent","value":{"type":"evidence","evidence":{"provider":"google","kind":"input_transcription"},"text":"One"}}],"state":{"connectedAt":1767225600000,"captions":{"turns":[{"id":"1767225600000-0","line":{"kind":"unnamed"},"role":"user","text":"One"}],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"sessionActive":true,"liveState":"connected","status":"listening"},"heard":2},
+{},
+{"log":[{"socket":0,"closed":{"code":1000}},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"user"}},{"output":1,"opens":"running"},{"socket":1,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"connectedAt":null,"pastCalls":[[{"id":"1767225600000-0","line":{"kind":"unnamed"},"role":"user","text":"One"}]],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"sessionActive":false,"liveState":"connecting","status":"connecting"},"heard":4},
+{},
+{"log":[{"socket":1,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}}],"state":{"connectedAt":1767225601000,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{"log":[{"told":"onTurnEvent","value":{"type":"evidence","evidence":{"provider":"google","kind":"input_transcription"},"text":"Two"}}],"state":{"captions":{"turns":[{"id":"1767225601000-0","line":{"kind":"unnamed"},"role":"user","text":"Two"}],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}}},"heard":1},
+{},
+{"log":[{"socket":1,"closed":{"code":1000}},{"output":1,"closes":true},{"told":"onCallEnded","value":{"cause":"user"}},{"output":2,"opens":"running"},{"socket":2,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"connectedAt":null,"pastCalls":[[{"id":"1767225600000-0","line":{"kind":"unnamed"},"role":"user","text":"One"}],[{"id":"1767225601000-0","line":{"kind":"unnamed"},"role":"user","text":"Two"}]],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"sessionActive":false,"liveState":"connecting","status":"connecting"},"heard":4},
+{}
+],
+"a new call begun while one opens leaves only the new one": [
+{"log":[{"told":"warned","value":"Theorem: page tool 'show_page' has no handler in pageTools; the agent gets no answer."},{"output":0,"opens":"running"}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"ended","activeTool":null,"heldStep":null,"status":"disconnected","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":2},
+{"log":[{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"cancelled"}},{"output":1,"opens":"running"}],"heard":1},
+{},
+{"log":[{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"liveState":"connecting","status":"connecting"},"heard":1},
+{}
+],
+"a dropped call keeps when it connected, and is not over": [
+{"log":[{"told":"warned","value":"Theorem: page tool 'show_page' has no handler in pageTools; the agent gets no answer."},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onTurnEvent","value":{"type":"provider_checkpoint","providerState":{"protocol":"external","provider":"company","version":1,"apiId":"model","compatibilityKey":"deployment","coveredHistoryLength":0,"coveredHistoryHash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","data":{"liveHandle":"handle-1"}}}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{},
+{"log":[{"socket":0,"closed":{}}],"state":{"liveState":"reconnecting","status":"reconnecting"},"heard":1},
+{},
+{"log":[{"socket":1,"opens":"wss://orchid.test/api/live/relay","reconnect":true}]},
+{"log":[{"socket":1,"sent":{"type":"open","resume":{"providerState":{"protocol":"external","provider":"company","version":1,"apiId":"model","compatibilityKey":"deployment","coveredHistoryLength":0,"coveredHistoryHash":"4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945","data":{"liveHandle":"handle-1"}},"awayMs":500}}}]},
+{"log":[{"told":"onSessionReady","value":{}}],"state":{"liveState":"connected","status":"listening"},"heard":1},
+{}
+],
+"a call the provider ends says so until the next one connects": [
+{"log":[{"told":"warned","value":"Theorem: page tool 'show_page' has no handler in pageTools; the agent gets no answer."},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{"log":[{"told":"onTurnEvent","value":{"type":"session","session":{"kind":"ended","ended":{"cause":"go_away","code":1000,"closedAfterMs":5000},"message":"Time is up."}}}],"state":{"sessionEnded":"Time is up."},"heard":1},
+{"log":[{"socket":0,"closed":{}},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"agent","session":{"kind":"ended","ended":{"cause":"go_away","code":1000,"closedAfterMs":5000},"message":"Time is up."}}}],"state":{"sessionActive":false,"liveState":"ended","status":"disconnected","canRestart":true},"heard":1},
+{},
+{"log":[{"output":1,"opens":"running"},{"socket":1,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"connectedAt":null,"liveState":"connecting","status":"connecting","canRestart":false},"heard":3},
+{},
+{"log":[{"socket":1,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}}],"state":{"connectedAt":1767225600000,"sessionEnded":null,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{}
+],
+"a screen that goes lets go of all it holds": [
+{"log":[{"output":0,"opens":"running"}],"state":{"callStarted":false,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"ended","activeTool":null,"heldStep":null,"status":"disconnected","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false}},
+{"log":[{"output":0,"closes":true}]},
+{},
+{"log":[{"told":"warned","value":"Theorem: page tool 'show_page' has no handler in pageTools; the agent gets no answer."},{"output":1,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"liveState":"connecting","status":"connecting"},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{"log":[{"socket":0,"closed":{"code":1000}},{"output":1,"closes":true},{"told":"onCallEnded","value":{"cause":"user"}}],"state":{"sessionActive":false,"liveState":"ended","status":"disconnected","canRestart":true},"heard":1},
+{}
+],
+"the reason to hang up is told as the call ends": [
+{"log":[{"told":"warned","value":"Theorem: page tool 'show_page' has no handler in pageTools; the agent gets no answer."},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{"log":[{"socket":0,"closed":{"code":1000,"reason":"bye"}},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"user"}}],"state":{"connectedAt":null,"sessionActive":false,"liveState":"ended","status":"disconnected","canRestart":true},"heard":2},
+{}
+],
+"what the host changes mid-call goes to the relay, and once": [
+{"log":[{"told":"warned","value":"Theorem: page tool 'show_page' has no handler in pageTools; the agent gets no answer."},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open","context":{"page":"/a"}}}]},
+{"log":[{"told":"onSessionReady","value":{}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{"log":[{"socket":0,"sent":{"type":"context","context":{"page":"/b"}}}]},
+{},
+{}
+],
+"each start reads what the host gave last": [
+{"log":[{"told":"warned","value":"Theorem: page tool 'show_page' has no handler in pageTools; the agent gets no answer."}],"state":{"callStarted":false,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"ended","activeTool":null,"heldStep":null,"status":"disconnected","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false}},
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"liveState":"connecting","status":"connecting"},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open","model":"fast","context":{"page":"/b"}}}]},
+{}
+],
+"page tools and the profile that disagree are told to the builder, once": [
+{"log":[{"told":"warned","value":"Theorem: page tool 'show_page' has no handler in pageTools; the agent gets no answer."},{"told":"warned","value":"Theorem: pageTools has 'other', which the profile does not declare answeredBy: 'page'."},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{},
+{},
+{},
+{},
+{},
+{}
+],
+"page tools and the profile that agree are no cause to warn": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{}
+]
+}

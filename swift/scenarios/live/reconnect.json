@@ -1805,7 +1805,7 @@
           "sockets": {
             "$size": 1
           },
-          "status": "disconnected",
+          "status": "error",
           "told": {
             "onError": [
               {

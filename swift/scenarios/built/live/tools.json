@@ -41,14 +41,14 @@
 {"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
 {"log":[{"socket":0,"sent":{"type":"open"}}]},
 {"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"highlight","callId":"p","arguments":{},"operationId":"op-p"}}}]},
-{"log":[{"socket":0,"sent":{"type":"executeTool","callId":"p","operationId":"op-p","grantId":"g1","unanswered":true}}]},
+{"log":[{"told":"warned","value":"Theorem: page tool 'highlight' has no handler in pageTools; the agent gets no answer."},{"socket":0,"sent":{"type":"executeTool","callId":"p","operationId":"op-p","grantId":"g1","unanswered":true}}]},
 {}
 ],
 "a tool named as part of the language is not run": [
 {"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
 {"log":[{"socket":0,"sent":{"type":"open"}}]},
 {"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"},{"told":"onTurnEvent","value":{"type":"tool","tool":{"name":"toString","callId":"p","arguments":{},"operationId":"op-p"}}}]},
-{"log":[{"socket":0,"sent":{"type":"executeTool","callId":"p","operationId":"op-p","grantId":"g1","unanswered":true}}]},
+{"log":[{"told":"warned","value":"Theorem: page tool 'toString' has no handler in pageTools; the agent gets no answer."},{"socket":0,"sent":{"type":"executeTool","callId":"p","operationId":"op-p","grantId":"g1","unanswered":true}}]},
 {}
 ],
 "a page tool that throws answers with no answer": [

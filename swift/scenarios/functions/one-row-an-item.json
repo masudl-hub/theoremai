@@ -1,0 +1,1855 @@
+[
+  {
+    "name": "an item has one row: the call at work, else the last that passed",
+    "calls": [
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1
+                },
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "d-c1",
+              "kind": "client-renderable",
+              "callId": "c1",
+              "name": "look_up",
+              "content": {
+                "kind": "plan",
+                "value": 1
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1,
+                  "replaces": "c1"
+                },
+                "state": {
+                  "phase": "running",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1
+                }
+              }
+            }
+          ],
+          true
+        ]
+      },
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1
+                },
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "d-c1",
+              "kind": "client-renderable",
+              "callId": "c1",
+              "name": "look_up",
+              "content": {
+                "kind": "plan",
+                "value": 1
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1,
+                  "replaces": "c1"
+                },
+                "state": {
+                  "phase": "running",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1
+                }
+              }
+            }
+          ],
+          false
+        ]
+      },
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1
+                },
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1,
+                  "replaces": "c1"
+                },
+                "state": {
+                  "phase": "complete",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b219",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ],
+          true
+        ]
+      },
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1
+                },
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1,
+                  "replaces": "c1"
+                },
+                "state": {
+                  "phase": "complete",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b219",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ],
+          false
+        ]
+      },
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1
+                },
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1,
+                  "replaces": "c1"
+                },
+                "state": {
+                  "phase": "error",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1,
+                  "failure": {
+                    "code": "x",
+                    "kind": "network",
+                    "message": "down",
+                    "error": "Lost."
+                  }
+                }
+              }
+            },
+            {
+              "id": "b-c3",
+              "kind": "tool",
+              "tool": {
+                "callId": "c3",
+                "operationId": "op-c3",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1,
+                  "replaces": "c1"
+                },
+                "state": {
+                  "phase": "cancel",
+                  "callId": "c3",
+                  "name": "look_up",
+                  "at": 1
+                }
+              }
+            }
+          ],
+          true
+        ]
+      },
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1
+                },
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1,
+                  "replaces": "c1"
+                },
+                "state": {
+                  "phase": "error",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1,
+                  "failure": {
+                    "code": "x",
+                    "kind": "network",
+                    "message": "down",
+                    "error": "Lost."
+                  }
+                }
+              }
+            },
+            {
+              "id": "b-c3",
+              "kind": "tool",
+              "tool": {
+                "callId": "c3",
+                "operationId": "op-c3",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1,
+                  "replaces": "c1"
+                },
+                "state": {
+                  "phase": "cancel",
+                  "callId": "c3",
+                  "name": "look_up",
+                  "at": 1
+                }
+              }
+            }
+          ],
+          false
+        ]
+      }
+    ]
+  },
+  {
+    "name": "two calls at work on one item show the later one",
+    "calls": [
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1
+                },
+                "state": {
+                  "phase": "running",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1
+                }
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1,
+                  "replaces": "c1"
+                },
+                "state": {
+                  "phase": "running",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1
+                }
+              }
+            }
+          ],
+          true
+        ]
+      },
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1
+                },
+                "state": {
+                  "phase": "running",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1
+                }
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1,
+                  "replaces": "c1"
+                },
+                "state": {
+                  "phase": "running",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1
+                }
+              }
+            }
+          ],
+          false
+        ]
+      },
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1
+                },
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1,
+                  "replaces": "c1"
+                }
+              }
+            },
+            {
+              "id": "b-c3",
+              "kind": "tool",
+              "tool": {
+                "callId": "c3",
+                "operationId": "op-c3",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1,
+                  "replaces": "c1"
+                },
+                "state": {
+                  "phase": "gate",
+                  "callId": "c3",
+                  "name": "look_up",
+                  "at": 1,
+                  "gate": {
+                    "kind": "confirmation",
+                    "tool": "look_up",
+                    "permission": "always_confirm"
+                  }
+                }
+              }
+            }
+          ],
+          true
+        ]
+      },
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1
+                },
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1,
+                  "replaces": "c1"
+                }
+              }
+            },
+            {
+              "id": "b-c3",
+              "kind": "tool",
+              "tool": {
+                "callId": "c3",
+                "operationId": "op-c3",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1,
+                  "replaces": "c1"
+                },
+                "state": {
+                  "phase": "gate",
+                  "callId": "c3",
+                  "name": "look_up",
+                  "at": 1,
+                  "gate": {
+                    "kind": "confirmation",
+                    "tool": "look_up",
+                    "permission": "always_confirm"
+                  }
+                }
+              }
+            }
+          ],
+          false
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a failed call reads as at work while the reply goes on, and as failed when it ends",
+    "calls": [
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1
+                },
+                "state": {
+                  "phase": "error",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "failure": {
+                    "code": "x",
+                    "kind": "network",
+                    "message": "down",
+                    "error": "Lost."
+                  }
+                }
+              }
+            }
+          ],
+          true
+        ]
+      },
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1
+                },
+                "state": {
+                  "phase": "error",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "failure": {
+                    "code": "x",
+                    "kind": "network",
+                    "message": "down",
+                    "error": "Lost."
+                  }
+                }
+              }
+            }
+          ],
+          false
+        ]
+      },
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1
+                },
+                "state": {
+                  "phase": "error",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "failure": {
+                    "code": "x",
+                    "kind": "network",
+                    "message": "down",
+                    "error": "Lost."
+                  }
+                }
+              }
+            },
+            {
+              "id": "b220",
+              "kind": "text",
+              "text": "Again"
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1,
+                  "replaces": "c1"
+                },
+                "state": {
+                  "phase": "error",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1,
+                  "failure": {
+                    "code": "x",
+                    "kind": "network",
+                    "message": "down",
+                    "error": "Lost."
+                  }
+                }
+              }
+            }
+          ],
+          true
+        ]
+      },
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1
+                },
+                "state": {
+                  "phase": "error",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "failure": {
+                    "code": "x",
+                    "kind": "network",
+                    "message": "down",
+                    "error": "Lost."
+                  }
+                }
+              }
+            },
+            {
+              "id": "b220",
+              "kind": "text",
+              "text": "Again"
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1,
+                  "replaces": "c1"
+                },
+                "state": {
+                  "phase": "error",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1,
+                  "failure": {
+                    "code": "x",
+                    "kind": "network",
+                    "message": "down",
+                    "error": "Lost."
+                  }
+                }
+              }
+            }
+          ],
+          false
+        ]
+      }
+    ]
+  },
+  {
+    "name": "items side by side, and calls that draw nothing, keep a row each",
+    "calls": [
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1
+                },
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 2
+                },
+                "state": {
+                  "phase": "complete",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b-c3",
+              "kind": "tool",
+              "tool": {
+                "callId": "c3",
+                "operationId": "op-c3",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c3",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b-c4",
+              "kind": "tool",
+              "tool": {
+                "callId": "c4",
+                "operationId": "op-c4",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1,
+                  "replaces": "c1"
+                },
+                "state": {
+                  "phase": "gate",
+                  "callId": "c4",
+                  "name": "look_up",
+                  "at": 1,
+                  "gate": {
+                    "kind": "confirmation",
+                    "tool": "look_up",
+                    "permission": "always_confirm"
+                  }
+                }
+              }
+            },
+            {
+              "id": "b-c5",
+              "kind": "tool",
+              "tool": {
+                "callId": "c5",
+                "operationId": "op-c5",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 2,
+                  "replaces": "c2"
+                }
+              }
+            }
+          ],
+          true
+        ]
+      },
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1
+                },
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 2
+                },
+                "state": {
+                  "phase": "complete",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b-c3",
+              "kind": "tool",
+              "tool": {
+                "callId": "c3",
+                "operationId": "op-c3",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c3",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b-c4",
+              "kind": "tool",
+              "tool": {
+                "callId": "c4",
+                "operationId": "op-c4",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1,
+                  "replaces": "c1"
+                },
+                "state": {
+                  "phase": "gate",
+                  "callId": "c4",
+                  "name": "look_up",
+                  "at": 1,
+                  "gate": {
+                    "kind": "confirmation",
+                    "tool": "look_up",
+                    "permission": "always_confirm"
+                  }
+                }
+              }
+            },
+            {
+              "id": "b-c5",
+              "kind": "tool",
+              "tool": {
+                "callId": "c5",
+                "operationId": "op-c5",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 2,
+                  "replaces": "c2"
+                }
+              }
+            }
+          ],
+          false
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a call still being written joins the item it drafts",
+    "calls": [
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1
+                },
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "d-c2",
+              "kind": "client-renderable",
+              "callId": "c2",
+              "name": "look_up",
+              "content": {
+                "kind": "plan",
+                "value": 1
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {}
+              }
+            }
+          ],
+          true
+        ]
+      },
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1
+                },
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "d-c2",
+              "kind": "client-renderable",
+              "callId": "c2",
+              "name": "look_up",
+              "content": {
+                "kind": "plan",
+                "value": 1
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {}
+              }
+            }
+          ],
+          false
+        ]
+      },
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {}
+              }
+            },
+            {
+              "id": "d-c2",
+              "kind": "client-renderable",
+              "callId": "c2",
+              "name": "look_up",
+              "content": {
+                "kind": "plan",
+                "value": 1
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {}
+              }
+            }
+          ],
+          true
+        ]
+      },
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {}
+              }
+            },
+            {
+              "id": "d-c2",
+              "kind": "client-renderable",
+              "callId": "c2",
+              "name": "look_up",
+              "content": {
+                "kind": "plan",
+                "value": 1
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {}
+              }
+            }
+          ],
+          false
+        ]
+      },
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "d-c2",
+              "kind": "client-renderable",
+              "callId": "c2",
+              "name": "look_up",
+              "content": {
+                "kind": "plan",
+                "value": 1
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {}
+              }
+            }
+          ],
+          true
+        ]
+      },
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "d-c2",
+              "kind": "client-renderable",
+              "callId": "c2",
+              "name": "look_up",
+              "content": {
+                "kind": "plan",
+                "value": 1
+              }
+            },
+            {
+              "id": "b-c2",
+              "kind": "tool",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {}
+              }
+            }
+          ],
+          false
+        ]
+      },
+      {
+        "call": "withOneCallPerItem",
+        "args": [[], true]
+      },
+      {
+        "call": "withOneCallPerItem",
+        "args": [[], false]
+      }
+    ]
+  },
+  {
+    "name": "a call names an item no call here drew",
+    "calls": [
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c9",
+              "kind": "tool",
+              "tool": {
+                "callId": "c9",
+                "operationId": "op-c9",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1,
+                  "replaces": "gone"
+                },
+                "state": {
+                  "phase": "complete",
+                  "callId": "c9",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            }
+          ],
+          true
+        ]
+      },
+      {
+        "call": "withOneCallPerItem",
+        "args": [
+          [
+            {
+              "id": "b-c9",
+              "kind": "tool",
+              "tool": {
+                "callId": "c9",
+                "operationId": "op-c9",
+                "name": "look_up",
+                "arguments": {},
+                "renders": {
+                  "number": 1,
+                  "replaces": "gone"
+                },
+                "state": {
+                  "phase": "complete",
+                  "callId": "c9",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            }
+          ],
+          false
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a call reads as its label, else its name in words",
+    "calls": [
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {}
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "activity": "Looking up fern",
+            "activityPast": "Looked up fern"
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "activity": "Looking"
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "state": {
+              "phase": "running",
+              "callId": "c",
+              "name": "look_up",
+              "at": 1
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "activity": "Looking up fern",
+            "activityPast": "Looked up fern",
+            "state": {
+              "phase": "running",
+              "callId": "c",
+              "name": "look_up",
+              "at": 1
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "activity": "Looking",
+            "state": {
+              "phase": "running",
+              "callId": "c",
+              "name": "look_up",
+              "at": 1
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "state": {
+              "phase": "complete",
+              "callId": "c",
+              "name": "look_up",
+              "at": 1,
+              "output": 1
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "activity": "Looking up fern",
+            "activityPast": "Looked up fern",
+            "state": {
+              "phase": "complete",
+              "callId": "c",
+              "name": "look_up",
+              "at": 1,
+              "output": 1
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "activity": "Looking",
+            "state": {
+              "phase": "complete",
+              "callId": "c",
+              "name": "look_up",
+              "at": 1,
+              "output": 1
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "state": {
+              "phase": "error",
+              "callId": "c",
+              "name": "look_up",
+              "at": 1,
+              "failure": {
+                "code": "x",
+                "kind": "network",
+                "message": "down",
+                "error": "Lost."
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "activity": "Looking up fern",
+            "activityPast": "Looked up fern",
+            "state": {
+              "phase": "error",
+              "callId": "c",
+              "name": "look_up",
+              "at": 1,
+              "failure": {
+                "code": "x",
+                "kind": "network",
+                "message": "down",
+                "error": "Lost."
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "activity": "Looking",
+            "state": {
+              "phase": "error",
+              "callId": "c",
+              "name": "look_up",
+              "at": 1,
+              "failure": {
+                "code": "x",
+                "kind": "network",
+                "message": "down",
+                "error": "Lost."
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "state": {
+              "phase": "cancel",
+              "callId": "c",
+              "name": "look_up",
+              "at": 1
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "activity": "Looking up fern",
+            "activityPast": "Looked up fern",
+            "state": {
+              "phase": "cancel",
+              "callId": "c",
+              "name": "look_up",
+              "at": 1
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "activity": "Looking",
+            "state": {
+              "phase": "cancel",
+              "callId": "c",
+              "name": "look_up",
+              "at": 1
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "state": {
+              "phase": "gate",
+              "callId": "c",
+              "name": "look_up",
+              "at": 1,
+              "gate": {
+                "kind": "confirmation",
+                "tool": "look_up",
+                "permission": "always_confirm"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "activity": "Looking up fern",
+            "activityPast": "Looked up fern",
+            "state": {
+              "phase": "gate",
+              "callId": "c",
+              "name": "look_up",
+              "at": 1,
+              "gate": {
+                "kind": "confirmation",
+                "tool": "look_up",
+                "permission": "always_confirm"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "activity": "Looking",
+            "state": {
+              "phase": "gate",
+              "callId": "c",
+              "name": "look_up",
+              "at": 1,
+              "gate": {
+                "kind": "confirmation",
+                "tool": "look_up",
+                "permission": "always_confirm"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "state": {
+              "phase": "background",
+              "callId": "c",
+              "name": "look_up",
+              "at": 1,
+              "readBack": "Running."
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "activity": "Looking up fern",
+            "activityPast": "Looked up fern",
+            "state": {
+              "phase": "background",
+              "callId": "c",
+              "name": "look_up",
+              "at": 1,
+              "readBack": "Running."
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "activity": "Looking",
+            "state": {
+              "phase": "background",
+              "callId": "c",
+              "name": "look_up",
+              "at": 1,
+              "readBack": "Running."
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {}
+          },
+          {
+            "$tools": {
+              "look_up": "Find a plant"
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "activity": "abc"
+          },
+          {
+            "$undefined": true
+          },
+          {
+            "$tools": {
+              "abc": "ABC"
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "activityPast": "Ran",
+            "state": {
+              "phase": "complete",
+              "callId": "c",
+              "name": "look_up",
+              "at": 1,
+              "output": 1,
+              "setBy": "host"
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "activityPast": "Ran",
+            "state": {
+              "phase": "complete",
+              "callId": "c",
+              "name": "look_up",
+              "at": 1,
+              "output": 1,
+              "setBy": "host",
+              "activityPast": "Found done"
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "activityPast": "Ran",
+            "state": {
+              "phase": "complete",
+              "callId": "c",
+              "name": "look_up",
+              "at": 1,
+              "output": 1,
+              "setBy": "host",
+              "activityPast": {
+                "$undefined": true
+              }
+            }
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "",
+            "arguments": {}
+          }
+        ]
+      },
+      {
+        "call": "toolCallLabel",
+        "args": [
+          {
+            "callId": "c",
+            "operationId": "op-c",
+            "name": "look_up",
+            "arguments": {},
+            "activity": ""
+          }
+        ]
+      }
+    ]
+  }
+]

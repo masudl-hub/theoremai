@@ -2,13 +2,13 @@ import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Icon } from '@astryxdesign/core/Icon';
 import { StackItem } from '@astryxdesign/core/Stack';
 import { VStack } from '@astryxdesign/core/VStack';
-import type { ReactNode } from 'react';
 import {
   type LiveCaptionState,
   type LiveCaptionTurn,
   liveCaptionStreaming,
   liveCaptionTranscript,
-} from '../client/live/live-captions.ts';
+} from '@theoremjs/web/client';
+import type { ReactNode } from 'react';
 import { ChatComposerBar } from './ChatComposerBar.tsx';
 import { ChatTranscript } from './ChatTranscript.tsx';
 import { Icons } from './icons.ts';

@@ -1017,10 +1017,7 @@ export class LiveSessionClient {
     if (payload.type === 'error') {
       if (this.startOver()) return true;
       this.sessionOver = true;
-      const error = hostError(payload, 'unavailable');
-      this.options.onError?.(error);
-      this.setStatus('error');
-      this.endCall({ cause: 'failed', error });
+      this.failSession(hostError(payload, 'unavailable'));
       return true;
     }
     return false;

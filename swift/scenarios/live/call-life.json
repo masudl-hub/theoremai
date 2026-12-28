@@ -1,0 +1,1261 @@
+[
+  {
+    "name": "a call before it starts shows what the profile lets a person do",
+    "call": {
+      "iface": "liveVoice",
+      "onSnapshot": true
+    },
+    "steps": [
+      {
+        "expect": {
+          "state": {
+            "callStarted": false,
+            "status": "disconnected",
+            "liveState": "ended",
+            "voiceAvailable": true,
+            "textAvailable": true,
+            "videoAvailable": false,
+            "snapshotAvailable": true,
+            "canRestart": false,
+            "connectedAt": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call shows each stage from the press to its end",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "callStarted": true,
+            "status": "connecting",
+            "liveState": "connecting",
+            "sessionActive": false,
+            "canRestart": false
+          }
+        }
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "clock": 700
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "listening",
+            "sessionActive": true,
+            "connectedAt": 1767225600700,
+            "failure": null
+          }
+        }
+      },
+      {
+        "do": "prepareAudio"
+      },
+      {
+        "do": "end"
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "disconnected",
+            "liveState": "ended",
+            "sessionActive": false,
+            "connectedAt": null,
+            "canRestart": true,
+            "callStarted": true
+          },
+          "told": {
+            "onCallEnded": [
+              {
+                "cause": "user"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a second press while a call opens, or is on, changes nothing",
+    "why": "Two calls at once cost twice, and a new start wipes the words of the one that is on.",
+    "call": {
+      "iface": "liveText",
+      "connection": {
+        "waits": true
+      }
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "settle": "connection"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "evidence",
+                  "text": "Hello",
+                  "evidence": {
+                    "provider": "google",
+                    "kind": "output_transcription"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sockets": {
+            "$size": 1
+          },
+          "state": {
+            "status": "listening",
+            "captions": {
+              "turns": [
+                {
+                  "text": "Hello"
+                }
+              ]
+            }
+          },
+          "told": {
+            "onCallEnded": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "two presses at once open one call",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "together": [
+          {
+            "do": "start",
+            "args": [
+              {
+                "video": false
+              }
+            ]
+          },
+          {
+            "do": "start",
+            "args": [
+              {
+                "video": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sockets": {
+            "$size": 1
+          },
+          "device": [
+            {
+              "opens": "running"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "sound a second press brings is let go, and the call keeps its own",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "prepareLiveAudio"
+      },
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "prepareLiveAudio"
+      },
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sockets": {
+            "$size": 1
+          },
+          "state": {
+            "status": "listening"
+          },
+          "device": [
+            {
+              "output": 0
+            },
+            {
+              "output": 1
+            },
+            {
+              "output": 1
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "sound opened in the press is the sound the call plays through",
+    "call": {
+      "iface": "liveText",
+      "connection": {
+        "waits": true
+      }
+    },
+    "steps": [
+      {
+        "do": "prepareAudio"
+      },
+      {
+        "do": "prepareAudio"
+      },
+      {
+        "expect": {
+          "device": [
+            {
+              "output": 0,
+              "opens": "running"
+            }
+          ]
+        }
+      },
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "settle": "connection"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "device": [
+            {
+              "output": 0
+            }
+          ]
+        }
+      },
+      {
+        "do": "end"
+      },
+      {
+        "expect": {
+          "device": [
+            {
+              "output": 0
+            },
+            {
+              "output": 0
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "sound the app gives takes the place of the sound made ready, which is let go",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "prepareAudio"
+      },
+      {
+        "do": "prepareLiveAudio"
+      },
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "expect": {
+          "device": [
+            {
+              "output": 0
+            },
+            {
+              "output": 1
+            },
+            {
+              "output": 0
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call ended while its connection is still being made never opens",
+    "call": {
+      "iface": "liveText",
+      "connection": {
+        "waits": true
+      }
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "do": "end"
+      },
+      {
+        "expect": {
+          "told": {
+            "onCallEnded": [
+              {
+                "cause": "cancelled"
+              }
+            ]
+          },
+          "state": {
+            "status": "disconnected",
+            "canRestart": true
+          }
+        }
+      },
+      {
+        "settle": "connection"
+      },
+      {
+        "expect": {
+          "sockets": [],
+          "told": {
+            "onCallEnded": [
+              {
+                "cause": "cancelled"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a connection that fails says why, and the call can start again",
+    "call": {
+      "iface": "liveText",
+      "connection": {
+        "fails": "TypeError"
+      }
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "failure": {
+              "$any": true
+            },
+            "sessionActive": false,
+            "canRestart": true
+          },
+          "told": {
+            "onCallEnded": [
+              {
+                "cause": "failed",
+                "error": {
+                  "$any": true
+                }
+              }
+            ]
+          },
+          "sockets": []
+        }
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "iface": "liveText",
+            "connection": {}
+          }
+        ]
+      },
+      {
+        "do": "restart"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "failure": null,
+            "status": "listening"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a connection that fails after a wait says why, once",
+    "call": {
+      "iface": "liveText",
+      "connection": {
+        "waits": true
+      }
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "settle": "connection",
+        "fail": "NetworkError"
+      },
+      {
+        "expect": {
+          "state": {
+            "failure": {
+              "$any": true
+            },
+            "canRestart": true
+          },
+          "told": {
+            "onCallEnded": [
+              {
+                "cause": "failed",
+                "error": {
+                  "$any": true
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a new call keeps the lines of the last one above its own",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "evidence",
+                  "text": "One",
+                  "evidence": {
+                    "provider": "google",
+                    "kind": "input_transcription"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "clock": 1000
+      },
+      {
+        "do": "restart"
+      },
+      {
+        "expect": {
+          "state": {
+            "pastCalls": [
+              [
+                {
+                  "text": "One"
+                }
+              ]
+            ],
+            "captions": {
+              "turns": []
+            },
+            "connectedAt": null
+          }
+        }
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "evidence",
+                  "text": "Two",
+                  "evidence": {
+                    "provider": "google",
+                    "kind": "input_transcription"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "captions": {
+              "turns": [
+                {
+                  "text": "Two"
+                }
+              ]
+            },
+            "connectedAt": 1767225601000
+          }
+        }
+      },
+      {
+        "do": "restart"
+      },
+      {
+        "expect": {
+          "state": {
+            "pastCalls": {
+              "$size": 2
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a new call begun while one opens leaves only the new one",
+    "call": {
+      "iface": "liveText",
+      "connection": {
+        "waits": true
+      }
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "do": "restart"
+      },
+      {
+        "settle": "connection"
+      },
+      {
+        "settle": "connection"
+      },
+      {
+        "expect": {
+          "sockets": {
+            "$size": 1
+          },
+          "told": {
+            "onCallEnded": [
+              {
+                "cause": "cancelled"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a dropped call keeps when it connected, and is not over",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "provider_checkpoint",
+                  "providerState": {
+                    "protocol": "external",
+                    "provider": "company",
+                    "version": 1,
+                    "apiId": "model",
+                    "compatibilityKey": "deployment",
+                    "coveredHistoryLength": 0,
+                    "coveredHistoryHash": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+                    "data": {
+                      "liveHandle": "handle-1"
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "clock": 5000
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1006,
+            "clean": false
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "reconnecting",
+            "connectedAt": 1767225600000,
+            "canRestart": false
+          }
+        }
+      },
+      {
+        "clock": 500
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "listening",
+            "connectedAt": 1767225600000,
+            "failure": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call the provider ends says so until the next one connects",
+    "call": {
+      "iface": "liveText",
+      "resumeOnEnded": false
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "session",
+                  "session": {
+                    "kind": "ended",
+                    "message": "Time is up.",
+                    "ended": {
+                      "cause": "go_away",
+                      "code": 1000,
+                      "closedAfterMs": 5000
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1000,
+            "clean": true
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "sessionEnded": "Time is up.",
+            "sessionActive": false,
+            "canRestart": true
+          }
+        }
+      },
+      {
+        "do": "restart"
+      },
+      {
+        "expect": {
+          "state": {
+            "sessionEnded": "Time is up."
+          }
+        }
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "sessionEnded": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a screen that goes lets go of all it holds",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "prepareAudio"
+      },
+      {
+        "do": "close"
+      },
+      {
+        "expect": {
+          "device": {
+            "$size": 2
+          },
+          "told": {
+            "onCallEnded": {
+              "$absent": true
+            }
+          }
+        }
+      },
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "close"
+      },
+      {
+        "expect": {
+          "told": {
+            "onCallEnded": [
+              {
+                "cause": "user"
+              }
+            ]
+          },
+          "state": {
+            "sessionActive": false
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the reason to hang up is told as the call ends",
+    "call": {
+      "iface": "liveText",
+      "hangUpReason": "bye"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "end"
+      },
+      {
+        "expect": {
+          "sockets": [
+            {
+              "closed": {
+                "code": 1000,
+                "reason": "bye"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "what the host changes mid-call goes to the relay, and once",
+    "call": {
+      "iface": "liveText",
+      "context": {
+        "page": "/a"
+      }
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "context": {
+              "page": "/b"
+            }
+          }
+        ]
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "context": {
+              "page": "/b"
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": [
+            {},
+            {
+              "type": "context",
+              "context": {
+                "page": "/b"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "each start reads what the host gave last",
+    "call": {
+      "iface": "liveText",
+      "context": {
+        "page": "/a"
+      }
+    },
+    "steps": [
+      {
+        "do": "update",
+        "args": [
+          {
+            "context": {
+              "page": "/b"
+            },
+            "model": "fast"
+          }
+        ]
+      },
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "expect": {
+          "sent": [
+            {
+              "type": "open",
+              "context": {
+                "page": "/b"
+              },
+              "model": "fast"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "page tools and the profile that disagree are told to the builder, once",
+    "call": {
+      "iface": "liveText",
+      "pageTools": {
+        "other": {
+          "output": 1
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "expect": {
+          "told": {
+            "warned": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "context": 1
+          }
+        ]
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "pageTools": {
+              "other": {
+                "output": 2
+              }
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "told": {
+            "warned": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "pageTools": {
+              "show_page": {
+                "output": {
+                  "ok": true
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "told": {
+            "warned": {
+              "$size": 2
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "page tools and the profile that agree are no cause to warn",
+    "call": {
+      "iface": "liveText",
+      "pageTools": {
+        "show_page": {
+          "output": {
+            "ok": true
+          }
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "expect": {
+          "told": {
+            "warned": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  }
+]

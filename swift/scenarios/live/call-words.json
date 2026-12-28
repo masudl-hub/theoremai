@@ -1,0 +1,655 @@
+[
+  {
+    "name": "what a person is still saying shows, and lines take the name the provider gives",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "evidence",
+                  "text": "I wan",
+                  "evidence": {
+                    "provider": "google",
+                    "kind": "input_transcription",
+                    "interim": true
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "captions": {
+              "interimUser": "I wan",
+              "openLines": {
+                "user": {
+                  "kind": "unnamed"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "line",
+                  "line": {
+                    "role": "user",
+                    "id": "U1"
+                  }
+                },
+                {
+                  "type": "evidence",
+                  "text": "I want",
+                  "evidence": {
+                    "provider": "google",
+                    "kind": "input_transcription"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "captions": {
+              "interimUser": "",
+              "openLines": {
+                "user": {
+                  "kind": "named",
+                  "id": "U1"
+                }
+              },
+              "turns": [
+                {
+                  "text": "I want"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a typed message goes to the call, clears the draft and starts its own line",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "setTextDraft",
+        "args": [" hel"]
+      },
+      {
+        "do": "setTextDraft",
+        "args": [" hello "]
+      },
+      {
+        "expect": {
+          "state": {
+            "textDraft": " hello "
+          }
+        }
+      },
+      {
+        "do": "sendText"
+      },
+      {
+        "expect": {
+          "sent": {
+            "$last": {
+              "type": "text",
+              "text": "hello"
+            }
+          },
+          "state": {
+            "textDraft": "",
+            "captions": {
+              "turns": [
+                {
+                  "role": "user",
+                  "text": "hello"
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "do": "sendText",
+        "args": ["again"]
+      },
+      {
+        "expect": {
+          "sent": {
+            "$last": {
+              "text": "again"
+            }
+          },
+          "state": {
+            "captions": {
+              "turns": {
+                "$size": 2
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "no message goes when it is blank, or no call is on, and the draft stays",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "setTextDraft",
+        "args": ["hello"]
+      },
+      {
+        "do": "sendText"
+      },
+      {
+        "expect": {
+          "state": {
+            "textDraft": "hello"
+          }
+        }
+      },
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "sendText",
+        "args": ["   "]
+      },
+      {
+        "expect": {
+          "sent": {
+            "$size": 1
+          },
+          "state": {
+            "textDraft": "hello",
+            "captions": {
+              "turns": []
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "no message goes to a profile that takes no text",
+    "call": {
+      "iface": "liveSpoken"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "sendText",
+        "args": ["hello"]
+      },
+      {
+        "expect": {
+          "sent": {
+            "$size": 1
+          },
+          "state": {
+            "textAvailable": false,
+            "captions": {
+              "turns": []
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "words in the air go when the reply is done",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "evidence",
+                  "text": "Hel",
+                  "evidence": {
+                    "provider": "google",
+                    "kind": "output_transcription",
+                    "interim": true
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "captions": {
+              "interimAgent": "Hel"
+            }
+          }
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "evidence",
+                  "text": "Hello",
+                  "evidence": {
+                    "provider": "google",
+                    "kind": "output_transcription"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "captions": {
+              "interimAgent": "",
+              "turns": [
+                {
+                  "text": "Hello"
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "evidence",
+                  "text": "Mo",
+                  "evidence": {
+                    "provider": "google",
+                    "kind": "output_transcription",
+                    "interim": true
+                  }
+                },
+                {
+                  "type": "done",
+                  "stop": {
+                    "kind": "completed"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "captions": {
+              "interimAgent": ""
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call that ends mid-reply is no longer working, and keeps its lines",
+    "why": "A screen that reads the captions shows a reply still coming on a call that is over.",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "evidence",
+                  "text": "Hello",
+                  "evidence": {
+                    "provider": "google",
+                    "kind": "output_transcription"
+                  }
+                },
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "arguments": {}
+                  }
+                },
+                {
+                  "type": "evidence",
+                  "text": "Loo",
+                  "evidence": {
+                    "provider": "google",
+                    "kind": "output_transcription",
+                    "interim": true
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "captions": {
+              "working": true,
+              "interimAgent": "Loo"
+            }
+          }
+        }
+      },
+      {
+        "do": "end"
+      },
+      {
+        "expect": {
+          "state": {
+            "captions": {
+              "working": false,
+              "interimAgent": "",
+              "turns": {
+                "$size": 2
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call the relay drops for good mid-reply is no longer working",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            },
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1000,
+            "clean": true
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "sessionActive": false,
+            "captions": {
+              "working": false
+            },
+            "activeTool": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "an event left out of the call is told, and the call goes on",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": 7
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "failure": {
+              "$any": true
+            },
+            "status": "listening"
+          }
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "novel"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "events",
+              "events": [
+                {
+                  "type": "tool",
+                  "tool": {
+                    "callId": "s",
+                    "operationId": "op-s",
+                    "name": "search",
+                    "arguments": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "failure": null
+          }
+        }
+      }
+    ]
+  }
+]

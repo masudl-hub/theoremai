@@ -1,0 +1,74 @@
+{
+"the microphone turns off and on, and only while a call is on": [
+{"state":{"callStarted":false,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"ended","activeTool":null,"heldStep":null,"status":"disconnected","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":true,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false}},
+{},
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"liveState":"connecting","status":"connecting"},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"microphone":"opens","asked":{"audio":{"channelCount":1,"echoCancellation":true,"noiseSuppression":true,"autoGainControl":true}}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"listening","status":"listening"},"heard":3},
+{"state":{"isMuted":true,"liveState":"muted"},"heard":1},
+{},
+{"state":{"isMuted":false,"liveState":"listening"},"heard":1},
+{},
+{"state":{"isMuted":true,"liveState":"muted"},"heard":1},
+{"log":[{"socket":0,"closed":{"code":1000}},{"microphone":"stops"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"user"}}],"state":{"connectedAt":null,"isMuted":false,"sessionActive":false,"liveState":"ended","status":"disconnected","canRestart":true},"heard":3},
+{}
+],
+"a profile with no voice has no microphone to turn off": [
+{"log":[{"told":"warned","value":"Theorem: page tool 'show_page' has no handler in pageTools; the agent gets no answer."},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{},
+{}
+],
+"how loud each side is moves outside the state": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":true,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"microphone":"opens","asked":{"audio":{"channelCount":1,"echoCancellation":true,"noiseSuppression":true,"autoGainControl":true}}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"listening","status":"listening"},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"audio","data":"VRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+o="}}]},
+{},
+{"log":[{"socket":0,"closed":{"code":1000}},{"microphone":"stops"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"user"}}],"state":{"connectedAt":null,"sessionActive":false,"liveState":"ended","status":"disconnected","canRestart":true},"heard":2},
+{}
+],
+"a muted person is silent on the meter": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":true,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"microphone":"opens","asked":{"audio":{"channelCount":1,"echoCancellation":true,"noiseSuppression":true,"autoGainControl":true}}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"listening","status":"listening"},"heard":3},
+{"state":{"isMuted":true,"liveState":"muted"},"heard":1},
+{},
+{}
+],
+"turning the microphone off while a person speaks clears their meter": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":true,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"microphone":"opens","asked":{"audio":{"channelCount":1,"echoCancellation":true,"noiseSuppression":true,"autoGainControl":true}}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"listening","status":"listening"},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"audio","data":"VRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+o="}}]},
+{},
+{"state":{"isMuted":true,"liveState":"muted"},"heard":1},
+{},
+{"state":{"isMuted":false,"liveState":"listening"},"heard":1},
+{"log":[{"socket":0,"sent":{"type":"audio","data":"VRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+o="}}]},
+{}
+],
+"a call the relay drops for good while a person speaks clears both meters": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":true,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"microphone":"opens","asked":{"audio":{"channelCount":1,"echoCancellation":true,"noiseSuppression":true,"autoGainControl":true}}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"listening","status":"listening"},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"audio","data":"VRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+pVFavqVRWr6lUVq+o="}}]},
+{"log":[{"socket":0,"closed":{}},{"microphone":"stops"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"agent"}}],"state":{"sessionActive":false,"liveState":"ended","status":"disconnected","canRestart":true},"heard":1},
+{}
+],
+"a refused microphone ends the call and says what to do": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":true,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"microphone":"opens","asked":{"audio":{"channelCount":1,"echoCancellation":true,"noiseSuppression":true,"autoGainControl":true}}},{"socket":0,"closed":{}},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"failed","error":{"name":"TheoremError","message":"refused: NotAllowedError","kind":"auth","copy":{"key":"voice.permission"}}}}],"state":{"failure":{"error":"Sorry, the microphone can't be used without permission. Please allow access and try again.","errorKind":"auth","errorInternal":"refused: NotAllowedError"},"liveState":"error","status":"error","canRestart":true},"heard":4},
+{}
+],
+"a person who hangs up while asked for the microphone, then allows it, is not heard": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":true,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"microphone":"opens","asked":{"audio":{"channelCount":1,"echoCancellation":true,"noiseSuppression":true,"autoGainControl":true}}}],"state":{"liveState":"requesting_mic"},"heard":1},
+{"log":[{"socket":0,"closed":{"code":1000}},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"cancelled"}}],"state":{"liveState":"ended","status":"disconnected","canRestart":true},"heard":3},
+{"log":[{"microphone":"stops"}]},
+{}
+]
+}

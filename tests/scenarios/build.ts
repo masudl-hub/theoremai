@@ -7,8 +7,10 @@
  */
 
 import {
+  type Folder,
   INTERFACES,
   readChatScenarios,
+  readControllerScenarios,
   readFunctionScenarios,
   readLiveScenarios,
   SCENARIOS,
@@ -17,15 +19,16 @@ import {
   traceText,
 } from './files.ts';
 import type { FunctionTrace, LiveStepTrace, StepTrace } from './format.ts';
-import { scenarioInterfaces } from './interfaces.ts';
+import { scenarioInterfaces, scenarioLiveInterfaces } from './interfaces.ts';
 import { playChat } from './play-chat.ts';
+import { playControllers } from './play-controllers.ts';
 import { playFunctions } from './play-functions.ts';
 import { playLive } from './play-live.ts';
 
 let failed = 0;
 
 async function build<Scenario extends { name: string }>(
-  folder: 'chat' | 'live' | 'functions',
+  folder: Folder,
   files: ScenarioFile<Scenario>[],
   play: (
     scenario: Scenario,
@@ -44,10 +47,15 @@ async function build<Scenario extends { name: string }>(
   }
 }
 
-const interfaces = JSON.parse(JSON.stringify(scenarioInterfaces()));
+const interfaces = JSON.parse(
+  JSON.stringify({ ...scenarioInterfaces(), ...scenarioLiveInterfaces() }),
+);
 await Deno.writeTextFile(INTERFACES, `${JSON.stringify(interfaces, null, 2)}\n`);
 await build('chat', await readChatScenarios(), (scenario) => playChat(scenario, interfaces));
-await build('live', await readLiveScenarios(), playLive);
+await build('live', await readLiveScenarios(), (scenario) => playLive(scenario, interfaces));
+await build('controllers', await readControllerScenarios(), (scenario) =>
+  playControllers(scenario, interfaces),
+);
 await build('functions', await readFunctionScenarios(), async (scenario) => ({
   failures: [],
   trace: await playFunctions(scenario, interfaces),

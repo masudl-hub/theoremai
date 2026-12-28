@@ -3,12 +3,13 @@ import { readParity } from '../../scripts/swift-parity.ts';
 import { NOT_CALLED, NOT_NAMED, uncalled, uncovered } from '../scenarios/coverage.ts';
 import {
   readChatScenarios,
+  readControllerScenarios,
   readFunctionScenarios,
   readLiveScenarios,
   type ScenarioFile,
   traceFile,
 } from '../scenarios/files.ts';
-import { EXPORTS } from '../scenarios/play-functions.ts';
+import { EXPORTS } from '../scenarios/values.ts';
 
 const { members, names } = await readParity();
 
@@ -22,9 +23,10 @@ async function played<Scenario>(folder: 'chat' | 'live', files: ScenarioFile<Sce
 }
 const chat = await played('chat', await readChatScenarios());
 const live = await played('live', await readLiveScenarios());
+const controllers = (await readControllerScenarios()).flatMap((file) => file.scenarios);
 
 Deno.test('a scenario uses each action, option, value, request, callback and kind of event', () => {
-  assertEquals(uncovered(members, chat, live), []);
+  assertEquals(uncovered(members, chat, live, controllers), []);
 });
 
 Deno.test('a member no scenario can name says what stands for it, and is a member', () => {
@@ -37,22 +39,32 @@ Deno.test('a member no scenario can name says what stands for it, and is a membe
 
 Deno.test('a new action, and an action whose scenarios are gone, are named', () => {
   const grown = { ...members, ChatController: [...(members.ChatController ?? []), 'novel'] };
-  assertEquals(uncovered(grown, chat, live), ['ChatController.novel']);
+  assertEquals(uncovered(grown, chat, live, controllers), ['ChatController.novel']);
   const without = chat.scenarios.filter(
     (scenario) =>
       !JSON.stringify(scenario.steps).includes('"rewind"') &&
       !JSON.stringify(scenario.steps).includes('"do":"branch"'),
   );
   assert(
-    uncovered(members, { ...chat, scenarios: without }, live).includes('ChatController.branch'),
+    uncovered(members, { ...chat, scenarios: without }, live, controllers).includes(
+      'ChatController.branch',
+    ),
   );
 });
 
 const shared = [...new Set(Object.values(names).flatMap(({ core }) => core ?? []))];
-const calls = (await readFunctionScenarios()).flatMap((file) => file.scenarios);
+const calls = [
+  ...(await readFunctionScenarios()).flatMap((file) => file.scenarios),
+  ...controllers,
+];
 
 Deno.test('a scenario calls each function and constant the Swift package has from the core', () => {
   assertEquals(uncalled(shared, EXPORTS, calls), []);
+});
+
+Deno.test('each name of the core is a type, or something the scenarios can call', () => {
+  const unknown = shared.filter((name) => EXPORTS[name] === undefined && /^[a-z]/.test(name));
+  assertEquals(unknown, []);
 });
 
 Deno.test('a function no scenario calls says what stands for it; a new one is named', () => {

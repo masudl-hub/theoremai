@@ -40,7 +40,7 @@ import {
   type LiveProfileInterface,
   modelSelectEnabled,
 } from '@theoremjs/agents/interface';
-import type { ChatHold, ClientFailure } from '@theoremjs/web/client';
+import type { BackgroundJob, ChatHold, ClientFailure } from '@theoremjs/web/client';
 import {
   COMPOSER_SHORTCUTS,
   type ComposerHint as ComposerHintData,
@@ -64,7 +64,6 @@ import {
   useState,
 } from 'react';
 import { stageComposerFiles } from '../client/composer-attachments.ts';
-import type { BackgroundJob } from '../client/transcript-groups.ts';
 import type { InkWaveLevels } from '../components/InkWaveform.tsx';
 import { useComposerVoice, type VoiceFailure } from '../components/use-composer-voice.ts';
 import { useEditorSelection } from '../components/use-editor-selection.ts';

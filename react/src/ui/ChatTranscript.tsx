@@ -38,11 +38,30 @@ import { askedCalls, askedIn, stopText, type TranscriptBlock } from '@theoremjs/
 import type { JsonObject } from '@theoremjs/agents/kernel';
 import {
   type AnsweringGate,
+  assistantTurnCopyText,
+  assistantTurnTiming,
   type ChatState,
+  type ComposeAssistantTurnOptions,
   citationsFromBlock,
+  composeAssistantTurn,
+  endedOperations,
+  groupTranscriptBlocks,
+  hostTimes,
   isEditable,
   type OutgoingMessage,
+  pendingPromptOf,
+  promptReplyKey,
+  promptTime,
   type SourceCitation,
+  type StepLayout,
+  type TraceItem,
+  type TranscriptTurnGroup,
+  type TurnClock,
+  type TurnUsage,
+  takenAnswers,
+  toolCallLabel,
+  withOneCallPerItem,
+  workStatus,
 } from '@theoremjs/web/client';
 import {
   type CSSProperties,
@@ -61,28 +80,8 @@ import {
   useRef,
   useState,
 } from 'react';
-import {
-  assistantTurnCopyText,
-  assistantTurnTiming,
-  type ComposeAssistantTurnOptions,
-  composeAssistantTurn,
-  endedOperations,
-  groupTranscriptBlocks,
-  hostTimes,
-  pendingPromptOf,
-  promptReplyKey,
-  promptTime,
-  type StepLayout,
-  type TraceItem,
-  type TranscriptTurnGroup,
-  type TurnUsage,
-  takenAnswers,
-  toolCallLabel,
-  withOneCallPerItem,
-  workStatus,
-} from '../client/transcript-groups.ts';
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
-import { type TurnClock, useTurnClock } from '../hooks/use-turn-clock.ts';
+import { useTurnClock } from '../hooks/use-turn-clock.ts';
 import { AskAnswersList, type AskSent, answersOf, askSentByCall } from './AskAnswers.tsx';
 import { ChatPicture, ChatPictures } from './ChatPicture.tsx';
 import { useDisclosureMotion } from './disclosure-motion.ts';

@@ -9,27 +9,25 @@ import { Text } from '@astryxdesign/core/Text';
 import { Token } from '@astryxdesign/core/Token';
 import type { DefinedTheme } from '@astryxdesign/core/theme';
 import { VStack } from '@astryxdesign/core/VStack';
-import type { HttpOptions, PageTools } from '@theoremjs/web/client';
+import type { HttpOptions, PageTools, TheoremHostCall } from '@theoremjs/web/client';
 import {
   createHostTransport,
+  type HostCallStatus,
   type HostInterface,
   type HostToolKind,
   type HostToolView,
   type HostTransport,
-  isRow,
-  json,
-  missingFields,
-} from '@theoremjs/web/client';
-import { type CSSProperties, type ReactNode, useMemo, useRef, useState } from 'react';
-import {
-  type HostCallStatus,
   hostCallFailure,
   hostCallStatus,
   hostConsoleView,
-} from '../client/host-call.ts';
-import { toolCallLabel } from '../client/transcript-groups.ts';
+  isRow,
+  json,
+  missingFields,
+  toolCallLabel,
+} from '@theoremjs/web/client';
+import { type CSSProperties, type ReactNode, useMemo, useRef, useState } from 'react';
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
-import { type TheoremHostCall, useTheoremHost } from '../hooks/use-theorem-host.ts';
+import { useTheoremHost } from '../hooks/use-theorem-host.ts';
 import { Arrive, Stream } from './arrive.tsx';
 import {
   ConsoleFrame,

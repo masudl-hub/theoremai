@@ -1,15 +1,16 @@
 /**
  * The device and the relay of a live call: sockets the scenario drives, an audio output that plays
- * on the world's clock, and a microphone it speaks into. It logs what the client asks of each. It
+ * on the world's clock, a microphone it speaks into, and a camera it shows pictures to. It logs what the client asks of each. It
  * uses nothing of Deno.
  *
  * @module
  */
 
 import { base64ToBytes } from '../../src/kernel/mod.ts';
+import type { startLiveVideoCapture } from '../../web/src/client/live/live-video.ts';
 import type { Device, RelayStep, WaitKind } from './format.ts';
 
-type Log = (entry: Record<string, unknown>) => void;
+export type Log = (entry: Record<string, unknown>) => void;
 type Wait = { resolve: (value: unknown) => void; reject: (err: unknown) => void };
 
 /** Everything that waits for the scenario to settle it, oldest first. */
@@ -151,7 +152,7 @@ class Source extends Node {
 /** The sound side of the device: its outputs and its microphone. */
 export class Sound {
   readonly log: Log;
-  readonly playing = new Set<Source>();
+  readonly playing = new Set<object>();
   outputs = 0;
   readonly #device: Device;
   readonly #waits: Waits;
@@ -165,8 +166,11 @@ export class Sound {
 
   /** The globals a live call reads of the engine. */
   globals(): Record<string, unknown> {
-    const sound = this;
-    const { audio } = this.#device;
+    return Sound.#globalsOf(this);
+  }
+
+  static #globalsOf(sound: Sound): Record<string, unknown> {
+    const { audio } = sound.#device;
     class Output {
       state: string = audio?.state ?? 'running';
       readonly sampleRate = audio?.sampleRate ?? 48_000;
@@ -219,11 +223,12 @@ export class Sound {
       }
 
       /** Reads a WAV file: 16-bit samples of one channel after a header of 44 bytes. */
-      async decodeAudioData(data: ArrayBuffer) {
+      decodeAudioData(data: ArrayBuffer): Promise<Buffer> {
         const view = new DataView(data);
-        if (data.byteLength < 44 || view.getUint32(0) !== 0x52494646) throw named('EncodingError');
+        if (data.byteLength < 44 || view.getUint32(0) !== 0x52494646)
+          return Promise.reject(named('EncodingError'));
         const length = (data.byteLength - 44) / 2;
-        return bufferOf(new Float32Array(length), view.getUint32(24, true));
+        return Promise.resolve(bufferOf(new Float32Array(length), view.getUint32(24, true)));
       }
 
       createBufferSource() {
@@ -233,17 +238,16 @@ export class Sound {
     return {
       AudioContext: Output,
       AudioWorkletNode: class extends Node {
-        readonly port = sound.#port();
+        readonly port = Sound.#portOf(sound);
       },
-      navigator: { mediaDevices: { getUserMedia: (asked: unknown) => this.#open(asked) } },
-      location: this.#device.location ?? { protocol: 'https:', host: 'orchid.test' },
+      navigator: { mediaDevices: { getUserMedia: (asked: unknown) => sound.#open(asked) } },
+      location: sound.#device.location ?? { protocol: 'https:', host: 'orchid.test' },
       requestAnimationFrame: (run: () => void) => setTimeout(run, 16),
       cancelAnimationFrame: (id: number) => clearTimeout(id),
     };
   }
 
-  #port() {
-    const sound = this;
+  static #portOf(sound: Sound) {
     return {
       set onmessage(capture: ((event: { data: ArrayBuffer }) => void) | null) {
         sound.#capture = capture ?? undefined;
@@ -264,4 +268,75 @@ export class Sound {
     const frame = Float32Array.from({ length: samples }, (_, i) => (i % 2 ? -level : level));
     this.#capture?.({ data: frame.buffer });
   }
+}
+
+export type StartVideo = typeof startLiveVideoCapture;
+type Capture = Awaited<ReturnType<StartVideo>>;
+
+/** The camera of the device: it sends a picture when the scenario says it is time. */
+export class Camera {
+  readonly #device: Device;
+  readonly #waits: Waits;
+  readonly #log: Log;
+  #opened = 0;
+  /** Every camera that is on, by when it opened. */
+  readonly #on = new Map<number, (picture: { data: string; mimeType: string }) => void>();
+
+  constructor(device: Device, waits: Waits, log: Log) {
+    this.#device = device;
+    this.#waits = waits;
+    this.#log = log;
+  }
+
+  /** One picture for the camera that is on. */
+  sees(picture: { data: string; mimeType: string }): void {
+    const last = [...this.#on.values()].at(-1);
+    if (!last) throw new Error('no camera is on');
+    last(picture);
+  }
+
+  async #given(kind: 'camera' | 'flip'): Promise<void> {
+    const given = this.#device[kind];
+    if (typeof given === 'object') throw named(given.refused);
+    if (given === 'waits') await this.#waits.wait(kind);
+  }
+
+  readonly start: StartVideo = async (send, { onFrame, ...asked }) => {
+    const camera = this.#opened++;
+    this.#log({ camera, opens: asked });
+    await this.#given('camera');
+    let facing = asked.initialFacingMode ?? 'user';
+    let seen: { data: string; mimeType: string } | null = null;
+    const grab: Capture['grab'] = () =>
+      seen && {
+        ...seen,
+        id: crypto.randomUUID(),
+        bytes: base64ToBytes(seen.data),
+        width: 640,
+        height: 480,
+        capturedAt: Date.now(),
+        facingMode: facing,
+      };
+    this.#on.set(camera, (picture) => {
+      seen = picture;
+      const frame = grab();
+      if (frame && send(frame.data, frame.mimeType)) onFrame?.(frame);
+    });
+    return {
+      video: { camera } as unknown as HTMLVideoElement,
+      grab,
+      facingMode: () => facing,
+      flip: async () => {
+        this.#log({ camera, flips: true });
+        await this.#given('flip');
+        facing = facing === 'user' ? 'environment' : 'user';
+        return facing;
+      },
+      setFrameIntervalMs: (ms) => this.#log({ camera, everyMs: ms }),
+      stop: () => {
+        this.#on.delete(camera);
+        this.#log({ camera, stops: true });
+      },
+    };
+  };
 }

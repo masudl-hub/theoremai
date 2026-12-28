@@ -310,6 +310,12 @@ export function clearLiveCaptionInterim(state: LiveCaptionState): LiveCaptionSta
   return { ...state, interimUser: '', interimAgent: '' };
 }
 
+/** The captions of a call that is over: its lines stay, and nothing more of its reply is coming. */
+export function endLiveCaptions(state: LiveCaptionState): LiveCaptionState {
+  const cleared = clearLiveCaptionInterim(state);
+  return cleared.working ? { ...cleared, working: false } : cleared;
+}
+
 export function latestLiveCaptionTurnId(state: LiveCaptionState): string | null {
   return state.turns.at(-1)?.id ?? null;
 }

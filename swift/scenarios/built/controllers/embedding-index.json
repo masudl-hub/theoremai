@@ -1,0 +1,70 @@
+{
+"an index tells those who listen, and says when it began": [
+{"state":{"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null,"progress":null}},
+{},
+{},
+{"state":{"status":"indexing","startedAt":1767225601000,"progress":{"done":0,"total":1}},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["a"],"task":"document"}}],"heard":2},
+{},
+{"state":{"status":"done","result":{"inputs":["a"],"vectors":[[1]],"model":"m","usage":{"inputTokens":3,"costUsd":0.5},"requests":1},"elapsedMs":0,"startedAt":null,"progress":null},"heard":2},
+{},
+{},
+{}
+],
+"documents go in as many requests as the limits need, one after another": [
+{"state":{"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null,"progress":null}},
+{},
+{"state":{"status":"indexing","startedAt":1767225600000,"progress":{"done":0,"total":2}},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["a","b"],"task":"document"}}]},
+{},
+{},
+{"state":{"progress":{"done":1,"total":2}},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["c"],"task":"document"}}]},
+{},
+{},
+{"state":{"status":"done","result":{"inputs":["a","b","c"],"vectors":[[1,0],[0,1],[1,1]],"model":"m","usage":{"inputTokens":6,"costUsd":1},"requests":2},"elapsedMs":100,"startedAt":null,"progress":null}},
+{}
+],
+"no documents make an empty index and no request": [
+{"state":{"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null,"progress":null}},
+{"state":{"status":"done","result":{"inputs":[],"vectors":[],"model":"","requests":0},"elapsedMs":0}},
+{}
+],
+"a request that fails stops the index, and the last index stays": [
+{"state":{"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null,"progress":null}},
+{"state":{"status":"indexing","startedAt":1767225600000,"progress":{"done":0,"total":1}},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["a"],"task":"document"}}]},
+{"state":{"status":"done","result":{"inputs":["a"],"vectors":[[1,0]],"model":"m","usage":{"inputTokens":3,"costUsd":0.5},"requests":1},"elapsedMs":0,"startedAt":null,"progress":null}},
+{"state":{"status":"indexing","startedAt":1767225600000,"progress":{"done":0,"total":2}},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["b","c"],"task":"document"}}]},
+{"state":{"progress":{"done":1,"total":2}},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["d","e"],"task":"document"}}]},
+{"state":{"status":"error","startedAt":null,"failure":{"error":"the host is down","errorKind":"unavailable","errorInternal":"HTTP 503"},"progress":null}},
+{}
+],
+"a stopped index sends no more, and its progress goes": [
+{"state":{"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null,"progress":null}},
+{"state":{"status":"indexing","startedAt":1767225600000,"progress":{"done":0,"total":2}},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["a","b"],"task":"document"}}]},
+{"state":{"status":"idle","startedAt":null,"progress":null},"aborted":["embed.0"],"results":{"i":{"value":null}}},
+{}
+],
+"a new index takes the place of the one being made, with its own progress": [
+{"state":{"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null,"progress":null}},
+{"state":{"status":"indexing","startedAt":1767225600000,"progress":{"done":0,"total":2}},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["a","b"],"task":"document"}}]},
+{"state":{"progress":{"done":1,"total":2}},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["c"],"task":"document"}}]},
+{},
+{"state":{"progress":{"done":0,"total":3}},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["x","y"],"task":"document"}}],"aborted":["embed.1"]},
+{}
+],
+"an index being made keeps its host; the next goes to the new one": [
+{"state":{"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null,"progress":null}},
+{"state":{"status":"indexing","startedAt":1767225600000,"progress":{"done":0,"total":2}},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["a","b"],"task":"document"}}]},
+{},
+{"state":{"progress":{"done":1,"total":2}},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["c"],"task":"document"}}]},
+{},
+{"state":{"status":"done","result":{"inputs":["a","b","c"],"vectors":[[1,0],[0,1],[1,1]],"model":"m","usage":{"inputTokens":6,"costUsd":1},"requests":2},"elapsedMs":0,"startedAt":null,"progress":null}},
+{},
+{"state":{"status":"indexing","startedAt":1767225600000,"progress":{"done":0,"total":1}},"sent":[{"route":"two/embed","method":"POST","path":"/api/embedding/two/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["d"],"task":"document"}}]},
+{}
+],
+"one hundred documents are the most one request holds": [
+{"state":{"status":"idle","result":null,"elapsedMs":null,"startedAt":null,"failure":null,"progress":null}},
+{"state":{"status":"indexing","startedAt":1767225600000,"progress":{"done":0,"total":2}},"sent":[{"route":"embed","method":"POST","path":"/api/embedding/embed","headers":{"content-type":"application/json"},"credentials":"same-origin","body":{"input":["d0","d1","d2","d3","d4","d5","d6","d7","d8","d9","d10","d11","d12","d13","d14","d15","d16","d17","d18","d19","d20","d21","d22","d23","d24","d25","d26","d27","d28","d29","d30","d31","d32","d33","d34","d35","d36","d37","d38","d39","d40","d41","d42","d43","d44","d45","d46","d47","d48","d49","d50","d51","d52","d53","d54","d55","d56","d57","d58","d59","d60","d61","d62","d63","d64","d65","d66","d67","d68","d69","d70","d71","d72","d73","d74","d75","d76","d77","d78","d79","d80","d81","d82","d83","d84","d85","d86","d87","d88","d89","d90","d91","d92","d93","d94","d95","d96","d97","d98","d99"],"task":"document"}}]},
+{},
+{}
+]
+}

@@ -154,7 +154,7 @@ flowchart TD
   * Framework-agnostic server handlers (`@theoremai/web/server`) and vanilla browser client (`@theoremai/web/client`).
   * Web-standard streaming, blocks, and transcript state without any UI framework.
 * **7.2 Pre-Designed React Package (`@theoremai/react`)**
-  * Client hooks: `useAgentChat`, `useLiveSessionClient`.
+  * Client hooks: `useTheoremChat`, `useLiveCall`.
   * Pre-built Astryx UI components: chat transcripts, live voice visualizers, trace inspector drawers, and tool approval modals.
 
 ---

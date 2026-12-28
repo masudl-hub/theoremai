@@ -1,0 +1,2064 @@
+[
+  {
+    "name": "blocks from one side share a turn, and a turn is keyed by its first block",
+    "calls": [
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [[]]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b1",
+              "kind": "user-text",
+              "text": "Hi"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b2",
+              "kind": "user-text",
+              "text": "Hi"
+            },
+            {
+              "id": "b3",
+              "kind": "user-attachment",
+              "name": "a.png",
+              "mimeType": "image/png",
+              "sizeBytes": 2
+            },
+            {
+              "id": "b4",
+              "kind": "user-voice",
+              "name": "v.m4a",
+              "mimeType": "audio/mp4",
+              "sizeBytes": 2
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b5",
+              "kind": "user-text",
+              "text": "Hi"
+            },
+            {
+              "id": "b6",
+              "kind": "thought",
+              "text": "Hm"
+            },
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b7",
+              "kind": "text",
+              "text": "Hello"
+            },
+            {
+              "id": "b8",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b9",
+              "kind": "text",
+              "text": "first"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b10",
+              "kind": "user-text",
+              "text": "a"
+            },
+            {
+              "id": "b11",
+              "kind": "text",
+              "text": "b"
+            },
+            {
+              "id": "b12",
+              "kind": "user-text",
+              "text": "c"
+            },
+            {
+              "id": "b13",
+              "kind": "text",
+              "text": "d"
+            },
+            {
+              "id": "b14",
+              "kind": "text",
+              "text": "e"
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a block in the breaks starts a turn of its own",
+    "calls": [
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "x",
+              "kind": "user-text",
+              "text": "a"
+            },
+            {
+              "id": "y",
+              "kind": "user-text",
+              "text": "b"
+            },
+            {
+              "id": "z",
+              "kind": "text",
+              "text": "c"
+            },
+            {
+              "id": "w",
+              "kind": "text",
+              "text": "d"
+            }
+          ],
+          {
+            "$set": ["y", "w"]
+          }
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "x",
+              "kind": "user-text",
+              "text": "a"
+            }
+          ],
+          {
+            "$set": ["x", "gone"]
+          }
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "x",
+              "kind": "user-text",
+              "text": "a"
+            },
+            {
+              "id": "y",
+              "kind": "user-text",
+              "text": "b"
+            }
+          ],
+          {
+            "$set": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a message whose turn stopped short is closed, and says how",
+    "calls": [
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b22",
+              "kind": "user-text",
+              "text": "a"
+            },
+            {
+              "id": "b23",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "cancelled"
+              }
+            },
+            {
+              "id": "b24",
+              "kind": "user-text",
+              "text": "b"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b25",
+              "kind": "user-text",
+              "text": "a"
+            },
+            {
+              "id": "b26",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "interrupted"
+              }
+            },
+            {
+              "id": "b27",
+              "kind": "user-text",
+              "text": "b"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b28",
+              "kind": "user-text",
+              "text": "a"
+            },
+            {
+              "id": "b29",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "length"
+              }
+            },
+            {
+              "id": "b30",
+              "kind": "user-text",
+              "text": "b"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b31",
+              "kind": "user-text",
+              "text": "a"
+            },
+            {
+              "id": "b32",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "filtered"
+              }
+            },
+            {
+              "id": "b33",
+              "kind": "user-text",
+              "text": "b"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b34",
+              "kind": "user-text",
+              "text": "a"
+            },
+            {
+              "id": "b35",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "provider_error"
+              }
+            },
+            {
+              "id": "b36",
+              "kind": "user-text",
+              "text": "b"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b37",
+              "kind": "user-text",
+              "text": "a"
+            },
+            {
+              "id": "b38",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              }
+            },
+            {
+              "id": "b39",
+              "kind": "user-text",
+              "text": "b"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b40",
+              "kind": "user-text",
+              "text": "a"
+            },
+            {
+              "id": "b41",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "gate"
+              }
+            },
+            {
+              "id": "b42",
+              "kind": "user-text",
+              "text": "b"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b43",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "cancelled"
+              }
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b44",
+              "kind": "user-text",
+              "text": "a"
+            },
+            {
+              "id": "b45",
+              "kind": "turn-done"
+            },
+            {
+              "id": "b46",
+              "kind": "user-text",
+              "text": "b"
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the app’s own key keeps two neighbours apart, and one with no value joins only one with none",
+    "calls": [
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b47",
+              "kind": "user-text",
+              "text": "a",
+              "host": {
+                "turn": "1"
+              }
+            },
+            {
+              "id": "b48",
+              "kind": "user-text",
+              "text": "b",
+              "host": {
+                "turn": "1"
+              }
+            },
+            {
+              "id": "b49",
+              "kind": "user-text",
+              "text": "c",
+              "host": {
+                "turn": "2"
+              }
+            },
+            {
+              "id": "b50",
+              "kind": "user-text",
+              "text": "d"
+            },
+            {
+              "id": "b51",
+              "kind": "user-text",
+              "text": "e"
+            }
+          ],
+          {
+            "$undefined": true
+          },
+          {
+            "$field": "turn"
+          }
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b52",
+              "kind": "text",
+              "text": "a",
+              "host": {
+                "turn": "1"
+              }
+            },
+            {
+              "id": "b53",
+              "kind": "text",
+              "text": "b"
+            }
+          ],
+          {
+            "$undefined": true
+          },
+          {
+            "$field": "turn"
+          }
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b54",
+              "kind": "text",
+              "text": "a",
+              "host": {
+                "other": 1
+              }
+            },
+            {
+              "id": "b55",
+              "kind": "text",
+              "text": "b",
+              "host": {
+                "other": 2
+              }
+            },
+            {
+              "id": "b56",
+              "kind": "text",
+              "text": "c"
+            }
+          ],
+          {
+            "$undefined": true
+          },
+          {
+            "$field": "turn"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "each host value of a turn is kept in order, that of an end too",
+    "calls": [
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b57",
+              "kind": "user-text",
+              "text": "a",
+              "host": {
+                "at": 1
+              }
+            },
+            {
+              "id": "b58",
+              "kind": "text",
+              "text": "b",
+              "host": {
+                "at": 2
+              }
+            },
+            {
+              "id": "b59",
+              "kind": "text",
+              "text": "c"
+            },
+            {
+              "id": "b60",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              },
+              "host": {
+                "at": 3
+              }
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a reply keeps the work, the end and the use of its runs",
+    "calls": [
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b61",
+              "kind": "user-text",
+              "text": "Hi"
+            },
+            {
+              "id": "b62",
+              "kind": "text",
+              "text": "Hello"
+            },
+            {
+              "id": "b63",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "gate"
+              },
+              "workedMs": 5,
+              "endedAt": 10,
+              "tokens": {
+                "input": 0,
+                "output": 3,
+                "total": 3,
+                "cost": {
+                  "usd": 0.5
+                }
+              }
+            },
+            {
+              "id": "b64",
+              "kind": "text",
+              "text": "Hello"
+            },
+            {
+              "id": "b65",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              },
+              "workedMs": 9,
+              "endedAt": 20,
+              "tokens": {
+                "input": 0,
+                "output": 4,
+                "total": 4,
+                "cost": {
+                  "usd": 0.25
+                }
+              }
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b66",
+              "kind": "user-text",
+              "text": "Hi"
+            },
+            {
+              "id": "b67",
+              "kind": "text",
+              "text": "Hello"
+            },
+            {
+              "id": "b68",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              },
+              "tokens": {
+                "input": 0,
+                "output": 3,
+                "total": 3
+              }
+            },
+            {
+              "id": "b69",
+              "kind": "text",
+              "text": "Hello"
+            },
+            {
+              "id": "b70",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              },
+              "tokens": {
+                "input": 0,
+                "output": 4,
+                "total": 4,
+                "cost": {
+                  "usd": 0.25
+                }
+              }
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b71",
+              "kind": "user-text",
+              "text": "Hi"
+            },
+            {
+              "id": "b72",
+              "kind": "text",
+              "text": "Hello"
+            },
+            {
+              "id": "b73",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              },
+              "tokens": {
+                "input": 0,
+                "output": 3,
+                "total": 3
+              }
+            },
+            {
+              "id": "b74",
+              "kind": "text",
+              "text": "Hello"
+            },
+            {
+              "id": "b75",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              },
+              "tokens": {
+                "input": 0,
+                "output": 4,
+                "total": 4
+              }
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b76",
+              "kind": "user-text",
+              "text": "Hi"
+            },
+            {
+              "id": "b77",
+              "kind": "text",
+              "text": "Hello"
+            },
+            {
+              "id": "b78",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              },
+              "tokens": {
+                "input": 0,
+                "output": 3,
+                "total": 3,
+                "cost": {
+                  "usd": 1,
+                  "partial": true
+                }
+              }
+            },
+            {
+              "id": "b79",
+              "kind": "text",
+              "text": "Hello"
+            },
+            {
+              "id": "b80",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              },
+              "tokens": {
+                "input": 0,
+                "output": 1,
+                "total": 1,
+                "cost": {
+                  "usd": 1
+                }
+              }
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b81",
+              "kind": "user-text",
+              "text": "Hi"
+            },
+            {
+              "id": "b82",
+              "kind": "text",
+              "text": "Hello"
+            },
+            {
+              "id": "b83",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              },
+              "workedMs": 0,
+              "endedAt": 20
+            },
+            {
+              "id": "b84",
+              "kind": "text",
+              "text": "Hello"
+            },
+            {
+              "id": "b85",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              }
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "answers a running reply took stay in it, with their files",
+    "calls": [
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b86",
+              "kind": "user-text",
+              "text": "Hi"
+            },
+            {
+              "id": "b-a1",
+              "kind": "tool",
+              "tool": {
+                "callId": "a1",
+                "operationId": "op-a1",
+                "name": "ask_user_question",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "a1",
+                  "name": "ask_user_question",
+                  "at": 1,
+                  "output": {
+                    "status": "awaiting_user_input",
+                    "kind": "questions",
+                    "prompt": "Light",
+                    "card": {
+                      "title": "Light",
+                      "questions": [
+                        {
+                          "id": "q",
+                          "kind": "textarea",
+                          "label": "Where does the sun fall?"
+                        }
+                      ]
+                    },
+                    "allows": {
+                      "agentDecides": true,
+                      "somethingElse": true,
+                      "skip": true
+                    },
+                    "resolved": []
+                  }
+                }
+              }
+            },
+            {
+              "id": "b-a1-renderable",
+              "kind": "client-renderable",
+              "callId": "a1",
+              "name": "ask_user_question",
+              "content": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Light",
+                "card": {
+                  "title": "Light",
+                  "questions": [
+                    {
+                      "id": "q",
+                      "kind": "textarea",
+                      "label": "Where does the sun fall?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": true,
+                  "skip": true
+                }
+              }
+            },
+            {
+              "id": "b87",
+              "kind": "user-text",
+              "text": "Red",
+              "answers": {
+                "callId": "a1",
+                "status": "answered",
+                "answers": [
+                  {
+                    "questionId": "q",
+                    "kind": "textarea",
+                    "mode": "answered",
+                    "value": "Red"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "b88",
+              "kind": "user-attachment",
+              "name": "a.png",
+              "mimeType": "image/png",
+              "sizeBytes": 2
+            },
+            {
+              "id": "b89",
+              "kind": "text",
+              "text": "Red it is"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b90",
+              "kind": "user-text",
+              "text": "Hi"
+            },
+            {
+              "id": "b-a1",
+              "kind": "tool",
+              "tool": {
+                "callId": "a1",
+                "operationId": "op-a1",
+                "name": "ask_user_question",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "a1",
+                  "name": "ask_user_question",
+                  "at": 1,
+                  "output": {
+                    "status": "awaiting_user_input",
+                    "kind": "questions",
+                    "prompt": "Light",
+                    "card": {
+                      "title": "Light",
+                      "questions": [
+                        {
+                          "id": "q",
+                          "kind": "textarea",
+                          "label": "Where does the sun fall?"
+                        }
+                      ]
+                    },
+                    "allows": {
+                      "agentDecides": true,
+                      "somethingElse": true,
+                      "skip": true
+                    },
+                    "resolved": []
+                  }
+                }
+              }
+            },
+            {
+              "id": "b-a1-renderable",
+              "kind": "client-renderable",
+              "callId": "a1",
+              "name": "ask_user_question",
+              "content": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Light",
+                "card": {
+                  "title": "Light",
+                  "questions": [
+                    {
+                      "id": "q",
+                      "kind": "textarea",
+                      "label": "Where does the sun fall?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": true,
+                  "skip": true
+                }
+              }
+            },
+            {
+              "id": "b91",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              }
+            },
+            {
+              "id": "b92",
+              "kind": "user-text",
+              "text": "Red",
+              "answers": {
+                "callId": "a1",
+                "status": "answered",
+                "answers": [
+                  {
+                    "questionId": "q",
+                    "kind": "textarea",
+                    "mode": "answered",
+                    "value": "Red"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "b93",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b94",
+              "kind": "user-text",
+              "text": "Hi"
+            },
+            {
+              "id": "b-a1",
+              "kind": "tool",
+              "tool": {
+                "callId": "a1",
+                "operationId": "op-a1",
+                "name": "ask_user_question",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "a1",
+                  "name": "ask_user_question",
+                  "at": 1,
+                  "output": {
+                    "status": "awaiting_user_input",
+                    "kind": "questions",
+                    "prompt": "Light",
+                    "card": {
+                      "title": "Light",
+                      "questions": [
+                        {
+                          "id": "q",
+                          "kind": "textarea",
+                          "label": "Where does the sun fall?"
+                        }
+                      ]
+                    },
+                    "allows": {
+                      "agentDecides": true,
+                      "somethingElse": true,
+                      "skip": true
+                    },
+                    "resolved": []
+                  }
+                }
+              }
+            },
+            {
+              "id": "b-a1-renderable",
+              "kind": "client-renderable",
+              "callId": "a1",
+              "name": "ask_user_question",
+              "content": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Light",
+                "card": {
+                  "title": "Light",
+                  "questions": [
+                    {
+                      "id": "q",
+                      "kind": "textarea",
+                      "label": "Where does the sun fall?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": true,
+                  "skip": true
+                }
+              }
+            },
+            {
+              "id": "b95",
+              "kind": "user-text",
+              "text": "Red",
+              "answers": {
+                "callId": "a1",
+                "status": "answered",
+                "answers": [
+                  {
+                    "questionId": "q",
+                    "kind": "textarea",
+                    "mode": "answered",
+                    "value": "Red"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "b96",
+              "kind": "user-text",
+              "text": "and this"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b97",
+              "kind": "user-text",
+              "text": "Hi"
+            },
+            {
+              "id": "b-a1",
+              "kind": "tool",
+              "tool": {
+                "callId": "a1",
+                "operationId": "op-a1",
+                "name": "ask_user_question",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "a1",
+                  "name": "ask_user_question",
+                  "at": 1,
+                  "output": {
+                    "status": "awaiting_user_input",
+                    "kind": "questions",
+                    "prompt": "Light",
+                    "card": {
+                      "title": "Light",
+                      "questions": [
+                        {
+                          "id": "q",
+                          "kind": "textarea",
+                          "label": "Where does the sun fall?"
+                        }
+                      ]
+                    },
+                    "allows": {
+                      "agentDecides": true,
+                      "somethingElse": true,
+                      "skip": true
+                    },
+                    "resolved": []
+                  }
+                }
+              }
+            },
+            {
+              "id": "b-a1-renderable",
+              "kind": "client-renderable",
+              "callId": "a1",
+              "name": "ask_user_question",
+              "content": {
+                "status": "awaiting_user_input",
+                "kind": "questions",
+                "prompt": "Light",
+                "card": {
+                  "title": "Light",
+                  "questions": [
+                    {
+                      "id": "q",
+                      "kind": "textarea",
+                      "label": "Where does the sun fall?"
+                    }
+                  ]
+                },
+                "allows": {
+                  "agentDecides": true,
+                  "somethingElse": true,
+                  "skip": true
+                }
+              }
+            },
+            {
+              "id": "b98",
+              "kind": "user-text",
+              "text": "Red",
+              "answers": {
+                "callId": "a1",
+                "status": "answered",
+                "answers": [
+                  {
+                    "questionId": "q",
+                    "kind": "textarea",
+                    "mode": "answered",
+                    "value": "Red"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "b99",
+              "kind": "text",
+              "text": "ok"
+            },
+            {
+              "id": "b100",
+              "kind": "user-attachment",
+              "name": "a.png",
+              "mimeType": "image/png",
+              "sizeBytes": 2
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b101",
+              "kind": "user-text",
+              "text": "Red",
+              "answers": {
+                "callId": "a1",
+                "status": "answered",
+                "answers": [
+                  {
+                    "questionId": "q",
+                    "kind": "textarea",
+                    "mode": "answered",
+                    "value": "Red"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "b102",
+              "kind": "user-attachment",
+              "name": "a.png",
+              "mimeType": "image/png",
+              "sizeBytes": 2
+            },
+            {
+              "id": "b103",
+              "kind": "text",
+              "text": "Hello"
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a call that ends after a closed reply starts a turn, and the later reply follows it",
+    "calls": [
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b104",
+              "kind": "user-text",
+              "text": "Hi"
+            },
+            {
+              "id": "b105",
+              "kind": "text",
+              "text": "Hello"
+            },
+            {
+              "id": "b106",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              }
+            },
+            {
+              "id": "e-c1",
+              "kind": "tool-end",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b107",
+              "kind": "text",
+              "text": "Done"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b108",
+              "kind": "user-text",
+              "text": "Hi"
+            },
+            {
+              "id": "b109",
+              "kind": "text",
+              "text": "Hello"
+            },
+            {
+              "id": "e-c1",
+              "kind": "tool-end",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b110",
+              "kind": "text",
+              "text": "Done"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b111",
+              "kind": "user-text",
+              "text": "Hi"
+            },
+            {
+              "id": "b112",
+              "kind": "text",
+              "text": "Hello"
+            },
+            {
+              "id": "b113",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              }
+            },
+            {
+              "id": "e-c1",
+              "kind": "tool-end",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "e-c2",
+              "kind": "tool-end",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b114",
+              "kind": "text",
+              "text": "Both"
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "what a call’s end cited stays with it, and what another call cited does not",
+    "calls": [
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b115",
+              "kind": "user-text",
+              "text": "Hi"
+            },
+            {
+              "id": "b116",
+              "kind": "text",
+              "text": "Hello"
+            },
+            {
+              "id": "b117",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              }
+            },
+            {
+              "id": "e-c1",
+              "kind": "tool-end",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b118",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ],
+              "callId": "c1"
+            },
+            {
+              "id": "b119",
+              "kind": "text",
+              "text": "Done"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b120",
+              "kind": "user-text",
+              "text": "Hi"
+            },
+            {
+              "id": "b121",
+              "kind": "text",
+              "text": "Hello"
+            },
+            {
+              "id": "b122",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              }
+            },
+            {
+              "id": "e-c1",
+              "kind": "tool-end",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b123",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ],
+              "callId": "c2"
+            },
+            {
+              "id": "b124",
+              "kind": "text",
+              "text": "Done"
+            }
+          ]
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b125",
+              "kind": "user-text",
+              "text": "Hi"
+            },
+            {
+              "id": "b126",
+              "kind": "text",
+              "text": "Hello"
+            },
+            {
+              "id": "b127",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              }
+            },
+            {
+              "id": "e-c1",
+              "kind": "tool-end",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "b128",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ]
+            },
+            {
+              "id": "b129",
+              "kind": "turn-done",
+              "stop": {
+                "kind": "completed"
+              }
+            },
+            {
+              "id": "b130",
+              "kind": "text",
+              "text": "Done"
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "an end keyed by the app stands apart from a reply of another key, and the next reply still follows it",
+    "calls": [
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b131",
+              "kind": "text",
+              "text": "a",
+              "host": {
+                "turn": "1"
+              }
+            },
+            {
+              "id": "e-c1",
+              "kind": "tool-end",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              },
+              "host": {
+                "turn": "1"
+              }
+            },
+            {
+              "id": "b132",
+              "kind": "text",
+              "text": "b",
+              "host": {
+                "turn": "2"
+              }
+            }
+          ],
+          {
+            "$undefined": true
+          },
+          {
+            "$field": "turn"
+          }
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b133",
+              "kind": "text",
+              "text": "a",
+              "host": {
+                "turn": "1"
+              }
+            },
+            {
+              "id": "e-c1",
+              "kind": "tool-end",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              },
+              "host": {
+                "turn": "2"
+              }
+            },
+            {
+              "id": "b134",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ],
+              "callId": "c1",
+              "host": {
+                "turn": "2"
+              }
+            },
+            {
+              "id": "b135",
+              "kind": "text",
+              "text": "b",
+              "host": {
+                "turn": "3"
+              }
+            }
+          ],
+          {
+            "$undefined": true
+          },
+          {
+            "$field": "turn"
+          }
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b136",
+              "kind": "text",
+              "text": "a",
+              "host": {
+                "turn": "1"
+              }
+            },
+            {
+              "id": "e-c1",
+              "kind": "tool-end",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              },
+              "host": {
+                "turn": "2"
+              }
+            },
+            {
+              "id": "b137",
+              "kind": "citation",
+              "sources": [
+                {
+                  "title": "A",
+                  "uri": "https://a.example/",
+                  "type": "web"
+                }
+              ],
+              "callId": "c2",
+              "host": {
+                "turn": "2"
+              }
+            },
+            {
+              "id": "b138",
+              "kind": "text",
+              "text": "b",
+              "host": {
+                "turn": "3"
+              }
+            }
+          ],
+          {
+            "$undefined": true
+          },
+          {
+            "$field": "turn"
+          }
+        ]
+      },
+      {
+        "call": "groupTranscriptBlocks",
+        "args": [
+          [
+            {
+              "id": "b139",
+              "kind": "text",
+              "text": "a",
+              "host": {
+                "turn": "1"
+              }
+            },
+            {
+              "id": "e-c1",
+              "kind": "tool-end",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            }
+          ],
+          {
+            "$undefined": true
+          },
+          {
+            "$field": "turn"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the operations that ended",
+    "calls": [
+      {
+        "call": "endedOperations",
+        "args": [[]]
+      },
+      {
+        "call": "endedOperations",
+        "args": [
+          [
+            {
+              "id": "b-c1",
+              "kind": "tool",
+              "tool": {
+                "callId": "c1",
+                "operationId": "op-c1",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c1",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "e-c2",
+              "kind": "tool-end",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "again",
+              "kind": "tool-end",
+              "tool": {
+                "callId": "c2",
+                "operationId": "op-c2",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c2",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            },
+            {
+              "id": "e-c3",
+              "kind": "tool-end",
+              "tool": {
+                "callId": "c3",
+                "operationId": "op-c3",
+                "name": "look_up",
+                "arguments": {},
+                "state": {
+                  "phase": "complete",
+                  "callId": "c3",
+                  "name": "look_up",
+                  "at": 1,
+                  "output": 1
+                }
+              }
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the answers a reply took, each with the files after it",
+    "calls": [
+      {
+        "call": "takenAnswers",
+        "args": [[]]
+      },
+      {
+        "call": "takenAnswers",
+        "args": [
+          [
+            {
+              "id": "b140",
+              "kind": "user-attachment",
+              "name": "a.png",
+              "mimeType": "image/png",
+              "sizeBytes": 2
+            },
+            {
+              "id": "b141",
+              "kind": "user-text",
+              "text": "Red",
+              "answers": {
+                "callId": "a1",
+                "status": "answered",
+                "answers": [
+                  {
+                    "questionId": "q",
+                    "kind": "textarea",
+                    "mode": "answered",
+                    "value": "Red"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "b142",
+              "kind": "user-attachment",
+              "name": "a.png",
+              "mimeType": "image/png",
+              "sizeBytes": 2
+            },
+            {
+              "id": "b143",
+              "kind": "user-attachment",
+              "name": "a.png",
+              "mimeType": "image/png",
+              "sizeBytes": 2
+            },
+            {
+              "id": "b144",
+              "kind": "text",
+              "text": "Hello"
+            },
+            {
+              "id": "b145",
+              "kind": "user-attachment",
+              "name": "a.png",
+              "mimeType": "image/png",
+              "sizeBytes": 2
+            },
+            {
+              "id": "b146",
+              "kind": "user-text",
+              "text": "Red",
+              "answers": {
+                "callId": "a1",
+                "status": "answered",
+                "answers": [
+                  {
+                    "questionId": "q",
+                    "kind": "textarea",
+                    "mode": "answered",
+                    "value": "Red"
+                  }
+                ]
+              }
+            },
+            {
+              "id": "b147",
+              "kind": "user-text",
+              "text": "Red",
+              "answers": {
+                "callId": "a1",
+                "status": "answered",
+                "answers": [
+                  {
+                    "questionId": "q",
+                    "kind": "textarea",
+                    "mode": "answered",
+                    "value": "Red"
+                  }
+                ]
+              }
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the times the app gives its host values",
+    "calls": [
+      {
+        "call": "hostTimes",
+        "args": [
+          {
+            "$undefined": true
+          },
+          {
+            "$field": "at"
+          }
+        ]
+      },
+      {
+        "call": "hostTimes",
+        "args": [
+          [
+            {
+              "at": 1
+            }
+          ],
+          {
+            "$undefined": true
+          }
+        ]
+      },
+      {
+        "call": "hostTimes",
+        "args": [
+          [
+            {
+              "at": 3
+            },
+            {},
+            {
+              "at": 0
+            },
+            {
+              "at": -1
+            }
+          ],
+          {
+            "$field": "at"
+          }
+        ]
+      }
+    ]
+  }
+]

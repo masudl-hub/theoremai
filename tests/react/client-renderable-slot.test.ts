@@ -1,14 +1,14 @@
 import { assertEquals } from '@std/assert';
 import {
-  groupTranscriptBlocks,
-  withOneCallPerItem,
-} from '../../react/src/client/transcript-groups.ts';
-import {
   type ClientRenderableBlock,
   type ToolBlock,
   type TranscriptBlock,
   withClientRenderables,
 } from '../../src/interface/mod.ts';
+import {
+  groupTranscriptBlocks,
+  withOneCallPerItem,
+} from '../../web/src/client/transcript-groups.ts';
 
 // why: Specifiers held in values keep the type check off the React tree, which has its own.
 const load = (path: string) => import(path);

@@ -1,0 +1,1140 @@
+[
+  {
+    "name": "a video call turns its camera on once it connects",
+    "call": {
+      "iface": "liveVideo",
+      "video": {
+        "frameIntervalMs": 1000
+      }
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": true
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "isVideoOn": false
+          }
+        }
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "expect": {
+          "device": {
+            "$size": 1
+          }
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "isVideoOn": true,
+            "videoPreview": {
+              "camera": 0
+            },
+            "videoFacingMode": "user"
+          },
+          "device": {
+            "$has": {
+              "camera": 0,
+              "opens": {
+                "frameIntervalMs": 1000
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call begun without video turns its camera on by a press, and off by the next",
+    "call": {
+      "iface": "liveVideo",
+      "video": {
+        "frameIntervalMs": 1000
+      }
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "isVideoOn": false,
+            "videoAvailable": true
+          }
+        }
+      },
+      {
+        "do": "toggleVideo"
+      },
+      {
+        "expect": {
+          "state": {
+            "isVideoOn": true
+          }
+        }
+      },
+      {
+        "do": "toggleVideo"
+      },
+      {
+        "expect": {
+          "state": {
+            "isVideoOn": false,
+            "videoPreview": null
+          },
+          "device": {
+            "$last": {
+              "camera": 0,
+              "stops": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "each picture goes to the call, and the host is told of it",
+    "call": {
+      "iface": "liveVideo",
+      "video": {
+        "frameIntervalMs": 1000
+      }
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": true
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "camera": {
+          "data": "aGk=",
+          "mimeType": "image/jpeg"
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "$size": 2
+          },
+          "told": {
+            "onFrame": [
+              {
+                "data": "aGk=",
+                "width": 640,
+                "facingMode": "user"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a camera still opening when the person hangs up is let go, and never shown",
+    "why": "A camera that is on after a call ended sees the room.",
+    "call": {
+      "iface": "liveVideo",
+      "video": {
+        "frameIntervalMs": 1000
+      }
+    },
+    "device": {
+      "camera": "waits"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": true
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "device": {
+            "$size": 2
+          }
+        }
+      },
+      {
+        "do": "end"
+      },
+      {
+        "settle": "camera"
+      },
+      {
+        "expect": {
+          "state": {
+            "isVideoOn": false,
+            "videoPreview": null
+          },
+          "device": {
+            "$last": {
+              "camera": 0,
+              "stops": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a camera still opening when the call drops for good is let go",
+    "call": {
+      "iface": "liveVideo",
+      "video": {
+        "frameIntervalMs": 1000
+      }
+    },
+    "device": {
+      "camera": "waits"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": true
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1000,
+            "clean": true
+          }
+        }
+      },
+      {
+        "settle": "camera"
+      },
+      {
+        "expect": {
+          "state": {
+            "isVideoOn": false
+          },
+          "device": {
+            "$last": {
+              "camera": 0,
+              "stops": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a camera refused after the person hung up is no failure",
+    "call": {
+      "iface": "liveVideo",
+      "video": {
+        "frameIntervalMs": 1000
+      }
+    },
+    "device": {
+      "camera": "waits"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": true
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "end"
+      },
+      {
+        "settle": "camera",
+        "fail": "NotAllowedError"
+      },
+      {
+        "expect": {
+          "state": {
+            "failure": null,
+            "isVideoOn": false
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a second press while the camera opens opens no second camera",
+    "call": {
+      "iface": "liveVideo",
+      "video": {
+        "frameIntervalMs": 1000
+      }
+    },
+    "device": {
+      "camera": "waits"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "toggleVideo"
+      },
+      {
+        "do": "toggleVideo"
+      },
+      {
+        "settle": "camera"
+      },
+      {
+        "expect": {
+          "state": {
+            "isVideoOn": true
+          },
+          "device": {
+            "$size": 3
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a refused camera says why, and the call goes on",
+    "call": {
+      "iface": "liveVideo",
+      "video": {
+        "frameIntervalMs": 1000
+      }
+    },
+    "device": {
+      "camera": {
+        "refused": "NotAllowedError"
+      }
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": true
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "isVideoOn": false,
+            "failure": {
+              "$any": true
+            },
+            "status": "listening"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the camera of a new call is not the one still opening for the last",
+    "call": {
+      "iface": "liveVideo",
+      "video": {
+        "frameIntervalMs": 1000
+      }
+    },
+    "device": {
+      "camera": "waits"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": true
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "restart"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "toggleVideo"
+      },
+      {
+        "settle": "camera"
+      },
+      {
+        "expect": {
+          "state": {
+            "isVideoOn": false
+          }
+        }
+      },
+      {
+        "settle": "camera"
+      },
+      {
+        "expect": {
+          "state": {
+            "isVideoOn": true,
+            "videoPreview": {
+              "camera": 1
+            }
+          },
+          "device": {
+            "$has": {
+              "camera": 0,
+              "stops": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a flip shows the other camera",
+    "call": {
+      "iface": "liveVideo",
+      "video": {
+        "frameIntervalMs": 1000
+      }
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": true
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "flipCamera"
+      },
+      {
+        "expect": {
+          "state": {
+            "videoFacingMode": "environment"
+          }
+        }
+      },
+      {
+        "do": "flipCamera"
+      },
+      {
+        "expect": {
+          "state": {
+            "videoFacingMode": "user"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a flip that fails says why, and the camera stays",
+    "call": {
+      "iface": "liveVideo",
+      "video": {
+        "frameIntervalMs": 1000
+      }
+    },
+    "device": {
+      "flip": {
+        "refused": "OverconstrainedError"
+      }
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": true
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "flipCamera"
+      },
+      {
+        "expect": {
+          "state": {
+            "failure": {
+              "$any": true
+            },
+            "isVideoOn": true,
+            "videoFacingMode": "user"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a flip that ends after the camera was turned off changes nothing",
+    "call": {
+      "iface": "liveVideo",
+      "video": {
+        "frameIntervalMs": 1000
+      }
+    },
+    "device": {
+      "flip": "waits"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": true
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "flipCamera"
+      },
+      {
+        "do": "toggleVideo"
+      },
+      {
+        "settle": "flip"
+      },
+      {
+        "expect": {
+          "state": {
+            "isVideoOn": false,
+            "videoFacingMode": "user",
+            "videoPreview": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a flip that fails after the camera was turned off is no failure",
+    "call": {
+      "iface": "liveVideo",
+      "video": {
+        "frameIntervalMs": 1000
+      }
+    },
+    "device": {
+      "flip": "waits"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": true
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "flipCamera"
+      },
+      {
+        "do": "toggleVideo"
+      },
+      {
+        "settle": "flip",
+        "fail": "AbortError"
+      },
+      {
+        "expect": {
+          "state": {
+            "failure": null,
+            "isVideoOn": false
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "no camera flips while it is off, and a profile with no video has none",
+    "call": {
+      "iface": "liveVoice"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": true
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "flipCamera"
+      },
+      {
+        "do": "toggleVideo"
+      },
+      {
+        "expect": {
+          "state": {
+            "isVideoOn": false,
+            "videoAvailable": false
+          },
+          "told": {
+            "onError": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a new rate reaches the camera that is on, at once",
+    "call": {
+      "iface": "liveVideo",
+      "video": {
+        "frameIntervalMs": 1000
+      }
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": true
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "video": {
+              "frameIntervalMs": 250
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "device": {
+            "$last": {
+              "camera": 0,
+              "everyMs": 250
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a rate given while the camera opens is the rate it runs at",
+    "call": {
+      "iface": "liveVideo",
+      "video": {
+        "frameIntervalMs": 1000
+      }
+    },
+    "device": {
+      "camera": "waits"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": true
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "video": {
+              "frameIntervalMs": 250
+            }
+          }
+        ]
+      },
+      {
+        "settle": "camera"
+      },
+      {
+        "expect": {
+          "device": {
+            "$last": {
+              "camera": 0,
+              "everyMs": 250
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a snapshot gives the host the picture, and sends nothing",
+    "call": {
+      "iface": "liveVideo",
+      "video": {
+        "frameIntervalMs": 1000
+      },
+      "onSnapshot": true
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": true
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "snapshot"
+      },
+      {
+        "do": "grabFrame",
+        "as": "none"
+      },
+      {
+        "expect": {
+          "told": {
+            "onSnapshot": [null]
+          },
+          "results": {
+            "none": {
+              "value": null
+            }
+          }
+        }
+      },
+      {
+        "camera": {
+          "data": "aGk=",
+          "mimeType": "image/jpeg"
+        }
+      },
+      {
+        "do": "snapshot"
+      },
+      {
+        "do": "grabFrame",
+        "as": "one"
+      },
+      {
+        "expect": {
+          "told": {
+            "onSnapshot": [
+              null,
+              {
+                "data": "aGk="
+              }
+            ]
+          },
+          "results": {
+            "one": {
+              "value": {
+                "data": "aGk="
+              }
+            }
+          },
+          "sent": {
+            "$size": 2
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a snapshot with the camera off gives no picture",
+    "call": {
+      "iface": "liveVideo",
+      "video": {
+        "frameIntervalMs": 1000
+      },
+      "onSnapshot": true
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "snapshot"
+      },
+      {
+        "expect": {
+          "told": {
+            "onSnapshot": [null]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "the camera is asked for as the app says",
+    "call": {
+      "iface": "liveVideo",
+      "video": {
+        "frameIntervalMs": 500,
+        "mimeType": "image/png",
+        "quality": 0.5,
+        "initialFacingMode": "environment",
+        "camera": {
+          "width": {
+            "ideal": 1280
+          }
+        }
+      }
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": true
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "videoFacingMode": "environment"
+          },
+          "device": {
+            "$has": {
+              "opens": {
+                "frameIntervalMs": 500,
+                "mimeType": "image/png",
+                "quality": 0.5,
+                "initialFacingMode": "environment",
+                "camera": {
+                  "width": {
+                    "ideal": 1280
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a rate no timer can hold is refused, and the camera keeps its own",
+    "call": {
+      "iface": "liveVideo",
+      "video": {
+        "frameIntervalMs": 1000
+      }
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": true
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "video": {
+              "frameIntervalMs": 0
+            }
+          }
+        ],
+        "as": "u"
+      },
+      {
+        "expect": {
+          "results": {
+            "u": {
+              "failed": {
+                "kind": "config"
+              }
+            }
+          },
+          "state": {
+            "isVideoOn": true
+          }
+        }
+      }
+    ]
+  }
+]

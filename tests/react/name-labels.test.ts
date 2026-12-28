@@ -1,6 +1,5 @@
 import { assert, assertEquals, assertStringIncludes } from '@std/assert';
 import { IntlMessageFormat } from 'intl-messageformat';
-import { backgroundJobs, toolCallLabel } from '../../react/src/client/transcript-groups.ts';
 import { approvalHeading } from '../../react/src/ui/approval-heading.ts';
 import {
   assertLabelOverrides,
@@ -18,6 +17,7 @@ import {
   schemaFields,
   splitFields,
 } from '../../web/src/client/index.ts';
+import { backgroundJobs, toolCallLabel } from '../../web/src/client/transcript-groups.ts';
 import { defaultLabels } from './default-labels.ts';
 
 // why: Specifiers held in values keep the type check off the React tree, which has its own.

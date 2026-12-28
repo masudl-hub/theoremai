@@ -9,6 +9,7 @@ import { StackItem } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { Token } from '@astryxdesign/core/Token';
 import { VStack } from '@astryxdesign/core/VStack';
+import type { BackgroundJob } from '@theoremjs/web/client';
 import {
   type CSSProperties,
   type ReactNode,
@@ -17,7 +18,6 @@ import {
   useLayoutEffect,
   useState,
 } from 'react';
-import type { BackgroundJob } from '../client/transcript-groups.ts';
 import { useSecondTicker } from '../hooks/use-second-ticker.ts';
 import { ComposerFold, ComposerMorph } from './ComposerMorph.tsx';
 import { Icons, noIcon, useTheoremIcons } from './icons.ts';

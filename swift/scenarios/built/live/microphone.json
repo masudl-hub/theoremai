@@ -88,5 +88,12 @@
 {"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"}]},
 {},
 {}
+],
+"a relay failure turns the microphone off at once, before the relay closes": [
+{"log":[{"told":"onConnectPhase","value":null},{"told":"onVolumeLevel","value":[0,false]},{"told":"onStatusChange","value":"connecting"},{"told":"onConnectPhase","value":"socket"},{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}]},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"told":"onConnectPhase","value":"microphone"},{"microphone":"opens","asked":{"audio":{"channelCount":1,"echoCancellation":true,"noiseSuppression":true,"autoGainControl":true}}},{"told":"onConnectPhase","value":null},{"told":"onStatusChange","value":"listening"}]},
+{"log":[{"told":"onConnectPhase","value":null},{"socket":0,"closed":{}},{"microphone":"stops"},{"told":"onError","value":{"name":"TheoremStreamError","message":"Down.","kind":"unavailable","publicMessage":"Down."}},{"told":"onStatusChange","value":"error"},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"failed","error":{"name":"TheoremStreamError","message":"Down.","kind":"unavailable","publicMessage":"Down."}}}]},
+{}
 ]
 }

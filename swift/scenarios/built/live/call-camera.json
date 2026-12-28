@@ -1,0 +1,169 @@
+{
+"a video call turns its camera on once it connects": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":true,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{},
+{"log":[{"told":"onSessionReady","value":{}},{"camera":0,"opens":{"frameIntervalMs":1000}},{"camera":0,"everyMs":1000}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening","isVideoOn":true,"videoPreview":{"camera":0}},"heard":2},
+{}
+],
+"a call begun without video turns its camera on by a press, and off by the next": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":true,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{},
+{"log":[{"camera":0,"opens":{"frameIntervalMs":1000}},{"camera":0,"everyMs":1000}],"state":{"isVideoOn":true,"videoPreview":{"camera":0}},"heard":1},
+{},
+{"log":[{"camera":0,"stops":true}],"state":{"isVideoOn":false,"videoPreview":null},"heard":1},
+{}
+],
+"each picture goes to the call, and the host is told of it": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":true,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"camera":0,"opens":{"frameIntervalMs":1000}},{"camera":0,"everyMs":1000}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening","isVideoOn":true,"videoPreview":{"camera":0}},"heard":2},
+{"log":[{"socket":0,"sent":{"type":"video","data":"aGk=","mimeType":"image/jpeg"}},{"told":"onFrame","value":{"data":"aGk=","mimeType":"image/jpeg","id":"00000000-0000-4000-8000-000000000001","width":640,"height":480,"capturedAt":1767225600000,"facingMode":"user","bytes":2}}]},
+{}
+],
+"a camera still opening when the person hangs up is let go, and never shown": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":true,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"camera":0,"opens":{"frameIntervalMs":1000}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{},
+{"log":[{"socket":0,"closed":{"code":1000}},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"user"}}],"state":{"connectedAt":null,"sessionActive":false,"liveState":"ended","status":"disconnected","canRestart":true},"heard":2},
+{"log":[{"camera":0,"stops":true}]},
+{}
+],
+"a camera still opening when the call drops for good is let go": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":true,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"camera":0,"opens":{"frameIntervalMs":1000}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{"log":[{"socket":0,"closed":{}},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"agent"}}],"state":{"sessionActive":false,"liveState":"ended","status":"disconnected","canRestart":true},"heard":1},
+{"log":[{"camera":0,"stops":true}]},
+{}
+],
+"a camera refused after the person hung up is no failure": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":true,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"camera":0,"opens":{"frameIntervalMs":1000}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{"log":[{"socket":0,"closed":{"code":1000}},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"user"}}],"state":{"connectedAt":null,"sessionActive":false,"liveState":"ended","status":"disconnected","canRestart":true},"heard":2},
+{},
+{}
+],
+"a second press while the camera opens opens no second camera": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":true,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{"log":[{"camera":0,"opens":{"frameIntervalMs":1000}}]},
+{},
+{"log":[{"camera":0,"everyMs":1000}],"state":{"isVideoOn":true,"videoPreview":{"camera":0}},"heard":1},
+{}
+],
+"a refused camera says why, and the call goes on": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":true,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"camera":0,"opens":{"frameIntervalMs":1000}}],"state":{"connectedAt":1767225600000,"failure":{"error":"Sorry, something went wrong.","errorKind":"internal","errorInternal":"refused: NotAllowedError"},"sessionActive":true,"liveState":"connected","status":"listening"},"heard":2},
+{}
+],
+"the camera of a new call is not the one still opening for the last": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":true,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"camera":0,"opens":{"frameIntervalMs":1000}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{"log":[{"socket":0,"closed":{"code":1000}},{"output":0,"closes":true},{"told":"onCallEnded","value":{"cause":"user"}},{"output":1,"opens":"running"},{"socket":1,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"connectedAt":null,"sessionActive":false,"liveState":"connecting","status":"connecting"},"heard":4},
+{"log":[{"socket":1,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{"log":[{"camera":1,"opens":{"frameIntervalMs":1000}}]},
+{"log":[{"camera":0,"stops":true}]},
+{},
+{"log":[{"camera":1,"everyMs":1000}],"state":{"isVideoOn":true,"videoPreview":{"camera":1}},"heard":1},
+{}
+],
+"a flip shows the other camera": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":true,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"camera":0,"opens":{"frameIntervalMs":1000}},{"camera":0,"everyMs":1000}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening","isVideoOn":true,"videoPreview":{"camera":0}},"heard":2},
+{"log":[{"camera":0,"flips":true}],"state":{"videoFacingMode":"environment"},"heard":1},
+{},
+{"log":[{"camera":0,"flips":true}],"state":{"videoFacingMode":"user"},"heard":1},
+{}
+],
+"a flip that fails says why, and the camera stays": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":true,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"camera":0,"opens":{"frameIntervalMs":1000}},{"camera":0,"everyMs":1000}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening","isVideoOn":true,"videoPreview":{"camera":0}},"heard":2},
+{"log":[{"camera":0,"flips":true}],"state":{"failure":{"error":"Sorry, something went wrong.","errorKind":"internal","errorInternal":"refused: OverconstrainedError"}},"heard":1},
+{}
+],
+"a flip that ends after the camera was turned off changes nothing": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":true,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"camera":0,"opens":{"frameIntervalMs":1000}},{"camera":0,"everyMs":1000}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening","isVideoOn":true,"videoPreview":{"camera":0}},"heard":2},
+{"log":[{"camera":0,"flips":true}]},
+{"log":[{"camera":0,"stops":true}],"state":{"isVideoOn":false,"videoPreview":null},"heard":1},
+{},
+{}
+],
+"a flip that fails after the camera was turned off is no failure": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":true,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"camera":0,"opens":{"frameIntervalMs":1000}},{"camera":0,"everyMs":1000}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening","isVideoOn":true,"videoPreview":{"camera":0}},"heard":2},
+{"log":[{"camera":0,"flips":true}]},
+{"log":[{"camera":0,"stops":true}],"state":{"isVideoOn":false,"videoPreview":null},"heard":1},
+{},
+{}
+],
+"no camera flips while it is off, and a profile with no video has none": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":true,"videoAvailable":false,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"microphone":"opens","asked":{"audio":{"channelCount":1,"echoCancellation":true,"noiseSuppression":true,"autoGainControl":true}}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"listening","status":"listening"},"heard":3},
+{},
+{},
+{}
+],
+"a new rate reaches the camera that is on, at once": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":true,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"camera":0,"opens":{"frameIntervalMs":1000}},{"camera":0,"everyMs":1000}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening","isVideoOn":true,"videoPreview":{"camera":0}},"heard":2},
+{"log":[{"camera":0,"everyMs":250}]},
+{}
+],
+"a rate given while the camera opens is the rate it runs at": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":true,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"camera":0,"opens":{"frameIntervalMs":1000}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{},
+{"log":[{"camera":0,"everyMs":250}],"state":{"isVideoOn":true,"videoPreview":{"camera":0}},"heard":1},
+{}
+],
+"a snapshot gives the host the picture, and sends nothing": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":true,"textAvailable":true,"snapshotAvailable":true},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"camera":0,"opens":{"frameIntervalMs":1000}},{"camera":0,"everyMs":1000}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening","isVideoOn":true,"videoPreview":{"camera":0}},"heard":2},
+{"log":[{"told":"onSnapshot","value":null}]},
+{"results":{"none":{"value":null}}},
+{},
+{"log":[{"socket":0,"sent":{"type":"video","data":"aGk=","mimeType":"image/jpeg"}},{"told":"onFrame","value":{"data":"aGk=","mimeType":"image/jpeg","id":"00000000-0000-4000-8000-000000000001","width":640,"height":480,"capturedAt":1767225600000,"facingMode":"user","bytes":2}}]},
+{"log":[{"told":"onSnapshot","value":{"data":"aGk=","mimeType":"image/jpeg","id":"00000000-0000-4000-8000-000000000002","bytes":2,"width":640,"height":480,"capturedAt":1767225600000,"facingMode":"user"}}]},
+{"results":{"one":{"value":{"data":"aGk=","mimeType":"image/jpeg","id":"00000000-0000-4000-8000-000000000003","bytes":{"0":104,"1":105},"width":640,"height":480,"capturedAt":1767225600000,"facingMode":"user"}}}},
+{}
+],
+"a snapshot with the camera off gives no picture": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":true,"textAvailable":true,"snapshotAvailable":true},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening"},"heard":1},
+{"log":[{"told":"onSnapshot","value":null}]},
+{}
+],
+"the camera is asked for as the app says": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":true,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"camera":0,"opens":{"frameIntervalMs":500,"mimeType":"image/png","quality":0.5,"camera":{"width":{"ideal":1280}},"initialFacingMode":"environment"}},{"camera":0,"everyMs":500}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening","isVideoOn":true,"videoPreview":{"camera":0},"videoFacingMode":"environment"},"heard":2},
+{}
+],
+"a rate no timer can hold is refused, and the camera keeps its own": [
+{"log":[{"output":0,"opens":"running"},{"socket":0,"opens":"wss://orchid.test/api/live/relay","reconnect":false}],"state":{"callStarted":true,"connectedAt":null,"pastCalls":[],"captions":{"turns":[],"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}},"failure":null,"sessionEnded":null,"isMuted":false,"sessionActive":false,"liveState":"connecting","activeTool":null,"heldStep":null,"status":"connecting","textDraft":"","toolActive":false,"canRestart":false,"gatePrompt":null,"isVideoOn":false,"videoPreview":null,"videoFacingMode":"user","voiceAvailable":false,"videoAvailable":true,"textAvailable":true,"snapshotAvailable":false},"heard":3},
+{"log":[{"socket":0,"sent":{"type":"open"}}]},
+{"log":[{"told":"onSessionReady","value":{}},{"camera":0,"opens":{"frameIntervalMs":1000}},{"camera":0,"everyMs":1000}],"state":{"connectedAt":1767225600000,"sessionActive":true,"liveState":"connected","status":"listening","isVideoOn":true,"videoPreview":{"camera":0}},"heard":2},
+{"results":{"u":{"failed":{"name":"TheoremError","message":"live video frameIntervalMs is not valid: 0","kind":"config"}}}},
+{}
+]
+}

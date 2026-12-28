@@ -1,12 +1,11 @@
-import type { TranscriptBlock } from '@theoremjs/agents/interface';
 import {
   type ChatController,
+  type ChatDraft,
   type ChatOptionPicks,
   type ChatOptions,
-  type ChatState,
+  type ChatViewState,
   createChatController,
-  type SendTextOptions,
-  type SentTurn,
+  createChatView,
   type ToolDecisionAction,
 } from '@theoremjs/web/client';
 import {
@@ -17,14 +16,6 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
-import {
-  type BackgroundJob,
-  backgroundJobs,
-  groupTranscriptBlocks,
-} from '../client/transcript-groups.ts';
-import { liveTurnStart, type TurnClock, useTurnClock } from './use-turn-clock.ts';
-
-export type { SendTextOptions, SentTurn };
 
 export type UseTheoremChatOptions = ChatOptions;
 
@@ -40,19 +31,12 @@ const useOptionsEffect = typeof window === 'undefined' ? useEffect : useLayoutEf
 export function useTheoremChat(options: UseTheoremChatOptions): TheoremChatState {
   const [chat] = useState(() => createChatController(options));
   useOptionsEffect(() => chat.update(options));
-  const [read] = useState(() => withoutDraft(chat));
-  const state = useSyncExternalStore(chat.subscribe, read, read);
+  const [view] = useState(() => createChatView(chat));
+  const state = useSyncExternalStore(view.subscribe, view.getState, view.getState);
   const optionChoices = useMemo(
     () => (state.options ? { ...state.options, onChange: chat.pickOption } : undefined),
     [chat, state.options],
   );
-  const shownBlocks = useMemo(
-    () => [...state.blocks, ...state.streamBlocks],
-    [state.blocks, state.streamBlocks],
-  );
-  const jobs = useMemo(() => backgroundJobs(shownBlocks), [shownBlocks]);
-  const groups = useMemo(() => groupTranscriptBlocks(shownBlocks), [shownBlocks]);
-  const turnClock = useTurnClock(groups, state.streaming);
   // why: The transcript draws each gate by its index; the chat answers the one gate that waits.
   const handleAuthenticated = useCallback(
     (_index: number, secret?: string) => chat.authenticate(secret),
@@ -65,11 +49,6 @@ export function useTheoremChat(options: UseTheoremChatOptions): TheoremChatState
   return {
     ...state,
     optionChoices,
-    shownBlocks,
-    turnClock,
-    workingSince:
-      state.runningElsewhere?.since ?? liveTurnStart(groups, turnClock, state.streaming),
-    backgroundJobs: jobs,
     setDraftText: chat.setDraftText,
     setDraftParts: chat.setDraftParts,
     setPendingFiles: chat.setPendingFiles,
@@ -94,9 +73,6 @@ export function useTheoremChat(options: UseTheoremChatOptions): TheoremChatState
   };
 }
 
-/** The composer's draft: its words, and its words and refs while it holds a ref. */
-export type ChatDraft = Pick<ChatState, 'draftText' | 'draftParts'>;
-
 /**
  * The chat's draft as it is typed. The component that calls this draws again on each keystroke,
  * so call it where the draft is drawn. To read the draft once, as when something is sent, use
@@ -110,43 +86,10 @@ export function useChatDraft(controller: ChatController): ChatDraft {
   return { draftText, draftParts };
 }
 
-// invariant: The same object comes back until something other than the draft changes, so typing draws nothing that reads this.
-function withoutDraft(chat: ChatController): () => Omit<ChatState, keyof ChatDraft> {
-  let seen: ChatState | undefined;
-  let shared: Omit<ChatState, keyof ChatDraft> | undefined;
-  return () => {
-    const state = chat.getState();
-    if (state === seen && shared) return shared;
-    seen = state;
-    const { draftText: _draftText, draftParts: _draftParts, ...rest } = state;
-    if (!shared || !sameFields(shared, rest)) shared = rest;
-    return shared;
-  };
-}
-
-function sameFields<T extends object>(a: T, b: T): boolean {
-  const keys = Object.keys(b) as (keyof T)[];
-  return keys.length === Object.keys(a).length && keys.every((key) => Object.is(a[key], b[key]));
-}
-
 /** What `useTheoremChat` returns: the chat's state, but for its draft, and its actions. */
-export type TheoremChatState = Omit<ChatState, keyof ChatDraft> & {
+export type TheoremChatState = ChatViewState & {
   /** The profile's options with their values, and the setter; `undefined` when it declares none. */
   optionChoices: (ChatOptionPicks & { onChange: ChatController['pickOption'] }) | undefined;
-  /** What the transcript shows: the committed blocks, then the reply streaming in. */
-  shownBlocks: TranscriptBlock[];
-  /**
-   * When each turn started and how long it waited on approvals. Pass it to `ChatTranscript`'s
-   * `clock` so its times agree with the composer's working pill.
-   */
-  turnClock: TurnClock;
-  /**
-   * When the reply in progress started: one this page runs, its approval waits skipped, or one
-   * that runs elsewhere (`runningElsewhere.since`); `undefined` when none runs.
-   */
-  workingSince: number | undefined;
-  /** The tool calls still running in the background, oldest first, until their results land. */
-  backgroundJobs: BackgroundJob[];
   setDraftText: ChatController['setDraftText'];
   setDraftParts: ChatController['setDraftParts'];
   setPendingFiles: ChatController['setPendingFiles'];

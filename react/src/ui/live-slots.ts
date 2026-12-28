@@ -1,5 +1,6 @@
+import type { LiveVideoFit } from '@theoremjs/web/client';
 import type { ReactNode } from 'react';
-import type { LiveVideoFit, LiveVideoOverlay } from '../client/live/live-video-view.ts';
+import type { LiveVideoOverlay } from '../client/live/live-video-view.ts';
 import type { LiveCall } from '../components/live/use-live-call.ts';
 
 /**

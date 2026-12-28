@@ -1,0 +1,1805 @@
+[
+  {
+    "name": "a decision: the host describes it once someone follows, and once only",
+    "endpoint": "/api/decision",
+    "make": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createDecisionController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "expect": {
+          "state": {
+            "iface": null,
+            "describeFailure": null,
+            "status": "idle",
+            "result": null
+          }
+        }
+      },
+      {
+        "expect": {
+          "sent": {
+            "describe": {
+              "$absent": true
+            }
+          }
+        }
+      },
+      {
+        "do": "subscribe"
+      },
+      {
+        "do": "subscribe"
+      },
+      {
+        "expect": {
+          "sent": {
+            "describe": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "host": "describe",
+        "json": {
+          "interface": {
+            "type": "decision",
+            "identity": {
+              "handle": "judge"
+            },
+            "contract": "c1",
+            "questions": [
+              {
+                "id": "q",
+                "type": "choice",
+                "labels": ["yes", "no"]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "iface": {
+              "type": "decision",
+              "identity": {
+                "handle": "judge"
+              },
+              "contract": "c1",
+              "questions": [
+                {
+                  "id": "q",
+                  "type": "choice",
+                  "labels": ["yes", "no"]
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "do": "unsubscribe"
+      },
+      {
+        "do": "unsubscribe"
+      },
+      {
+        "do": "subscribe"
+      },
+      {
+        "expect": {
+          "sent": {
+            "describe": {
+              "$size": 1
+            }
+          },
+          "heard": 2
+        }
+      }
+    ]
+  },
+  {
+    "name": "a decision: a host that cannot describe it says why, and is not asked again",
+    "endpoint": "/api/decision",
+    "make": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createDecisionController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "describe",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "iface": null,
+            "describeFailure": {
+              "errorKind": "unavailable"
+            }
+          }
+        }
+      },
+      {
+        "do": "unsubscribe"
+      },
+      {
+        "do": "subscribe"
+      },
+      {
+        "expect": {
+          "sent": {
+            "describe": {
+              "$size": 1
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a decision: a description no one waits for is dropped, and asked for again by the next one who follows",
+    "endpoint": "/api/decision",
+    "make": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createDecisionController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "do": "unsubscribe"
+      },
+      {
+        "expect": {
+          "sent": {
+            "describe": [
+              {
+                "aborted": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "subscribe"
+      },
+      {
+        "expect": {
+          "sent": {
+            "describe": {
+              "$size": 2
+            }
+          }
+        }
+      },
+      {
+        "host": "describe",
+        "json": {
+          "interface": {
+            "type": "decision",
+            "identity": {
+              "handle": "judge"
+            },
+            "contract": "c1",
+            "questions": [
+              {
+                "id": "q",
+                "type": "choice",
+                "labels": ["yes", "no"]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "iface": {
+              "type": "decision",
+              "identity": {
+                "handle": "judge"
+              },
+              "contract": "c1",
+              "questions": [
+                {
+                  "id": "q",
+                  "type": "choice",
+                  "labels": ["yes", "no"]
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a decision: another host is asked at once, and what the last one said stays until it answers",
+    "endpoint": "/api/decision",
+    "make": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createDecisionController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "host": "describe",
+        "json": {
+          "interface": {
+            "type": "decision",
+            "identity": {
+              "handle": "judge"
+            },
+            "contract": "c1",
+            "questions": [
+              {
+                "id": "q",
+                "type": "choice",
+                "labels": ["yes", "no"]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t2"
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "two": {
+              "$size": 1
+            }
+          },
+          "state": {
+            "iface": {
+              "type": "decision",
+              "identity": {
+                "handle": "judge"
+              },
+              "contract": "c1",
+              "questions": [
+                {
+                  "id": "q",
+                  "type": "choice",
+                  "labels": ["yes", "no"]
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "host": "two",
+        "json": {
+          "interface": {
+            "type": "decision",
+            "identity": {
+              "handle": "second"
+            },
+            "contract": "c1",
+            "questions": [
+              {
+                "id": "q",
+                "type": "choice",
+                "labels": ["yes", "no"]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "iface": {
+              "type": "decision",
+              "identity": {
+                "handle": "second"
+              },
+              "contract": "c1",
+              "questions": [
+                {
+                  "id": "q",
+                  "type": "choice",
+                  "labels": ["yes", "no"]
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t2"
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "two": {
+              "$size": 1
+            }
+          }
+        }
+      },
+      {
+        "do": "decide",
+        "args": ["a state"]
+      },
+      {
+        "expect": {
+          "sent": {
+            "two/decide": {
+              "$size": 1
+            },
+            "decide": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a decision: another host is not asked while no one follows",
+    "endpoint": "/api/decision",
+    "make": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createDecisionController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "update",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t2"
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "two": {
+              "$absent": true
+            }
+          }
+        }
+      },
+      {
+        "do": "subscribe"
+      },
+      {
+        "expect": {
+          "sent": {
+            "two": {
+              "$size": 1
+            },
+            "describe": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a decision: a late description of the last host is dropped",
+    "endpoint": "/api/decision",
+    "make": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createDecisionController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t2"
+            }
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "describe": [
+              {
+                "aborted": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "host": "two",
+        "json": {
+          "interface": {
+            "type": "decision",
+            "identity": {
+              "handle": "second"
+            },
+            "contract": "c1",
+            "questions": [
+              {
+                "id": "q",
+                "type": "choice",
+                "labels": ["yes", "no"]
+              }
+            ]
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "iface": {
+              "type": "decision",
+              "identity": {
+                "handle": "second"
+              },
+              "contract": "c1",
+              "questions": [
+                {
+                  "id": "q",
+                  "type": "choice",
+                  "labels": ["yes", "no"]
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a decision: a call shows when it began, then its result and how long it took",
+    "endpoint": "/api/decision",
+    "make": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createDecisionController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "decide",
+        "args": ["a state"],
+        "as": "a"
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "deciding",
+            "startedAt": 1767225600000,
+            "result": null,
+            "elapsedMs": null
+          }
+        }
+      },
+      {
+        "clock": 1200
+      },
+      {
+        "host": "decide",
+        "json": {
+          "result": {
+            "model": "span",
+            "answers": {
+              "q": {
+                "type": "choice",
+                "choice": "yes",
+                "confidence": 0.9,
+                "probabilities": {
+                  "yes": 0.9,
+                  "no": 0.1
+                }
+              }
+            },
+            "usage": {
+              "inputTokens": 1,
+              "outputTokens": 2
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "done",
+            "startedAt": null,
+            "elapsedMs": 1200,
+            "result": {
+              "model": "span",
+              "answers": {
+                "q": {
+                  "type": "choice",
+                  "choice": "yes",
+                  "confidence": 0.9,
+                  "probabilities": {
+                    "yes": 0.9,
+                    "no": 0.1
+                  }
+                }
+              },
+              "usage": {
+                "inputTokens": 1,
+                "outputTokens": 2
+              }
+            },
+            "failure": null
+          },
+          "results": {
+            "a": {
+              "$any": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a decision: a new call stops the one still running, and only the new one lands",
+    "endpoint": "/api/decision",
+    "make": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createDecisionController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "decide",
+        "args": ["a state"],
+        "as": "a"
+      },
+      {
+        "clock": 500
+      },
+      {
+        "do": "decide",
+        "args": [
+          {
+            "n": 2
+          }
+        ],
+        "as": "b"
+      },
+      {
+        "expect": {
+          "sent": {
+            "decide": [
+              {
+                "aborted": true
+              },
+              {
+                "aborted": false
+              }
+            ]
+          },
+          "state": {
+            "status": "deciding",
+            "startedAt": 1767225600500
+          },
+          "results": {
+            "a": {
+              "$any": true
+            },
+            "b": {
+              "$absent": true
+            }
+          }
+        }
+      },
+      {
+        "clock": 100
+      },
+      {
+        "host": "decide",
+        "json": {
+          "result": {
+            "model": "span",
+            "answers": {
+              "q": {
+                "type": "choice",
+                "choice": "no",
+                "confidence": 0.9,
+                "probabilities": {
+                  "yes": 0.9,
+                  "no": 0.1
+                }
+              }
+            },
+            "usage": {
+              "inputTokens": 1,
+              "outputTokens": 2
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "done",
+            "result": {
+              "model": "span",
+              "answers": {
+                "q": {
+                  "type": "choice",
+                  "choice": "no",
+                  "confidence": 0.9,
+                  "probabilities": {
+                    "yes": 0.9,
+                    "no": 0.1
+                  }
+                }
+              },
+              "usage": {
+                "inputTokens": 1,
+                "outputTokens": 2
+              }
+            },
+            "elapsedMs": 100
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a decision: two calls in one press leave the last one running",
+    "endpoint": "/api/decision",
+    "make": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createDecisionController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "together": [
+          {
+            "do": "decide",
+            "args": ["a state"]
+          },
+          {
+            "do": "decide",
+            "args": [
+              {
+                "n": 2
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "decide": {
+              "$last": {
+                "aborted": false
+              }
+            }
+          }
+        }
+      },
+      {
+        "host": "decide",
+        "json": {
+          "result": {
+            "model": "span",
+            "answers": {
+              "q": {
+                "type": "choice",
+                "choice": "no",
+                "confidence": 0.9,
+                "probabilities": {
+                  "yes": 0.9,
+                  "no": 0.1
+                }
+              }
+            },
+            "usage": {
+              "inputTokens": 1,
+              "outputTokens": 2
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "done",
+            "result": {
+              "model": "span",
+              "answers": {
+                "q": {
+                  "type": "choice",
+                  "choice": "no",
+                  "confidence": 0.9,
+                  "probabilities": {
+                    "yes": 0.9,
+                    "no": 0.1
+                  }
+                }
+              },
+              "usage": {
+                "inputTokens": 1,
+                "outputTokens": 2
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a decision: the newer of two calls can still be stopped once the older one has let go",
+    "endpoint": "/api/decision",
+    "make": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createDecisionController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "decide",
+        "args": ["a state"]
+      },
+      {
+        "do": "decide",
+        "args": [
+          {
+            "n": 2
+          }
+        ]
+      },
+      {
+        "clock": 10
+      },
+      {
+        "do": "cancel"
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "idle"
+          },
+          "sent": {
+            "decide": [
+              {
+                "aborted": true
+              },
+              {
+                "aborted": true
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a decision: the last result stays while the next one runs, and when it fails",
+    "endpoint": "/api/decision",
+    "make": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createDecisionController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "decide",
+        "args": ["a state"]
+      },
+      {
+        "host": "decide",
+        "json": {
+          "result": {
+            "model": "span",
+            "answers": {
+              "q": {
+                "type": "choice",
+                "choice": "yes",
+                "confidence": 0.9,
+                "probabilities": {
+                  "yes": 0.9,
+                  "no": 0.1
+                }
+              }
+            },
+            "usage": {
+              "inputTokens": 1,
+              "outputTokens": 2
+            }
+          }
+        }
+      },
+      {
+        "do": "decide",
+        "args": [
+          {
+            "n": 2
+          }
+        ]
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "deciding",
+            "result": {
+              "model": "span",
+              "answers": {
+                "q": {
+                  "type": "choice",
+                  "choice": "yes",
+                  "confidence": 0.9,
+                  "probabilities": {
+                    "yes": 0.9,
+                    "no": 0.1
+                  }
+                }
+              },
+              "usage": {
+                "inputTokens": 1,
+                "outputTokens": 2
+              }
+            }
+          }
+        }
+      },
+      {
+        "host": "decide",
+        "status": 503,
+        "json": {
+          "error": "the host is down",
+          "errorKind": "unavailable"
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "error",
+            "result": {
+              "model": "span",
+              "answers": {
+                "q": {
+                  "type": "choice",
+                  "choice": "yes",
+                  "confidence": 0.9,
+                  "probabilities": {
+                    "yes": 0.9,
+                    "no": 0.1
+                  }
+                }
+              },
+              "usage": {
+                "inputTokens": 1,
+                "outputTokens": 2
+              }
+            },
+            "startedAt": null,
+            "failure": {
+              "errorKind": "unavailable"
+            }
+          }
+        }
+      },
+      {
+        "do": "decide",
+        "args": ["a state"]
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "deciding",
+            "failure": null
+          }
+        }
+      },
+      {
+        "host": "decide",
+        "fail": "network lost"
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "error",
+            "failure": {
+              "errorKind": "network"
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a decision: an answer this client cannot read is a failure",
+    "endpoint": "/api/decision",
+    "make": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createDecisionController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "decide",
+        "args": ["a state"]
+      },
+      {
+        "host": "decide",
+        "json": {
+          "result": {
+            "model": 1
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "error",
+            "result": null,
+            "failure": {
+              "$any": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a decision: a stopped call goes back to what was there before it",
+    "endpoint": "/api/decision",
+    "make": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createDecisionController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "cancel"
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "idle"
+          }
+        }
+      },
+      {
+        "do": "decide",
+        "args": ["a state"],
+        "as": "a"
+      },
+      {
+        "do": "cancel"
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "idle",
+            "startedAt": null,
+            "failure": null
+          },
+          "sent": {
+            "decide": [
+              {
+                "aborted": true
+              }
+            ]
+          },
+          "results": {
+            "a": {
+              "$any": true
+            }
+          }
+        }
+      },
+      {
+        "do": "decide",
+        "args": ["a state"]
+      },
+      {
+        "host": "decide",
+        "json": {
+          "result": {
+            "model": "span",
+            "answers": {
+              "q": {
+                "type": "choice",
+                "choice": "yes",
+                "confidence": 0.9,
+                "probabilities": {
+                  "yes": 0.9,
+                  "no": 0.1
+                }
+              }
+            },
+            "usage": {
+              "inputTokens": 1,
+              "outputTokens": 2
+            }
+          }
+        }
+      },
+      {
+        "do": "decide",
+        "args": [
+          {
+            "n": 2
+          }
+        ]
+      },
+      {
+        "do": "cancel"
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "done",
+            "result": {
+              "model": "span",
+              "answers": {
+                "q": {
+                  "type": "choice",
+                  "choice": "yes",
+                  "confidence": 0.9,
+                  "probabilities": {
+                    "yes": 0.9,
+                    "no": 0.1
+                  }
+                }
+              },
+              "usage": {
+                "inputTokens": 1,
+                "outputTokens": 2
+              }
+            }
+          }
+        }
+      },
+      {
+        "do": "cancel"
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "done"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a decision: a call runs on with no one following",
+    "endpoint": "/api/decision",
+    "make": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createDecisionController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "subscribe"
+      },
+      {
+        "do": "decide",
+        "args": ["a state"]
+      },
+      {
+        "do": "unsubscribe"
+      },
+      {
+        "host": "decide",
+        "json": {
+          "result": {
+            "model": "span",
+            "answers": {
+              "q": {
+                "type": "choice",
+                "choice": "yes",
+                "confidence": 0.9,
+                "probabilities": {
+                  "yes": 0.9,
+                  "no": 0.1
+                }
+              }
+            },
+            "usage": {
+              "inputTokens": 1,
+              "outputTokens": 2
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "done",
+            "result": {
+              "model": "span",
+              "answers": {
+                "q": {
+                  "type": "choice",
+                  "choice": "yes",
+                  "confidence": 0.9,
+                  "probabilities": {
+                    "yes": 0.9,
+                    "no": 0.1
+                  }
+                }
+              },
+              "usage": {
+                "inputTokens": 1,
+                "outputTokens": 2
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a decision: a call already sent keeps the host it was sent to",
+    "endpoint": "/api/decision",
+    "make": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision/two"
+          }
+        ],
+        "as": "t2"
+      },
+      {
+        "call": "createDecisionController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "decide",
+        "args": ["a state"]
+      },
+      {
+        "do": "update",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t2"
+            }
+          }
+        ]
+      },
+      {
+        "host": "decide",
+        "json": {
+          "result": {
+            "model": "span",
+            "answers": {
+              "q": {
+                "type": "choice",
+                "choice": "yes",
+                "confidence": 0.9,
+                "probabilities": {
+                  "yes": 0.9,
+                  "no": 0.1
+                }
+              }
+            },
+            "usage": {
+              "inputTokens": 1,
+              "outputTokens": 2
+            }
+          }
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "done",
+            "result": {
+              "model": "span",
+              "answers": {
+                "q": {
+                  "type": "choice",
+                  "choice": "yes",
+                  "confidence": 0.9,
+                  "probabilities": {
+                    "yes": 0.9,
+                    "no": 0.1
+                  }
+                }
+              },
+              "usage": {
+                "inputTokens": 1,
+                "outputTokens": 2
+              }
+            }
+          },
+          "sent": {
+            "two/decide": {
+              "$absent": true
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a decision sends its state, its images and its input",
+    "endpoint": "/api/decision",
+    "make": [
+      {
+        "call": "createDecisionTransport",
+        "args": [
+          {
+            "fetch": {
+              "$fetch": true
+            },
+            "endpoint": "/api/decision"
+          }
+        ],
+        "as": "t"
+      },
+      {
+        "call": "createDecisionController",
+        "args": [
+          {
+            "transport": {
+              "$kept": "t"
+            }
+          }
+        ],
+        "as": "it"
+      }
+    ],
+    "steps": [
+      {
+        "do": "decide",
+        "args": [
+          {
+            "a": [1]
+          },
+          {
+            "pic": {
+              "mimeType": "image/png",
+              "data": "aGk="
+            }
+          },
+          {
+            "n": 1
+          }
+        ]
+      },
+      {
+        "expect": {
+          "sent": {
+            "decide": [
+              {
+                "body": {
+                  "state": {
+                    "a": [1]
+                  },
+                  "assets": {
+                    "pic": {
+                      "mimeType": "image/png",
+                      "data": "aGk="
+                    }
+                  },
+                  "input": {
+                    "n": 1
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+]

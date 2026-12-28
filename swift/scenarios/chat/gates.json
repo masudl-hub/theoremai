@@ -2083,7 +2083,7 @@
       },
       {
         "do": "decide",
-        "args": ["approve"]
+        "args": ["allow"]
       },
       {
         "expect": {

@@ -242,7 +242,7 @@ class ChatPlayer {
             },
           }
         : {}),
-      ...(pageTools ? { pageTools: this.#pageTools(pageTools, told) } : {}),
+      ...(pageTools ? { pageTools: pageToolsOf(pageTools, told) } : {}),
       onConversationChange: (ref) => {
         this.#conversation = ref;
         told('onConversationChange', ref);
@@ -250,31 +250,6 @@ class ChatPlayer {
       onOptionsChange: (options) => told('onOptionsChange', options),
       onTurnEvent: (event) => told('onTurnEvent', event),
     };
-  }
-
-  #pageTools(
-    tools: NonNullable<ChatSetup['pageTools']>,
-    told: (name: string, value: unknown) => void,
-  ): ChatOptions['pageTools'] {
-    return Object.fromEntries(
-      Object.entries(tools).map(([name, answer]) => [
-        name,
-        (args, call) => {
-          told('pageTool', { name, args, ...call });
-          if ('holds' in answer) return new Promise(() => {});
-          if ('throws' in answer) throw new Error(answer.throws);
-          if ('output' in answer) {
-            const { output, afterDelivered, afterHeard } = answer;
-            return {
-              output,
-              ...(afterDelivered ? { afterDelivered: () => told('afterDelivered', name) } : {}),
-              ...(afterHeard ? { afterHeard: () => told('afterHeard', name) } : {}),
-            } as PageAnswer;
-          }
-          return answer as PageAnswer;
-        },
-      ]),
-    );
   }
 
   /** An argument with its references read: a file, a value seen before, an addition. */
@@ -406,6 +381,32 @@ class ChatPlayer {
       ...(heard ? { heard } : {}),
     });
   }
+}
+
+/** The app's page tools: each answers as the scenario says, and tells what it was asked. */
+export function pageToolsOf(
+  tools: NonNullable<ChatSetup['pageTools']>,
+  told: (name: string, value: unknown) => void,
+): ChatOptions['pageTools'] {
+  return Object.fromEntries(
+    Object.entries(tools).map(([name, answer]) => [
+      name,
+      (args, call) => {
+        told('pageTool', { name, args, ...call });
+        if ('holds' in answer) return new Promise(() => {});
+        if ('throws' in answer) throw new Error(answer.throws);
+        if ('output' in answer) {
+          const { output, afterDelivered, afterHeard } = answer;
+          return {
+            output,
+            ...(afterDelivered ? { afterDelivered: () => told('afterDelivered', name) } : {}),
+            ...(afterHeard ? { afterHeard: () => told('afterHeard', name) } : {}),
+          } as PageAnswer;
+        }
+        return answer as PageAnswer;
+      },
+    ]),
+  );
 }
 
 export function requestFields(request: Request): Fields {

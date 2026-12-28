@@ -1,7 +1,7 @@
 import { AspectRatio } from '@astryxdesign/core/AspectRatio';
+import type { LiveFacingMode, LiveVideoFit } from '@theoremjs/web/client';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
-import type { LiveFacingMode } from '../client/live/live-video.ts';
-import type { LiveVideoFit, LiveVideoOverlay } from '../client/live/live-video-view.ts';
+import type { LiveVideoOverlay } from '../client/live/live-video-view.ts';
 import { useLabels } from './labels-provider.tsx';
 
 export type LiveVideoPreviewProps = {

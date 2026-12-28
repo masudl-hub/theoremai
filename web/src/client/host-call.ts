@@ -6,10 +6,9 @@
  */
 
 import type { ToolCall } from '@theoremjs/agents/interface';
-import type { ClientFailure } from '@theoremjs/web/client';
-import { type JsonSchema, json, sampleFromSchema } from '@theoremjs/web/client';
-
-export type { ToolCall };
+import type { ClientFailure } from './failure.ts';
+import { type JsonSchema, sampleFromSchema } from './schema-fields.ts';
+import { json } from './shaped-data.ts';
 
 export type HostCallStatus = 'running' | 'gate' | 'background' | 'complete' | 'error' | 'cancel';
 

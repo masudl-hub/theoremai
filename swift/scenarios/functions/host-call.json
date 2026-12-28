@@ -1,0 +1,1113 @@
+[
+  {
+    "name": "a call’s status is its phase, else how its stream ended",
+    "calls": [
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": null,
+            "failure": null,
+            "isRunning": true
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": null,
+            "failure": null,
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": null,
+            "failure": {
+              "error": "The tool is unavailable.",
+              "errorKind": "network"
+            },
+            "isRunning": true
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": null,
+            "failure": {
+              "error": "The tool is unavailable.",
+              "errorKind": "network"
+            },
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {},
+            "failure": null,
+            "isRunning": true
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {},
+            "failure": null,
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {},
+            "failure": {
+              "error": "The tool is unavailable.",
+              "errorKind": "network"
+            },
+            "isRunning": true
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {},
+            "failure": {
+              "error": "The tool is unavailable.",
+              "errorKind": "network"
+            },
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "running"
+              }
+            },
+            "failure": null,
+            "isRunning": true
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "running"
+              }
+            },
+            "failure": null,
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "running"
+              }
+            },
+            "failure": {
+              "error": "The tool is unavailable.",
+              "errorKind": "network"
+            },
+            "isRunning": true
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "running"
+              }
+            },
+            "failure": {
+              "error": "The tool is unavailable.",
+              "errorKind": "network"
+            },
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "gate"
+              }
+            },
+            "failure": null,
+            "isRunning": true
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "gate"
+              }
+            },
+            "failure": null,
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "gate"
+              }
+            },
+            "failure": {
+              "error": "The tool is unavailable.",
+              "errorKind": "network"
+            },
+            "isRunning": true
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "gate"
+              }
+            },
+            "failure": {
+              "error": "The tool is unavailable.",
+              "errorKind": "network"
+            },
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "background"
+              }
+            },
+            "failure": null,
+            "isRunning": true
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "background"
+              }
+            },
+            "failure": null,
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "background"
+              }
+            },
+            "failure": {
+              "error": "The tool is unavailable.",
+              "errorKind": "network"
+            },
+            "isRunning": true
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "background"
+              }
+            },
+            "failure": {
+              "error": "The tool is unavailable.",
+              "errorKind": "network"
+            },
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "complete"
+              }
+            },
+            "failure": null,
+            "isRunning": true
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "complete"
+              }
+            },
+            "failure": null,
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "complete"
+              }
+            },
+            "failure": {
+              "error": "The tool is unavailable.",
+              "errorKind": "network"
+            },
+            "isRunning": true
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "complete"
+              }
+            },
+            "failure": {
+              "error": "The tool is unavailable.",
+              "errorKind": "network"
+            },
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "error"
+              }
+            },
+            "failure": null,
+            "isRunning": true
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "error"
+              }
+            },
+            "failure": null,
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "error"
+              }
+            },
+            "failure": {
+              "error": "The tool is unavailable.",
+              "errorKind": "network"
+            },
+            "isRunning": true
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "error"
+              }
+            },
+            "failure": {
+              "error": "The tool is unavailable.",
+              "errorKind": "network"
+            },
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "cancel"
+              }
+            },
+            "failure": null,
+            "isRunning": true
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "cancel"
+              }
+            },
+            "failure": null,
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "cancel"
+              }
+            },
+            "failure": {
+              "error": "The tool is unavailable.",
+              "errorKind": "network"
+            },
+            "isRunning": true
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "cancel"
+              }
+            },
+            "failure": {
+              "error": "The tool is unavailable.",
+              "errorKind": "network"
+            },
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "not_known"
+              }
+            },
+            "failure": null,
+            "isRunning": true
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "not_known"
+              }
+            },
+            "failure": null,
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "not_known"
+              }
+            },
+            "failure": {
+              "error": "The tool is unavailable.",
+              "errorKind": "network"
+            },
+            "isRunning": true
+          }
+        ]
+      },
+      {
+        "call": "hostCallStatus",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "not_known"
+              }
+            },
+            "failure": {
+              "error": "The tool is unavailable.",
+              "errorKind": "network"
+            },
+            "isRunning": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "why a call failed",
+    "calls": [
+      {
+        "call": "hostCallFailure",
+        "args": [
+          {
+            "call": null,
+            "failure": null,
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallFailure",
+        "args": [
+          {
+            "call": null,
+            "failure": {
+              "error": "The tool is unavailable.",
+              "errorKind": "network"
+            },
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallFailure",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "complete"
+              }
+            },
+            "failure": null,
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallFailure",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "complete"
+              }
+            },
+            "failure": {
+              "error": "The tool is unavailable.",
+              "errorKind": "network"
+            },
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallFailure",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "error",
+                "failure": {
+                  "error": "Blocked.",
+                  "message": "rate limited"
+                }
+              }
+            },
+            "failure": null,
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallFailure",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "error",
+                "failure": {
+                  "error": "Blocked.",
+                  "message": "Blocked."
+                }
+              }
+            },
+            "failure": null,
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallFailure",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "error",
+                "failure": {
+                  "message": "rate limited"
+                }
+              }
+            },
+            "failure": null,
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallFailure",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "error",
+                "failure": {
+                  "error": "",
+                  "message": ""
+                }
+              }
+            },
+            "failure": null,
+            "isRunning": false
+          }
+        ]
+      },
+      {
+        "call": "hostCallFailure",
+        "args": [
+          {
+            "call": {
+              "state": {
+                "phase": "error",
+                "failure": {
+                  "error": "Blocked."
+                }
+              }
+            },
+            "failure": null,
+            "isRunning": false
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "name": "the console shows the tool picked, its draft, and its call on show",
+    "calls": [
+      {
+        "call": "hostConsoleView",
+        "args": [
+          {
+            "tools": [
+              {
+                "name": "weather",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "city": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["city"]
+                }
+              },
+              {
+                "name": "places",
+                "inputSchema": {
+                  "type": "object"
+                }
+              }
+            ],
+            "picked": "weather",
+            "drafts": {},
+            "calls": [
+              {
+                "id": "c3",
+                "name": "weather"
+              },
+              {
+                "id": "c2",
+                "name": "places"
+              },
+              {
+                "id": "c1",
+                "name": "weather"
+              }
+            ],
+            "shownId": null
+          }
+        ]
+      },
+      {
+        "call": "hostConsoleView",
+        "args": [
+          {
+            "tools": [
+              {
+                "name": "weather",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "city": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["city"]
+                }
+              },
+              {
+                "name": "places",
+                "inputSchema": {
+                  "type": "object"
+                }
+              }
+            ],
+            "picked": "gone",
+            "drafts": {},
+            "calls": [
+              {
+                "id": "c3",
+                "name": "weather"
+              },
+              {
+                "id": "c2",
+                "name": "places"
+              },
+              {
+                "id": "c1",
+                "name": "weather"
+              }
+            ],
+            "shownId": null
+          }
+        ]
+      },
+      {
+        "call": "hostConsoleView",
+        "args": [
+          {
+            "tools": [
+              {
+                "name": "weather",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "city": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["city"]
+                }
+              },
+              {
+                "name": "places",
+                "inputSchema": {
+                  "type": "object"
+                }
+              }
+            ],
+            "picked": {
+              "$undefined": true
+            },
+            "drafts": {},
+            "calls": [
+              {
+                "id": "c3",
+                "name": "weather"
+              },
+              {
+                "id": "c2",
+                "name": "places"
+              },
+              {
+                "id": "c1",
+                "name": "weather"
+              }
+            ],
+            "shownId": null
+          }
+        ]
+      },
+      {
+        "call": "hostConsoleView",
+        "args": [
+          {
+            "tools": [
+              {
+                "name": "weather",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "city": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["city"]
+                }
+              },
+              {
+                "name": "places",
+                "inputSchema": {
+                  "type": "object"
+                }
+              }
+            ],
+            "picked": "places",
+            "drafts": {},
+            "calls": [
+              {
+                "id": "c3",
+                "name": "weather"
+              },
+              {
+                "id": "c2",
+                "name": "places"
+              },
+              {
+                "id": "c1",
+                "name": "weather"
+              }
+            ],
+            "shownId": null
+          }
+        ]
+      },
+      {
+        "call": "hostConsoleView",
+        "args": [
+          {
+            "tools": [
+              {
+                "name": "weather",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "city": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["city"]
+                }
+              },
+              {
+                "name": "places",
+                "inputSchema": {
+                  "type": "object"
+                }
+              }
+            ],
+            "picked": "weather",
+            "drafts": {
+              "weather": "{\"city\":\"Oslo\"}"
+            },
+            "calls": [
+              {
+                "id": "c3",
+                "name": "weather"
+              },
+              {
+                "id": "c2",
+                "name": "places"
+              },
+              {
+                "id": "c1",
+                "name": "weather"
+              }
+            ],
+            "shownId": "c1"
+          }
+        ]
+      },
+      {
+        "call": "hostConsoleView",
+        "args": [
+          {
+            "tools": [
+              {
+                "name": "weather",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "city": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["city"]
+                }
+              },
+              {
+                "name": "places",
+                "inputSchema": {
+                  "type": "object"
+                }
+              }
+            ],
+            "picked": "weather",
+            "drafts": {
+              "weather": ""
+            },
+            "calls": [
+              {
+                "id": "c3",
+                "name": "weather"
+              },
+              {
+                "id": "c2",
+                "name": "places"
+              },
+              {
+                "id": "c1",
+                "name": "weather"
+              }
+            ],
+            "shownId": null
+          }
+        ]
+      },
+      {
+        "call": "hostConsoleView",
+        "args": [
+          {
+            "tools": [
+              {
+                "name": "weather",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "city": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["city"]
+                }
+              },
+              {
+                "name": "places",
+                "inputSchema": {
+                  "type": "object"
+                }
+              }
+            ],
+            "picked": "weather",
+            "drafts": {},
+            "calls": [
+              {
+                "id": "c3",
+                "name": "weather"
+              },
+              {
+                "id": "c2",
+                "name": "places"
+              },
+              {
+                "id": "c1",
+                "name": "weather"
+              }
+            ],
+            "shownId": "c2"
+          }
+        ]
+      },
+      {
+        "call": "hostConsoleView",
+        "args": [
+          {
+            "tools": [
+              {
+                "name": "weather",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "city": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["city"]
+                }
+              },
+              {
+                "name": "places",
+                "inputSchema": {
+                  "type": "object"
+                }
+              }
+            ],
+            "picked": "weather",
+            "drafts": {},
+            "calls": [
+              {
+                "id": "c3",
+                "name": "weather"
+              },
+              {
+                "id": "c2",
+                "name": "places"
+              },
+              {
+                "id": "c1",
+                "name": "weather"
+              }
+            ],
+            "shownId": "gone"
+          }
+        ]
+      },
+      {
+        "call": "hostConsoleView",
+        "args": [
+          {
+            "tools": [
+              {
+                "name": "weather",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "city": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["city"]
+                }
+              },
+              {
+                "name": "places",
+                "inputSchema": {
+                  "type": "object"
+                }
+              }
+            ],
+            "picked": "weather",
+            "drafts": {},
+            "calls": [],
+            "shownId": null
+          }
+        ]
+      },
+      {
+        "call": "hostConsoleView",
+        "args": [
+          {
+            "tools": [],
+            "picked": {
+              "$undefined": true
+            },
+            "drafts": {},
+            "calls": [],
+            "shownId": null
+          }
+        ]
+      },
+      {
+        "call": "hostConsoleView",
+        "args": [
+          {
+            "tools": [],
+            "picked": "weather",
+            "drafts": {},
+            "calls": [
+              {
+                "id": "c3",
+                "name": "weather"
+              },
+              {
+                "id": "c2",
+                "name": "places"
+              },
+              {
+                "id": "c1",
+                "name": "weather"
+              }
+            ],
+            "shownId": null
+          }
+        ]
+      }
+    ]
+  }
+]

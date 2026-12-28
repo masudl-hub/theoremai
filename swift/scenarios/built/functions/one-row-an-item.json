@@ -1,0 +1,70 @@
+{
+"an item has one row: the call at work, else the last that passed": [
+{"returns":[{"id":"b-c2","kind":"tool","tool":{"callId":"c2","operationId":"op-c2","name":"look_up","arguments":{},"renders":{"number":1,"replaces":"c1"},"state":{"phase":"running","callId":"c2","name":"look_up","at":1}}},{"id":"d-c1","kind":"client-renderable","callId":"c1","name":"look_up","content":{"kind":"plan","value":1}}]},
+{"returns":[{"id":"b-c2","kind":"tool","tool":{"callId":"c2","operationId":"op-c2","name":"look_up","arguments":{},"renders":{"number":1,"replaces":"c1"},"state":{"phase":"running","callId":"c2","name":"look_up","at":1}}},{"id":"d-c1","kind":"client-renderable","callId":"c1","name":"look_up","content":{"kind":"plan","value":1}}]},
+{"returns":[{"id":"b-c2","kind":"tool","tool":{"callId":"c2","operationId":"op-c2","name":"look_up","arguments":{},"renders":{"number":1,"replaces":"c1"},"state":{"phase":"complete","callId":"c2","name":"look_up","at":1,"output":1}}},{"id":"b219","kind":"text","text":"Hello"}]},
+{"returns":[{"id":"b-c2","kind":"tool","tool":{"callId":"c2","operationId":"op-c2","name":"look_up","arguments":{},"renders":{"number":1,"replaces":"c1"},"state":{"phase":"complete","callId":"c2","name":"look_up","at":1,"output":1}}},{"id":"b219","kind":"text","text":"Hello"}]},
+{"returns":[{"id":"b-c1","kind":"tool","tool":{"callId":"c1","operationId":"op-c1","name":"look_up","arguments":{},"renders":{"number":1},"state":{"phase":"complete","callId":"c1","name":"look_up","at":1,"output":1}}}]},
+{"returns":[{"id":"b-c1","kind":"tool","tool":{"callId":"c1","operationId":"op-c1","name":"look_up","arguments":{},"renders":{"number":1},"state":{"phase":"complete","callId":"c1","name":"look_up","at":1,"output":1}}}]}
+],
+"two calls at work on one item show the later one": [
+{"returns":[{"id":"b-c2","kind":"tool","tool":{"callId":"c2","operationId":"op-c2","name":"look_up","arguments":{},"renders":{"number":1,"replaces":"c1"},"state":{"phase":"running","callId":"c2","name":"look_up","at":1}}}]},
+{"returns":[{"id":"b-c2","kind":"tool","tool":{"callId":"c2","operationId":"op-c2","name":"look_up","arguments":{},"renders":{"number":1,"replaces":"c1"},"state":{"phase":"running","callId":"c2","name":"look_up","at":1}}}]},
+{"returns":[{"id":"b-c3","kind":"tool","tool":{"callId":"c3","operationId":"op-c3","name":"look_up","arguments":{},"renders":{"number":1,"replaces":"c1"},"state":{"phase":"gate","callId":"c3","name":"look_up","at":1,"gate":{"kind":"confirmation","tool":"look_up","permission":"always_confirm"}}}}]},
+{"returns":[{"id":"b-c3","kind":"tool","tool":{"callId":"c3","operationId":"op-c3","name":"look_up","arguments":{},"renders":{"number":1,"replaces":"c1"},"state":{"phase":"gate","callId":"c3","name":"look_up","at":1,"gate":{"kind":"confirmation","tool":"look_up","permission":"always_confirm"}}}}]}
+],
+"a failed call reads as at work while the reply goes on, and as failed when it ends": [
+{"returns":[{"id":"b-c1","kind":"tool","tool":{"callId":"c1","operationId":"op-c1","name":"look_up","arguments":{},"renders":{"number":1}}}]},
+{"returns":[{"id":"b-c1","kind":"tool","tool":{"callId":"c1","operationId":"op-c1","name":"look_up","arguments":{},"renders":{"number":1},"state":{"phase":"error","callId":"c1","name":"look_up","at":1,"failure":{"code":"x","kind":"network","message":"down","error":"Lost."}}}}]},
+{"returns":[{"id":"b-c2","kind":"tool","tool":{"callId":"c2","operationId":"op-c2","name":"look_up","arguments":{},"renders":{"number":1,"replaces":"c1"}}},{"id":"b220","kind":"text","text":"Again"}]},
+{"returns":[{"id":"b-c2","kind":"tool","tool":{"callId":"c2","operationId":"op-c2","name":"look_up","arguments":{},"renders":{"number":1,"replaces":"c1"},"state":{"phase":"error","callId":"c2","name":"look_up","at":1,"failure":{"code":"x","kind":"network","message":"down","error":"Lost."}}}},{"id":"b220","kind":"text","text":"Again"}]}
+],
+"items side by side, and calls that draw nothing, keep a row each": [
+{"returns":[{"id":"b-c4","kind":"tool","tool":{"callId":"c4","operationId":"op-c4","name":"look_up","arguments":{},"renders":{"number":1,"replaces":"c1"},"state":{"phase":"gate","callId":"c4","name":"look_up","at":1,"gate":{"kind":"confirmation","tool":"look_up","permission":"always_confirm"}}}},{"id":"b-c5","kind":"tool","tool":{"callId":"c5","operationId":"op-c5","name":"look_up","arguments":{},"renders":{"number":2,"replaces":"c2"}}},{"id":"b-c3","kind":"tool","tool":{"callId":"c3","operationId":"op-c3","name":"look_up","arguments":{},"state":{"phase":"complete","callId":"c3","name":"look_up","at":1,"output":1}}}]},
+{"returns":[{"id":"b-c4","kind":"tool","tool":{"callId":"c4","operationId":"op-c4","name":"look_up","arguments":{},"renders":{"number":1,"replaces":"c1"},"state":{"phase":"gate","callId":"c4","name":"look_up","at":1,"gate":{"kind":"confirmation","tool":"look_up","permission":"always_confirm"}}}},{"id":"b-c5","kind":"tool","tool":{"callId":"c5","operationId":"op-c5","name":"look_up","arguments":{},"renders":{"number":2,"replaces":"c2"}}},{"id":"b-c3","kind":"tool","tool":{"callId":"c3","operationId":"op-c3","name":"look_up","arguments":{},"state":{"phase":"complete","callId":"c3","name":"look_up","at":1,"output":1}}}]}
+],
+"a call still being written joins the item it drafts": [
+{"returns":[{"id":"b-c2","kind":"tool","tool":{"callId":"c2","operationId":"op-c2","name":"look_up","arguments":{}}},{"id":"d-c2","kind":"client-renderable","callId":"c2","name":"look_up","content":{"kind":"plan","value":1}}]},
+{"returns":[{"id":"b-c2","kind":"tool","tool":{"callId":"c2","operationId":"op-c2","name":"look_up","arguments":{}}},{"id":"d-c2","kind":"client-renderable","callId":"c2","name":"look_up","content":{"kind":"plan","value":1}}]},
+{"returns":[{"id":"b-c1","kind":"tool","tool":{"callId":"c1","operationId":"op-c1","name":"look_up","arguments":{}}},{"id":"d-c2","kind":"client-renderable","callId":"c2","name":"look_up","content":{"kind":"plan","value":1}},{"id":"b-c2","kind":"tool","tool":{"callId":"c2","operationId":"op-c2","name":"look_up","arguments":{}}}]},
+{"returns":[{"id":"b-c1","kind":"tool","tool":{"callId":"c1","operationId":"op-c1","name":"look_up","arguments":{}}},{"id":"d-c2","kind":"client-renderable","callId":"c2","name":"look_up","content":{"kind":"plan","value":1}},{"id":"b-c2","kind":"tool","tool":{"callId":"c2","operationId":"op-c2","name":"look_up","arguments":{}}}]},
+{"returns":[{"id":"d-c2","kind":"client-renderable","callId":"c2","name":"look_up","content":{"kind":"plan","value":1}},{"id":"b-c2","kind":"tool","tool":{"callId":"c2","operationId":"op-c2","name":"look_up","arguments":{}}}]},
+{"returns":[{"id":"d-c2","kind":"client-renderable","callId":"c2","name":"look_up","content":{"kind":"plan","value":1}},{"id":"b-c2","kind":"tool","tool":{"callId":"c2","operationId":"op-c2","name":"look_up","arguments":{}}}]},
+{"returns":[]},
+{"returns":[]}
+],
+"a call names an item no call here drew": [
+{"returns":[{"id":"b-c9","kind":"tool","tool":{"callId":"c9","operationId":"op-c9","name":"look_up","arguments":{},"renders":{"number":1,"replaces":"gone"},"state":{"phase":"complete","callId":"c9","name":"look_up","at":1,"output":1}}}]},
+{"returns":[{"id":"b-c9","kind":"tool","tool":{"callId":"c9","operationId":"op-c9","name":"look_up","arguments":{},"renders":{"number":1,"replaces":"gone"},"state":{"phase":"complete","callId":"c9","name":"look_up","at":1,"output":1}}}]}
+],
+"a call reads as its label, else its name in words": [
+{"returns":"Look up"},
+{"returns":"Looking up fern"},
+{"returns":"Looking"},
+{"returns":"Look up"},
+{"returns":"Looking up fern"},
+{"returns":"Looking"},
+{"returns":"Look up"},
+{"returns":"Looked up fern"},
+{"returns":"Look up"},
+{"returns":"Look up"},
+{"returns":"Looked up fern"},
+{"returns":"Look up"},
+{"returns":"Look up"},
+{"returns":"Looking up fern"},
+{"returns":"Looking"},
+{"returns":"Look up"},
+{"returns":"Looking up fern"},
+{"returns":"Looking"},
+{"returns":"Look up"},
+{"returns":"Looking up fern"},
+{"returns":"Looking"},
+{"returns":"Find a plant"},
+{"returns":"ABC"},
+{"returns":"Ran"},
+{"returns":"Found done"},
+{"returns":"Ran"},
+{"returns":""},
+{"returns":""}
+]
+}

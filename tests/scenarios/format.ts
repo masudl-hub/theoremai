@@ -170,6 +170,43 @@ const liveSetup = z.strictObject({
 });
 export type LiveSetup = z.infer<typeof liveSetup>;
 
+/** What the app's `connection` gives: at once, once a `settle` step says so, or a failure of this name. */
+const connection = z.strictObject({
+  ...liveSetup.pick({ profile: true, openMessage: true, relayUrl: true, sendWireVersion: true })
+    .shape,
+  waits: z.literal(true).optional(),
+  fails: z.string().optional(),
+});
+
+/** `LiveCallInput` as data; the callbacks are always there, and what they get is `told`. */
+const callSetup = z.strictObject({
+  ...liveSetup.omit({
+    profile: true,
+    openMessage: true,
+    relayUrl: true,
+    sendWireVersion: true,
+    voiceIngress: true,
+    onGate: true,
+  }).shape,
+  /** A name in `interfaces.json`. */
+  iface: z.string(),
+  connection: connection.optional(),
+  /** `LiveVideoOptions`, with `onFrame` always there. */
+  video: z
+    .strictObject({
+      frameIntervalMs: z.number(),
+      mimeType: z.string().optional(),
+      quality: z.number().optional(),
+      camera: fields.optional(),
+      initialFacingMode: z.enum(['user', 'environment']).optional(),
+    })
+    .optional(),
+  /** The app has a snapshot control. */
+  onSnapshot: z.literal(true).optional(),
+  finishedStepHoldMs: z.number().optional(),
+});
+export type CallSetup = z.infer<typeof callSetup>;
+
 /** The device a call runs on. */
 const device = z.strictObject({
   /** How the app gives a socket: the default one, its own at once (the default), or after a wait. */
@@ -188,10 +225,23 @@ const device = z.strictObject({
   microphone: z
     .union([z.enum(['now', 'waits']), z.strictObject({ refused: z.string() })])
     .optional(),
+  /** Whether the camera is given, as the microphone is. */
+  camera: z.union([z.enum(['now', 'waits']), z.strictObject({ refused: z.string() })]).optional(),
+  /** Whether the other camera is given on a flip. */
+  flip: z.union([z.enum(['now', 'waits']), z.strictObject({ refused: z.string() })]).optional(),
 });
 export type Device = z.infer<typeof device>;
 
-const waitKind = z.enum(['gate', 'page', 'socket', 'microphone', 'resume']);
+const waitKind = z.enum([
+  'gate',
+  'page',
+  'socket',
+  'microphone',
+  'resume',
+  'connection',
+  'camera',
+  'flip',
+]);
 export type WaitKind = z.infer<typeof waitKind>;
 
 const liveExpected = z.strictObject({
@@ -208,6 +258,10 @@ const liveExpected = z.strictObject({
   device: json.optional(),
   /** How many sounds play or wait to play now. */
   playing: json.optional(),
+  /** The state of a `call`, how loud each side is, and how often its listeners were called. */
+  state: fields.optional(),
+  levels: fields.optional(),
+  heard: json.optional(),
 });
 export type LiveExpected = z.infer<typeof liveExpected>;
 
@@ -233,19 +287,28 @@ const liveStep = z.union([
   z.strictObject({ settle: waitKind, value: json.optional(), fail: z.string().optional() }),
   /** One microphone frame: `samples` samples that swing between `level` and `-level`. */
   z.strictObject({ microphone: z.strictObject({ level: z.number(), samples: z.number().int() }) }),
+  /** The camera has a picture, in base64, and it is time to send one. */
+  z.strictObject({ camera: z.strictObject({ data: z.string(), mimeType: z.string() }) }),
   z.strictObject({ clock: z.number().int().positive() }),
   z.strictObject({ expect: liveExpected }),
 ]);
 export type LiveStep = z.infer<typeof liveStep>;
 export type RelayStep = z.infer<typeof relayStep>;
 
-const liveScenario = z.strictObject({
-  name: z.string().min(1),
-  why: z.string().optional(),
-  live: liveSetup,
-  device: device.optional(),
-  steps: z.array(liveStep).min(1),
-});
+const liveScenario = z
+  .strictObject({
+    name: z.string().min(1),
+    why: z.string().optional(),
+    /** The session client alone. */
+    live: liveSetup.optional(),
+    /** The whole call, as a call screen has it. */
+    call: callSetup.optional(),
+    device: device.optional(),
+    steps: z.array(liveStep).min(1),
+  })
+  .refine(({ live, call }) => (live === undefined) !== (call === undefined), {
+    message: 'a live scenario has `live` or `call`',
+  });
 export type LiveScenario = z.infer<typeof liveScenario>;
 
 export const liveScenarios = z.array(liveScenario);
@@ -253,6 +316,9 @@ export const liveScenarios = z.array(liveScenario);
 /** What one step of a live call did, in order. */
 export type LiveStepTrace = {
   log?: unknown[];
+  /** The top-level fields of a call's state that changed, whole. */
+  state?: Record<string, unknown>;
+  heard?: number;
   results?: Record<string, unknown>;
 };
 
@@ -280,7 +346,9 @@ const functionCall = z.strictObject({
    * Values, with these read as such: `$file`, `$float32`, `$bytes` (base64), `$number` (`NaN`),
    * `$undefined`, `$iface`, `$kept` (the result of a call with an `as`), `$error`, `$aborted` (a
    * signal), `$fetch` (the scenario's host), `$response`, `$lines` (`turn` or `chat`: the lines a
-   * stream may hold), `$told` (a callback) and `$names`.
+   * stream may hold), `$told` (a callback), `$set` (a set of the names given), `$field` (a
+   * callback that returns what stands at that path in what it gets), `$names`, `$tools`, `$pageTools` (as a chat scenario has them) and `$call` (`{ fn, args, at? }`: a value the
+   * client works out from others).
    */
   args: z.array(json).optional(),
   as: z.string().optional(),
@@ -306,3 +374,39 @@ export type FunctionTrace = {
 };
 
 export const functionScenarios = z.array(functionScenario);
+
+const controllerAct = act.extend({
+  /** The value it is called on, by its `as` in `make`. Default: the last one made. */
+  on: z.string().optional(),
+});
+
+const controllerStep = z.union([
+  /**
+   * `subscribe` counts what it hears; `unsubscribe` ends the oldest one. Any other name is a
+   * method of the controller, or a path to a function its state holds. `args` take the marks of
+   * a function scenario, whose `$kept` finds what was made and `state`.
+   */
+  controllerAct,
+  z.strictObject({ together: z.array(controllerAct) }),
+  answer.extend({ host: z.string(), nth: z.number().int().optional() }),
+  z.strictObject({ answers: z.record(z.string(), answer.nullable()) }),
+  z.strictObject({ clock: z.number().int().positive() }),
+  z.strictObject({
+    expect: expected.pick({ state: true, sent: true, told: true, results: true, heard: true }),
+  }),
+]);
+export type ControllerStep = z.infer<typeof controllerStep>;
+
+/** A controller of one part of the client: what it shows as a person and a host act on it. */
+const controllerScenario = z.strictObject({
+  name: z.string().min(1),
+  why: z.string().optional(),
+  endpoint: z.string().optional(),
+  answers: z.record(z.string(), answer).optional(),
+  /** What the scenario is about, made in order. The last one's `getState` is the state. */
+  make: z.array(functionCall.required({ as: true })).min(1),
+  steps: z.array(controllerStep).min(1),
+});
+export type ControllerScenario = z.infer<typeof controllerScenario>;
+
+export const controllerScenarios = z.array(controllerScenario);

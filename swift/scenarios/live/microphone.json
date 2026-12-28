@@ -599,5 +599,63 @@
         }
       }
     ]
+  },
+  {
+    "name": "a relay failure turns the microphone off at once, before the relay closes",
+    "why": "The page says the call is over while the microphone still records.",
+    "live": {},
+    "steps": [
+      {
+        "do": "connect"
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "error",
+              "errorKind": "unavailable",
+              "error": "Down."
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "status": "error",
+          "sockets": [
+            {
+              "closed": {}
+            }
+          ],
+          "device": {
+            "$has": {
+              "microphone": "stops"
+            }
+          },
+          "told": {
+            "onCallEnded": [
+              {
+                "cause": "failed",
+                "error": {
+                  "kind": "unavailable"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
   }
 ]

@@ -9,7 +9,14 @@ import { StackItem } from '@astryxdesign/core/Stack';
 import { Text } from '@astryxdesign/core/Text';
 import { VStack } from '@astryxdesign/core/VStack';
 import type { EmbeddingInput, EmbeddingResult } from '@theoremjs/agents';
-import type { ClientFailure, EmbeddingMatch, QueryMatch } from '@theoremjs/web/client';
+import type {
+  ClientFailure,
+  EmbeddingIndex,
+  EmbeddingMatch,
+  IndexProgress,
+  OneCallState,
+  QueryMatch,
+} from '@theoremjs/web/client';
 import {
   type EmbeddingSpace,
   layoutSpaceSoon,
@@ -17,8 +24,6 @@ import {
   placeQuery,
 } from '@theoremjs/web/client';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import type { EmbeddingIndex, IndexProgress } from '../hooks/use-embedding-index.ts';
-import type { OneCallState } from '../hooks/use-one-call.ts';
 import { Arrive } from './arrive.tsx';
 import { useBytes } from './ConsoleFrame.tsx';
 import { ResultStack, Share, useNumbers } from './DecisionAnswers.tsx';

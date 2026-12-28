@@ -1,0 +1,444 @@
+[
+  {
+    "name": "the microphone turns off and on, and only while a call is on",
+    "call": {
+      "iface": "liveVoice"
+    },
+    "steps": [
+      {
+        "do": "toggleMic"
+      },
+      {
+        "expect": {
+          "state": {
+            "isMuted": false
+          }
+        }
+      },
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "toggleMic"
+      },
+      {
+        "expect": {
+          "state": {
+            "isMuted": true,
+            "liveState": {
+              "$any": true
+            }
+          }
+        }
+      },
+      {
+        "do": "toggleMic"
+      },
+      {
+        "expect": {
+          "state": {
+            "isMuted": false
+          }
+        }
+      },
+      {
+        "do": "toggleMic"
+      },
+      {
+        "do": "end"
+      },
+      {
+        "expect": {
+          "state": {
+            "isMuted": false
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a profile with no voice has no microphone to turn off",
+    "call": {
+      "iface": "liveText"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "toggleMic"
+      },
+      {
+        "expect": {
+          "state": {
+            "isMuted": false,
+            "voiceAvailable": false
+          },
+          "device": [
+            {
+              "output": 0
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "how loud each side is moves outside the state",
+    "call": {
+      "iface": "liveVoice"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "microphone": {
+          "level": 0.5,
+          "samples": 480
+        }
+      },
+      {
+        "expect": {
+          "levels": {
+            "input": {
+              "$any": true
+            },
+            "output": 0
+          }
+        }
+      },
+      {
+        "do": "end"
+      },
+      {
+        "expect": {
+          "levels": {
+            "input": 0,
+            "output": 0
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a muted person is silent on the meter",
+    "call": {
+      "iface": "liveVoice"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "toggleMic"
+      },
+      {
+        "microphone": {
+          "level": 0.5,
+          "samples": 480
+        }
+      },
+      {
+        "expect": {
+          "levels": {
+            "input": 0
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "turning the microphone off while a person speaks clears their meter",
+    "why": "No level comes from a microphone that is off, so the last one would stay on the screen.",
+    "call": {
+      "iface": "liveVoice"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "microphone": {
+          "level": 0.5,
+          "samples": 480
+        }
+      },
+      {
+        "expect": {
+          "levels": {
+            "input": {
+              "$any": true
+            }
+          }
+        }
+      },
+      {
+        "do": "toggleMic"
+      },
+      {
+        "expect": {
+          "levels": {
+            "input": 0
+          }
+        }
+      },
+      {
+        "do": "toggleMic"
+      },
+      {
+        "microphone": {
+          "level": 0.5,
+          "samples": 480
+        }
+      },
+      {
+        "expect": {
+          "levels": {
+            "input": {
+              "$not": 0
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a call the relay drops for good while a person speaks clears both meters",
+    "call": {
+      "iface": "liveVoice"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "microphone": {
+          "level": 0.5,
+          "samples": 480
+        }
+      },
+      {
+        "relay": {
+          "closes": {
+            "code": 1000,
+            "clean": true
+          }
+        }
+      },
+      {
+        "expect": {
+          "levels": {
+            "input": 0,
+            "output": 0
+          },
+          "state": {
+            "sessionActive": false
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a refused microphone ends the call and says what to do",
+    "call": {
+      "iface": "liveVoice"
+    },
+    "device": {
+      "microphone": {
+        "refused": "NotAllowedError"
+      }
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "error",
+            "failure": {
+              "errorKind": "auth"
+            },
+            "canRestart": true
+          },
+          "told": {
+            "onCallEnded": [
+              {
+                "cause": "failed",
+                "error": {
+                  "$any": true
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a person who hangs up while asked for the microphone, then allows it, is not heard",
+    "why": "A microphone that is on after a call ended hears the room.",
+    "call": {
+      "iface": "liveVoice"
+    },
+    "device": {
+      "microphone": "waits"
+    },
+    "steps": [
+      {
+        "do": "start",
+        "args": [
+          {
+            "video": false
+          }
+        ]
+      },
+      {
+        "relay": "opens"
+      },
+      {
+        "relay": {
+          "says": [
+            {
+              "type": "ready"
+            }
+          ]
+        }
+      },
+      {
+        "do": "end"
+      },
+      {
+        "settle": "microphone"
+      },
+      {
+        "expect": {
+          "state": {
+            "status": "disconnected",
+            "sessionActive": false
+          }
+        }
+      }
+    ]
+  }
+]

@@ -9,14 +9,14 @@ extension View {
   ///     model read.
   ///   - media: the addresses of files that tools name. Keep it in a `@State`.
   public func theoremSurface(
-    toolMedia: Client.ToolMedia = .sent, media: ToolMediaAddresses? = nil
+    toolMedia: Client.ToolMediaShown = .sent, media: ToolMediaAddresses? = nil
   ) -> some View {
     modifier(TheoremSurface(shown: toolMedia, addresses: media))
   }
 }
 
 private struct TheoremSurface: ViewModifier {
-  let shown: Client.ToolMedia
+  let shown: Client.ToolMediaShown
   let addresses: ToolMediaAddresses?
 
   func body(content: Content) -> some View {

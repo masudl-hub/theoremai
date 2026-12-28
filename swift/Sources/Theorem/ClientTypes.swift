@@ -12245,6 +12245,8 @@ extension Client {
     public internal(set) var caption: LiveCallCaption = StoreStart.read(#"{"interimUser":"","interimAgent":"","working":false,"lastFinished":null,"openLines":{"user":{"kind":"unnamed"},"agent":{"kind":"unnamed"}}}"#)
     /// The number the app gave the draft it set last.
     public internal(set) var draftVersion: Int = 0
+    /// The lines of this call and those before it, as a transcript shows them.
+    public internal(set) var rows: [ChatRow] = []
     /// The trace records of every session this call opened.
     public internal(set) var traces: [Wire.TraceRecord] = []
 
@@ -12275,6 +12277,7 @@ extension Client {
       change.captionTurns?.apply(to: &captionTurns)
       change.caption?.apply(to: &caption)
       change.draftVersion?.apply(to: &draftVersion)
+      change.rows?.apply(to: &rows)
       change.traces?.apply(to: &traces)
     }
   }
@@ -12304,10 +12307,11 @@ extension Client {
     var captionTurns: ListChange<LiveCaptionTurn>?
     var caption: FieldChange<LiveCallCaption>?
     var draftVersion: FieldChange<Int>?
+    var rows: ListChange<ChatRow>?
     var traces: ListChange<Wire.TraceRecord>?
 
     var faults: [any Error] {
-      [failure?.fault, status?.fault, callStarted?.fault, connectedAt?.fault, pastCalls?.fault, sessionEnded?.fault, isMuted?.fault, isVideoOn?.fault, sessionActive?.fault, liveState?.fault, activeTool?.fault, heldStep?.fault, textDraft?.fault, toolActive?.fault, videoFacingMode?.fault, voiceAvailable?.fault, videoAvailable?.fault, textAvailable?.fault, snapshotAvailable?.fault, canRestart?.fault, gatePrompt?.fault, captionTurns?.fault, caption?.fault, draftVersion?.fault, traces?.fault].compactMap { $0 }
+      [failure?.fault, status?.fault, callStarted?.fault, connectedAt?.fault, pastCalls?.fault, sessionEnded?.fault, isMuted?.fault, isVideoOn?.fault, sessionActive?.fault, liveState?.fault, activeTool?.fault, heldStep?.fault, textDraft?.fault, toolActive?.fault, videoFacingMode?.fault, voiceAvailable?.fault, videoAvailable?.fault, textAvailable?.fault, snapshotAvailable?.fault, canRestart?.fault, gatePrompt?.fault, captionTurns?.fault, caption?.fault, draftVersion?.fault, rows?.fault, traces?.fault].compactMap { $0 }
     }
   }
 

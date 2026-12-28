@@ -51,7 +51,7 @@ private struct ToolMediaKey: EnvironmentKey {
 }
 
 private struct ToolMediaShownKey: EnvironmentKey {
-  static let defaultValue = Client.ToolMedia.sent
+  static let defaultValue = Client.ToolMediaShown.sent
 }
 
 extension EnvironmentValues {
@@ -60,7 +60,7 @@ extension EnvironmentValues {
     set { self[ToolMediaKey.self] = newValue }
   }
   /// Which files of tools show: those sent to the person, or also those only the model read.
-  var toolMediaShown: Client.ToolMedia {
+  var toolMediaShown: Client.ToolMediaShown {
     get { self[ToolMediaShownKey.self] }
     set { self[ToolMediaShownKey.self] = newValue }
   }

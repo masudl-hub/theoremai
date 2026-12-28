@@ -124,7 +124,9 @@
         "theoremSteerReplySchema"
       ]
     },
-    { "file": "web/src/client/live-messages.ts", "exports": ["LIVE_SERVER_ENVELOPES"] }
+    { "file": "web/src/client/live-messages.ts", "exports": ["LIVE_SERVER_ENVELOPES"] },
+    // scripts/gen-swift-client.ts writes the label keys from the first, and scripts/ is ignored.
+    { "file": "swift/core/words.ts", "exports": ["SHIPPED_LABELS", "ShippedLabel", "Words"] }
   ],
   "ignorePatterns": [
     "node_modules/**",

@@ -42,6 +42,8 @@ export type LiveCallFields = Omit<LiveCallState, 'videoPreview' | 'captions'> & 
   caption: Omit<LiveCaptionState, 'turns'>;
   /** The number the app gave the draft it set last. */
   draftVersion: number;
+  /** The lines of this call and those before it, as a transcript shows them. */
+  rows: ChatRow[];
   /** The trace records of every session this call opened. */
   traces: TraceRecord[];
 };
@@ -60,7 +62,7 @@ export type CaptureFields = { view: AnotherDeviceCaptureView | null };
 /** The fields sent in parts: only the items that changed. */
 export const LISTS = {
   chat: ['rows', 'blocks', 'streamBlocks', 'pendingMessages', 'outgoing', 'backgroundJobs'],
-  live: ['captionTurns', 'pastCalls', 'traces'],
+  live: ['rows', 'captionTurns', 'pastCalls', 'traces'],
   decision: [],
   embedding: [],
   embeddingIndex: [],

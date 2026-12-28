@@ -14,6 +14,8 @@ import type { LiveCallEnding, LiveOpening, LivePicture } from '../app-types.ts';
 import { cameraOver } from '../camera.ts';
 import type { TheoremHost } from '../host.ts';
 import { LISTS, type LiveCallFields } from '../states.ts';
+import { Transcript } from '../transcript.ts';
+import { onWords } from '../words.ts';
 import { App, type AppFunctions, type Bridged, type Has } from './app.ts';
 import { Emitter } from './emitter.ts';
 
@@ -68,9 +70,12 @@ export function live(settings: LiveCallSettings & Has<Asked>, functions: AppFunc
   const app = new App(functions);
   const { theoremHost } = globalThis as unknown as { theoremHost: TheoremHost };
   let draftVersion = 0;
+  let handle = '';
+  const transcript = new Transcript({});
 
   const input = (given: LiveCallSettings & Has<Asked>): LiveCallInput => {
     const { audio, connection, video, pageTools, answers, ...rest } = given;
+    handle = given.iface.identity.handle;
     const heard = <Value>(name: Asked) => app.listener<Value>(answers, name);
     const onSnapshot = heard<unknown>('onSnapshot');
     const onFrame = heard<unknown>('onFrame');
@@ -113,6 +118,7 @@ export function live(settings: LiveCallSettings & Has<Asked>, functions: AppFunc
     }
     return {
       ...shown,
+      rows: transcript.captionRows({ captions: said, pastCalls: shown.pastCalls }, handle),
       captionTurns: turns,
       caption: captions,
       draftVersion,
@@ -140,14 +146,21 @@ export function live(settings: LiveCallSettings & Has<Asked>, functions: AppFunc
       app.tell('levels', told);
     }
   };
-  const stops = [controller.subscribe(changed), controller.traces.subscribe(emitter.changed)];
+  const stops = [
+    onWords(emitter.changed),
+    controller.subscribe(changed),
+    controller.traces.subscribe(emitter.changed),
+  ];
   emitter.flush();
 
   const { getState: _s, subscribe: _f, traces: _t, levels: _l, ...own } = controller;
   return {
     methods: {
       ...own,
-      update: (next: LiveCallSettings & Has<Asked>) => controller.update(input(next)),
+      update(next: LiveCallSettings & Has<Asked>) {
+        controller.update(input(next));
+        emitter.changed();
+      },
       setTextDraft(text: string, version: number) {
         draftVersion = version;
         controller.setTextDraft(text);

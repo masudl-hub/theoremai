@@ -34,7 +34,13 @@ export const STORES: Record<keyof typeof LISTS, string> = {
 };
 
 /** A profile for calls, with nothing in it that a store shows. */
-const CALL = { type: 'live', live: {}, models: {}, tools: {} } as unknown as LiveProfileInterface;
+const CALL = {
+  type: 'live',
+  identity: { handle: '' },
+  live: {},
+  models: {},
+  tools: {},
+} as unknown as LiveProfileInterface;
 
 type Start = Record<string, FieldChange>;
 

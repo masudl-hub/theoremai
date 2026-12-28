@@ -18,7 +18,11 @@ import {
 import {
   type ChatViewState,
   groupTranscriptBlocks,
+  type LiveCallState,
+  liveCaptionStreaming,
+  liveCaptionTranscript,
   type TranscriptTurnGroup,
+  TurnClockKeeper,
 } from '../../web/src/client/index.ts';
 import { words } from './words.ts';
 
@@ -76,6 +80,13 @@ export class Transcript {
   readonly #placeBlocks: TranscriptAsks['placeBlocks'];
   readonly #sent = new WeakMap<TranscriptRow, ChatRow>();
   #grouped?: { from: unknown[]; blocks: TranscriptBlock[]; groups: TranscriptTurnGroup[] };
+  readonly #clock = new TurnClockKeeper();
+  #captions?: {
+    from: LiveCallState['captions'];
+    past: LiveCallState['pastCalls'];
+    blocks: TranscriptBlock[];
+    callStarts: string[];
+  };
   #last?: { rows: TranscriptRow[]; sent: ChatRow[] };
 
   constructor(asks: TranscriptAsks) {
@@ -117,8 +128,40 @@ export class Transcript {
       imageOutput: iface?.type === 'image',
       turnTimeOf: this.#turnTimeOf,
     });
+    return this.#sentOf(rows);
+  }
+
+  #sentOf(rows: TranscriptRow[]): ChatRow[] {
     if (this.#last?.rows !== rows) this.#last = { rows, sent: rows.map(this.#named) };
     return this.#last.sent;
+  }
+
+  /** The captions of a call as rows, with a divider where each new call starts. */
+  captionRows(
+    { captions, pastCalls }: Pick<LiveCallState, 'captions' | 'pastCalls'>,
+    handle: string,
+  ) {
+    const last = this.#captions;
+    if (!last || last.from !== captions || last.past !== pastCalls) {
+      const { blocks, callStarts } = liveCaptionTranscript(pastCalls, captions);
+      this.#captions = { from: captions, past: pastCalls, blocks, callStarts };
+    }
+    const { blocks, callStarts } = this.#captions ?? { blocks: [], callStarts: [] };
+    const { t, toolLabelCase } = words();
+    const label = t('@theorem.live.new_session');
+    const streaming = liveCaptionStreaming(captions);
+    const groups = groupTranscriptBlocks(blocks, new Set(callStarts));
+    const rows = this.#rowsOf({
+      t,
+      toolLabelCase,
+      blocks,
+      groups,
+      dividers: Object.fromEntries(callStarts.map((id) => [id, label])),
+      handle: handle && t('@theorem.agent.handle', { handle }),
+      clock: this.#clock.see(groups, streaming),
+      streaming,
+    });
+    return this.#sentOf(rows);
   }
 
   readonly #named = (row: TranscriptRow): ChatRow => {
